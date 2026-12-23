@@ -10,8 +10,6 @@ The list under the form shows every invite: who it is for, who sent it, and whet
 
 If the mail service does not take the message, the invite is still made and the portal shows its link once, with the words "The message could not be sent". Copy it and pass it on yourself. The new member's address then counts as not confirmed, since the link did not travel through it, and Membership asks them to confirm it.
 
-The web app's admin page still makes an invite as a link shown once, without an address, until that page is removed (decision 778).
-
 The person opens the link, types their name and creates a passkey, or continues with Google where that is on ([Getting started](getting-started.md), [Sign in with Google](#sign-in-with-google)). Their account has the invite's address, already confirmed, because only that mailbox held the link.
 
 ## A member's invitations

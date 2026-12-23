@@ -1,5 +1,5 @@
 {
-  "comment": "The models the admin page offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search). Scores are from 0 to 1: the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs), else the Evaluate models run of decision 243. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 09/12/2026.",
+  "comment": "The models the admin portal offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search). Scores are from 0 to 1: the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs), else the Evaluate models run of decision 243. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 09/12/2026.",
   "models": [
     {
       "model": "anthropic/claude-sonnet-5.5",

@@ -5184,17 +5184,12 @@ button.chip[aria-pressed="true"] {
   }
 }
 
-/* Membership, Activity and AI settings (M15 part 7): sections on hairlines, a contents list,
+/* Membership and Activity (M15 part 7): sections on hairlines, a contents list,
    quiet rows, and a save bar that says whether there is anything to save. */
 button.small {
   font-size: var(--text-meta);
   min-height: 30px;
   padding: 0 10px;
-}
-
-.settings-intro {
-  margin: 0 0 8px;
-  max-width: 60ch;
 }
 
 .settings-layout {
@@ -5308,8 +5303,7 @@ button.small {
 }
 
 .settings-page fieldset,
-.settings-page .settings-section,
-.admin-page .settings-section {
+.settings-page .settings-section {
   background: none;
   border: 0;
   border-radius: 0;
@@ -5342,8 +5336,7 @@ button.small {
 }
 
 .settings-page legend,
-.settings-page .settings-section h2,
-.admin-page .settings-section h2 {
+.settings-page .settings-section h2 {
   float: left;
   font-size: var(--text-heading);
   font-weight: 800;
@@ -5352,8 +5345,7 @@ button.small {
   width: 100%;
 }
 
-.settings-page .settings-section h2,
-.admin-page .settings-section h2 {
+.settings-page .settings-section h2 {
   float: none;
 }
 
@@ -5443,8 +5435,7 @@ button.small {
 
 .interest-rows,
 .activity-rows,
-.invitation-rows,
-.invite-rows {
+.invitation-rows {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
@@ -5452,8 +5443,7 @@ button.small {
 
 .interest-row,
 .activity-row,
-.invitation-row,
-.invite-row {
+.invitation-row {
   align-items: center;
   border-bottom: 1px solid var(--hairline);
   display: flex;
@@ -5464,8 +5454,7 @@ button.small {
 
 .interest-row .grow,
 .activity-row .grow,
-.invitation-row .grow,
-.invite-row .grow {
+.invitation-row .grow {
   flex: 1;
   min-width: 0;
 }
@@ -5848,64 +5837,6 @@ kbd {
   text-decoration: line-through;
 }
 
-.workload-rows {
-  border-top: 1px solid var(--hairline);
-  margin-bottom: 24px;
-}
-
-.workload-row {
-  border-bottom: 1px solid var(--hairline);
-  padding: 14px 0;
-}
-
-.workload-head {
-  align-items: start;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-}
-
-.workload-head h2 {
-  font-size: var(--text-title);
-  margin: 0 0 2px;
-}
-
-.workload-model {
-  display: grid;
-  /* One column wide on every row, so the models line up (acceptance round 1). */
-  flex: 0 0 13rem;
-  margin: 0;
-  text-align: right;
-}
-
-.workload-head > .grow {
-  flex: 1 1 20rem;
-  min-width: 0;
-}
-
-.workload-form > summary {
-  color: var(--ink-muted);
-  cursor: pointer;
-  font-size: var(--text-small);
-  font-weight: 700;
-  margin-top: 6px;
-  width: max-content;
-}
-
-.workload-form[open] {
-  background: var(--paper-raised);
-  border: 2px solid var(--ink-line);
-  border-radius: var(--radius-card);
-  margin-top: 8px;
-  padding: 8px 14px 12px;
-}
-
-@media (max-width: 900px) {
-  .workload-model {
-    text-align: left;
-  }
-}
-
 .settings-page #appearance-section fieldset {
   display: block;
 }
@@ -6131,55 +6062,6 @@ kbd {
     min-height: 44px;
     padding-inline: 16px;
   }
-}
-
-/* Background jobs on the admin page (decision 370): spacing, not rules, between the jobs. */
-.job-rows {
-  display: grid;
-  gap: 18px;
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-}
-
-.job-row {
-  align-items: start;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-}
-
-.job-row > .grow {
-  flex: 1 1 20rem;
-  min-width: 0;
-}
-
-.job-row h3 {
-  font-size: var(--text-title);
-  margin: 0 0 2px;
-}
-
-.job-row p {
-  margin: 0;
-}
-
-.job-row .job-does {
-  font-size: var(--text-small);
-}
-
-.job-row .job-last {
-  font-size: var(--text-small);
-  font-weight: 700;
-  margin-top: 4px;
-}
-
-.job-row .job-last.failed {
-  color: var(--danger);
-}
-
-.job-row > button {
-  flex: 0 0 auto;
-  min-width: 7.5rem;
 }
 
 /* Changes made offline (epic #131 part 4, decision 484): waiting to be sent, and refused. */

@@ -650,7 +650,7 @@ export type ChangePage = z.infer<typeof ChangePage>;
 export const Me = z.object({
   id: z.string(),
   name: z.string(),
-  /** Admins see the admin page (decision 179). */
+  /** Whether the account is an admin's: the web app then links to the admin portal. */
   admin: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;

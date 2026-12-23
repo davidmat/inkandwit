@@ -52,7 +52,7 @@ export const KEPT = [
 ] as const;
 
 /**
- * Reads never kept: sign-in, the account and its settings, the admin page, Search, Chat and
+ * Reads never kept: sign-in, the account and its settings, Search, Chat and
  * anything that streams, the Librarian's working data, video and audio, and the API's own.
  */
 export const NOT_KEPT = [
@@ -63,7 +63,6 @@ export const NOT_KEPT = [
   "/admin-sign-in",
   "/extension-sign-in",
   "/auth/*",
-  "/admin/*",
   "/webmcp/*",
   "/search",
   "/chat",

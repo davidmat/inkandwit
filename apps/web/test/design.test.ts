@@ -180,7 +180,6 @@ describe("the tab's title (#361)", () => {
     ["/items/none", "Library · Ink & Wit"],
     ["/activity", "Activity · Ink & Wit"],
     ["/deleted", "Deleted · Ink & Wit"],
-    ["/admin", "Admin · Ink & Wit"],
     [
       `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,
       "Confirm it is you · Ink & Wit",

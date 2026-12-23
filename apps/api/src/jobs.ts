@@ -1,6 +1,6 @@
 /**
  * Background jobs (decision 370): the steps of the cron trigger, each recorded in `job_runs`, and
- * "Run now" on the admin page. An admin's run goes through the pipeline queue, so it has the
+ * "Run now" in the admin portal. An admin's run goes through the pipeline queue, so it has the
  * consumer's fifteen minutes and the request answers at once; only one run a job may be
  * unfinished at a time. Every step is safe to run twice: each does only what is due, a source or
  * a pipeline stage being worked on is held by its lease, and the agents' runs carry operation ids
@@ -193,7 +193,7 @@ export async function runScheduledJobs(env: Env, run = runJob): Promise<void> {
 
 /**
  * Queues an admin's run. Returns the new run, or `{ busy }` with the unfinished one when a run of
- * this job asked for on the admin page is still queued or running. `record` gives the audit
+ * this job asked for in the admin portal is still queued or running. `record` gives the audit
  * record of the run, written in the same batch and only when the run is (decision 775).
  */
 export async function startJob(

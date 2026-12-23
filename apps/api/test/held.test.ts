@@ -53,9 +53,6 @@ const HELD_ELSEWHERE: Record<string, Limit> = {
   exportArchive: "EXPORT_LIMIT",
 };
 
-/** For the admin alone: whoever is let in here sets the limits. */
-const ADMINS = (path: string) => path.startsWith("/admin/");
-
 /**
  * Reads and changes of the member's own rows, that ask nothing of a model, another site or the
  * mail: what they cost is the database's work, which `load/` holds to its size.
@@ -97,7 +94,6 @@ describe("a limit on every door", () => {
         op.id in OPEN,
         OPEN_AND_FREE.includes(op.id),
         op.id in HELD_ELSEWHERE,
-        ADMINS(op.path),
         FREE.has(op.id),
         costly.has(nameOf(op)),
       ].filter(Boolean).length,

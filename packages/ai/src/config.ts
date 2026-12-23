@@ -1,7 +1,7 @@
 /**
  * Workload configuration. The `WORKLOADS` variable of the API Worker (JSON) holds the defaults: the
  * model behind every alias and its price, so calls can be metered before the gateway's own logs
- * arrive. The owner changes any of them on the admin page; those settings are stored in D1 and
+ * arrive. The owner changes any of them in the admin portal; those settings are stored in D1 and
  * laid over the defaults by `applySettings`. Model identifiers live in configuration and settings,
  * never in application code (CLAUDE.md, decision 29).
  */
@@ -130,7 +130,7 @@ export function chatModel(
 }
 
 /**
- * One workload's setting as the admin page stores it: the model, its price, and what the model's
+ * One workload's setting as the admin portal stores it: the model, its price, and what the model's
  * request shape needs. Which fields apply depends on the workload's kind (`WORKLOAD_KIND`).
  */
 export const WorkloadSetting = z.discriminatedUnion("kind", [
@@ -145,7 +145,7 @@ export type WorkloadSetting = z.infer<typeof WorkloadSetting>;
 
 export type WorkloadSettings = Partial<Record<Workload, WorkloadSetting>>;
 
-/** A workload's setting as the configuration gives it (the default the admin page resets to). */
+/** A workload's setting as the configuration gives it (the default the admin portal resets to). */
 export function settingOf(config: WorkloadConfig, workload: Workload): WorkloadSetting {
   const price = config.prices[workload] ?? { input: 0, output: 0 };
   switch (WORKLOAD_KIND[workload]) {
@@ -165,7 +165,7 @@ export function settingOf(config: WorkloadConfig, workload: Workload): WorkloadS
 }
 
 /**
- * The configuration with the admin page's settings laid over it. A setting whose kind does not
+ * The configuration with the admin's settings laid over it. A setting whose kind does not
  * match its workload is ignored rather than trusted.
  */
 export function applySettings(base: WorkloadConfig, settings: WorkloadSettings): WorkloadConfig {

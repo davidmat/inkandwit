@@ -5,6 +5,8 @@
  */
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
+import { resetModel, setModel } from "../src/admin";
+import { actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { BENCH_TICKET_TTL_MS, BenchService } from "../src/bench-service";
 import { call, createUser, testEnv } from "./helpers";
@@ -101,7 +103,7 @@ describe("BenchService", () => {
     expect(view.catalogue.length).toBeGreaterThan(0);
   });
 
-  it("makes a model the default, as the admin page does, and logs the change with the run", async () => {
+  it("makes a model the default, as the admin portal does, and logs the change with the run", async () => {
     const admin = await createAdmin();
     const before = workloadConfig(env).summarise?.model ?? "x";
     const setting = { kind: "chat", model: before, price: { input: 1, output: 2 } };
@@ -149,20 +151,16 @@ describe("BenchService", () => {
     expect(count?.n).toBe(0);
   });
 
-  it("logs changes made on the admin page too", async () => {
+  it("logs changes made in the admin portal too", async () => {
     const admin = await createAdmin();
     const setting = {
       kind: "chat",
       model: workloadConfig(env).repair?.model ?? "x",
       price: { input: 1, output: 1 },
     };
-    const put = await call("/admin/ai/repair", {
-      method: "PUT",
-      cookie: admin.cookie,
-      body: JSON.stringify(setting),
-    });
-    expect(put.status).toBe(200);
-    await call("/admin/ai/repair", { method: "DELETE", cookie: admin.cookie });
+    const actor = await actorOf(env.DB, admin.id, "portal");
+    expect(await setModel(testEnv, actor, "repair", setting)).toEqual({ ok: true });
+    expect(await resetModel(testEnv, actor, "repair")).toEqual({ ok: true });
     const rows = await env.DB.prepare(
       "SELECT after, source FROM ai_settings_changes WHERE workload = 'repair' ORDER BY created_at, rowid",
     ).all<{ after: string | null; source: string }>();

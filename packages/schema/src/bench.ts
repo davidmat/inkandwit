@@ -13,8 +13,8 @@ export interface BenchUser {
 }
 
 /**
- * The app's model configuration in use: the `WORKLOADS` defaults with the admin page's settings
- * over them (a `WorkloadConfig` of `@library/ai`, as JSON), and the models the admin page offers.
+ * The app's model configuration in use: the `WORKLOADS` defaults with the admin's settings
+ * over them (a `WorkloadConfig` of `@library/ai`, as JSON), and the models the admin portal offers.
  */
 export interface BenchConfiguration {
   config: unknown;
@@ -37,7 +37,7 @@ export interface BenchApi {
   isAdmin(userId: string): Promise<boolean>;
   configuration(): Promise<BenchConfiguration>;
   /**
-   * Makes a model the workload's default: writes the same `ai_settings` row the admin page writes
+   * Makes a model the workload's default: writes the same `ai_settings` row the portal writes
    * (decision 179) and records the change, with the run, in `ai_settings_changes`. The setting is
    * a `WorkloadSetting` of `@library/ai`.
    */

@@ -62,7 +62,7 @@ export async function measureReads(
   const environment = { ...testEnv, DB: counted.db };
   const costs: Cost[] = [];
   for (const o of CONTRACT) {
-    if (o.method !== "get" || o.admin || NOT_CALLED.has(o.path)) continue;
+    if (o.method !== "get" || NOT_CALLED.has(o.path)) continue;
     const path = pathFor(o, library);
     if (!path) throw new Error(`${o.path}: no line in OWNED`);
     counted.take();

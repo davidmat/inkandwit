@@ -716,7 +716,6 @@ export const SCREENS: Screen[] = [
       await page.getByRole("button", { name: "Yes, delete permanently" }).waitFor();
     },
   },
-  { name: "admin", path: "/admin", states: ["ready"] },
   {
     name: "confirm",
     path: `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,

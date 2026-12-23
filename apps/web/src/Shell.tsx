@@ -109,7 +109,17 @@ function typing(event: KeyboardEvent) {
   );
 }
 
-function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
+function AccountMenu({
+  api,
+  me,
+  path,
+  adminUrl,
+}: {
+  api: Api;
+  me: Me;
+  path: string;
+  adminUrl?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState(false);
   const online = useOnline();
@@ -199,9 +209,11 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
             <a className="nav" href="/deleted" aria-current={current(path, "/deleted")}>
               Deleted
             </a>
-            {me.admin ? (
-              <a className="nav" href="/admin" aria-current={current(path, "/admin")}>
-                Admin
+            {/* The admin's work is on a site of its own, which asks for the passkey again
+                (decision 762): the app only points there, and has no admin page (decision 871). */}
+            {me.admin && adminUrl ? (
+              <a className="nav" href={adminUrl}>
+                Admin portal
               </a>
             ) : null}
             <button
@@ -301,12 +313,15 @@ export function Shell({
   search = "",
   children,
   navigate = (to) => window.location.assign(to),
+  adminUrl,
 }: {
   api: Api;
   path: string;
   /** The address's query (`?url=...` on `/share`), so a second share while on `/share` is read. */
   search?: string;
   children: ReactNode;
+  /** The admin portal's address, which an admin's account menu links to. */
+  adminUrl?: string;
   /** Goes to a page inside the app without reloading it (the router's navigate). */
   navigate?: (to: string) => void;
 }) {
@@ -689,7 +704,7 @@ export function Shell({
           </a>
         </div>
 
-        {me ? <AccountMenu api={api} me={me} path={path} /> : null}
+        {me ? <AccountMenu api={api} me={me} path={path} adminUrl={adminUrl} /> : null}
       </nav>
 
       <button

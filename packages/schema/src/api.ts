@@ -85,7 +85,3 @@ export const ChangesQuery = z.object({
 /** Body of `GET /relation-types`. */
 export const RelationTypeList = z.object({ relationTypes: z.array(RelationType) });
 export type RelationTypeList = z.infer<typeof RelationTypeList>;
-
-/** Body of `POST /admin/ai/websearch/try`. */
-export const WebSearchTry = z.object({ query: z.string().trim().min(2).max(300) });
-export type WebSearchTry = z.infer<typeof WebSearchTry>;

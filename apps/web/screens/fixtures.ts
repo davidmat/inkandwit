@@ -5,7 +5,6 @@
 import type {
   AccountEmail,
   Activity,
-  AiSettings,
   Block,
   BlockTranscript,
   Card,
@@ -22,11 +21,9 @@ import type {
   ExtensionConnection,
   Highlight,
   Interest,
-  Invite,
   Item,
   ItemEnrichment,
   ItemReport,
-  JobState,
   LibrarianRunList,
   Link,
   ListedCollection,
@@ -2484,171 +2481,8 @@ export const MY_INVITES: MyInvites = {
   ],
 };
 
-export const INVITES: Invite[] = [
-  {
-    id: "iv1",
-    note: "For Sam",
-    email: null,
-    sent: false,
-    invitedBy: "David",
-    createdAt: NOW - DAY,
-    expiresAt: NOW + 6 * DAY,
-    usedAt: null,
-    usedBy: null,
-    revoked: false,
-  },
-  {
-    id: "iv2",
-    note: "First invite",
-    email: null,
-    sent: false,
-    invitedBy: null,
-    createdAt: NOW - 30 * DAY,
-    expiresAt: NOW - 29 * DAY,
-    usedAt: NOW - 30 * DAY,
-    usedBy: "David",
-    revoked: false,
-  },
-];
-
-const price = { input: 1, output: 5 };
-export const AI_SETTINGS: AiSettings = {
-  workloads: [
-    {
-      workload: "summarise",
-      kind: "chat",
-      current: { kind: "chat", model: "anthropic/claude-haiku-5.5", price },
-      default: { kind: "chat", model: "@cf/mistralai/mistral-small-3.1-24b-instruct", price },
-      changed: { at: NOW - 2 * DAY, by: "David" },
-    },
-    {
-      workload: "agent",
-      kind: "chat",
-      current: { kind: "chat", model: "anthropic/claude-sonnet-5.5", price },
-      default: { kind: "chat", model: "anthropic/claude-sonnet-5.5", price },
-      changed: null,
-    },
-    {
-      workload: "embed",
-      kind: "embedding",
-      current: {
-        kind: "embedding",
-        model: "@cf/baai/bge-m3",
-        protocol: "workers-ai",
-        dimensions: 1024,
-        minSimilarity: 0.5,
-        price,
-      },
-      default: {
-        kind: "embedding",
-        model: "@cf/baai/bge-m3",
-        protocol: "workers-ai",
-        dimensions: 1024,
-        minSimilarity: 0.5,
-        price,
-      },
-      changed: null,
-    },
-  ],
-  catalogue: [
-    {
-      model: "anthropic/claude-haiku-5.5",
-      label: "Claude Haiku 5.5",
-      provider: "Anthropic",
-      kind: "chat",
-      price: { input: 0.1, output: 0.5 },
-      scores: { summarise: 0.89, agent: 0.9 },
-    },
-    {
-      model: "anthropic/claude-sonnet-5.5",
-      label: "Claude Sonnet 5.5",
-      provider: "Anthropic",
-      kind: "chat",
-      price: { input: 2, output: 10 },
-      scores: { summarise: 0.96, agent: 0.95 },
-    },
-    {
-      model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      label: "Mistral Small 3.1 24B",
-      provider: "Workers AI",
-      kind: "chat",
-      price: { input: 0.351, output: 0.555 },
-      scores: { summarise: 0.87 },
-    },
-    {
-      model: "@cf/baai/bge-m3",
-      label: "BGE M3",
-      provider: "Workers AI",
-      kind: "embedding",
-      price,
-      protocol: "workers-ai",
-      dimensions: 1024,
-      minSimilarity: 0.5,
-    },
-  ],
-  embedDimensions: 1024,
-  reembed: null,
-};
-
 export type CollectionT = Collection;
 export type DraftT = Draft;
-
-/** Background jobs on the admin page (decision 370): one run asked for, one that failed. */
-const cronRun = (job: JobState["job"], minutes: number, result: Record<string, number>) => ({
-  id: `run-${job}`,
-  job,
-  trigger: "cron" as const,
-  by: null,
-  status: "ok" as const,
-  result,
-  error: null,
-  queuedAt: NOW - minutes * 60_000,
-  startedAt: NOW - minutes * 60_000,
-  finishedAt: NOW - minutes * 60_000 + 2_000,
-});
-
-export const JOBS: JobState[] = [
-  {
-    job: "stalled",
-    last: cronRun("stalled", 4, { requeued: 1, failed: 0, reembeds: 0 }),
-    active: null,
-  },
-  {
-    job: "periodicals",
-    last: {
-      ...cronRun("periodicals", 34, { queued: 12, expired: 3 }),
-      trigger: "admin",
-      by: "David",
-    },
-    active: null,
-  },
-  {
-    job: "librarian",
-    last: {
-      ...cronRun("librarian", 4, {}),
-      status: "failed",
-      result: null,
-      error: "the Librarian did not answer",
-    },
-    active: null,
-  },
-  { job: "publicist", last: cronRun("publicist", 4, { pitchRuns: 0, rechecks: 0 }), active: null },
-  {
-    job: "encyclopedia",
-    last: cronRun("encyclopedia", 4, { sources: 2, compiles: 1, upkeeps: 0 }),
-    active: {
-      ...cronRun("encyclopedia", 0, {}),
-      id: "run-now",
-      trigger: "admin",
-      by: "David",
-      status: "running",
-      result: null,
-      finishedAt: null,
-    },
-  },
-  { job: "bulletin", last: null, active: null },
-  { job: "summaries", last: null, active: null },
-];
 
 /** Devices that receive Bulletin notifications (decision 528). */
 export const PUSH_DEVICES: PushDevice[] = [

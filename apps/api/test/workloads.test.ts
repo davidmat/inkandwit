@@ -5,7 +5,7 @@ import { workloadConfig } from "../src/ai";
 
 /**
  * Model identifiers live in configuration only (CLAUDE.md; decision 29): the Worker's WORKLOADS
- * variable, the admin page's catalogue and its settings. Application code names workload aliases.
+ * variable, the admin portal's catalogue and its settings. Application code names workload aliases.
  */
 // A route's address that begins with a slash, as signing in with Google has (`/auth/google/…`,
 // decision 816), is no model: a model's name never follows one.

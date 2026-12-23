@@ -1,5 +1,5 @@
 /**
- * Background jobs on the admin page (decision 370): the steps of the API Worker's cron trigger,
+ * Background jobs in the admin portal (decision 370): the steps of the API Worker's cron trigger,
  * with their last run, and "Run now" for an admin.
  */
 import { z } from "zod";
@@ -26,7 +26,7 @@ export const JOB_NAMES = [
 export const JobName = z.enum(JOB_NAMES);
 export type JobName = z.infer<typeof JobName>;
 
-/** One run of a job: by the schedule (`cron`) or asked for on the admin page (`admin`). */
+/** One run of a job: by the schedule (`cron`) or asked for in the admin portal (`admin`). */
 export const JobRun = z.object({
   id: z.string(),
   job: JobName,
@@ -47,11 +47,7 @@ export const JobState = z.object({
   job: JobName,
   /** The latest finished run, by either trigger. */
   last: JobRun.nullable(),
-  /** A run asked for on the admin page that has not finished yet. */
+  /** A run asked for in the admin portal that has not finished yet. */
   active: JobRun.nullable(),
 });
 export type JobState = z.infer<typeof JobState>;
-
-/** Answer of `GET /admin/jobs`, in the cron trigger's order. */
-export const JobList = z.object({ jobs: z.array(JobState) });
-export type JobList = z.infer<typeof JobList>;

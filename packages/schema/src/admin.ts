@@ -1,6 +1,8 @@
 /**
- * The admin page's AI settings (decision 179): the model behind every workload alias, chosen by an
- * admin, laid over the defaults in the API Worker's configuration.
+ * What the admin portal sets and shows through `AdminApi` (`portal.ts`), in the shapes the API's
+ * functions answer: the AI settings (decision 179), which are the model behind every workload
+ * alias, chosen by an admin and laid over the defaults in the API Worker's configuration, and the
+ * invites.
  */
 import { z } from "zod";
 import { EmailAddress, INVITE_DAYS } from "./account";
@@ -79,7 +81,7 @@ export const AiSetting = z.discriminatedUnion("kind", [
 ]);
 export type AiSetting = z.infer<typeof AiSetting>;
 
-/** A model the admin page offers, from the catalogue in the API's configuration. */
+/** A model the admin portal offers, from the catalogue in the API's configuration. */
 export const AiCatalogueModel = z.object({
   model: z.string(),
   label: z.string(),
@@ -88,7 +90,7 @@ export const AiCatalogueModel = z.object({
   price: AiPrice,
   /**
    * Measured quality per workload, from 0 to 1: the model test bench's latest run where there is
-   * one, else the older evaluations (decision 400). The admin page ranks a workload's models by it.
+   * one, else the older evaluations (decision 400). The portal ranks a workload's models by it.
    */
   scores: z.partialRecord(z.enum(AI_WORKLOADS), z.number().min(0).max(1)).optional(),
   note: z.string().optional(),
@@ -125,7 +127,7 @@ export const ReembedProgress = z.object({
 export type ReembedProgress = z.infer<typeof ReembedProgress>;
 
 /**
- * Response of `POST /admin/ai/websearch/try`: one real search with the provider in use, so an
+ * What trying the web search answers: one real search with the provider in use, so an
  * admin can see that its key works. `error` is the provider's or gateway's answer when it failed.
  */
 export const WebSearchTrial = z.object({
@@ -137,7 +139,7 @@ export const WebSearchTrial = z.object({
 });
 export type WebSearchTrial = z.infer<typeof WebSearchTrial>;
 
-/** Response of `GET /admin/ai` and of every change to it. */
+/** Every workload's model, and the answer to every change of one. */
 export const AiSettings = z.object({
   workloads: z.array(AiWorkloadState),
   catalogue: z.array(AiCatalogueModel),
@@ -187,6 +189,6 @@ export type CreateInvite = z.input<typeof CreateInvite>;
 export const CreatedInvite = z.object({ invite: Invite, link: z.string().nullable() });
 export type CreatedInvite = z.infer<typeof CreatedInvite>;
 
-/** Answer of `GET /admin/invites`, newest first. */
+/** The invites as an admin sees them, newest first. */
 export const InviteList = z.object({ invites: z.array(Invite) });
 export type InviteList = z.infer<typeof InviteList>;

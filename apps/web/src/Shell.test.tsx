@@ -33,7 +33,7 @@ function api(admin = false) {
 async function renderShell(path: string, a = api()) {
   await act(async () => {
     render(
-      <Shell api={a} path={path}>
+      <Shell api={a} path={path} adminUrl="https://admin.example.test">
         <p>Page</p>
       </Shell>,
     );
@@ -370,16 +370,18 @@ describe("Shell", () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it("keeps settings in the account menu, with Admin only for admins", async () => {
+  it("keeps settings in the account menu, with the way to the admin portal only for admins", async () => {
     await renderShell("/", api(false));
     expect(screen.queryByRole("link", { name: "Membership" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /David/ }));
     expect(screen.getByRole("link", { name: "Membership" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Admin/ })).toBeNull();
     cleanup();
     await renderShell("/", api(true));
     fireEvent.click(screen.getByRole("button", { name: /David/ }));
-    expect(screen.getByRole("link", { name: "Admin" })).toBeTruthy();
+    // The app has no admin page (decision 871): the link leaves it for the portal's own site.
+    const portal = screen.getByRole("link", { name: "Admin portal" });
+    expect(portal.getAttribute("href")).toBe("https://admin.example.test");
   });
 
   it("opens the Add dialog, which saves several links at once", async () => {

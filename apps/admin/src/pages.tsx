@@ -192,7 +192,8 @@ const ACTIONS: Record<string, string> = {
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
-  app: "App's admin page",
+  // The web app's admin page is gone (decision 871); its records stay, as every record does.
+  app: "App's old admin page",
   bench: "Test bench",
 };
 
@@ -1501,8 +1502,8 @@ export const AuditPage: FC<{ page: AuditLogPage; first: boolean; error?: string 
       <div>
         <h1>Audit log</h1>
         <p class="lede">
-          What admins did, from the portal, the app's admin page and the test bench, newest first.
-          Records are only ever added.
+          What admins did, in the portal and on the test bench, newest first. Records are only ever
+          added, so those from the app's old admin page stay too.
         </p>
       </div>
     </header>

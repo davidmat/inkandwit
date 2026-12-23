@@ -16,7 +16,6 @@ describe("what is kept for reading offline", () => {
       expect(keptRoute(path), path).toBe(true);
     for (const path of [
       "/auth/me",
-      "/admin/ai",
       "/webmcp/items",
       "/search",
       "/chat",
