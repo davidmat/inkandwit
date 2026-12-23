@@ -1,6 +1,6 @@
 /**
  * Whether all is well (docs/operations.md, "Alerts"), in fixed words: the "Watch" workflow asks
- * every hour at the keeper's address and keeps a GitHub issue open for each word it hears. Anyone
+ * several times a day at the keeper's address and keeps a GitHub issue open for each word it hears. Anyone
  * can ask, so an answer holds no figure, no error and no name but those of the app's own steps.
  */
 import { type FaultCount, KEEPER_LATE, type KeeperHealth, type Trouble } from "@library/schema";

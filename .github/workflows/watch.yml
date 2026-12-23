@@ -1,12 +1,13 @@
 name: Watch
 
-# Asks every hour whether the app answers and whether the keeper finds something wrong, and keeps
+# Asks several times a day whether the app answers and whether the keeper finds something wrong, and keeps
 # one issue with the label "alert" open while something is (docs/operations.md, "Alerts"; decision
 # 1080). It stands outside Cloudflare on purpose: what is down cannot say so itself.
 on:
   schedule:
-    # Not on the hour, when GitHub's schedule is busiest and runs are dropped.
-    - cron: "23 * * * *"
+    # GitHub starts scheduled runs late and leaves many out: one an hour came once in the first
+    # eight hours (decision 1090). So it is asked four times an hour, away from the full hour.
+    - cron: "8,23,38,53 * * * *"
   workflow_dispatch:
 
 permissions:
