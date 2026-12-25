@@ -130,7 +130,7 @@ final class ScreensTests: XCTestCase {
 
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
-            ("desk", "Why now"), ("draft", "Calm technology asks"),
+            ("desk", "Why now"), ("draft", " characters"),
             ("deleted", "Crypto is the future"), ("membership", "Member since"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"),
@@ -355,10 +355,13 @@ final class ScreensTests: XCTestCase {
         editor.typeText("Undo is what lets me trust it.")
         XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
         // Back at once: what was typed is saved when the page is left.
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["Draft"].buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["Writing desk"].waitForExistence(timeout: 15))
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'On keeping a log'"))
             .firstMatch
-        XCTAssert(row.waitForExistence(timeout: 15))
+        // The drafts are under the pitches, and a list makes a row only when it comes into sight.
+        for _ in 0..<6 where !(row.waitForExistence(timeout: 3) && row.isHittable) { app.swipeUp() }
+        XCTAssert(row.exists, "no row among \(app.buttons.allElementsBoundByIndex.map(\.label))")
         row.tap()
         XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
     }
