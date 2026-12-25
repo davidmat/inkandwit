@@ -398,6 +398,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     "extract",
     { origin: await library.origin(item.id), url: item.url },
     [
+      // The address as this member wrote it: the page's links are read against it.
+      item.url,
       snapshot.contentHash,
       EXTRACTOR_VERSION,
       env.COMMIT,

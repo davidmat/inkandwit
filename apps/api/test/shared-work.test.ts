@@ -131,6 +131,20 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
     expect((await item(bob.cookie, second)).title).toBe((await item(alice.cookie, first)).title);
   });
 
+  it("reads the page again for an address written another way, whose links are read against it", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    await saved(alice.cookie, { url: "https://example.com/shared-written" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    shared.calls.length = 0;
+    await saved(bob.cookie, { url: "https://example.com/shared-written?utm_source=mail" });
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+      "keep extract",
+    ]);
+  });
+
   it("keeps a page read with repair apart from one read without", async () => {
     const [alice, bob] = [await createUser(), await createUser()];
     const url = "https://example.com/shared-repair";
