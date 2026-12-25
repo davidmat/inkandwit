@@ -263,6 +263,10 @@ export const STORES: Record<string, Kept> = {
     how: "Until the owner deletes it, or its room is full",
     what: "Which model was called, when, how much text and what it cost; of a web search also the query and the results",
   },
+  "The mail service's log": {
+    how: "31 days; an address that mail could not reach, or whose holder reported a message as unwanted, a day, seven days or until the owner removes it, by the reason",
+    what: "For each message the address it went to, its subject, which is the app's own words, and what became of it. Never its text, which holds a link",
+  },
   "The model test bench's database": {
     how: SERVICE,
     what: "Runs on the project's own test pages. Nothing of a library",

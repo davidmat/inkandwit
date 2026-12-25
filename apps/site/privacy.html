@@ -438,6 +438,14 @@
               bounds, and no text there either. One exception stands for now: when the Librarian
               searches the web, the gateway&rsquo;s log keeps the query and the results.
             </li>
+            <li>
+              <strong>Messages.</strong> For each message about an account or an invitation,
+              Cloudflare&rsquo;s e-mail service keeps for 31 days the address it went to, its
+              subject and whether it arrived. It keeps no copy of the message itself. An address
+              that mail could not reach, or whose holder marked a message as unwanted, stays on a
+              list of addresses the service no longer writes to: for a day, a week or until the
+              owner removes it there, depending on the reason.
+            </li>
           </ul>
           <p>
             The owner reads these logs to find faults, and for nothing else.
@@ -471,6 +479,8 @@
             the Librarian keeps about you. Signing in within those 30 days lets you keep the
             account instead. After the deletion, a copy stays for up to 30 more days in the
             backups and in the history that the database keeps, and is then gone from there too.
+            The e-mail service&rsquo;s record of the messages that went to your address is gone
+            31 days after the last of them.
             The same goes for anything you delete for good. Backups are made every night, are kept
             for 28 days, and are read only to put back what was lost. What you deleted for good is
             left out then, unless you ask for it back. If the owner closed the account, a record that it was closed is kept: it holds an

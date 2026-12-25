@@ -147,5 +147,6 @@ A member asks in Membership and the admin answers in the portal within a month (
 | An agreement with Exa, and whether it may train on queries; otherwise turn **Web search** off or choose another | The owner | Open |
 | The old AI Gateway log, from before texts were left out of it, is deleted | The owner | Open |
 | Whether the AI Gateway's log is turned off, so that it keeps no web search either (decision 1033) | The owner | Open; the privacy policy says that it keeps them |
+| **Email preview** is off for the sending domain, so that the mail service keeps no copy of a message and its link (decision 872, [#549](https://github.com/davidmat/inkandwit/issues/549)) | The owner | Open on 25/12/2026: Cloudflare turned it on when the domain was onboarded |
 | The old databases, kept since the move of 09/12/2026 as a backup, are deleted | The owner | Open |
 | The owner has read the privacy policy, the terms and this page | The owner | Open |
