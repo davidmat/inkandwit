@@ -273,6 +273,7 @@ export async function runCase<W extends BenchWorkload>(
       base: plan.base,
       bench: ctx.bench,
       judged: plan.judged,
+      ...(plan.summaryInTwo ? { summaryInTwo: true } : {}),
       candidateRunner: ctx.runner("candidate"),
       judgeRunner: ctx.runner("judge"),
       media: (spent) =>

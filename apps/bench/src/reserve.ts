@@ -6,10 +6,12 @@
 import {
   DESCRIBE_MAX_TOKENS,
   estimateTokens,
+  GIST_TOKENS,
   RECIPE_MAX_TOKENS,
   REPAIR_MAX_TOKENS,
   THINKING_ROOM,
   type Usage,
+  WHY_TOKENS,
   type WorkloadConfig,
   type WorkloadSetting,
 } from "@library/ai";
@@ -39,7 +41,12 @@ export function highestUsage<W extends BenchWorkload>(
   const text = estimateTokens(JSON.stringify(c));
   switch (workload) {
     case "summarise":
-      return { input: text + OVERHEAD, output: 1_200 + THINKING_ROOM };
+      // Room for the summary in two calls too (decision 999): the second is given the first's
+      // answer, not the text.
+      return {
+        input: text + 2 * OVERHEAD + GIST_TOKENS,
+        output: 1_200 + WHY_TOKENS + 2 * THINKING_ROOM,
+      };
     case "relate":
       // A concept page is one call of up to 1,500 tokens; a pair is two calls, the question (300)
       // and the explanation (550), each sending the pair (#280).

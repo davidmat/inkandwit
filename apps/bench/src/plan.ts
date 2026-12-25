@@ -23,6 +23,11 @@ export interface Plan {
   judged: boolean;
   /** The judge's model when the run is judged: scores are compared only with the same judge. */
   judgeModel: string | null;
+  /**
+   * The run asks for a summary in two calls, the item's own part and the owner's (decision 999,
+   * #554), to compare with the one call the app makes. Its scores are a version of their own.
+   */
+  summaryInTwo?: boolean;
 }
 
 /** What a workload's scores in this run are comparable by: its dataset version, and its judge. */
@@ -31,7 +36,9 @@ export function scoringVersion(
   workload: BenchWorkload,
   judgedWorkloads: readonly string[],
 ): string {
-  const version = plan.datasets[workload]?.version ?? "unknown";
+  const dataset = plan.datasets[workload]?.version ?? "unknown";
+  // Another prompt is another thing measured: never a score of the model as the app uses it.
+  const version = plan.summaryInTwo && workload === "summarise" ? `${dataset}/in-two` : dataset;
   return plan.judged && plan.judgeModel && judgedWorkloads.includes(workload)
     ? `${version}/${plan.judgeModel}`
     : version;
