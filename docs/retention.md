@@ -46,11 +46,11 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `push_devices` | A device that receives notifications | Until notifications are turned off on it, or its browser no longer takes them |
 | `push_sends` | When the last notification went out | As long as the account |
 | `reembeds` | How far a change of the embedding model got | As long as the account |
-| `sessions` | A signed-in browser | 30 days in the web app and 180 days in the extension, or until signing out |
+| `sessions` | A signed-in browser or app | 30 days in the web app and 180 days in the extension and the iPhone app, or until signing out |
 | `auth_challenges` | A sign-in under way (5 minutes) | Until it expires or is used, then a day at most |
 | `sign_in_flows` | A round trip to Google under way (10 minutes) | Until it expires or is used, then a day at most |
 | `assistant_sign_ins` | Connecting an assistant, under way (10 minutes) | Until it expires or is used, then a day at most |
-| `extension_sign_ins` | Connecting the extension, under way (2 minutes) | Until it expires or is used, then a day at most |
+| `extension_sign_ins` | Connecting the extension or the iPhone app, under way (2 minutes) | Until it expires or is used, then a day at most |
 | `bench_sign_ins` | The admin's way into the test bench (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |

@@ -16,8 +16,8 @@ import { type AllFilter, Library, type LibraryView } from "./Library";
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
  * owner back to the consent page of the MCP client that asked to connect (decision 183), to the
- * model test bench (decision 332), to the Chrome extension's connect page (decision 507) or to the
- * admin portal (decision 762). Anything else is ignored. Each has the lines the owner reads on the
+ * model test bench (decision 332), to the Chrome extension's connect page (decision 507), to the
+ * iPhone app (decision 1102) or to the admin portal (decision 762). Anything else is ignored. Each has the lines the owner reads on the
  * way.
  */
 const HAND_OFFS: Record<string, { signIn: string; signedIn: string }> = {
@@ -32,6 +32,10 @@ const HAND_OFFS: Record<string, { signIn: string; signedIn: string }> = {
   "/extension-sign-in": {
     signIn: "Sign in to connect the extension to your library.",
     signedIn: "Signed in. Taking you back to connect the extension…",
+  },
+  "/app-sign-in": {
+    signIn: "Sign in to open your library in the app.",
+    signedIn: "Signed in. Taking you back to the app…",
   },
   "/admin-sign-in": {
     signIn: "Sign in to open the admin portal.",

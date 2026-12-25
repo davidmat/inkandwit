@@ -560,12 +560,20 @@ const SESSION_CHECKS_KEPT = 1000;
 /** Valid sessions this instance checked, by the token's hash. Rights are never kept here. */
 const knownSessions = new Map<string, { user: { id: string; name: string }; until: number }>();
 
-/** Who holds a session: the web app (the cookie) or the Chrome extension (a bearer token). */
-export type SessionClient = "web" | "extension";
+/** Who holds a session: the web app (the cookie), the Chrome extension or the iPhone app (tokens). */
+export type SessionClient = "web" | "extension" | "app";
+
+/** What the iPhone app's tokens begin with (decision 1102), so one look finds the session. */
+export const APP_TOKEN = "app.";
+
+/** Whose bearer token this is. */
+export const sessionClient = (token: string): Exclude<SessionClient, "web"> =>
+  token.startsWith(APP_TOKEN) ? "app" : "extension";
 
 /**
  * The signed-in user a session token belongs to, or null. A session works only the way its
- * client sends it (decision 507): the extension's token is no cookie, and the cookie no token.
+ * client sends it (decision 507): the extension's or the app's token is no cookie, and the cookie
+ * no token.
  */
 export async function sessionUser(
   db: D1Database,
@@ -599,7 +607,7 @@ export async function sessionUser(
 
 /** The token of an `Authorization: Bearer` header. */
 export function bearer(header: string | undefined): string | undefined {
-  return header?.match(/^Bearer ([A-Za-z0-9_-]{20,})$/)?.[1];
+  return header?.match(/^Bearer ((?:app\.)?[A-Za-z0-9_-]{20,})$/)?.[1];
 }
 
 /**
@@ -618,12 +626,13 @@ export function forgetSession(hash: string, client: SessionClient): void {
 /**
  * Rejects requests without a valid session; sets `userId` for the handlers that follow. The web
  * app's session is its cookie. The Chrome extension has no host permission, so the browser sends
- * it no cookie: it sends its own session as a bearer token (decision 507).
+ * it no cookie: it sends its own session as a bearer token (decision 507), as the iPhone app does
+ * (decision 1102).
  */
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = bearer(c.req.header("Authorization"));
   const user = token
-    ? await sessionUser(c.env.DB, token, "extension")
+    ? await sessionUser(c.env.DB, token, sessionClient(token))
     : await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ error: "sign in first" }, 401);
   // The outbox names the account a change was made in (decision 526): a session that now belongs

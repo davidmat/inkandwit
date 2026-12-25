@@ -1,0 +1,28 @@
+{
+  "name": "@library/apple",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The iPhone and Mac app (SwiftUI), with the script that generates its Swift models and the bundle its reader draws with.",
+  "scripts": {
+    "generate": "UPDATE_GENERATED=1 vitest run test/generated.test.ts",
+    "build": "node scripts/build-reader.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:ios": "node scripts/build-reader.ts && node scripts/xcode-test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource/spectral": "5.3.0",
+    "@library/reader": "workspace:*",
+    "@library/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@library/api-client": "workspace:*",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

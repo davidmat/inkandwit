@@ -109,6 +109,40 @@ importers:
         specifier: ^4.171.1
         version: 4.171.1(@types/node@22.20.7)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@napi-rs/canvas@1.2.1))(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
+  apps/apple:
+    dependencies:
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/spectral':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@library/reader':
+        specifier: workspace:*
+        version: link:../../packages/reader
+      '@library/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+    devDependencies:
+      '@library/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      playwright:
+        specifier: ^1.65.2
+        version: 1.65.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@napi-rs/canvas@1.2.1))(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   apps/bench:
     dependencies:
       '@library/ai':

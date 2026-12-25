@@ -94,6 +94,7 @@ import { adminSignIn } from "./admin-service";
 import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
+import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { assistantSignIn } from "./assistant-service";
 import {
   type AppEnv,
@@ -267,6 +268,8 @@ for (const path of [
   "/assistant-sign-in",
   "/extension-sign-in",
   "/extension/sessions",
+  "/app-sign-in",
+  "/app/sessions",
   "/bench-sign-in",
   "/admin-sign-in",
 ])
@@ -278,6 +281,10 @@ app.get("/assistant-sign-in", assistantSignIn);
 app.get("/extension-sign-in", extensionSignIn);
 app.post("/extension/sessions", extensionSession);
 app.delete("/extension/sessions", endExtensionSession);
+/** The iPhone app's sign-in: the hand-off page, and its code for a session (decision 1102). */
+app.get("/app-sign-in", appSignIn);
+app.post("/app/sessions", appSession);
+app.delete("/app/sessions", endAppSession);
 /** The sign-in hand-off for the model test bench (decision 332). */
 app.get("/bench-sign-in", benchSignIn);
 /** The sign-in hand-off for the admin portal (decision 762). */
@@ -1700,7 +1707,7 @@ api.post("/membership/data-requests", async (c) => {
 
 const EXPORT_IN_APP = "Download your library in the web app, under Membership.";
 
-/** The web app's own session token: the cookie, and never the extension's bearer token. */
+/** The web app's own session token: the cookie, and never the extension's or the app's token. */
 const webSession = (c: Context<AppEnv>) =>
   bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
 
@@ -1722,9 +1729,9 @@ api.post("/membership/email", async (c) => {
   return c.json(asked, 202);
 });
 
-// The Chrome extensions connected to the account, each of which can be disconnected (#240). Only
-// the web app's own session sees them: an extension's session cannot list or end the others.
-const EXTENSIONS_IN_APP = "See your connected extensions in the web app, under Membership.";
+// The Chrome extensions and iPhone apps connected to the account, each of which can be disconnected
+// (#240, decision 1102). Only the web app's own session sees them: neither can list or end others.
+const EXTENSIONS_IN_APP = "See your connected apps in the web app, under Membership.";
 
 api.get("/membership/extensions", async (c) => {
   if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);

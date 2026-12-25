@@ -738,16 +738,34 @@ export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
 export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
 export type ExtensionSession = z.infer<typeof ExtensionSession>;
 
-/** A Chrome extension connected to the account (#240): its own session, never its token. */
+/**
+ * The one-time code the iPhone app's sign-in hand-off gave it, with the secret whose SHA-256 the
+ * app opened the hand-off with (decision 1102).
+ */
+export const AppSignInCode = z.object({
+  code: z.string().min(20).max(200),
+  verifier: z.string().min(43).max(128),
+});
+export type AppSignInCode = z.infer<typeof AppSignInCode>;
+
+/** The iPhone app's own session: a bearer token, shown once (decision 1102). */
+export const AppSession = z.object({ token: z.string(), expiresAt: z.number().int() });
+export type AppSession = z.infer<typeof AppSession>;
+
+/**
+ * A Chrome extension or an iPhone app connected to the account (#240, decision 1102): its own
+ * session, never its token.
+ */
 export const ExtensionConnection = z.object({
   /** Names the connection to disconnect it; it is not the session's token, nor enough to make one. */
   id: z.string(),
+  client: z.enum(["extension", "app"]).default("extension"),
   connectedAt: z.number().int(),
-  /** When the extension's session ends by itself, and it asks to be connected again. */
+  /** When its session ends by itself, and it asks to be connected again. */
   expiresAt: z.number().int(),
 });
 export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
 
-/** Body of `GET /membership/extensions`: the connected extensions, newest first. */
+/** Body of `GET /membership/extensions`: the connected extensions and iPhone apps, newest first. */
 export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
 export type ExtensionConnections = z.infer<typeof ExtensionConnections>;

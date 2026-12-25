@@ -199,11 +199,17 @@ export function Welcome({ api }: { api: Api }) {
   );
 }
 
+/** What a connection is, in the words of its row. */
+const CONNECTED: Record<ExtensionConnection["client"], { name: string; the: string }> = {
+  extension: { name: "Chrome extension", the: "the extension" },
+  app: { name: "iPhone app", the: "the iPhone app" },
+};
+
 /**
- * The Chrome extensions connected to the account, each with Disconnect (#240). A disconnected
- * extension asks to be connected again, which is one click in it.
+ * The Chrome extensions and iPhone apps connected to the account, each with Disconnect (#240,
+ * decision 1102). One that was disconnected asks to be connected again, which is one press in it.
  */
-function ConnectedExtensions({ api }: { api: Api }) {
+function Connected({ api }: { api: Api }) {
   const [connections, setConnections] = useState<ExtensionConnection[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -228,7 +234,7 @@ function ConnectedExtensions({ api }: { api: Api }) {
     setError(null);
     try {
       setConnections((await api.disconnectExtension(id)).connections);
-      setSaid("Disconnected. Within a minute that extension asks to be connected again.");
+      setSaid("Disconnected. Within a minute it asks to be connected again.");
     } catch (e) {
       setError((e as Error).message);
       // The session may have ended elsewhere (another tab, its end): show the list as it is now.
@@ -244,18 +250,21 @@ function ConnectedExtensions({ api }: { api: Api }) {
   return (
     <>
       {connections.length ? (
-        <ul className="invitation-rows" aria-label="Connected extensions">
+        <ul className="invitation-rows" aria-label="Connected apps">
           {connections.map((connection) => (
             <li key={connection.id} className="invitation-row">
               <span className="grow passkey-name">
-                <strong>Connected on {day(connection.connectedAt)}</strong>
-                <span className="muted">Signed in until {day(connection.expiresAt)}</span>
+                <strong>{CONNECTED[connection.client].name}</strong>
+                <span className="muted">
+                  Connected on {day(connection.connectedAt)}, signed in until{" "}
+                  {day(connection.expiresAt)}
+                </span>
               </span>
               <button
                 type="button"
                 className="quiet-action"
                 disabled={busy}
-                aria-label={`Disconnect the extension connected on ${day(connection.connectedAt)}`}
+                aria-label={`Disconnect ${CONNECTED[connection.client].the} connected on ${day(connection.connectedAt)}`}
                 onClick={() => void disconnect(connection.id)}
               >
                 Disconnect
@@ -264,7 +273,7 @@ function ConnectedExtensions({ api }: { api: Api }) {
           ))}
         </ul>
       ) : (
-        <p className="muted">No extension is connected to your account.</p>
+        <p className="muted">No extension or iPhone app is connected to your account.</p>
       )}
       {said ? <p role="status">{said}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
@@ -281,7 +290,10 @@ export function ConnectionsSection({ api }: { api: Api }) {
       <section aria-labelledby="extension-way" className="settings-section own-heading">
         <h2 id="extension-way">The Chrome extension</h2>
         <ExtensionWay setup={setup} />
-        <ConnectedExtensions api={api} />
+      </section>
+      <section aria-labelledby="connected-apps" className="settings-section">
+        <h2 id="connected-apps">Connected apps</h2>
+        <Connected api={api} />
       </section>
       <section aria-labelledby="connector-way" className="settings-section">
         <h2 id="connector-way">Assistants</h2>

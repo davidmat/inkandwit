@@ -16,6 +16,20 @@
       "cache": false,
       "persistent": true
     },
+    "@library/apple#build": {
+      "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/docs/design/riso-tokens.json"
+      ],
+      "dependsOn": ["^build"]
+    },
+    "@library/apple#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/design/riso-tokens.json"],
+      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+    },
     "@library/scripts#test": {
       "dependsOn": ["^build"],
       "inputs": [

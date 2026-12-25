@@ -1,0 +1,6 @@
+InkAndWit/Reader/
+InkAndWit/Demo/
+DerivedData/
+xcuserdata/
+*.xcresult
+Config/Local.xcconfig

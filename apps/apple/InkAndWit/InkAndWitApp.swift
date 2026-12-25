@@ -1,0 +1,77 @@
+import SwiftUI
+
+@main
+struct InkAndWitApp: App {
+    @State private var model = InkAndWitApp.start()
+
+    init() { Theme.apply() }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(model)
+                .tint(Ink.ink.color)
+        }
+    }
+
+    private static func start() -> AppModel {
+        #if DEBUG
+            if let demo = DemoTransport.asked() {
+                return AppModel(
+                    api: API(transport: demo), store: SessionStore(service: "demo"),
+                    demo: true)
+            }
+        #endif
+        return AppModel()
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.isSignedIn {
+            Tabs().id(app.member)
+        } else {
+            SignInView()
+        }
+    }
+}
+
+struct Tabs: View {
+    enum Place: Hashable { case reading, reference, search }
+
+    @Environment(AppModel.self) private var app
+    @State private var place = Tabs.first
+
+    var body: some View {
+        @Bindable var app = app
+        TabView(selection: $place) {
+            Tab("Reading", systemImage: "book", value: Place.reading) {
+                LibraryScreen(shelves: [.reading, .stacks, .all])
+            }
+            Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
+                LibraryScreen(shelves: [.reference])
+            }
+            Tab(value: Place.search, role: .search) {
+                SearchScreen()
+            }
+        }
+        .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 64) }
+        .sheet(isPresented: $app.isAdding) { AddSheet() }
+        .sheet(isPresented: $app.showsAccount) { AccountSheet() }
+        .task { await app.loadMe() }
+    }
+
+    /// The tests and the pictures open the app at a place.
+    private static var first: Place {
+        #if DEBUG
+            switch UserDefaults.standard.string(forKey: "place") {
+            case "reference": return .reference
+            case "search": return .search
+            default: break
+            }
+        #endif
+        return .reading
+    }
+}

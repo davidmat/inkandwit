@@ -62,6 +62,7 @@ export const NOT_KEPT = [
   "/bench-sign-in",
   "/admin-sign-in",
   "/extension-sign-in",
+  "/app-sign-in",
   "/auth/*",
   "/webmcp/*",
   "/search",

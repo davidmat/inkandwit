@@ -304,8 +304,18 @@ describe("the connected extensions (#240)", () => {
   it("are listed with the day each was connected, and disconnected one at a time", async () => {
     const DAY = 86_400_000;
     const at = Date.UTC(2026, 11, 20, 12);
-    const newer = { id: "a1b2c3d4e5f60718", connectedAt: at, expiresAt: at + 180 * DAY };
-    const older = { id: "0f1e2d3c4b5a6978", connectedAt: at - 30 * DAY, expiresAt: at + 150 * DAY };
+    const newer = {
+      id: "a1b2c3d4e5f60718",
+      client: "extension" as const,
+      connectedAt: at,
+      expiresAt: at + 180 * DAY,
+    };
+    const older = {
+      id: "0f1e2d3c4b5a6978",
+      client: "extension" as const,
+      connectedAt: at - 30 * DAY,
+      expiresAt: at + 150 * DAY,
+    };
     const disconnectExtension = vi.fn(async () => ({ connections: [older] }));
     render(
       <ConnectionsSection
@@ -315,7 +325,7 @@ describe("the connected extensions (#240)", () => {
         })}
       />,
     );
-    const list = await screen.findByRole("list", { name: "Connected extensions" });
+    const list = await screen.findByRole("list", { name: "Connected apps" });
     expect(list.querySelectorAll("li")).toHaveLength(2);
     const buttons = screen.getAllByRole("button", {
       name: /^Disconnect the extension connected on/,
@@ -330,7 +340,12 @@ describe("the connected extensions (#240)", () => {
 
   it("reads the list again when a disconnect fails, and says why", async () => {
     const at = Date.UTC(2026, 11, 20, 12);
-    const gone = { id: "a1b2c3d4e5f60718", connectedAt: at, expiresAt: at + 1 };
+    const gone = {
+      id: "a1b2c3d4e5f60718",
+      client: "extension" as const,
+      connectedAt: at,
+      expiresAt: at + 1,
+    };
     const extensionConnections = vi
       .fn()
       .mockResolvedValueOnce({ connections: [gone] })
@@ -351,7 +366,9 @@ describe("the connected extensions (#240)", () => {
     });
     expect(screen.getByRole("alert").textContent).toBe("That extension is no longer connected.");
     expect(extensionConnections).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("No extension is connected to your account.")).toBeTruthy();
+    expect(
+      screen.getByText("No extension or iPhone app is connected to your account."),
+    ).toBeTruthy();
   });
 
   it("says why the list could not be read", async () => {
@@ -375,6 +392,8 @@ describe("the connected extensions (#240)", () => {
         api={api({ extensionConnections: vi.fn(async () => ({ connections: [] })) })}
       />,
     );
-    expect(await screen.findByText("No extension is connected to your account.")).toBeTruthy();
+    expect(
+      await screen.findByText("No extension or iPhone app is connected to your account."),
+    ).toBeTruthy();
   });
 });
