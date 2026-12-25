@@ -2,7 +2,7 @@
  * Builds the app and runs its tests in a simulator, on a Mac with Xcode: the "iPhone app" workflow
  * runs it, and so can you.
  *
- *   node scripts/xcode-test.ts [--pictures]
+ *   node scripts/xcode-test.ts [--pictures] [-only-testing:... | -skip-testing:...]
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
  * `--pictures` writes what the UI tests photographed to `screenshots/`.
@@ -78,6 +78,7 @@ const run = spawn(
     ...["-project", "InkAndWit.xcodeproj", "-scheme", "InkAndWit"],
     ...["-destination", `id=${phone.udid}`],
     ...["-derivedDataPath", "DerivedData", "-resultBundlePath", RESULT],
+    ...process.argv.filter((argument) => /^-(only|skip)-testing:/.test(argument)),
     ...["-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"],
   ],
   { cwd: root, stdio: ["ignore", "pipe", "inherit"] },

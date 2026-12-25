@@ -22,11 +22,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The two walks through every screen take most of the time, so each has a Mac of its own.
   test:
-    name: Build and test in a simulator
+    name: Build and test in a simulator (${{ matrix.part }})
     if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: code and moves
+            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+          - part: screens by day
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
+          - part: screens by night
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByNight
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -39,11 +50,11 @@ jobs:
       - name: Build the reader's page and the demo library
         run: pnpm --filter @library/apple build
       - name: Build the app and run its tests
-        run: node apps/apple/scripts/xcode-test.ts --pictures
+        run: node apps/apple/scripts/xcode-test.ts --pictures ${{ matrix.only }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: screenshots
+          name: screenshots ${{ matrix.part }}
           path: apps/apple/screenshots
           if-no-files-found: ignore
 
@@ -62,7 +73,8 @@ jobs:
       - run: rm -rf apps/apple/screenshots
       - uses: actions/download-artifact@v5
         with:
-          name: screenshots
+          pattern: screenshots *
+          merge-multiple: true
           path: apps/apple/screenshots
       - name: Commit them to the pull request's branch
         env:

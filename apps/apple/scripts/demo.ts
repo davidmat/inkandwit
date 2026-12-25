@@ -1,4 +1,5 @@
 /** The demo library: what the API answers to the app's reads, from the web screens' fixtures. */
+import { contentText } from "@library/reader";
 import type { Item } from "@library/schema";
 import * as F from "../../web/screens/fixtures";
 
@@ -6,6 +7,15 @@ const on = (shelf: Item["shelf"]) => F.ITEMS.filter((item) => item.shelf === she
 const list = (items: Item[]) => ({ items, next: null });
 const count = (shelf: Item["shelf"]) => on(shelf).length;
 const reading = on("reading").filter((item) => item.status === "ready");
+
+/** Each highlight where its words are: the fixtures' places are of an older text. */
+const text = contentText(F.ARTICLE);
+const highlights = F.HIGHLIGHTS.map((highlight) => {
+  const start = text.indexOf(highlight.quote);
+  return start < 0
+    ? highlight
+    : { ...highlight, position: { start, end: start + highlight.quote.length } };
+});
 
 export const DEMO = {
   now: F.NOW,
@@ -41,7 +51,7 @@ export const DEMO = {
       extractor: { name: "demo", version: "1" },
       quality: 1,
     },
-    "/items/*/highlights": { highlights: F.HIGHLIGHTS, notes: F.NOTES },
+    "/items/*/highlights": { highlights, notes: F.NOTES },
     "/items/*/enrichment": F.ENRICHMENT,
   },
 };

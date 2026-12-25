@@ -107,12 +107,14 @@ final class ScreensTests: XCTestCase {
             NSPredicate(format: "label CONTAINS %@", "years of AI research")
         ).firstMatch
         XCTAssert(words.waitForExistence(timeout: 20))
+        // The article opens where the demo member stopped, and these words are its first.
         sleep(2)
+        for _ in 0..<5 where !words.isHittable { app.webViews.firstMatch.swipeDown() }
         words.press(forDuration: 1.2)
         let note = text(app, "Add note")
         let isOffered = note.waitForExistence(timeout: 5)
         picture("selection", dark: false)
-        XCTAssert(isOffered, "\(app.menuItems.debugDescription) \(app.menus.debugDescription)")
+        XCTAssert(isOffered, "the menu over a selection has: \(app.buttons.allElementsBoundByIndex.map(\.label))")
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 5))
         picture("highlight", dark: false)
