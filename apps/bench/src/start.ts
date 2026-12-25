@@ -138,6 +138,7 @@ export async function planRun(input: {
           setting: candidate.setting,
           bench,
           judged: request.judged,
+          summaryInTwo: request.summaryInTwo,
         });
     estimate.push({
       workload,

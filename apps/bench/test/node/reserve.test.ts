@@ -1,4 +1,4 @@
-import { RECIPE_MAX_TOKENS, THINKING_ROOM } from "@library/ai";
+import { GIST_TOKENS, RECIPE_MAX_TOKENS, THINKING_ROOM, WHY_TOKENS } from "@library/ai";
 import { describe, expect, it } from "vitest";
 import { highestUsage } from "../../src/reserve";
 
@@ -30,5 +30,39 @@ describe("what a recipe case may use (#526)", () => {
     );
     expect(used.output).toBe(RECIPE_MAX_TOKENS + THINKING_ROOM);
     expect(used.input).toBeLessThan(3_000);
+  });
+});
+
+describe("what a summarise case may use (decision 1000)", () => {
+  const c = {
+    id: "s",
+    item: {
+      title: "T",
+      url: "https://example.com/",
+      type: "article",
+      text: "words ".repeat(2_000),
+    },
+    owner: { topics: [], recent: [] },
+    expect: { language: "en", mentions: [] },
+  };
+
+  it("holds the app's one call for a run that asks as the app does", () => {
+    const one = highestUsage("summarise", c, null);
+    expect(one.output).toBe(1_200 + THINKING_ROOM);
+    expect(highestUsage("summarise", c, null, false)).toEqual(one);
+  });
+
+  it("holds both calls for a run that asks in two, with the text sent once", () => {
+    const one = highestUsage("summarise", c, null);
+    const two = highestUsage("summarise", c, null, true);
+    expect(two.output).toBe(GIST_TOKENS + WHY_TOKENS + 2 * THINKING_ROOM);
+    expect(two.input).toBeGreaterThan(one.input);
+    // The second call is given the first's answer, not the item's text again: what it adds
+    // is the same however long the text is.
+    const long = { ...c, item: { ...c.item, text: c.item.text.repeat(4) } };
+    expect(
+      highestUsage("summarise", long, null, true).input -
+        highestUsage("summarise", long, null).input,
+    ).toBe(two.input - one.input);
   });
 });
