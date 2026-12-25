@@ -1,6 +1,6 @@
 # Scaling from 10 to a million members
 
-An analysis, written on 20/12/2026 at the owner's request, of what the app as it stands on `main` needs to carry 10, 100, 1,000, 100,000 and 1,000,000 members. Nothing here is built and nothing here is decided: it is the raw material for milestone 22 ([#57](https://github.com/davidmat/inkandwit/issues/57)). The work for the first two stages is filed as issues with the label `scaling`; the later stages are described so that the early work does not close a door.
+An analysis, written on 20/12/2026 at the owner's request, of what the app as it stands on `main` needs to carry 10, 100, 1,000, 100,000 and 1,000,000 members. It began as raw material, with nothing built and nothing decided, and is now the working page of milestone 22 ([#57](https://github.com/davidmat/inkandwit/issues/57)): the work for 10 members is built, the page says so where it is, and one thing is decided, where a library lives beyond one database (decisions 998 and 999, [A library in its member's own store](member-stores.md)). Everything else here is still analysis. The work for the first two stages is filed as issues with the label `scaling`; the later stages are described so that the early work does not close a door.
 
 Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostly upward: read them again when a stage starts.
 
@@ -9,7 +9,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 - **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs about 10, and 20 at the very most. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At the 245 KB an item measured today that is about 40,000 items for everyone together, 40 members with 1,000 items each; at the 150 KB the sums below hope for, 65,000 items and 65 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
-- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
+- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in a store of its own (a Durable Object of a new class, beside the Librarian's), and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it was decided on 25/12/2026 (decision 998, [A library in its member's own store](member-stores.md)); it has to be built before the database passes 70% of its 10 GB.
 - Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
 
 ## What was measured
@@ -96,7 +96,7 @@ Steps of the schedule, on the first tick over a full database with nothing due f
 
 What this says:
 
-- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's ([#447](https://github.com/davidmat/inkandwit/issues/447)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
+- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's. It stays so until a library has a store and an index of its own ([#447](https://github.com/davidmat/inkandwit/issues/447) was closed into that, decision 998, [#556](https://github.com/davidmat/inkandwit/issues/556)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
 - **Eight reads scan the member's own library to answer something small**: one item's enrichment reads 20,000 rows in a library of 10,000 items. No wall, but D1 bills rows read and these are the pages opened most ([#505](https://github.com/davidmat/inkandwit/issues/505)).
 - **The statistics step is the heaviest thing the app does**: the 39 million rows are 31 days counted at once, about 1.3 million rows for each count of one day at this size. After that it counts the open day again once an hour, so 24 counts and about 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
 - **The stalled-stages step reads every pipeline job every 15 minutes**, 38 million rows a day at this size to find nothing ([#504](https://github.com/davidmat/inkandwit/issues/504)). A partial index ends it, and it is the cheapest fix on this list.
@@ -115,7 +115,7 @@ What was fixed since, and measured again the same day at 10 members of 10,000 it
 | `GET /items/{id}/enrichment` | 20,023 | 23 | An index of an item's tags |
 | `GET /pages/{id}` | 10,015 | 13 | An index of what the Librarian did for a comment |
 | `GET /shelves` | 20,003 | 10,002 | Counted from an index in its own order: one row an item, not two |
-| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest is [#447](https://github.com/davidmat/inkandwit/issues/447) |
+| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest goes with the store's own index ([#556](https://github.com/davidmat/inkandwit/issues/556)) |
 | `statistics` step, a month of days in which the rows were made | 33,986,741 | 6,552,076 | It goes from each account to its rows of the day ([#503](https://github.com/davidmat/inkandwit/issues/503), decision 994) |
 | `statistics` step, a month of days in which nothing was | 31,936,456 | 321,807 | The same: what is left is the count of what there is, a row for each item and page |
 
@@ -192,10 +192,10 @@ So each stage is also a question of what a member's month may cost and who pays 
 - The database holds what is queried and R2 what is read whole ([#439](https://github.com/davidmat/inkandwit/issues/439)); the logs stop growing ([#440](https://github.com/davidmat/inkandwit/issues/440)). Together they should bring an item under 40 KB, which makes 10 GB last for 250,000 items: about 250 typical members, so this buys the stage and not the next one.
 - The cron tick only chooses who is due; the queue does the work, a member at a time ([#441](https://github.com/davidmat/inkandwit/issues/441)). A feed is fetched once for all its followers ([#442](https://github.com/davidmat/inkandwit/issues/442)).
 - A save never waits behind background work or another member's import ([#443](https://github.com/davidmat/inkandwit/issues/443), with the dead-letter queue of [#64](https://github.com/davidmat/inkandwit/issues/64)).
-- Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
+- Read replicas ([#444](https://github.com/davidmat/inkandwit/issues/444)) are not built: closed into decision 998, since a store is placed by itself.
 - Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
-- Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
-- The decision on where a library lives, taken before the database passes 50% of its 10 GB ([#449](https://github.com/davidmat/inkandwit/issues/449)); the ways are compared under stage 1,000.
+- Search that depends on the member's library only comes with the store's own index ([#556](https://github.com/davidmat/inkandwit/issues/556)); [#447](https://github.com/davidmat/inkandwit/issues/447) was closed into it.
+- The decision on where a library lives was taken on 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's own store. The ways are compared under stage 1,000, and the design is [A library in its member's own store](member-stores.md).
 - Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
 
 ## Stage 1,000: a service
@@ -206,15 +206,15 @@ What has to be decided before this stage, in stage 100, is where a library lives
 
 | Way | For | Against |
 |---|---|---|
-| The library in its member's Durable Object (SQLite, 10 GB each, with its own full-text index), the shared D1 kept for accounts, sessions, invites, settings, the ledger, statistics, shared feeds and kept X posts | No ceiling on members; a library is one unit to place near its member, export, restore and delete; search and the Librarian read locally; isolation by construction, not by a `user_id` in every query | The largest change the app has seen: every library query moves behind the object; anything across members (statistics, re-embedding, migrations) becomes a fan-out; a schema change is rolled out object by object |
+| The library in a Durable Object of its member's (a class of its own beside the Librarian's; SQLite, 10 GB each, with its own full-text index), the shared D1 kept for accounts, sessions, invites, settings, the ledger, statistics, shared feeds and kept X posts | No ceiling on members; a library is one unit to place near its member, export, restore and delete; search reads locally; isolation by construction, not by a `user_id` in every query | The largest change the app has seen: every library query moves behind the object; anything across members (statistics, re-embedding, migrations) becomes a fan-out; a schema change is rolled out object by object |
 | Several D1 databases, members assigned to one | Smallest change to the code | Bindings are fixed at deploy, so a few hundred databases at most; still shared tables; moving a member is a copy |
 | Postgres through Hyperdrive, the escape route `docs/architecture.md` names | One database, ordinary tools | A second vendor and a server to size; 1,000,000 members are 40 TB and need sharding again |
 
-The recommendation is the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It starts as a decision record and a design in stage 100 ([#449](https://github.com/davidmat/inkandwit/issues/449)), then moves one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups, and is finished before the database reaches 70% of its 10 GB.
+**Decided on 25/12/2026: the first** (decision 998, design in [A library in its member's own store](member-stores.md), build in issues #552 to #561). The recommendation was the first: it is the only one that also serves the two stages after this, each member has a Durable Object already (the Librarian's, beside which the store is a class of its own), and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It starts as a decision record and a design in stage 100 ([#449](https://github.com/davidmat/inkandwit/issues/449)), then moves one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups, and is finished before the database reaches 70% of its 10 GB.
 
 Also in this stage:
 
-- **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save, and it needs a decision about what may be shared.
+- **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save. What may be shared is decided (decision 999) and it is built ahead of the stores ([#554](https://github.com/davidmat/inkandwit/issues/554)).
 - **A price, or a sponsor.** At 10,000 euros a month the allowance is no longer pocket money.
 - **Running it as a service.** Somebody is called when it breaks: alerts with an owner, a status page, restore of one member rehearsed, load tests in CI from the rig, the pre-release dependencies (Pi Durable, PiHarness, Email Service) on released versions. Milestones 20 and 21 cover most of this and should be done before this stage, not during it.
 - **Vectors:** choose the index by a hash of the member now, with one index, so that adding indexes later is configuration.
@@ -247,6 +247,6 @@ The database's size, as the portal will show it (#436), sets the pace, not the n
 
 1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #65 and #63.
 2. Before the database passes 25% of its 10 GB, which at today's 245 KB an item is about 10 typical members: the slimming (#439, #440). The schedules and feeds (#441, #442) before inviting past a few dozen members, then the rest of stage 100.
-3. Once the slimming is in and the size per item is measured: the decision on where a library lives (#449). It is due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first; the decision does not wait for it.
+3. The decision on where a library lives (#449) was taken on 25/12/2026, ahead of this order: each member's own store (decision 998). It was due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first.
 
 The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).
