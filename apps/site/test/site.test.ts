@@ -36,7 +36,7 @@ const DEPLOYED = (name: "site-url" | "api-url") =>
 
 describe("who answers for the data (decision 967)", () => {
   const named = {
-    VITE_CONTROLLER_NAME: "Ada <Lovelace> & Co",
+    VITE_CONTROLLER_NAME: "Ada <A.> Byron & Lovelace",
     VITE_CONTACT_EMAIL: "ada@example.test",
   };
 
@@ -48,8 +48,20 @@ describe("who answers for the data (decision 967)", () => {
       expect(text, page).not.toContain("no public contact address");
     }
     expect(withController("<!-- controller: who -->", controllerOf(named))).toContain(
-      "is Ada &lt;Lovelace&gt; &amp; Co, called the owner",
+      "is Ada &lt;A.&gt; Byron &amp; Lovelace, a private person and not a company, called the owner",
     );
+    // What becomes of a letter is said where the address is, and only in the policy.
+    const policy = (email: string) =>
+      withController(
+        repo("apps/site/privacy.html"),
+        controllerOf({ ...named, VITE_CONTACT_EMAIL: email }),
+      );
+    // Cloudflare forwards the app's own domain and no other (decision 976).
+    expect(policy("hello@inkandwit.app")).toContain("to the owner’s own mailbox");
+    expect(policy("ada@example.test")).not.toContain("own mailbox");
+    expect(policy("ada@example.test")).toContain("What you write there is used to answer you");
+    expect(withController(repo("apps/site/privacy.html"), null)).not.toContain("own mailbox");
+    expect(repo("apps/site/terms.html")).not.toContain("controller: letters");
   });
 
   it("is said without a name while the deploy gives none, or only half of it", () => {
