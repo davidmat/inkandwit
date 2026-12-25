@@ -6,6 +6,7 @@
     /// with `-demo YES`. Changes are kept in memory, so a test sees what it did.
     final class DemoTransport: Transport {
         private var answers: [String: Data]
+        private let files: [String: String]
         private var made = 0
 
         static func asked() -> DemoTransport? {
@@ -20,9 +21,13 @@
             else { fatalError("Run `pnpm --filter @library/apple build` first") }
             // The fixtures' clock stands still: their times are moved to now, so ages stay as drawn.
             let shift = Date.now.timeIntervalSince1970 * 1000 - (demo["now"] as? Double ?? 0)
+            files = demo["files"] as? [String: String] ?? [:]
             answers = found.compactMapValues {
                 try? JSONSerialization.data(withJSONObject: Self.moved($0, by: shift))
             }
+            guard var media = held(ItemMedia.self, "/items/r1/media") else { return }
+            media.player?.src = Self.recording().absoluteString
+            answers["/items/r1/media"] = json(media)
         }
 
         func send(_ request: URLRequest) async throws -> (Data, Int) {
@@ -34,10 +39,13 @@
             }
             switch (method, parts.first, parts.last) {
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
-            case ("PUT", "items", "progress"), ("POST", "items", "opened"),
+            case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),
                 ("POST", "items", "restore"):
                 return one(parts[1])
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
+            case ("POST", "items", "captures"): return capture(parts[1], body ?? [:])
+            case ("GET", "highlights", "media"):
+                return pictures[parts[1]].map { ($0, 200) } ?? (Data(), 404)
             case ("POST", "items", "items"), ("POST", "uploads", _):
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
@@ -78,6 +86,7 @@
             if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
             if path == "/sync", url.query() != nil { return (Data(Self.nothingNew.utf8), 200) }
+            if let file = files[path].flatMap({ Data(base64Encoded: $0) }) { return (file, 200) }
             if let data = answers[path] ?? answers["/\(parts[0])/*/\(parts.last ?? "")"]
             {
                 return (data, 200)
@@ -133,6 +142,47 @@
                 position: Position(start: place["start"] ?? 0, end: place["end"] ?? 0),
                 time: nil, rects: nil, capture: nil, createdAt: 0, updatedAt: 0)
             return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
+        }
+
+        /// What was captured, by the id it was given.
+        private var pictures: [String: Data] = [:]
+
+        private func capture(_ id: String, _ body: [String: Any]) -> (Data, Int) {
+            made += 1
+            let rect = (body["rect"] as? [String: Any])
+                .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+                .flatMap { try? JSONDecoder().decode(PageRect.self, from: $0) }
+            let image = body["image"] as? [String: String]
+            let highlight = Highlight(
+                id: "made-\(made)", itemId: id,
+                kind: HighlightKind(rawValue: body["kind"] as? String ?? ""),
+                quote: body["alt"] as? String ?? "", prefix: "", suffix: "", position: nil,
+                time: nil, rects: rect.map { [$0] },
+                capture: HighlightCapture(
+                    source: body["source"] as? String, mediaType: image?["mediaType"],
+                    at: body["at"] as? Double, description: "A part of the page, kept in the demo.",
+                    descriptionStatus: .done), createdAt: 0, updatedAt: 0)
+            pictures[highlight.id] = image?["data"].flatMap { Data(base64Encoded: $0) }
+            return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
+        }
+
+        /// Ten minutes of silence, as a file the player can open.
+        private static func recording() -> URL {
+            let file = URL.temporaryDirectory.appending(path: "demo-recording.wav")
+            let rate: UInt32 = 8_000
+            let length = rate * 2 * 600
+            func bytes(_ number: UInt32, _ count: Int) -> [UInt8] {
+                (0..<count).map { UInt8(truncatingIfNeeded: number >> (8 * UInt32($0))) }
+            }
+            let head: [[UInt8]] = [
+                Array("RIFF".utf8), bytes(36 + length, 4), Array("WAVEfmt ".utf8), bytes(16, 4),
+                bytes(1, 2), bytes(1, 2), bytes(rate, 4), bytes(rate * 2, 4), bytes(2, 2),
+                bytes(16, 2), Array("data".utf8), bytes(length, 4),
+            ]
+            var data = Data(head.joined())
+            data.append(Data(count: Int(length)))
+            try? data.write(to: file)
+            return file
         }
 
         // MARK: The Librarian

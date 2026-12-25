@@ -1,18 +1,131 @@
 /** The demo library: what the API answers to the app's reads, from the web screens' fixtures. */
 import { contentText } from "@library/reader";
 import type {
+  Block,
   CardList,
   ChatHistory,
   ConnectorList,
+  Highlight,
   Item,
+  ItemContent,
+  ItemMedia,
   Page,
   PageList,
+  PdfLayout,
   SyncPage,
 } from "@library/schema";
+import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
 import * as F from "../../web/screens/fixtures";
 
-const on = (shelf: Item["shelf"]) => F.ITEMS.filter((item) => item.shelf === shelf);
+/** A recording, which the web's fixtures have only within a text. `DemoTransport` makes its file. */
+const RECORDING: Item = {
+  ...(F.ITEMS[0] as Item),
+  id: "r1",
+  type: "audio",
+  title: "An afternoon in the print shop",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/shop-talk",
+  shelf: "stacks",
+  readingFraction: 0.35,
+  mediaPosition: 210,
+};
+const ITEMS = [
+  // A video YouTube has: the player asks it even in the demo library.
+  ...F.ITEMS.map((item) =>
+    item.id === "v1" ? { ...item, url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" } : item,
+  ),
+  RECORDING,
+];
+
+const said = (start: number, text: string): Block => ({
+  type: "paragraph",
+  content: [{ text }],
+  time: { start, end: start + 20 },
+});
+const TRANSCRIPT: Block[] = [
+  said(0, "We print on Thursdays, because the ink wants a day to dry before anybody folds it."),
+  said(
+    95,
+    "The drum is the part people ask about. It holds one colour, and it is heavier than it looks.",
+  ),
+  said(210, "When the second colour lands a little beside the first, that is not a mistake to me."),
+  said(340, "Somebody always asks whether a screen could do the same, and I hand them a sheet."),
+];
+
+/** A paper of two pages, drawn as a PDF, with its text and where each line of it is. */
+const LINES: { page: number; x: number; y: number; size: number; words: string }[] = [
+  { page: 0, x: 72, y: 110, size: 24, words: "Attention is all you need" },
+  { page: 0, x: 72, y: 142, size: 12, words: "A demo page in place of the paper" },
+  ...[
+    "A page of a PDF is drawn the way it was printed,",
+    "with its columns, its tables and its figures.",
+    "The words lie over the picture, so they can be",
+    "selected, highlighted and searched like any text.",
+    "A figure without words is captured as a region.",
+  ].map((words, n) => ({ page: 0, x: 72, y: 190 + n * 24, size: 16, words })),
+  { page: 1, x: 72, y: 110, size: 18, words: "The second page" },
+  { page: 1, x: 72, y: 150, size: 16, words: "The reader opens on the page where it was left." },
+];
+const PAPER: Block[] = LINES.map(({ words }) => ({
+  type: "paragraph",
+  content: [{ text: words }],
+}));
+const PAGE = { width: 612, height: 792 };
+const paperText = contentText(PAPER);
+const pdf = makePdf(
+  [0, 1].map((page) => ({
+    ...PAGE,
+    texts: LINES.filter((line) => line.page === page).map(({ words, x, y, size }) => ({
+      text: words,
+      x,
+      y,
+      size,
+    })),
+  })),
+);
+const layout: PdfLayout = {
+  pages: [0, 1].map((page) => ({
+    ...PAGE,
+    spans: LINES.filter((line) => line.page === page).map(({ words, x, y, size }) => ({
+      o: paperText.indexOf(words),
+      l: words.length,
+      x: x / PAGE.width,
+      y: (y - size * 0.8) / PAGE.height,
+      w: helveticaWidth(words, size) / PAGE.width,
+      h: (size * 1.1) / PAGE.height,
+    })),
+  })),
+};
+const content = (itemId: string, blocks: Block[]): ItemContent => ({
+  itemId,
+  blocks,
+  extractor: { name: "demo", version: "1" },
+  quality: 1,
+});
+const media = (itemId: string, player: ItemMedia["player"]): ItemMedia => ({
+  itemId,
+  player,
+  transcript: { status: "done", source: "captions", partial: false, error: null },
+  visual: { status: "none", scenes: [], partial: false, error: null },
+  body: [],
+});
+
+const on = (shelf: Item["shelf"]) => ITEMS.filter((item) => item.shelf === shelf);
 const reading = on("reading").filter((item) => item.status === "ready");
+
+const paperQuote = "selected, highlighted and searched like any text.";
+const PAPER_HIGHLIGHT: Highlight = {
+  ...(F.HIGHLIGHTS[0] as Highlight),
+  id: "hp1",
+  itemId: "p1",
+  quote: paperQuote,
+  position: {
+    start: paperText.indexOf(paperQuote),
+    end: paperText.indexOf(paperQuote) + paperQuote.length,
+  },
+  rects: null,
+};
 
 /** Each highlight where its words are: the fixtures' places are of an older text. */
 const text = contentText(F.ARTICLE);
@@ -43,13 +156,15 @@ const pages = Object.fromEntries(
 
 export const DEMO = {
   now: F.NOW,
+  /** What is no JSON, in Base64. */
+  files: { "/items/p1/file": Buffer.from(pdf).toString("base64") },
   answers: {
     "/me": { id: "demo", name: "Ada", admin: false },
     // The whole library in one page.
     "/sync": {
-      items: F.ITEMS,
-      texts: F.ITEMS.map((item) => ({ itemId: item.id, updatedAt: item.updatedAt })),
-      highlights,
+      items: ITEMS,
+      texts: ITEMS.map((item) => ({ itemId: item.id, updatedAt: item.updatedAt })),
+      highlights: [...highlights, PAPER_HIGHLIGHT],
       notes: F.NOTES,
       sources: F.SOURCES.map(({ unreadCount: _count, ...source }) => source),
       entries: F.ENTRIES,
@@ -71,12 +186,12 @@ export const DEMO = {
       })),
     },
     "/search": { results: F.SEARCH, meaning: true },
-    "/items/*/content": {
-      itemId: "demo",
-      blocks: F.ARTICLE,
-      extractor: { name: "demo", version: "1" },
-      quality: 1,
-    },
+    "/items/*/content": content("demo", F.ARTICLE),
+    "/items/p1/content": content("p1", PAPER),
+    "/items/p1/layout": layout,
+    "/items/r1/content": content("r1", TRANSCRIPT),
+    "/items/v1/media": media("v1", { kind: "youtube", videoId: "aqz-KE-bpKQ" }),
+    "/items/r1/media": media("r1", { kind: "audio", src: "demo:recording" }),
     "/items/*/enrichment": F.ENRICHMENT,
     "/entries/*/content": F.entryContent("en1", "feed"),
     ...entryTexts,

@@ -40,6 +40,7 @@ export const ROOTS = [
   "Item",
   "ItemEnrichment",
   "ItemHighlights",
+  "ItemMedia",
   "Me",
   "Page",
   "PageList",
@@ -57,6 +58,7 @@ const UNREAD = new Set(["Block"]);
 const RENAMED: Record<string, string> = {
   Capture: "HighlightCapture",
   Link: "ItemLink",
+  MediaPlayer: "ItemPlayer",
   Progress: "ReadingProgress",
   Tag: "ItemTag",
 };

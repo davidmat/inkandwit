@@ -138,6 +138,8 @@ private struct EntryReader: View {
     @AppStorage("reading-size") private var size = TextSize.medium
     @State private var model: EntryModel
     @State private var page: ReaderPage
+    /// A video of YouTube in the text, which plays above it.
+    @State private var player: Player?
 
     init(id: String, library: Library) {
         _model = State(wrappedValue: EntryModel(id: id, library: library))
@@ -145,29 +147,42 @@ private struct EntryReader: View {
     }
 
     var body: some View {
-        text
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Ink.paper.color.ignoresSafeArea())
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { bars }
-            .toolbarVisibility(.hidden, for: .tabBar)
-            .task {
-                page.onLink = { openURL($0) }
-                // An entry is not in the library yet, so nothing in it can be marked (decision 441).
-                page.view.offer = .nothing
-                await model.load()
+        VStack(spacing: 0) {
+            if let player { PlayerPanel(player: player, close: close) }
+            text.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Ink.paper.color.ignoresSafeArea())
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { bars }
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .task {
+            page.onLink = { openURL($0) }
+            page.on.playing = { player?.pause() }
+            page.on.video = { src, id, second in
+                player?.stop()
+                player = Player(
+                    .youtube(id), src: src, title: model.entry?.name ?? "", artist: "",
+                    from: second, starts: true, onStart: { [weak page] in page?.pause() })
             }
-            .onChange(of: app.changes) { model.read() }
-            .onChange(of: model.text) { draw() }
-            .onChange(of: model.note) { page.note(model.note) }
-            .onChange(of: size) { page.resize(size) }
-            .onDisappear { page.quiet() }
+            // An entry is not in the library yet, so nothing in it can be marked (decision 441).
+            page.view.offer = .nothing
+            await model.load()
+        }
+        .onChange(of: app.changes) { model.read() }
+        .onChange(of: model.text) { draw() }
+        .onChange(of: model.note) { page.note(model.note) }
+        .onChange(of: size) { page.resize(size) }
+        .onDisappear {
+            page.quiet()
+            close()
+        }
     }
 
     @ViewBuilder private var text: some View {
         if model.text != nil {
-            ReaderWebView(page: page).ignoresSafeArea()
+            ReaderWebView(page: page)
+                .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
@@ -176,6 +191,11 @@ private struct EntryReader: View {
         } else {
             ProgressView("Loading…").font(.meta)
         }
+    }
+
+    private func close() {
+        player?.stop()
+        player = nil
     }
 
     private var url: URL? { model.entry.flatMap { URL(string: $0.url) } }

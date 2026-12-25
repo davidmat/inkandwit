@@ -3425,6 +3425,7 @@ export interface components {
         MediaPlace: {
             src: string;
             at: number;
+            setAt?: number;
         };
         MediaPlayer: {
             /** @constant */

@@ -56,6 +56,15 @@ async function capture(cookie: string, itemId: string, body: unknown) {
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
+/** The same capture with a key, as a phone sends it again when it heard no answer. */
+const again = (cookie: string, itemId: string, body: unknown) =>
+  call(`/items/${itemId}/captures`, {
+    method: "POST",
+    cookie,
+    headers: { "Idempotency-Key": "capture-once" },
+    body: JSON.stringify(body),
+  });
+
 async function listed(cookie: string, itemId: string) {
   return ItemHighlights.parse(await (await call(`/items/${itemId}/highlights`, { cookie })).json());
 }
@@ -69,6 +78,20 @@ async function search(cookie: string, q: string) {
 const describes = () => gateway.callsFor("describe");
 
 describe("capturing an image in the reading view", () => {
+  it("makes one capture of one that is sent twice", async () => {
+    const { cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pipelines-twice", ARTICLE);
+    const body = {
+      kind: "image",
+      source: DIAGRAM,
+      image: { mediaType: "image/png", data: pngData() },
+    };
+    const first = await again(cookie, itemId, body);
+    expect(first.status).toBe(201);
+    expect(await (await again(cookie, itemId, body)).json()).toEqual(await first.json());
+    expect((await listed(cookie, itemId)).highlights).toHaveLength(1);
+  });
+
   it("stores it in R2 with its source, describes it, finds it by search and syncs it", async () => {
     const { cookie } = await createUser();
     const itemId = await saveAndProcess(cookie, "https://example.com/pipelines", ARTICLE);

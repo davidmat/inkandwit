@@ -417,15 +417,21 @@ final class Kept {
                 item.shelf = .reading
                 item.resurfaced = false
             }
-        case .place(let id, let offset, let fraction):
+        case .place(let id, let offset, let fraction, let page):
             try change(id) { item in
                 item.readingOffset = offset
-                item.readingFraction = fraction
-                if fraction >= 0.97 {
-                    item.progress = .finished
-                } else if fraction > 0 || offset > 0, item.progress == .unread {
-                    item.progress = .inProgress
-                }
+                if let page { item.page = page }
+                item.came(to: fraction, isStarted: offset > 0)
+            }
+        case .playing(let id, let at, let fraction):
+            try change(id) { item in
+                item.mediaPosition = at
+                item.came(to: fraction, isStarted: at > 0)
+            }
+        case .heard(let id, let src, let at, _):
+            try change(id) { item in
+                item.mediaPlaces.removeAll { $0.src == src }
+                if at > 0 { item.mediaPlaces.append(MediaPlace(src: src, at: at, setAt: made)) }
             }
         case .highlight(let id, let item, let selection):
             try put(
@@ -433,6 +439,15 @@ final class Kept {
                     id: id, itemId: item, kind: .text, quote: selection.quote,
                     prefix: selection.prefix, suffix: selection.suffix,
                     position: selection.position, time: nil, rects: nil, capture: nil,
+                    createdAt: made, updatedAt: made), round)
+        case .capture(let id, let item, let capture):
+            try put(
+                Highlight(
+                    id: id, itemId: item, kind: capture.kind, quote: capture.alt ?? "", prefix: "",
+                    suffix: "", position: nil, time: nil, rects: capture.rect.map { [$0] },
+                    capture: HighlightCapture(
+                        source: capture.source ?? capture.src, mediaType: capture.image?.mediaType,
+                        at: capture.at, description: nil, descriptionStatus: .pending),
                     createdAt: made, updatedAt: made), round)
         case .removeHighlight(let id, _):
             try database.run("DELETE FROM highlights WHERE id = ?", .text(id))
@@ -699,6 +714,14 @@ final class Kept {
             .first
     }
 
+    /// The version of the text that is kept, which can be older than the API's.
+    func heldVersion(_ item: String) -> Double? {
+        (try? database.rows(
+            "SELECT held FROM texts WHERE item = ? AND json IS NOT NULL AND held IS NOT NULL",
+            .text(item)
+        ) { $0.number(0) })?.first
+    }
+
     /// Keeps a text that was asked for when `version` was the one the API had.
     func keep(text: Data, of item: String, version: Double) throws {
         try database.together {
@@ -802,5 +825,17 @@ final class Kept {
     private static func folded(_ words: [String?]) -> String {
         words.compactMap { $0 }.joined(separator: " ")
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+extension Item {
+    /// Reading on moves its progress, and never back, as the API has it.
+    fileprivate mutating func came(to fraction: Double, isStarted: Bool) {
+        readingFraction = fraction
+        if fraction >= 0.97 {
+            progress = .finished
+        } else if fraction > 0 || isStarted, progress == .unread {
+            progress = .inProgress
+        }
     }
 }

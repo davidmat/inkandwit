@@ -24,6 +24,7 @@ const ROUTES: [method: string, path: RegExp][] = [
   // Sent again after its item was deleted, it would be saved once more.
   ["POST", /^\/entries\/[^/]+\/save$/],
   ["POST", /^\/items\/[^/]+\/highlights$/],
+  ["POST", /^\/items\/[^/]+\/captures$/],
   ["DELETE", /^\/highlights\/[^/]+$/],
   ["POST", /^\/notes$/],
   ["PATCH", /^\/notes\/[^/]+$/],

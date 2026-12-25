@@ -32,9 +32,10 @@ final class Server: Transport {
         asked.filter { $0.method != "GET" && !$0.path.hasSuffix("/opened") }
     }
 
-    func library(_ kept: Kept = Kept.inMemory()) -> Library {
+    func library(_ kept: Kept = Kept.inMemory(), files: Files = .temporary()) -> Library {
         let library = Library(
-            api: API(base: URL(string: "https://api.example")!, transport: self), kept: kept)
+            api: API(base: URL(string: "https://api.example")!, transport: self), kept: kept,
+            files: files)
         library.api.token = "app.secret"
         return library
     }
@@ -128,8 +129,33 @@ final class Server: Transport {
             items[id]?.shelf = Shelf(rawValue: asked.body["shelf"] as? String ?? "")
             return item(id)
         case ("PUT", "items", "progress"):
-            items[id]?.readingOffset = asked.body["offset"] as? Int
+            if let offset = asked.body["offset"] as? Int { items[id]?.readingOffset = offset }
+            if let at = asked.body["position"] as? Double { items[id]?.mediaPosition = at }
+            if let page = asked.body["page"] as? Int { items[id]?.page = page }
+            items[id]?.readingFraction = asked.body["fraction"] as? Double ?? 0
             return item(id)
+        case ("PUT", "items", "place"):
+            let src = asked.body["src"] as? String ?? ""
+            items[id]?.mediaPlaces = [
+                MediaPlace(src: src, at: asked.body["at"] as? Double ?? 0, setAt: 1)
+            ]
+            return item(id)
+        case ("GET", "items", "layout"): return (Data(#"{"pages":[]}"#.utf8), 200)
+        case ("GET", "items", "file"): return (Data("a PDF".utf8), 200)
+        case ("POST", "items", "captures"):
+            made += 1
+            let image = asked.body["image"] as? [String: String]
+            let highlight = Highlight(
+                id: "api-\(made)", itemId: id,
+                kind: HighlightKind(rawValue: asked.body["kind"] as? String ?? ""),
+                quote: asked.body["alt"] as? String ?? "", prefix: "", suffix: "", position: nil,
+                time: nil, rects: nil,
+                capture: HighlightCapture(
+                    source: asked.body["source"] as? String, mediaType: image?["mediaType"],
+                    at: asked.body["at"] as? Double, description: nil, descriptionStatus: .pending),
+                createdAt: 5, updatedAt: 5)
+            highlights[highlight.id] = highlight
+            return json(HighlightCreated(highlight: highlight, note: nil), 201)
         case ("POST", "items", "highlights"):
             made += 1
             let place = asked.body["position"] as? [String: Int] ?? [:]

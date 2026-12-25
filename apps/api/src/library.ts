@@ -1071,18 +1071,27 @@ export class Library {
    * Saves where the member is in a video or a recording of the body that is ten minutes or longer
    * (decision 1055). "absent" when the item, or a block at that address in it, is not there, and
    * "short" for one that keeps no place. Listening on touches the item, as reading further does,
-   * and moves neither its progress nor its shelf.
+   * and moves neither its progress nor its shelf. `made` is when the member was there: a place
+   * sent late does not undo a later one (decision 1106).
    */
-  async savePlace(itemId: string, update: PlaceUpdate): Promise<Item | "absent" | "short"> {
+  async savePlace(
+    itemId: string,
+    update: PlaceUpdate,
+    made?: number,
+  ): Promise<Item | "absent" | "short"> {
     return this.fromStored(itemId, async (stored) => {
       const item = await this.getItem(itemId);
       const block = mediaOf(stored?.blocks ?? []).find((media) => media.src === update.src);
       if (!item || !block) return "absent";
       if (Math.max(block.duration ?? 0, update.duration ?? 0) < LONG_MEDIA_SECONDS) return "short";
       const at = now();
+      const setAt = made ?? at;
+      const kept = item.mediaPlaces.find((place) => place.src === update.src);
+      if (kept?.setAt !== undefined && kept.setAt > setAt) return item;
       const mediaPlaces = withPlace(item.mediaPlaces, {
         src: update.src,
         at: Math.round(update.at * 10) / 10,
+        setAt,
       });
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
