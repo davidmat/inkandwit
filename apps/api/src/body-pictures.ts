@@ -25,7 +25,7 @@ import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 
 /** The describe model and its fallback, as a shared key names them. */
-async function describedBy(env: Env): Promise<string> {
+async function describedBy(env: Parameters<typeof effectiveConfig>[0]): Promise<string> {
   const { describe } = await effectiveConfig(env);
   return `${describe?.model ?? ""}|${describe?.fallback ?? ""}`;
 }
