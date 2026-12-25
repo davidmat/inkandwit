@@ -86,6 +86,10 @@ export async function dailyReview(
   return { moved, cardId };
 }
 
+/** SQL: the names of an item's Topics, joined by a character no name holds. */
+const TOPICS_OF = `(SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topic_id
+  WHERE it.item_id = i.id AND it.deleted_at IS NULL AND t.deleted_at IS NULL)`;
+
 interface Candidate extends ItemRow {
   topics: string | null;
 }
@@ -109,11 +113,16 @@ export async function upNext(
   const [{ results }, interests] = await Promise.all([
     db
       .prepare(
-        `SELECT ${columns},
-           (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topic_id
-            WHERE it.item_id = i.id AND it.deleted_at IS NULL AND t.deleted_at IS NULL) AS topics
-         FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL
-           AND (i.shelf = 'reading' OR (i.shelf = 'stacks' AND i.resurfaced_at IS NOT NULL))`,
+        // Two reads of an index each: asked as one condition with an OR, every item of the
+        // library was read to find the Reading shelf and the few resurfaced ones (issue #505).
+        // The second names its index, which is those few: left to choose, the planner reads the
+        // whole of the Stacks through the index of the shelves.
+        `SELECT ${columns}, ${TOPICS_OF} AS topics FROM items i
+         WHERE i.user_id = ?1 AND i.shelf = 'reading' AND i.deleted_at IS NULL
+         UNION ALL
+         SELECT ${columns}, ${TOPICS_OF} AS topics FROM items i INDEXED BY items_resurfaced
+         WHERE i.user_id = ?1 AND i.shelf = 'stacks' AND i.resurfaced_at IS NOT NULL
+           AND i.deleted_at IS NULL`,
       )
       .bind(userId)
       .all<Candidate>(),

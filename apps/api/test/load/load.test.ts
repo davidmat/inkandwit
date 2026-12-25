@@ -30,7 +30,7 @@ const LOAD = /^(\d+)x(\d+)$/.exec(env.LOAD ?? "");
 const GROWS: Record<string, string> = {
   // One search index holds everyone's text: a keyword search reads every member's matches and
   // then keeps the asker's.
-  "GET /search": "https://github.com/davidmat/inkandwit/issues/447",
+  "GET /search": "https://github.com/davidmat/inkandwit/issues/556",
 };
 
 /** A member whose library has one of everything, and `items` items in bulk beside it. */
@@ -92,12 +92,12 @@ describe.skipIf(LOAD)("a member's reads", () => {
  */
 const OWN_GROWS: Record<string, string> = {
   "GET /shelves": "a count: one row of an index for each item, which the test holds it to",
-  "GET /up-next": "it chooses from the whole Reading shelf (#505)",
+  "GET /up-next": "it ranks the Reading shelf, which is a quarter of the rig's library",
   "GET /encyclopedia": "it counts every topic's items and a month of revisions (#505)",
-  "GET /search": "one index holds everyone's text (#447), and it sums the month's ledger (#505)",
+  "GET /search": "one index holds everyone's text (#556), and it sums the month's ledger (#440)",
   "GET /sources": "a count: the unread entries of each source",
   "GET /sources/export": "a count: the unread entries of each source",
-  "GET /membership": "it sums the month's ledger rows (#505)",
+  "GET /membership": "it sums the month's ledger rows (#440)",
   "GET /membership/export": "it lists every item, to cut the archive into parts",
   "GET /membership/card": "it counts the items, highlights and pages (#505)",
 };
@@ -282,7 +282,12 @@ describe.skipIf(!LOAD)("the load report", () => {
       .bind(now, now - 30 * 86_400_000)
       .run();
     const first = await measureSteps();
-    const steps = await measureSteps();
+    // The statement of each step that read the most: where to look when a step reads much.
+    const most = new Map<string, { rows: number; sql: string }>();
+    const steps = await measureSteps(undefined, (step, sql, rowsRead) => {
+      if (rowsRead > (most.get(step)?.rows ?? 100))
+        most.set(step, { rows: rowsRead, sql: sql.replace(/\s+/g, " ").slice(0, 300) });
+    });
     console.log(
       [
         `### ${members} members of ${items} items`,
@@ -297,6 +302,10 @@ describe.skipIf(!LOAD)("the load report", () => {
         ),
         "",
         report("Steps of the schedule, a tick with nothing due", steps),
+        "",
+        "#### The statement that read the most, for each step that read over a hundred rows in one",
+        "",
+        ...[...most].map(([step, { rows, sql }]) => `- \`${step}\`, ${rows} rows: \`${sql}\``),
       ].join("\n"),
     );
     expect(reads.length).toBeGreaterThan(40);
