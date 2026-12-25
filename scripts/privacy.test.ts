@@ -101,6 +101,19 @@ describe("who else handles the data", () => {
         expect(policy, name).toContain(name);
     }
   });
+
+  it("is told to members: the web search provider in use is the one the policy describes", () => {
+    const providers = new Set(
+      [...read("apps/api/wrangler.jsonc").matchAll(/"websearch": \{ "model": "(\w+)"/g)].map(
+        (match) => match[1],
+      ),
+    );
+    expect(providers.size).toBe(1);
+    const described = read("apps/site/privacy.html").match(
+      /<strong>(\w+)<\/strong> receives the Librarian&rsquo;s searches/,
+    )?.[1];
+    expect(described?.toLowerCase()).toBe([...providers][0]);
+  });
 });
 
 describe("cookies", () => {
