@@ -9,6 +9,10 @@ struct MoreTests {
         String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
     }
 
+    private func say(_ value: some Encodable, _ status: Int) -> (String, Int) {
+        ((try? text(value)) ?? "", status)
+    }
+
     private func draft(
         _ id: String = "d", _ body: String = "First.", at version: Double = 1,
         citations: [DraftCitation] = []
@@ -36,19 +40,16 @@ struct MoreTests {
         server.instead = { asked in
             let parts = asked.path.split(separator: "/").map(String.init)
             guard parts.first == "drafts" else { return nil }
-            func say(_ value: some Encodable, _ status: Int) -> (String, Int) {
-                ((try? self.text(value)) ?? "", status)
-            }
             switch (asked.method, parts.count) {
             case ("GET", 1):
-                return say(DraftList(drafts: desk.drafts.values.sorted { $0.id < $1.id }), 200)
-            case ("GET", _): return desk.drafts[parts[1]].map { say($0, 200) } ?? ("{}", 404)
+                return self.say(DraftList(drafts: desk.drafts.values.sorted { $0.id < $1.id }), 200)
+            case ("GET", _): return desk.drafts[parts[1]].map { self.say($0, 200) } ?? ("{}", 404)
             case ("POST", 1):
                 desk.made += 1
                 var made = self.draft("made-\(desk.made)", asked.body["body"] as? String ?? "", at: 50)
                 made.title = asked.body["title"] as? String ?? ""
                 desk.drafts[made.id] = made
-                return say(made, 201)
+                return self.say(made, 201)
             case ("PATCH", _):
                 guard var draft = desk.drafts[parts[1]] else { return ("{}", 404) }
                 guard draft.updatedAt == asked.body["basedOn"] as? Double else {
@@ -58,7 +59,7 @@ struct MoreTests {
                 draft.body = asked.body["body"] as? String ?? ""
                 draft.updatedAt += 1
                 desk.drafts[draft.id] = draft
-                return say(draft, 200)
+                return self.say(draft, 200)
             default: return nil
             }
         }
