@@ -12,7 +12,7 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | 3, first half ([#586](https://github.com/davidmat/inkandwit/issues/586)) | Periodicals: entries, sources and folders, Save, Subscribe | Built |
 | 3, second half ([#588](https://github.com/davidmat/inkandwit/issues/588)) | The Librarian: the Bulletin, Chat and the Encyclopedia with its comments | Built |
 | 4, first half ([#590](https://github.com/davidmat/inkandwit/issues/590)) | Videos, recordings and PDFs in the app, and captures of a picture, a part of a page and a moment | Built |
-| 4, second half ([#591](https://github.com/davidmat/inkandwit/issues/591)) | Collections, the Writing desk, Membership and Deleted | Planned |
+| 4, second half ([#591](https://github.com/davidmat/inkandwit/issues/591)) | Collections, the Writing desk, Membership and Deleted | Built |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
@@ -37,7 +37,12 @@ What is no article is played and drawn in the app too (decisions 1112 and 1113):
 
 An item that has no player here, and a PDF whose pages cannot be drawn, still offer the place they came from.
 
-The account sheet links to Membership in the web app, where everything about an account is changed, and signs out.
+The account sheet, behind the button at the top left of every tab, holds what the tab bar has no place for (decision 1114), and signs out:
+
+- **Collections** lists them, makes one, and opens one to rename it, keep it from publication, take an item out or remove it. An item is put in its Collections from the reader's More or a long press in a list, with those the Librarian suggests first.
+- **Writing desk** has the Publicist's pitches, each with its claims and what they rest on, **Write a starter draft** and **Not interested**, and the member's drafts. A draft saves itself while it is written; a source's mark shows as its number, as on the web (decision 838), and Copy and Share leave the marks out. **Mark published** records a link and posts nothing.
+- **Deleted** has what can still come back, with Restore and, after a question, Delete permanently.
+- **Membership** has the card, the Librarian's and the Publicist's settings and what the Librarian knows about the member. A settings screen sends only what was changed, when Save is pressed. The interest profile, the runs and everything about the account itself (its address, ways to sign in, invitations, export, leaving) open in the web app.
 
 ## Signing in
 
@@ -71,8 +76,9 @@ The app shows the library it keeps on the phone, always: it opens to it at once,
 - **What is kept:** every item, highlight and note; every source and every entry still in Periodicals, with what the feeds sent of the newest 100 unread ones and both versions of what was opened, 300 texts at most (an entry's page is never read ahead, decision 433); Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. A PDF that was opened is kept with where its text is on its pages, 500 MB of them at most, and those opened longest ago make room. Pictures in a text are not kept, and a video or a recording is played over a connection.
 - **What can be done:** moving, Delete and its Undo, highlights, captures and notes, reading and playing on, marking entries as read or unread, and saving one. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection, and so do Subscribe and Unsubscribe.
 - **The Librarian** answers only through the API. What was last read of it is kept, to read without a connection: the board and the cards that left it, the conversation, the Encyclopedia's index with the names of its pages, and the last 100 pages opened. An action on a card, a message, a comment and a note on a page need a connection; what was typed stays in its field when there is none.
+- **The account sheet's places** are kept as they were last read too. A draft is written without a connection and waits as a note does; a new draft, a pitch, a Collection, a setting and deleting permanently need one. Restore waits.
 - **Search** asks the API, and without a connection looks through titles, authors, sites, addresses, highlights and notes on the phone, which it says.
-- **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost.
+- **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost. A draft that was changed elsewhere is left as it is: what was written on the phone becomes a draft of its own, and the app says so (decision 1115).
 - **A change the API will not take** is said, with the member's own words when it was a note or a highlight, and holds up nothing behind it. One that only fails for now is tried again for a day.
 - **Signing out** deletes all of it, and asks first when changes were not sent. When a session ends by itself, the library leaves the phone and only the unsent changes wait, for the same member; another member who signs in deletes them unseen.
 
@@ -86,7 +92,7 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 |---|---|
 | `Shared/` | What the app and its share sheet both use, and the Mac app will: the API, the session, the look, the words and `Generated/` |
 | `Shared/Generated/` | The Swift models from the API's OpenAPI document and the colours from the design tokens. `pnpm --filter @library/apple generate` rewrites them, and a test fails when they are behind |
-| `InkAndWit/` | The iPhone app's screens, in `Kept/` the library on the phone, in `Media/` the players and the pages of PDFs, and in `Librarian/` the Librarian's three places |
+| `InkAndWit/` | The iPhone app's screens, in `Kept/` the library on the phone, in `Media/` the players and the pages of PDFs, in `Librarian/` the Librarian's three places, and in `More/` what the account sheet leads to |
 | `InkAndWitShare/`, `share/` | The share sheet: its way in, and what Safari runs in a shared page |
 | `reader/` | The page the reader's web view draws with, around `packages/reader` |
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |

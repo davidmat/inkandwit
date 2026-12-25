@@ -96,6 +96,10 @@ extension Item {
     }
 }
 
+extension String {
+    nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
 func bareHost(_ host: String) -> String {
     host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }

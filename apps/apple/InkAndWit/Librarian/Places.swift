@@ -6,6 +6,7 @@ enum LibraryPlace: Hashable {
     case item(String, at: String? = nil)
     case page(String)
     case entry(String)
+    case collection(String)
     /// The cards that left the board.
     case history
 }
@@ -24,6 +25,7 @@ extension LibraryPlace {
         case .item(let id, let highlight): ItemScreen(id: id, highlight: highlight)
         case .page(let id): PageScreen(id: id)
         case .entry(let id): EntryScreen(id: id)
+        case .collection(let id): CollectionScreen(id: id)
         case .history: HistoryScreen()
         }
     }
@@ -43,6 +45,7 @@ extension CardRef {
         case "item": return .item(id)
         case "page": return .page(id)
         case "entry": return kept.entry(id) == nil ? nil : .entry(id)
+        case "collection": return .collection(id)
         case "topic":
             // A Topic is its page, which the index knows by the Topic.
             return kept.last("encyclopedia", as: EncyclopediaIndex.self)?
@@ -55,7 +58,6 @@ extension CardRef {
     var address: URL? {
         switch type {
         case "topic": AppEnvironment.web.appending(path: "topics").appending(path: id)
-        case "collection": AppEnvironment.web.appending(path: "collections").appending(path: id)
         case "activity": AppEnvironment.web.appending(path: "activity")
         default: nil
         }

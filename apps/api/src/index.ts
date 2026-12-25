@@ -1938,6 +1938,8 @@ api.patch("/drafts/:id", async (c) => {
     c.req.param("id"),
     body.data,
   );
+  if (draft === "changed")
+    return c.json({ error: "This draft was changed on another device meanwhile." }, 409);
   return draft ? c.json(draft) : c.json({ error: "not found" }, 404);
 });
 

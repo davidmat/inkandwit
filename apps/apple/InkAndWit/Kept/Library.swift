@@ -84,7 +84,7 @@ final class Library {
         if edit.isOnLibrary { wantsUpNext = true }
         switch edit {
         // The list behind the reader is told once, when it is left.
-        case .opened, .place, .playing, .heard: break
+        case .opened, .place, .playing, .heard, .draft: break
         default: changes += 1
         }
         Task { await sync() }
@@ -163,10 +163,14 @@ final class Library {
         while mine == turn, let next = kept.waiting().first, let me = kept.me {
             kept.sending = next.place
             defer { kept.sending = nil }
+            try kept.isTried(next)
             do {
                 let answer = try await api.send(next, for: me.id)
                 guard mine == turn else { return }
                 try kept.settle(next, answer)
+                if case .apart(let draft, _) = answer {
+                    say("“\(draft.title.prefix(60))” was changed elsewhere. What you wrote here is a draft of its own.")
+                }
             } catch let failure as Failure {
                 guard mine == turn else { return }
                 switch Outcome(failure, of: next) {
@@ -327,6 +331,27 @@ extension Library {
     }
 }
 
+// MARK: Drafts
+
+extension Library {
+    func readDrafts() async throws {
+        let mine = turn
+        let found = try await api.drafts()
+        if mine == turn { try? kept.take(found.drafts) }
+    }
+
+    /// Makes a change to a draft that only the API can: a new one, or where it was published.
+    @discardableResult
+    func draft(_ ask: () async throws -> Draft) async throws -> Draft {
+        let mine = turn
+        let draft = try await ask()
+        guard mine == turn else { return draft }
+        try? kept.take(draft)
+        changes += 1
+        return draft
+    }
+}
+
 // MARK: Periodicals
 
 extension Library {
@@ -399,7 +424,7 @@ extension Edit {
     /// What is never dropped without saying so: words of the member's, and what they meant to keep.
     nonisolated var isMissed: Bool {
         switch self {
-        case .highlight, .capture, .addNote, .editNote, .saveEntry: true
+        case .highlight, .capture, .addNote, .editNote, .saveEntry, .draft: true
         default: false
         }
     }

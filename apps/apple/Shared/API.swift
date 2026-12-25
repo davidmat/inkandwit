@@ -291,9 +291,12 @@ final class API {
 
     func send<Answer: Decodable>(
         _ method: String, _ path: [String], query: [String: String?] = [:],
-        body: (any Encodable)? = nil, headers: [String: String] = [:]
+        body: (any Encodable)? = nil, headers: [String: String] = [:],
+        patience: TimeInterval? = nil
     ) async throws -> Answer {
-        try answer(await data(method, path, query: query, body: body, headers: headers))
+        try answer(
+            await data(
+                method, path, query: query, body: body, headers: headers, patience: patience))
     }
 
     private func answer<Answer: Decodable>(_ data: Data) throws -> Answer {
@@ -305,18 +308,19 @@ final class API {
     }
 
     func run(
-        _ method: String, _ path: [String], body: (any Encodable)? = nil,
-        headers: [String: String] = [:]
+        _ method: String, _ path: [String], query: [String: String?] = [:],
+        body: (any Encodable)? = nil, headers: [String: String] = [:]
     ) async throws {
-        _ = try await data(method, path, body: body, headers: headers)
+        _ = try await data(method, path, query: query, body: body, headers: headers)
     }
 
     private func data(
         _ method: String, _ path: [String], query: [String: String?] = [:],
         body: (any Encodable)? = nil, headers: [String: String] = [:],
-        file: (url: URL, type: String)? = nil
+        file: (url: URL, type: String)? = nil, patience: TimeInterval? = nil
     ) async throws -> Data {
         var request = question(method, path, query: query, headers: headers)
+        if let patience { request.timeoutInterval = patience }
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

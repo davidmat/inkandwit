@@ -19,6 +19,8 @@ final class Kept {
     private let database: Database
     /// The change that is on its way: it is neither replaced nor sent again meanwhile.
     var sending: Int?
+    /// The drafts whose words went on in another one, by the id they had (`Settled.apart`).
+    private(set) var apart: [String: String] = [:]
 
     /// How many texts are kept: the newest of Reading are read ahead, and the last opened stay.
     static let textsAhead = 100
@@ -288,9 +290,13 @@ final class Kept {
     func add(_ edit: Edit) throws {
         try database.together {
             if let kind = edit.replaces {
+                // A draft's words that were sent and not answered may have been taken: they are sent
+                // again under the same key, or the ones after them would seem written on an old version.
+                var held = sending ?? 0
+                if case .draft = edit { held = fact("tried", as: Int.self) ?? held }
                 try database.run(
                     "DELETE FROM queue WHERE kind = ? AND item = ? AND place <> ?",
-                    .text(kind), .text(edit.item), .whole(sending ?? 0))
+                    .text(kind), .text(edit.item), .whole(held))
             }
             let made = milliseconds()
             try database.run(
@@ -330,10 +336,23 @@ final class Kept {
             case .entry(let entry):
                 // One that left the phone meanwhile, with its source, stays away.
                 if try has(entry.id) { try put(entry, round) }
+            case .draft(let draft): try settle(draft, of: waiting.edit.item)
+            case .apart(let draft, let theirs):
+                let before = waiting.edit.item
+                try keep(DraftList(drafts: (drafts ?? []).compactMap {
+                    $0.id == before ? theirs : $0
+                }), as: "drafts")
+                try settle(draft, of: before)
+                apart[before] = draft.id
             case .nothing: break
             }
             try replay()
         }
+    }
+
+    /// The words of a draft are on their way: they stay in the queue until they are answered.
+    func isTried(_ waiting: WaitingEdit) throws {
+        if case .draft = waiting.edit { try set("tried", to: waiting.place) }
     }
 
     /// The change will never be made: it goes, with those on what it would have created, and says
@@ -485,6 +504,12 @@ final class Kept {
                 entry.state = .saved
                 entry.readAt = entry.readAt ?? made
             }
+        case .draft(let id, let title, let body, let format, _):
+            guard var list = drafts, let at = list.firstIndex(where: { $0.id == id }) else { return }
+            list[at].title = title
+            list[at].body = body
+            list[at].format = format
+            try keep(DraftList(drafts: list), as: "drafts")
         }
     }
 
@@ -779,6 +804,59 @@ final class Kept {
     func forget(_ name: String) {
         try? database.run("DELETE FROM lasts WHERE name = ?", .text(name))
     }
+
+    // MARK: Drafts
+
+    /// The member's drafts as they were last read, with what they wrote since. Nil before that.
+    var drafts: [Draft]? { last("drafts", as: DraftList.self)?.drafts }
+
+    func draft(_ id: String) -> Draft? { drafts?.first { $0.id == id } }
+
+    /// The words of a draft that wait to be sent, the last ones.
+    func waitingDraft(_ id: String) -> Edit? {
+        waiting().last { waiting in
+            if case .draft(id, _, _, _, _) = waiting.edit { return true }
+            return false
+        }?.edit
+    }
+
+    /// Takes the drafts as the API has them, under the words that wait. A list that was asked for
+    /// before a draft was last saved here says less than what is kept.
+    func take(_ found: [Draft]) throws {
+        try database.together {
+            let before = Dictionary(uniqueKeysWithValues: (drafts ?? []).map { ($0.id, $0) })
+            let newest = found.map { draft in
+                before[draft.id].flatMap { $0.updatedAt > draft.updatedAt ? $0 : nil } ?? draft
+            }
+            try keep(DraftList(drafts: newest), as: "drafts")
+            try replay()
+        }
+    }
+
+    /// Takes one draft as the API has it now.
+    func take(_ draft: Draft) throws {
+        try database.together {
+            try settle(draft, of: draft.id)
+            try replay()
+        }
+    }
+
+    /// This is the draft now, and the words written after it are written on this version.
+    private func settle(_ draft: Draft, of before: String) throws {
+        let others = (drafts ?? []).filter { $0.id != draft.id }
+        try keep(DraftList(drafts: [draft] + others), as: "drafts")
+        for later in waiting() {
+            guard case .draft(before, let title, let body, let format, _) = later.edit else { continue }
+            let edit = Edit.draft(
+                id: draft.id, title: title, body: body, format: format, base: draft.updatedAt)
+            try database.run(
+                "UPDATE queue SET item = ?, json = ? WHERE place = ?",
+                .text(draft.id), .data(try Self.json(edit)), .whole(later.place))
+        }
+    }
+
+    /// The draft is opened by the id it has, whatever became of words once written in it.
+    func open(draft id: String) { apart[id] = nil }
 
     // MARK: Between Swift and the tables
 

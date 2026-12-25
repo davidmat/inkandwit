@@ -822,6 +822,19 @@ describe('"not for publication"', () => {
       body: JSON.stringify({ body: `${draft.body}\n\nAnd [highlight:${secretMark.highlightId}].` }),
     });
     const edited = await json(`/drafts/${draft.id}`, cookie, Draft);
+    // One written on the version before is not put over it (decision 1115).
+    const late = await call(`/drafts/${draft.id}`, {
+      method: "PATCH",
+      cookie,
+      body: JSON.stringify({ body: "Written on a train.", basedOn: draft.updatedAt }),
+    });
+    expect(late.status).toBe(409);
+    expect((await json(`/drafts/${draft.id}`, cookie, Draft)).body).toBe(edited.body);
+    const seen = await json(`/drafts/${draft.id}`, cookie, Draft, {
+      method: "PATCH",
+      body: JSON.stringify({ title: "Bounded queues, again", basedOn: edited.updatedAt }),
+    });
+    expect(seen.updatedAt).toBeGreaterThan(edited.updatedAt);
     expect(edited.citations.find((c) => c.id === secretMark.highlightId)?.publishable).toBe(false);
     const refused = await call(`/drafts/${draft.id}/publish`, {
       method: "POST",

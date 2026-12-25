@@ -187,6 +187,7 @@ private struct ItemReader: View {
     @State private var page: ReaderPage
     @State private var opened: Highlight?
     @State private var showsDetails = false
+    @State private var showsCollections = false
     @AppStorage("pdf-pages") private var showsPages = true
     /// What plays: the item itself, or a video of its text.
     @State private var player: Player?
@@ -229,6 +230,7 @@ private struct ItemReader: View {
                 if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
             }
         }
+        .sheet(isPresented: $showsCollections) { CollectionsSheet(item: id, library: app.library) }
         .confirmationDialog(
             "Picture",
             isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
@@ -337,6 +339,7 @@ private struct ItemReader: View {
                         ShareLink(item: url)
                         Button("Open the original", systemImage: "safari") { openURL(url) }
                     }
+                    Button("Collections…", systemImage: "square.stack") { showsCollections = true }
                     Button("Delete", systemImage: "trash", role: .destructive) {
                         if app.delete(item) { dismiss() }
                     }

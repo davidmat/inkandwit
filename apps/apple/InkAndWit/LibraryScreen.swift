@@ -136,6 +136,8 @@ struct ShelfList<Header: View>: View {
     let header: Header
 
     @Environment(AppModel.self) private var app
+    /// The item whose Collections are chosen.
+    @State private var filed: Item?
 
     var body: some View {
         List {
@@ -165,6 +167,7 @@ struct ShelfList<Header: View>: View {
         .onPaper()
         .refreshable { await app.library.refresh() }
         .overlay { state }
+        .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
         .task(id: model.isProcessing) {
             while model.isProcessing, (try? await Task.sleep(for: processingPoll)) != nil {
                 await app.library.sync()
@@ -208,6 +211,7 @@ struct ShelfList<Header: View>: View {
         }
         .contextMenu {
             ForEach(item.shelf.moves) { button(item, $0) }
+            Button("Collections…", systemImage: "square.stack") { filed = item }
             if let url = URL(string: item.url), !item.isUpload {
                 ShareLink(item: url)
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }

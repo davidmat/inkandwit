@@ -24,17 +24,20 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Every unread entry of a source, of a folder or of all that had arrived by `before`.
     case readEntries(source: String?, folder: String?, before: Double)
     case saveEntry(id: String, title: String)
+    /// A draft's words as they stand. `base` is the version they were written on, by the API's
+    /// clock: one that was changed elsewhere since is not written over (decision 1115).
+    case draft(id: String, title: String, body: String, format: PitchFormat, base: Double)
 
     static func newID() -> String { "phone-\(UUID().uuidString)" }
 
-    /// The item or the entry it is about; none for a change to many.
+    /// The item, the entry or the draft it is about; none for a change to many.
     var item: String {
         switch self {
         case .move(let item, _), .delete(let item), .restore(let item), .opened(let item),
             .place(let item, _, _, _), .playing(let item, _, _), .heard(let item, _, _, _),
             .highlight(_, let item, _), .capture(_, let item, _), .removeHighlight(_, let item),
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
-            .readEntry(let item, _), .saveEntry(let item, _):
+            .readEntry(let item, _), .saveEntry(let item, _), .draft(let item, _, _, _, _):
             item
         case .readEntries: ""
         }
@@ -49,12 +52,15 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     }
 
     /// Reading by itself: the member would miss nothing of it, so signing out does not ask about it.
-    var isReading: Bool { replaces != nil }
+    var isReading: Bool {
+        if case .draft = self { return false }
+        return replaces != nil
+    }
 
     /// Whether Up next can be another after it.
     var isOnLibrary: Bool {
         switch self {
-        case .opened, .place, .playing, .heard, .readEntry, .readEntries: false
+        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .draft: false
         default: true
         }
     }
@@ -66,6 +72,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .place, .playing: "place"
         case .heard(_, let src, _, _): "heard \(src)"
         case .readEntry: "readEntry"
+        case .draft: "draft"
         default: nil
         }
     }
@@ -103,6 +110,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .opened, .place, .playing, .heard: "Could not save where you were."
         case .readEntry, .readEntries: "Could not save what you read."
         case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
+        case .draft(_, let title, _, _, _): "Could not save your draft “\(start(title))”."
         }
     }
 }
@@ -135,6 +143,10 @@ nonisolated enum Settled {
     case highlight(Highlight)
     case note(Note)
     case entry(Entry)
+    case draft(Draft)
+    /// The words became a draft of their own, because the one they were written in was changed
+    /// elsewhere meanwhile, or is gone.
+    case apart(Draft, theirs: Draft?)
     case nothing
 }
 
@@ -243,6 +255,31 @@ extension API {
             let saved: EntrySaved = try await send(
                 "POST", ["entries", id, "save"], headers: headers)
             return .entry(saved.entry)
+        case .draft(let id, let title, let body, let format, let base):
+            struct Words: Encodable {
+                var title: String
+                var body: String
+                var format: PitchFormat
+                var basedOn: Double?
+            }
+            var words = Words(title: title, body: body, format: format, basedOn: base)
+            let theirs: Draft?
+            do {
+                return .draft(
+                    try await send("PATCH", ["drafts", id], body: words, headers: headers))
+            } catch let failure as Failure where failure.status == 404 {
+                theirs = nil
+            } catch let failure as Failure where failure.status == 409 {
+                let now = try await draft(id)
+                if now.title == title, now.body == body, now.format == format { return .draft(now) }
+                // Not changed at all: the same change is being made right now.
+                if now.updatedAt == base { throw failure }
+                theirs = now
+            }
+            words.basedOn = nil
+            headers["Idempotency-Key"] = "\(waiting.key)-apart"
+            return .apart(
+                try await send("POST", ["drafts"], body: words, headers: headers), theirs: theirs)
         }
     }
 

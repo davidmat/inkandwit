@@ -108,14 +108,17 @@ struct AddSheet: View {
     }
 }
 
+/// Who is signed in, and what the tab bar has no place for: the Collections, the Writing desk,
+/// what was deleted and Membership (decision 1114).
 struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @State private var path = MorePlace.first
     @State private var isLeaving = false
     @State private var unsaved = 0
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
@@ -126,10 +129,14 @@ struct AccountSheet: View {
                     .foregroundStyle(Ink.ink)
                 }
                 Section {
-                    // The account's own affairs are the web app's (docs/accounts.md).
-                    Link(destination: AppEnvironment.web.appending(path: "membership")) {
-                        Label("Membership", systemImage: "person.text.rectangle")
+                    ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
+                        place in
+                        NavigationLink(value: place) {
+                            Label(place.words, systemImage: place.symbol)
+                        }
                     }
+                }
+                Section {
                     Link(destination: AppEnvironment.web) {
                         Label("Open the web app", systemImage: "safari")
                     }
@@ -170,7 +177,10 @@ struct AccountSheet: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
             }
+            .navigationDestination(for: MorePlace.self) { $0.screen }
+            .libraryPlaces()
         }
+        .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
         .task { await app.loadMe() }
     }
 
