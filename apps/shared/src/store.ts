@@ -80,8 +80,8 @@ export async function keep(
   // A fetch that is still good stays as it is: a day counts from when the page was first read,
   // or a page that is asked for every day would never be read again.
   if (known && kind === "fetch" && known.made_at > fetchedBefore(at)) return false;
-  // The same input gives the same work, so work that is kept is only linked to this source too.
-  if (!known || kind === "fetch") await WORK.put(place(kind, key), bytes);
+  // The rows first, so that the work is never in the bucket with nothing that leads to it: a row
+  // whose work is missing is found as nothing, and runs out like any other.
   await DB.batch([
     // Not for a source removed since the look above.
     DB.prepare(
@@ -99,9 +99,18 @@ export async function keep(
        ON CONFLICT DO NOTHING`,
     ).bind(source, kind, key),
   ]);
+  // The same input gives the same work, so work that is kept is written once; a fetch is a new
+  // read of its page, and work whose writing failed before is written now.
+  if (!known || kind === "fetch" || !(await WORK.head(place(kind, key))))
+    await WORK.put(place(kind, key), bytes);
   if (!(await isRemoved(DB, source))) return true;
-  // Removed in between: what this call wrote goes with the rest.
+  // Removed in between: what this call wrote goes with the rest. The removal may have passed
+  // before the work was written, and then no row leads to it any more.
   await removeSource({ DB, WORK }, source, at);
+  const left = await DB.prepare("SELECT 1 AS left FROM entries WHERE kind = ?1 AND key = ?2")
+    .bind(kind, key)
+    .first();
+  if (!left) await WORK.delete(place(kind, key));
   return false;
 }
 

@@ -170,6 +170,50 @@ describe("a source the admin removed", () => {
   });
 });
 
+describe("a source removed while its work is being kept", () => {
+  /** A bucket in which the admin's removal lands at a chosen moment of a write. */
+  const removingAt = (when: "before" | "after", source: string) =>
+    ({
+      DB: env.DB,
+      WORK: new Proxy(env.WORK, {
+        get(bucket, name) {
+          if (name !== "put") {
+            const value = Reflect.get(bucket, name);
+            return typeof value === "function" ? value.bind(bucket) : value;
+          }
+          return async (...args: Parameters<R2Bucket["put"]>) => {
+            if (when === "before") await removeSource(env, source, 1500);
+            const put = await bucket.put(...args);
+            if (when === "after") await removeSource(env, source, 1500);
+            return put;
+          };
+        },
+      }),
+    }) as Pick<Env, "DB" | "WORK">;
+
+  it.each(["before", "after"] as const)(
+    "leaves nothing in the bucket when the removal comes %s the work is written",
+    async (when) => {
+      const [page, text] = [await fresh(), await fresh()];
+      expect(await keep(removingAt(when, page), "extract", text, page, "Page", 1000)).toBe(false);
+      expect(await env.WORK.get(`extract/${text}`)).toBeNull();
+      expect(await rows(text)).toBeNull();
+      expect(
+        await env.DB.prepare("SELECT 1 FROM sources WHERE key = ?1").bind(text).first(),
+      ).toBeNull();
+    },
+  );
+
+  it("writes work again whose writing failed before", async () => {
+    const [page, text] = [await fresh(), await fresh()];
+    await keep(env, "extract", text, page, "Page", 1000);
+    await env.WORK.delete(`extract/${text}`);
+    expect(await find(env, "extract", text, page, 1500)).toBeNull();
+    expect(await keep(env, "extract", text, page, "Page", 2000)).toBe(true);
+    expect(await find(env, "extract", text, page, 2500)).toBe("Page");
+  });
+});
+
 describe("the figures", () => {
   it("name every kind, with nothing of what is kept", async () => {
     const before = await figures(env.DB);
