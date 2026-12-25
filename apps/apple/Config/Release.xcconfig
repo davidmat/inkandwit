@@ -1,0 +1,13 @@
+// Production's app.
+#include "Base.xcconfig"
+INK_NAME = Ink & Wit
+INK_ID = app.inkandwit
+INK_API = api.inkandwit.app
+INK_WEB = members.inkandwit.app
+INK_SCHEME = inkandwit
+
+SWIFT_COMPILATION_MODE = wholemodule
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+VALIDATE_PRODUCT = YES
+// The demo library is for tests and pictures, which the staging build draws.
+EXCLUDED_SOURCE_FILE_NAMES = Demo

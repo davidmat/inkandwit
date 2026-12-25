@@ -1,3 +1,3 @@
 # apps/apple
 
-SwiftUI app for iOS and macOS. In the roadmap's backlog (see `docs/roadmap.md`), not scheduled; when started, built on the owner's Mac.
+The iPhone app, in SwiftUI; the Mac app follows from the same code. What it does, how it is made and how to build it: [docs/apple-app.md](../../docs/apple-app.md).

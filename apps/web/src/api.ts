@@ -351,7 +351,7 @@ export interface Api {
   removePasskey(id: string): Promise<SignInWays>;
   /** Removes the Google account that signs in to the account, while a passkey remains. */
   removeGoogle(): Promise<SignInWays>;
-  /** The Chrome extensions connected to the account, newest first (#240). */
+  /** The Chrome extensions and iPhone apps connected to the account, newest first (#240). */
   extensionConnections(): Promise<ExtensionConnections>;
   /** Disconnects one of them: its session ends. Answers the ones left. */
   disconnectExtension(id: string): Promise<ExtensionConnections>;

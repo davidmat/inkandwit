@@ -772,6 +772,44 @@
         ],
         "additionalProperties": false
       },
+      "AppSession": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "AppSignInCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          },
+          "verifier": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "code",
+          "verifier"
+        ],
+        "additionalProperties": false
+      },
       "AskDataRequest": {
         "type": "object",
         "properties": {
@@ -3389,6 +3427,14 @@
           "id": {
             "type": "string"
           },
+          "client": {
+            "default": "extension",
+            "type": "string",
+            "enum": [
+              "extension",
+              "app"
+            ]
+          },
           "connectedAt": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -3402,6 +3448,7 @@
         },
         "required": [
           "id",
+          "client",
           "connectedAt",
           "expiresAt"
         ],
@@ -8549,6 +8596,103 @@
       "delete": {
         "operationId": "endExtensionSession",
         "summary": "Ends the extension session whose token the request carries",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app-sign-in": {
+      "get": {
+        "operationId": "appSignIn",
+        "summary": "The sign-in hand-off for the iPhone app: a page whose link gives the app a one-time code (decision 1102)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/sessions": {
+      "post": {
+        "operationId": "createAppSession",
+        "summary": "Exchanges the hand-off's code and its secret for the iPhone app's own session, once",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  },
+                  "verifier": {
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "code",
+                  "verifier"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endAppSession",
+        "summary": "Ends the iPhone app's session whose token the request carries",
         "security": [],
         "responses": {
           "204": {
@@ -14589,7 +14733,7 @@
     "/membership/extensions": {
       "get": {
         "operationId": "extensionConnections",
-        "summary": "The Chrome extensions connected to the account, newest first",
+        "summary": "The Chrome extensions and iPhone apps connected to the account, newest first",
         "security": [
           {
             "session": []
@@ -14622,7 +14766,7 @@
     "/membership/extensions/{id}": {
       "delete": {
         "operationId": "disconnectExtension",
-        "summary": "Disconnects one of the account's Chrome extensions: its session ends",
+        "summary": "Disconnects one of the account's Chrome extensions or iPhone apps: its session ends",
         "security": [
           {
             "session": []

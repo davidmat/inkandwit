@@ -21,6 +21,7 @@ const NOT_CALLED = new Set([
   "/openapi.json",
   "/assistant-sign-in",
   "/extension-sign-in",
+  "/app-sign-in",
   "/bench-sign-in",
   "/admin-sign-in",
   "/auth/google/callback",

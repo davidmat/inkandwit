@@ -60,6 +60,6 @@ Models need no gateway routes: each workload's model is set in the admin portal,
 
 The web app's tools for Chrome's own agent (decision 323) need Chrome's WebMCP origin trial until WebMCP ships. Register at https://developer.chrome.com/origintrials (trial "WebMCP") once for each web host, `https://members.stage.inkandwit.app` and `https://members.inkandwit.app`, and put each token in GitHub: Settings, Environments, `staging` or `production`, Environment variables, `WEBMCP_TRIAL_TOKEN`. The next deploy builds it in. Without a token the tools appear only in a Chrome with `chrome://flags/#enable-webmcp-testing` turned on.
 
-## 7. The iOS and macOS apps (backlog)
+## 7. The iPhone app
 
-Run Claude Code locally on your Mac in a clone of this repository. The cloud environment cannot build or run Apple apps.
+The cloud environment has no Xcode. A session writes the app there, and GitHub's Mac runner builds and tests it on the pull request, with pictures of its screens on request ([The iPhone app](apple-app.md#building-and-testing)). Your Mac is needed only to put it on your phone.

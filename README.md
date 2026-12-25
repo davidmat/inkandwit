@@ -31,4 +31,4 @@ These need the owner's accounts and cannot be done by an agent.
 - [x] GitHub environment `production`, deploys from `main` only (decision 69)
 - [x] `main` protected: pull request and the `Lint, type-check and test` check required
 - [ ] Optional: more URLs that current tools parse badly, to grow the extraction corpus
-- [ ] Apple Developer membership (needed only for the iOS and macOS apps, which are in the backlog)
+- [ ] Apple Developer membership (needed for TestFlight, push and the App Store, part 5 of the [iPhone app](docs/apple-app.md); not for building it or for trying it on your own phone)

@@ -244,7 +244,7 @@ The wordmark is the name set in lowercase bold serif, "ink & wit", printed in bl
 
 Why Spectral. The typeface is a recommendation, and it is the one already in the system: Spectral is the reading face, so the name is set in the type the member reads in. It is under the SIL Open Font License, its ExtraBold has the weight the misregistration needs to stay legible, and its ampersand is a traditional, readable form that holds the centre of the mark. Using it adds no dependency. The alternative considered is Fraunces (also OFL), which has more character and a softer, more playful ampersand; it would add a third typeface for one word.
 
-The wordmark is drawn once, with the letters converted to outlines, by `scripts/wordmark.ts` (`pnpm --filter @library/scripts wordmark`). No font file ships for it, and no page builds it from live text plus a shadow. The script writes the outline for the web app's `Wordmark` component (`apps/web/src/wordmark-path.ts`) and two files for everything else: `docs/design/wordmark.svg` (blue on paper) and `docs/design/wordmark-plate.svg` (white on the plate).
+The wordmark is drawn once, with the letters converted to outlines, by `scripts/wordmark.ts` (`pnpm --filter @library/scripts wordmark`). No font file ships for it, and no page builds it from live text plus a shadow. The script writes the outline for the web app's `Wordmark` component (`apps/web/src/wordmark-path.ts`), the iPhone app's pictures of it (by day and by night, without a ground) and two files for everything else: `docs/design/wordmark.svg` (blue on paper) and `docs/design/wordmark-plate.svg` (white on the plate).
 
 ![The wordmark: ink & wit in blue, with the pink ink misregistered behind it](./design/wordmark.svg)
 
@@ -641,7 +641,7 @@ Before a new surface ships with the brand on it:
 | `apps/web/manifest.ts` | The web app's manifest, including the installed app's name |
 | `apps/extension/manifest.json` | The extension's name, description and toolbar title |
 | `scripts/icons.ts` | The drawing of the app mark and the icon files made from it |
-| `scripts/wordmark.ts` | The drawing of the wordmark, and the files made from it: `apps/web/src/wordmark-path.ts`, `docs/design/wordmark.svg` and `docs/design/wordmark-plate.svg` |
+| `scripts/wordmark.ts` | The drawing of the wordmark, and the files made from it: `apps/web/src/wordmark-path.ts`, `docs/design/wordmark.svg`, `docs/design/wordmark-plate.svg` and the iPhone app's `Wordmark` images |
 | `apps/web/src/Wordmark.tsx` | The wordmark and the full lockup in the web app |
 
 The decisions behind this guide are in [decisions.md](decisions.md): 570 to 573 for the name, the domain and the planned addresses, 580 for this guide and the identity, 581 for the wordmark, 582 for the meaning of the inks and the vocabulary, 583 for the rename itself, and 590 to 596 for the landing page.

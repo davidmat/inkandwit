@@ -165,7 +165,7 @@ export async function endExtensionSession(c: Context<AppEnv>): Promise<Response>
  */
 const CONNECTION_ID_LENGTH = 16;
 
-/** The account's connected extensions, newest first (#240). */
+/** The account's connected extensions and iPhone apps, newest first (#240, decision 1102). */
 export async function extensionConnections(
   db: D1Database,
   userId: string,
@@ -173,15 +173,16 @@ export async function extensionConnections(
 ): Promise<ExtensionConnections> {
   const { results } = await db
     .prepare(
-      `SELECT substr(token_hash, 1, ${CONNECTION_ID_LENGTH}) AS id, created_at, expires_at
-       FROM sessions WHERE user_id = ? AND client = 'extension' AND expires_at > ?
+      `SELECT substr(token_hash, 1, ${CONNECTION_ID_LENGTH}) AS id, client, created_at, expires_at
+       FROM sessions WHERE user_id = ? AND client IN ('extension', 'app') AND expires_at > ?
        ORDER BY created_at DESC`,
     )
     .bind(userId, at)
-    .all<{ id: string; created_at: number; expires_at: number }>();
+    .all<{ id: string; client: "extension" | "app"; created_at: number; expires_at: number }>();
   return {
     connections: results.map((row) => ({
       id: row.id,
+      client: row.client,
       connectedAt: row.created_at,
       expiresAt: row.expires_at,
     })),
@@ -189,7 +190,7 @@ export async function extensionConnections(
 }
 
 /**
- * Disconnects one of the account's extensions: its session ends, and the extension asks to be
+ * Disconnects one of the account's extensions or iPhone apps: its session ends, and it asks to be
  * connected again. False when the account has no such connection.
  */
 export async function disconnectExtension(
@@ -200,12 +201,12 @@ export async function disconnectExtension(
   if (!/^[0-9a-f]+$/.test(id) || id.length !== CONNECTION_ID_LENGTH) return false;
   const { results } = await db
     .prepare(
-      `DELETE FROM sessions WHERE user_id = ? AND client = 'extension'
+      `DELETE FROM sessions WHERE user_id = ? AND client IN ('extension', 'app')
          AND substr(token_hash, 1, ${CONNECTION_ID_LENGTH}) = ?
-       RETURNING token_hash`,
+       RETURNING token_hash, client`,
     )
     .bind(userId, id)
-    .all<{ token_hash: string }>();
-  for (const row of results) forgetSession(row.token_hash, "extension");
+    .all<{ token_hash: string; client: "extension" | "app" }>();
+  for (const row of results) forgetSession(row.token_hash, row.client);
   return results.length > 0;
 }

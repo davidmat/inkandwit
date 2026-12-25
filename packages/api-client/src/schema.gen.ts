@@ -89,6 +89,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sign-in hand-off for the iPhone app: a page whose link gives the app a one-time code (decision 1102) */
+        get: operations["appSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchanges the hand-off's code and its secret for the iPhone app's own session, once */
+        post: operations["createAppSession"];
+        /** Ends the iPhone app's session whose token the request carries */
+        delete: operations["endAppSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bench-sign-in": {
         parameters: {
             query?: never;
@@ -1796,7 +1831,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The Chrome extensions connected to the account, newest first */
+        /** The Chrome extensions and iPhone apps connected to the account, newest first */
         get: operations["extensionConnections"];
         put?: never;
         post?: never;
@@ -1816,7 +1851,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Disconnects one of the account's Chrome extensions: its session ends */
+        /** Disconnects one of the account's Chrome extensions or iPhone apps: its session ends */
         delete: operations["disconnectExtension"];
         options?: never;
         head?: never;
@@ -2422,6 +2457,14 @@ export interface components {
             error: string;
             issues?: unknown[];
         };
+        AppSession: {
+            token: string;
+            expiresAt: number;
+        };
+        AppSignInCode: {
+            code: string;
+            verifier: string;
+        };
         AskDataRequest: {
             kind: components["schemas"]["DataRequestKind"];
             /** @default  */
@@ -2978,6 +3021,11 @@ export interface components {
         };
         ExtensionConnection: {
             id: string;
+            /**
+             * @default extension
+             * @enum {string}
+             */
+            client: "extension" | "app";
             connectedAt: number;
             expiresAt: number;
         };
@@ -4198,6 +4246,96 @@ export interface operations {
         };
     };
     endExtensionSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createAppSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    verifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSession"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    endAppSession: {
         parameters: {
             query?: never;
             header?: never;

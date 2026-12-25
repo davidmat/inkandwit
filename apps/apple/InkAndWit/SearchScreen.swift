@@ -1,0 +1,92 @@
+import SwiftUI
+
+/// Search over items, highlights and notes. Encyclopedia pages join with part 3 (#58).
+struct SearchScreen: View {
+    @Environment(AppModel.self) private var app
+    @State private var words = Self.asked
+    @State private var results: [SearchResult]?
+    @State private var failure: Failure?
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            List(results ?? [], id: \.self) { result in
+                if let item = result.itemId {
+                    NavigationLink(value: item) { row(result) }
+                        .navigationLinkIndicatorVisibility(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparatorTint(Ink.hairline.color)
+                        .listRowInsets(
+                            EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+                }
+            }
+            .listStyle(.plain)
+            .onPaper()
+            .overlay { state }
+            .navigationTitle("Search")
+            .navigationDestination(for: String.self) { ItemScreen(id: $0) }
+            .searchable(text: $words, prompt: "Items, highlights and notes")
+        }
+        .task(id: "\(attempt) \(words)") { await search() }
+    }
+
+    @ViewBuilder private var state: some View {
+        if let failure {
+            FailureView(failure: failure) { attempt += 1 }
+        } else if let results, results.isEmpty {
+            ContentUnavailableView {
+                Text("Nothing found").font(.heading)
+            } description: {
+                Text("No item, highlight or note matches “\(words)”.").font(.label)
+            }
+            .foregroundStyle(Ink.ink)
+        }
+    }
+
+    private func row(_ result: SearchResult) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(kind(result)).font(.meta).foregroundStyle(Ink.inkMuted)
+            if let title = result.title {
+                Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lineLimit(2)
+            }
+            Text(result.snippet).font(.prose).foregroundStyle(Ink.inkReading).lineLimit(4)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func kind(_ result: SearchResult) -> String {
+        switch result.kind {
+        case .highlight: "Highlight"
+        case .note: "Your note"
+        default: "Item"
+        }
+    }
+
+    private func search() async {
+        let asked = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !asked.isEmpty else {
+            results = nil
+            failure = nil
+            return
+        }
+        // The member is still typing: one question for a word, not one for each letter.
+        guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
+        do {
+            let found = try await app.api.search(asked).results.filter { $0.itemId != nil }
+            guard !Task.isCancelled else { return }
+            results = found
+            failure = nil
+        } catch let error as Failure {
+            results = nil
+            failure = error
+        } catch {}
+    }
+
+    private static var asked: String {
+        #if DEBUG
+            UserDefaults.standard.string(forKey: "search") ?? ""
+        #else
+            ""
+        #endif
+    }
+}
