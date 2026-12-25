@@ -3,8 +3,17 @@
  * and the few calls between it and Swift (`ReaderWebView.swift`). The page asks the network for
  * nothing but the pictures and players of the text: Swift reads the content and hands it over.
  */
-import { ReaderView, type ShownHighlight } from "@library/reader";
-import type { Block } from "@library/schema";
+import {
+  enclosureKind,
+  fileName,
+  playable,
+  ReaderView,
+  type ShownHighlight,
+  shownEnclosures,
+  withoutShown,
+  youtubeId,
+} from "@library/reader";
+import type { Block, Enclosure } from "@library/schema";
 
 /** How long the page keeps still before its place is told, so it is saved once for a scroll. */
 const SETTLE_MS = 800;
@@ -18,6 +27,11 @@ export interface Drawn {
   /** Where the member was, in the text model. */
   offset: number | null;
   size: "small" | "medium" | "large";
+  /** Of an entry of Periodicals: its address, and the files its feed attaches to it. */
+  entry?: string;
+  enclosures?: Enclosure[];
+  /** A line between the head and the text: why a page could not be read, or that it is being read. */
+  note?: string | null;
 }
 
 export type Said =
@@ -47,8 +61,31 @@ function fraction(): number {
 
 const words = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
 
+/** An entry's text, with the players of what its feed attaches above it and the other files under it. */
+function entryBlocks(url: string, blocks: Block[], attached: Enclosure[]): Block[] {
+  const enclosures = shownEnclosures(attached, url);
+  const files = enclosures.filter((file) => enclosureKind(file) === "file");
+  const video = youtubeId(url);
+  return [
+    ...(video ? [{ type: "video" as const, src: `https://www.youtube.com/watch?v=${video}` }] : []),
+    ...playable(enclosures).map((file) =>
+      enclosureKind(file) === "audio"
+        ? { type: "audio" as const, src: file.url }
+        : { type: "video" as const, src: file.url },
+    ),
+    ...withoutShown(blocks, enclosures, url),
+    ...files.map((file) => ({
+      type: "paragraph" as const,
+      content: [{ text: fileName(file.url), href: file.url }],
+    })),
+  ];
+}
+
 const bridge = {
-  draw({ title, byline, blocks, highlights, offset, size }: Drawn): void {
+  draw(drawn: Drawn): void {
+    const { title, byline, highlights, offset, size, entry, enclosures = [], note } = drawn;
+    const blocks =
+      entry === undefined ? drawn.blocks : entryBlocks(entry, drawn.blocks, enclosures);
     view?.destroy();
     document.documentElement.dataset.size = size;
     const heading = document.createElement("h1");
@@ -56,11 +93,14 @@ const bridge = {
     const line = document.createElement("p");
     line.textContent = byline;
     head.replaceChildren(...(title ? [heading] : []), line);
+    bridge.note(note ?? null);
     view = new ReaderView(text, blocks, {
       onHighlightClick: (id) => say({ type: "highlight", id }),
     });
     // The title stands above the text, so a first heading that repeats it is not drawn twice.
-    const first = text.firstElementChild as HTMLElement | null;
+    const first = [...text.children].find((it) => !it.matches(".reader-video, .reader-audio")) as
+      | HTMLElement
+      | undefined;
     if (
       first &&
       /^H[12]$/.test(first.tagName) &&
@@ -69,6 +109,16 @@ const bridge = {
       first.hidden = true;
     view.setHighlights(highlights);
     if (offset) view.scrollToOffset(offset);
+  },
+
+  note(words: string | null): void {
+    head.querySelector(".note")?.remove();
+    if (!words) return;
+    const note = document.createElement("p");
+    note.className = "note";
+    note.setAttribute("role", "status");
+    note.textContent = words;
+    head.append(note);
   },
 
   show(highlights: ShownHighlight[]): void {

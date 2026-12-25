@@ -1,6 +1,14 @@
-import { hearPlayer, ReaderView } from "@library/reader";
-import type { Block, ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
-import { youtubeVideoId } from "@library/schema/urls";
+import {
+  enclosureKind,
+  fileName,
+  hearPlayer,
+  playable,
+  ReaderView,
+  shownEnclosures,
+  withoutShown,
+  youtubeId,
+} from "@library/reader";
+import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
@@ -26,58 +34,6 @@ export interface ArticleActions {
 export function firstOrigin(setting: Source["content"] | undefined, kind: Entry["contentKind"]) {
   if (setting === "feed" || setting === "page") return setting;
   return kind === "full" ? "feed" : "page";
-}
-
-function youtubeId(url: string): string | null {
-  try {
-    return youtubeVideoId(new URL(url));
-  } catch {
-    return null;
-  }
-}
-
-/** Audio and video files get a player; anything else is a link. */
-function enclosureKind(enclosure: Enclosure): "audio" | "video" | "file" {
-  const type = enclosure.type ?? "";
-  if (type.startsWith("audio/")) return "audio";
-  if (type.startsWith("video/")) return "video";
-  if (/\.(mp3|m4a|ogg|opus|aac|wav)(\?|$)/i.test(enclosure.url)) return "audio";
-  if (/\.(mp4|m4v|webm|mov)(\?|$)/i.test(enclosure.url)) return "video";
-  return "file";
-}
-
-/** The enclosures that get a player above the text: three at most. */
-function playable(enclosures: Enclosure[]): Enclosure[] {
-  return enclosures.filter((e) => enclosureKind(e) !== "file").slice(0, 3);
-}
-
-/**
- * The entry's text without the players that stand above it: a podcast's feed often carries its
- * episode twice, as an enclosure and as a player in the text, and a video's entry its own video.
- */
-export function withoutShown(
-  blocks: Block[],
-  enclosures: Enclosure[],
-  entryUrl: string | null,
-): Block[] {
-  // Without the query, which sites add to count plays.
-  const file = (url: string) => url.replace(/[?#].*$/, "");
-  const shown = new Set(playable(enclosures).map((e) => file(e.url)));
-  const video = entryUrl ? youtubeId(entryUrl) : null;
-  return blocks.filter(
-    (block) =>
-      !(block.type === "audio" || block.type === "video") ||
-      !(shown.has(file(block.src)) || (video !== null && youtubeId(block.src) === video)),
-  );
-}
-
-function fileName(url: string): string {
-  try {
-    const path = new URL(url).pathname;
-    return decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)) || url;
-  } catch {
-    return url;
-  }
 }
 
 /**
@@ -340,10 +296,7 @@ export function PeriodicalsArticle({
   };
 
   const video = entry ? youtubeId(entry.url) : null;
-  // The player already shows the video that a video feed also names as an enclosure.
-  const enclosures = (content?.enclosures ?? []).filter(
-    (e) => !(video && /^https?:\/\/(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)\//.test(e.url)),
-  );
+  const enclosures = shownEnclosures(content?.enclosures ?? [], entry?.url ?? null);
   /** The saved entry's place in the library. */
   const saved =
     entry?.state === "saved" && entry.itemId ? `/items/${encodeURIComponent(entry.itemId)}` : null;

@@ -125,7 +125,7 @@ An entry has up to two versions: what the feed sent, and the page it links to, e
 - Three views: **Unread** (the default), **All** and **Saved**. The view is kept in the address (`?view=`), and the last one chosen is remembered on the device.
 - The count beside a source, a folder and "All entries" is the unread entries that have not expired. The count on the Periodicals line of the sidebar is the same total.
 - Entries still expire 30 days after they arrive, read or not, unless saved or promoted. The empty state says so.
-- Read state is written to the change log like every other entry change, so the Apple apps can sync it later.
+- Read state is written to the change log like every other entry change, and the iPhone app reads and changes it ([The iPhone app](apple-app.md), decision 1108).
 - The Librarian's reading is untouched: `state` keeps its five values and the Librarian's queries keep reading `state = 'unread'`.
 
 ### Sources
@@ -211,6 +211,6 @@ Built after the epic ([#153](https://github.com/davidmat/inkandwit/issues/153), 
 
 ## Not in this epic
 
-Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool; the Apple apps.
+Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool. The iPhone app came later ([#586](https://github.com/davidmat/inkandwit/issues/586), [The iPhone app](apple-app.md)).
 
 When a site has no feed, Subscribe offers to make one from the page ([#154](https://github.com/davidmat/inkandwit/issues/154), [Generated feeds](generated-feeds.md)).

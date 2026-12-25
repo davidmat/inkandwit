@@ -1,0 +1,237 @@
+import SwiftUI
+
+/// One entry as it is read: what its feed sent, or its page.
+@Observable
+final class EntryModel {
+    let id: String
+    private let library: Library
+    private(set) var entry: Entry?
+    private(set) var source: SyncSource?
+    private(set) var text: Data?
+    /// What the text shown says of itself: which version it is, and whether there is another.
+    private(set) var said: EntryContent?
+    private(set) var isReadingPage = false
+    private(set) var failure: Failure?
+    private var wasOpened = false
+    /// Which version was asked for last: an answer to an earlier question is kept and not shown.
+    private var asked = 0
+
+    init(id: String, library: Library) {
+        self.id = id
+        self.library = library
+    }
+
+    func read() {
+        // One that left Periodicals stays open until the reader is left.
+        if let found = library.kept.entry(id) { entry = found }
+        if let entry, let found = library.kept.source(entry.sourceId) { source = found }
+    }
+
+    /// Opens the entry with the version its source says (decision 432): from the phone at once,
+    /// and from the API what the phone has not. While its page is read the feed's text is shown.
+    func load() async {
+        failure = nil
+        read()
+        guard let entry else {
+            failure = Failure(
+                words: "This entry is not in Periodicals any more.", status: 404)
+            return
+        }
+        let first = source?.content ?? .auto
+        let isPage = first == .page || (first == .auto && entry.contentKind != .full)
+        let origin: ContentOrigin = isPage ? .page : .feed
+        if let kept = library.kept.text(id, origin) {
+            show(kept)
+            if !isPage { await freshen() }
+            return
+        }
+        guard isPage else {
+            await ask(origin: "auto")
+            return
+        }
+        if let feed = library.kept.text(id, .feed) { show(feed) }
+        isReadingPage = true
+        defer { isReadingPage = false }
+        async let page: Void = ask(origin: "auto")
+        if text == nil, let feed = try? await library.readEntry(id, origin: "feed"), isReadingPage,
+            text == nil
+        {
+            show(feed)
+        }
+        await page
+    }
+
+    /// The feed may have sent the text again since it was kept.
+    private func freshen() async {
+        let mine = asked
+        guard let found = try? await library.readEntry(id, origin: "feed"), mine == asked,
+            found != text
+        else { return }
+        show(found)
+    }
+
+    /// The other version: what the feed sent, or the page.
+    func change(to origin: ContentOrigin) async {
+        guard said?.origin != origin else { return }
+        if let kept = library.kept.text(id, origin) {
+            asked += 1
+            failure = nil
+            isReadingPage = false
+            show(kept)
+            return
+        }
+        isReadingPage = origin == .page
+        await ask(origin: origin.rawValue)
+        isReadingPage = false
+    }
+
+    private func ask(origin: String) async {
+        asked += 1
+        let mine = asked
+        failure = nil
+        do {
+            let found = try await library.readEntry(id, origin: origin)
+            if mine == asked { show(found) }
+        } catch let error as Failure {
+            // With a text to read, why the other is not there is said over it.
+            if mine == asked { failure = error }
+        } catch {}
+    }
+
+    private func show(_ text: Data) {
+        guard let said = EntryContent(text) else {
+            failure = .unanswered(200)
+            return
+        }
+        self.text = text
+        self.said = said
+        // Opening it is reading it.
+        if entry?.isRead == false, !wasOpened { try? library.make(.readEntry(id: id, read: true)) }
+        wasOpened = true
+        read()
+    }
+
+    /// What stands between the title and the text, when there is something to say.
+    var note: String? {
+        if isReadingPage { return "Reading the full page…" }
+        if let failure {
+            let missing = said?.origin == .page ? "What the feed sent" : "The full page"
+            return "\(missing) could not be read. \(failure.words)"
+        }
+        if let why = said?.pageError, said?.origin == .feed {
+            return "The full page could not be read. \(why)"
+        }
+        return nil
+    }
+}
+
+struct EntryScreen: View {
+    let id: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View { EntryReader(id: id, library: app.library) }
+}
+
+private struct EntryReader: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    @AppStorage("reading-size") private var size = TextSize.medium
+    @State private var model: EntryModel
+    @State private var page: ReaderPage
+
+    init(id: String, library: Library) {
+        _model = State(wrappedValue: EntryModel(id: id, library: library))
+        _page = State(wrappedValue: ReaderPage.make(api: library.api))
+    }
+
+    var body: some View {
+        text
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Ink.paper.color.ignoresSafeArea())
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { bars }
+            .toolbarVisibility(.hidden, for: .tabBar)
+            .task {
+                page.onLink = { openURL($0) }
+                // An entry is not in the library yet, so nothing in it can be marked (decision 441).
+                page.view.canHighlight = false
+                await model.load()
+            }
+            .onChange(of: app.changes) { model.read() }
+            .onChange(of: model.text) { draw() }
+            .onChange(of: model.note) { page.note(model.note) }
+            .onChange(of: size) { page.resize(size) }
+    }
+
+    @ViewBuilder private var text: some View {
+        if model.text != nil {
+            ReaderWebView(page: page).ignoresSafeArea()
+        } else if let failure = model.failure {
+            VStack(spacing: 0) {
+                FailureView(failure: failure) { await model.load() }
+                if let url { Button("Open the original") { openURL(url) }.font(.label) }
+            }
+        } else {
+            ProgressView("Loading…").font(.meta)
+        }
+    }
+
+    private var url: URL? { model.entry.flatMap { URL(string: $0.url) } }
+
+    @ToolbarContentBuilder private var bars: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") {
+                if let said = model.said {
+                    Picker(
+                        "Version",
+                        selection: Binding(
+                            get: { said.origin },
+                            set: { origin in Task { await model.change(to: origin) } })
+                    ) {
+                        if said.feed || said.origin == .feed {
+                            Text("As the feed sent it").tag(ContentOrigin.feed)
+                        }
+                        if said.page != "failed" || said.origin == .page {
+                            Text("The full page").tag(ContentOrigin.page)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+                Picker("Text size", selection: $size) {
+                    ForEach(TextSize.allCases) { Text($0.words).tag($0) }
+                }
+                .pickerStyle(.menu)
+                if let url {
+                    ShareLink(item: url)
+                    Button("Open the original", systemImage: "safari") { openURL(url) }
+                }
+            }
+        }
+        ToolbarItemGroup(placement: .bottomBar) {
+            if let entry = model.entry {
+                if let item = entry.itemId, entry.isSaved {
+                    NavigationLink("Open in the library", value: item)
+                } else if entry.isSaved {
+                    Text("Saved").foregroundStyle(Ink.success).padding(.horizontal, 8)
+                } else {
+                    Button("Save") { app.save(entry) }
+                }
+                Spacer()
+                Button(
+                    entry.isRead ? "Mark as unread" : "Mark as read",
+                    systemImage: entry.isRead ? "circle" : "checkmark.circle"
+                ) { app.mark(entry, read: !entry.isRead) }
+            }
+        }
+    }
+
+    private func draw() {
+        guard let text = model.text, let entry = model.entry else { return }
+        page.draw(
+            content: text,
+            head: PageHead(
+                title: entry.name, byline: entry.byline(source: model.source?.name), highlights: [],
+                offset: nil, size: size.rawValue, entry: entry.url, note: model.note))
+    }
+}

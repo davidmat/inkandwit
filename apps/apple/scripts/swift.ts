@@ -18,6 +18,7 @@ type Schema = {
   oneOf?: Schema[];
   items?: Schema;
   properties?: Record<string, Schema>;
+  additionalProperties?: Schema | boolean;
   required?: string[];
 };
 type Document = { components: { schemas: Record<string, Schema> } };
@@ -26,6 +27,9 @@ type Document = { components: { schemas: Record<string, Schema> } };
 export const ROOTS = [
   "ApiError",
   "AppSession",
+  "ConnectorList",
+  "EntryContent",
+  "EntrySaved",
   "HighlightCreated",
   "Item",
   "ItemEnrichment",
@@ -33,9 +37,13 @@ export const ROOTS = [
   "Me",
   "SaveResponse",
   "SearchResponse",
+  "SourceDiscovery",
   "SyncPage",
   "UpNext",
 ];
+
+/** What only the reader's page reads: it is handed over as JSON, and Swift knows none of it. */
+const UNREAD = new Set(["Block"]);
 
 /** Names Swift or SwiftUI already uses for something the app also uses. */
 const RENAMED: Record<string, string> = {
@@ -48,7 +56,7 @@ const RENAMED: Record<string, string> = {
 const HEADER = (what: string) =>
   `// Generated from ${what}. Do not edit: run \`pnpm --filter @library/apple generate\`.\n\n`;
 
-const RESERVED = new Set(["as", "default", "extension", "in", "is", "operator", "self", "where"]);
+const RESERVED = new Set(["as", "default", "extension", "in", "is", "operator", "where"]);
 const word = (name: string) => (RESERVED.has(name) ? `\`${name}\`` : name);
 const camel = (value: string) =>
   value.replace(/[^A-Za-z0-9]+([A-Za-z0-9])/g, (_, next: string) => next.toUpperCase());
@@ -59,6 +67,7 @@ const swiftName = (schema: string) => RENAMED[schema] ?? schema;
 function typeOf(schema: Schema): { type: string; optional: boolean; names: string[] } | null {
   if (schema.$ref) {
     const name = named(schema.$ref);
+    if (UNREAD.has(name)) return null;
     return { type: swiftName(name), optional: false, names: [name] };
   }
   const either = schema.anyOf ?? schema.oneOf;
@@ -73,6 +82,10 @@ function typeOf(schema: Schema): { type: string; optional: boolean; names: strin
   if (type === "array") {
     const inner = schema.items ? typeOf(schema.items) : null;
     return inner && { type: `[${inner.type}]`, optional, names: inner.names };
+  }
+  if (type === "object" && typeof schema.additionalProperties === "object") {
+    const value = typeOf(schema.additionalProperties);
+    return value && { type: `[String: ${value.type}]`, optional, names: value.names };
   }
   const plain = { string: "String", number: "Double", integer: "Int", boolean: "Bool" }[type ?? ""];
   return plain ? { type: plain, optional, names: [] } : null;
@@ -100,7 +113,7 @@ ${cases.join("\n")}
 }
 
 export function swiftModels(document: Document, roots = ROOTS): string {
-  const { schemas } = document.components;
+  const schemas = { ...document.components.schemas };
   const todo = [...roots];
   const written = new Map<string, string>();
   for (let name = todo.shift(); name; name = todo.shift()) {
@@ -114,8 +127,16 @@ export function swiftModels(document: Document, roots = ROOTS): string {
     if (schema.type !== "object" || !schema.properties)
       throw new Error(`${name} is neither an object nor an enum`);
     const fields: string[] = [];
-    for (const [key, value] of Object.entries(schema.properties)) {
-      const found = typeOf(value);
+    for (const [key, whole] of Object.entries(schema.properties)) {
+      let value = whole;
+      if (value.type === "array" && value.items?.properties) {
+        // A thing the contract gives no name of its own is named after where it is.
+        const inside = `${name}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+        schemas[inside] = value.items;
+        value = { type: "array", items: { $ref: inside } };
+      }
+      // Swift has a meaning of its own for `self`, with no way to write a property of that name.
+      const found = key === "self" ? null : typeOf(value);
       if (!found) {
         fields.push(`    // ${key}: not read by the app.`);
         continue;

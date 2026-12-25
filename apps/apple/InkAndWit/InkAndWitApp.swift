@@ -56,7 +56,7 @@ struct RootView: View {
 }
 
 struct Tabs: View {
-    enum Place: Hashable { case reading, reference, search }
+    enum Place: Hashable { case reading, reference, periodicals, search }
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
@@ -70,6 +70,9 @@ struct Tabs: View {
             }
             Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
                 LibraryScreen(shelves: [.reference])
+            }
+            Tab("Periodicals", systemImage: "newspaper", value: Place.periodicals) {
+                PeriodicalsScreen()
             }
             Tab(value: Place.search, role: .search) {
                 SearchScreen()
@@ -90,6 +93,7 @@ struct Tabs: View {
         #if DEBUG
             switch UserDefaults.standard.string(forKey: "place") {
             case "reference": return .reference
+            case "periodicals": return .periodicals
             case "search": return .search
             default: break
             }

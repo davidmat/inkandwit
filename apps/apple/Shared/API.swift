@@ -125,6 +125,33 @@ final class API {
         try await send("GET", ["items", id, "enrichment"])
     }
 
+    // MARK: Periodicals
+
+    /// An entry's text as it was sent. `origin` is the feed's, the page's, or as the source has it
+    /// (`auto`): a page nobody asked for yet is read by the API meanwhile.
+    func entryContent(_ id: String, origin: String) async throws -> Data {
+        try await data("GET", ["entries", id, "content"], query: ["origin": origin])
+    }
+
+    func connectors() async throws -> ConnectorList { try await send("GET", ["connectors"]) }
+
+    /// What an address leads to, before anything is subscribed to.
+    func discover(_ kind: String, _ settings: [String: String]) async throws -> SourceDiscovery {
+        try await send(
+            "POST", ["sources", "discover"], body: Subscription(kind: kind, settings: settings))
+    }
+
+    func subscribe(_ kind: String, _ settings: [String: String]) async throws -> SyncSource {
+        try await send("POST", ["sources"], body: Subscription(kind: kind, settings: settings))
+    }
+
+    func unsubscribe(_ source: String) async throws { try await run("DELETE", ["sources", source]) }
+
+    private struct Subscription: Encodable {
+        var kind: String
+        var settings: [String: String]
+    }
+
     // MARK: Asking
 
     func send<Answer: Decodable>(
@@ -142,8 +169,11 @@ final class API {
         }
     }
 
-    func run(_ method: String, _ path: [String], headers: [String: String] = [:]) async throws {
-        _ = try await data(method, path, headers: headers)
+    func run(
+        _ method: String, _ path: [String], body: (any Encodable)? = nil,
+        headers: [String: String] = [:]
+    ) async throws {
+        _ = try await data(method, path, body: body, headers: headers)
     }
 
     private func data(

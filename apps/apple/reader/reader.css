@@ -46,6 +46,14 @@ body {
   margin: 0;
 }
 
+#head p.note {
+  border-left: 4px solid var(--ink-line);
+  color: var(--ink);
+  font-size: 15px;
+  margin-top: 16px;
+  padding-left: 12px;
+}
+
 #text.reader {
   --reader-text: var(--ink-reading);
   --reader-muted: var(--ink-muted);
