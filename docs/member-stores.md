@@ -48,7 +48,7 @@ The owner's question: when fifty members save the same article, is it fetched an
 
 | Work | Shared? | Kept by |
 |---|---|---|
-| Fetching a public address from our own servers, rendered or not | Yes, for a short time (a page changes) | A hash of the address, normalised as the library does it |
+| Fetching a public address from our own servers, rendered or not | Yes, for a day from when it was fetched (a page changes) | A hash of the address, normalised as the library does it |
 | A feed and its entries (Periodicals) | Yes ([#442](https://github.com/davidmat/inkandwit/issues/442)) | The feed's address |
 | Extraction of a fetched page into text and blocks | Yes | A hash of the fetched page and the extractor's version |
 | A transcript of a public video or recording | Yes: the dearest work on a save, and the most often the same | The recording's address, or a hash of the file our own servers fetched from a public address (never of an uploaded one) |
@@ -69,7 +69,7 @@ What our own servers fetched without anybody's sign-in is public by construction
 How it is kept safe:
 
 - **No member in it.** No method of its contract takes a member, an account or an item, as with the feeds Worker today. A test fails when one does. So a kept page cannot say who saved it, or that anybody still has it.
-- **It runs out by age, not by count.** An entry goes 30 days after it was last asked for. Counting who holds it would need to know who.
+- **It runs out, and never by a count of who holds it**, which would need to know who. Two clocks. A fetch is good for 24 hours from the moment it was made, however often it is asked for, so a page that is edited is read again the next day and nobody is given an old copy for long; a feed is read again on its own schedule. Work kept by a hash of its input (extraction, a transcript, a description, a summary, embeddings) cannot go stale, since the same input gives the same work, and goes 30 days after it was last asked for.
 - **An address that is itself the secret** (an unlisted document, a link with a token in it). A fetch is shared only for an address with no query string left once the tracking parameters the library already drops are gone, and with no name or password in it; any other address is fetched for its member alone and its content has a private origin. The exception is a site the app reads by a known public id (a video by its id, a podcast episode by its feed's entry, a post on X): the id is the key, whatever the address around it looked like. Nothing else is taken off an address, so two pages are never taken for one. Where the secret is in the path, no rule can tell: such a page is kept like any other, under a hash of its address and never the address itself, so it is given only to somebody who already has the address and could fetch it themselves, and it runs out with the rest. That is accepted and is in decision 999. A fetch is one view of a page, from our servers and without cookies; a page that differs by country or device is kept as that view.
 - **Timing.** A save that finds work done is faster, and with ten members that could hint that somebody else saved the page. A member is shown no timing and a save goes through the queue, so the difference is seconds inside a wait that already varies. The rest of that risk is accepted and written into decision 999.
 - **Cost.** Work found done costs nothing and is booked as nothing. The member who came first paid from their allowance, as with X posts today.
