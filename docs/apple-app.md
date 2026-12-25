@@ -48,7 +48,7 @@ The code is `apps/api/src/app-sign-in.ts` and `apps/apple/InkAndWit/AppModel.swi
 
 - **A new field or value in an API answer breaks no installed app** (decision 1103). A value of an enumeration the app does not know is kept as it came, and a field it does not know is ignored. A field that goes away, or that may now be empty, does break one: an app on a phone is updated days or weeks after a deploy, so the API keeps what `Shared/Generated/Models.swift` names until no installed version reads it.
 - **To read one more kind of answer**, add its schema's name to the list in `scripts/swift.ts` and generate.
-- **The web view never holds the session.** Swift reads the text and hands it over, and gives it a book's pictures through a scheme of its own, for that one kind of path. The page's content policy allows no request to an API.
+- **The web view never holds the session.** Swift reads the text and hands it over, and gives it a book's pictures through a scheme of its own, for that one kind of path. The page's content policy allows no request to an API and no script but its own, and asks for a text's pictures over HTTPS only.
 - **Failures are the app's sentences** (decision 906), as on the web.
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
 - Navigation, lists, menus, search and the tab bar are the system's, with the Riso inks, Bricolage Grotesque and Spectral ([Design system](design-system.md)). Text follows the size set on the phone.

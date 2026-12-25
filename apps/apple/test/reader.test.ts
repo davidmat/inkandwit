@@ -108,6 +108,16 @@ it("opens where the member stopped", async () => {
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 });
 
+it("asks for an old page's pictures over https, never in the clear", async () => {
+  await page.evaluate(() => {
+    const picture = new Image();
+    picture.src = "http://pictures.test/old.png";
+    document.getElementById("text")?.append(picture);
+  });
+  await expect.poll(() => elsewhere).toContain("https://pictures.test/old.png");
+  expect(elsewhere.filter((url) => url.startsWith("http:"))).toEqual([]);
+});
+
 it("asks no other site for anything but the pictures of the text", () => {
   expect(elsewhere.filter((url) => !/\.(png|jpe?g|webp|svg|gif)(\?|$)/.test(url))).toEqual([]);
 });
