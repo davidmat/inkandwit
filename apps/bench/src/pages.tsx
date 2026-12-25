@@ -6,7 +6,7 @@ import type { WorkloadSetting } from "@library/ai";
 import type { AiCatalogueModel } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import type { BenchWorkload } from "./cases";
-import type { Candidate } from "./plan";
+import { asksAsTheApp, type Candidate, versionNote } from "./plan";
 import type { CaseResult, Run, RunStatus, Summary } from "./store";
 
 export const eur = (micro: number) =>
@@ -431,7 +431,7 @@ export const RunPage: FC<{
               candidates={candidates}
               rows={summaries.filter((s) => s.workload === workload)}
               total={run.plan.datasets[workload]?.cases ?? 0}
-              canMakeDefault={finished}
+              canMakeDefault={finished && asksAsTheApp(run.plan, workload)}
             />
           </section>
         ),
@@ -475,7 +475,7 @@ export const ComparePage: FC<{
         candidates={candidates}
         rows={summaries.filter((s) => s.workload === workload)}
         total={run.plan.datasets[workload]?.cases ?? 0}
-        canMakeDefault={finished}
+        canMakeDefault={finished && asksAsTheApp(run.plan, workload)}
       />
       <h2>Cases, worst first</h2>
       <div class="table-wrap">
@@ -656,7 +656,7 @@ export const WorkloadsPage: FC<{
                     <td>{r.modelKey}</td>
                     <td>
                       {r.version}
-                      {r.version.split("/")[0] === w.version ? "" : " (older)"}
+                      {versionNote(r.version, w.version)}
                     </td>
                     <td class="num">{score(r.score)}</td>
                     <td class="num">{r.cases}</td>

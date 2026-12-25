@@ -38,10 +38,30 @@ export function scoringVersion(
 ): string {
   const dataset = plan.datasets[workload]?.version ?? "unknown";
   // Another prompt is another thing measured: never a score of the model as the app uses it.
-  const version = plan.summaryInTwo && workload === "summarise" ? `${dataset}/in-two` : dataset;
+  const version = plan.summaryInTwo && workload === "summarise" ? `${dataset}/${IN_TWO}` : dataset;
   return plan.judged && plan.judgeModel && judgedWorkloads.includes(workload)
     ? `${version}/${plan.judgeModel}`
     : version;
+}
+
+/** The mark in a scoring version of a run that asked for summaries in two calls. */
+const IN_TWO = "in-two";
+
+/**
+ * Whether a run asked this workload as the app does. Only then does a score say how a model does
+ * in the app, so only then may it be made the default (decision 1000).
+ */
+export const asksAsTheApp = (plan: Plan, workload: BenchWorkload): boolean =>
+  !(plan.summaryInTwo && workload === "summarise");
+
+/** What the Workloads page says beside a score's version, given the dataset's version of today. */
+export function versionNote(version: string, current: string): string {
+  const [dataset, ...rest] = version.split("/");
+  const notes = [
+    ...(rest.includes(IN_TWO) ? ["asked in two calls, not as the app asks"] : []),
+    ...(dataset === current ? [] : ["older"]),
+  ];
+  return notes.length ? ` (${notes.join("; ")})` : "";
 }
 
 /** A model from the catalogue as a setting of the workload's kind, filled from the current one. */

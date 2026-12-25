@@ -1,7 +1,7 @@
 import type { ChatMessage, Models } from "@library/ai";
 import { describe, expect, it } from "vitest";
 import type { SummariseCase } from "../src/cases";
-import { type Plan, scoringVersion } from "../src/plan";
+import { asksAsTheApp, type Plan, scoringVersion, versionNote } from "../src/plan";
 import { JUDGED, scoreCase } from "../src/scoring";
 import { RunRequestInput } from "../src/start";
 
@@ -110,5 +110,19 @@ describe("a summary in two calls", () => {
     const inTwo = { ...plan, summaryInTwo: true };
     expect(scoringVersion(inTwo, "summarise", JUDGED)).toBe("v7/in-two");
     expect(scoringVersion(inTwo, "repair", JUDGED)).toBe("v2");
+
+    // Such a score is not the model's in the app: it is marked where scores are listed, and
+    // its run offers no default for the workload.
+    expect(versionNote("v7", "v7")).toBe("");
+    expect(versionNote("v7/judge-model", "v7")).toBe("");
+    expect(versionNote("v6", "v7")).toBe(" (older)");
+    expect(versionNote("v7/in-two", "v7")).toContain("asked in two calls");
+    expect(versionNote("v7/in-two/judge-model", "v7")).toContain("asked in two calls");
+    expect(versionNote("v6/in-two", "v7")).toBe(
+      " (asked in two calls, not as the app asks; older)",
+    );
+    expect(asksAsTheApp(plan, "summarise")).toBe(true);
+    expect(asksAsTheApp(inTwo, "summarise")).toBe(false);
+    expect(asksAsTheApp(inTwo, "repair")).toBe(true);
   });
 });
