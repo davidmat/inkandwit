@@ -102,6 +102,7 @@ struct AccountSheet: View {
                         isLeaving = true
                         Task { await app.signOut() }
                     }
+                    .foregroundStyle(Ink.danger)
                     .disabled(isLeaving)
                 } footer: {
                     Text(version).font(.meta)

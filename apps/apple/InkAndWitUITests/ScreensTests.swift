@@ -7,9 +7,8 @@ final class ScreensTests: XCTestCase {
 
     private func open(_ arguments: [String] = [], dark: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = dark ? .dark : .light
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "YES"] + arguments
+        app.launchArguments = ["-demo", "YES", "-night", dark ? "YES" : "NO"] + arguments
         app.launch()
         return app
     }
@@ -78,7 +77,7 @@ final class ScreensTests: XCTestCase {
     func testSignedOut() {
         for dark in [false, true] {
             let app = XCUIApplication()
-            XCUIDevice.shared.appearance = dark ? .dark : .light
+            app.launchArguments = ["-night", dark ? "YES" : "NO"]
             app.launch()
             XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 20))
             picture("signed-out", dark: dark)
@@ -114,7 +113,7 @@ final class ScreensTests: XCTestCase {
         let note = text(app, "Add note")
         let isOffered = note.waitForExistence(timeout: 5)
         picture("selection", dark: false)
-        XCTAssert(isOffered, "the menu over a selection has: \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        XCTAssert(isOffered, "no Add note over the selection: \(app.debugDescription.suffix(6000))")
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 5))
         picture("highlight", dark: false)

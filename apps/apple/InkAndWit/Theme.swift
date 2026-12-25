@@ -45,6 +45,9 @@ nonisolated enum DisplayWeight: String {
 }
 
 enum Theme {
+    /// The system's margin on a phone, where a large title starts.
+    static let margin: CGFloat = 16
+
     /// The bars' titles are Bricolage, and a place's large title carries the pink overprint.
     static func apply() {
         let bar = UINavigationBar.appearance()
@@ -99,6 +102,8 @@ struct FilledButton: ButtonStyle {
     var fill = Ink.action
     var words = Ink.onAction
 
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.label)
@@ -107,6 +112,6 @@ struct FilledButton: ButtonStyle {
             .frame(minHeight: 48)
             .background(fill, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.inkLine, lineWidth: 2))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
     }
 }

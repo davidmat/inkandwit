@@ -174,7 +174,7 @@ struct ShelfList<Header: View>: View {
         List {
             Group {
                 header
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 12, trailing: 20))
+                    .listRowInsets(EdgeInsets(top: 4, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
                 if !model.upNext.isEmpty {
                     UpNextStrip(entries: model.upNext)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
@@ -230,7 +230,7 @@ struct ShelfList<Header: View>: View {
         .navigationLinkIndicatorVisibility(.hidden)
         .listRowBackground(Color.clear)
         .listRowSeparatorTint(Ink.hairline.color)
-        .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
         .swipeActions(edge: .leading) {
             if let move = item.shelf.moves.first { button(item, move).tint(Ink.action.color) }
         }
@@ -307,7 +307,7 @@ struct UpNextStrip: View {
                 .font(.heading)
                 .foregroundStyle(Ink.ink)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.margin)
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
                     ForEach(entries, id: \.rank) { entry in
@@ -316,7 +316,7 @@ struct UpNextStrip: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.margin)
                 // Room for the first card's offset.
                 .padding(.bottom, 8)
             }

@@ -17,7 +17,7 @@ struct SearchScreen: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparatorTint(Ink.hairline.color)
                         .listRowInsets(
-                            EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+                            EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
                 }
             }
             .listStyle(.plain)

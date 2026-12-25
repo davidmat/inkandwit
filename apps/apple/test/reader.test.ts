@@ -27,6 +27,7 @@ type Bridge = {
 
 let browser: Browser;
 let page: Page;
+let drawn: Drawn;
 const elsewhere: string[] = [];
 
 beforeAll(async () => {
@@ -50,18 +51,15 @@ beforeAll(async () => {
   });
   await page.goto("https://app.test/index.html");
   const demo = JSON.parse((await file("Demo/demo.json")).toString());
-  await page.evaluate(
-    ({ blocks }) =>
-      (window as unknown as Bridge).inkAndWit.draw({
-        title: "The bitter lesson, revisited",
-        byline: "Ada · example.com",
-        blocks,
-        highlights: [{ id: "h1", position: { start: 51, end: 144 }, hasNote: true }],
-        offset: null,
-        size: "medium",
-      }),
-    demo.answers["/items/*/content"],
-  );
+  drawn = {
+    title: "The bitter lesson, revisited",
+    byline: "Ada · example.com",
+    blocks: demo.answers["/items/*/content"].blocks,
+    highlights: [{ id: "h1", position: { start: 51, end: 144 }, hasNote: true }],
+    offset: null,
+    size: "medium",
+  };
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
 });
 
 afterAll(() => browser?.close());
@@ -99,6 +97,15 @@ it("tells the place while the text scrolls, and once more when it rests", async 
   await expect
     .poll(async () => (await said()).some((it) => it.type === "place" && it.settled))
     .toBe(true);
+});
+
+it("opens where the member stopped", async () => {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate((drawn) => (window as unknown as Bridge).inkAndWit.draw(drawn), {
+    ...drawn,
+    offset: 700,
+  });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 });
 
 it("asks no other site for anything but the pictures of the text", () => {

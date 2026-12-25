@@ -11,6 +11,10 @@ struct InkAndWitApp: App {
             RootView()
                 .environment(model)
                 .tint(Ink.ink.color)
+                #if DEBUG
+                    // The night's pictures: the tests cannot count on the simulator's own switch.
+                    .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
+                #endif
         }
     }
 
