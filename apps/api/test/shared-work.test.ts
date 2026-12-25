@@ -1,0 +1,225 @@
+import { env } from "cloudflare:test";
+import { ItemContent, SaveResponse, sharedAddress, sharedKey } from "@library/schema";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Library } from "../src/library";
+import { useSharedWork } from "../src/shared-work";
+import { ARTICLE, call, createUser, drainQueue, queued } from "./helpers";
+import { StandInShared } from "./shared";
+
+const save = (cookie: string, body: unknown) =>
+  call("/items", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const saved = async (cookie: string, body: unknown) =>
+  SaveResponse.parse(await (await save(cookie, body)).json()).id;
+const text = async (cookie: string, id: string) =>
+  JSON.stringify(
+    ItemContent.parse(await (await call(`/items/${id}/content`, { headers: { cookie } })).json())
+      .blocks,
+  );
+
+let shared: StandInShared;
+beforeEach(() => {
+  queued.length = 0;
+  shared = new StandInShared();
+  useSharedWork(shared);
+});
+afterEach(() => {
+  useSharedWork(null);
+  queued.length = 0;
+});
+
+describe("a public page is read once for everybody (decision 999)", () => {
+  it("makes no fetch for a second member who saves the same address", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = `https://example.com/shared-${crypto.randomUUID().slice(0, 8)}`;
+    const fetchPage = vi.fn(async () => ARTICLE);
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+
+    // A tracking parameter the library drops makes no other page of it.
+    const second = await saved(bob.cookie, { url: `${url}?utm_source=mail` });
+    await drainQueue({ fetchPage });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
+    expect(await new Library(env.DB, bob.id).origin(second)).toBe("fetched");
+  });
+
+  it("is given a hash and never the address", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example.com/shared-hashed";
+    await saved(cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    const key = await sharedKey("fetch", sharedAddress(url) ?? "");
+    expect(shared.calls.filter(([, kind]) => kind === "fetch")).toEqual([
+      ["find", "fetch", key],
+      ["keep", "fetch", key],
+    ]);
+    expect(shared.calls.every(([, , hash]) => /^[0-9a-f]{64}$/.test(hash))).toBe(true);
+    expect(JSON.stringify(shared.calls)).not.toContain("example.com");
+  });
+
+  it("keeps each member's own copy: deleting one, or the shared page running out, changes no other", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-copies";
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    const second = await saved(bob.cookie, { url });
+    await drainQueue({
+      fetchPage: async () => {
+        throw new Error("fetched twice");
+      },
+    });
+    const before = await text(bob.cookie, second);
+    await call(`/items/${first}`, { method: "DELETE", headers: { cookie: alice.cookie } });
+    shared.kept.clear();
+    expect(await text(bob.cookie, second)).toBe(before);
+  });
+
+  it("saves the page all the same when shared work is away", async () => {
+    const { cookie } = await createUser();
+    shared.away = true;
+    const fetchPage = vi.fn(async () => ARTICLE);
+    const id = await saved(cookie, { url: "https://example.com/shared-away" });
+    await drainQueue({ fetchPage });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(await text(cookie, id)).toContain("saving things");
+  });
+
+  it("does not keep a read that had to do without a browser", async () => {
+    const { cookie } = await createUser();
+    await saved(cookie, { url: "https://example.com/shared-unrendered" });
+    await drainQueue({
+      fetchPage: async (_url, unrendered) => {
+        await unrendered?.();
+        return ARTICLE;
+      },
+    });
+    expect(shared.calls.filter(([, kind]) => kind === "fetch").map(([name]) => name)).toEqual([
+      "find",
+    ]);
+  });
+});
+
+describe("a public page is extracted once for everybody (decision 999)", () => {
+  const repair = () => vi.fn(async ({ html }: { html: string; url: string }) => html);
+
+  it("does the work once, and gives the second member the same page", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-extracted";
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "keep fetch",
+      "find extract",
+      "keep extract",
+    ]);
+    shared.calls.length = 0;
+    const second = await saved(bob.cookie, { url });
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+    ]);
+    expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
+    const item = async (cookie: string, id: string) =>
+      (await (await call(`/items/${id}`, { headers: { cookie } })).json()) as { title: string };
+    expect((await item(bob.cookie, second)).title).toBe((await item(alice.cookie, first)).title);
+  });
+
+  it("reads the page again for an address written another way, whose links are read against it", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    await saved(alice.cookie, { url: "https://example.com/shared-written" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    shared.calls.length = 0;
+    await saved(bob.cookie, { url: "https://example.com/shared-written?utm_source=mail" });
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+      "keep extract",
+    ]);
+  });
+
+  it("keeps a page read with repair apart from one read without", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-repair";
+    const used = repair();
+    await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE, repair: used });
+    // A member who asked for no processing is given no page a model worked on.
+    const kept = await saved(bob.cookie, { url });
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?1").bind(kept).run();
+    shared.calls.length = 0;
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+      "keep extract",
+    ]);
+  });
+
+  it("does the work again when what was kept cannot be read", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example.com/shared-broken";
+    await saved(cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    for (const [place, entry] of shared.kept) if (place.startsWith("extract/")) entry.value = "{";
+    const other = await createUser();
+    const id = await saved(other.cookie, { url });
+    await drainQueue();
+    expect(await text(other.cookie, id)).toContain("saving things");
+  });
+
+  it("keeps no post on X, whose copies X's own rules decide about", async () => {
+    const { cookie } = await createUser();
+    await saved(cookie, { url: "https://x.com/someone/status/1234567890123456789" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls).toEqual([]);
+  });
+});
+
+describe("what is not public never asks shared work", () => {
+  it.each([
+    [
+      "a page the member's browser sent",
+      { url: "https://example.com/private-browser", html: ARTICLE },
+    ],
+    ["an address with a query string", { url: "https://example.com/private-doc?token=abc" }],
+    [
+      "an address with a made-up id in its path",
+      { url: "https://example.com/d/1aBcD3fGh1jKlmN0pQrStUvWxYz012345/edit" },
+    ],
+    ["an address with a name in it", { url: "https://reader@example.com/private-named" }],
+  ])("%s", async (_name, body) => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saved(cookie, body);
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls).toEqual([]);
+    expect(shared.kept.size).toBe(0);
+    expect(await new Library(env.DB, userId).origin(id)).toBe("private");
+  });
+
+  it("a page first read by our servers, then sent by the member's browser", async () => {
+    const { id: userId, cookie } = await createUser();
+    const url = "https://example.com/private-later";
+    const id = await saved(cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    shared.calls.length = 0;
+    await saved(cookie, {
+      url,
+      html: ARTICLE.replace("saving things", "saving things, signed in"),
+    });
+    await drainQueue({
+      fetchPage: async () => {
+        throw new Error("fetched for a page the browser sent");
+      },
+    });
+    expect(shared.calls).toEqual([]);
+    expect(await new Library(env.DB, userId).origin(id)).toBe("private");
+  });
+});

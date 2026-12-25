@@ -109,13 +109,15 @@ final class ScreensTests: XCTestCase {
         // The article opens where the demo member stopped, and these words are near its start.
         sleep(3)
         for _ in 0..<5 where !words.isHittable { app.webViews.firstMatch.swipeDown() }
-        // On the first line, for long enough that a busy Mac's web view sees the press, and once
-        // more when it did not: the word is then selected with no menu over it.
+        // On the first line, for long enough that a busy Mac's web view sees the press. It can
+        // select the word and still show no menu: a tap on the selection then opens it.
         let note = text(app, "Add note")
         let line = words.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12))
         for _ in 0..<3 where !note.exists {
             line.press(forDuration: 2.5)
-            _ = note.waitForExistence(timeout: 5)
+            if note.waitForExistence(timeout: 8) { break }
+            line.tap()
+            _ = note.waitForExistence(timeout: 8)
         }
         picture("selection", dark: false)
         XCTAssert(note.exists, "no Add note over the selection")

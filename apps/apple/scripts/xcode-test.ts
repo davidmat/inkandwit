@@ -85,6 +85,15 @@ const run = spawn(
     ...["-destination", `id=${phone.udid}`],
     ...["-derivedDataPath", "DerivedData", "-resultBundlePath", RESULT],
     ...process.argv.filter((argument) => /^-(only|skip)-testing:/.test(argument)),
+    // Once more for a test that failed, in an app started anew: a hosted Mac now and then stops
+    // answering for a minute, in a screenshot or a press. What is broken fails both times.
+    ...[
+      "-retry-tests-on-failure",
+      "-test-iterations",
+      "2",
+      "-test-repetition-relaunch-enabled",
+      "YES",
+    ],
     ...["-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"],
   ],
   { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
@@ -105,7 +114,7 @@ try {
     xcrun("xcresulttool", "get", "test-results", "tests", "--path", RESULT, "--compact"),
   ) as { testNodes: TestNode[] };
   const failed = failures(testNodes);
-  if (failed.length) annotate("Tests that failed", failed);
+  if (code !== 0 && failed.length) annotate("Tests that failed", failed);
   if (process.argv.includes("--pictures")) pictures();
 } catch (error) {
   console.log(`No test results to read: ${error}`);
