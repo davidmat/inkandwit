@@ -152,6 +152,82 @@ export function pageKey(input: string): string {
   return `${host(url)}${path}${query}`;
 }
 
+/**
+ * Where an item's content came from, which decides whether work on it may be shared between
+ * members (decision 999, `docs/member-stores.md`). `fetched`: our own servers read a public address
+ * with nobody's sign-in. `public-id`: our own servers read it by an id a site gives everybody (a
+ * video, a podcast episode, a post on X). `private`: everything else, and whatever is in doubt.
+ * Only the first two may ever ask shared work, to read from it or to add to it.
+ */
+export const ORIGINS = ["fetched", "public-id", "private"] as const;
+export type Origin = (typeof ORIGINS)[number];
+
+/** Whether work on content of this origin may be shared: asked for, or kept, for every member. */
+export const mayBeShared = (origin: Origin): boolean => origin !== "private";
+
+/** A piece of a path's part that reads as a word: a number, a word, a short acronym. */
+const WORD = /^(\p{N}+|\p{Lu}?\p{Ll}+|\p{Lu}{2,5}|\p{Lo}+)$/u;
+
+/**
+ * A part of a path that reads as a made-up id and not as a name: twenty characters or more
+ * (a file's extension aside) that are not all words and numbers. A document's id, a share token
+ * and a UUID are such; `how-to-keep-bees-2026` and `List_of_countries_(United_Nations)` are not.
+ * The part is judged whole, so a token is not excused by the dashes that happen to be in it.
+ */
+function opaque(segment: string): boolean {
+  let part = segment;
+  try {
+    part = decodeURIComponent(segment);
+  } catch {
+    // Judged as it is written.
+  }
+  const core = part.replace(/\.[a-z0-9]{1,5}$/i, "");
+  if (core.length < 20) return false;
+  return !core
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .every((piece) => WORD.test(piece));
+}
+
+/**
+ * The key a fetch of this address is shared under, or null when the address looks as if it may
+ * itself be a secret: one with a name or password in it, with a query string left once the
+ * tracking parameters the library drops are gone, or with a made-up id in its path (an unlisted
+ * document, a link with a token). A secret in a path that is short, or made of words and numbers
+ * alone, cannot be told from a page's name: that much is accepted in decision 999. The key is the library's own for "already saved"
+ * and takes nothing else off the address.
+ */
+export function sharedAddress(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  if (url.pathname.split("/").some(opaque)) return null;
+  const key = pageKey(input);
+  return key.includes("?") ? null : key;
+}
+
+/**
+ * The origin of a capture. `by` is who read it (the member's own browser or upload, or our
+ * servers) and `directory` says our servers read it from a public directory by its id.
+ */
+export function captureOrigin(capture: {
+  url: string;
+  by: "client" | "server";
+  directory?: boolean;
+}): Origin {
+  // What a member's browser showed, or a file they gave: perhaps behind their sign-in.
+  if (capture.by === "client") return "private";
+  if (capture.directory) return "public-id";
+  const key = sharedAddress(capture.url);
+  if (!key) return "private";
+  return key.startsWith("youtube:") || key.startsWith("x:") ? "public-id" : "fetched";
+}
+
 /** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
 function withoutTrailingSlashes(path: string): string {
   let end = path.length;

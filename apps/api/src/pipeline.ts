@@ -13,7 +13,7 @@ import {
 } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
-import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
+import { captureOrigin, itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
@@ -339,6 +339,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       await library.recordSnapshot(item.id, {
         key,
         captureMethod,
+        origin: captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
         contentHash: hash,
         contentType: "text/html",
         size: bytes.byteLength,
@@ -529,6 +530,7 @@ async function snapshotFile(
   await library.recordSnapshot(item.id, {
     key,
     captureMethod,
+    origin: captureOrigin({ url: item.url, by: captureMethod }),
     contentHash: await hashObject(env.SNAPSHOTS, key),
     contentType,
     size: head.size,
