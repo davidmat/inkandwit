@@ -41,6 +41,11 @@ struct SearchScreen: View {
             .searchable(text: $words, prompt: "Items, highlights and notes")
         }
         .task(id: "\(attempt) \(words)") { await search() }
+        // What is found on the phone follows what the phone holds: its first reading may still run.
+        .onChange(of: app.changes) {
+            guard isLocal, results != nil else { return }
+            results = app.library.kept.search(words)
+        }
     }
 
     private static let local =
