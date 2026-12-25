@@ -87,6 +87,73 @@ export function summariseMessages(item: EnrichInput, owner: OwnerContext): ChatM
   ];
 }
 
+/**
+ * The summary's call in two (decision 999, #554). `gistMessages` is given the item alone, so what
+ * it writes says nothing of who saved it and can be kept for every member who saves the same
+ * public page. `whyMessages` is given that gist and the owner's context, and writes the one line
+ * that is addressed to them. Together they ask for what `summariseMessages` asks for in one call.
+ */
+export const Gist = Renditions.omit({ whyItMatters: true });
+export type Gist = z.infer<typeof Gist>;
+export const Why = Renditions.pick({ whyItMatters: true });
+/** Lengths of the two answers, in tokens. */
+export const GIST_TOKENS = 1_100;
+export const WHY_TOKENS = 200;
+
+/** Nothing of a member is in this prompt: only the item. */
+export function gistMessages(item: EnrichInput): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "You write renditions of an item saved to a personal library.",
+        "Write summary and keyPoints in English, whatever the item's language (translate if needed).",
+        "Be brief: a reader scans these at a glance. No filler, no throat-clearing, no 'this article explains'; state the point itself.",
+        `summary: the gist in one sentence of at most ${SUMMARY_WORDS} words.`,
+        `keyPoints: three to five points, each a short line of at most ${KEY_POINT_WORDS} words; fragments are fine, no full stop needed.`,
+        "language: the item's language as a BCP 47 code.",
+        "tags: three to eight lowercase English keywords (technologies, techniques, named concepts); topics: one to three broader English subject areas in title case.",
+        "Reply with one JSON object only with the keys summary, keyPoints, language, tags, topics.",
+      ].join(" "),
+    },
+    {
+      role: "user",
+      content: `Item: ${item.title ?? "(untitled)"} (${item.type}, ${item.site ?? item.url})\nURL: ${item.url}\n\n${item.text.slice(0, TEXT_LIMIT)}`,
+    },
+  ];
+}
+
+/** The owner's line, from the gist and what their library says about them. */
+export function whyMessages(
+  item: Pick<EnrichInput, "title" | "type" | "site" | "url">,
+  gist: Pick<Gist, "summary" | "keyPoints">,
+  owner: OwnerContext,
+): ChatMessage[] {
+  const context = [
+    owner.topics.length ? `The owner's main Topics: ${owner.topics.join(", ")}.` : "",
+    owner.recent.length
+      ? `Passages the owner highlighted or noted recently:\n${owner.recent.map((r) => `- ${r}`).join("\n")}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return [
+    {
+      role: "system",
+      content: [
+        "An item was saved to a personal library, and you are given its summary and key points.",
+        `whyItMatters: one sentence in English of at most ${WHY_WORDS} words addressed to the owner ("you") on why this item is worth their time, grounded in their Topics and highlights when given; otherwise in what the item offers.`,
+        "No filler, and do not repeat the summary.",
+        "Reply with one JSON object only with the key whyItMatters.",
+      ].join(" "),
+    },
+    {
+      role: "user",
+      content: `${context ? `${context}\n\n` : ""}Item: ${item.title ?? "(untitled)"} (${item.type}, ${item.site ?? item.url})\nSummary: ${gist.summary}\nKey points:\n${gist.keyPoints.map((p) => `- ${p}`).join("\n")}`,
+    },
+  ];
+}
+
 export function normaliseTag(tag: string): string {
   return tag
     .trim()

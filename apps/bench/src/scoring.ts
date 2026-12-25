@@ -12,6 +12,9 @@ import {
   escalationMessages,
   explainMessages,
   findQuote,
+  GIST_TOKENS,
+  Gist,
+  gistMessages,
   KEY_POINT_WORDS,
   type LinkCandidate,
   type LinkSource,
@@ -30,8 +33,11 @@ import {
   STARTER_RELATION_TYPES,
   SUMMARY_WORDS,
   summariseMessages,
+  WHY_TOKENS,
   WHY_WORDS,
+  Why,
   watchTranscript,
+  whyMessages,
   writeConceptPage,
 } from "@library/ai";
 import { type PageEntry, readRecipe, runRecipe } from "@library/sources/recipe";
@@ -84,6 +90,8 @@ export interface ScoreContext<W extends BenchWorkload> {
   media: Media;
   /** embed: the documents' vectors, made once per model before the queries. */
   documentVectors?: number[][];
+  /** summarise: ask in two calls, the item's own part and the owner's (decision 999, #554). */
+  summaryInTwo?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -292,15 +300,36 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
     language: null,
   };
   let text = "";
+  /** What a failed case shows, when that is more than `text`. */
+  let shown: string | undefined;
   let parsed: Renditions;
   try {
-    text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
-      maxTokens: 1200,
-      whole: true,
-    });
-    parsed = Renditions.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
+    if (ctx.summaryInTwo) {
+      text = await ctx.models.chat("summarise", gistMessages(input), "standard", {
+        maxTokens: GIST_TOKENS,
+        whole: true,
+      });
+      const gist = Gist.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
+      // A case that fails on the second reply shows both; `text` stays the first, whose key
+      // points are counted below.
+      const second = await ctx.models.chat(
+        "summarise",
+        whyMessages(input, gist, c.owner),
+        "standard",
+        { maxTokens: WHY_TOKENS, whole: true },
+      );
+      shown = `${text}\n---\n${second}`;
+      const why = Why.parse(parseJsonReply(second));
+      parsed = { ...gist, ...why };
+    } else {
+      text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
+        maxTokens: 1200,
+        whole: true,
+      });
+      parsed = Renditions.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
+    }
   } catch (error) {
-    return failed(error, text);
+    return failed(error, shown ?? text);
   }
   const rendered = `${parsed.summary}\n${parsed.keyPoints.join("\n")}`;
   // Counted on the reply as given: the app keeps at most five.

@@ -186,3 +186,5 @@ For example, to compare three models on `summarise`, with the judge:
 ```
 
 The model in use is always added. A model in `apps/api/config/models.json` is named alone; any other is typed with its price in and out, in dollars per million.
+
+A request may also carry `"summaryInTwo": true` (decision 1000). The run then asks for each summary in two calls, one given the item alone and one given its answer and the owner's context, which is how a summary would be asked for if it were kept once for every member (decision 999, `docs/member-stores.md`). Such a run's scores are kept under a version of their own, `<dataset>/in-two`, and compare only with each other and, by eye, with a run without it on the same day. The Workloads page marks them "asked in two calls, not as the app asks", and such a run offers no "Make default" for `summarise`: its score is not the model's in the app.
