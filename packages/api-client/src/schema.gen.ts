@@ -4018,7 +4018,7 @@ export interface components {
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
         SyncGone: {
             /** @enum {string} */
-            entity: "item" | "highlight" | "note";
+            entity: "item" | "highlight" | "note" | "source" | "entry";
             id: string;
         };
         SyncPage: {
@@ -4026,6 +4026,8 @@ export interface components {
             texts: components["schemas"]["SyncText"][];
             highlights: components["schemas"]["Highlight"][];
             notes: components["schemas"]["Note"][];
+            sources: components["schemas"]["SyncSource"][];
+            entries: components["schemas"]["Entry"][];
             gone: components["schemas"]["SyncGone"][];
             first: boolean;
             last: boolean;
@@ -4034,6 +4036,26 @@ export interface components {
         };
         SyncQuery: {
             cursor?: string;
+        };
+        SyncSource: {
+            id: string;
+            kind: string;
+            address: string;
+            title: string | null;
+            feedTitle: string | null;
+            folder: string | null;
+            content: components["schemas"]["SourceContent"];
+            iconUrl: string | null;
+            siteUrl: string | null;
+            settings: {
+                [key: string]: string;
+            };
+            status: components["schemas"]["SourceStatus"];
+            error: string | null;
+            lastCheckedAt: number | null;
+            nextCheckAt: number;
+            createdAt: number;
+            updatedAt: number;
         };
         SyncText: {
             itemId: string;

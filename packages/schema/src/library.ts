@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Block, ExtractorInfo, TimeRange } from "./content";
 import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE, MAX_PAGE_HTML } from "./inline";
+import { Entry, Source } from "./periodicals";
 
 /** Where an item is in the ingestion pipeline. */
 export const ItemStatus = z.enum(["queued", "extracting", "ready", "failed"]);
@@ -648,12 +649,19 @@ export const ChangePage = z.object({
 export type ChangePage = z.infer<typeof ChangePage>;
 
 /** Something that is in the library no more: deleted, or waiting in Deleted. */
-export const SyncGone = z.object({ entity: z.enum(["item", "highlight", "note"]), id: z.string() });
+export const SyncGone = z.object({
+  entity: z.enum(["item", "highlight", "note", "source", "entry"]),
+  id: z.string(),
+});
 export type SyncGone = z.infer<typeof SyncGone>;
 
 /** When an item's text was last written: a copy read before then is an older one. */
 export const SyncText = z.object({ itemId: z.string(), updatedAt: z.number() });
 export type SyncText = z.infer<typeof SyncText>;
+
+/** A subscription as a phone keeps it: it counts what is unread itself, from the entries it holds. */
+export const SyncSource = Source.omit({ unreadCount: true });
+export type SyncSource = z.infer<typeof SyncSource>;
 
 /**
  * Body of `GET /sync?cursor=…` (decision 1105): things as they are now, never the changes that led
@@ -666,6 +674,9 @@ export const SyncPage = z.object({
   texts: z.array(SyncText),
   highlights: z.array(Highlight),
   notes: z.array(Note),
+  sources: z.array(SyncSource),
+  /** Those still in Periodicals; one leaves it at its `expiresAt`, which nothing says again. */
+  entries: z.array(Entry),
   gone: z.array(SyncGone),
   first: z.boolean(),
   last: z.boolean(),
@@ -676,7 +687,7 @@ export type SyncPage = z.infer<typeof SyncPage>;
 
 /**
  * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
- * text and an edited note: the last one made wins, not the last to arrive (decision 1106).
+ * text, an edited note and an entry marked read or unread: the last one made wins, not the last to arrive (decision 1106).
  */
 export const CHANGE_AGE = "Change-Age";
 

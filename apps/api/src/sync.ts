@@ -5,26 +5,57 @@
  * changes nothing. The cursor is the API's own: a client keeps it and gives it back as it came, and
  * one the API does not know starts from the beginning.
  */
-import type { Highlight, Note, SyncGone, SyncPage, SyncText } from "@library/schema";
+import type { SyncGone, SyncPage, SyncText } from "@library/schema";
 import type { HighlightRow, NoteRow } from "./highlights";
 import { HIGHLIGHT_COLUMNS, NOTE_COLUMNS, toHighlight, toNote } from "./highlights";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
+import {
+  ENTRY_COLUMNS,
+  type EntryRow,
+  SOURCE_COLUMNS,
+  type SourceRow,
+  toEntry,
+  toSource,
+} from "./periodicals";
+import { now } from "./util";
 
 /** Things in a page of the first reading, and rows of the change log looked at for a later one. */
 export const WHOLE_PAGE = 200;
 export const LOG_PAGE = 500;
 
 /** What the first reading reads, in this order: a list can be drawn from its first page on. */
-const PARTS = ["item", "highlight", "note"] as const;
+const PARTS = ["item", "highlight", "note", "source", "entry"] as const;
 type Part = (typeof PARTS)[number];
-const TABLES = { item: "items", highlight: "highlights", note: "notes" } as const;
-const COLUMNS = { item: ITEM_COLUMNS, highlight: HIGHLIGHT_COLUMNS, note: NOTE_COLUMNS } as const;
+type Row = { id: string };
+
+const prefixed = (columns: string) => columns.replace(/\w+/g, "t.$&");
+/** Still in Periodicals (at `?`). One that expires is not said again: a phone knows when it does. */
+const THERE = "t.state != 'expired' AND t.expires_at > ?";
+
+/** Where the things of a part are, as `t`, and by what they are read, the newest first. */
+const READ: Record<
+  Part,
+  { columns: string; table: string; also?: string; where?: string; by: string }
+> = {
+  item: { columns: prefixed(ITEM_COLUMNS), table: "items", by: "created_at" },
+  highlight: { columns: prefixed(HIGHLIGHT_COLUMNS), table: "highlights", by: "created_at" },
+  note: { columns: prefixed(NOTE_COLUMNS), table: "notes", by: "created_at" },
+  source: { columns: prefixed(SOURCE_COLUMNS), table: "sources", by: "created_at" },
+  entry: {
+    columns: ENTRY_COLUMNS.replace(/\be\./g, "t."),
+    table: "entries",
+    also: "CROSS JOIN sources s ON s.id = t.source_id AND s.deleted_at IS NULL",
+    where: THERE,
+    by: "expires_at",
+  },
+};
 
 /** In the first reading: the log's head when it began, the part, and the last thing given. */
 interface Whole {
   head: number;
   part: Part;
-  createdAt: number;
+  /** When the last thing was made, or for an entry when it leaves. */
+  at: number;
   id: string;
 }
 
@@ -33,19 +64,39 @@ const START = Number.MAX_SAFE_INTEGER;
 function parse(cursor: string | undefined): Whole | number | null {
   const log = /^log\.(\d{1,15})$/.exec(cursor ?? "");
   if (log) return Number(log[1]);
-  const whole = /^whole\.(\d{1,15})\.(item|highlight|note)\.(\d{1,16})\.(.*)$/.exec(cursor ?? "");
+  const whole = /^whole\.(\d{1,15})\.(item|highlight|note|source|entry)\.(\d{1,16})\.(.*)$/.exec(
+    cursor ?? "",
+  );
   if (!whole) return null;
-  const [, head, part, createdAt, id] = whole as unknown as [string, string, Part, string, string];
-  return { head: Number(head), part, createdAt: Number(createdAt), id };
+  const [, head, part, at, id] = whole as unknown as [string, string, Part, string, string];
+  return { head: Number(head), part, at: Number(at), id };
 }
 
-const empty = (): Pick<SyncPage, "items" | "texts" | "highlights" | "notes" | "gone"> => ({
-  items: [],
-  texts: [],
-  highlights: [],
-  notes: [],
-  gone: [],
-});
+type Things = Pick<
+  SyncPage,
+  "items" | "texts" | "highlights" | "notes" | "sources" | "entries" | "gone"
+>;
+
+/** These rows as the API gives the things they are. */
+async function things(
+  db: D1Database,
+  userId: string,
+  rows: Partial<Record<Part, Row[]>>,
+  texts: string[],
+): Promise<Things> {
+  return {
+    items: ((rows.item ?? []) as ItemRow[]).map(toItem),
+    texts: await textsOf(db, userId, texts),
+    highlights: ((rows.highlight ?? []) as HighlightRow[]).map((row) => toHighlight(row)),
+    notes: ((rows.note ?? []) as NoteRow[]).map((row) => toNote(row)),
+    sources: ((rows.source ?? []) as SourceRow[]).map((row) => {
+      const { unreadCount: _count, ...source } = toSource(row);
+      return source;
+    }),
+    entries: ((rows.entry ?? []) as EntryRow[]).map(toEntry),
+    gone: [],
+  };
+}
 
 export async function syncPage(
   db: D1Database,
@@ -60,7 +111,7 @@ export async function syncPage(
     .prepare("SELECT MAX(cursor) AS head FROM changes WHERE user_id = ?")
     .bind(userId)
     .first<{ head: number | null }>();
-  const start: Whole = { head: head?.head ?? 0, part: "item", createdAt: START, id: "" };
+  const start: Whole = { head: head?.head ?? 0, part: "item", at: START, id: "" };
   return whole(db, userId, start, true);
 }
 
@@ -71,30 +122,28 @@ async function whole(
   from: Whole,
   first: boolean,
 ): Promise<SyncPage> {
+  const { columns, table, also = "", where, by } = READ[from.part];
   const { results } = await db
     .prepare(
-      `SELECT ${COLUMNS[from.part]} FROM ${TABLES[from.part]}
-       WHERE user_id = ? AND deleted_at IS NULL
-         AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
+      `SELECT ${columns}, t.${by} AS sync_at FROM ${table} t ${also}
+       WHERE t.user_id = ? AND t.deleted_at IS NULL ${where ? `AND ${where}` : ""}
+         AND t.${by} <= ? AND (t.${by} < ? OR t.id > ?)
+       ORDER BY t.${by} DESC, t.id LIMIT ?`,
     )
-    .bind(userId, from.createdAt, from.createdAt, from.id, WHOLE_PAGE + 1)
-    .all<ItemRow | HighlightRow | NoteRow>();
+    .bind(userId, ...(where ? [now()] : []), from.at, from.at, from.id, WHOLE_PAGE + 1)
+    .all<Row & { sync_at: number }>();
   const rows = results.slice(0, WHOLE_PAGE);
   const last = rows.at(-1);
-  const page: SyncPage = { ...empty(), first, last: false, cursor: "", more: true };
-  if (from.part === "item") {
-    page.items = (rows as ItemRow[]).map(toItem);
-    page.texts = await textsOf(
-      db,
-      userId,
-      page.items.map((item) => item.id),
-    );
-  } else if (from.part === "highlight")
-    page.highlights = (rows as HighlightRow[]).map((row) => toHighlight(row));
-  else page.notes = (rows as NoteRow[]).map((row) => toNote(row));
-
+  const texts = from.part === "item" ? rows.map((row) => row.id) : [];
+  const page: SyncPage = {
+    ...(await things(db, userId, { [from.part]: rows }, texts)),
+    first,
+    last: false,
+    cursor: "",
+    more: true,
+  };
   if (results.length > WHOLE_PAGE && last)
-    page.cursor = `whole.${from.head}.${from.part}.${last.created_at}.${last.id}`;
+    page.cursor = `whole.${from.head}.${from.part}.${last.sync_at}.${last.id}`;
   else {
     const next = PARTS[PARTS.indexOf(from.part) + 1];
     page.cursor = next ? `whole.${from.head}.${next}.${START}.` : `log.${from.head}`;
@@ -115,22 +164,20 @@ async function since(db: D1Database, userId: string, cursor: number): Promise<Sy
   const changed = (entity: string) => [
     ...new Set(rows.filter((row) => row.entity === entity).map((row) => row.entity_id)),
   ];
-  const ids = { item: changed("item"), highlight: changed("highlight"), note: changed("note") };
-  const [items, highlights, notes, texts] = await Promise.all([
-    now<ItemRow>(db, userId, "item", ids.item),
-    now<HighlightRow>(db, userId, "highlight", ids.highlight),
-    now<NoteRow>(db, userId, "note", ids.note),
-    textsOf(db, userId, [...new Set([...changed("content"), ...ids.item])]),
-  ]);
-  const found = new Set([...items, ...highlights, ...notes].map((row) => row.id));
-  const gone: SyncGone[] = PARTS.flatMap((entity) =>
-    ids[entity].filter((id) => !found.has(id)).map((id) => ({ entity, id })),
+  const parts = await Promise.all(
+    PARTS.map(async (part) => {
+      const ids = changed(part);
+      return { part, ids, found: await asTheyAre(db, userId, part, ids) };
+    }),
   );
+  const found = Object.fromEntries(parts.map(({ part, found }) => [part, found]));
+  const texts = [...new Set([...changed("content"), ...changed("item")])];
+  const gone: SyncGone[] = parts.flatMap(({ part, ids, found }) => {
+    const there = new Set(found.map((row) => row.id));
+    return ids.filter((id) => !there.has(id)).map((id) => ({ entity: part, id }));
+  });
   return {
-    items: items.map(toItem),
-    texts,
-    highlights: highlights.map((row): Highlight => toHighlight(row)),
-    notes: notes.map((row): Note => toNote(row)),
+    ...(await things(db, userId, found, texts)),
     gone,
     first: false,
     last: false,
@@ -139,16 +186,21 @@ async function since(db: D1Database, userId: string, cursor: number): Promise<Sy
   };
 }
 
-/** These things as they are now, without those that are deleted. */
-async function now<Row>(db: D1Database, userId: string, part: Part, ids: string[]): Promise<Row[]> {
+/** These things as they are now, without those that are deleted or left Periodicals. */
+async function asTheyAre(
+  db: D1Database,
+  userId: string,
+  part: Part,
+  ids: string[],
+): Promise<Row[]> {
   if (!ids.length) return [];
-  const columns = COLUMNS[part].replace(/\w+/g, "t.$&");
+  const { columns, table, also = "", where } = READ[part];
   const { results } = await db
     .prepare(
-      `SELECT ${columns} FROM json_each(?) j CROSS JOIN ${TABLES[part]} t ON t.id = j.value
-       WHERE t.user_id = ? AND t.deleted_at IS NULL`,
+      `SELECT ${columns} FROM json_each(?) j CROSS JOIN ${table} t ON t.id = j.value ${also}
+       WHERE t.user_id = ? AND t.deleted_at IS NULL ${where ? `AND ${where}` : ""}`,
     )
-    .bind(JSON.stringify(ids), userId)
+    .bind(JSON.stringify(ids), userId, ...(where ? [now()] : []))
     .all<Row>();
   return results;
 }

@@ -1338,7 +1338,10 @@ api.get("/entries", async (c) => {
 api.post("/entries/read", async (c) => {
   const body = MarkAllRead.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const marked = await new Periodicals(c.env.DB, c.var.userId).markAllRead(body.data);
+  const marked = await new Periodicals(c.env.DB, c.var.userId).markAllRead(
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return c.json({ marked });
 });
 
@@ -1367,6 +1370,7 @@ api.post("/entries/:id/read", async (c) => {
   const entry = await new Periodicals(c.env.DB, c.var.userId).markRead(
     c.req.param("id"),
     body.data.read,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   return entry ? c.json(entry) : c.json({ error: "not found" }, 404);
 });

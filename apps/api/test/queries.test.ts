@@ -397,7 +397,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   'periodicals.ts: SELECT e.id FROM entries e WHERE ${conditions.join(" AND ")} #72d8897f': "built",
   "periodicals.ts: INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at) SELECT user_id, ' #6b5968ec":
     "built",
-  "periodicals.ts: UPDATE entries SET read_at = ?, updated_at = ? WHERE id IN (SELECT id FROM entries WHERE s #e618d18e":
+  "periodicals.ts: UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (SELECT id FRO #0fd79eb9":
     "parent",
   "periodicals.ts: SELECT id, key, content_hash, state, deleted_at FROM entries WHERE source_id = ? AND key I #49da953e":
     "parent",

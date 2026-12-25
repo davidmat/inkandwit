@@ -8048,7 +8048,9 @@
             "enum": [
               "item",
               "highlight",
-              "note"
+              "note",
+              "source",
+              "entry"
             ]
           },
           "id": {
@@ -8088,6 +8090,18 @@
               "$ref": "#/components/schemas/Note"
             }
           },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSource"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
           "gone": {
             "type": "array",
             "items": {
@@ -8112,6 +8126,8 @@
           "texts",
           "highlights",
           "notes",
+          "sources",
+          "entries",
           "gone",
           "first",
           "last",
@@ -8128,6 +8144,105 @@
             "maxLength": 200
           }
         },
+        "additionalProperties": false
+      },
+      "SyncSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/SourceContent"
+          },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "siteUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastCheckedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "nextCheckAt": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "address",
+          "title",
+          "feedTitle",
+          "folder",
+          "content",
+          "iconUrl",
+          "siteUrl",
+          "settings",
+          "status",
+          "error",
+          "lastCheckedAt",
+          "nextCheckAt",
+          "createdAt",
+          "updatedAt"
+        ],
         "additionalProperties": false
       },
       "SyncText": {
