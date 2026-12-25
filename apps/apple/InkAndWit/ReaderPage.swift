@@ -100,6 +100,8 @@ final class ReaderPage: NSObject {
     private var drawn: (content: String, head: PageHead, layout: String?)?
     /// The PDF whose pages are shown.
     private var pages: PDFPages?
+    /// Whose way back by a swipe is off, while a region is marked.
+    private weak var navigation: UINavigationController?
     /// The highlight a link led to, brought into sight once the text is drawn.
     var opensAt: String?
     private var loading: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -134,6 +136,7 @@ final class ReaderPage: NSObject {
 
     /// Lets go of the screen it was on, which holds it: a reader that was left goes away.
     func quiet() {
+        swipesBack(true)
         onHighlight = { _ in }
         onLink = { _ in }
         onCite = { _ in }
@@ -208,7 +211,22 @@ final class ReaderPage: NSObject {
     }
 
     /// The next drag over a page captures that region of it.
-    func captures(region isOn: Bool) { call("inkAndWit.region(on)", ["on": isOn]) }
+    func captures(region isOn: Bool) {
+        swipesBack(!isOn)
+        call("inkAndWit.region(on)", ["on": isOn])
+    }
+
+    /// A drag to the right over the page leaves the screen, but not one that marks a region.
+    private func swipesBack(_ isOn: Bool) {
+        if !isOn {
+            var next: UIResponder? = view
+            while let here = next, !(here is UINavigationController) { next = here.next }
+            navigation = next as? UINavigationController
+        }
+        navigation?.interactivePopGestureRecognizer?.isEnabled = isOn
+        navigation?.interactiveContentPopGestureRecognizer?.isEnabled = isOn
+        if isOn { navigation = nil }
+    }
 
     /// The passage that is selected now, which is then no longer selected.
     func selected() async -> Selection? { await selected(as: Selection.self) }
