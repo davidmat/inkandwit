@@ -18,7 +18,7 @@ One D1 database holds 10 GB, and Cloudflare does not raise that. Slimmed to 40 K
 |---|---|
 | A store | A Durable Object with SQLite storage: 10 GB each on Workers Paid, any number of them, no limit for the account |
 | Full-text search | FTS5 is part of a Durable Object's SQLite, so each store has its own index |
-| A row | 8 MB at most, 100 bound parameters a statement: the same as D1 |
+| A row | 8 MB at most in a store, where D1 allows 2 MB, so every row of today fits; 100 bound parameters a statement, as D1. A function takes 32 arguments where D1 takes 127, which the trial checks against the statements of today ([limits](https://developers.cloudflare.com/durable-objects/platform/limits/), [D1's](https://developers.cloudflare.com/d1/platform/limits/)) |
 | Throughput | One object does one thing at a time, about 1,000 requests a second: far more than one member asks |
 | Where it is | Made near the first request, or where a hint says; it does not move afterwards. A namespace can be held to a jurisdiction (`eu`), which is a promise and not a hint |
 | Going back in time | Point-in-time recovery of one object, in place, to any moment of the last 30 days |
@@ -48,10 +48,10 @@ The owner's question: when fifty members save the same article, is it fetched an
 
 | Work | Shared? | Kept by |
 |---|---|---|
-| Fetching a public address from our own servers, rendered or not | Yes, for a short time (a page changes) | The address, normalised |
+| Fetching a public address from our own servers, rendered or not | Yes, for a short time (a page changes) | A hash of the address, normalised as the library does it |
 | A feed and its entries (Periodicals) | Yes ([#442](https://github.com/davidmat/inkandwit/issues/442)) | The feed's address |
 | Extraction of a fetched page into text and blocks | Yes | A hash of the fetched page and the extractor's version |
-| A transcript of a public video or recording | Yes: the dearest work on a save, and the most often the same | The recording's address or a hash of the file |
+| A transcript of a public video or recording | Yes: the dearest work on a save, and the most often the same | The recording's address, or a hash of the file our own servers fetched from a public address (never of an uploaded one) |
 | What a picture in a public page shows | Yes | A hash of the picture and the prompt's version |
 | Summary and key points | Yes, once their call is split (below) | A hash of the text, the prompt's version and the model |
 | Embeddings of the text | Yes | A hash of the passage and the model |
@@ -70,7 +70,7 @@ How it is kept safe:
 
 - **No member in it.** No method of its contract takes a member, an account or an item, as with the feeds Worker today. A test fails when one does. So a kept page cannot say who saved it, or that anybody still has it.
 - **It runs out by age, not by count.** An entry goes 30 days after it was last asked for. Counting who holds it would need to know who.
-- **A secret address stays a secret.** Asking by address gives a page only to somebody who already has the address, which they could fetch themselves.
+- **An address that is itself the secret** (an unlisted document, a link with a token in it). A fetch is shared only for an address with no query string left once the tracking parameters the library already drops are gone, and with no name or password in it; any other address is fetched for its member alone and its content has a private origin. Nothing else is taken off an address, so two pages are never taken for one. Where the secret is in the path, no rule can tell: such a page is kept like any other, under a hash of its address and never the address itself, so it is given only to somebody who already has the address and could fetch it themselves, and it runs out with the rest. That is accepted and is in decision 999. A fetch is one view of a page, from our servers and without cookies; a page that differs by country or device is kept as that view.
 - **Timing.** A save that finds work done is faster, and with ten members that could hint that somebody else saved the page. A member is shown no timing and a save goes through the queue, so the difference is seconds inside a wait that already varies. The rest of that risk is accepted and written into decision 999.
 - **Cost.** Work found done costs nothing and is booked as nothing. The member who came first paid from their allowance, as with X posts today.
 - **Being forgotten.** When a member deletes an item, their copy goes at once, as now. The shared entry is nobody's and runs out by age. A page that has to go for everybody (its author asks, or a court) is removed from shared work by its address in the admin portal; copies in libraries are their members' own.
@@ -104,7 +104,7 @@ The API has 239 places that take a `D1Database` and 167 batches. Rewriting them 
 
 ## Where a store is
 
-Every store is made in Cloudflare's `eu` jurisdiction: a library then stays in the European Union as a property of where it lives, where the privacy policy says the databases are today (Western Europe). A member far from Europe waits a little longer for a page. A store cannot be moved later, so this is chosen once; if members elsewhere become many, new stores get their own region and old ones stay.
+Every store is made in Cloudflare's `eu` jurisdiction: what is in the store then stays in the European Union as a property of where it lives. That is more than today, where the databases are placed in Western Europe (what the privacy policy says) and a placement is not a promise. It covers the store only. The Librarian's object, which holds the member's runs and so words of the library, is not in a jurisdiction today and cannot be put in one afterwards; whether it gets a new class in `eu`, with its sessions begun afresh, is settled with the store's class ([#555](https://github.com/davidmat/inkandwit/issues/555)), and until then nothing says a library as a whole stays in the Union. The privacy policy and [Privacy records](privacy-records.md) change with the build, to say exactly which. A member far from Europe waits a little longer for a page. A store cannot be moved later, so this is chosen once; if members elsewhere become many, new stores get their own region and old ones stay.
 
 ## Moving the members
 
