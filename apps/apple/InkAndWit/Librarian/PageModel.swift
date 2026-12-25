@@ -132,7 +132,7 @@ extension Page {
                 // A figure of what is gone is not drawn, and has no number.
                 let key = "highlight:\(figure.output.1)"
                 if held[key]?.capture != nil { cite(key) }
-            } else if line.prefixMatch(of: /#{1,6} /) == nil {
+            } else if line.prefixMatch(of: /#{1,6}\s/) == nil {
                 for match in line.matches(of: /\[(item|highlight|note):([A-Za-z0-9\-]+)\]/) {
                     cite("\(match.output.1):\(match.output.2)")
                 }
