@@ -797,10 +797,10 @@ describe("the audit log", () => {
     expect(await shared.removed(source)).toBe(false);
 
     const records = (await auditOf(admin.id)).filter((r) => r.action.startsWith("shared."));
-    expect(records.map((r) => [r.action, r.subject])).toEqual([
-      ["shared.remove", source],
-      ["shared.remove", source],
-      ["shared.allow", source],
+    expect(records.map((r) => [r.action, r.subject, r.before, r.after])).toEqual([
+      ["shared.remove", source, { removed: false }, { removed: true }],
+      ["shared.remove", source, { removed: true }, { removed: true }],
+      ["shared.allow", source, { removed: true }, { removed: false }],
     ]);
     expect(JSON.stringify(records)).not.toContain("a-page-to-remove");
 
@@ -811,7 +811,21 @@ describe("the audit log", () => {
     useSharedWork(null);
     expect(await service().setSharedRemoved(token, address, true)).toHaveProperty("error");
     expect(await service().sharedWork(token)).toEqual({ here: false, figures: [] });
+    shared.away = true;
+    useSharedWork(shared);
+    expect(await service().setSharedRemoved(token, address, true)).toHaveProperty("error");
     expect((await auditOf(admin.id)).length).toBe(before);
+
+    // A Worker that answers the question and not the change: the log says the change is unsure.
+    shared.away = false;
+    shared.remove = async () => {
+      throw new Error("away");
+    };
+    expect(await service().setSharedRemoved(token, address, true)).toHaveProperty("error");
+    expect((await auditOf(admin.id)).slice(before).map((r) => [r.action, r.after])).toEqual([
+      ["shared.remove", { removed: true }],
+      ["shared.unanswered", { asked: "shared.remove" }],
+    ]);
   });
 
   it("hands on what the keeper knows, and says when it does not answer", async () => {

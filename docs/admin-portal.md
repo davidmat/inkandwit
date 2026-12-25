@@ -177,6 +177,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `fair-use.set` | The allowance of a new member, the ceiling for everyone or a day's limits are changed, with all four before and after |
 | `integration.set` | An outside service is turned off or on, with the service's name and the switch before and after |
 | `feed.change`, `feed.repair`, `feed.pause`, `feed.run`, `feed.remove` | A generated feed's recipe is changed, written again by a model, or its feed paused or resumed, read now or deleted. The record holds the feed's id, its recipe, its switch and whether it was renamed, never its page's address or name |
+| `shared.remove`, `shared.allow`, `shared.unanswered` | All shared work made from one address is removed and none kept from then on, or the address is let in again. The record holds the hash of the address and whether it was removed before and after, never the address. It is written before the shared work Worker is asked, so when that Worker then does not answer, `shared.unanswered` follows it and says the change may not have been made |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |

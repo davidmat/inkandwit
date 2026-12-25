@@ -190,6 +190,7 @@ const ACTIONS: Record<string, string> = {
   "feed.remove": "Deleted a feed made from a page",
   "shared.remove": "Removed the shared work made from a page",
   "shared.allow": "Let a page's work be shared again",
+  "shared.unanswered": "Shared work did not answer that change, which may not have been made",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",
   "outside.read": "Read a library's data outside the portal",
