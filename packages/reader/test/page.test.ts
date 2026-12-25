@@ -45,8 +45,10 @@ it("gives a selected passage with the words around it", () => {
   expect(pagePassage(BODY, "They may not")).toEqual({
     quote: "They may not",
     prefix: "Tools and checks around a model. ",
-    suffix: " last. Will it last - One thread says so",
+    suffix: " last. Will it last One thread says so. ",
   });
+  // Nor are the marks of a list, over which a passage can run.
+  expect(pagePassage(BODY, "says so.\nAnother does")?.prefix).not.toBe("");
   // The space before a citation is not drawn.
   expect(pageWords("In a decade [item:a1] [note:n1]. Then")).toBe("In a decade. Then");
   // Words the page does not hold are still what was selected.

@@ -59,17 +59,17 @@ export function pageLines(body: string): PageLine[] {
   return out;
 }
 
-/** The words of a body alone, as a comment's passage is found in them. */
+/** The words of a body alone, as they are drawn: a comment's passage is found in them. */
 export function pageWords(body: string): string {
-  return (
-    body
-      .replace(/^\[figure:[A-Za-z0-9-]+\]$/gm, "")
-      // With the space before it, as it is drawn.
-      .replace(new RegExp(`\\s*${CITE.source}`, "g"), "")
-      .replace(BOLD, "$1")
-      .replace(/^#+ /gm, "")
-      .replace(/\s+/g, " ")
-  );
+  const words = (line: PagePart[]) => line.filter((part) => typeof part === "string").join("");
+  return pageLines(body)
+    .flatMap((line) => {
+      if (line.type === "figure") return [];
+      if (line.type === "heading") return [line.text];
+      return line.type === "list" ? line.items.map(words) : [words(line.parts)];
+    })
+    .join(" ")
+    .replace(/\s+/g, " ");
 }
 
 /** A passage somebody selected, with the words around it that tell it from the same words elsewhere. */
