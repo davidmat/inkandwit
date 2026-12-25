@@ -331,8 +331,10 @@
             </li>
             <li>
               <strong>Ceramic</strong> receives the Librarian&rsquo;s searches of the web, through
-              Cloudflare. The words of a search can come from what you read or asked. No account
-              goes with them, and Cloudflare lists Ceramic as a provider that keeps none of them.
+              Cloudflare. The words of a search can come from what you read or asked, and can hold
+              a name you asked about. No account goes with them. Cloudflare lists Ceramic as a
+              provider that keeps none of them; Ceramic&rsquo;s own terms let it use searches
+              without names or added up to improve how it ranks results, and not to train a model.
               The owner can choose Linkup or Exa in its place, and changes this page first: they
               may keep what they are asked, or learn from it.
             </li>
@@ -433,12 +435,12 @@
               can hold the address of the page that failed.
             </li>
             <li>
-              <strong>Calls to a model.</strong> For each call, Cloudflare&rsquo;s AI Gateway
-              keeps which model was called, how much text went in and came out, what it cost and
-              when. It keeps neither the text that was sent nor the answer. Ink&nbsp;&amp;&nbsp;Wit
-              keeps the same figures for your account, so that the owner can keep the cost within
-              bounds, and no text there either. A search of the web by the Librarian is treated
-              the same: neither its words nor its results are kept in a log.
+              <strong>Calls to a model and searches of the web.</strong> They go through
+              Cloudflare&rsquo;s AI Gateway, which keeps no text of them: not what was sent, and
+              not the answer or the results. Of a search of the web it keeps the provider, the
+              time and the cost. Ink&nbsp;&amp;&nbsp;Wit itself keeps which model was called for
+              your account, how much text went in and came out, what it cost and when, so that the
+              owner can keep the cost within bounds, and no text there either.
             </li>
             <li>
               <strong>Messages.</strong> For each message about an account or an invitation,

@@ -142,8 +142,8 @@ A member asks in Membership and the admin answers in the portal within a month (
 |---|---|---|
 | The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
 | The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Open: the terms give the rule without the name until then (decision 873) |
-| Cloudflare's addendum is agreed to for this account | Claude, from the terms | Settled by the terms as read on 25/12/2026: the self-serve agreement makes the addendum part of itself, so there is nothing to sign. The account's own papers were not looked at; an enterprise contract, if there ever is one, goes before this |
-| Anthropic's key belongs to an account under the commercial terms | Claude, from the terms | Settled by the terms as read on 25/12/2026: they cover every use of an API key, and the app calls Anthropic with one. The account itself was not looked at |
+| Cloudflare's addendum is agreed to for this account | The owner | Covered, by the terms read on 25/12/2026: the self-serve agreement makes the addendum part of itself, so there is nothing to sign. The account was not checked |
+| Anthropic's key belongs to an account under the commercial terms | The owner | Covered, by the terms read on 25/12/2026: they cover every use of an API key, and the app calls Anthropic with one. The account was not checked |
 | Google's key belongs to a project with billing on | The owner | Open: it shows only in Google AI Studio, under the key's project |
 | An agreement with Exa, or another provider for web search | Claude | Another provider since 25/12/2026: Ceramic, which keeps nothing and does not train (decision 972). An agreement with it is still open, on the next line |
 | A data processing agreement with Ceramic, which its terms ask for when a search can hold personal data, such as a name asked about in Chat | The owner | Open: not asked yet; it is requested by mail, at the address in its terms |
