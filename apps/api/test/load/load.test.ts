@@ -94,7 +94,7 @@ const OWN_GROWS: Record<string, string> = {
   "GET /shelves": "a count: one row of an index for each item, which the test holds it to",
   "GET /up-next": "it ranks the Reading shelf, which is a quarter of the rig's library",
   "GET /encyclopedia": "it counts every topic's items and a month of revisions (#505)",
-  "GET /search": "one index holds everyone's text (#447), and it sums the month's ledger (#440)",
+  "GET /search": "one index holds everyone's text (#556), and it sums the month's ledger (#440)",
   "GET /sources": "a count: the unread entries of each source",
   "GET /sources/export": "a count: the unread entries of each source",
   "GET /membership": "it sums the month's ledger rows (#440)",
