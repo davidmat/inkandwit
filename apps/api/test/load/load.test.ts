@@ -30,7 +30,7 @@ const LOAD = /^(\d+)x(\d+)$/.exec(env.LOAD ?? "");
 const GROWS: Record<string, string> = {
   // One search index holds everyone's text: a keyword search reads every member's matches and
   // then keeps the asker's.
-  "GET /search": "https://github.com/davidmat/inkandwit/issues/447",
+  "GET /search": "https://github.com/davidmat/inkandwit/issues/556",
 };
 
 /** A member whose library has one of everything, and `items` items in bulk beside it. */

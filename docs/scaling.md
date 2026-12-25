@@ -96,7 +96,7 @@ Steps of the schedule, on the first tick over a full database with nothing due f
 
 What this says:
 
-- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's ([#447](https://github.com/davidmat/inkandwit/issues/447)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
+- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's. It stays so until a library has a store and an index of its own ([#447](https://github.com/davidmat/inkandwit/issues/447) was closed into that, decision 998, [#556](https://github.com/davidmat/inkandwit/issues/556)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
 - **Eight reads scan the member's own library to answer something small**: one item's enrichment reads 20,000 rows in a library of 10,000 items. No wall, but D1 bills rows read and these are the pages opened most ([#505](https://github.com/davidmat/inkandwit/issues/505)).
 - **The statistics step is the heaviest thing the app does**: the 39 million rows are 31 days counted at once, about 1.3 million rows for each count of one day at this size. After that it counts the open day again once an hour, so 24 counts and about 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
 - **The stalled-stages step reads every pipeline job every 15 minutes**, 38 million rows a day at this size to find nothing ([#504](https://github.com/davidmat/inkandwit/issues/504)). A partial index ends it, and it is the cheapest fix on this list.
@@ -115,7 +115,7 @@ What was fixed since, and measured again the same day at 10 members of 10,000 it
 | `GET /items/{id}/enrichment` | 20,023 | 23 | An index of an item's tags |
 | `GET /pages/{id}` | 10,015 | 13 | An index of what the Librarian did for a comment |
 | `GET /shelves` | 20,003 | 10,002 | Counted from an index in its own order: one row an item, not two |
-| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest is [#447](https://github.com/davidmat/inkandwit/issues/447) |
+| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest goes with the store's own index ([#556](https://github.com/davidmat/inkandwit/issues/556)) |
 | `statistics` step, a month of days in which the rows were made | 33,986,741 | 6,552,076 | It goes from each account to its rows of the day ([#503](https://github.com/davidmat/inkandwit/issues/503), decision 994) |
 | `statistics` step, a month of days in which nothing was | 31,936,456 | 321,807 | The same: what is left is the count of what there is, a row for each item and page |
 
@@ -192,9 +192,9 @@ So each stage is also a question of what a member's month may cost and who pays 
 - The database holds what is queried and R2 what is read whole ([#439](https://github.com/davidmat/inkandwit/issues/439)); the logs stop growing ([#440](https://github.com/davidmat/inkandwit/issues/440)). Together they should bring an item under 40 KB, which makes 10 GB last for 250,000 items: about 250 typical members, so this buys the stage and not the next one.
 - The cron tick only chooses who is due; the queue does the work, a member at a time ([#441](https://github.com/davidmat/inkandwit/issues/441)). A feed is fetched once for all its followers ([#442](https://github.com/davidmat/inkandwit/issues/442)).
 - A save never waits behind background work or another member's import ([#443](https://github.com/davidmat/inkandwit/issues/443), with the dead-letter queue of [#64](https://github.com/davidmat/inkandwit/issues/64)).
-- Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
+- Read replicas ([#444](https://github.com/davidmat/inkandwit/issues/444)) are not built: closed into decision 998, since a store is placed by itself.
 - Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
-- Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
+- Search that depends on the member's library only comes with the store's own index ([#556](https://github.com/davidmat/inkandwit/issues/556)); [#447](https://github.com/davidmat/inkandwit/issues/447) was closed into it.
 - The decision on where a library lives was taken on 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's own store. The ways are compared under stage 1,000, and the design is [A library in its member's own store](member-stores.md).
 - Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
 
