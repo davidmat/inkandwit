@@ -56,19 +56,24 @@ const mail = ({ email }: Controller) => `<a href="mailto:${escaped(email)}">${es
 const WORDS: Record<string, (controller: Controller | null, country: string | null) => string> = {
   who: (c) =>
     c
-      ? `The controller, who decides what is done with your data and answers for it, is ${escaped(c.name)}, called the owner on this page. Write to ${mail(c)}.`
+      ? `The controller, who decides what is done with your data and answers for it, is ${escaped(c.name)}, a private person and not a company, called the owner on this page. Write to ${mail(c)}.`
       : "The controller, who decides what is done with your data and answers for it, is the one person who runs inkandwit.app, called the owner on this page.",
   contact: (c) =>
     c
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
       : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask the member who invited you to pass it on. There is no public contact address yet.",
+  // Only the privacy policy has this one: what becomes of a letter to the address it names.
+  letters: (c) =>
+    c
+      ? "What you write there goes through Cloudflare’s e-mail service to the owner’s own mailbox. It is used to answer you, and for nothing else."
+      : "",
   law: (_c, country) =>
     country
       ? `The law of ${escaped(country)}, where the owner lives, applies to these terms.`
       : "The law of the country where the owner lives applies to these terms.",
 };
 
-/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact` or `law`. */
+/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `letters` or `law`. */
 export function withController(
   html: string,
   controller: Controller | null,

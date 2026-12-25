@@ -48,8 +48,13 @@ describe("who answers for the data (decision 967)", () => {
       expect(text, page).not.toContain("no public contact address");
     }
     expect(withController("<!-- controller: who -->", controllerOf(named))).toContain(
-      "is Ada &lt;Lovelace&gt; &amp; Co, called the owner",
+      "is Ada &lt;Lovelace&gt; &amp; Co, a private person and not a company, called the owner",
     );
+    // What becomes of a letter is said where the address is, and only in the policy.
+    const policy = withController(repo("apps/site/privacy.html"), controllerOf(named));
+    expect(policy).toContain("to the owner’s own mailbox");
+    expect(withController(repo("apps/site/privacy.html"), null)).not.toContain("own mailbox");
+    expect(repo("apps/site/terms.html")).not.toContain("controller: letters");
   });
 
   it("is said without a name while the deploy gives none, or only half of it", () => {
