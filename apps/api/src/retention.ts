@@ -275,6 +275,10 @@ export const STORES: Record<string, Kept> = {
     how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
     what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
   },
+  "The shared work Worker's database and bucket": {
+    how: "A page as our servers read it one day; what was made from it 30 days after it was last asked for",
+    what: "Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy",
+  },
   "The member's own devices": {
     how: "Until signing out, or removing the offline copies",
     what: "Copies for reading offline and changes that wait to be sent",

@@ -419,7 +419,7 @@ describe("the keeper's resources (docs/backups.md)", () => {
   });
 
   it("are out of every other Worker's reach", () => {
-    for (const app of ["admin", "api", "bench", "feeds", "mcp"]) {
+    for (const app of ["admin", "api", "bench", "feeds", "mcp", "shared"]) {
       const text = readFileSync(new URL(`../apps/${app}/wrangler.jsonc`, import.meta.url), "utf8");
       expect(text, app).not.toMatch(/-backups"/);
     }

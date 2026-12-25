@@ -14,7 +14,7 @@ const ROUTE =
 
 it("knows every word of every Worker's routes", () => {
   const words = new Set<string>();
-  for (const file of globSync("apps/{admin,api,bench,feeds,keeper,mcp}/src/**/*.{ts,tsx}", {
+  for (const file of globSync("apps/{admin,api,bench,feeds,keeper,mcp,shared}/src/**/*.{ts,tsx}", {
     cwd: ROOT,
   }))
     for (const [, path] of readFileSync(`${ROOT}/${file}`, "utf8").matchAll(ROUTE))

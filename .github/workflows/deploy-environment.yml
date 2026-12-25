@@ -53,6 +53,7 @@ jobs:
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/bench/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/feeds/wrangler.jsonc
+          node scripts/provision.ts ${{ inputs.environment }} apps/shared/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/keeper/wrangler.jsonc
 
       - name: Apply D1 migrations
@@ -67,6 +68,11 @@ jobs:
       # So has the Worker that makes feeds (decision 1012).
       - name: Apply the feeds Worker's D1 migrations
         working-directory: apps/feeds
+        run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
+
+      # And the Worker that keeps work done once for everybody (decision 999).
+      - name: Apply the shared work Worker's D1 migrations
+        working-directory: apps/shared
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
       # The keeper's list of backups and restores is apart from the library (decision 1071).
@@ -88,6 +94,12 @@ jobs:
       # does not exist yet refuses the deploy (decision 1012).
       - name: Deploy the feeds Worker
         working-directory: apps/feeds
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+
+      # Before the API as well, which will call its SharedWorkService entrypoint (decision 999). It
+      # has no address, so nothing checks its commit afterwards: a deploy that fails stops here.
+      - name: Deploy the shared work Worker
+        working-directory: apps/shared
         run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
 
       # Production's configuration names the Chrome Web Store item (decisions 509 and 848). The

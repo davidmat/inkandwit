@@ -1,0 +1,67 @@
+// The shared work Worker (issue #554, decision 999; docs/member-stores.md): work on public content
+// that is done once for everybody. It has its own D1 database and its own bucket and holds nothing
+// of a library or a member: the API Worker reaches its SharedWorkService entrypoint through a
+// Service Binding, so this Worker is deployed before the API. It has no address: nothing reaches
+// it but that binding and its own clock. Bindings are repeated per environment because Wrangler
+// does not inherit them. Staging and production D1 IDs are not committed: scripts/provision.ts
+// writes them into this file in the CI workspace only.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "library-shared",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Logs without what follows the `?` of an address, and no traces (decision 849).
+  "observability": { "enabled": true, "redact_query_string": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  // Every hour: what ran out goes (src/store.ts).
+  "triggers": { "crons": ["7 * * * *"] },
+  "vars": { "ENVIRONMENT": "local", "COMMIT": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "library-shared-local",
+      "database_id": "local",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "WORK", "bucket_name": "library-local-shared" }],
+  "env": {
+    "staging": {
+      "name": "library-shared-staging",
+      // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
+      "tail_consumers": [{ "service": "library-keeper-staging" }],
+      "workers_dev": false,
+      "preview_urls": false,
+      "triggers": { "crons": ["7 * * * *"] },
+      "vars": { "ENVIRONMENT": "staging", "COMMIT": "unknown" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "library-shared-staging",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "WORK", "bucket_name": "library-staging-shared" }]
+    },
+    "production": {
+      "name": "library-shared-production",
+      "tail_consumers": [{ "service": "library-keeper-production" }],
+      "workers_dev": false,
+      "preview_urls": false,
+      "triggers": { "crons": ["7 * * * *"] },
+      "vars": { "ENVIRONMENT": "production", "COMMIT": "unknown" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "library-shared-production",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "WORK", "bucket_name": "library-production-shared" }]
+    }
+  }
+}
