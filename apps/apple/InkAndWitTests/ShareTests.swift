@@ -144,6 +144,21 @@ struct ShareTests {
         #expect(body(door.asked[0]) == ["url": "https://example.com/a"])
     }
 
+    @Test func aBotCheckIsSavedByItsAddressAndHoldsUpNoLink() async {
+        #expect(waiting().keep("https://example.com/check", html: "<p>Are you human?</p>"))
+        try? await Task.sleep(for: .milliseconds(5))
+        #expect(waiting().keep("https://example.com/next", html: nil))
+        let door = StandIn { request in
+            String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("human")
+                ? (#"{"error":"a bot check"}"#, 422) : (saved, 202)
+        }
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 2)
+        #expect(door.asked.count == 3)
+        for passing in [401, 403, 408, 429, 500, 503] {
+            #expect(!Failure.unanswered(passing).isRefusal, "\(passing)")
+        }
+    }
+
     @Test func aRefusedLinkLeavesAndTheNextIsSaved() async {
         #expect(waiting().keep("https://example.com/bad", html: nil))
         try? await Task.sleep(for: .milliseconds(5))

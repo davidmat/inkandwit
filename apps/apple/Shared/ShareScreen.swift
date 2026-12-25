@@ -23,7 +23,10 @@ struct ShareScreen: View {
                     .multilineTextAlignment(.center)
             }
             Spacer(minLength: 0)
-            Button(action: close) { Text("Close").frame(maxWidth: .infinity) }
+            // Leaving ends the share sheet, and what it was still sending with it.
+            Button(action: close) {
+                Text(model.state == .saving ? "Cancel" : "Close").frame(maxWidth: .infinity)
+            }
                 .buttonStyle(FilledButton())
         }
         .padding(Theme.margin)
