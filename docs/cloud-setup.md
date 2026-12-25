@@ -24,8 +24,8 @@ Keep Cloudflare deployment credentials out of the environment. They live only in
 ## 2. GitHub
 
 - Install the Claude GitHub app on `davidmat/inkandwit` if prompted when selecting the repository.
-- Add Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-- Create a GitHub environment named `production` that accepts deploys from `main` only.
+- Add the Actions secret `CLOUDFLARE_ACCOUNT_ID`.
+- Create two GitHub environments, `staging` and `production`, that accept deploys from `main` only, each with a `CLOUDFLARE_API_TOKEN` of its own ([Security](security.md#a-cloudflare-token-for-each-environment) has the links that make them).
 - Protect `main`: require a pull request and passing checks.
 
 ## 3. First session
