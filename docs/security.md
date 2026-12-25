@@ -137,9 +137,25 @@ Merging to `main` is the one way to production, after the checks and staging. A 
 | The hand-off addresses, and what a member's session or assistant can start, had no limit a minute | Fixed (decision 1086) |
 | An upkeep run that searched the web keeps the tools that write | [#540](https://github.com/davidmat/inkandwit/issues/540) |
 | The workflows name their actions by a tag that can be moved | [#539](https://github.com/davidmat/inkandwit/issues/539) |
-| One Cloudflare token deploys staging and production | [#72](https://github.com/davidmat/inkandwit/issues/72), the owner's |
+| One Cloudflare token deploys staging and production | The workflows are ready (decision 1091); the tokens are [the owner's to make](#a-cloudflare-token-for-each-environment), [#72](https://github.com/davidmat/inkandwit/issues/72) |
 
 ## What only the owner can do
 
-- **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)). In Cloudflare, under **My Profile**, **API Tokens**, make one for staging and one for production. In GitHub, under **Settings**, **Environments**, put each in its environment as `CLOUDFLARE_API_TOKEN`, then delete the repository's own secret of that name.
+- **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)), in the steps below.
 - **A second passkey on the owner's account**, on another device. An admin's account has no link back in, on purpose.
+
+## A Cloudflare token for each environment
+
+Every job that uses Cloudflare names its GitHub environment, and a secret of the environment goes before the repository's of the same name (decision 1091). So the change is made in the two dashboards and nothing is deployed for it:
+
+1. Open Cloudflare's form for [the staging token](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22e086da7e2179491d91ee5f35b3ca210a%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22366f57075ffc42689627bcf8242a1b6d%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2209b2857d1c31407795e75e3fed8617a1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22bf7481a1826f439697cb59a20b22293e%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2264156ba5be47441096c83c7fc17c488b%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22f7f0eda5697f475c90846e879bab8666%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2228f4b596e7d643029c524985477ae49a%22%2C%22type%22%3A%22edit%22%7D%5D&name=Ink%20%26%20Wit%20staging%20deploys). The name and the permissions are filled in. Go on to the summary, create it, and copy it: it is shown once.
+2. In GitHub, under [**Settings**, **Environments**](https://github.com/davidmat/inkandwit/settings/environments), **staging**, add it as the environment secret `CLOUDFLARE_API_TOKEN`. On the same page, under **Deployment branches and tags**, allow `main` only, as production does: otherwise a workflow on any branch could ask for the token.
+3. Do the same with [the production token](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22e086da7e2179491d91ee5f35b3ca210a%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22366f57075ffc42689627bcf8242a1b6d%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2209b2857d1c31407795e75e3fed8617a1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22bf7481a1826f439697cb59a20b22293e%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2264156ba5be47441096c83c7fc17c488b%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22f7f0eda5697f475c90846e879bab8666%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%2228f4b596e7d643029c524985477ae49a%22%2C%22type%22%3A%22edit%22%7D%5D&name=Ink%20%26%20Wit%20production%20deploys) in the environment **production**.
+4. Run the workflow [**Check Cloudflare tokens**](https://github.com/davidmat/inkandwit/actions/workflows/cloudflare-tokens.yml). It says whether each environment has a token of its own that opens what a deploy uses. It only reads: that a token may write shows in the next deploy, where staging goes first.
+5. Delete [the repository's secret](https://github.com/davidmat/inkandwit/settings/secrets/actions) `CLOUDFLARE_API_TOKEN`, and the old token in Cloudflare. The check is green from then on.
+
+Once a year, and at once when one may have leaked, replace a token: make a new one with its link, put it in the place of the old one, run the check, and delete the old one in Cloudflare. They have no end date, because a deploy that fails on a forgotten day is worse than a reminder.
+
+A token has these permissions and no others: Workers Scripts Write, Queues Write, D1 Write, Workers R2 Storage Write, Vectorize Write and Workers KV Storage Write on the account, and Workers Routes Write on the zone.
+
+**What this does not do.** Staging and production are in one Cloudflare account, and Cloudflare can narrow a token to chosen Workers and buckets, but not to a database, an index or a zone's subdomain (read on 25/12/2026). So whoever held staging's token could still reach production's data. Two tokens mean that one can be replaced or withdrawn without the other and that a job for staging never holds production's. Only an account of its own for staging would keep them fully apart.
