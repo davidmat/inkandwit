@@ -11,13 +11,20 @@ export default defineConfig(async () => {
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
           // `LOAD=<members>x<items>` turns the load rig's test into its report (test/load, issue #438).
-          bindings: { TEST_MIGRATIONS: migrations, LOAD: process.env.LOAD ?? "" },
+          // `STORE=1` runs the tests on a member's store in place of D1 (test/apply-migrations.ts, #552).
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            LOAD: process.env.LOAD ?? "",
+            STORE: process.env.STORE ?? "",
+          },
           // Tests put a stand-in in its place (`useFeeds`).
           serviceBindings: {
             FEEDS: () => new Response("no feeds Worker", { status: 503 }),
             // Likewise (`useKeeper`).
             KEEPER: () => new Response("no keeper", { status: 503 }),
           },
+          // The trial's store (#552): bound in tests only, so no deploy makes the class.
+          durableObjects: { MEMBER_STORE: { className: "MemberStore", useSQLite: true } },
           // Empty databases the data-migration tests build up one migration at a time.
           d1Databases: {
             MIGRATION_DB: "migration-test",
