@@ -9,7 +9,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 - **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs about 10, and 20 at the very most. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At the 245 KB an item measured today that is about 40,000 items for everyone together, 40 members with 1,000 items each; at the 150 KB the sums below hope for, 65,000 items and 65 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
-- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
+- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it was decided on 25/12/2026 (decision 998, [A library in its member's own store](member-stores.md)); it has to be built before the database passes 70% of its 10 GB.
 - Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
 
 ## What was measured
@@ -195,7 +195,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 - Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
 - Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
 - Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
-- The decision on where a library lives, taken before the database passes 50% of its 10 GB ([#449](https://github.com/davidmat/inkandwit/issues/449)); the ways are compared under stage 1,000.
+- The decision on where a library lives was taken on 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's own store. The ways are compared under stage 1,000, and the design is [A library in its member's own store](member-stores.md).
 - Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
 
 ## Stage 1,000: a service
@@ -210,11 +210,11 @@ What has to be decided before this stage, in stage 100, is where a library lives
 | Several D1 databases, members assigned to one | Smallest change to the code | Bindings are fixed at deploy, so a few hundred databases at most; still shared tables; moving a member is a copy |
 | Postgres through Hyperdrive, the escape route `docs/architecture.md` names | One database, ordinary tools | A second vendor and a server to size; 1,000,000 members are 40 TB and need sharding again |
 
-The recommendation is the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It starts as a decision record and a design in stage 100 ([#449](https://github.com/davidmat/inkandwit/issues/449)), then moves one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups, and is finished before the database reaches 70% of its 10 GB.
+**Decided on 25/12/2026: the first** (decision 998, design in [A library in its member's own store](member-stores.md), build in issues #552 to #561). The recommendation was the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It starts as a decision record and a design in stage 100 ([#449](https://github.com/davidmat/inkandwit/issues/449)), then moves one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups, and is finished before the database reaches 70% of its 10 GB.
 
 Also in this stage:
 
-- **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save, and it needs a decision about what may be shared.
+- **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save. What may be shared is decided (decision 999) and it is built ahead of the stores ([#554](https://github.com/davidmat/inkandwit/issues/554)).
 - **A price, or a sponsor.** At 10,000 euros a month the allowance is no longer pocket money.
 - **Running it as a service.** Somebody is called when it breaks: alerts with an owner, a status page, restore of one member rehearsed, load tests in CI from the rig, the pre-release dependencies (Pi Durable, PiHarness, Email Service) on released versions. Milestones 20 and 21 cover most of this and should be done before this stage, not during it.
 - **Vectors:** choose the index by a hash of the member now, with one index, so that adding indexes later is configuration.
@@ -247,6 +247,6 @@ The database's size, as the portal will show it (#436), sets the pace, not the n
 
 1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #65 and #63.
 2. Before the database passes 25% of its 10 GB, which at today's 245 KB an item is about 10 typical members: the slimming (#439, #440). The schedules and feeds (#441, #442) before inviting past a few dozen members, then the rest of stage 100.
-3. Once the slimming is in and the size per item is measured: the decision on where a library lives (#449). It is due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first; the decision does not wait for it.
+3. The decision on where a library lives (#449) was taken on 25/12/2026, ahead of this order: each member's own store (decision 998). It was due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first.
 
 The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).

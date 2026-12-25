@@ -9,6 +9,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 - `docs/roadmap.md`: read first in every session. It gives the rules and the order of the milestones. Each milestone's scope and acceptance criteria are in its GitHub issue (label `roadmap`): read the current one with `gh api repos/davidmat/inkandwit/issues/<number>`.
 - `docs/product-spec.md`: read when a milestone touches user-facing behaviour, naming, or what is in or out of scope.
 - `docs/architecture.md`: read before adding a service, a queue, a storage binding, a model call, or anything that crosses a service boundary.
+- `docs/member-stores.md`: read before work on where a library lives, the register, or work shared between members (decisions 998 and 999, issues #552 to #561). It is a design: the app is still one D1 database until those merge.
 - `docs/data-model.md`: read before creating or changing a table, an API resource, or a sync payload.
 - `docs/decisions.md`: read before choosing a dependency or revisiting a design choice. Every settled choice and its reason is there.
 - `docs/test-corpus.md`: read when working on extraction, the reader, or enrichment tests.

@@ -1,0 +1,128 @@
+# A library in its member's own store
+
+This is a design, not yet built. It follows the owner's choice of 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's library lives in a store of its own, and work on public content is still done once for everybody (decision 999). The page says what moves, what stays, what is shared and what never is, how members are moved, and in which order it is built. [Scaling](scaling.md) has the measurements that led here.
+
+Until the build's pull requests merge, the app is as [Architecture](architecture.md) describes it: every library in one D1 database.
+
+## Why
+
+One D1 database holds 10 GB, and Cloudflare does not raise that. Slimmed to 40 KB an item it is full at about 250 typical members. A store for each member has no such ceiling, and three things come with it:
+
+- A library is one unit: to place, to export, to restore and to delete.
+- Libraries are apart by construction. Today a missing `user_id` in one statement shows one member another's library, and tests hold the rule (decision 760). In a store of its own there is nobody else's row to read.
+- A read costs what the member's own library costs. The load rig's first rule, that no read grows with other members, stops being something to test for.
+
+## What Cloudflare gives, as read on 25/12/2026
+
+| | |
+|---|---|
+| A store | A Durable Object with SQLite storage: 10 GB each on Workers Paid, any number of them, no limit for the account |
+| Full-text search | FTS5 is part of a Durable Object's SQLite, so each store has its own index |
+| A row | 8 MB at most, 100 bound parameters a statement: the same as D1 |
+| Throughput | One object does one thing at a time, about 1,000 requests a second: far more than one member asks |
+| Where it is | Made near the first request, or where a hint says; it does not move afterwards. A namespace can be held to a jurisdiction (`eu`), which is a promise and not a hint |
+| Going back in time | Point-in-time recovery of one object, in place, to any moment of the last 30 days |
+| A copy outside | Cloudflare's export of one object is for debugging (ten a minute for the account), not for backups: a backup is written by the object itself |
+
+Vectors stay in Vectorize, one namespace a member as today; its limit of 50,000 namespaces is the next wall and is in [Scaling](scaling.md).
+
+## What lives where
+
+Three places, each with one rule.
+
+| Place | Holds | Rule |
+|---|---|---|
+| **The member's store** (a Durable Object of a new class, one a member) | Everything that is the member's: items and their text, highlights, notes, tags, Topics, Collections, the Encyclopedia, Chat, the Bulletin's cards, subscriptions and what was read, the activity log, the change log, jobs, the search index | Nothing of another member is ever in it |
+| **The register** (the D1 database of today, much smaller) | Accounts, sessions, passkeys, invites, settings, the ledger and fair use, statistics, job runs, the audit log, the integrations' state | Nothing of a library's words is in it |
+| **Shared work** (a Worker of its own, with its own database and bucket) | What was made from a public address or public content, kept by what it was made from | It is never told who asked |
+
+The Librarian's own object (its sessions with the model) stays as it is, beside the member's store. They are two classes on purpose: a run of the Librarian takes minutes and must not stand between a member and their Reading shelf.
+
+Files stay in R2, under the member's prefix, as today.
+
+## Work done once
+
+The owner's question: when fifty members save the same article, is it fetched and summarised fifty times? Today, yes, except for posts on X (decision 667) and made feeds (decision 1012). With stores of their own it would stay so unless shared work is built with them. It is part of this design.
+
+**The rule: work is shared when its input is public and nothing of a member went into it.** Shared work is a cache. A member's store always keeps its own copy of what it uses, so nothing a member has depends on the cache still holding it.
+
+| Work | Shared? | Kept by |
+|---|---|---|
+| Fetching a public address from our own servers, rendered or not | Yes, for a short time (a page changes) | The address, normalised |
+| A feed and its entries (Periodicals) | Yes ([#442](https://github.com/davidmat/inkandwit/issues/442)) | The feed's address |
+| Extraction of a fetched page into text and blocks | Yes | A hash of the fetched page and the extractor's version |
+| A transcript of a public video or recording | Yes: the dearest work on a save, and the most often the same | The recording's address or a hash of the file |
+| What a picture in a public page shows | Yes | A hash of the picture and the prompt's version |
+| Summary and key points | Yes, since their prompt holds only the text | A hash of the text, the prompt's version and the model |
+| Embeddings of the text | Yes | A hash of the passage and the model |
+| Topics chosen for the item | No: chosen from the member's own Topics | |
+| "Why this matters to you", links to the rest of the library, the Librarian's every run | No: made from the library | |
+| A page saved with the extension | **Never.** It is what the member's own browser showed, perhaps behind their sign-in or made for them | |
+| An uploaded file, pasted text, a capture, a highlight, a note | **Never** | |
+
+What our own servers fetched without anybody's sign-in is public by construction: it is what any stranger gets from that address. That is the line, and it needs no judgment about a page.
+
+How it is kept safe:
+
+- **No member in it.** No method of its contract takes a member, an account or an item, as with the feeds Worker today. A test fails when one does. So a kept page cannot say who saved it, or that anybody still has it.
+- **It runs out by age, not by count.** An entry goes 30 days after it was last asked for. Counting who holds it would need to know who.
+- **A secret address stays a secret.** Asking by address gives a page only to somebody who already has the address, which they could fetch themselves.
+- **Timing.** A save that finds work done is faster, and with ten members that could hint that somebody else saved the page. A member is shown no timing and a save goes through the queue, so the difference is seconds inside a wait that already varies. The rest of that risk is accepted and written into decision 999.
+- **Cost.** Work found done costs nothing and is booked as nothing. The member who came first paid from their allowance, as with X posts today.
+- **Being forgotten.** When a member deletes an item, their copy goes at once, as now. The shared entry is nobody's and runs out by age. A page that has to go for everybody (its author asks, or a court) is removed from shared work by its address in the admin portal; copies in libraries are their members' own.
+
+How much it saves, honestly: with ten friends, little, because few of them save the same page. It grows with members, and it matters most for feeds, podcast episodes and popular videos, which many members hold. It does nothing for the largest cost, the Librarian (88% of a member's models), which is personal throughout.
+
+The privacy policy gets a sentence when this is built: a public page you save by its address may be kept, without your name, so that it is read once for everybody.
+
+## How the code gets there
+
+The API has 239 places that take a `D1Database` and 167 batches. Rewriting them is not the plan.
+
+1. **The same statements, another database.** A member's store offers the D1 interface (`prepare`, `bind`, `first`, `all`, `run`, `batch`) over the object's SQLite, with a batch as one transaction. `Library` and its neighbours then run inside the object unchanged. The API Worker checks the session, as now, and hands a library's request to its member's object.
+2. **Two handles instead of one.** Code gets the register and the store apart. A statement that reads both (a library table joined to `users`, a save booked in the batch that makes its item) is split, and what was one batch becomes two steps of which the second is safe to do twice. Each such statement is found first: `queries.test.ts` already lists every statement on a table with `user_id`.
+3. **The schema is rolled out store by store.** A store brings itself up to date when it wakes. Old and new code meet old and new stores for a while, so the rule of decision 1088 (add first, take away in a later release) becomes the only way to change a table.
+4. **Nothing walks every member.** The cron step of today chooses accounts with one statement. A store sets its own alarm for its own work (the Librarian's review, retention, measuring storage), and tells the register its day's figures when it has any: a member who is away costs nothing and is asked nothing. Feeds stay a schedule, because they are shared.
+5. **Tests.** The API's tests share one database and give each test its own user; with stores each test's user has its own store. The isolation tests stay, at the one door where a request is handed to an object. The load rig measures a store.
+
+## What changes around it
+
+| Today | With stores |
+|---|---|
+| Search: one shared FTS5 table ([#447](https://github.com/davidmat/inkandwit/issues/447)) | The store's own index. #447 is closed into this |
+| Read replicas for the database ([#444](https://github.com/davidmat/inkandwit/issues/444)) | Not needed: a store is near its member. #444 is closed into this |
+| Statistics counted from the tables | Each store reports the day's counts; the register adds them |
+| Backups: the keeper copies the database | Each store writes its own copy, through the keeper, into the keeper's bucket; the register is copied as today. Restoring one member no longer touches another |
+| Removing an account: rows deleted table by table | The store is emptied whole, then the register's rows |
+| Export: read from the shared tables | Written by the store |
+| A page shared with the admin (Reports) | Read through the store, by the same three methods |
+| Re-embedding every library | Asked of each store through the queue |
+
+## Where a store is
+
+Every store is made in Cloudflare's `eu` jurisdiction: a library then stays in the European Union as a property of where it lives, where the privacy policy says the databases are today (Western Europe). A member far from Europe waits a little longer for a page. A store cannot be moved later, so this is chosen once; if members elsewhere become many, new stores get their own region and old ones stay.
+
+## Moving the members
+
+- New code reads a member's `store` in the register: `shared` (D1, as today), `moving`, or `own`.
+- A member is moved by copying their rows, table by table in the order account removal already knows, into their store. While it runs (seconds for a library of today, minutes for a large one) that member's library can be read and not changed: a change is answered with "try again in a moment", and the web app's outbox holds it until then.
+- Counts and a checksum of each table are compared before the flag turns. The rows in D1 stay for 30 days, unread, then go.
+- Order: the staging test account; every staging account; on production the owner's account first, then the others in groups. New members start in a store of their own from the day the owner's account has moved.
+- The move of production is a step for the owner's go, with a rehearsal on staging written up first.
+
+## Order of work
+
+Each line is an issue. The first three are useful by themselves and decide nothing that cannot be undone.
+
+1. **A trial** ([#552](https://github.com/davidmat/inkandwit/issues/552)): the D1 interface over a store, `Library`'s own tests run against it, and the time a read and a save take measured on staging. If the trial fails, this page is rewritten before anything else is built.
+2. **The inventory** ([#553](https://github.com/davidmat/inkandwit/issues/553)): every table named as the member's, the register's or shared; every statement that reads across; a test that holds the list.
+3. **Shared work** ([#554](https://github.com/davidmat/inkandwit/issues/554)): the Worker, its contract, and the save pipeline asking it first. It pays from the day it is merged, with the database as it is.
+4. **The store** ([#555](https://github.com/davidmat/inkandwit/issues/555)): the class, the door that hands requests to it, the schema's roll-out.
+5. **The library's reads and writes** ([#556](https://github.com/davidmat/inkandwit/issues/556)) through the store, behind the member's flag.
+6. **Background work** ([#557](https://github.com/davidmat/inkandwit/issues/557)): the pipeline's stages, the Librarian's tools, alarms in place of the member walks.
+7. **What looked across members** ([#558](https://github.com/davidmat/inkandwit/issues/558)): statistics, capacity, storage, retention, re-embedding, export, removal, Reports.
+8. **Backups and restore** ([#559](https://github.com/davidmat/inkandwit/issues/559)) with the keeper.
+9. **The mover** ([#560](https://github.com/davidmat/inkandwit/issues/560)), the rehearsal on staging, and production's move.
+10. **Taking the member tables out of D1** ([#561](https://github.com/davidmat/inkandwit/issues/561)), a release later.
+
+It has to be finished before the database passes 70% of its 10 GB, which is about 175 typical members. On 20/12/2026 it held 12 MB, so nothing presses; but every milestone adds statements that must later be moved, so the trial and the inventory come now.
