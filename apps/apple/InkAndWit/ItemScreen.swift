@@ -211,7 +211,30 @@ private struct ItemReader: View {
         _page = State(wrappedValue: page)
     }
 
+    // In three parts: as one expression it is more than the compiler can work out.
     var body: some View {
+        overlaid
+            .task {
+                listen()
+                await model.load()
+            }
+            .task(id: model.item?.status == .ready) { await openPlayer() }
+            .onChange(of: app.changes) { model.read() }
+            .onChange(of: model.content) { draw() }
+            .onChange(of: showsPages) { draw() }
+            .onChange(of: model.shown) { page.show(model.shown) }
+            .onChange(of: size) { page.resize(size) }
+            .onDisappear {
+                page.quiet()
+                player?.stop()
+                player = nil
+                model.settle()
+                // The list behind shows how far the member came.
+                app.library.wasRead()
+            }
+    }
+
+    private var screen: some View {
         VStack(spacing: 0) {
             if let player { panel(player) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,43 +244,29 @@ private struct ItemReader: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
-        .sheet(item: $opened) { highlight in
-            HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
-        }
-        .sheet(isPresented: $showsDetails) {
-            DetailsSheet(model: model) { highlight in
-                showsDetails = false
-                if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+    }
+
+    private var overlaid: some View {
+        screen
+            .sheet(item: $opened) { highlight in
+                HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
             }
-        }
-        .sheet(isPresented: $showsCollections) { CollectionsSheet(item: id, library: app.library) }
-        .confirmationDialog(
-            "Picture",
-            isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
-            presenting: picture
-        ) { picture in
-            let capture = NewCapture(kind: .image, source: picture.src, alt: picture.alt)
-            Button("Capture") { keep(capture) }
-            Button("Capture and add note") { keep(capture, withNote: true) }
-        }
-        .task {
-            listen()
-            await model.load()
-        }
-        .task(id: model.item?.status == .ready) { await openPlayer() }
-        .onChange(of: app.changes) { model.read() }
-        .onChange(of: model.content) { draw() }
-        .onChange(of: showsPages) { draw() }
-        .onChange(of: model.shown) { page.show(model.shown) }
-        .onChange(of: size) { page.resize(size) }
-        .onDisappear {
-            page.quiet()
-            player?.stop()
-            player = nil
-            model.settle()
-            // The list behind shows how far the member came.
-            app.library.wasRead()
-        }
+            .sheet(isPresented: $showsDetails) {
+                DetailsSheet(model: model) { highlight in
+                    showsDetails = false
+                    if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+                }
+            }
+            .sheet(isPresented: $showsCollections) { CollectionsSheet(item: id, library: app.library) }
+            .confirmationDialog(
+                "Picture",
+                isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
+                presenting: picture
+            ) { picture in
+                let capture = NewCapture(kind: .image, source: picture.src, alt: picture.alt)
+                Button("Capture") { keep(capture) }
+                Button("Capture and add note") { keep(capture, withNote: true) }
+            }
     }
 
     @ViewBuilder private var text: some View {
