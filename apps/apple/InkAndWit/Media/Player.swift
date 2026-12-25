@@ -45,7 +45,8 @@ final class Player {
     private static let keepsEvery = 10.0
 
     @ObservationIgnored let file: AVPlayer?
-    @ObservationIgnored let tube: Tube?
+    /// Made when it is first played: nothing is asked of YouTube before (decision 1043).
+    private(set) var tube: Tube?
     @ObservationIgnored private let own: OwnFile?
     @ObservationIgnored private let title: String
     @ObservationIgnored private let artist: String
@@ -77,19 +78,19 @@ final class Player {
         speed = Self.speeds.contains(chosen) ? chosen : 1
         at = from
         switch what {
-        case .youtube(let video):
-            tube = Tube(video: video, from: from, starts: starts)
+        case .youtube:
             file = nil
             self.own = nil
         case .video(let url), .audio(let url):
-            tube = nil
             let own = own.map { OwnFile($0) }
             self.own = own
             file = AVPlayer(playerItem: AVPlayerItem(asset: own?.asset() ?? AVURLAsset(url: url)))
             wanted = from > 0 ? from : nil
         }
-        tube?.onSaid = { [weak self] in self?.heard($0) }
-        guard let file else { return }
+        guard let file else {
+            if starts { play() }
+            return
+        }
         file.defaultRate = Float(speed)
         observer = file.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
@@ -122,7 +123,14 @@ final class Player {
 
     func play() {
         switch what {
-        case .youtube: tube?.command("playVideo")
+        case .youtube(let video):
+            if let tube {
+                tube.command("playVideo")
+            } else {
+                let tube = Tube(video: video, from: at)
+                tube.onSaid = { [weak self] in self?.heard($0) }
+                self.tube = tube
+            }
         case .video, .audio:
             guard failure == nil, let file else { return }
             let session = AVAudioSession.sharedInstance()
@@ -151,8 +159,10 @@ final class Player {
     func go(to second: Double) {
         let second = max(0, length > 0 ? min(second, length) : second)
         at = second
-        if let tube, tube.isHeard {
-            tube.command("seekTo", [second, true])
+        if case .youtube = what {
+            // One not made yet starts there.
+            guard let tube else { return }
+            if tube.isHeard { tube.command("seekTo", [second, true]) } else { wanted = second }
         } else if file?.currentItem?.status == .readyToPlay {
             jump(to: second)
         } else {

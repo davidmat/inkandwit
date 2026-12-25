@@ -25,12 +25,35 @@ struct PlayerPanel: View {
 
     @ViewBuilder private var screen: some View {
         switch player.what {
-        case .youtube:
-            if let tube = player.tube { sized(TubeView(tube: tube)) }
+        case .youtube(let video):
+            if let tube = player.tube { sized(TubeView(tube: tube)) } else { sized(still(of: video)) }
         case .video:
             if let file = player.file { sized(VideoPlayer(player: file)) }
         case .audio: RecordingControls(player: player)
         }
+    }
+
+    private func still(of video: String) -> some View {
+        Button(action: player.play) {
+            Color.black
+                .overlay {
+                    AsyncImage(url: Tube.still(of: video)) { picture in
+                        picture.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.black
+                    }
+                }
+                .clipped()
+                .overlay {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 64))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.7))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play the video")
     }
 
     /// YouTube asks for 200 points at least, on a phone on its side too.

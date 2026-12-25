@@ -20,11 +20,17 @@ export interface MediaPlace {
 /**
  * The places with this one set last: the newest stands at the end. What was played to its end
  * starts over: it is kept at the start with the time that was noted, so an older place that comes
- * late does not undo it, and without a time there is nothing to keep.
+ * late does not undo it, and without a time there is nothing to keep. When there is no room, those
+ * go before a place somebody is still at.
  */
 export function withPlace(places: MediaPlace[], { src, at, setAt }: MediaPlace): MediaPlace[] {
-  const others = places.filter((place) => place.src !== src);
-  return at > 0 || setAt !== undefined
-    ? [...others, { src, at, ...(setAt === undefined ? {} : { setAt }) }].slice(-MAX_MEDIA_PLACES)
-    : others;
+  const kept = places.filter((place) => place.src !== src);
+  if (at > 0 || setAt !== undefined) {
+    kept.push({ src, at, ...(setAt === undefined ? {} : { setAt }) });
+  }
+  while (kept.length > MAX_MEDIA_PLACES) {
+    const over = kept.findIndex((place) => place.at === 0);
+    kept.splice(Math.max(over, 0), 1);
+  }
+  return kept;
 }

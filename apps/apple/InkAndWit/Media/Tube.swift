@@ -15,7 +15,8 @@ final class Tube: NSObject {
     private(set) var isHeard = false
     private let home: URL
 
-    init(video: String, from: Double, starts: Bool) {
+    /// It plays as soon as it can.
+    init(video: String, from: Double) {
         let name = (Bundle.main.bundleIdentifier ?? "app.inkandwit").lowercased()
         home = URL(string: "https://\(name)")!
         let configuration = WKWebViewConfiguration()
@@ -30,7 +31,7 @@ final class Tube: NSObject {
         view.backgroundColor = .black
         view.scrollView.isScrollEnabled = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
-        view.loadHTMLString(page(video, Int(from), starts), baseURL: home)
+        view.loadHTMLString(page(video, Int(from)), baseURL: home)
     }
 
     func command(_ name: String, _ arguments: [Any] = []) {
@@ -41,9 +42,8 @@ final class Tube: NSObject {
         }
     }
 
-    private func page(_ video: String, _ from: Int, _ starts: Bool) -> String {
-        // An id is letters, digits, dashes and underscores: nothing else of it reaches the page.
-        let id = video.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    private func page(_ video: String, _ from: Int) -> String {
+        let id = Self.id(video)
         let origin = home.absoluteString
         return """
             <!doctype html>
@@ -55,7 +55,7 @@ final class Tube: NSObject {
             <iframe id="player" title="Video player" allowfullscreen
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               referrerpolicy="strict-origin-when-cross-origin"
-              src="https://www.youtube-nocookie.com/embed/\(id)?enablejsapi=1&playsinline=1&origin=\(origin)&start=\(from)&autoplay=\(starts ? 1 : 0)"></iframe>
+              src="https://www.youtube-nocookie.com/embed/\(id)?enablejsapi=1&playsinline=1&origin=\(origin)&start=\(from)&autoplay=1"></iframe>
             <script>
               const frame = document.getElementById("player");
               const tell = (said) => frame.contentWindow.postMessage(
@@ -79,6 +79,16 @@ final class Tube: NSObject {
               });
             </script>
             """
+    }
+
+    /// An id is letters, digits, dashes and underscores: nothing else of it reaches an address.
+    private static func id(_ video: String) -> String {
+        video.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
+    /// The video's still picture, which stands there until it is played.
+    static func still(of video: String) -> URL? {
+        URL(string: "https://i.ytimg.com/vi/\(id(video))/hqdefault.jpg")
     }
 
     fileprivate func said(_ body: Any) {

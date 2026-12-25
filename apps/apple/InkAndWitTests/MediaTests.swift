@@ -10,7 +10,7 @@ struct MediaTests {
     // MARK: Pages
 
     /// A page of 200 by 300 points with a black square of 50 in its top left corner.
-    private func paper(turned: Int = 0) throws -> URL {
+    private func paper(turned: Int = 0) throws -> Data {
         let bounds = CGRect(x: 0, y: 0, width: 200, height: 300)
         let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
             context.beginPage()
@@ -19,9 +19,7 @@ struct MediaTests {
         }
         let document = try #require(PDFDocument(data: data))
         document.page(at: 0)?.rotation = turned
-        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
-        #expect(document.write(to: file))
-        return file
+        return try #require(document.dataRepresentation())
     }
 
     /// How light a picture is at a point, from 0 to 255.
@@ -64,9 +62,7 @@ struct MediaTests {
     }
 
     @Test func whatIsNoPDFHasNoPages() throws {
-        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try Data("no".utf8).write(to: file)
-        #expect(PDFPages(file) == nil)
+        #expect(PDFPages(Data("no".utf8)) == nil)
     }
 
     // MARK: Files
@@ -106,16 +102,29 @@ struct MediaTests {
         await library.sync()
         _ = try await library.text("a")
         let first = try await library.pdf("a")
-        #expect(try Data(contentsOf: first.file) == Data("a PDF".utf8))
+        #expect(first.file == Data("a PDF".utf8))
         server.isAway = true
         let again = try await library.pdf("a")
         #expect(again.file == first.file)
         let version = try #require(library.kept.heldVersion("a"))
         library.leave(withChanges: true)
         #expect(files.pdf("a", version: version) == nil)
+        #expect(again.file == Data("a PDF".utf8), "what is open can be read to its end")
     }
 
     // MARK: What plays
+
+    /// Google hears of a video when it is played, as the privacy policy says, and not before.
+    @Test func aVideoOfYouTubeIsAskedForWhenItIsPlayed() {
+        let player = Player(.youtube("x"), title: "", artist: "", from: 30)
+        #expect(player.tube == nil)
+        player.go(to: 90)
+        player.pause()
+        #expect(player.tube == nil && player.at == 90)
+        player.play()
+        #expect(player.tube != nil)
+        player.stop()
+    }
 
     @Test func theSessionGoesOnlyToTheItemsOwnFile() throws {
         let api = Server().library().api

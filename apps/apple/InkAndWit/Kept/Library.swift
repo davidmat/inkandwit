@@ -278,18 +278,31 @@ final class Library {
 extension Library {
     /// The PDF of an item with where its text is on its pages: the kept one, or the API's. It goes
     /// with the text that was just read, so ask for that first.
-    func pdf(_ item: String) async throws -> (file: URL, layout: Data) {
+    func pdf(_ item: String) async throws -> (file: Data, layout: Data) {
         let version = kept.heldVersion(item)
-        if let version, let found = files.pdf(item, version: version) { return found }
+        if let version, let found = files.pdf(item, version: version),
+            let held = try? Self.held(found.file)
+        {
+            return (held, found.layout)
+        }
         let mine = turn
         async let asked = api.layout(item)
         let file = try await api.file(item)
+        // Gone from there once it is kept; one that is not kept leaves the phone when it is closed.
+        defer { try? FileManager.default.removeItem(at: file) }
+        let held = try Self.held(file)
         let layout = try await asked
         // Not keeping it is no reason not to show it.
-        guard mine == turn, let version,
-            let kept = try? files.keep(file, layout: layout, of: item, version: version)
-        else { return (file, layout) }
-        return (kept, layout)
+        if mine == turn, let version {
+            _ = try? files.keep(file, layout: layout, of: item, version: version)
+        }
+        return (held, layout)
+    }
+
+    /// A file as it stands on the disk, read as far as it is needed. It can be read to its end
+    /// also when it is deleted meanwhile.
+    private static func held(_ file: URL) throws -> Data {
+        try Data(contentsOf: file, options: .alwaysMapped)
     }
 
     /// What a capture shows: the phone's own picture until it was sent, then the API's.

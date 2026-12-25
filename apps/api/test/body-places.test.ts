@@ -281,6 +281,11 @@ describe("the place in what a body plays", () => {
       { src: "0", at: 2 },
       { src: "new", at: 1 },
     ]);
+    // One played to its end makes room before a place somebody is still at.
+    const ended = withPlace(places, { src: "5", at: 0, setAt: 1 });
+    expect(ended).toHaveLength(20);
+    const more = withPlace(ended, { src: "newer", at: 1 }).map((p) => p.src);
+    expect(more).toEqual([...places.map((p) => p.src).filter((src) => src !== "5"), "newer"]);
 
     const { id: userId, cookie } = await createUser();
     const names = Array.from({ length: 21 }, (_, i) => `part-${i}`);

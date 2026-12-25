@@ -270,7 +270,7 @@ export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
 /**
  * Body of `PUT /items/:id/media/place`: where the member is in a video or a recording of the body
  * that is ten minutes or longer, by its block or by the length its player reports (`duration`). A
- * place at 0 takes the kept one away. It moves neither the item's progress nor its shelf.
+ * place at 0 is of one that was played to its end: it starts over. It moves neither the item's progress nor its shelf.
  */
 export const PlaceUpdate = MediaPlace.omit({ setAt: true }).extend({
   duration: z.number().nonnegative().optional(),

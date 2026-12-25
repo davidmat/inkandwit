@@ -9,8 +9,9 @@ actor PDFPages {
     private let document: CGPDFDocument
     private nonisolated static let widest = 2_400
 
-    init?(_ file: URL) {
-        guard let document = CGPDFDocument(file as CFURL), document.numberOfPages > 0,
+    init?(_ file: Data) {
+        guard let source = CGDataProvider(data: file as CFData),
+            let document = CGPDFDocument(source), document.numberOfPages > 0,
             document.isUnlocked
         else { return nil }
         self.document = document
