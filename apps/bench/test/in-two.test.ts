@@ -88,6 +88,9 @@ describe("a summary in two calls", () => {
     } as unknown as Models;
     const outcome = await scoreCase("summarise", CASE, { ...context([], true), models: broken });
     expect(outcome.status).toBe("failed");
+    // The reply that failed is there to be read, after the one that did not.
+    expect(outcome.output).toContain("A rooftop hive needs water close by.");
+    expect(outcome.output.trimEnd().endsWith("---\n{}")).toBe(true);
   });
 
   it("is a run's choice, and its scores are a version of their own", () => {

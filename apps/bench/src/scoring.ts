@@ -308,14 +308,18 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
         whole: true,
       });
       const gist = Gist.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
-      const why = Why.parse(
-        parseJsonReply(
-          await ctx.models.chat("summarise", whyMessages(input, gist, c.owner), "standard", {
-            maxTokens: WHY_TOKENS,
-            whole: true,
-          }),
-        ),
+      // Both replies are kept, so a case that fails on the second shows the reply that failed.
+      const second = await ctx.models.chat(
+        "summarise",
+        whyMessages(input, gist, c.owner),
+        "standard",
+        { maxTokens: WHY_TOKENS, whole: true },
       );
+      const first = text;
+      text = `${first}\n---\n${second}`;
+      const why = Why.parse(parseJsonReply(second));
+      // The key points are counted below on the reply that gave them.
+      text = first;
       parsed = { ...gist, ...why };
     } else {
       text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
