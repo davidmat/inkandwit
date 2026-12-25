@@ -29,7 +29,7 @@ struct NoticeBar: View {
                     Text(notice.words).font(.label).lineLimit(2)
                     Spacer(minLength: 0)
                     if notice.undo != nil {
-                        Button("Undo") { Task { await app.undo(notice) } }
+                        Button("Undo") { app.undo(notice) }
                             .font(.display(15, .bold, relativeTo: .subheadline))
                             .frame(minWidth: 44, minHeight: 44)
                     }

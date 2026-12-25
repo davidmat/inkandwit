@@ -65,6 +65,13 @@ final class ScreensTests: XCTestCase {
         picture("search", dark: dark)
         search.terminate()
 
+        // The same question without a connection: what the phone itself holds.
+        let away = open(["-place", "search", "-search", "bitter", "-away", "YES"], dark: dark)
+        XCTAssert(text(away, "Without a connection").waitForExistence(timeout: 60))
+        XCTAssert(text(away, "bitter lesson").waitForExistence(timeout: 60))
+        picture("search-offline", dark: dark)
+        away.terminate()
+
         let reference = open(["-place", "reference"], dark: dark)
         XCTAssert(reference.cells.firstMatch.waitForExistence(timeout: 60))
         picture("reference", dark: dark)

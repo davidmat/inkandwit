@@ -34,22 +34,27 @@
             }
             switch (method, parts.first, parts.last) {
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
-            case ("PUT", "items", "progress"), ("POST", "items", "opened"): return one(parts[1])
+            case ("PUT", "items", "progress"), ("POST", "items", "opened"),
+                ("POST", "items", "restore"):
+                return one(parts[1])
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
             case ("POST", "items", "items"), ("POST", "uploads", _):
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
             case ("DELETE", _, _): return (Data(), 204)
-            case ("GET", _, _): return read(parts, url)
+            case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
             }
         }
 
-        private func read(_ parts: [String], _ url: URL) -> (Data, Int) {
+        private func read(_ parts: [String], _ url: URL) throws -> (Data, Int) {
             let path = "/" + parts.joined(separator: "/")
-            let shelf = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "shelf" }?.value
-            if path == "/items", let shelf { return (list(shelf), 200) }
+            // `-away YES` asks the search of the phone itself.
+            if path == "/search", UserDefaults.standard.bool(forKey: "away") {
+                throw URLError(.notConnectedToInternet)
+            }
+            // The whole library the first time, and after that nothing changed elsewhere.
+            if path == "/sync", url.query() != nil { return (Data(Self.nothingNew.utf8), 200) }
             if let data = answers[path] ?? answers["/items/*/\(parts.last ?? "")"] {
                 return (data, 200)
             }
@@ -57,13 +62,20 @@
         }
 
         private var items: [Item] {
-            get { answers["/items"].flatMap { try? JSONDecoder().decode(ItemList.self, from: $0) }?.items ?? [] }
-            set { answers["/items"] = json(ItemList(items: newValue, next: nil)) }
+            get { page?.items ?? [] }
+            set {
+                guard var page else { return }
+                page.items = newValue
+                answers["/sync"] = json(page)
+            }
         }
 
-        private func list(_ shelf: String) -> Data {
-            json(ItemList(items: items.filter { $0.shelf.rawValue == shelf }, next: nil))
+        private var page: SyncPage? {
+            answers["/sync"].flatMap { try? JSONDecoder().decode(SyncPage.self, from: $0) }
         }
+
+        private static let nothingNew =
+            #"{"items":[],"texts":[],"highlights":[],"notes":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
 
         private func one(_ id: String) -> (Data, Int) {
             guard let item = items.first(where: { $0.id == id }) else { return (Data(), 404) }

@@ -70,7 +70,13 @@ struct AddSheet: View {
 
     private func save() async {
         guard let url = link(in: text) else { return }
-        await keep { try await app.api.save(url) }
+        await keep {
+            do {
+                return try await app.api.save(url)
+            } catch let failure as Failure where failure.isOffline && app.keepLink(url) {
+                return nil
+            }
+        }
     }
 
     private func upload(_ file: URL) async {
@@ -83,16 +89,19 @@ struct AddSheet: View {
         }
     }
 
-    private func keep(_ send: () async throws -> SaveResponse) async {
+    /// `send` answers nothing for what waits on the phone.
+    private func keep(_ send: () async throws -> SaveResponse?) async {
         guard !isSaving else { return }
         isSaving = true
         error = nil
         defer { isSaving = false }
         do {
             let saved = try await send()
-            app.notice = Notice(words: "Saved to \((saved.shelf ?? .reading).words).")
-            app.libraryChanged()
+            app.notice = Notice(
+                words: saved.map { "Saved to \(($0.shelf ?? .reading).words)." }
+                    ?? "Kept on this iPhone. It is saved when you are online.")
             dismiss()
+            await app.library.sync()
         } catch {
             self.error = error.localizedDescription
         }
@@ -135,8 +144,8 @@ struct AccountSheet: View {
                     }
                     .alert(
                         unsaved == 1
-                            ? "A link you shared offline is not saved yet."
-                            : "\(unsaved) links you shared offline are not saved yet.",
+                            ? "Something you did offline is not saved yet."
+                            : "\(unsaved) things you did offline are not saved yet.",
                         isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
                     ) {
                         Button("Sign out and delete", role: .destructive) {

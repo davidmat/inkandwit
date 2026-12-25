@@ -32,6 +32,7 @@ import {
   RegisterVerifyRequest,
   RelationTypeList,
   SignInQuery,
+  SyncQuery,
   UploadQuery,
 } from "./api";
 import {
@@ -130,6 +131,7 @@ import {
   Setup,
   ShelfCounts,
   ShelfMove,
+  SyncPage,
   UpdateNote,
   UpNext,
 } from "./library";
@@ -873,6 +875,14 @@ export const CONTRACT: Operation[] = [
     summary: "The change log after a cursor, for sync",
     query: ChangesQuery,
     response: ChangePage,
+  }),
+  op({
+    id: "sync",
+    method: "get",
+    path: "/sync",
+    summary: "The library as it is, and then what changed since a cursor, for a phone's own copy",
+    query: SyncQuery,
+    response: SyncPage,
   }),
 
   // Periodicals

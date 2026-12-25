@@ -254,7 +254,8 @@ Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vecto
 
 - Every mutation writes a row to a per-user change log with a monotonically increasing cursor. This exists from milestone 2, before any client syncs.
 - The web app and extension talk to the API directly in version one.
-- Native apps keep a local SQLite copy of metadata. They push a queue of small mutations and pull "everything since my cursor". Conflicts resolve by last write per field.
+- The iPhone app keeps a copy of the library in SQLite ([The iPhone app](apple-app.md), decision 1107). It sends a queue of small changes and reads `GET /sync` (`apps/api/src/sync.ts`, decision 1105): the whole library first, page by page, then what changed after its cursor. The change log only says which things changed; the answer holds each as it is now, so a page read twice changes nothing. The cursor is the API's own, and one it does not know starts from the beginning.
+- Conflicts resolve by last write per field, by when a change was made and not by when it arrived (decision 1106). A client that queued a change says how long it waited in the header `Change-Age`, in milliseconds, on a move, a place in a text and an edited note. An age and not a time, so a clock that is wrong does no harm. The web app's outbox sends it too.
 - Article bodies, snapshots and files download on demand and are cached.
 - Enrichment and agent work stay server-side.
 

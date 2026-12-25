@@ -30,11 +30,10 @@ export const ROOTS = [
   "Item",
   "ItemEnrichment",
   "ItemHighlights",
-  "ItemList",
   "Me",
   "SaveResponse",
   "SearchResponse",
-  "ShelfCounts",
+  "SyncPage",
   "UpNext",
 ];
 

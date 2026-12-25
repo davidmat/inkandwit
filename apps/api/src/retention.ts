@@ -283,8 +283,8 @@ export const STORES: Record<string, Kept> = {
     what: "Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy",
   },
   "The member's own devices": {
-    how: "Until signing out, or removing the offline copies",
-    what: "Copies for reading offline and changes that wait to be sent",
+    how: "Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
+    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app",
   },
 };
 

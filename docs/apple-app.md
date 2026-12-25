@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1103). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1107). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
 
 ## What it does
 
@@ -8,7 +8,7 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 |---|---|---|
 | 1 ([#564](https://github.com/davidmat/inkandwit/issues/564)) | Signing in, the Library, Search, Add with a link, the reader with highlights and notes | Built |
 | 2, first half ([#580](https://github.com/davidmat/inkandwit/issues/580)) | Saving from the share sheet, with the page as Safari shows it, and files | Built |
-| 2, second half | The library kept on the phone, and changes made offline sent later | Planned |
+| 2, second half ([#584](https://github.com/davidmat/inkandwit/issues/584)) | The library kept on the phone, and changes made offline sent later | Built |
 | 3 | Periodicals, the Bulletin, Chat and the Encyclopedia | Planned |
 | 4 | Videos, recordings, PDFs and books played and drawn in the app | Planned |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
@@ -46,6 +46,19 @@ The code is `apps/api/src/app-sign-in.ts` and `apps/apple/InkAndWit/AppModel.swi
 
 The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
 
+## Without a connection
+
+The app shows the library it keeps on the phone, always: it opens to it at once, with or without a connection, and brings it in step with the API when it opens, when a connection is back and after each change (decisions 1105 to 1107).
+
+- **What is kept:** every item, highlight and note; Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. Pictures in a text, PDFs and books are not kept yet.
+- **What can be done:** moving, Delete and its Undo, highlights and notes, and reading on. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection.
+- **Search** asks the API, and without a connection looks through titles, authors, sites, addresses, highlights and notes on the phone, which it says.
+- **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost.
+- **A change the API will not take** is said, with the member's own words when it was a note or a highlight, and holds up nothing behind it. One that only fails for now is tried again for a day.
+- **Signing out** deletes all of it, and asks first when changes were not sent. When a session ends by itself, the library leaves the phone and only the unsent changes wait, for the same member; another member who signs in deletes them unseen.
+
+The library is a file of the system's SQLite in the app's own folder, in no backup. `InkAndWit/Kept/` holds it: `Database.swift` is SQLite, `Edit.swift` a change and how it is sent, `Kept.swift` what is in the file, and `Library.swift` what every screen asks. A screen reads from `Library` and changes through `make`, never through the API itself. What waits is made once more on top of each page the API gives, so an answer never undoes on the screen what was not sent yet. A new version of the app reads the library again from the start, over the one that is there, because it may read more of an item than the version before; a change to the tables raises `schema`, which drops the library and keeps the queue.
+
 ## How it is made
 
 `apps/apple` is a package of the workspace and an Xcode project.
@@ -54,7 +67,7 @@ The share sheet is an app of its own to the system (`InkAndWitShare/`), so the t
 |---|---|
 | `Shared/` | What the app and its share sheet both use, and the Mac app will: the API, the session, the look, the words and `Generated/` |
 | `Shared/Generated/` | The Swift models from the API's OpenAPI document and the colours from the design tokens. `pnpm --filter @library/apple generate` rewrites them, and a test fails when they are behind |
-| `InkAndWit/` | The iPhone app's screens |
+| `InkAndWit/` | The iPhone app's screens, and in `Kept/` the library on the phone |
 | `InkAndWitShare/`, `share/` | The share sheet: its way in, and what Safari runs in a shared page |
 | `reader/` | The page the reader's web view draws with, around `packages/reader` |
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |
@@ -77,5 +90,5 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time; TestFlight and push need the paid membership.

@@ -1206,6 +1206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The library as it is, and then what changed since a cursor, for a phone's own copy */
+        get: operations["sync"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/connectors": {
         parameters: {
             query?: never;
@@ -3999,6 +4016,29 @@ export interface components {
         };
         /** @enum {string} */
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
+        SyncGone: {
+            /** @enum {string} */
+            entity: "item" | "highlight" | "note";
+            id: string;
+        };
+        SyncPage: {
+            items: components["schemas"]["Item"][];
+            texts: components["schemas"]["SyncText"][];
+            highlights: components["schemas"]["Highlight"][];
+            notes: components["schemas"]["Note"][];
+            gone: components["schemas"]["SyncGone"][];
+            first: boolean;
+            last: boolean;
+            cursor: string;
+            more: boolean;
+        };
+        SyncQuery: {
+            cursor?: string;
+        };
+        SyncText: {
+            itemId: string;
+            updatedAt: number;
+        };
         Tag: {
             id: string;
             name: string;
@@ -6831,6 +6871,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangePage"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sync: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPage"];
                 };
             };
             /** @description The request failed; `error` says why. */

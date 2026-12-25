@@ -82,6 +82,9 @@ export const ChangesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(1000).optional(),
 });
 
+/** Query of `GET /sync`: the cursor of the page before, as it came. */
+export const SyncQuery = z.object({ cursor: z.string().max(200).optional() });
+
 /** Body of `GET /relation-types`. */
 export const RelationTypeList = z.object({ relationTypes: z.array(RelationType) });
 export type RelationTypeList = z.infer<typeof RelationTypeList>;

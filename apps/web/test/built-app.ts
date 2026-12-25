@@ -194,7 +194,7 @@ export async function startBuiltApp(
     const headers = {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
-      "access-control-allow-headers": "content-type, idempotency-key, library-user",
+      "access-control-allow-headers": "content-type, idempotency-key, library-user, change-age",
       "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE",
       "content-type": "application/json",
       "access-control-expose-headers": "retry-after",

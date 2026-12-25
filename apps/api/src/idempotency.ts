@@ -1,5 +1,6 @@
 /**
- * `Idempotency-Key` on the routes the web app's outbox uses (epic #131 part 4, decision 485).
+ * `Idempotency-Key` on the routes the web app's outbox and the iPhone app use (epic #131 part 4,
+ * decision 485).
  * A key belongs to one user, method and path, with a hash of the body. Its row is written as
  * running before the change is applied; a repeat while it runs gets 409 with `Retry-After`
  * (the one 409 the outbox sends again), a repeat after it settled gets the kept answer, and the
@@ -17,6 +18,9 @@ import { now, sha256Hex } from "./util";
  */
 const ROUTES: [method: string, path: RegExp][] = [
   ["POST", /^\/items$/],
+  // Sent again after somebody undid the first, either would delete or bring back once more.
+  ["DELETE", /^\/items\/[^/]+$/],
+  ["POST", /^\/items\/[^/]+\/restore$/],
   ["POST", /^\/items\/[^/]+\/highlights$/],
   ["DELETE", /^\/highlights\/[^/]+$/],
   ["POST", /^\/notes$/],

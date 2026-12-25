@@ -4,7 +4,7 @@ import SwiftUI
 @Observable
 final class ItemModel {
     let id: String
-    private let api: API
+    private let library: Library
     private(set) var item: Item?
     private(set) var content: Data?
     private(set) var highlights: [Highlight] = []
@@ -13,39 +13,52 @@ final class ItemModel {
     /// How far the text is read, as it scrolls.
     private(set) var fraction = 0.0
 
-    init(id: String, api: API) {
+    init(id: String, library: Library) {
         self.id = id
-        self.api = api
+        self.library = library
     }
 
-    /// Reads the item, and again while it is still being processed.
+    /// Reads the item as the phone has it.
+    func read() {
+        // One that left the library stays open until the reader is left.
+        if let found = library.kept.item(id) { item = found }
+        highlights = library.kept.highlights(id)
+        notes = library.kept.notes(id)
+    }
+
+    /// Opens the item: from the phone at once, and from the API what the phone has not.
     func load() async {
         failure = nil
+        read()
+        if item == nil {
+            // Found by a search before the phone knew of it.
+            await library.sync()
+            read()
+        }
+        fraction = item?.readingFraction ?? 0
+        guard item != nil else {
+            failure = library.failure ?? Failure(words: "This is not in your library.", status: 404)
+            return
+        }
+        // Counts as a touch. A phone that is full can still read.
+        try? library.make(.opened(item: id))
+        while item?.isProcessing == true {
+            guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            await library.sync()
+            read()
+        }
+        guard item?.status == .ready else { return }
         do {
-            async let marks = api.highlights(id)
-            // Counts as a touch, and its answer carries the shelf the item is on now.
-            var found = try await opened()
-            (highlights, notes) = try await (marks.highlights, marks.notes)
-            item = found
-            fraction = found.readingFraction
-            while found.isProcessing {
-                try await Task.sleep(for: .seconds(3))
-                found = try await api.item(id)
-                item = found
-            }
-            if found.status == .ready { content = try await api.content(id) }
+            content = try await library.text(id)
         } catch let error as Failure {
             failure = error
         } catch {}
     }
 
-    private func opened() async throws -> Item {
-        if let item = try? await api.opened(id) { return item }
-        return try await api.item(id)
-    }
-
+    /// The note on a highlight, also when the highlight got the API's id since it was looked at.
     func note(on highlight: String) -> Note? {
-        notes.first { $0.targetType == .highlight && $0.targetId == highlight }
+        let id = library.kept.real(highlight)
+        return notes.first { $0.targetType == .highlight && $0.targetId == id }
     }
 
     var shown: [ShownHighlight] {
@@ -57,46 +70,47 @@ final class ItemModel {
         }
     }
 
-    func add(_ selection: Selection) async throws -> Highlight {
-        let made = try await api.highlight(id, selection)
-        highlights.append(made.highlight)
-        if let note = made.note { notes.append(note) }
-        return made.highlight
+    func add(_ selection: Selection) throws -> Highlight {
+        let made = Edit.newID()
+        try change(.highlight(id: made, item: id, selection: selection))
+        guard let highlight = highlights.first(where: { $0.id == made }) else {
+            throw Failure.phoneFull
+        }
+        return highlight
     }
 
-    func remove(_ highlight: Highlight) async throws {
-        try await api.removeHighlight(highlight.id)
-        highlights.removeAll { $0.id == highlight.id }
-        notes.removeAll { $0.targetId == highlight.id }
+    func remove(_ highlight: Highlight) throws {
+        try change(.removeHighlight(id: library.kept.real(highlight.id), item: id))
     }
 
     /// Writes the note of a highlight, or removes it when nothing is left of it.
-    func write(_ body: String, on highlight: Highlight) async throws {
+    func write(_ body: String, on highlight: Highlight) throws {
         let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if let note = note(on: highlight.id) {
             if body.isEmpty {
-                try await api.removeNote(note.id)
-                notes.removeAll { $0.id == note.id }
+                try change(.removeNote(id: note.id, item: id))
             } else if body != note.body {
-                let edited = try await api.editNote(note.id, body)
-                if let at = notes.firstIndex(where: { $0.id == note.id }) { notes[at] = edited }
+                try change(.editNote(id: note.id, item: id, body: body))
             }
         } else if !body.isEmpty {
-            notes.append(try await api.addNote(to: highlight.id, body))
+            try change(
+                .addNote(
+                    id: Edit.newID(), highlight: library.kept.real(highlight.id), item: id,
+                    body: body))
         }
+    }
+
+    private func change(_ edit: Edit) throws {
+        try library.make(edit)
+        read()
     }
 
     func place(offset: Int, fraction: Double, settled: Bool) {
         self.fraction = fraction
         guard settled else { return }
-        Task {
-            if let saved = try? await api.saveProgress(id, offset: offset, fraction: fraction) {
-                item = saved
-            }
-        }
+        try? library.make(.place(item: id, offset: offset, fraction: fraction))
+        read()
     }
-
-    func moved(_ item: Item) { self.item = item }
 }
 
 /// The reader. It knows an item by its id, so it opens from a list, a search or a link alike.
@@ -105,7 +119,7 @@ struct ItemScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        ItemReader(id: id, api: app.api)
+        ItemReader(id: id, library: app.library)
     }
 }
 
@@ -119,9 +133,9 @@ private struct ItemReader: View {
     @State private var opened: Highlight?
     @State private var showsDetails = false
 
-    init(id: String, api: API) {
-        _model = State(wrappedValue: ItemModel(id: id, api: api))
-        _page = State(wrappedValue: ReaderPage.make(api: api))
+    init(id: String, library: Library) {
+        _model = State(wrappedValue: ItemModel(id: id, library: library))
+        _page = State(wrappedValue: ReaderPage.make(api: library.api))
     }
 
     var body: some View {
@@ -145,11 +159,12 @@ private struct ItemReader: View {
                 listen()
                 await model.load()
             }
+            .onChange(of: app.changes) { model.read() }
             .onChange(of: model.content) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
             .onChange(of: size) { page.resize(size) }
             // The list behind shows how far the member came.
-            .onDisappear { app.libraryChanged() }
+            .onDisappear { app.library.wasRead() }
     }
 
     @ViewBuilder private var text: some View {
@@ -216,7 +231,7 @@ private struct ItemReader: View {
                         Button("Open the original", systemImage: "safari") { openURL(url) }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) {
-                        Task { if await app.delete(item) { dismiss() } }
+                        if app.delete(item) { dismiss() }
                     }
                 }
             }
@@ -238,11 +253,9 @@ private struct ItemReader: View {
 
     /// Done and Archive end the reading; any other move leaves the text open.
     private func go(_ item: Item, _ move: Move) {
-        Task {
-            guard let moved = await app.move(item, to: move.shelf) else { return }
-            model.moved(moved)
-            if move == .done || move == .archive { dismiss() }
-        }
+        guard app.move(item, to: move.shelf) != nil else { return }
+        model.read()
+        if move == .done || move == .archive { dismiss() }
     }
 
     private func listen() {
@@ -253,7 +266,7 @@ private struct ItemReader: View {
             Task {
                 guard let selection = await page.selected() else { return }
                 do {
-                    let made = try await model.add(selection)
+                    let made = try model.add(selection)
                     if withNote { opened = made }
                 } catch {
                     app.say(error)
@@ -280,7 +293,6 @@ struct HighlightSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var note = ""
-    @State private var isBusy = false
     @State private var error: String?
 
     var body: some View {
@@ -311,15 +323,14 @@ struct HighlightSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Remove highlight", systemImage: "trash", role: .destructive) {
-                        act { try await model.remove(highlight) }
+                        act { try model.remove(highlight) }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { act { try await model.write(note, on: highlight) } }
+                    Button("Save") { act { try model.write(note, on: highlight) } }
                         .disabled(note == saved)
                 }
             }
-            .disabled(isBusy)
         }
         .presentationDetents([.medium, .large])
         // Words typed and not saved are not lost to a swipe.
@@ -329,17 +340,12 @@ struct HighlightSheet: View {
 
     private var saved: String { model.note(on: highlight.id)?.body ?? "" }
 
-    private func act(_ change: @escaping () async throws -> Void) {
-        isBusy = true
-        error = nil
-        Task {
-            defer { isBusy = false }
-            do {
-                try await change()
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
+    private func act(_ change: () throws -> Void) {
+        do {
+            try change()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }
@@ -396,7 +402,7 @@ struct DetailsSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task {
-            enrichment = try? await app.api.enrichment(model.id)
+            enrichment = await app.library.enrichment(model.id)
         }
     }
 
