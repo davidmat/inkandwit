@@ -33,6 +33,15 @@ function shareable(url: string): string | null {
   return address?.startsWith("x:") ? null : address;
 }
 
+/**
+ * The hash all work made from one address is linked to, or null for an address shared work never
+ * holds. It is what the admin removes that work by (`admin-shared.ts`).
+ */
+export async function sharedSource(url: string): Promise<string | null> {
+  const address = shareable(url);
+  return address ? sharedKey("fetch", address) : null;
+}
+
 async function found(
   api: SharedWorkApi,
   kind: SharedKind,

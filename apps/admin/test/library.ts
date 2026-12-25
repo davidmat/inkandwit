@@ -31,6 +31,7 @@ import type {
   PortalMember,
   PortalMembers,
   PortalReportDetail,
+  PortalSharedWork,
   PortalStatistics,
   PortalWays,
 } from "@library/schema";
@@ -819,6 +820,27 @@ export class Library implements AdminApi {
       if (!this.#feed(id)) return NO_FEED;
       this.feedList = this.feedList.filter((feed) => feed.id !== id);
       return { ok: true } as const;
+    });
+  }
+  /** What shared work holds; null when its Worker is away. Removed addresses, as they were typed. */
+  shared: PortalSharedWork["figures"] | null = [
+    { kind: "fetch", entries: 12, bytes: 3_400_000 },
+    { kind: "extract", entries: 40, bytes: 1_250_000 },
+    { kind: "transcript", entries: 3, bytes: 210_000 },
+    { kind: "describe", entries: 7, bytes: 2_100 },
+    { kind: "gist", entries: 0, bytes: 0 },
+    { kind: "embed", entries: 0, bytes: 0 },
+  ];
+  async sharedWork(token: string) {
+    return this.#call(token, "sharedWork", [], () =>
+      this.shared ? { here: true, figures: this.shared } : { here: false, figures: [] },
+    );
+  }
+  async setSharedRemoved(token: string, address: string, removed: boolean) {
+    return this.#call(token, "setSharedRemoved", [address, removed], () => {
+      if (!this.shared) return { error: "Shared work does not answer. Try again later." };
+      if (address.includes("?")) return { error: "Nothing is ever kept for this address." };
+      return { removed: removed ? 2 : 0 };
     });
   }
   async models(token: string) {

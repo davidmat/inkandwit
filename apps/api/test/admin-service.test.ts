@@ -18,6 +18,8 @@ import {
   type PortalIntegration,
   type PortalReport,
   type PortalStatistics,
+  sharedAddress,
+  sharedKey,
 } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
@@ -48,6 +50,7 @@ import { memberLimits, setMemberLimits } from "../src/limits";
 import { useFeeds } from "../src/made-feeds";
 import { changeMember } from "../src/members";
 import { readReport, readReportCopy } from "../src/reports";
+import { useSharedWork } from "../src/shared-work";
 import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -67,6 +70,7 @@ import {
 } from "./helpers";
 import { addressOf, CANARY, seed } from "./isolation-seed";
 import { mailTo, sentMail } from "./mail";
+import { StandInShared } from "./shared";
 
 const ctx = {
   waitUntil() {},
@@ -481,6 +485,8 @@ const CALLS: Record<
   setFeedPaused: (api, token) => api.setFeedPaused(token, "no-such-feed", true),
   runFeed: (api, token) => api.runFeed(token, "no-such-feed"),
   removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
+  sharedWork: (api, token) => api.sharedWork(token),
+  setSharedRemoved: (api, token) => api.setSharedRemoved(token, "https://example.com/a-page", true),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -709,6 +715,7 @@ describe("the audit log", () => {
       "feeds",
       "feed",
       "previewFeed",
+      "sharedWork",
       "models",
       "invites",
       "requests",
@@ -737,6 +744,8 @@ describe("the audit log", () => {
       recipe: FEED_RECIPE,
       entries: [],
     });
+    useSharedWork(new StandInShared());
+    onTestFinished(() => useSharedWork(null));
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
@@ -765,6 +774,44 @@ describe("the audit log", () => {
       if (READS.includes(name)) expect(added, name).toBe(0);
       else expect(added, name).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("removes all shared work made from an address, under its hash and never the address", async () => {
+    const { admin, token } = await signedIn("Removes");
+    const shared = new StandInShared();
+    useSharedWork(shared);
+    onTestFinished(() => useSharedWork(null));
+    const address = "https://example.com/a-page-to-remove";
+    const source = await sharedKey("fetch", sharedAddress(address) ?? "");
+    await shared.keep("fetch", source, source, "<html>");
+    await shared.keep("extract", await sharedKey("extract", "x"), source, "{}");
+    expect(await service().sharedWork(token)).toMatchObject({ here: true });
+
+    // Written with a tracking parameter and a trailing slash, it is the same page.
+    expect(await service().setSharedRemoved(token, `${address}/?utm_source=mail`, true)).toEqual({
+      removed: 2,
+    });
+    expect(await shared.removed(source)).toBe(true);
+    expect(await service().setSharedRemoved(token, address, true)).toEqual({ removed: 0 });
+    expect(await service().setSharedRemoved(token, address, false)).toEqual({ removed: 0 });
+    expect(await shared.removed(source)).toBe(false);
+
+    const records = (await auditOf(admin.id)).filter((r) => r.action.startsWith("shared."));
+    expect(records.map((r) => [r.action, r.subject])).toEqual([
+      ["shared.remove", source],
+      ["shared.remove", source],
+      ["shared.allow", source],
+    ]);
+    expect(JSON.stringify(records)).not.toContain("a-page-to-remove");
+
+    // An address nothing is ever kept for, and a Worker that is away: no record, and a sentence.
+    const before = (await auditOf(admin.id)).length;
+    for (const never of ["https://example.com/search?q=mine", "https://x.com/a/status/12345", "x"])
+      expect(await service().setSharedRemoved(token, never, true)).toHaveProperty("error");
+    useSharedWork(null);
+    expect(await service().setSharedRemoved(token, address, true)).toHaveProperty("error");
+    expect(await service().sharedWork(token)).toEqual({ here: false, figures: [] });
+    expect((await auditOf(admin.id)).length).toBe(before);
   });
 
   it("hands on what the keeper knows, and says when it does not answer", async () => {

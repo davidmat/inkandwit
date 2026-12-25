@@ -53,6 +53,7 @@ export type Section =
   | "health"
   | "integrations"
   | "feeds"
+  | "shared"
   | "models"
   | "jobs"
   | "audit";
@@ -118,6 +119,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/models", "Models", "models")}
             {nav("/integrations", "Integrations", "integrations")}
             {nav("/feeds", "Feeds", "feeds")}
+            {nav("/shared-work", "Shared work", "shared")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
             <div class="who">
@@ -186,6 +188,8 @@ const ACTIONS: Record<string, string> = {
   "feed.pause": "Paused or resumed a feed made from a page",
   "feed.run": "Read the page of a feed",
   "feed.remove": "Deleted a feed made from a page",
+  "shared.remove": "Removed the shared work made from a page",
+  "shared.allow": "Let a page's work be shared again",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",
   "outside.read": "Read a library's data outside the portal",
