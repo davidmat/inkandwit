@@ -1,6 +1,6 @@
 # Scaling from 10 to a million members
 
-An analysis, written on 20/12/2026 at the owner's request, of what the app as it stands on `main` needs to carry 10, 100, 1,000, 100,000 and 1,000,000 members. Nothing here is built and nothing here is decided: it is the raw material for milestone 22 ([#57](https://github.com/davidmat/inkandwit/issues/57)). The work for the first two stages is filed as issues with the label `scaling`; the later stages are described so that the early work does not close a door.
+An analysis, written on 20/12/2026 at the owner's request, of what the app as it stands on `main` needs to carry 10, 100, 1,000, 100,000 and 1,000,000 members. It began as raw material, with nothing built and nothing decided, and is now the working page of milestone 22 ([#57](https://github.com/davidmat/inkandwit/issues/57)): the work for 10 members is built, the page says so where it is, and one thing is decided, where a library lives beyond one database (decisions 998 and 999, [A library in its member's own store](member-stores.md)). Everything else here is still analysis. The work for the first two stages is filed as issues with the label `scaling`; the later stages are described so that the early work does not close a door.
 
 Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostly upward: read them again when a stage starts.
 
