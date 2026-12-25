@@ -175,6 +175,17 @@ What they showed:
 - On watch, most failures are replies that are not valid JSON on long talks, the same failure production has (issue [#114](https://github.com/davidmat/inkandwit/issues/114)). Gemini 3.1 Flash-Lite fails almost every case that way. The 77-minute lecture failed on both other models with "upstream provider unavailable" after about ten minutes.
 - One `watch` case listed phrases no model heard ("Sweden", "bubbles"); the talk says "Swedish" and "bubble", and the dataset now uses those. The watch scores above were measured before that correction, on the older dataset version. Both transcripts of that talk contain the corrected phrases, so on the current dataset Gemini 3 Flash would score 0.775 and Gemini 3.7 Flash 0.850. Flash-Lite failed that case and stays at 0.050.
 
+### One call or two for a summary (25/12/2026)
+
+Decision 1000 said the app would ask for a summary in two calls only once the bench found the two as good as the one. Two runs on staging the same afternoon, on the same 24 cases with Claude Sonnet 5.5, judged by `google/gemini-3.7-flash` (named in the request, decision 1002, because the configured judge gave no answer that day, [#579](https://github.com/davidmat/inkandwit/issues/579)):
+
+| Run | Asked in | Score | Checks | Judge | Over the word limits | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `47674b44` | one call | 0.975 | 0.949 | 1.000 | 4 of 24 | €0.0100 | 3.1 s |
+| `4bfb5f64` | two calls | 0.988 | 0.975 | 1.000 | 4 of 24 | €0.0105 | 3.7 s |
+
+The two are within the 0.03 the decision asked for, so the app asks in two calls since decision 1003. Read the judge's column with care: this judge gave every summary of both runs the highest mark on all four counts, so it found no difference and could not have shown a small one. The checks, which no model makes, are what tell the runs apart, and they are a little better for the two calls. An unjudged pair an hour before gave the same picture (checks 0.971 and 0.973, €0.0099 and €0.0105 a case). Two calls cost about 5% more for one member and take about half a second longer; the first of them is not made at all for a public page somebody saved before.
+
 ## The "Evaluate models" workflow
 
 It is retired: its scorers moved to the bench, its sets became the bench's datasets, and runs happen on the bench instead of in Actions logs (decision 337). The "Bench run" workflow (`.github/workflows/bench-run.yml`, by hand only) starts a run on staging or production and writes the comparison to the job summary, so a run can be recorded in a pull request. It triggers the `BenchRun` Workflow with Wrangler, passing the run's request (workloads, models, budget, judge on or off); the Workflow's first step plans the run with `BenchService.configuration`, as the New run form does, so no extra secret is needed (decision 341). The job then waits for the run and reads its results from the bench's D1 (`apps/bench/scripts/report.ts`).
@@ -187,6 +198,6 @@ For example, to compare three models on `summarise`, with the judge:
 
 The model in use is always added. A model in `apps/api/config/models.json` is named alone; any other is typed with its price in and out, in dollars per million.
 
-A request may also carry `"summaryInTwo": true` (decision 1000). The run then asks for each summary in two calls, one given the item alone and one given its answer and the owner's context, which is how a summary would be asked for if it were kept once for every member (decision 999, `docs/member-stores.md`). Such a run's scores are kept under a version of their own, `<dataset>/in-two`, and compare only with each other and, by eye, with a run without it on the same day. The Workloads page marks them "asked in two calls, not as the app asks", and such a run offers no "Make default" for `summarise`: its score is not the model's in the app.
+Every run asks for a summary as the app does, in two calls (decision 1003): one given the item alone, whose answer the app keeps once for a public page, and one given that answer and the owner's context. Its scores carry the mark `<dataset>/in-two`. A summarise score without the mark is of a run from before 25/12/2026, which made the one call the app then made: the Workloads page says "asked in one call, as the app no longer asks" beside it, and such a run offers no "Make default" for `summarise`. The request option `"summaryInTwo"` that compared the two (decision 1000) is gone, and a request that still carries it is refused.
 
 A judged request may name its own judge with `"judge": "provider/model in out"` (decision 1002): the model's name and its price in and out per million, as a typed model is written. The run is judged by it in place of the configured judge and says so on its page. Its scores are compared only with runs of the same judge, so name the same one for each run of a comparison, and one of another vendor than the models it judges.

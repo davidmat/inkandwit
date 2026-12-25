@@ -252,7 +252,6 @@ export async function runCase<W extends BenchWorkload>(
       setting: candidate.setting,
       bench: benchOf(ctx.bench, plan),
       judged: plan.judged,
-      summaryInTwo: plan.summaryInTwo,
     }),
     monthBudget: Math.round(ctx.bench.budget.monthEur * 1e6),
     at,
@@ -274,7 +273,6 @@ export async function runCase<W extends BenchWorkload>(
       base: plan.base,
       bench: benchOf(ctx.bench, plan),
       judged: plan.judged,
-      ...(plan.summaryInTwo ? { summaryInTwo: true } : {}),
       candidateRunner: ctx.runner("candidate"),
       judgeRunner: ctx.runner("judge"),
       media: (spent) =>

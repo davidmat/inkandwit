@@ -209,7 +209,7 @@ describe("the admin's AI settings", () => {
         "A snapshot of the page as the reader saw it protects against link rot and lets extraction run again later.",
       ]),
     );
-    expect(gateway.callsFor("summarise").map((c) => c.model)).toEqual(["provider/new-model"]);
+    expect(gateway.summaries().map((c) => c.model)).toEqual(["provider/new-model"]);
     const cost = await env.DB.prepare(
       "SELECT cost_micro_eur FROM usage WHERE user_id = ? AND workload = 'summarise'",
     )

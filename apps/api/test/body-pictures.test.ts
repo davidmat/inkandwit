@@ -162,8 +162,8 @@ describe("what a figure in the body shows", () => {
     expect(sent).not.toMatch(/captur/i);
 
     // One summary, which knows what the picture shows.
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
-    expect(JSON.stringify(gateway.callsFor("summarise")[0]?.body)).toContain("ptarmigan");
+    expect(gateway.summaries()).toHaveLength(1);
+    expect(JSON.stringify(gateway.summaries()[0]?.body)).toContain("ptarmigan");
     const found = await json("/search?q=ptarmigan", cookie, SearchResponse);
     expect(found.results.map((r) => r.itemId)).toEqual([id]);
     // 8: booked to the member, as optional work.
@@ -194,7 +194,7 @@ describe("what a figure in the body shows", () => {
     await drainQueue(giving(asked));
     expect(asked).toEqual(["1", "2", "3", "4"].map(at));
     expect((await shown(id, cookie)).map(Boolean)).toEqual([true, true, true, true, true, false]);
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
     expect(await usageOf(userId)).toHaveLength(4);
     // Nor is the fifth when the item comes back to the shelf.
     await move(id, cookie, "done");
@@ -222,7 +222,7 @@ describe("what a figure in the body shows", () => {
     await drainQueue(giving());
     expect(await shown(id, cookie)).toEqual([gateway.description]);
     // The summary is written again, and knows it.
-    expect(JSON.stringify(gateway.callsFor("summarise").at(-1)?.body)).toContain("ptarmigan");
+    expect(JSON.stringify(gateway.summaries().at(-1)?.body)).toContain("ptarmigan");
   });
 
   it("3: never for an item marked do not process, before or after it was queued", async () => {

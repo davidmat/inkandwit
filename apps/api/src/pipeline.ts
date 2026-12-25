@@ -47,7 +47,7 @@ import { accountKept, accountOpen, accountOpenSql } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
-import { fetchedOnce, workedOnce } from "./shared-work";
+import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { now, sha256Hex } from "./util";
 
@@ -248,8 +248,14 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (message.stage === "enrich") {
     if (claim === "claimed")
       // The mark for the next compile run is written with the enrichment, in one batch.
-      await enrichItem(env.DB, env.VECTORS, library, models, item.id, () =>
-        pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()),
+      await enrichItem(
+        env.DB,
+        env.VECTORS,
+        library,
+        models,
+        item.id,
+        () => pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()),
+        await onceFor(env, library, item.id),
       );
     else if ((await library.jobStatus(item.id, "enrich")) !== "done") return;
     // What follows a finished enrichment is safe to run twice, so a delivery that finds it done

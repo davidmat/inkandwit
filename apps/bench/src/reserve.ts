@@ -37,20 +37,16 @@ export function highestUsage<W extends BenchWorkload>(
   workload: W,
   c: CaseOf[W],
   shared: SharedOf[W],
-  /** summarise: the run asks in two calls (decision 1000). */
-  summaryInTwo = false,
 ): Usage {
   const text = estimateTokens(JSON.stringify(c));
   switch (workload) {
     case "summarise":
-      // In two calls (decision 1000) the second is given the first's answer and the owner's
-      // context, not the text.
-      return summaryInTwo
-        ? {
-            input: text + 2 * OVERHEAD + GIST_TOKENS,
-            output: GIST_TOKENS + WHY_TOKENS + 2 * THINKING_ROOM,
-          }
-        : { input: text + OVERHEAD, output: 1_200 + THINKING_ROOM };
+      // Two calls, as the app makes them (decision 1003): the second is given the first's
+      // answer and the owner's context, not the text.
+      return {
+        input: text + 2 * OVERHEAD + GIST_TOKENS,
+        output: GIST_TOKENS + WHY_TOKENS + 2 * THINKING_ROOM,
+      };
     case "relate":
       // A concept page is one call of up to 1,500 tokens; a pair is two calls, the question (300)
       // and the explanation (550), each sending the pair (#280).
@@ -119,14 +115,13 @@ export function highestCost<W extends BenchWorkload>(input: {
   setting: WorkloadSetting;
   bench: BenchConfig;
   judged: boolean;
-  summaryInTwo?: boolean | undefined;
 }): number {
   const { workload, base } = input;
   let total = candidateCost(
     base,
     workload,
     input.setting,
-    highestUsage(workload, input.case, input.shared, input.summaryInTwo),
+    highestUsage(workload, input.case, input.shared),
   );
   if (input.judged && JUDGED.includes(workload))
     total += usdCost(input.bench.judge.price, JUDGE_USAGE, base.eurPerUsd);
