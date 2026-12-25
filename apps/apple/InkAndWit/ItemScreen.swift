@@ -211,7 +211,7 @@ private struct ItemReader: View {
         _page = State(wrappedValue: page)
     }
 
-    // In three parts: as one expression it is more than the compiler can work out.
+    // In three parts: in one, the compiler gives up on a mistake instead of naming it.
     var body: some View {
         overlaid
             .task {
@@ -257,7 +257,7 @@ private struct ItemReader: View {
                     if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
                 }
             }
-            .sheet(isPresented: $showsCollections) { CollectionsSheet(item: id, library: app.library) }
+            .sheet(isPresented: $showsCollections) { CollectionsSheet(item: model.id, library: app.library) }
             .confirmationDialog(
                 "Picture",
                 isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
