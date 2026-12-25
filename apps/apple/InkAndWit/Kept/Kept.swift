@@ -235,11 +235,10 @@ final class Kept {
         }
     }
 
-    /// The changes that wait, the oldest first.
-    func waiting(limit: Int = -1) -> [WaitingEdit] {
+    /// The changes that wait, the oldest first. One this version cannot read holds up no other.
+    func waiting() -> [WaitingEdit] {
         let found = try? database.rows(
-            "SELECT place, key, json, made, failures, failed FROM queue ORDER BY place LIMIT ?",
-            .whole(limit)
+            "SELECT place, key, json, made, failures, failed FROM queue ORDER BY place"
         ) { row -> WaitingEdit? in
             guard let edit = Self.read(Edit.self, row.data(2)) else { return nil }
             return WaitingEdit(

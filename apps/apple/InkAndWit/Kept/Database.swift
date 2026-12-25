@@ -47,7 +47,13 @@ nonisolated final class Database {
             handle = nil
             throw Fault(code: code)
         }
-        try script("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON; PRAGMA busy_timeout = 2000;")
+        try script(
+            """
+            PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            PRAGMA secure_delete = ON;
+            PRAGMA busy_timeout = 2000;
+            """)
     }
 
     deinit { sqlite3_close_v2(handle) }

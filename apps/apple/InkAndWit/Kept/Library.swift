@@ -149,7 +149,7 @@ final class Library {
     }
 
     private func sendWaiting(_ mine: Int) async throws {
-        while mine == turn, let next = kept.waiting(limit: 1).first, let me = kept.me {
+        while mine == turn, let next = kept.waiting().first, let me = kept.me {
             kept.sending = next.place
             defer { kept.sending = nil }
             do {

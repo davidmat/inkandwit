@@ -138,6 +138,6 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
 | The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
 | The shared work Worker's database and bucket | Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy | A page as our servers read it one day; what was made from it 30 days after it was last asked for |
-| The member's own devices | Copies for reading offline and changes that wait to be sent | Until signing out, or removing the offline copies |
+| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app | Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
 
 <!-- the lists end -->
