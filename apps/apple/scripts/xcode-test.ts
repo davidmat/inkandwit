@@ -68,6 +68,12 @@ process.on("uncaughtException", (error) => {
 
 const phone = simulator();
 console.log(`Testing on ${phone.name}`);
+// Started before its tests, to put away the keyboard's one-time introduction, which covers the keys.
+xcrun("simctl", "bootstatus", phone.udid, "-b");
+xcrun(
+  ...["simctl", "spawn", phone.udid, "defaults", "write", "com.apple.keyboard.preferences"],
+  ...["DidShowContinuousPathIntroduction", "-bool", "true"],
+);
 rmSync(RESULT, { recursive: true, force: true });
 
 const output: string[] = [];

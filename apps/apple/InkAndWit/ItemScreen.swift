@@ -224,12 +224,11 @@ private struct ItemReader: View {
         ToolbarItemGroup(placement: .bottomBar) {
             if let item = model.item {
                 ForEach(item.shelf.moves) { move in
-                    let button = Button(move.words, systemImage: move.symbol) { go(item, move) }
                     // The primary move says what it does; the others are the shelves' own signs.
                     if move == item.shelf.moves.first {
-                        button.labelStyle(.titleAndIcon)
+                        Button(move.words) { go(item, move) }
                     } else {
-                        button
+                        Button(move.words, systemImage: move.symbol) { go(item, move) }
                     }
                     if move != item.shelf.moves.last { Spacer() }
                 }

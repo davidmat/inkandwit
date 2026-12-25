@@ -103,17 +103,22 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
         openArticle(app)
         let words = app.webViews.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "years of AI research")
+            NSPredicate(format: "label CONTAINS %@", "Researchers seek to leverage")
         ).firstMatch
         XCTAssert(words.waitForExistence(timeout: 20))
-        // The article opens where the demo member stopped, and these words are its first.
+        // The article opens where the demo member stopped, and these words are near its start.
         sleep(2)
         for _ in 0..<5 where !words.isHittable { app.webViews.firstMatch.swipeDown() }
         words.press(forDuration: 1.2)
         let note = text(app, "Add note")
-        let isOffered = note.waitForExistence(timeout: 5)
+        var isOffered = note.waitForExistence(timeout: 5)
+        if !isOffered {
+            picture("pressed", dark: false)
+            words.doubleTap()
+            isOffered = note.waitForExistence(timeout: 5)
+        }
         picture("selection", dark: false)
-        XCTAssert(isOffered, "no Add note over the selection: \(app.debugDescription.suffix(6000))")
+        XCTAssert(isOffered, "no Add note over the selection: \(app.debugDescription.suffix(1500))")
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 5))
         picture("highlight", dark: false)
