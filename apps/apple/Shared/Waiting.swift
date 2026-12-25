@@ -64,9 +64,10 @@ struct Waiting {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// Saves what this member shared, and says how many. What the API cannot take now stays.
-    func save(with api: API, for member: String) async -> Int {
-        var saved = 0
+    /// Saves what this member shared, and says how many were saved and which the API will never
+    /// take. What it cannot take now stays.
+    func save(with api: API, for member: String) async -> (saved: Int, refused: [String]) {
+        var (saved, refused) = (0, [String]())
         for file in files {
             guard let link = link(in: file), link.member == member else { continue }
             do {
@@ -74,12 +75,13 @@ struct Waiting {
                 saved += 1
             } catch let failure as Failure where failure.isRefusal {
                 // Asking again would be refused again.
+                refused.append(link.url)
             } catch {
                 break
             }
             try? FileManager.default.removeItem(at: file)
         }
-        return saved
+        return (saved, refused)
     }
 
     /// Deletes what this member shared and is not saved yet.

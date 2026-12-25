@@ -56,10 +56,18 @@ final class AppModel {
         defer { isSavingWaiting = false }
         await loadMe()
         guard let me else { return }
-        let saved = await waiting.save(with: api, for: me.id)
-        if saved == 0 { return }
-        notice = Notice(
-            words: saved == 1 ? "Saved a link you shared offline." : "Saved \(saved) links you shared offline.")
+        let (saved, refused) = await waiting.save(with: api, for: me.id)
+        if saved == 0, refused.isEmpty { return }
+        var words: [String] = []
+        if saved > 0 {
+            words.append("Saved \(saved == 1 ? "a link" : "\(saved) links") you shared offline.")
+        }
+        // By its address, so the member can still find it.
+        if let first = refused.first {
+            let others = refused.count == 1 ? "" : " and \(refused.count - 1) more"
+            words.append("Could not save \(first.prefix(80))\(others).")
+        }
+        notice = Notice(words: words.joined(separator: " "))
         libraryChanged()
     }
 

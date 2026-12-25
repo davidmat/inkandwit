@@ -61,7 +61,7 @@ struct ShareTests {
         await model.save(.page(url: "https://example.com/a", html: nil))
         #expect(model.state == .refused("Open Ink & Wit and sign in first, then share this again."))
         #expect(door.asked.isEmpty)
-        #expect(await waiting().save(with: api(door), for: "ada") == 0)
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 0)
     }
 
     @Test func saysALimitInTheAPIsWordsAndKeepsNothing() async {
@@ -101,9 +101,9 @@ struct ShareTests {
         #expect(waiting(for: "ada").keep("https://example.com/a", html: nil))
         #expect(!waiting(for: nil).keep("https://example.com/b", html: nil))
         let door = StandIn { _ in (saved, 202) }
-        #expect(await waiting().save(with: api(door), for: "bob") == 0)
+        #expect(await waiting().save(with: api(door), for: "bob").saved == 0)
         #expect(door.asked.isEmpty)
-        #expect(await waiting().save(with: api(door), for: "ada") == 1)
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 1)
     }
 
     @Test func signingOutDeletesWhatThatMemberSharedAndNoOneElses() async {
@@ -115,8 +115,8 @@ struct ShareTests {
         await AppModel(api: api(away), store: store, waiting: waiting(for: "ada")).signOut()
         #expect(store.read() == nil)
         let door = StandIn { _ in (saved, 202) }
-        #expect(await waiting().save(with: api(door), for: "ada") == 0)
-        #expect(await waiting().save(with: api(door), for: "bob") == 1)
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 0)
+        #expect(await waiting().save(with: api(door), for: "bob").saved == 1)
     }
 
     @Test func aPageWaitsByItsAddressOnceManyPagesWait() async throws {
@@ -124,7 +124,7 @@ struct ShareTests {
         #expect(waiting().keep("https://example.com/a", html: "<p>here</p>"))
         try FileManager.default.removeItem(at: folder.appending(path: "filler.json"))
         let door = StandIn { _ in (saved, 202) }
-        #expect(await waiting().save(with: api(door), for: "ada") == 1)
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 1)
         #expect(body(door.asked[0]) == ["url": "https://example.com/a"])
     }
 
@@ -133,12 +133,19 @@ struct ShareTests {
         try? await Task.sleep(for: .milliseconds(5))
         #expect(waiting().keep("https://example.com/good", html: nil))
         let door = StandIn { request in
-            String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("bad")
+            if request.url?.path() == "/me" { return (me, 200) }
+            return String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("bad")
                 ? (#"{"error":"invalid request"}"#, 400) : (saved, 202)
         }
-        #expect(await waiting().save(with: api(door), for: "ada") == 1)
-        #expect(await waiting().save(with: api(door), for: "ada") == 0)
-        #expect(door.asked.count == 2)
+        let store = SessionStore(service: "test.\(UUID())")
+        #expect(store.write("app.secret"))
+        defer { store.delete() }
+        let app = AppModel(api: api(door), store: store, waiting: waiting())
+        await app.saveWaiting()
+        #expect(
+            app.notice?.words
+                == "Saved a link you shared offline. Could not save https://example.com/bad.")
+        #expect(await waiting().save(with: api(door), for: "ada").saved == 0)
     }
 
     @Test func uploadsAFileUnderItsName() async throws {
