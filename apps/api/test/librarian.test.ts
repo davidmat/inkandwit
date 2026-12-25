@@ -965,7 +965,7 @@ describe("web search", () => {
     // The search went to the gateway's Web Search API with the configured provider.
     const [search] = gateway.callsFor("websearch");
     expect(search).toMatchObject({
-      model: "exa",
+      model: "ceramic",
       body: { query: "message queue backpressure", limit: 8 },
     });
     // The model saw which results the library already holds; addresses that are not web pages
@@ -992,7 +992,7 @@ describe("web search", () => {
     )
       .bind(userId)
       .all<{ priority: string; input_units: number; cost_micro_eur: number }>();
-    expect(usage.results).toEqual([{ priority: "optional", input_units: 1, cost_micro_eur: 6020 }]);
+    expect(usage.results).toEqual([{ priority: "optional", input_units: 1, cost_micro_eur: 215 }]);
 
     // The same week is the same run.
     expect((await runtime.run(userId, { kind: "discover" }, "discover:2026-W50")).reason).toBe(

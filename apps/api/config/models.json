@@ -150,7 +150,7 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 7000, "output": 0 },
-      "note": "Uses the Exa key stored in the gateway under the alias default, else gateway credits"
+      "note": "Trains on searches unless the Exa account is on its Growth plan (decision 972). Uses the Exa key stored in the gateway"
     },
     {
       "model": "linkup",
@@ -159,7 +159,7 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 5000, "output": 0 },
-      "note": "Uses a Linkup key stored in the gateway under the alias default, else gateway credits"
+      "note": "Cloudflare lists it as keeping no search; whether it trains on them is not stated. Paid from the gateway's credits"
     },
     {
       "model": "ceramic",
@@ -168,7 +168,7 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 250, "output": 0 },
-      "note": "Uses a Ceramic key stored in the gateway under the alias default, else gateway credits"
+      "note": "Cloudflare lists it as keeping no search; its terms rule out training a model on one without consent, and allow anonymous use to improve its ranking. Paid from the gateway's credits"
     }
   ]
 }

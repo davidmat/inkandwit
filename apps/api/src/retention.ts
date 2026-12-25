@@ -261,7 +261,7 @@ export const STORES: Record<string, Kept> = {
   },
   "The AI Gateway's log": {
     how: "Until the owner deletes it, or its room is full",
-    what: "Which model was called, when, how much text and what it cost; of a web search also the query and the results",
+    what: "Its logs are off since 25/12/2026. A call paid from the gateway's credits, as a web search is, still leaves its provider, time and cost, and never its text. Of calls before that day: which model, when, how much text and what it cost",
   },
   "The mail service's log": {
     how: "31 days; an address that mail could not reach, or whose holder reported a message as unwanted, a day, seven days or until the owner removes it, by the reason",

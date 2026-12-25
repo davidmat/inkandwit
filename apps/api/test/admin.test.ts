@@ -149,7 +149,7 @@ describe("the admin's AI settings", () => {
 
     const trial = await ask("message queue backpressure");
     if (changes.isProblem(trial)) throw new Error(trial.error);
-    expect(trial).toMatchObject({ provider: "exa", ok: true, error: null });
+    expect(trial).toMatchObject({ provider: "ceramic", ok: true, error: null });
     expect(trial.results.map((r) => r.url)).toEqual([
       "https://queues.example/backpressure-in-practice",
       "https://blog.example/delivery",

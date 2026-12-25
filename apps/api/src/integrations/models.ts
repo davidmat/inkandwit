@@ -55,10 +55,12 @@ export function serviceRunner(env: Pick<Env, "DB">, runner: Runner): Runner {
 }
 
 /**
- * One web search through AI Gateway's Web Search API. The provider's key is the one stored in
- * the gateway under the alias `default`, or else gateway credits pay. Like a model call it tells
- * the gateway to keep no text, since a query is written from a member's Topics; the gateway does
- * not follow that for a search yet, so its log still has it (#418, decisions 1032 and 1033).
+ * One web search through AI Gateway's Web Search API. Gateway credits pay for it, unless the
+ * gateway stores a key of the provider's under the alias `default`: the default provider, Ceramic,
+ * has none, and Exa has one (decision 972). Like a model call it tells
+ * the gateway to keep no text, since a query is written from a member's Topics. The gateway's logs
+ * are off as well, because it was seen not to follow that for a search paid with a provider's own
+ * key (#418, decisions 1033 and 973).
  */
 export async function searchWeb(
   env: Pick<Env, "AI" | "AI_GATEWAY_ID">,
