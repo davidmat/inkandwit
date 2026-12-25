@@ -54,10 +54,11 @@ describe("a public page is read once for everybody (decision 999)", () => {
     await saved(cookie, { url });
     await drainQueue({ fetchPage: async () => ARTICLE });
     const key = await sharedKey("fetch", sharedAddress(url) ?? "");
-    expect(shared.calls).toEqual([
+    expect(shared.calls.filter(([, kind]) => kind === "fetch")).toEqual([
       ["find", "fetch", key],
       ["keep", "fetch", key],
     ]);
+    expect(shared.calls.every(([, , hash]) => /^[0-9a-f]{64}$/.test(hash))).toBe(true);
     expect(JSON.stringify(shared.calls)).not.toContain("example.com");
   });
 
@@ -97,7 +98,88 @@ describe("a public page is read once for everybody (decision 999)", () => {
         return ARTICLE;
       },
     });
-    expect(shared.calls.map(([name]) => name)).toEqual(["find"]);
+    expect(shared.calls.filter(([, kind]) => kind === "fetch").map(([name]) => name)).toEqual([
+      "find",
+    ]);
+  });
+});
+
+describe("a public page is extracted once for everybody (decision 999)", () => {
+  const repair = () => vi.fn(async ({ html }: { html: string; url: string }) => html);
+
+  it("does the work once, and gives the second member the same page", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-extracted";
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "keep fetch",
+      "find extract",
+      "keep extract",
+    ]);
+    shared.calls.length = 0;
+    const second = await saved(bob.cookie, { url });
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+    ]);
+    expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
+    const item = async (cookie: string, id: string) =>
+      (await (await call(`/items/${id}`, { headers: { cookie } })).json()) as { title: string };
+    expect((await item(bob.cookie, second)).title).toBe((await item(alice.cookie, first)).title);
+  });
+
+  it("reads the page again for an address written another way, whose links are read against it", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    await saved(alice.cookie, { url: "https://example.com/shared-written" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    shared.calls.length = 0;
+    await saved(bob.cookie, { url: "https://example.com/shared-written?utm_source=mail" });
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+      "keep extract",
+    ]);
+  });
+
+  it("keeps a page read with repair apart from one read without", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-repair";
+    const used = repair();
+    await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE, repair: used });
+    // A member who asked for no processing is given no page a model worked on.
+    const kept = await saved(bob.cookie, { url });
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?1").bind(kept).run();
+    shared.calls.length = 0;
+    await drainQueue();
+    expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
+      "find fetch",
+      "find extract",
+      "keep extract",
+    ]);
+  });
+
+  it("does the work again when what was kept cannot be read", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example.com/shared-broken";
+    await saved(cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    for (const [place, entry] of shared.kept) if (place.startsWith("extract/")) entry.value = "{";
+    const other = await createUser();
+    const id = await saved(other.cookie, { url });
+    await drainQueue();
+    expect(await text(other.cookie, id)).toContain("saving things");
+  });
+
+  it("keeps no post on X, whose copies X's own rules decide about", async () => {
+    const { cookie } = await createUser();
+    await saved(cookie, { url: "https://x.com/someone/status/1234567890123456789" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls).toEqual([]);
   });
 });
 

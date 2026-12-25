@@ -12,7 +12,7 @@ import {
   type Runner,
 } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
-import { botWall, extract, type Repair } from "@library/extractor/server";
+import { botWall, EXTRACTOR_VERSION, extract, type Repair } from "@library/extractor/server";
 import { captureOrigin, itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
@@ -47,7 +47,7 @@ import { accountKept, accountOpen, accountOpenSql } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
-import { fetchedOnce } from "./shared-work";
+import { fetchedOnce, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { now, sha256Hex } from "./util";
 
@@ -391,7 +391,22 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
   const wall = botWall(html);
   if (wall) throw new StageSkipped(blockedMessage(item.url, wall, snapshot.captureMethod));
-  const result = await extract({ html, url: item.url, repair });
+  // The same public page is extracted once for everybody (decision 999): by the same code, which
+  // the commit names, and with the same repair model or none.
+  const result = await workedOnce(
+    env,
+    "extract",
+    { origin: await library.origin(item.id), url: item.url },
+    [
+      // The address as this member wrote it: the page's links are read against it.
+      item.url,
+      snapshot.contentHash,
+      EXTRACTOR_VERSION,
+      env.COMMIT,
+      repair ? ((await effectiveConfig(env)).repair?.model ?? "repaired") : "",
+    ],
+    () => extract({ html, url: item.url, repair }),
+  );
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
   const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
   const { enrich } = await library.recordContent(item.id, {
