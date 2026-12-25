@@ -646,7 +646,7 @@ describe("the audit log", () => {
       ["invite.revoke", created.invite.id],
       ["job.run", "bulletin"],
       ["reembed.restart", workloadConfig(env).embed?.model],
-      ["websearch.try", "exa"],
+      ["websearch.try", "ceramic"],
     ]);
     expect(log[1]).toMatchObject({ before: { model: base?.model }, after: setting });
     expect(log[2]).toMatchObject({ before: setting, after: null });

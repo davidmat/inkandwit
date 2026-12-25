@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  captureOrigin,
   itemTypeForUrl,
+  mayBeShared,
   pageKey,
   platformVideo,
   platformVideoPage,
+  sharedAddress,
   xPost,
   youtubeVideoId,
 } from "./urls";
@@ -80,5 +83,83 @@ describe("a platform's video", () => {
         url.includes("onload") ? platformVideo(url)?.key : platformVideo(url),
         url,
       ).toBeFalsy();
+  });
+});
+
+describe("where content came from (decision 999)", () => {
+  it("shares a fetch only for an address that cannot itself be a secret", () => {
+    expect(sharedAddress("https://www.example.com/post/")).toBe("example.com/post");
+    // Tracking parameters are the only thing taken off, as for "already saved".
+    expect(sharedAddress("https://example.com/post?utm_source=mail&fbclid=1")).toBe(
+      "example.com/post",
+    );
+    expect(sharedAddress("https://example.com/doc?token=abc")).toBeNull();
+    expect(sharedAddress("https://example.com/search?q=bees")).toBeNull();
+    expect(sharedAddress("https://name:word@example.com/post")).toBeNull();
+    expect(sharedAddress("https://name@example.com/post")).toBeNull();
+    // A made-up id in the path is as good as a token: an unlisted document, a share link.
+    expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
+    expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();
+    // Nor is one excused by a file's extension, or by the dashes a token happens to hold.
+    expect(sharedAddress("https://example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6.html")).toBeNull();
+    expect(sharedAddress("https://example.com/f/1aB3xZ9kQ7mN2pL5vT8wY4cR6.pdf")).toBeNull();
+    expect(sharedAddress("https://example.com/t/Xk9-_aQ2mZ7-pL0vT_wY4cR6bN1")).toBeNull();
+    expect(sharedAddress("https://example.com/t/AbCdEfGhIjKlMnOpQrStUvWx")).toBeNull();
+    // A page's name stays a name: words, numbers, capitals, brackets, another alphabet.
+    expect(
+      sharedAddress(
+        "https://en.wikipedia.org/wiki/List_of_countries_by_population_(United_Nations)",
+      ),
+    ).not.toBeNull();
+    expect(
+      sharedAddress(
+        "https://fr.wikipedia.org/wiki/%C3%89lections_l%C3%A9gislatives_fran%C3%A7aises",
+      ),
+    ).not.toBeNull();
+    expect(sharedAddress("https://example.com/files/annual-report-2026-final.pdf")).not.toBeNull();
+    expect(sharedAddress("https://example.com/2026/12/how-to-keep-bees-in-a-city-2026")).toBe(
+      "example.com/2026/12/how-to-keep-bees-in-a-city-2026",
+    );
+    expect(sharedAddress("https://example.com/posts/1234567890123456789012")).toBe(
+      "example.com/posts/1234567890123456789012",
+    );
+    expect(sharedAddress("upload:file.pdf")).toBeNull();
+    expect(sharedAddress("not an address")).toBeNull();
+  });
+
+  it("calls private whatever the member's own browser or an upload gave", () => {
+    expect(captureOrigin({ url: "https://example.com/post", by: "client" })).toBe("private");
+    expect(captureOrigin({ url: "upload:book.epub", by: "client" })).toBe("private");
+    expect(
+      captureOrigin({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", by: "client" }),
+    ).toBe("private");
+  });
+
+  it("calls a server's read fetched, by a public id, or private when the address may be a secret", () => {
+    expect(captureOrigin({ url: "https://example.com/post", by: "server" })).toBe("fetched");
+    expect(captureOrigin({ url: "https://example.com/paper.pdf", by: "server" })).toBe("fetched");
+    expect(captureOrigin({ url: "https://example.com/doc?share=abc", by: "server" })).toBe(
+      "private",
+    );
+    // A video is keyed by its id whatever the address around it looked like.
+    expect(
+      captureOrigin({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10", by: "server" }),
+    ).toBe("public-id");
+    expect(captureOrigin({ url: "https://x.com/someone/status/1234567890", by: "server" })).toBe(
+      "public-id",
+    );
+    expect(
+      captureOrigin({
+        url: "https://podcasts.apple.com/us/podcast/a/id1?i=2",
+        by: "server",
+        directory: true,
+      }),
+    ).toBe("public-id");
+  });
+
+  it("lets only public origins near shared work", () => {
+    expect(mayBeShared("fetched")).toBe(true);
+    expect(mayBeShared("public-id")).toBe(true);
+    expect(mayBeShared("private")).toBe(false);
   });
 });

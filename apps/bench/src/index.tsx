@@ -24,7 +24,7 @@ import {
   type WorkloadChoice,
   WorkloadsPage,
 } from "./pages";
-import { scoringVersion } from "./plan";
+import { asksAsTheApp, scoringVersion } from "./plan";
 import { hasScorer, JUDGED } from "./scoring";
 import {
   ACTIVE,
@@ -377,7 +377,12 @@ async function defaultChoice(c: Context<BenchEnv>, key: string) {
   return {
     ...found,
     candidate,
-    finished: finished && complete(key) && complete(baseline?.key),
+    // And only a run that asked as the app does: another prompt's score is not the model's.
+    finished:
+      finished &&
+      asksAsTheApp(found.run.plan, found.workload) &&
+      complete(key) &&
+      complete(baseline?.key),
     summary,
   };
 }

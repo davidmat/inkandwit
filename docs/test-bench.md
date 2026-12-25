@@ -19,7 +19,7 @@ Its own Worker, `apps/bench` (`library-bench`), with its own small web front end
 
 | Binding | What it is |
 |---|---|
-| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842); a search asks for the same and the gateway does not follow it, so its query and results are kept (decision 1033). A run's searches, transcriptions and video passes are made on this binding and not through the app's integrations gateway, so the switches on the portal's Integrations page do not stop a run: a provider that fails can be switched off for the app and still be compared with another here (decision 844) |
+| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so bench calls can be told apart where the gateway keeps a line of one. Its logs are off (decision 973): a call leaves at most its figures there and none of its text. A run's searches, transcriptions and video passes are made on this binding and not through the app's integrations gateway, so the switches on the portal's Integrations page do not stop a run: a provider that fails can be switched off for the app and still be compared with another here (decision 844) |
 | `DB` | Its own D1 database, `library-bench-<env>`: runs, results, sessions, monthly spend. The app's database holds none of it |
 | `MEDIA` | Its own R2 bucket, `library-bench-<env>-media`: audio read aloud for `transcribe` and images for `describe`, made once and kept, so a dataset version never changes under a run |
 | `ASSETS` | Static assets: the site's stylesheet and the datasets, built from the repository at deploy |
@@ -102,7 +102,7 @@ Each result keeps the tokens in and out as the provider reported them (or estima
 
 ## Budget
 
-The bench has its own budget, separate from the app's fair use (a member's allowance and the ceiling for everyone, decision 840): 25 EUR a month and a default of 5 EUR a run, both in the `BENCH` variable. Its calls are metered in the bench's own D1, not in the app's ledger, so a bench run never makes the app refuse a call. The gateway still logs and meters every call (decision 336).
+The bench has its own budget, separate from the app's fair use (a member's allowance and the ceiling for everyone, decision 840): 25 EUR a month and a default of 5 EUR a run, both in the `BENCH` variable. Its calls are metered in the bench's own D1, not in the app's ledger, so a bench run never makes the app refuse a call. The gateway meters every call too (decision 336), and keeps no log of its text (decision 973).
 
 ## Storage
 
@@ -186,3 +186,5 @@ For example, to compare three models on `summarise`, with the judge:
 ```
 
 The model in use is always added. A model in `apps/api/config/models.json` is named alone; any other is typed with its price in and out, in dollars per million.
+
+A request may also carry `"summaryInTwo": true` (decision 1000). The run then asks for each summary in two calls, one given the item alone and one given its answer and the owner's context, which is how a summary would be asked for if it were kept once for every member (decision 999, `docs/member-stores.md`). Such a run's scores are kept under a version of their own, `<dataset>/in-two`, and compare only with each other and, by eye, with a run without it on the same day. The Workloads page marks them "asked in two calls, not as the app asks", and such a run offers no "Make default" for `summarise`: its score is not the model's in the app.

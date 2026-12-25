@@ -2025,4 +2025,5 @@ export { AdminService } from "./admin-service";
 export { Librarian } from "./agent/pi";
 export { AssistantService } from "./assistant-service";
 export { BenchService } from "./bench-service";
+export { MemberStore } from "./store/member-store";
 export { app };
