@@ -14,15 +14,22 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     case addNote(id: String, highlight: String, item: String, body: String)
     case editNote(id: String, item: String, body: String)
     case removeNote(id: String, item: String)
+    case readEntry(id: String, read: Bool)
+    /// Every unread entry of a source, of a folder or of all that had arrived by `before`.
+    case readEntries(source: String?, folder: String?, before: Double)
+    case saveEntry(id: String, title: String)
 
     static func newID() -> String { "phone-\(UUID().uuidString)" }
 
+    /// The item or the entry it is about; none for a change to many.
     var item: String {
         switch self {
         case .move(let item, _), .delete(let item), .restore(let item), .opened(let item),
             .place(let item, _, _), .highlight(_, let item, _), .removeHighlight(_, let item),
-            .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item):
+            .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
+            .readEntry(let item, _), .saveEntry(let item, _):
             item
+        case .readEntries: ""
         }
     }
 
@@ -37,11 +44,20 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Reading by itself: the member would miss nothing of it, so signing out does not ask about it.
     var isReading: Bool { replaces != nil }
 
+    /// Whether Up next can be another after it.
+    var isOnLibrary: Bool {
+        switch self {
+        case .opened, .place, .readEntry, .readEntries: false
+        default: true
+        }
+    }
+
     /// The kind of which an item needs only the last to be sent.
     var replaces: String? {
         switch self {
         case .opened: "opened"
         case .place: "place"
+        case .readEntry: "readEntry"
         default: nil
         }
     }
@@ -76,6 +92,8 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .restore: "Could not bring back an item."
         case .move: "Could not move an item."
         case .opened, .place: "Could not save where you were."
+        case .readEntry, .readEntries: "Could not save what you read."
+        case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
         }
     }
 }
@@ -85,6 +103,7 @@ nonisolated enum Settled {
     case item(Item)
     case highlight(Highlight)
     case note(Note)
+    case entry(Entry)
     case nothing
 }
 
@@ -165,6 +184,24 @@ extension API {
                 try await send("PATCH", ["notes", id], body: ["body": body], headers: headers))
         case .removeNote(let id, _):
             return try await remove(["notes", id], headers)
+        case .readEntry(let id, let read):
+            return .entry(
+                try await send(
+                    "POST", ["entries", id, "read"], body: ["read": read], headers: headers))
+        case .readEntries(let source, let folder, let before):
+            struct Read: Encodable {
+                var source: String?
+                var folder: String?
+                var before: Int
+            }
+            try await run(
+                "POST", ["entries", "read"],
+                body: Read(source: source, folder: folder, before: Int(before)), headers: headers)
+            return .nothing
+        case .saveEntry(let id, _):
+            let saved: EntrySaved = try await send(
+                "POST", ["entries", id, "save"], headers: headers)
+            return .entry(saved.entry)
         }
     }
 

@@ -126,3 +126,31 @@ func link(in text: String) -> String? {
     }
     return nil
 }
+
+extension SyncSource {
+    /// The member's name for it, else its own, else where it is.
+    var name: String { title ?? feedTitle ?? URL(string: address)?.host().map(bareHost) ?? address }
+}
+
+extension Entry {
+    var name: String { title ?? url }
+    var isRead: Bool { readAt != nil }
+    var isSaved: Bool { state == .saved }
+
+    /// The line over its title in a list.
+    func meta(source: String?, now: Date = .now) -> String {
+        [source ?? sourceTitle, age(of: publishedAt ?? createdAt, now: now)]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The line under its title in the reader: its source, its author and its day.
+    func byline(source: String?) -> String {
+        let place = source ?? sourceTitle
+        let day = publishedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        return [
+            place, author == place ? nil : author,
+            day?.formatted(date: .abbreviated, time: .omitted),
+        ]
+        .compactMap { $0 }.joined(separator: " · ")
+    }
+}

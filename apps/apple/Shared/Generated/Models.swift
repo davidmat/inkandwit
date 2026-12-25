@@ -20,6 +20,54 @@ nonisolated struct HighlightCapture: Codable, Hashable, Sendable {
     var descriptionStatus: DescriptionStatus
 }
 
+nonisolated struct ConnectorInfo: Codable, Hashable, Sendable {
+    var kind: String
+    var label: String
+    var description: String
+    var fields: [SourceField]
+    var accountFields: [SourceField]?
+    // listFormat: not read by the app.
+    var finds: String?
+    var makes: String?
+}
+
+nonisolated struct ConnectorList: Codable, Hashable, Sendable {
+    var connectors: [ConnectorInfo]
+}
+
+nonisolated struct ContentKind: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let full = ContentKind(rawValue: "full")
+    static let excerpt = ContentKind(rawValue: "excerpt")
+    static let none = ContentKind(rawValue: "none")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct ContentOrigin: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let feed = ContentOrigin(rawValue: "feed")
+    static let page = ContentOrigin(rawValue: "page")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 nonisolated struct DescriptionStatus: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -38,6 +86,26 @@ nonisolated struct DescriptionStatus: RawRepresentable, Codable, Hashable, Senda
     }
 }
 
+nonisolated struct DiscoveredSource: Codable, Hashable, Sendable {
+    var settings: [String: String]
+    var title: String?
+    var detail: String?
+    var latest: [DiscoveredSourceLatest]
+    // self: not read by the app.
+    var sourceId: String?
+}
+
+nonisolated struct DiscoveredSourceLatest: Codable, Hashable, Sendable {
+    var title: String
+    var publishedAt: Double?
+}
+
+nonisolated struct Enclosure: Codable, Hashable, Sendable {
+    var url: String
+    var type: String?
+    var length: Double?
+}
+
 nonisolated struct EnrichmentStatus: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -46,6 +114,60 @@ nonisolated struct EnrichmentStatus: RawRepresentable, Codable, Hashable, Sendab
     static let done = EnrichmentStatus(rawValue: "done")
     static let skipped = EnrichmentStatus(rawValue: "skipped")
     static let failed = EnrichmentStatus(rawValue: "failed")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct Entry: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var sourceId: String
+    var sourceTitle: String?
+    var url: String
+    var title: String?
+    var author: String?
+    var publishedAt: Double?
+    var summary: String?
+    var state: EntryState
+    var itemId: String?
+    var readAt: Double?
+    var contentKind: ContentKind
+    var image: String?
+    var expiresAt: Double
+    var createdAt: Double
+    var updatedAt: Double
+}
+
+nonisolated struct EntryContent: Codable, Hashable, Sendable {
+    var entryId: String
+    var origin: ContentOrigin
+    // blocks: not read by the app.
+    var words: Int
+    var feed: Bool
+    var page: String
+    var pageError: String?
+    var enclosures: [Enclosure]
+}
+
+nonisolated struct EntrySaved: Codable, Hashable, Sendable {
+    var entry: Entry
+    var itemId: String
+}
+
+nonisolated struct EntryState: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let unread = EntryState(rawValue: "unread")
+    static let read = EntryState(rawValue: "read")
+    static let promoted = EntryState(rawValue: "promoted")
+    static let saved = EntryState(rawValue: "saved")
+    static let expired = EntryState(rawValue: "expired")
 
     init(rawValue: String) { self.rawValue = rawValue }
     init(from decoder: Decoder) throws {
@@ -324,6 +446,54 @@ nonisolated struct ShelfMover: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct SourceContent: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let auto = SourceContent(rawValue: "auto")
+    static let feed = SourceContent(rawValue: "feed")
+    static let page = SourceContent(rawValue: "page")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct SourceDiscovery: Codable, Hashable, Sendable {
+    var sources: [DiscoveredSource]
+    var problem: String?
+}
+
+nonisolated struct SourceField: Codable, Hashable, Sendable {
+    var name: String
+    var label: String
+    var type: String
+    var required: Bool
+    var placeholder: String?
+    var help: String?
+}
+
+nonisolated struct SourceStatus: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let pending = SourceStatus(rawValue: "pending")
+    static let ok = SourceStatus(rawValue: "ok")
+    static let failing = SourceStatus(rawValue: "failing")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 nonisolated struct SyncGone: Codable, Hashable, Sendable, Identifiable {
     var entity: String
     var id: String
@@ -334,11 +504,32 @@ nonisolated struct SyncPage: Codable, Hashable, Sendable {
     var texts: [SyncText]
     var highlights: [Highlight]
     var notes: [Note]
+    var sources: [SyncSource]
+    var entries: [Entry]
     var gone: [SyncGone]
     var first: Bool
     var last: Bool
     var cursor: String
     var more: Bool
+}
+
+nonisolated struct SyncSource: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var kind: String
+    var address: String
+    var title: String?
+    var feedTitle: String?
+    var folder: String?
+    var content: SourceContent
+    var iconUrl: String?
+    var siteUrl: String?
+    var settings: [String: String]
+    var status: SourceStatus
+    var error: String?
+    var lastCheckedAt: Double?
+    var nextCheckAt: Double
+    var createdAt: Double
+    var updatedAt: Double
 }
 
 nonisolated struct SyncText: Codable, Hashable, Sendable {

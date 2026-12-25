@@ -1,6 +1,6 @@
 /** The demo library: what the API answers to the app's reads, from the web screens' fixtures. */
 import { contentText } from "@library/reader";
-import type { Item, SyncPage } from "@library/schema";
+import type { ConnectorList, Item, SyncPage } from "@library/schema";
 import * as F from "../../web/screens/fixtures";
 
 const on = (shelf: Item["shelf"]) => F.ITEMS.filter((item) => item.shelf === shelf);
@@ -15,6 +15,16 @@ const highlights = F.HIGHLIGHTS.map((highlight) => {
     : { ...highlight, position: { start, end: start + highlight.quote.length } };
 });
 
+/** The texts of the entries that differ: what the feed sent, what opens first, and the page. */
+const entryTexts = Object.fromEntries(
+  ["en4", "en5", "en6"].flatMap((id) =>
+    (["auto", "feed", "page"] as const).map((origin) => [
+      `/entries/${id}/content?origin=${origin}`,
+      F.entryContent(id, origin),
+    ]),
+  ),
+);
+
 export const DEMO = {
   now: F.NOW,
   answers: {
@@ -25,6 +35,8 @@ export const DEMO = {
       texts: F.ITEMS.map((item) => ({ itemId: item.id, updatedAt: item.updatedAt })),
       highlights,
       notes: F.NOTES,
+      sources: F.SOURCES.map(({ unreadCount: _count, ...source }) => source),
+      entries: F.ENTRIES,
       gone: [],
       first: true,
       last: true,
@@ -50,5 +62,9 @@ export const DEMO = {
       quality: 1,
     },
     "/items/*/enrichment": F.ENRICHMENT,
+    "/entries/*/content": F.entryContent("en1", "feed"),
+    ...entryTexts,
+    "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,
+    "/sources/discover": F.DISCOVERY,
   },
 };

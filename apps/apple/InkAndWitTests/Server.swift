@@ -7,6 +7,7 @@ final class Server: Transport {
     struct Asked {
         var method: String
         var path: String
+        var query: String
         var headers: [String: String]
         var body: [String: Any]
     }
@@ -16,6 +17,8 @@ final class Server: Transport {
     var items: [String: Item] = [:]
     var highlights: [String: Highlight] = [:]
     var notes: [String: Note] = [:]
+    var sources: [String: SyncSource] = [:]
+    var entries: [String: Entry] = [:]
     var gone: [SyncGone] = []
     /// Answers a request before the library does.
     var instead: (Asked) -> (String, Int)? = { _ in nil }
@@ -45,6 +48,33 @@ final class Server: Transport {
             updatedAt: created)
     }
 
+    func subscribe(_ id: String, folder: String? = nil, content: SourceContent = .auto) {
+        sources[id] = SyncSource(
+            id: id, kind: "feed", address: "https://\(id).example/feed", title: "Source \(id)",
+            feedTitle: nil, folder: folder, content: content, iconUrl: nil, siteUrl: nil,
+            settings: [:], status: .ok, error: nil, lastCheckedAt: 1, nextCheckAt: 2, createdAt: 1,
+            updatedAt: 1)
+    }
+
+    func publish(
+        _ id: String, in source: String, at arrived: Double = 1, kind: ContentKind = .full,
+        expires: Double = .greatestFiniteMagnitude
+    ) {
+        entries[id] = Entry(
+            id: id, sourceId: source, sourceTitle: nil, url: "https://example.com/\(id)",
+            title: "Entry \(id)", author: nil, publishedAt: arrived, summary: nil, state: .unread,
+            itemId: nil, readAt: nil, contentKind: kind, image: nil, expiresAt: expires,
+            createdAt: arrived, updatedAt: arrived)
+    }
+
+    /// An entry's text, as the API answers it.
+    static func text(_ id: String, _ origin: String, words: Int = 3) -> String {
+        """
+        {"entryId":"\(id)","origin":"\(origin)","blocks":[],"words":\(words),"feed":true,\
+        "page":"possible","pageError":null,"enclosures":[]}
+        """
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         if isAway { throw URLError(.notConnectedToInternet) }
         let url = request.url!
@@ -52,7 +82,7 @@ final class Server: Transport {
             try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
         }
         let one = Asked(
-            method: request.httpMethod ?? "GET", path: url.path(),
+            method: request.httpMethod ?? "GET", path: url.path(), query: url.query() ?? "",
             headers: request.allHTTPHeaderFields ?? [:], body: sent ?? [:])
         asked.append(one)
         if let (body, status) = instead(one) { return (Data(body.utf8), status) }
@@ -70,7 +100,8 @@ final class Server: Transport {
                 SyncPage(
                     items: Array(items.values),
                     texts: items.keys.map { SyncText(itemId: $0, updatedAt: 1) },
-                    highlights: Array(highlights.values), notes: Array(notes.values), gone: gone,
+                    highlights: Array(highlights.values), notes: Array(notes.values),
+                    sources: Array(sources.values), entries: Array(entries.values), gone: gone,
                     first: isFirst, last: isFirst, cursor: "log.\(self.asked.count)", more: false))
         case ("GET", "items", "content"): return (Data(#"{"itemId":"\#(id)"}"#.utf8), 200)
         case ("GET", "items", "enrichment"):
@@ -112,6 +143,43 @@ final class Server: Transport {
         case ("PATCH", "notes", _):
             notes[id]?.body = asked.body["body"] as? String ?? ""
             return notes[id].map { json($0) } ?? (Data(), 404)
+        case ("GET", "entries", "content"):
+            // `auto` is the page here: every source in these tests that asks for it is read so.
+            let origin = asked.query == "origin=feed" ? "feed" : "page"
+            return (Data(Self.text(id, origin).utf8), 200)
+        case ("POST", "entries", "read") where parts.count == 2:
+            let before = asked.body["before"] as? Double ?? 0
+            for (id, entry) in entries where entry.createdAt <= before {
+                entries[id]?.readAt = entry.readAt ?? 9
+            }
+            return (Data(#"{"marked":1}"#.utf8), 200)
+        case ("POST", "entries", "read"):
+            guard entries[id] != nil else { return (Data(), 404) }
+            entries[id]?.readAt = asked.body["read"] as? Bool == true ? 9 : nil
+            return json(entries[id]!)
+        case ("POST", "entries", "save"):
+            guard entries[id] != nil else { return (Data(#"{"error":"not found"}"#.utf8), 404) }
+            entries[id]?.state = .saved
+            entries[id]?.itemId = "saved-\(id)"
+            save("saved-\(id)")
+            return json(EntrySaved(entry: entries[id]!, itemId: "saved-\(id)"), 201)
+        case ("GET", "connectors", _):
+            let field = SourceField(
+                name: "url", label: "Address", type: "url", required: true, placeholder: nil,
+                help: nil)
+            return json(
+                ConnectorList(connectors: [
+                    ConnectorInfo(
+                        kind: "feed", label: "Feed", description: "", fields: [field],
+                        accountFields: nil, finds: "feeds", makes: nil)
+                ]))
+        case ("POST", "sources", "sources"):
+            subscribe("new")
+            return json(sources["new"]!, 201)
+        case ("DELETE", "sources", _):
+            sources[id] = nil
+            entries = entries.filter { $0.value.sourceId != id }
+            return (Data(), 204)
         case ("DELETE", "items", _):
             items[id] = nil
             return (Data(), 204)

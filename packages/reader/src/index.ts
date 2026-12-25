@@ -9,6 +9,14 @@ export {
   scrollToOffset,
   unpaint,
 } from "./dom";
+export {
+  enclosureKind,
+  fileName,
+  playable,
+  shownEnclosures,
+  withoutShown,
+  youtubeId,
+} from "./entry";
 export { drawPageHighlights, PdfTextLayer, rectsFor } from "./pdf";
 export { isLong, type LongRecording, type MediaTime } from "./played";
 export { hearPlayer } from "./players";

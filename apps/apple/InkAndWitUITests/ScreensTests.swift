@@ -77,6 +77,25 @@ final class ScreensTests: XCTestCase {
         picture("reference", dark: dark)
         reference.terminate()
 
+        let periodicals = open(["-place", "periodicals"], dark: dark)
+        XCTAssert(text(periodicals, "Prompt injection").waitForExistence(timeout: 60))
+        picture("periodicals", dark: dark)
+        periodicals.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sources'"))
+            .firstMatch.tap()
+        XCTAssert(text(periodicals, "Quanta Magazine").waitForExistence(timeout: 15))
+        picture("sources", dark: dark)
+        periodicals.terminate()
+
+        let subscribe = open(
+            ["-place", "periodicals", "-sources", "YES", "-subscribe", "fieldnotes.example.org"],
+            dark: dark)
+        let link = subscribe.buttons["Subscribe"].firstMatch
+        XCTAssert(link.waitForExistence(timeout: 60))
+        link.tap()
+        XCTAssert(text(subscribe, "Field Notes on Software").waitForExistence(timeout: 30))
+        picture("subscribe", dark: dark)
+        subscribe.terminate()
+
         // The share sheet's page, which the system draws in another app and these pictures in this one.
         for state in ["saved", "waiting", "refused"] {
             let share = open(["-share", state], dark: dark)
@@ -111,6 +130,30 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Marked “\(name)” Done.").waitForExistence(timeout: 15))
         app.buttons["Undo"].tap()
         XCTAssert(rows.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    func testAnEntryIsReadAndSaved() {
+        let app = open(["-place", "periodicals"])
+        let title = "Mathematicians find a new kind of tiling"
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        XCTAssert(row.label.contains("Unread"), "says \(row.label)")
+        row.tap()
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        XCTAssert(text(app, "The full page could not be read").waitForExistence(timeout: 30))
+        sleep(2)
+        picture("entry", dark: false)
+        app.buttons["Save"].tap()
+        XCTAssert(app.buttons["Open in the library"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(row.waitForExistence(timeout: 15))
+        XCTAssertFalse(row.label.contains("Unread"), "says \(row.label)")
+
+        app.buttons["Mark all as read"].tap()
+        XCTAssert(app.buttons["Mark as read"].waitForExistence(timeout: 15))
+        picture("mark-all", dark: false)
+        app.buttons["Mark as read"].tap()
+        XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
     }
 
     func testASelectionBecomesAHighlight() {

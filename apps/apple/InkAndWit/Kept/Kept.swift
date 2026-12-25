@@ -12,8 +12,8 @@ struct WaitingEdit {
     var firstFailedAt: Double?
 }
 
-/// The library kept on this phone (decision 1107): items, highlights and notes as the API last gave
-/// them, with the member's own changes that wait made on top; the texts to read without a
+/// The library kept on this phone (decision 1107): items, highlights, notes, sources and entries as
+/// the API last gave them, with the member's own changes that wait made on top; the texts to read without a
 /// connection; and those changes, in the order they were made.
 final class Kept {
     private let database: Database
@@ -23,9 +23,13 @@ final class Kept {
     /// How many texts are kept: the newest of Reading are read ahead, and the last opened stay.
     static let textsAhead = 100
     static let texts = 500
+    /// The same for the entries of Periodicals, of which the newest unread ones are read ahead.
+    static let entryTexts = 300
 
-    private static let library = ["items", "highlights", "notes", "texts"]
-    private static let schema = 1
+    /// What the whole library names thing by thing, so what it does not name is in it no more.
+    private static let things = ["items", "highlights", "notes", "sources", "entries"]
+    private static let library = things + ["texts", "entry_texts"]
+    private static let schema = 2
 
     init(path: String, build: String = Kept.build) throws {
         database = try Database(path: path)
@@ -54,6 +58,18 @@ final class Kept {
                 CREATE TABLE IF NOT EXISTS texts (
                   item TEXT PRIMARY KEY, version REAL NOT NULL, held REAL, json BLOB,
                   enrichment BLOB, used REAL NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS sources (
+                  id TEXT PRIMARY KEY, json BLOB NOT NULL, round INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS entries (
+                  id TEXT PRIMARY KEY, source TEXT NOT NULL, sort REAL NOT NULL,
+                  arrived REAL NOT NULL, expires REAL NOT NULL, unread INTEGER NOT NULL,
+                  json BLOB NOT NULL, round INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS entries_sort ON entries(sort DESC, id);
+                CREATE INDEX IF NOT EXISTS entries_unread ON entries(unread, sort DESC, id);
+                CREATE INDEX IF NOT EXISTS entries_source ON entries(source, sort DESC, id);
+                CREATE TABLE IF NOT EXISTS entry_texts (
+                  entry TEXT NOT NULL, origin TEXT NOT NULL, json BLOB NOT NULL, used REAL NOT NULL,
+                  PRIMARY KEY (entry, origin));
                 CREATE TABLE IF NOT EXISTS queue (
                   place INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT,
                   item TEXT NOT NULL, json BLOB NOT NULL, made REAL NOT NULL,
@@ -76,6 +92,7 @@ final class Kept {
                 DELETE FROM notes WHERE item <> '' AND item NOT IN (SELECT id FROM items);
                 DELETE FROM texts WHERE item NOT IN (SELECT id FROM items);
                 """)
+            try sweepEntries()
             if try database.rows("SELECT COUNT(*) FROM queue", read: { $0.whole(0) }) == [0] {
                 try database.script("DELETE FROM ids")
             }
@@ -163,6 +180,8 @@ final class Kept {
             for item in page.items { try put(item, round) }
             for highlight in page.highlights { try put(highlight, round) }
             for note in page.notes { try put(note, round) }
+            for source in page.sources { try put(source, round) }
+            for entry in page.entries { try put(entry, round) }
             for text in page.texts {
                 try database.run(
                     """
@@ -178,18 +197,21 @@ final class Kept {
                 case "highlight":
                     try database.run("DELETE FROM highlights WHERE id = ?", .text(gone.id))
                 case "note": try database.run("DELETE FROM notes WHERE id = ?", .text(gone.id))
+                case "source": try removeSource(gone.id)
+                case "entry": try database.run("DELETE FROM entries WHERE id = ?", .text(gone.id))
                 default: break
                 }
             }
             if page.last {
                 // What the whole library did not name is in it no more.
-                for table in ["items", "highlights", "notes"] {
+                for table in Self.things {
                     try database.run("DELETE FROM \(table) WHERE round <> ?", .whole(round))
                 }
                 try set("whole", to: true)
             }
             try set("cursor", to: page.cursor)
             try replay()
+            try sweepEntries()
         }
     }
 
@@ -215,6 +237,46 @@ final class Kept {
             .text(note.id), .text(note.itemId ?? ""), .text(note.targetId),
             .text(Self.folded([note.body])), .data(try Self.json(note)), .whole(round))
     }
+
+    private func put(_ source: SyncSource, _ round: Int) throws {
+        try database.run(
+            "INSERT OR REPLACE INTO sources (id, json, round) VALUES (?, ?, ?)",
+            .text(source.id), .data(try Self.json(source)), .whole(round))
+    }
+
+    private func put(_ entry: Entry, _ round: Int) throws {
+        // The API's own order: by its day, or by when it arrived when its day is still to come.
+        let day = entry.publishedAt ?? entry.createdAt
+        try database.run(
+            """
+            INSERT OR REPLACE INTO entries (id, source, sort, arrived, expires, unread, json, round)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            .text(entry.id), .text(entry.sourceId), .number(min(day, entry.createdAt)),
+            .number(entry.createdAt), .number(entry.expiresAt),
+            .whole(entry.readAt == nil ? 1 : 0), .data(try Self.json(entry)), .whole(round))
+    }
+
+    /// What the member unsubscribed from, with its entries.
+    func removeSource(_ id: String) throws {
+        try database.together {
+            try database.run("DELETE FROM sources WHERE id = ?", .text(id))
+            try database.run("DELETE FROM entries WHERE source = ?", .text(id))
+            try database.script(Self.sweepTexts)
+        }
+    }
+
+    /// Takes one that was just subscribed to, before the change log says so.
+    func add(_ source: SyncSource) throws { try put(source, round) }
+
+    /// Entries leave Periodicals by themselves, which the API does not say again.
+    private func sweepEntries() throws {
+        try database.run("DELETE FROM entries WHERE expires <= ?", .number(milliseconds()))
+        try database.script(Self.sweepTexts)
+    }
+
+    private static let sweepTexts =
+        "DELETE FROM entry_texts WHERE entry NOT IN (SELECT id FROM entries)"
 
     // MARK: The member's changes
 
@@ -261,6 +323,9 @@ final class Kept {
             case .note(let note):
                 try rename(waiting.edit.made, note.id)
                 try put(note, round)
+            case .entry(let entry):
+                // One that left the phone meanwhile, with its source, stays away.
+                if try has(entry.id) { try put(entry, round) }
             case .nothing: break
             }
             try replay()
@@ -382,7 +447,39 @@ final class Kept {
             }
         case .removeNote(let id, _):
             try database.run("DELETE FROM notes WHERE id = ?", .text(id))
+        case .readEntry(let id, let read):
+            try changeEntries("id = ?", .text(id)) { $0.readAt = read ? $0.readAt ?? made : nil }
+        case .readEntries(let source, let folder, let before):
+            let places = sources.filter { place in
+                (source == nil || place.id == source) && (folder == nil || place.folder == folder)
+            }
+            for place in places {
+                try changeEntries(
+                    "source = ? AND unread = 1 AND arrived <= ?", .text(place.id), .number(before)
+                ) { entry in
+                    // One marked unread elsewhere after this stays so: the API says the same.
+                    if entry.updatedAt <= made { entry.readAt = made }
+                }
+            }
+        case .saveEntry(let id, _):
+            try changeEntries("id = ?", .text(id)) { entry in
+                entry.state = .saved
+                entry.readAt = entry.readAt ?? made
+            }
         }
+    }
+
+    private func changeEntries(
+        _ which: String, _ values: Database.Value..., how: (inout Entry) -> Void
+    ) throws {
+        for var entry in try ask(Entry.self, "SELECT json FROM entries WHERE \(which)", values) {
+            how(&entry)
+            try put(entry, round)
+        }
+    }
+
+    private func has(_ entry: String) throws -> Bool {
+        try !database.rows("SELECT 1 FROM entries WHERE id = ?", .text(entry)) { $0.whole(0) }.isEmpty
     }
 
     private func change(_ id: String, _ how: (inout Item) -> Void) throws {
@@ -477,6 +574,110 @@ final class Kept {
         return SearchResult(
             kind: kind, id: id, itemId: item.id, title: item.name, snippet: snippet, pageKind: nil,
             matchedBy: [], score: 0, withheld: nil)
+    }
+
+    // MARK: Reading Periodicals
+
+    /// Which entries a list holds.
+    nonisolated enum Scope: Hashable, Sendable {
+        case all
+        case source(String)
+        case folder(String)
+    }
+
+    /// The subscriptions, by name.
+    var sources: [SyncSource] {
+        found(SyncSource.self, "SELECT json FROM sources")
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// How many unread entries each source has.
+    func unread() -> [String: Int] {
+        let rows = try? database.rows(
+            "SELECT source, COUNT(*) FROM entries WHERE unread = 1 AND expires > ? GROUP BY source",
+            .number(milliseconds())
+        ) { ($0.text(0), $0.whole(1)) }
+        return Dictionary(uniqueKeysWithValues: rows ?? [])
+    }
+
+    /// The newest first. Of the unread ones, `beside` stay in the list once they were read.
+    func entries(
+        _ scope: Scope, unread: Bool = false, beside: [String] = [], limit: Int
+    ) -> [Entry] {
+        var (which, values) = inside(scope)
+        if unread {
+            which += " AND (unread = 1 OR id IN (SELECT value FROM json_each(?)))"
+            let list = (try? Self.json(beside)).map { String(decoding: $0, as: UTF8.self) }
+            values.append(.text(list ?? "[]"))
+        }
+        values.append(.whole(limit))
+        let found = try? ask(
+            Entry.self, "SELECT json FROM entries WHERE \(which) ORDER BY sort DESC, id LIMIT ?",
+            values)
+        return found ?? []
+    }
+
+    /// When the newest unread entry here arrived, by the API's clock: what is marked as read is
+    /// what the member could see. Nothing when all of it is read.
+    func newestUnread(_ scope: Scope) -> Double? {
+        let (which, values) = inside(scope)
+        let newest = try? database.ask(
+            "SELECT MAX(arrived) FROM entries WHERE \(which) AND unread = 1", values
+        ) { $0.isNull(0) ? nil : $0.number(0) }
+        return newest?.first ?? nil
+    }
+
+    private func inside(_ scope: Scope) -> (String, [Database.Value]) {
+        let there = Database.Value.number(milliseconds())
+        switch scope {
+        case .all: return ("expires > ?", [there])
+        case .source(let id): return ("expires > ? AND source = ?", [there, .text(id)])
+        case .folder(let folder):
+            let members = sources.filter { $0.folder == folder }
+            let places = members.map { _ in "?" }.joined(separator: ", ")
+            return (
+                "expires > ? AND source IN (\(places))",
+                [there] + members.map { Database.Value.text($0.id) }
+            )
+        }
+    }
+
+    func entry(_ id: String) -> Entry? {
+        found(
+            Entry.self, "SELECT json FROM entries WHERE id = ? AND expires > ?", .text(id),
+            .number(milliseconds())
+        ).first
+    }
+
+    func source(_ id: String) -> SyncSource? {
+        found(SyncSource.self, "SELECT json FROM sources WHERE id = ?", .text(id)).first
+    }
+
+    /// An entry's text as its feed sent it, or as its page is.
+    func text(_ entry: String, _ origin: ContentOrigin) -> Data? {
+        let found = try? database.rows(
+            "SELECT json FROM entry_texts WHERE entry = ? AND origin = ?", .text(entry),
+            .text(origin.rawValue)
+        ) { $0.data(0) }
+        guard let text = found?.first else { return nil }
+        try? database.run(
+            "UPDATE entry_texts SET used = ? WHERE entry = ? AND origin = ?",
+            .number(milliseconds()), .text(entry), .text(origin.rawValue))
+        return text
+    }
+
+    func keep(text: Data, ofEntry entry: String, _ origin: ContentOrigin) throws {
+        try database.together {
+            guard try has(entry) else { return }
+            try database.run(
+                "INSERT OR REPLACE INTO entry_texts (entry, origin, json, used) VALUES (?, ?, ?, ?)",
+                .text(entry), .text(origin.rawValue), .data(text), .number(milliseconds()))
+            try database.run(
+                """
+                DELETE FROM entry_texts WHERE rowid IN (
+                  SELECT rowid FROM entry_texts ORDER BY used DESC LIMIT -1 OFFSET ?)
+                """, .whole(Self.entryTexts))
+        }
     }
 
     // MARK: Texts

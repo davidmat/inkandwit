@@ -41,6 +41,21 @@
             case ("POST", "items", "items"), ("POST", "uploads", _):
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
+            case ("POST", "entries", "read"):
+                let ids = parts.count == 3 ? [parts[1]] : page?.entries.map(\.id) ?? []
+                let read = parts.count == 2 || body?["read"] as? Bool == true
+                return change(ids) { $0.readAt = read ? $0.createdAt : nil }
+            case ("POST", "entries", "save"):
+                let item = items.first?.id
+                let (data, status) = change([parts[1]]) {
+                    $0.state = .saved
+                    $0.itemId = item
+                }
+                guard let entry = try? JSONDecoder().decode(Entry.self, from: data) else {
+                    return (data, status)
+                }
+                return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
+            case ("POST", "sources", "discover"): return try read(parts, url)
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
@@ -53,9 +68,12 @@
             if path == "/search", UserDefaults.standard.bool(forKey: "away") {
                 throw URLError(.notConnectedToInternet)
             }
+            // Which version of an entry's text was asked for.
+            if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
             if path == "/sync", url.query() != nil { return (Data(Self.nothingNew.utf8), 200) }
-            if let data = answers[path] ?? answers["/items/*/\(parts.last ?? "")"] {
+            if let data = answers[path] ?? answers["/\(parts[0])/*/\(parts.last ?? "")"]
+            {
                 return (data, 200)
             }
             return (Data(#"{"error":"not found"}"#.utf8), 404)
@@ -75,7 +93,19 @@
         }
 
         private static let nothingNew =
-            #"{"items":[],"texts":[],"highlights":[],"notes":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
+            #"{"items":[],"texts":[],"highlights":[],"notes":[],"sources":[],"entries":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
+
+        private func change(_ ids: [String], _ how: (inout Entry) -> Void) -> (Data, Int) {
+            guard var page else { return (Data(), 404) }
+            for at in page.entries.indices where ids.contains(page.entries[at].id) {
+                how(&page.entries[at])
+            }
+            answers["/sync"] = json(page)
+            guard let entry = page.entries.first(where: { $0.id == ids.first }) else {
+                return (Data(), 404)
+            }
+            return (json(entry), 200)
+        }
 
         private func one(_ id: String) -> (Data, Int) {
             guard let item = items.first(where: { $0.id == id }) else { return (Data(), 404) }

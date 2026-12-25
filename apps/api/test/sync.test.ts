@@ -21,6 +21,8 @@ class Phone {
   items = new Map<string, SyncPage["items"][number]>();
   highlights = new Map<string, SyncPage["highlights"][number]>();
   notes = new Map<string, SyncPage["notes"][number]>();
+  sources = new Map<string, SyncPage["sources"][number]>();
+  entries = new Map<string, SyncPage["entries"][number]>();
   texts = new Map<string, number>();
   cursor: string | undefined;
 
@@ -30,9 +32,17 @@ class Phone {
     for (const item of page.items) this.items.set(item.id, item);
     for (const highlight of page.highlights) this.highlights.set(highlight.id, highlight);
     for (const note of page.notes) this.notes.set(note.id, note);
+    for (const source of page.sources) this.sources.set(source.id, source);
+    for (const entry of page.entries) this.entries.set(entry.id, entry);
     for (const text of page.texts) this.texts.set(text.itemId, text.updatedAt);
     for (const { entity, id } of page.gone)
-      ({ item: this.items, highlight: this.highlights, note: this.notes })[entity].delete(id);
+      ({
+        item: this.items,
+        highlight: this.highlights,
+        note: this.notes,
+        source: this.sources,
+        entry: this.entries,
+      })[entity].delete(id);
     this.cursor = page.cursor;
   }
 
@@ -103,6 +113,8 @@ describe("GET /sync (decision 1105)", () => {
       texts: [],
       highlights: [],
       notes: [],
+      sources: [],
+      entries: [],
       gone: [],
       first: false,
       last: false,

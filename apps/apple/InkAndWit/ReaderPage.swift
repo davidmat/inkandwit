@@ -14,6 +14,10 @@ struct PageHead: Encodable {
     var highlights: [ShownHighlight]
     var offset: Int?
     var size: String
+    /// Of an entry of Periodicals: its address. What its feed attaches is then shown with it.
+    var entry: String?
+    /// A line between the head and the text.
+    var note: String?
 }
 
 nonisolated struct ShownHighlight: Encodable, Equatable {
@@ -78,7 +82,10 @@ final class ReaderPage: NSObject {
     private func drawNow() {
         guard isReady, let drawn else { return }
         call(
-            "inkAndWit.draw({ ...JSON.parse(head), blocks: JSON.parse(content).blocks })",
+            """
+            const { blocks, enclosures } = JSON.parse(content);
+            inkAndWit.draw({ ...JSON.parse(head), blocks, enclosures });
+            """,
             ["head": json(drawn.head), "content": drawn.content])
     }
 
@@ -87,6 +94,13 @@ final class ReaderPage: NSObject {
         drawn?.head.highlights = highlights
         guard isReady else { return }
         call("inkAndWit.show(JSON.parse(highlights))", ["highlights": json(highlights)])
+    }
+
+    func note(_ words: String?) {
+        guard drawn != nil else { return }
+        drawn?.head.note = words
+        guard isReady else { return }
+        call("inkAndWit.note(words)", ["words": words ?? ""])
     }
 
     func resize(_ size: TextSize) {
@@ -234,9 +248,11 @@ extension ReaderPage: WKNavigationDelegate {
 /// A web view whose menu over a selection begins with the app's own moves.
 final class SelectableWebView: WKWebView {
     var onHighlight: (_ withNote: Bool) -> Void = { _ in }
+    var canHighlight = true
 
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
+        guard canHighlight else { return }
         let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
             [weak self] _ in self?.onHighlight(false)
         }

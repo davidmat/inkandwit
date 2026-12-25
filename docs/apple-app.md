@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1107). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1109). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
 
 ## What it does
 
@@ -9,13 +9,16 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | 1 ([#564](https://github.com/davidmat/inkandwit/issues/564)) | Signing in, the Library, Search, Add with a link, the reader with highlights and notes | Built |
 | 2, first half ([#580](https://github.com/davidmat/inkandwit/issues/580)) | Saving from the share sheet, with the page as Safari shows it, and files | Built |
 | 2, second half ([#584](https://github.com/davidmat/inkandwit/issues/584)) | The library kept on the phone, and changes made offline sent later | Built |
-| 3 | Periodicals, the Bulletin, Chat and the Encyclopedia | Planned |
+| 3, first half ([#586](https://github.com/davidmat/inkandwit/issues/586)) | Periodicals: entries, sources and folders, Save, Subscribe | Built |
+| 3, second half | The Bulletin, Chat and the Encyclopedia | Planned |
 | 4 | Videos, recordings, PDFs and books played and drawn in the app | Planned |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
 
-The tab bar has Reading, Reference and Search. Reading has Up next above its list, and Stacks and All beside it. A swipe to the right is an item's primary move (Done in Reading), a swipe to the left archives it, and a long press shows every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds. Search finds items, highlights and notes; Encyclopedia pages join it with part 3.
+The tab bar has Reading, Reference, Periodicals and Search. Reading has Up next above its list, and Stacks and All beside it. A swipe to the right is an item's primary move (Done in Reading), a swipe to the left archives it, and a long press shows every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds. Search finds items, highlights and notes; Encyclopedia pages join it with the second half of part 3.
+
+Periodicals lists the entries newest first, Unread or All. The name above the list opens the sources: all of them, a folder or one source, each with what is unread in it, and Subscribe and Unsubscribe. Subscribe takes an address, shows what it leads to and subscribes to what is chosen. A swipe to the right marks an entry read or unread, a swipe to the left saves it, and the check mark marks all that is listed as read, which it asks first. An entry that was read keeps its place in Unread until the list is pulled down, so nothing moves under a finger. An entry opens in the reader with the version its source says (decision 432), and More switches between what the feed sent and the full page; what a feed attaches plays above the text. An entry cannot be highlighted before it is saved (decision 441). Names, folders, lists from another reader and feeds made for a page that has none stay in the web app.
 
 The reader draws the text with `packages/reader`, as the web app does, and opens where the member stopped on any device. Selecting words offers **Highlight** and **Add note** in the system's own menu; pressing a highlight opens its note and the way to remove it. Details shows the summary, the key points, why it matters, the Topics and every highlight. A video, a recording or a PDF opens where it came from until part 4.
 
@@ -50,8 +53,8 @@ The share sheet is an app of its own to the system (`InkAndWitShare/`), so the t
 
 The app shows the library it keeps on the phone, always: it opens to it at once, with or without a connection, and brings it in step with the API when it opens, when a connection is back and after each change (decisions 1105 to 1107).
 
-- **What is kept:** every item, highlight and note; Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. Pictures in a text, PDFs and books are not kept yet.
-- **What can be done:** moving, Delete and its Undo, highlights and notes, and reading on. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection.
+- **What is kept:** every item, highlight and note; every source and every entry still in Periodicals, with what the feeds sent of the newest 100 unread ones and both versions of what was opened, 300 texts at most (an entry's page is never read ahead, decision 433); Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. Pictures in a text, PDFs and books are not kept yet.
+- **What can be done:** moving, Delete and its Undo, highlights and notes, reading on, marking entries as read or unread, and saving one. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection, and so do Subscribe and Unsubscribe.
 - **Search** asks the API, and without a connection looks through titles, authors, sites, addresses, highlights and notes on the phone, which it says.
 - **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost.
 - **A change the API will not take** is said, with the member's own words when it was a note or a highlight, and holds up nothing behind it. One that only fails for now is tried again for a day.

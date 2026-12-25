@@ -21,6 +21,7 @@ type Bridge = {
     show(highlights: Drawn["highlights"]): void;
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
+    note(words: string): void;
   };
   said: Said[];
 };
@@ -106,6 +107,28 @@ it("opens where the member stopped", async () => {
     offset: 700,
   });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+});
+
+it("draws an entry with what its feed attaches, and says why its page is not there", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { blocks, enclosures } = demo.answers["/entries/en6/content?origin=auto"];
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+    ...drawn,
+    title: "Episode 612",
+    blocks,
+    enclosures,
+    highlights: [],
+    entry: "https://changelog.example.org/podcast/612",
+    note: "The full page could not be read.",
+  });
+  expect(await page.locator("#text > :first-child audio").count()).toBe(1);
+  expect(await page.locator("#text a").allTextContents()).toEqual(["transcript.pdf"]);
+  expect(await page.locator("#head .note").allTextContents()).toEqual([
+    "The full page could not be read.",
+  ]);
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.note(""));
+  expect(await page.locator("#head .note").count()).toBe(0);
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
 });
 
 it("asks for an old page's pictures over https, never in the clear", async () => {

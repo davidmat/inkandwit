@@ -24,6 +24,7 @@ final class Library {
     @ObservationIgnored private var isAskedAgain = false
     @ObservationIgnored private var wantsUpNext = false
     @ObservationIgnored private var isReadingAhead = false
+    @ObservationIgnored private var isReadingEntriesAhead = false
     /// Texts that could not be read ahead: not asked again until the app is opened anew.
     @ObservationIgnored private var unread: Set<String> = []
 
@@ -75,9 +76,11 @@ final class Library {
         } catch {
             throw Failure.phoneFull
         }
-        if !edit.isReading {
-            wantsUpNext = true
-            changes += 1
+        if edit.isOnLibrary { wantsUpNext = true }
+        switch edit {
+        // The list behind the reader is told once, when it is left.
+        case .opened, .place: break
+        default: changes += 1
         }
         Task { await sync() }
     }
@@ -91,7 +94,10 @@ final class Library {
     func refresh() async {
         wantsUpNext = true
         await sync()
-        Task { await readAhead() }
+        Task {
+            await readAhead()
+            await readEntriesAhead()
+        }
     }
 
     /// Sends what waits, and reads what changed. Asked for while it is at it, it goes around again.
@@ -160,7 +166,10 @@ final class Library {
                 guard mine == turn else { return }
                 switch Outcome(failure, of: next) {
                 case .gone: try kept.settle(next, .nothing)
-                case .refused: say(try kept.drop(next))
+                case .refused:
+                    let words = try kept.drop(next)
+                    // The day's saves are used up: the API says so in the app's own words.
+                    say(failure.status == 403 ? "\(words) \(failure.words)" : words)
                 case .later:
                     // What changed elsewhere can still be read.
                     try kept.failed(next)
@@ -182,8 +191,10 @@ final class Library {
 
         init(_ failure: Failure, of waiting: WaitingEdit, now: Double = milliseconds()) {
             switch failure.status {
+            // The day's saves are used up: said now, since waiting would hold up all behind it.
+            case 403 where waiting.edit.isSave: self = .refused
             case nil, 401, 403: self = .away
-            case 404 where !waiting.edit.holdsWords: self = .gone
+            case 404 where !waiting.edit.isMissed: self = .gone
             // The item is still being read, or the change is being made right now.
             case .some(let status) where failure.isRefusal && status != 409: self = .refused
             default:
@@ -256,19 +267,92 @@ final class Library {
     }
 }
 
+// MARK: Periodicals
+
+extension Library {
+    /// Subscribes, which only the API can: it reads the source.
+    func subscribe(_ kind: String, _ settings: [String: String]) async throws {
+        let mine = turn
+        let source = try await api.subscribe(kind, settings)
+        guard mine == turn else { return }
+        try? kept.add(source)
+        changes += 1
+        await sync()
+    }
+
+    func unsubscribe(_ source: SyncSource) async throws {
+        let mine = turn
+        do {
+            try await api.unsubscribe(source.id)
+        } catch let failure as Failure where failure.status == 404 {
+            // It is gone already.
+        }
+        guard mine == turn else { return }
+        try? kept.removeSource(source.id)
+        changes += 1
+        await sync()
+    }
+
+    /// Asks the API for an entry's text and keeps it. The answer says which of the two it is: a
+    /// page that cannot be read is answered with the feed's.
+    func readEntry(_ id: String, origin: String) async throws -> Data {
+        let mine = turn
+        let text = try await api.entryContent(id, origin: origin)
+        if mine == turn, let said = EntryContent(text) {
+            try? kept.keep(text: text, ofEntry: id, said.origin)
+        }
+        return text
+    }
+
+    /// Reads what the feeds sent of the newest unread entries, so they are there without a
+    /// connection. Their pages are read only when the member opens them (decision 433).
+    private func readEntriesAhead() async {
+        guard !isReadingEntriesAhead, !isSparing, failure == nil else { return }
+        isReadingEntriesAhead = true
+        defer { isReadingEntriesAhead = false }
+        let mine = turn
+        for entry in kept.entries(.all, unread: true, limit: Kept.textsAhead)
+        where entry.contentKind != .none {
+            guard mine == turn, !isSparing else { return }
+            guard !unread.contains(entry.id), kept.text(entry.id, .feed) == nil else { continue }
+            do {
+                _ = try await readEntry(entry.id, origin: "feed")
+            } catch let failure as Failure {
+                if failure.isOffline || failure.status == 401 { return }
+                unread.insert(entry.id)
+            } catch {
+                return
+            }
+        }
+    }
+}
+
+extension EntryContent {
+    /// What an entry's text says of itself, without the text.
+    init?(_ text: Data) {
+        guard let said = try? JSONDecoder().decode(EntryContent.self, from: text) else { return nil }
+        self = said
+    }
+}
+
 extension Edit {
-    /// Words of the member's, which are never dropped without saying so.
-    nonisolated var holdsWords: Bool {
+    /// What is never dropped without saying so: words of the member's, and what they meant to keep.
+    nonisolated var isMissed: Bool {
         switch self {
-        case .highlight, .addNote, .editNote: true
+        case .highlight, .addNote, .editNote, .saveEntry: true
         default: false
         }
+    }
+
+    nonisolated var isSave: Bool {
+        if case .saveEntry = self { true } else { false }
     }
 }
 
 extension SyncPage {
     var isEmpty: Bool {
-        items.isEmpty && highlights.isEmpty && notes.isEmpty && gone.isEmpty && !last
+        items.isEmpty && highlights.isEmpty && notes.isEmpty && sources.isEmpty
+            && entries.isEmpty && gone.isEmpty && !last
     }
 }
 
