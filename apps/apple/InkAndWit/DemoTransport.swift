@@ -36,6 +36,8 @@
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
             case ("PUT", "items", "progress"), ("POST", "items", "opened"): return one(parts[1])
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
+            case ("POST", "items", "items"), ("POST", "uploads", _):
+                return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return read(parts, url)

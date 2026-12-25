@@ -8,7 +8,7 @@ struct InkAndWitApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            screen
                 .environment(model)
                 .tint(Ink.ink.color)
                 #if DEBUG
@@ -16,6 +16,19 @@ struct InkAndWitApp: App {
                     .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
                 #endif
         }
+    }
+
+    @ViewBuilder private var screen: some View {
+        #if DEBUG
+            // The share sheet's pictures: `-share saved` and the like (`ShareModel.demo`).
+            if let model = ShareModel.demo {
+                ShareScreen(model: model) {}
+            } else {
+                RootView()
+            }
+        #else
+            RootView()
+        #endif
     }
 
     private static func start() -> AppModel {
@@ -46,6 +59,7 @@ struct Tabs: View {
     enum Place: Hashable { case reading, reference, search }
 
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
     @State private var place = Tabs.first
 
     var body: some View {
@@ -64,7 +78,11 @@ struct Tabs: View {
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 64) }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet() }
-        .task { await app.loadMe() }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            await app.loadMe()
+            await app.saveWaiting()
+        }
     }
 
     /// The tests and the pictures open the app at a place.

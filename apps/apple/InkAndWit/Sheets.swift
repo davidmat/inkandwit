@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Add: a link to save. Files come with the share extension (part 2 of #58).
+/// Add: a link to save, or a PDF or an EPUB from Files.
 struct AddSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var isSaving = false
+    @State private var isChoosing = false
     @State private var error: String?
     @FocusState private var isTyping: Bool
 
@@ -40,6 +41,10 @@ struct AddSheet: View {
                 }
                 .buttonStyle(FilledButton())
                 .disabled(isSaving || link(in: text) == nil)
+                Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
+                    .font(.label)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(isSaving)
                 Spacer(minLength: 0)
             }
             .padding(20)
@@ -54,15 +59,37 @@ struct AddSheet: View {
         }
         .presentationDetents([.medium])
         .onAppear { isTyping = true }
+        .fileImporter(isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type)) {
+            chosen in
+            switch chosen {
+            case .success(let file): Task { await upload(file) }
+            case .failure: error = "This file could not be read."
+            }
+        }
     }
 
     private func save() async {
-        guard !isSaving, let url = link(in: text) else { return }
+        guard let url = link(in: text) else { return }
+        await keep { try await app.api.save(url) }
+    }
+
+    private func upload(_ file: URL) async {
+        await keep {
+            guard let kind = UploadKind(file) else { throw Failure.otherFile }
+            // A file of another app's is lent for as long as it is asked for.
+            let isLent = file.startAccessingSecurityScopedResource()
+            defer { if isLent { file.stopAccessingSecurityScopedResource() } }
+            return try await app.api.upload(file, as: kind)
+        }
+    }
+
+    private func keep(_ send: () async throws -> SaveResponse) async {
+        guard !isSaving else { return }
         isSaving = true
         error = nil
         defer { isSaving = false }
         do {
-            let saved = try await app.api.save(url)
+            let saved = try await send()
             app.notice = Notice(words: "Saved to \((saved.shelf ?? .reading).words).")
             app.libraryChanged()
             dismiss()
@@ -76,6 +103,7 @@ struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var isLeaving = false
+    @State private var unsaved = 0
 
     var body: some View {
         NavigationStack {
@@ -100,7 +128,23 @@ struct AccountSheet: View {
                 Section {
                     Button("Sign out", role: .destructive) {
                         isLeaving = true
-                        Task { await app.signOut() }
+                        Task {
+                            unsaved = await app.stillWaiting()
+                            if unsaved == 0 { await app.signOut() }
+                        }
+                    }
+                    .alert(
+                        unsaved == 1
+                            ? "A link you shared offline is not saved yet."
+                            : "\(unsaved) links you shared offline are not saved yet.",
+                        isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
+                    ) {
+                        Button("Sign out and delete", role: .destructive) {
+                            Task { await app.signOut() }
+                        }
+                        Button("Stay signed in", role: .cancel) { isLeaving = false }
+                    } message: {
+                        Text("Ink & Wit saves them when you open it with a connection.")
                     }
                     .foregroundStyle(Ink.danger)
                     .disabled(isLeaving)

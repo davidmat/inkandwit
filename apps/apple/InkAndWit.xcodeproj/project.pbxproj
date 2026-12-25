@@ -6,6 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+		1A0000000000000000000040 /* InkAndWitShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000041; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1A0000000000000000000042 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A0000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 1A0000000000000000000043;
+			remoteInfo = InkAndWitShare;
+		};
 		1A0000000000000000000029 = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 1A0000000000000000000001;
@@ -23,6 +31,9 @@
 		1A0000000000000000000007 /* InkAndWit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = InkAndWit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0000000000000000000008 /* InkAndWitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = InkAndWitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0000000000000000000009 /* InkAndWitUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = InkAndWitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000041 /* InkAndWitShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = InkAndWitShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000044 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
+		1A0000000000000000000045 /* InkAndWit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = InkAndWit.entitlements; sourceTree = "<group>"; };
 		1A0000000000000000000018 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		1A0000000000000000000019 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		1A000000000000000000001A /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
@@ -35,6 +46,11 @@
 				Reader,
 			);
 			path = InkAndWit;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000046 /* InkAndWitShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = InkAndWitShare;
 			sourceTree = "<group>";
 		};
 		1A000000000000000000000B /* Shared */ = {
@@ -51,6 +67,24 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = InkAndWitUITests;
 			sourceTree = "<group>";
+		};
+		1A0000000000000000000047 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1A0000000000000000000040,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000048 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		1A0000000000000000000011 = {
 			isa = PBXFrameworksBuildPhase;
@@ -78,6 +112,7 @@
 			children = (
 				1A000000000000000000002C /* README.md */,
 				1A000000000000000000000A /* InkAndWit */,
+				1A0000000000000000000046 /* InkAndWitShare */,
 				1A000000000000000000000B /* Shared */,
 				1A000000000000000000000C /* InkAndWitTests */,
 				1A000000000000000000000D /* InkAndWitUITests */,
@@ -93,6 +128,8 @@
 				1A0000000000000000000019 /* Debug.xcconfig */,
 				1A000000000000000000001A /* Release.xcconfig */,
 				1A000000000000000000001B /* Info.plist */,
+				1A0000000000000000000044 /* Share-Info.plist */,
+				1A0000000000000000000045 /* InkAndWit.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -101,6 +138,7 @@
 			isa = PBXGroup;
 			children = (
 				1A0000000000000000000007 /* InkAndWit.app */,
+				1A0000000000000000000041 /* InkAndWitShare.appex */,
 				1A0000000000000000000008 /* InkAndWitTests.xctest */,
 				1A0000000000000000000009 /* InkAndWitUITests.xctest */,
 			);
@@ -114,10 +152,12 @@
 				1A000000000000000000000F /* Sources */,
 				1A0000000000000000000011 /* Frameworks */,
 				1A0000000000000000000010 /* Resources */,
+				1A0000000000000000000047 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1A000000000000000000004B,
 			);
 			fileSystemSynchronizedGroups = (
 				1A000000000000000000000A,
@@ -127,6 +167,27 @@
 			productName = InkAndWit;
 			productReference = 1A0000000000000000000007;
 			productType = "com.apple.product-type.application";
+		};
+		1A0000000000000000000043 /* InkAndWitShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A000000000000000000004C;
+			buildPhases = (
+				1A000000000000000000004A /* Sources */,
+				1A0000000000000000000048 /* Frameworks */,
+				1A0000000000000000000049 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1A0000000000000000000046,
+				1A000000000000000000000B,
+			);
+			name = InkAndWitShare;
+			productName = InkAndWitShare;
+			productReference = 1A0000000000000000000041;
+			productType = "com.apple.product-type.app-extension";
 		};
 		1A0000000000000000000005 /* InkAndWitTests */ = {
 			isa = PBXNativeTarget;
@@ -200,9 +261,17 @@
 			projectRoot = "";
 			targets = (
 				1A0000000000000000000004 /* InkAndWit */,
+				1A0000000000000000000043 /* InkAndWitShare */,
 				1A0000000000000000000005 /* InkAndWitTests */,
 				1A0000000000000000000006 /* InkAndWitUITests */,
 			);
+		};
+		1A0000000000000000000049 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		1A0000000000000000000010 = {
 			isa = PBXResourcesBuildPhase;
@@ -220,6 +289,13 @@
 		};
 		1A0000000000000000000016 = {
 			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A000000000000000000004A = {
+			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
@@ -245,6 +321,11 @@
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A000000000000000000004B = {
+			isa = PBXTargetDependency;
+			target = 1A0000000000000000000043;
+			targetProxy = 1A0000000000000000000042;
 		};
 		1A0000000000000000000028 = {
 			isa = PBXTargetDependency;
@@ -283,6 +364,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/InkAndWit.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
@@ -297,11 +379,42 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/InkAndWit.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(INK_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		1A000000000000000000004D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/InkAndWit.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(INK_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Debug;
+		};
+		1A000000000000000000004E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/InkAndWit.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(INK_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 			};
 			name = Release;
@@ -364,6 +477,15 @@
 			buildConfigurations = (
 				1A0000000000000000000020 /* Debug */,
 				1A0000000000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A000000000000000000004C = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A000000000000000000004D /* Debug */,
+				1A000000000000000000004E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
