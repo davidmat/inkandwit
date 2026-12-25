@@ -25,6 +25,7 @@ These need the owner's accounts and cannot be done by an agent.
 
 - [x] Cloudflare account with Workers, D1, R2, Queues, Vectorize, Durable Objects and AI Gateway enabled
 - [x] GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+- [ ] A `CLOUDFLARE_API_TOKEN` of its own for each GitHub environment, in place of the repository's ([steps](docs/security.md#a-cloudflare-token-for-each-environment))
 - [x] Model access in AI Gateway: provider keys stored in the gateway under the alias `default`
 - [x] `inkandwit.app` as a Cloudflare zone, so Workers custom domains can serve `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app`, `admin.inkandwit.app`, `feeds.inkandwit.app` and the landing page at the apex, and the same under `stage.inkandwit.app` (decisions 574, 591 and 762)
 - [x] GitHub environment `production`, deploys from `main` only (decision 69)
