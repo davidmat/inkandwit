@@ -58,7 +58,7 @@ How it is protected: every connection is encrypted, and Cloudflare encrypts what
 
 GitHub holds the code and runs the deploys. No member's data is there.
 
-**A new company.** Before it is switched on: read its terms on data, add its line here with the date, name it in the privacy policy, and tell members when it receives something new about them.
+**A new company, or another provider chosen in the portal.** Before it is switched on: read its terms on data, add its line here with the date, name it in the privacy policy, and tell members when it receives something new about them.
 
 ## Cookies
 
@@ -109,14 +109,14 @@ The guidelines say that two are in most cases enough. Three apply, so this is th
 
 | What could go wrong | What is done about it | What is left |
 |---|---|---|
-| A provider keeps or trains on what it receives | Paid API use only; the terms above; no text in the gateway's log of model calls | Copies for up to 30 days at a model's provider. The search provider keeps none, by Cloudflare's list |
+| A provider keeps or trains on what it receives | Paid API use only; the terms above; no text in the gateway's log of model calls | Copies for up to 30 days at a model's provider. The search provider keeps none, by Cloudflare's list, but no agreement with it is signed yet, and a search made in Chat can hold a person's name |
 | A summary or page is wrong and is believed | Pages name the source of each sentence; the terms say to read the source; everything can be corrected and undone | Low: it is about a text, seldom about a person |
 | The library learns something a member would rather it did not | Each interest is shown in Membership and can be turned down; events go after 180 days | A subject can still be sensitive. The member sees it, nobody else does |
 | A saved page carries instructions for the model | Tools can only read and add, or change what can be undone; nothing is sent outside but a web search | Low: a search could carry words of a library to the search provider |
 | One member's text reaches another | Every tool is bound to one member; tests try each of them | Low |
 | The admin reads along | The portal shows no library; the rule above | Rests on the owner keeping the rule |
 
-**Outcome.** With these measures no high risk is left that would need the authority's advice before starting (article 36). Look at this again when a new kind of data is sent to a model, when a model may act outside the library, when the ceiling on members goes past a hundred, or in December 2027.
+**Outcome.** The agreement with the search provider is still to be signed. With these measures no high risk is left that would need the authority's advice before starting (article 36). Look at this again when a new kind of data is sent to a model, when a model may act outside the library, when the ceiling on members goes past a hundred, or in December 2027.
 
 ## When data leaks
 
@@ -145,7 +145,7 @@ A member asks in Membership and the admin answers in the portal within a month (
 | Cloudflare's addendum is agreed to for this account | Claude | Done on 25/12/2026: it is part of the agreement every self-serve account is under |
 | Anthropic's key belongs to an account under the commercial terms | Claude | Done on 25/12/2026: the terms cover every use of an API key |
 | Google's key belongs to a project with billing on | The owner | Open: it shows only in Google AI Studio, under the key's project |
-| An agreement with Exa, or another provider for web search | Claude | Done on 25/12/2026: Ceramic, which keeps nothing and does not train (decision 972) |
+| An agreement with Exa, or another provider for web search | Claude | Another provider since 25/12/2026: Ceramic, which keeps nothing and does not train (decision 972). An agreement with it is still open, on the next line |
 | A data processing agreement with Ceramic, which its terms ask for when a search can hold personal data, such as a name asked about in Chat | The owner | Open: not asked yet; it is requested by mail, at the address in its terms |
 | The old AI Gateway log, from before texts were left out of it, is deleted | Claude | Done on 25/12/2026: the 5,248 calls from before 20/12/2026 07:00 UTC and all 81 searches with Exa |
 | Whether the AI Gateway's log is turned off, so that it keeps no web search either (decision 1033) | Claude | Done on 25/12/2026, and seen on staging: 20 searches with Exa left no line, and 40 with Linkup and Ceramic left figures and no text (decision 973) |
