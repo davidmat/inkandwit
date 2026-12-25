@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { ItemContent, ItemHighlights, ItemList, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Library } from "../src/library";
 import { StageSkipped } from "../src/media";
 import { incomingKey, runStage, StageBusy, snapshotKey } from "../src/pipeline";
 import { sha256Hex } from "../src/util";
@@ -90,6 +91,38 @@ describe("saving", () => {
     });
     const item = await (await call(`/items/${id}`, { cookie })).json();
     expect(item).toMatchObject({ status: "ready", title: "On saving things", language: "en" });
+  });
+
+  it("records where each capture came from, and calls private whatever is in doubt (decision 999)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const fetchPage = vi.fn(async () => ARTICLE);
+    const saved = async (body: unknown) =>
+      SaveResponse.parse(await (await save(cookie, body)).json()).id;
+    // The member's browser sent the page; our servers read the next two, one of them at an
+    // address that may itself be the secret.
+    const fromBrowser = await saved({ url: "https://example.com/origin-browser", html: ARTICLE });
+    const fromServer = await saved({ url: "https://example.com/origin-server?utm_source=mail" });
+    const withToken = await saved({ url: "https://example.com/origin-doc?token=abc" });
+    await drainQueue({ fetchPage });
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    const library = new Library(env.DB, userId);
+    expect(await library.origin(fromBrowser)).toBe("private");
+    expect(await library.origin(fromServer)).toBe("fetched");
+    expect(await library.origin(withToken)).toBe("private");
+    // An item with no snapshot yet has nothing public about it.
+    expect(await library.origin("no-such-item")).toBe("private");
+    // The newest capture decides: a page the member's browser gives later, over one our servers
+    // read, is private from then on.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await library.recordSnapshot(fromServer, {
+      key: "snapshots/test/later",
+      captureMethod: "client",
+      origin: "private",
+      contentHash: "0".repeat(64),
+      contentType: "text/html",
+      size: 1,
+    });
+    expect(await library.origin(fromServer)).toBe("private");
   });
 
   it("fetches the page on the server when the client sent only a URL", async () => {

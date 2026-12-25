@@ -64,6 +64,7 @@ describe("bindings", () => {
       "0065_again.sql",
       "0066_recovery_hold.sql",
       "0067_reads_for_size.sql",
+      "0068_origin.sql",
     ]);
   });
 

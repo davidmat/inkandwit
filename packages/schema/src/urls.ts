@@ -152,6 +152,55 @@ export function pageKey(input: string): string {
   return `${host(url)}${path}${query}`;
 }
 
+/**
+ * Where an item's content came from, which decides whether work on it may be shared between
+ * members (decision 999, `docs/member-stores.md`). `fetched`: our own servers read a public address
+ * with nobody's sign-in. `public-id`: our own servers read it by an id a site gives everybody (a
+ * video, a podcast episode, a post on X). `private`: everything else, and whatever is in doubt.
+ * Only the first two may ever ask shared work, to read from it or to add to it.
+ */
+export const ORIGINS = ["fetched", "public-id", "private"] as const;
+export type Origin = (typeof ORIGINS)[number];
+
+/** Whether work on content of this origin may be shared: asked for, or kept, for every member. */
+export const mayBeShared = (origin: Origin): boolean => origin !== "private";
+
+/**
+ * The key a fetch of this address is shared under, or null when the address may itself be a
+ * secret: one with a name or password in it, or with a query string left once the tracking
+ * parameters the library drops are gone (an unlisted document, a link with a token). It is the
+ * library's own key for "already saved" and takes nothing else off the address.
+ */
+export function sharedAddress(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  const key = pageKey(input);
+  return key.includes("?") ? null : key;
+}
+
+/**
+ * The origin of a capture. `by` is who read it (the member's own browser or upload, or our
+ * servers) and `directory` says our servers read it from a public directory by its id.
+ */
+export function captureOrigin(capture: {
+  url: string;
+  by: "client" | "server";
+  directory?: boolean;
+}): Origin {
+  // What a member's browser showed, or a file they gave: perhaps behind their sign-in.
+  if (capture.by === "client") return "private";
+  if (capture.directory) return "public-id";
+  const key = sharedAddress(capture.url);
+  if (!key) return "private";
+  return key.startsWith("youtube:") || key.startsWith("x:") ? "public-id" : "fetched";
+}
+
 /** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
 function withoutTrailingSlashes(path: string): string {
   let end = path.length;

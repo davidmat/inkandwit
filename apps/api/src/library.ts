@@ -15,6 +15,7 @@ import {
   itemTypeForUrl,
   LONG_MEDIA_SECONDS,
   type MediaPlace,
+  type Origin,
   type PdfLayout,
   type PlaceUpdate,
   type Progress,
@@ -139,6 +140,8 @@ export interface SnapshotRecord {
   id: string;
   key: string;
   captureMethod: "client" | "server";
+  /** Where the content came from: what is derived from it keeps this (decision 999). */
+  origin: Origin;
   contentHash: string;
   contentType: string;
   size: number;
@@ -533,13 +536,14 @@ export class Library {
   async getSnapshot(itemId: string): Promise<SnapshotRecord | null> {
     const row = await this.db
       .prepare(
-        "SELECT id, r2_key, capture_method, content_hash, content_type, size FROM snapshots WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        "SELECT id, r2_key, capture_method, origin, content_hash, content_type, size FROM snapshots WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first<{
         id: string;
         r2_key: string;
         capture_method: "client" | "server";
+        origin: Origin;
         content_hash: string;
         content_type: string;
         size: number;
@@ -549,11 +553,21 @@ export class Library {
           id: row.id,
           key: row.r2_key,
           captureMethod: row.capture_method,
+          origin: row.origin,
           contentHash: row.content_hash,
           contentType: row.content_type,
           size: row.size,
         }
       : null;
+  }
+
+  /**
+   * Where an item's content came from: its newest snapshot's origin, and `private` while it has
+   * none. Whatever is made from the content (its text, a transcript, a summary) has this origin
+   * too, so a stage asks here before it asks shared work (decision 999).
+   */
+  async origin(itemId: string): Promise<Origin> {
+    return (await this.getSnapshot(itemId))?.origin ?? "private";
   }
 
   /** Records the stored snapshot, moves the item on to extraction and queues that job. */
@@ -563,7 +577,7 @@ export class Library {
     await this.db.batch([
       this.db
         .prepare(
-          "INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, content_hash, content_type, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, origin, content_hash, content_type, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           id,
@@ -571,6 +585,7 @@ export class Library {
           itemId,
           snapshot.key,
           snapshot.captureMethod,
+          snapshot.origin,
           snapshot.contentHash,
           snapshot.contentType,
           snapshot.size,
