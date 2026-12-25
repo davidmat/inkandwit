@@ -79,7 +79,7 @@ private struct MembershipPage: View {
             Section {
                 Group {
                     if let card = model.card {
-                        CardView(card: card)
+                        PrintedCard(card: card)
                     } else if let failure = model.failure {
                         FailureView(failure: failure) { await model.load() }
                     } else {
@@ -126,7 +126,7 @@ private struct MembershipPage: View {
 }
 
 /// The membership card, as it is printed: whose it is, their number and what their library holds.
-private struct CardView: View {
+private struct PrintedCard: View {
     let card: MembershipCard
 
     private var since: Date { Date(timeIntervalSince1970: card.memberSince / 1000) }
