@@ -54,6 +54,7 @@ apps/
   bench/        Model test bench, its own Worker (decision 331)
   admin/        Admin portal, its own Worker with no data of its own (decision 762)
   feeds/        Makes and serves feeds for pages that have none, its own Worker (decision 1012)
+  shared/       Keeps work on public content that is done once for everybody, its own Worker with no address (decisions 999, 1001)
   keeper/       Backs the library up, tests the restore, puts back what was lost, counts errors, its own Worker (decisions 1071, 1079)
   web/          Web app
   site/         Landing page at inkandwit.app: static pages; its one form posts to the API (decisions 590, 810)

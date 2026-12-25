@@ -137,6 +137,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The mail service's log | For each message the address it went to, its subject, which is the app's own words, and what became of it. Never its text, which holds a link | 31 days; an address that mail could not reach, or whose holder reported a message as unwanted, a day, seven days or until the owner removes it, by the reason |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
 | The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
+| The shared work Worker's database and bucket | Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy | A page as our servers read it one day; what was made from it 30 days after it was last asked for |
 | The member's own devices | Copies for reading offline and changes that wait to be sent | Until signing out, or removing the offline copies |
 
 <!-- the lists end -->

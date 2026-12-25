@@ -75,6 +75,12 @@ jobs:
         run: |
           node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
             --name "library-feeds-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
+      # So does the shared work Worker (decision 999).
+      - name: Roll back the shared work Worker
+        continue-on-error: true
+        run: |
+          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
+            --name "library-shared-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
       # The keeper goes back after the API that calls it (decision 1079).
       - name: Roll back the keeper
         continue-on-error: true
