@@ -45,6 +45,7 @@ import type {
   PortalReport,
   PortalReportDetail,
   PortalSession,
+  PortalSharedWork,
   PortalStatistics,
   PortalWays,
   Refused,
@@ -78,6 +79,7 @@ import {
   setFeedPaused,
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
+import { portalSharedWork, setSharedRemoved } from "./admin-shared";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
@@ -488,6 +490,21 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return removeFeed(this.env, actor, String(id));
+  }
+
+  async sharedWork(token: string): Promise<Answer<PortalSharedWork>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalSharedWork(this.env);
+  }
+
+  async setSharedRemoved(
+    token: string,
+    address: string,
+    removed: boolean,
+  ): Promise<Answer<{ removed: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setSharedRemoved(this.env, actor, String(address), removed === true);
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

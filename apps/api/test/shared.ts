@@ -52,6 +52,7 @@ export class StandInShared implements SharedWorkApi {
     this.gone.delete(source);
   }
   async removed(source: string): Promise<boolean> {
+    if (this.away) throw new Error("the shared work Worker is away");
     return this.gone.has(source);
   }
   async figures(): Promise<SharedFigures[]> {

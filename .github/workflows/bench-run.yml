@@ -16,7 +16,8 @@ on:
         description: >-
           The run as JSON: {"workloads": {"summarise": {"models": ["catalogue/model"], "typed":
           "provider/model 0.5 3"}}, "budgetEur": 5, "judged": true}. Add "summaryInTwo": true to ask for
-          summaries in two calls (decision 1000).
+          summaries in two calls (decision 1000), or "judge": "provider/model 0.5 3" to judge with
+          another model than the configured one (decision 1002).
         required: true
       wait:
         description: Minutes to wait for the run before reporting what it has

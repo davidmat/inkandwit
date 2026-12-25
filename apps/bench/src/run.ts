@@ -15,7 +15,7 @@ import { type BenchConfig, benchConfig, eurToMicro, monthOf } from "./config";
 import { loadDataset } from "./datasets";
 import { executeCase } from "./execute";
 import { benchMedia } from "./media";
-import type { Candidate, Plan } from "./plan";
+import { benchOf, type Candidate, type Plan } from "./plan";
 import { documentsCost, highestCost } from "./reserve";
 import { benchRunner } from "./runner";
 import { embedDocuments, reason } from "./scoring";
@@ -250,7 +250,7 @@ export async function runCase<W extends BenchWorkload>(
       shared,
       base: plan.base,
       setting: candidate.setting,
-      bench: ctx.bench,
+      bench: benchOf(ctx.bench, plan),
       judged: plan.judged,
       summaryInTwo: plan.summaryInTwo,
     }),
@@ -272,7 +272,7 @@ export async function runCase<W extends BenchWorkload>(
       shared,
       candidate,
       base: plan.base,
-      bench: ctx.bench,
+      bench: benchOf(ctx.bench, plan),
       judged: plan.judged,
       ...(plan.summaryInTwo ? { summaryInTwo: true } : {}),
       candidateRunner: ctx.runner("candidate"),

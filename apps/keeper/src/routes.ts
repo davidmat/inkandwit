@@ -10,7 +10,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ..."all compliance tweets".split(" "),
   // The admin portal's.
   ...(
-    "allowance answer app-health audit copy delete embed fair-use feeds integrations jobs " +
+    "allowance answer app-health audit copy delete embed fair-use feeds integrations jobs shared-work " +
     "letters limits members models open outside pause preview reembed remove repair reports " +
     "requests reset revoke run signed-out statistics try websearch"
   ).split(" "),
