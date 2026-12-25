@@ -168,7 +168,7 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 250, "output": 0 },
-      "note": "Keeps no search and does not train on them. Paid from the gateway's credits"
+      "note": "Cloudflare lists it as keeping no search; its terms rule out training a model on one without consent, and allow anonymous use to improve its ranking. Paid from the gateway's credits"
     }
   ]
 }
