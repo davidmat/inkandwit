@@ -35,7 +35,7 @@ const THERE = "t.state != 'expired' AND t.expires_at > ?";
 /** Where the things of a part are, as `t`, and by what they are read, the newest first. */
 const READ: Record<
   Part,
-  { columns: string; table: string; also?: string; where?: string; by: string }
+  { columns: string; table: string; index?: string; also?: string; where?: string; by: string }
 > = {
   item: { columns: prefixed(ITEM_COLUMNS), table: "items", by: "created_at" },
   highlight: { columns: prefixed(HIGHLIGHT_COLUMNS), table: "highlights", by: "created_at" },
@@ -44,6 +44,8 @@ const READ: Record<
   entry: {
     columns: ENTRY_COLUMNS.replace(/\be\./g, "t."),
     table: "entries",
+    // A partial index is named, not left to the planner (decision 997).
+    index: "INDEXED BY entries_there",
     also: "CROSS JOIN sources s ON s.id = t.source_id AND s.deleted_at IS NULL",
     where: THERE,
     by: "expires_at",
@@ -122,10 +124,10 @@ async function whole(
   from: Whole,
   first: boolean,
 ): Promise<SyncPage> {
-  const { columns, table, also = "", where, by } = READ[from.part];
+  const { columns, table, index = "", also = "", where, by } = READ[from.part];
   const { results } = await db
     .prepare(
-      `SELECT ${columns}, t.${by} AS sync_at FROM ${table} t ${also}
+      `SELECT ${columns}, t.${by} AS sync_at FROM ${table} t ${index} ${also}
        WHERE t.user_id = ? AND t.deleted_at IS NULL ${where ? `AND ${where}` : ""}
          AND t.${by} <= ? AND (t.${by} < ? OR t.id > ?)
        ORDER BY t.${by} DESC, t.id LIMIT ?`,

@@ -218,10 +218,9 @@ private struct EntryReader: View {
                     Button("Save") { app.save(entry) }
                 }
                 Spacer()
-                Button(
-                    entry.isRead ? "Mark as unread" : "Mark as read",
-                    systemImage: entry.isRead ? "circle" : "checkmark.circle"
-                ) { app.mark(entry, read: !entry.isRead) }
+                Button(entry.isRead ? "Mark as unread" : "Mark as read") {
+                    app.mark(entry, read: !entry.isRead)
+                }
             }
         }
     }
