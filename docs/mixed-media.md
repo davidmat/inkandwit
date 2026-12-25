@@ -109,7 +109,7 @@ Acceptance:
 5. The file fetched for a transcript is gone from storage when the stage ends, whether it succeeded or not.
 6. A highlight made after a player is at the same words once the transcript has arrived; a highlight inside a transcript opens it and plays from its time.
 7. An X Article read again keeps the transcript of a video it still holds.
-8. Each transcript is a model call booked to its member, and another member cannot ask for or read it.
+8. Each transcript is a model call booked to its member, and another member cannot ask for or read it. Since decision 999 a transcript of what a public page plays may come from shared work instead ([A library in its member's own store](member-stores.md)): no call is then made or booked, the member's copy is still theirs alone, and nothing tells who else has it.
 
 ### 3. Captures and place (built)
 

@@ -5,6 +5,7 @@
  * The transcript becomes timed paragraphs of the item's content, so the reader, highlights,
  * search and enrichment use it like any text. The visual pass notes what a video shows.
  */
+
 import {
   BudgetRefused,
   type Cue,
@@ -27,10 +28,12 @@ import type {
 } from "@library/schema";
 import { inlineText, youtubeVideoId } from "@library/schema";
 import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
+import { effectiveConfig } from "./ai";
 import { changeRow, changeRowRead } from "./changes";
 import { WorkloadOff } from "./integrations/models";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
+import { workedOnce } from "./shared-work";
 import { now } from "./util";
 
 /** A stage that cannot succeed by trying again: recorded as failed at once, without retries. */
@@ -264,6 +267,12 @@ export async function transcriptFor(
   snapshot: SnapshotRecord,
   userId: string,
   deps: MediaDeps,
+  /** Does a video's watching once for everybody, where the item may share it (decision 999). */
+  once: <T>(
+    input: string[],
+    work: () => Promise<T>,
+    whole: (result: T) => boolean,
+  ) => Promise<T> = (_input, work) => work(),
 ): Promise<TranscriptResult> {
   const html = snapshot.contentType.startsWith("text/html")
     ? await (await bucket.get(snapshot.key))?.text()
@@ -286,7 +295,14 @@ export async function transcriptFor(
   if (await deps.transcriptsOff?.()) throw new WorkloadOff("transcribe");
   const youtube = youtubeUrl(item);
   if (youtube) {
-    const { cues, language, partial } = await watchTranscript(models, youtube, "essential");
+    const { cues, language, partial } = await once(
+      ["watch"],
+      async () => {
+        const heard = await watchTranscript(models, youtube, "essential");
+        return { cues: heard.cues, language: heard.language, partial: !!heard.partial };
+      },
+      (heard) => !heard.partial && heard.cues.length > 0,
+    );
     // Kept, though lines may be missing: the video model's JSON broke part way (decision 611).
     if (partial)
       console.warn(
@@ -425,7 +441,7 @@ export function pageTranscript(blocks: Block[]): boolean {
  * page whose text is the transcript keeps its content as it is (decision 470).
  */
 export async function transcribeItem(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "SHARED" | "WORKLOADS">,
   library: Library,
   models: Models,
   itemId: string,
@@ -463,7 +479,18 @@ export async function transcribeItem(
         (after.enrichment === "pending" || after.enrichment === "failed"),
     };
   }
-  const result = await transcriptFor(env.SNAPSHOTS, models, item, snapshot, library.userId, deps);
+  const config = await effectiveConfig(env);
+  const from = { origin: await library.origin(itemId), url: item.url };
+  const result = await transcriptFor(
+    env.SNAPSHOTS,
+    models,
+    item,
+    snapshot,
+    library.userId,
+    deps,
+    (input, work, whole) =>
+      workedOnce(env, "transcript", from, [...input, config.watch.model], work, whole),
+  );
   if (!result.cues.length) throw new StageSkipped("nothing is said in the media");
   const userId = library.userId;
   await env.SNAPSHOTS.put(

@@ -3,10 +3,12 @@
  * of one video or recording in an item's body, put into its block. Its job is a `transcribe` job
  * whose target is the block's address; the item's own transcript has none.
  */
+
 import { admits, BudgetRefused, type Cue, type Models, watchTranscript } from "@library/ai";
 import type { BlockTranscript, Item } from "@library/schema";
 import { platformVideo } from "@library/schema/urls";
 import { passingPrefix } from "./account-removal";
+import { effectiveConfig } from "./ai";
 import { canHaveTranscript, type MediaBlock, mediaOf } from "./body-media";
 import { fairUseLevel, restingNow } from "./fair-use";
 import { WorkloadOff } from "./integrations/models";
@@ -21,6 +23,7 @@ import {
   youtubeUrl,
 } from "./media";
 import type { PipelineMessage } from "./pipeline";
+import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 
 /** Videos and recordings of one item whose transcripts are made without being asked for. */
@@ -76,7 +79,7 @@ async function listen(
 
 /** What is said in a block, by the page's captions or a model. */
 async function wordsOf(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "SHARED" | "WORKLOADS">,
   library: Library,
   models: Models,
   item: Item,
@@ -102,14 +105,36 @@ async function wordsOf(
   if (!admits(await fairUseLevel(env.DB, library.userId), priority))
     throw new BudgetRefused("transcribe", priority);
   if (await deps.transcriptsOff?.()) throw new WorkloadOff("transcribe");
+  // What a public page plays is heard once for everybody (decision 999).
+  const config = await effectiveConfig(env);
+  const from = { origin: await library.origin(item.id), url: item.url };
   if (platformVideo(block.src)) {
-    const { cues, partial } = await watchTranscript(models, block.src, priority);
+    const { cues, partial } = await workedOnce(
+      env,
+      "transcript",
+      from,
+      [block.src, "watch", config.watch.model],
+      async () => {
+        const { cues, partial } = await watchTranscript(models, block.src, priority);
+        return { cues, partial: !!partial };
+      },
+      (heard) => !heard.partial && heard.cues.length > 0,
+    );
     if (partial)
       console.warn(`transcript in the body of item ${item.id} is partial: ${cues.length} cues`);
     return cues;
   }
-  const file = await passingKey(library.userId, item.id, block.src);
-  return listen(env.SNAPSHOTS, models, file, block.src, priority, deps);
+  return workedOnce(
+    env,
+    "transcript",
+    from,
+    [block.src, "transcribe", config.transcribe.model],
+    async () => {
+      const file = await passingKey(library.userId, item.id, block.src);
+      return listen(env.SNAPSHOTS, models, file, block.src, priority, deps);
+    },
+    (cues) => cues.length > 0,
+  );
 }
 
 /**
@@ -117,7 +142,7 @@ async function wordsOf(
  * to do when the item no longer holds the block, or its transcript came another way.
  */
 export async function transcribeBlock(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "SHARED" | "WORKLOADS">,
   library: Library,
   models: Models,
   item: Item,
