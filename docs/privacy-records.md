@@ -6,7 +6,7 @@ Facts only the owner can give are not made up here. They are listed under [To be
 
 ## Who is responsible
 
-The controller is the person who runs Ink & Wit. Their name and contact address are not in this repository: the deploy writes them into the privacy policy and the terms from two repository variables, `CONTROLLER_NAME` and `CONTACT_EMAIL` (decision 967). Until both are set, the pages say that the owner of inkandwit.app is responsible and that there is no public address yet.
+The controller is the person who runs Ink & Wit. Their name and contact address are not in this repository: the deploy writes them into the privacy policy and the terms from two repository variables, `CONTROLLER_NAME` and `CONTACT_EMAIL` (decision 967). Until both are set, the pages say that the owner of inkandwit.app is responsible and that there is no public address yet. A third variable, `CONTROLLER_COUNTRY`, names the country the owner lives in, whose law the terms of use are under (decision 873); until it is set, the terms say "the country where the owner lives".
 
 To set them: in GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**, add both, and run the Deploy workflow. The address is shown to everybody, so use one made for it.
 
@@ -141,6 +141,7 @@ A member asks in Membership and the admin answers in the portal within a month (
 | What | By | State on 22/12/2026 |
 |---|---|---|
 | The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
+| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Open: the terms give the rule without the name until then (decision 873) |
 | Cloudflare's addendum is agreed to for this account | The owner | Open |
 | Anthropic's key belongs to an account under the commercial terms | The owner | Open |
 | Google's key belongs to a project with billing on | The owner | Open |
