@@ -101,6 +101,8 @@
   // Makes and keeps feeds for pages that have none (decision 1012): the feeds Worker, deployed first.
   "services": [
     { "binding": "FEEDS", "service": "library-feeds", "entrypoint": "FeedsService" },
+    // Work on public content, done once for everybody (decision 999): deployed first too.
+    { "binding": "SHARED", "service": "library-shared", "entrypoint": "SharedWorkService" },
     // What the keeper knows, for the admin portal's Health page (decision 1079).
     { "binding": "KEEPER", "service": "library-keeper", "entrypoint": "KeeperService" }
   ],
@@ -228,6 +230,12 @@
       "durable_objects": { "bindings": [{ "name": "LIBRARIAN", "class_name": "Librarian" }] },
       "services": [
         { "binding": "FEEDS", "service": "library-feeds-staging", "entrypoint": "FeedsService" },
+        // Work on public content, done once for everybody (decision 999): deployed first too.
+        {
+          "binding": "SHARED",
+          "service": "library-shared-staging",
+          "entrypoint": "SharedWorkService"
+        },
         {
           "binding": "KEEPER",
           "service": "library-keeper-staging",
@@ -365,6 +373,12 @@
       "durable_objects": { "bindings": [{ "name": "LIBRARIAN", "class_name": "Librarian" }] },
       "services": [
         { "binding": "FEEDS", "service": "library-feeds-production", "entrypoint": "FeedsService" },
+        // Work on public content, done once for everybody (decision 999): deployed first too.
+        {
+          "binding": "SHARED",
+          "service": "library-shared-production",
+          "entrypoint": "SharedWorkService"
+        },
         {
           "binding": "KEEPER",
           "service": "library-keeper-production",

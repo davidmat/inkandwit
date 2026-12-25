@@ -47,6 +47,7 @@ import { accountKept, accountOpen, accountOpenSql } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
+import { fetchedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { now, sha256Hex } from "./util";
 
@@ -328,7 +329,13 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
         (incoming
           ? await incoming.text()
           : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
-            (await deps.fetchPage(item.url, () => library.markUnrendered(item.id, now())))));
+            // A public page is read once a day for everybody (decision 999).
+            (await fetchedOnce(
+              env,
+              item.url,
+              (unrendered) => deps.fetchPage(item.url, unrendered),
+              () => library.markUnrendered(item.id, now()),
+            ))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);

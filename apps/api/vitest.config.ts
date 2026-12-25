@@ -20,6 +20,8 @@ export default defineConfig(async () => {
           // Tests put a stand-in in its place (`useFeeds`).
           serviceBindings: {
             FEEDS: () => new Response("no feeds Worker", { status: 503 }),
+            // Likewise (`useSharedWork`); a test that does not ask for it has no shared work.
+            SHARED: () => new Response("no shared work Worker", { status: 503 }),
             // Likewise (`useKeeper`).
             KEEPER: () => new Response("no keeper", { status: 503 }),
           },
@@ -46,6 +48,7 @@ export default defineConfig(async () => {
         "./test/agent.ts",
         "./test/mail.ts",
         "./test/feeds.ts",
+        "./test/shared.ts",
       ],
       isolate: false,
       // The files share one Workers runtime, and a busy CI runner pushes the slow ones (re-embedding,
