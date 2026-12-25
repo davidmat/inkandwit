@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { ItemContent, SaveResponse, sharedAddress, sharedKey } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeEpub } from "../../../packages/extractor/test/make-epub";
 import { picturesOf } from "../src/body-media";
 import { Library } from "../src/library";
 import { useSharedWork } from "../src/shared-work";
@@ -222,6 +223,77 @@ describe("what is not public never asks shared work", () => {
       },
     });
     expect(shared.calls).toEqual([]);
+    expect(await new Library(env.DB, userId).origin(id)).toBe("private");
+  });
+
+  // Every stage that would ask for a public page runs here, and none asks.
+  it("a page the member's browser sent, with a figure and a recording in it", async () => {
+    const gateway = resetModels();
+    gateway.description = "A line falls from ninety to twelve.";
+    const { cookie } = await createUser();
+    const words = (said: string) =>
+      `<p>${said} This paragraph has words enough to be read as a part of an ordinary article.</p>`;
+    const html = `<!doctype html><html lang="en"><head><title>A walk</title></head><body><article>
+      <h1>A walk</h1>${words("Before it.")}
+      <figure><img src="https://cdn.example/private-count.png" alt=""><figcaption>Figure 1: the count</figcaption></figure>
+      <audio controls src="https://cdn.example/private-walk.mp3"></audio>
+      ${words("After it.")}${words("The end of it.")}</article></body></html>`;
+    const id = await saved(cookie, { url: "https://example.com/private-walk", html });
+    const outcomes = await drainQueue({
+      ...noFetch,
+      fetchFile: async (address: string) => {
+        const sound = address.endsWith(".mp3");
+        const bytes = sound
+          ? new TextEncoder().encode("We walked up to the tarn before the light went.")
+          : new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+        return new Response(bytes, {
+          headers: {
+            "Content-Type": sound ? "audio/mpeg" : "image/png",
+            "Content-Length": String(bytes.byteLength),
+          },
+        });
+      },
+    });
+    const stages = outcomes.map((outcome) => outcome.body.stage);
+    for (const stage of ["snapshot", "extract", "picture", "media", "enrich"])
+      expect(stages).toContain(stage);
+    expect(gateway.callsFor("describe").length).toBeGreaterThan(0);
+    expect(gateway.callsFor("transcribe").length).toBeGreaterThan(0);
+    expect(await text(cookie, id)).toContain("walked up to the tarn");
+    expect(shared.calls).toEqual([]);
+    expect(shared.kept.size).toBe(0);
+  });
+
+  it("a book the member gave, with a figure in it", async () => {
+    const gateway = resetModels();
+    gateway.description = "A plate of a mill.";
+    const { id: userId, cookie } = await createUser();
+    const book = makeEpub(
+      [
+        {
+          file: "one.xhtml",
+          html: `<h1>One</h1><p>A chapter of a book, with words enough to be read as one.</p><figure><img src="../images/cover.jpg" alt=""/><figcaption>Plate 1</figcaption></figure>`,
+        },
+      ],
+      { title: "Plates", author: "Ann Author", language: "en" },
+    );
+    const upload = await call("/uploads?name=private-plates.epub", {
+      method: "POST",
+      cookie,
+      body: book,
+      headers: { "Content-Type": "application/epub+zip", "Content-Length": String(book.byteLength) },
+    });
+    const { id } = SaveResponse.parse(await upload.json());
+    const outcomes = await drainQueue();
+    expect(outcomes.map((outcome) => outcome.body.stage)).toEqual([
+      "snapshot",
+      "extract",
+      "picture",
+      "enrich",
+    ]);
+    expect(gateway.callsFor("describe").length).toBeGreaterThan(0);
+    expect(shared.calls).toEqual([]);
+    expect(shared.kept.size).toBe(0);
     expect(await new Library(env.DB, userId).origin(id)).toBe("private");
   });
 });
