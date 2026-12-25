@@ -105,24 +105,42 @@ describe("saving", () => {
     const withToken = await saved({ url: "https://example.com/origin-doc?token=abc" });
     await drainQueue({ fetchPage });
     expect(fetchPage).toHaveBeenCalledTimes(2);
+    queued.length = 0;
     const library = new Library(env.DB, userId);
     expect(await library.origin(fromBrowser)).toBe("private");
     expect(await library.origin(fromServer)).toBe("fetched");
     expect(await library.origin(withToken)).toBe("private");
     // An item with no snapshot yet has nothing public about it.
     expect(await library.origin("no-such-item")).toBe("private");
-    // The newest capture decides: a page the member's browser gives later, over one our servers
-    // read, is private from then on.
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    await library.recordSnapshot(fromServer, {
-      key: "snapshots/test/later",
-      captureMethod: "client",
-      origin: "private",
-      contentHash: "0".repeat(64),
+    // A page the member's browser gave makes the item private, and a later read of ours does
+    // not make it public again, even one recorded in the same millisecond.
+    const snapshot = (origin: "private" | "fetched", key: string) =>
+      library.recordSnapshot(fromServer, {
+        key,
+        captureMethod: origin === "private" ? "client" : "server",
+        origin,
+        contentHash: "0".repeat(64),
+        contentType: "text/html",
+        size: 1,
+      });
+    await snapshot("private", "snapshots/test/browser");
+    expect(await library.origin(fromServer)).toBe("private");
+    await snapshot("fetched", "snapshots/test/ours-again");
+    expect(await library.origin(fromServer)).toBe("private");
+    // With only reads of ours, the last one recorded is the one read, whatever the clock says.
+    const other = await saved({ url: "https://example.com/origin-twice" });
+    await drainQueue({ fetchPage });
+    await env.DB.prepare("UPDATE snapshots SET created_at = 1 WHERE item_id = ?").bind(other).run();
+    await library.recordSnapshot(other, {
+      key: "snapshots/test/public-id",
+      captureMethod: "server",
+      origin: "public-id",
+      contentHash: "1".repeat(64),
       contentType: "text/html",
       size: 1,
     });
-    expect(await library.origin(fromServer)).toBe("private");
+    await env.DB.prepare("UPDATE snapshots SET created_at = 1 WHERE item_id = ?").bind(other).run();
+    expect(await library.origin(other)).toBe("public-id");
   });
 
   it("fetches the page on the server when the client sent only a URL", async () => {

@@ -536,7 +536,7 @@ export class Library {
   async getSnapshot(itemId: string): Promise<SnapshotRecord | null> {
     const row = await this.db
       .prepare(
-        "SELECT id, r2_key, capture_method, origin, content_hash, content_type, size FROM snapshots WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        "SELECT id, r2_key, capture_method, origin, content_hash, content_type, size FROM snapshots WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first<{
@@ -563,11 +563,24 @@ export class Library {
 
   /**
    * Where an item's content came from: its newest snapshot's origin, and `private` while it has
-   * none. Whatever is made from the content (its text, a transcript, a summary) has this origin
-   * too, so a stage asks here before it asks shared work (decision 999).
+   * none or once any snapshot it keeps is private. A page the member's own browser gave is never
+   * outweighed by a read of ours, whichever came last. Whatever is made from the content (its
+   * text, a transcript, a summary) has this origin too, so a stage asks here before it asks
+   * shared work (decision 999).
    */
   async origin(itemId: string): Promise<Origin> {
-    return (await this.getSnapshot(itemId))?.origin ?? "private";
+    const row = await this.db
+      .prepare(
+        `SELECT origin,
+                EXISTS (SELECT 1 FROM snapshots p WHERE p.user_id = s.user_id AND p.item_id = s.item_id
+                          AND p.deleted_at IS NULL AND p.origin = 'private') AS private
+         FROM snapshots s
+         WHERE s.user_id = ? AND s.item_id = ? AND s.deleted_at IS NULL
+         ORDER BY s.created_at DESC, s.rowid DESC LIMIT 1`,
+      )
+      .bind(this.userId, itemId)
+      .first<{ origin: Origin; private: number }>();
+    return !row || row.private ? "private" : row.origin;
   }
 
   /** Records the stored snapshot, moves the item on to extraction and queues that job. */
