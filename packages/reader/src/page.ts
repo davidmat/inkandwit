@@ -15,6 +15,8 @@ export type PageLine =
   | { type: "figure"; highlight: string };
 
 const CITE = /\[(item|highlight|note):([A-Za-z0-9-]+)\]/g;
+/** A page is drawn without bold, so its marks are no words of it. */
+const BOLD = /\*\*(.+?)\*\*/g;
 const FIGURE = /^\[figure:([A-Za-z0-9-]+)\]$/;
 
 /** A line's words and citations. Words end where a citation begins, without the space between. */
@@ -36,7 +38,7 @@ export function pageLines(body: string): PageLine[] {
   for (const block of body.split(/\n{2,}/)) {
     let list: PagePart[][] | null = null;
     for (const raw of block.split("\n")) {
-      const line = raw.trim().replace(/\*\*(.+?)\*\*/g, "$1");
+      const line = raw.trim().replace(BOLD, "$1");
       if (!line) continue;
       if (/^[-*] /.test(line)) {
         if (!list) {
@@ -59,11 +61,15 @@ export function pageLines(body: string): PageLine[] {
 
 /** The words of a body alone, as a comment's passage is found in them. */
 export function pageWords(body: string): string {
-  return body
-    .replace(/^\[figure:[A-Za-z0-9-]+\]$/gm, "")
-    .replace(CITE, "")
-    .replace(/^#+ /gm, "")
-    .replace(/\s+/g, " ");
+  return (
+    body
+      .replace(/^\[figure:[A-Za-z0-9-]+\]$/gm, "")
+      // With the space before it, as it is drawn.
+      .replace(new RegExp(`\\s*${CITE.source}`, "g"), "")
+      .replace(BOLD, "$1")
+      .replace(/^#+ /gm, "")
+      .replace(/\s+/g, " ")
+  );
 }
 
 /** A passage somebody selected, with the words around it that tell it from the same words elsewhere. */

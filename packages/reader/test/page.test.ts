@@ -41,6 +41,14 @@ it("gives a selected passage with the words around it", () => {
   const passage = pagePassage(BODY, "One thread\nsays so.");
   expect(passage?.quote).toBe("One thread says so.");
   expect(pageWords(BODY)).toContain(`${passage?.prefix}One thread says so.${passage?.suffix}`);
+  // Bold is not drawn, so its marks are in no passage.
+  expect(pagePassage(BODY, "They may not")).toEqual({
+    quote: "They may not",
+    prefix: "Tools and checks around a model. ",
+    suffix: " last. Will it last - One thread says so",
+  });
+  // The space before a citation is not drawn.
+  expect(pageWords("In a decade [item:a1] [note:n1]. Then")).toBe("In a decade. Then");
   // Words the page does not hold are still what was selected.
   expect(pagePassage(BODY, "zebra")).toEqual({ quote: "zebra", prefix: "", suffix: "" });
 });

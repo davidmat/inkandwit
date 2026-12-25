@@ -182,6 +182,8 @@ final class ChatModel {
     var subject: Card?
     /// Goes up with each message sent: a conversation asked for before it does not hold it.
     private var turn = 0
+    /// How many days the API keeps a message, as it last said.
+    private var keepDays = 7
     private var following: [String: Task<Void, Never>] = [:]
 
     init(library: Library) {
@@ -192,6 +194,7 @@ final class ChatModel {
             let day = 24.0 * 3_600_000
             let first = milliseconds() - Double(kept.keepDays) * day
             messages = kept.messages.filter { $0.createdAt >= first }
+            keepDays = kept.keepDays
         }
     }
 
@@ -206,6 +209,7 @@ final class ChatModel {
             let found = try await library.read("chat") { try await library.api.chat() }
             guard mine == turn, !isSending else { return }
             messages = found.messages
+            keepDays = found.keepDays
             failure = nil
             for message in found.messages where !message.isFinished { follow(message.id) }
         } catch let failure as Failure {
@@ -225,7 +229,8 @@ final class ChatModel {
         turn += 1
         do {
             let sent = try await library.api.say(words, about: subject?.id)
-            draft = ""
+            // What was typed while it was sent is the next message.
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == words { draft = "" }
             subject = nil
             failure = nil
             keepDraft()
@@ -282,7 +287,7 @@ final class ChatModel {
 
     private func keep() {
         guard library.me != nil, let messages else { return }
-        try? library.kept.keep(ChatHistory(messages: messages, keepDays: 7), as: "chat")
+        try? library.kept.keep(ChatHistory(messages: messages, keepDays: keepDays), as: "chat")
     }
 
     private func follow(_ answer: String) {

@@ -213,12 +213,12 @@ struct LibrarianTests {
 
     @Test func sourcesHaveTheNumbersOfTheText() {
         let drawn = page(
-            "One. [item:a][highlight:h]\n\nTwo. [highlight:h][note:gone]\n\n[figure:f]\n\nThree. [item:b]",
+            "One. [item:a][highlight:h]\n\n## No [note:head]\nTwo [figure:in]. [highlight:h][note:gone]\n\n[figure:f]\n\nThree. [item:b]",
             [
                 citation(.item, "a", item: "a"), citation(.highlight, "h", item: "a"),
                 citation(.item, "b", item: "b"),
             ])
-        // A figure of nothing is not drawn, so it takes no number.
+        // A figure of nothing, one within a line and what is in a heading take no number.
         #expect(drawn.sources.map(\.id) == ["item:a", "highlight:h", "note:gone", "item:b"])
         #expect(drawn.sources.map(\.number) == [1, 2, 3, 4])
         #expect(drawn.sourceGroups.map { $0.sources.map(\.number) } == [[1, 2], [3], [4]])

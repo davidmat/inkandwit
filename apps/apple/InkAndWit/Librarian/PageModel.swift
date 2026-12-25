@@ -115,18 +115,28 @@ struct LinkGroup {
 
 extension Page {
     /// The sources in the order they are first cited, as the text numbers them
-    /// (`packages/reader/src/page.ts`).
+    /// (`pageLines` in packages/reader/src/page.ts): a figure is a line of its own, and what stands
+    /// in a heading is drawn as it is.
     var sources: [PageSource] {
         let held = Dictionary(
             citations.map { ("\($0.type.rawValue):\($0.id)", $0) }, uniquingKeysWith: { first, _ in first })
         var found: [PageSource] = []
-        for match in body.matches(of: /\[(item|highlight|note|figure):([A-Za-z0-9\-]+)\]/) {
-            let isFigure = match.output.1 == "figure"
-            let key = "\(isFigure ? "highlight" : match.output.1):\(match.output.2)"
-            // A figure of what is gone is not drawn, and has no number.
-            if isFigure, held[key]?.capture == nil { continue }
-            guard !found.contains(where: { $0.id == key }) else { continue }
+        func cite(_ key: String) {
+            guard !found.contains(where: { $0.id == key }) else { return }
             found.append(PageSource(number: found.count + 1, id: key, citation: held[key]))
+        }
+        for raw in body.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+                .replacing(/\*\*(.+?)\*\*/) { $0.output.1 }
+            if let figure = line.wholeMatch(of: /\[figure:([A-Za-z0-9\-]+)\]/) {
+                // A figure of what is gone is not drawn, and has no number.
+                let key = "highlight:\(figure.output.1)"
+                if held[key]?.capture != nil { cite(key) }
+            } else if line.prefixMatch(of: /#{1,6} /) == nil {
+                for match in line.matches(of: /\[(item|highlight|note):([A-Za-z0-9\-]+)\]/) {
+                    cite("\(match.output.1):\(match.output.2)")
+                }
+            }
         }
         return found
     }

@@ -4,6 +4,7 @@
  * page; a Topic is commented on through its Topic page. The Librarian answers with a revision and
  * a reply, which closes the thread; a reply from the owner reopens it.
  */
+import { pageWords } from "@library/reader/page";
 import { anchor } from "@library/reader/text";
 import type {
   ActivityOrigin,
@@ -295,7 +296,9 @@ function toComment(
     kind: row.kind,
     mark: row.mark,
     quote: row.quote,
-    anchored: position !== null,
+    // A passage of more than one sentence, or with bold in it, is in the page's words and not in its
+    // source, where the citations stand between them.
+    anchored: position !== null || (!!row.quote && pageWords(body).includes(row.quote)),
     start: position?.start ?? null,
     end: position?.end ?? null,
     author: row.author,
