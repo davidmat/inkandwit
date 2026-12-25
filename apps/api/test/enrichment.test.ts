@@ -42,10 +42,15 @@ describe("enrichment of a saved item", () => {
     // The item's vector is in the user's namespace.
     expect(vectors.vectors.has(`${userId}|item:${id}`)).toBe(true);
 
-    // The summary call went to the summarise alias; decisions to decide; the vector to embed.
-    expect(gateway.callsFor("summarise").map((c) => c.model)).toEqual([
+    // The summary's two calls (decision 1003) went to the summarise alias; decisions to decide;
+    // the vector to embed. Only the second call is told anything about the owner.
+    const asked = gateway.callsFor("summarise");
+    expect(asked.map((c) => c.model)).toEqual([
+      workloadConfig(env).summarise?.model,
       workloadConfig(env).summarise?.model,
     ]);
+    expect(JSON.stringify(asked[0]?.body)).not.toMatch(/the owner|main Topics/);
+    expect(JSON.stringify(asked[1]?.body)).toContain("Key points:");
     expect(gateway.callsFor("decide")).toHaveLength(1);
     expect(gateway.callsFor("embed")).toHaveLength(1);
 
@@ -59,6 +64,7 @@ describe("enrichment of a saved item", () => {
     expect(calls.map((r) => `${r.workload}:${r.priority}`).sort()).toEqual([
       "decide:essential",
       "embed:essential",
+      "summarise:essential",
       "summarise:essential",
     ]);
     expect(calls.every((r) => r.cost_micro_eur > 0)).toBe(true);
@@ -226,7 +232,12 @@ describe("short English summaries (decision 550)", () => {
     )
       .bind(userId)
       .all<{ priority: string }>();
-    expect(priorities.results.map((r) => r.priority)).toEqual(["essential", "standard"]);
+    expect(priorities.results.map((r) => r.priority)).toEqual([
+      "essential",
+      "essential",
+      "standard",
+      "standard",
+    ]);
 
     const rows = await env.DB.prepare("SELECT DISTINCT generator FROM renditions WHERE item_id = ?")
       .bind(id)

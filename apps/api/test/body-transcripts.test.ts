@@ -165,8 +165,8 @@ describe("a transcript in the body", () => {
     });
     // One summary, which knows what the recording says.
     expect(outcomes.map((o) => o.body.stage)).toEqual(["snapshot", "extract", "media", "enrich"]);
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
-    expect(JSON.stringify(gateway.callsFor("summarise")[0]?.body)).toContain("capercaillie");
+    expect(gateway.summaries()).toHaveLength(1);
+    expect(JSON.stringify(gateway.summaries()[0]?.body)).toContain("capercaillie");
     const found = await json("/search?q=capercaillie", cookie, SearchResponse);
     expect(found.results.map((r) => r.itemId)).toEqual([id]);
     expect(await bodyOf(id, cookie)).toEqual([
@@ -221,7 +221,7 @@ describe("a transcript in the body", () => {
     const states = async () => (await bodyOf(id, cookie)).map((b) => b.status);
     expect(await states()).toEqual(["done", "done", "done", "none"]);
     // One summary for the three.
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
 
     expect((await ask(id, cookie, audioAt("four"))).status).toBe(202);
     expect(await states()).toEqual(["done", "done", "done", "pending"]);
@@ -237,8 +237,8 @@ describe("a transcript in the body", () => {
       "standard",
     ]);
     // The summary is written again, and knows the fourth too.
-    expect(gateway.callsFor("summarise")).toHaveLength(2);
-    expect(JSON.stringify(gateway.callsFor("summarise")[1]?.body)).toContain("says four");
+    expect(gateway.summaries()).toHaveLength(2);
+    expect(JSON.stringify(gateway.summaries()[1]?.body)).toContain("says four");
     expect((await json(`/items/${id}`, cookie, Item)).enrichment).toBe("done");
   });
 
@@ -297,7 +297,7 @@ describe("a transcript in the body", () => {
     await drainQueue();
     expect(gateway.callsFor("transcribe")).toHaveLength(0);
     // The summary does not wait for it, and the reader offers it.
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
     expect((await bodyOf(id, cookie))[0]?.status).toBe("none");
     await ask(id, cookie, audioAt("dear"));
     await drainQueue(speaking({ [audioAt("dear")]: "Asked for." }));
@@ -513,7 +513,7 @@ describe("a transcript in the body", () => {
       expect(outcomes.find((o) => o.body.stage === "media")?.result).toBe("ack");
       expect(asked).toEqual([]);
       expect((await bodyOf(id, cookie))[0]?.status).toBe("pending");
-      expect(gateway.callsFor("summarise")).toHaveLength(1);
+      expect(gateway.summaries()).toHaveLength(1);
       // Never counted, so never given up.
       for (let i = 0; i < MAX_ATTEMPTS + 1; i++) {
         await stall(userId);
@@ -526,7 +526,7 @@ describe("a transcript in the body", () => {
     await sweep(id);
     await drainQueue(speaking(says));
     expect((await bodyOf(id, cookie))[0]?.status).toBe("done");
-    expect(JSON.stringify(gateway.callsFor("summarise").at(-1)?.body)).toContain("once it is on");
+    expect(JSON.stringify(gateway.summaries().at(-1)?.body)).toContain("once it is on");
   });
 });
 

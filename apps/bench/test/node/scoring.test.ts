@@ -125,9 +125,10 @@ describe("scoring one case", () => {
     });
     expect(outcome).toMatchObject({ status: "ok", score: 0.75, parts: { checks: 1, judge: 0.5 } });
     expect(outcome.note).toBe("Thin.");
-    expect(meter.usage).toEqual({ input: 1000, output: 100 });
-    // 1000 × 2 + 100 × 4 US dollars per million tokens, at 1 euro a dollar.
-    expect(meter.costMicroEur).toBe(2400);
+    // Both of the summary's calls are metered (decision 1003), each as the stand-in answers.
+    expect(meter.usage).toEqual({ input: 2000, output: 200 });
+    // Twice 1000 × 2 + 100 × 4 US dollars per million tokens, at 1 euro a dollar.
+    expect(meter.costMicroEur).toBe(4800);
   });
 
   it("summarise: a reply in the wrong language loses that check", async () => {

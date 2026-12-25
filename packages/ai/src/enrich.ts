@@ -56,42 +56,11 @@ export type Renditions = z.infer<typeof Renditions>;
 /** The renditions' lists, which a model may write as one repeated key per item (#205). */
 export const RENDITION_LISTS = ["keyPoints", "tags", "topics"] as const;
 
-export function summariseMessages(item: EnrichInput, owner: OwnerContext): ChatMessage[] {
-  const context = [
-    owner.topics.length ? `The owner's main Topics: ${owner.topics.join(", ")}.` : "",
-    owner.recent.length
-      ? `Passages the owner highlighted or noted recently:\n${owner.recent.map((r) => `- ${r}`).join("\n")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  return [
-    {
-      role: "system",
-      content: [
-        "You write renditions of an item saved to a personal library.",
-        "Write summary, keyPoints and whyItMatters in English, whatever the item's language (translate if needed).",
-        "Be brief: the owner scans these at a glance. No filler, no throat-clearing, no 'this article explains'; state the point itself.",
-        `summary: the gist in one sentence of at most ${SUMMARY_WORDS} words.`,
-        `keyPoints: three to five points, each a short line of at most ${KEY_POINT_WORDS} words; fragments are fine, no full stop needed.`,
-        `whyItMatters: one sentence of at most ${WHY_WORDS} words addressed to the owner ("you") on why this item is worth their time, grounded in their Topics and highlights when given; otherwise in what the item offers.`,
-        "language: the item's language as a BCP 47 code.",
-        "tags: three to eight lowercase English keywords (technologies, techniques, named concepts); topics: one to three broader English subject areas in title case.",
-        "Reply with one JSON object only with the keys summary, keyPoints, whyItMatters, language, tags, topics.",
-      ].join(" "),
-    },
-    {
-      role: "user",
-      content: `${context ? `${context}\n\n` : ""}Item: ${item.title ?? "(untitled)"} (${item.type}, ${item.site ?? item.url})\nURL: ${item.url}\n\n${item.text.slice(0, TEXT_LIMIT)}`,
-    },
-  ];
-}
-
 /**
- * The summary's call in two (decision 999, #554). `gistMessages` is given the item alone, so what
- * it writes says nothing of who saved it and can be kept for every member who saves the same
- * public page. `whyMessages` is given that gist and the owner's context, and writes the one line
- * that is addressed to them. Together they ask for what `summariseMessages` asks for in one call.
+ * The summary's two calls (decisions 999, 1000 and 1003). `gistMessages` is given the item alone,
+ * so what it writes says nothing of who saved it and is kept once for every member who saves the
+ * same public page. `whyMessages` is given that gist and the owner's context, and writes the one
+ * line that is addressed to them.
  */
 export const Gist = Renditions.omit({ whyItMatters: true });
 export type Gist = z.infer<typeof Gist>;

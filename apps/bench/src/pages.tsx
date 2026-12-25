@@ -656,7 +656,7 @@ export const WorkloadsPage: FC<{
                     <td>{r.modelKey}</td>
                     <td>
                       {r.version}
-                      {versionNote(r.version, w.version)}
+                      {versionNote(r.version, w.version, w.workload)}
                     </td>
                     <td class="num">{score(r.score)}</td>
                     <td class="num">{r.cases}</td>

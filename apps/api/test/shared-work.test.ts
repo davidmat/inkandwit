@@ -120,6 +120,10 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
       "keep fetch",
       "find extract",
       "keep extract",
+      "find gist",
+      "keep gist",
+      "find embed",
+      "keep embed",
     ]);
     shared.calls.length = 0;
     const second = await saved(bob.cookie, { url });
@@ -127,6 +131,8 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
     expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
       "find fetch",
       "find extract",
+      "find gist",
+      "find embed",
     ]);
     expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
     const item = async (cookie: string, id: string) =>
@@ -145,6 +151,11 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
       "find fetch",
       "find extract",
       "keep extract",
+      // The summary's call names the address as it was written, so it is asked again; the
+      // vector is made from the title, the summary and the text, which are the same.
+      "find gist",
+      "keep gist",
+      "find embed",
     ]);
   });
 
@@ -182,6 +193,61 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
     const { cookie } = await createUser();
     await saved(cookie, { url: "https://x.com/someone/status/1234567890123456789" });
     await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(shared.calls).toEqual([]);
+  });
+});
+
+describe("a public page is summarised once for everybody (decisions 999 and 1003)", () => {
+  it("asks the model for the summary once, and for each member's own line each time", async () => {
+    const gateway = resetModels();
+    const [alice, bob] = [await createUser(), await createUser()];
+    // What the library says about Bob: it may reach his own line, and nothing that is kept.
+    const at = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'Beekeeping', ?, ?)",
+    )
+      .bind(crypto.randomUUID(), bob.id, at, at)
+      .run();
+    const url = "https://example.com/shared-summarised";
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(gateway.summaries()).toHaveLength(1);
+    expect(gateway.callsFor("summarise")).toHaveLength(2);
+    expect(gateway.callsFor("embed")).toHaveLength(1);
+
+    const second = await saved(bob.cookie, { url });
+    await drainQueue();
+    // No summary and no vector is made again; the line addressed to Bob is.
+    expect(gateway.summaries()).toHaveLength(1);
+    expect(gateway.callsFor("embed")).toHaveLength(1);
+    expect(gateway.callsFor("summarise")).toHaveLength(3);
+    const summary = async (cookie: string, id: string) =>
+      (
+        (await (await call(`/items/${id}/enrichment`, { headers: { cookie } })).json()) as {
+          summary: string;
+        }
+      ).summary;
+    expect(await summary(bob.cookie, second)).toBe(await summary(alice.cookie, first));
+    expect(await summary(bob.cookie, second)).toBeTruthy();
+    // Nothing of a member is in what is kept.
+    const kept = JSON.stringify([...shared.kept.values()].map((entry) => entry.value));
+    expect(kept).not.toContain("whyItMatters");
+    expect(kept).not.toContain("Beekeeping");
+    expect(kept).not.toContain(alice.id);
+    expect(kept).not.toContain(bob.id);
+  });
+
+  it("summarises for the member alone a page their browser sent", async () => {
+    const gateway = resetModels();
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-not-summarised";
+    await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    await saved(bob.cookie, { url, html: ARTICLE });
+    shared.calls.length = 0;
+    await drainQueue();
+    expect(gateway.summaries()).toHaveLength(2);
+    expect(gateway.callsFor("embed")).toHaveLength(2);
     expect(shared.calls).toEqual([]);
   });
 });

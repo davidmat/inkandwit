@@ -47,7 +47,6 @@ export async function executeCase<W extends BenchWorkload>(input: {
   base: WorkloadConfig;
   bench: BenchConfig;
   judged: boolean;
-  summaryInTwo?: boolean;
   candidateRunner: Runner;
   judgeRunner: Runner;
   media: (spent: (microEur: number) => void) => Media;
@@ -88,7 +87,6 @@ export async function executeCase<W extends BenchWorkload>(input: {
       voice += spent;
     }),
     ...(input.documentVectors ? { documentVectors: input.documentVectors } : {}),
-    ...(input.summaryInTwo ? { summaryInTwo: true } : {}),
   };
   // A scorer that throws still spent what its calls cost: that is settled, not zero (#280).
   let outcome: Awaited<ReturnType<typeof scoreCase>>;

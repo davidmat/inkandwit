@@ -413,7 +413,7 @@ describe("video and audio", () => {
     expect(await job()).toMatchObject({ status: "done" });
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
     expect(media.transcript.source).toBe("transcribe");
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
   });
 
   it("a podcast page is an audio item, and its audio file is fetched and transcribed", async () => {

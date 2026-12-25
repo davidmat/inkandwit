@@ -156,7 +156,7 @@ describe("fair use", () => {
 
     // A save is still summarised: the summary is essential (decision 230).
     expect((await enrichmentOf(cookie, item)).summary).not.toBeNull();
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
     expect(gateway.callsFor("decide")).toHaveLength(1);
     expect(gateway.callsFor("embed")).toHaveLength(1);
 
