@@ -24,6 +24,12 @@ import type { PipelineMessage } from "./pipeline";
 import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 
+/** The describe model and its fallback, as a shared key names them. */
+async function describedBy(env: Env): Promise<string> {
+  const { describe } = await effectiveConfig(env);
+  return `${describe?.model ?? ""}|${describe?.fallback ?? ""}`;
+}
+
 /** Figures of one item that are described, all without being asked for. */
 export const AUTOMATIC_DESCRIPTIONS = 4;
 
@@ -134,7 +140,8 @@ export async function describePicture(
         target,
         await sha256Hex(picture.image?.data ?? picture.markup ?? ""),
         await sha256Hex(`${DESCRIBE_FIGURE_INSTRUCTIONS}\n${context}`),
-        (await effectiveConfig(env)).describe?.model ?? "",
+        // With its fallback, whose answer it may be.
+        await describedBy(env),
       ],
       () => models.describe(picture.image, DESCRIBE_FIGURE_INSTRUCTIONS, context, "optional"),
       // A model that said nothing is asked again by the next to save the page.

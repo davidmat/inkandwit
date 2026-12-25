@@ -77,10 +77,16 @@ async function renditionsOf(
         lists: RENDITION_LISTS,
       }),
     );
+  // The key names the answer's fields, so a change to what a gist holds makes a new key: work
+  // kept once is never replaced, and every member would be asked for again under the old one.
   const found = Gist.safeParse(
-    await once("gist", [await sha256Hex(JSON.stringify(messages))], ask),
+    await once(
+      "gist",
+      [await sha256Hex(JSON.stringify(messages)), Object.keys(Gist.shape).sort().join(",")],
+      ask,
+    ),
   );
-  // Kept in a shape this code no longer reads: asked again, for this member.
+  // Kept badly all the same: asked again, for this member.
   const gist = found.success ? found.data : await ask();
   const why = Why.parse(
     await models.chatJson("summarise", whyMessages(input, gist, owner), importance, {
