@@ -1,6 +1,14 @@
 /** The demo library: what the API answers to the app's reads, from the web screens' fixtures. */
 import { contentText } from "@library/reader";
-import type { ConnectorList, Item, SyncPage } from "@library/schema";
+import type {
+  CardList,
+  ChatHistory,
+  ConnectorList,
+  Item,
+  Page,
+  PageList,
+  SyncPage,
+} from "@library/schema";
 import * as F from "../../web/screens/fixtures";
 
 const on = (shelf: Item["shelf"]) => F.ITEMS.filter((item) => item.shelf === shelf);
@@ -23,6 +31,14 @@ const entryTexts = Object.fromEntries(
       F.entryContent(id, origin),
     ]),
   ),
+);
+
+/** Every page of the index: the two that are written out, and the others with the first one's text. */
+const pages = Object.fromEntries(
+  F.PAGES.map((page) => {
+    const written = [F.PAGE, F.TOPIC_PAGE].find(({ id }) => id === page.id);
+    return [`/pages/${page.id}`, written ?? ({ ...F.PAGE, ...page, comments: [] } satisfies Page)];
+  }),
 );
 
 export const DEMO = {
@@ -66,5 +82,11 @@ export const DEMO = {
     ...entryTexts,
     "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,
     "/sources/discover": F.DISCOVERY,
+    "/bulletin": { cards: [...F.CARDS, F.QUOTED_CARD], next: null } satisfies CardList,
+    "/bulletin?history=true": { cards: F.PAST_CARDS, next: null } satisfies CardList,
+    "/chat": { messages: F.CHAT, keepDays: 7 } satisfies ChatHistory,
+    "/encyclopedia": F.ENCYCLOPEDIA,
+    "/pages": { pages: F.PAGES, next: null } satisfies PageList,
+    ...pages,
   },
 };

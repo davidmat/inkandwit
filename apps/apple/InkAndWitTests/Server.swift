@@ -23,6 +23,8 @@ final class Server: Transport {
     /// Answers a request before the library does.
     var instead: (Asked) -> (String, Int)? = { _ in nil }
     private(set) var asked: [Asked] = []
+    /// What a stream says, one line after the other. The connection then ends.
+    var streamed: [String] = []
     private var made = 0
 
     /// The changes it was sent.
@@ -87,6 +89,14 @@ final class Server: Transport {
         asked.append(one)
         if let (body, status) = instead(one) { return (Data(body.utf8), status) }
         return answer(one, isFirst: url.query() == nil)
+    }
+
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+        if isAway { throw URLError(.notConnectedToInternet) }
+        for line in streamed {
+            each(line)
+            await Task.yield()
+        }
     }
 
     private func answer(_ asked: Asked, isFirst: Bool) -> (Data, Int) {

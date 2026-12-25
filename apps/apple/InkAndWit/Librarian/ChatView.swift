@@ -1,0 +1,280 @@
+import SwiftUI
+
+/// Chat: the one conversation with the Librarian. An answer appears as it is written, and is kept,
+/// so it is there whole when the app is opened again.
+struct ChatView: View {
+    @Environment(LibrarianModel.self) private var librarian
+    @Environment(\.scenePhase) private var phase
+    @State private var position = ScrollPosition(edge: .bottom)
+    @FocusState private var isTyping: Bool
+
+    private var chat: ChatModel { librarian.chat }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                ForEach(days, id: \.first?.id) { day in
+                    Text(dayWords(day[0].createdAt))
+                        .font(.meta)
+                        .foregroundStyle(Ink.inkMuted)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(day) { MessageView(message: $0) }
+                }
+            }
+            .padding(.horizontal, Theme.margin)
+            .padding(.vertical, 12)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($position)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Ink.paper.color.ignoresSafeArea())
+        .overlay { state }
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .onChange(of: chat.messages?.count) { withAnimation { position.scrollTo(edge: .bottom) } }
+        .onChange(of: chat.subject?.id, initial: true) { if chat.subject != nil { isTyping = true } }
+        .onDisappear { chat.keepDraft() }
+        .task(id: phase) {
+            if phase == .active { await chat.load() } else { chat.keepDraft() }
+        }
+    }
+
+    /// The messages by the day they were written, said once over the first of them.
+    private var days: [[ChatMessage]] {
+        (chat.messages ?? []).reduce(into: []) { days, message in
+            if let last = days.last?.last, dayWords(last.createdAt) == dayWords(message.createdAt) {
+                days[days.count - 1].append(message)
+            } else {
+                days.append([message])
+            }
+        }
+    }
+
+    @ViewBuilder private var state: some View {
+        if let messages = chat.messages {
+            if messages.isEmpty {
+                ContentUnavailableView {
+                    Text("Ask the Librarian").font(.heading)
+                } description: {
+                    Text(
+                        "Ask about your library, or say what to do: “What have I saved about undo?” It keeps 7 days of conversation."
+                    )
+                    .font(.label)
+                }
+                .foregroundStyle(Ink.ink)
+                .allowsHitTesting(false)
+            }
+        } else if let failure = chat.failure {
+            FailureView(failure: failure) { await chat.load() }
+        } else {
+            ProgressView("Loading…").font(.meta)
+        }
+    }
+
+    private var composer: some View {
+        @Bindable var chat = librarian.chat
+        return VStack(alignment: .leading, spacing: 8) {
+            // With no conversation to show, the failure stands in its place.
+            if let failure = chat.failure, chat.messages != nil {
+                Text(failure.words).font(.meta)
+                    .foregroundStyle(failure.isOffline ? Ink.inkMuted : Ink.danger)
+            }
+            if let subject = chat.subject {
+                HStack(spacing: 8) {
+                    Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+                        .foregroundStyle(Ink.inkMuted)
+                    Spacer(minLength: 0)
+                    Button("Not about this card", systemImage: "xmark") { chat.subject = nil }
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .foregroundStyle(Ink.ink)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("What have I saved about…", text: $chat.draft, axis: .vertical)
+                    .font(.label)
+                    .lineLimit(1...6)
+                    .focused($isTyping)
+                    .padding(.vertical, 12)
+                    .accessibilityLabel("Message the Librarian")
+                Button("Send", systemImage: "arrow.up.circle.fill") { Task { await chat.send() } }
+                    .labelStyle(.iconOnly)
+                    .font(.title)
+                    .foregroundStyle(Ink.ink)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(chat.isSending || isBlank)
+                    .opacity(chat.isSending || isBlank ? 0.4 : 1)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 2)
+            .risoCard()
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 8)
+        .background(Ink.paper)
+    }
+
+    private var isBlank: Bool {
+        chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// "Today", "Yesterday", then the day.
+private func dayWords(_ time: Double) -> String {
+    let date = Date(timeIntervalSince1970: time / 1000)
+    if Calendar.current.isDateInToday(date) { return "Today" }
+    if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+    return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+}
+
+private struct MessageView: View {
+    let message: ChatMessage
+
+    @Environment(AppModel.self) private var app
+    @Environment(LibrarianModel.self) private var librarian
+    @State private var isSaving = false
+
+    var body: some View {
+        if message.author == .owner {
+            own
+        } else {
+            other
+        }
+    }
+
+    private var own: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            subject
+            Text(message.body).font(.label).textSelection(.enabled)
+        }
+        .foregroundStyle(Ink.onAction)
+        .padding(14)
+        .background(Ink.action, in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 40)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("You said: \(message.body)")
+    }
+
+    @ViewBuilder private var subject: some View {
+        if let subject = message.subject {
+            Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+        }
+    }
+
+    private var isWriting: Bool { librarian.chat.isWriting(message) }
+
+    private var other: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Text(author).foregroundStyle(Ink.ink)
+                Text(time).foregroundStyle(Ink.inkMuted)
+            }
+            .font(.meta)
+            if isWriting { steps }
+            if !message.body.isEmpty { ChatText(message.body) }
+            if isWriting {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(message.body.isEmpty ? "Thinking…" : "Writing…").font(.meta)
+                        .foregroundStyle(Ink.inkMuted)
+                }
+            } else if message.status == .failed, message.body.isEmpty {
+                Text("The Librarian could not answer. Try again.").font(.label)
+                    .foregroundStyle(Ink.danger)
+            } else if !message.isFinished {
+                Text("The rest of this answer comes when you are online.").font(.meta)
+                    .foregroundStyle(Ink.inkMuted)
+            }
+            ForEach(sources) { source in
+                NavigationLink(value: source.place) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(source.title).font(.label).foregroundStyle(Ink.link).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if source.highlights > 0 {
+                            Text(
+                                "\(source.highlights) \(source.highlights == 1 ? "highlight" : "highlights")"
+                            )
+                            .font(.meta).foregroundStyle(Ink.inkMuted)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            if let outside = message.outside {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("From outside the library").font(.label).foregroundStyle(Ink.ink)
+                    ChatText(outside)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .risoCard()
+            }
+            ForEach(message.cards) { CardView(card: $0, isInChat: true) }
+            page
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var steps: some View {
+        ForEach(Array(message.steps.enumerated()), id: \.offset) { _, step in
+            Text(step).font(.meta).foregroundStyle(Ink.inkMuted)
+        }
+    }
+
+    /// An answer with sources can be kept as a page of the Encyclopedia.
+    @ViewBuilder private var page: some View {
+        if let page = message.pageId {
+            NavigationLink("Open its page", value: LibraryPlace.page(page))
+                .buttonStyle(QuietButton())
+        } else if message.author == .librarian, message.status == .done, !message.citations.isEmpty {
+            Button(isSaving ? "Saving…" : "Save as a page") {
+                isSaving = true
+                Task {
+                    defer { isSaving = false }
+                    do { try await librarian.chat.save(message) } catch { app.say(error) }
+                }
+            }
+            .buttonStyle(QuietButton())
+            .disabled(isSaving)
+        }
+    }
+
+    private var author: String {
+        switch message.author {
+        case .librarian: "Librarian"
+        default: "\(message.authorName ?? "An assistant") (connected assistant)"
+        }
+    }
+
+    private var time: String {
+        Date(timeIntervalSince1970: message.createdAt / 1000)
+            .formatted(date: .omitted, time: .shortened)
+    }
+
+    private var sources: [ChatSource] { ChatSource.of(message.citations) }
+}
+
+/// What an answer rests on, once for each item or page, however many of its highlights it cites.
+struct ChatSource: Identifiable, Equatable {
+    var place: LibraryPlace
+    var title: String
+    var highlights: Int
+    var id: LibraryPlace { place }
+
+    static func of(_ citations: [Citation]) -> [ChatSource] {
+        citations.reduce(into: []) { found, citation in
+            let place: LibraryPlace =
+                citation.type == "page"
+                ? .page(citation.id) : .item(citation.itemId ?? citation.id)
+            let count = citation.type == "highlight" ? 1 : 0
+            if let at = found.firstIndex(where: { $0.place == place }) {
+                found[at].highlights += count
+            } else {
+                found.append(
+                    ChatSource(
+                        place: place, title: citation.title ?? "Untitled", highlights: count))
+            }
+        }
+    }
+}

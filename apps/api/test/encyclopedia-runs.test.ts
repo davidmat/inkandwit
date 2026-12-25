@@ -403,6 +403,38 @@ describe("the upkeep run", () => {
 });
 
 describe("comments", () => {
+  it("find a passage that runs over a citation and bold words", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/passages", ARCHIVING);
+    const pageId = await concept(
+      id,
+      "Link rot",
+      `Links stop working within a decade [item:${itemId}]. A snapshot **keeps** the text [item:${itemId}].`,
+    );
+    recorded([
+      {
+        tools: [
+          {
+            name: "answer_comment",
+            arguments: { commentId: "@comment", reply: "It does.", revised: false },
+          },
+        ],
+      },
+      { text: "Done." },
+    ]);
+    const created = await call(`/pages/${pageId}/comments`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({
+        kind: "question",
+        body: "Is this so?",
+        passage: { quote: "a decade. A snapshot keeps the text", prefix: "", suffix: "" },
+      }),
+    });
+    expect(PageComment.parse(await created.json()).anchored).toBe(true);
+    await settleAll(id);
+  });
+
   it("are answered with a revision, closed, reopened by a reply, and re-anchored", async () => {
     const { id, cookie } = await createUser();
     const itemId = await saveAndProcess(cookie, "https://example.com/comments", ARCHIVING);

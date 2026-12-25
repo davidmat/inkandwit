@@ -5,6 +5,7 @@
  * comments and their threads, the owner's own notes, and its revisions. The owner never edits a
  * page: a comment asks the Librarian to revise it.
  */
+import { formatTime, type PagePart, pageLines, pagePassage } from "@library/reader";
 import type {
   CommentKind,
   CommentMark,
@@ -21,6 +22,7 @@ import type {
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 import {
   type FormEvent,
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -566,19 +568,6 @@ function citationHref(c: PageCitation): string | null {
   return c.type === "item" ? item : `${item}#${c.type}-${encodeURIComponent(c.id)}`;
 }
 
-const CITE = /\[(item|highlight|note):([A-Za-z0-9-]+)\]/g;
-/** A figure: a capture shown on its own line (decision 281). */
-const FIGURE = /^\[figure:([A-Za-z0-9-]+)\]$/;
-
-/** Seconds as m:ss, or h:mm:ss. */
-function formatTime(seconds: number): string {
-  const s = Math.floor(seconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
-
 const CAPTURE_NAME = { image: "Image", pdf_region: "PDF region", video_moment: "Video moment" };
 
 /**
@@ -616,105 +605,76 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
     if (!order.has(key)) order.set(key, order.size + 1);
     return order.get(key) ?? 0;
   };
-  const inline = (text: string, key: string): ReactNode[] => {
-    const out: ReactNode[] = [];
-    let last = 0;
-    for (const match of text.matchAll(CITE)) {
-      const at = match.index ?? 0;
-      const between = text.slice(last, at);
-      // Citations side by side read as one mark: 1,2.
-      if (last > 0 && !between.trim()) out.push(<sup key={`${key}-s${at}`}>,</sup>);
-      else if (between) out.push(between.replace(/\s+$/, ""));
-      const ref = `${match[1]}:${match[2]}`;
-      const n = number(ref);
-      const source = byKey.get(ref);
+  const inline = (parts: PagePart[], key: string): ReactNode[] =>
+    parts.map((part, at) => {
+      if (typeof part === "string") return part;
+      const n = number(part.cite);
+      const source = byKey.get(part.cite);
       const href = source ? citationHref(source) : null;
-      out.push(
-        <sup key={`${key}-${at}`} className="cite">
-          {href ? (
-            <a href={href} title={source?.title ?? undefined}>
-              {n}
-            </a>
-          ) : (
-            n
-          )}
-        </sup>,
+      return (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static text
+        <Fragment key={`${key}-${at}`}>
+          {/* Citations side by side read as one mark: 1,2. */}
+          {at > 0 && typeof parts[at - 1] !== "string" ? <sup>,</sup> : null}
+          <sup className="cite">
+            {href ? (
+              <a href={href} title={source?.title ?? undefined}>
+                {n}
+              </a>
+            ) : (
+              n
+            )}
+          </sup>
+        </Fragment>
       );
-      last = at + match[0].length;
-    }
-    if (last < text.length) out.push(text.slice(last));
-    return out;
-  };
+    });
 
   const nodes: ReactNode[] = [];
-  let list: string[] = [];
-  const flush = () => {
-    if (list.length) {
-      const k = `l${nodes.length}`;
+  for (const line of pageLines(body)) {
+    const k = `n${nodes.length}`;
+    if (line.type === "list")
       nodes.push(
         <ul key={k}>
-          {list.map((entry, i) => (
+          {line.items.map((entry, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: static text
             <li key={i}>{inline(entry, `${k}-${i}`)}</li>
           ))}
         </ul>,
       );
-    }
-    list = [];
-  };
-  for (const block of body.split(/\n{2,}/)) {
-    for (const line of block.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      if (/^[-*] /.test(trimmed)) {
-        list.push(trimmed.slice(2));
-        continue;
-      }
-      flush();
-      const figure = FIGURE.exec(trimmed);
-      if (figure) {
-        const id = figure[1] as string;
-        const source = byKey.get(`highlight:${id}`);
-        const capture = source?.capture;
-        if (!source || !capture) continue;
-        const n = number(`highlight:${id}`);
-        const href = citationHref(source);
-        const at = capture.at;
-        nodes.push(
-          <figure
-            key={`f${nodes.length}`}
-            className="page-figure"
-            aria-label={CAPTURE_NAME[capture.kind]}
-          >
-            {capture.hasMedia && mediaUrl ? (
-              <img
-                src={mediaUrl(id)}
-                alt={capture.description ?? source.quote ?? ""}
-                loading="lazy"
-              />
+    else if (line.type === "heading") nodes.push(<h2 key={k}>{line.text}</h2>);
+    else if (line.type === "paragraph") nodes.push(<p key={k}>{inline(line.parts, k)}</p>);
+    else {
+      const id = line.highlight;
+      const source = byKey.get(`highlight:${id}`);
+      const capture = source?.capture;
+      if (!source || !capture) continue;
+      const n = number(`highlight:${id}`);
+      const href = citationHref(source);
+      const at = capture.at;
+      nodes.push(
+        <figure key={k} className="page-figure" aria-label={CAPTURE_NAME[capture.kind]}>
+          {capture.hasMedia && mediaUrl ? (
+            <img
+              src={mediaUrl(id)}
+              alt={capture.description ?? source.quote ?? ""}
+              loading="lazy"
+            />
+          ) : null}
+          <figcaption>
+            {capture.description || source.quote || CAPTURE_NAME[capture.kind]}{" "}
+            <sup className="cite">{href ? <a href={href}>{n}</a> : n}</sup>
+            {capture.kind === "video_moment" && at !== null && href ? (
+              <>
+                {" "}
+                <a href={href} className="play">
+                  ▶ Play from {formatTime(at)}
+                </a>
+              </>
             ) : null}
-            <figcaption>
-              {capture.description || source.quote || CAPTURE_NAME[capture.kind]}{" "}
-              <sup className="cite">{href ? <a href={href}>{n}</a> : n}</sup>
-              {capture.kind === "video_moment" && at !== null && href ? (
-                <>
-                  {" "}
-                  <a href={href} className="play">
-                    ▶ Play from {formatTime(at)}
-                  </a>
-                </>
-              ) : null}
-            </figcaption>
-          </figure>,
-        );
-        continue;
-      }
-      const heading = /^(#{1,6}) (.*)$/.exec(trimmed);
-      const k = `n${nodes.length}`;
-      if (heading) nodes.push(<h2 key={k}>{heading[2]}</h2>);
-      else nodes.push(<p key={k}>{inline(trimmed.replace(/\*\*(.+?)\*\*/g, "$1"), k)}</p>);
+          </figcaption>
+        </figure>,
+      );
     }
-    flush();
   }
   const cited = [...order.entries()].map(([key, n]) => ({ n, source: byKey.get(key), key }));
   return {
@@ -851,13 +811,6 @@ export function asOfText(asOf: NonNullable<PageCitation["asOf"]>): string {
       ? `written ${when}`
       : `saved ${when}`;
 }
-
-/** The plain text of a body, as a comment's passage is found in it. */
-const plain = (body: string) =>
-  body
-    .replace(/^\[figure:[A-Za-z0-9-]+\]$/gm, "")
-    .replace(CITE, "")
-    .replace(/^#+ /gm, "");
 
 const KINDS: { kind: CommentKind; mark?: CommentMark; label: string }[] = [
   { kind: "correction", label: "Correction" },
@@ -1253,7 +1206,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   /** A selection inside the body becomes the passage the next comment is on. */
   function pickPassage() {
     const selection = window.getSelection();
-    const quote = selection?.toString().replace(/\s+/g, " ").trim() ?? "";
+    const quote = selection?.toString().trim() ?? "";
     if (
       !page ||
       !quote ||
@@ -1261,13 +1214,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
       !bodyRef.current?.contains(selection.anchorNode)
     )
       return;
-    const text = plain(page.body).replace(/\s+/g, " ");
-    const at = text.indexOf(quote);
-    setPassage({
-      quote: quote.slice(0, 2000),
-      prefix: at > 0 ? text.slice(Math.max(0, at - 40), at) : "",
-      suffix: at >= 0 ? text.slice(at + quote.length, at + quote.length + 40) : "",
-    });
+    setPassage(pagePassage(page.body, quote));
   }
 
   async function saveNote(existing: Note | null, body: string) {

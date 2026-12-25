@@ -96,6 +96,26 @@ final class ScreensTests: XCTestCase {
         picture("subscribe", dark: dark)
         subscribe.terminate()
 
+        for (place, words) in [
+            ("bulletin", "Two of your sources disagree"), ("chat", "small, replaceable tools"),
+            ("encyclopedia", "Recent changes"),
+        ] {
+            let librarian = open(["-place", "librarian", "-librarian", place], dark: dark)
+            XCTAssert(text(librarian, words).waitForExistence(timeout: 60))
+            sleep(1)
+            picture(place, dark: dark)
+            if place == "encyclopedia" {
+                text(librarian, "Agent scaffolding").tap()
+                XCTAssert(librarian.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+                sleep(2)
+                picture("page", dark: dark)
+                librarian.buttons["Details"].tap()
+                XCTAssert(librarian.staticTexts["Related"].waitForExistence(timeout: 15))
+                picture("page-details", dark: dark)
+            }
+            librarian.terminate()
+        }
+
         // The share sheet's page, which the system draws in another app and these pictures in this one.
         for state in ["saved", "waiting", "refused"] {
             let share = open(["-share", state], dark: dark)
@@ -154,6 +174,61 @@ final class ScreensTests: XCTestCase {
         picture("mark-all", dark: false)
         app.buttons["Mark as read"].tap()
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
+    }
+
+    func testACardIsDiscussedAndTheAnswerKept() {
+        let app = open(["-place", "librarian"])
+        XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
+        let answer = app.buttons["Show the answer"].firstMatch
+        XCTAssert(answer.waitForExistence(timeout: 15))
+        answer.tap()
+        let known = app.buttons["Discuss"].firstMatch
+        XCTAssert(known.waitForExistence(timeout: 15))
+        picture("card-answer", dark: false)
+        known.tap()
+        XCTAssert(text(app, "About the card").waitForExistence(timeout: 15))
+        let field = app.textViews["Message the Librarian"].firstMatch
+        let typed = field.waitForExistence(timeout: 5) ? field : app.textFields["Message the Librarian"]
+        typed.tap()
+        typed.typeText("What did I save on undo?")
+        app.buttons["Send"].tap()
+        XCTAssert(text(app, "Both say to keep a log.").waitForExistence(timeout: 30))
+        let save = app.buttons["Save as a page"].firstMatch
+        XCTAssert(save.waitForExistence(timeout: 15))
+        picture("chat-answer", dark: false)
+    }
+
+    func testAPageShowsItsSourcesAndTakesAComment() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let page = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Agent scaffolding'"))
+            .firstMatch
+        XCTAssert(page.waitForExistence(timeout: 60))
+        page.tap()
+        let source = app.webViews.buttons["Source 2"].firstMatch
+        XCTAssert(source.waitForExistence(timeout: 60))
+        sleep(2)
+        source.tap()
+        XCTAssert(app.buttons["Open the item"].waitForExistence(timeout: 15))
+        picture("source", dark: false)
+        app.buttons["Close"].tap()
+
+        let comment = app.buttons["Comment"].firstMatch
+        XCTAssert(comment.waitForExistence(timeout: 15))
+        comment.tap()
+        let send = app.buttons["Send to the Librarian"]
+        XCTAssert(send.waitForExistence(timeout: 15))
+        XCTAssertFalse(send.isEnabled)
+        let words = "What should the Librarian know or change?"
+        let typed = app.textViews[words].exists ? app.textViews[words] : app.textFields[words]
+        typed.tap()
+        typed.typeText("Is this still true?")
+        picture("comment", dark: false)
+        send.tap()
+        let comments = app.buttons["2 comments"]
+        XCTAssert(comments.waitForExistence(timeout: 15))
+        comments.tap()
+        XCTAssert(text(app, "waiting for the Librarian").waitForExistence(timeout: 15))
+        picture("comments", dark: false)
     }
 
     func testASelectionBecomesAHighlight() {

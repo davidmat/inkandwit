@@ -27,7 +27,13 @@ type Document = { components: { schemas: Record<string, Schema> } };
 export const ROOTS = [
   "ApiError",
   "AppSession",
+  "CardActed",
+  "CardList",
+  "ChatHistory",
+  "ChatSaved",
+  "ChatSent",
   "ConnectorList",
+  "EncyclopediaIndex",
   "EntryContent",
   "EntrySaved",
   "HighlightCreated",
@@ -35,6 +41,8 @@ export const ROOTS = [
   "ItemEnrichment",
   "ItemHighlights",
   "Me",
+  "Page",
+  "PageList",
   "SaveResponse",
   "SearchResponse",
   "SourceDiscovery",
@@ -112,6 +120,18 @@ ${cases.join("\n")}
 `;
 }
 
+/** One of several kinds of thing as one, which has every field and must have what they all have. */
+function merged(schemas: Record<string, Schema>, kinds: Schema[]): Schema {
+  const all = kinds.map((kind) => (kind.$ref ? (schemas[named(kind.$ref)] ?? {}) : kind));
+  return {
+    type: "object",
+    properties: Object.assign({}, ...all.map((kind) => kind.properties)),
+    required: Object.keys(all[0]?.properties ?? {}).filter((key) =>
+      all.every((kind) => kind.required?.includes(key)),
+    ),
+  };
+}
+
 export function swiftModels(document: Document, roots = ROOTS): string {
   const schemas = { ...document.components.schemas };
   const todo = [...roots];
@@ -124,16 +144,25 @@ export function swiftModels(document: Document, roots = ROOTS): string {
       written.set(name, enumeration(swiftName(name), schema.enum.map(String)));
       continue;
     }
-    if (schema.type !== "object" || !schema.properties)
+    if (schema.oneOf) schemas[name] = merged(schemas, schema.oneOf);
+    const { type, properties, required } = schemas[name] as Schema;
+    if (type !== "object" || !properties)
       throw new Error(`${name} is neither an object nor an enum`);
     const fields: string[] = [];
-    for (const [key, whole] of Object.entries(schema.properties)) {
+    for (const [key, whole] of Object.entries(properties)) {
       let value = whole;
+      // A thing the contract gives no name of its own is named after where it is.
+      const inside = `${name}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+      const either = value.anyOf?.find((it) => it.properties);
       if (value.type === "array" && value.items?.properties) {
-        // A thing the contract gives no name of its own is named after where it is.
-        const inside = `${name}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
         schemas[inside] = value.items;
         value = { type: "array", items: { $ref: inside } };
+      } else if (value.properties) {
+        schemas[inside] = value;
+        value = { $ref: inside };
+      } else if (either && value.anyOf?.length === 2) {
+        schemas[inside] = either;
+        value = { anyOf: [{ $ref: inside }, { type: "null" }] };
       }
       // Swift has a meaning of its own for `self`, with no way to write a property of that name.
       const found = key === "self" ? null : typeOf(value);
@@ -142,10 +171,10 @@ export function swiftModels(document: Document, roots = ROOTS): string {
         continue;
       }
       todo.push(...found.names);
-      const missing = found.optional || !schema.required?.includes(key);
+      const missing = found.optional || !required?.includes(key);
       fields.push(`    var ${word(key)}: ${found.type}${missing ? "?" : ""}`);
     }
-    const id = schema.properties.id ? ", Identifiable" : "";
+    const id = properties.id ? ", Identifiable" : "";
     written.set(
       name,
       `nonisolated struct ${swiftName(name)}: Codable, Hashable, Sendable${id} {\n${fields.join("\n")}\n}\n`,

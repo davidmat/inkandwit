@@ -56,6 +56,12 @@
                 }
                 return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
             case ("POST", "sources", "discover"): return try read(parts, url)
+            case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
+                return act(on: parts[1], body?["action"] as? String)
+            case ("POST", "cards", "seen"): return (Data(), 204)
+            case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
+            case ("POST", "chat", "page"): return savePage(of: parts[1])
+            case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
@@ -127,6 +133,95 @@
                 position: Position(start: place["start"] ?? 0, end: place["end"] ?? 0),
                 time: nil, rects: nil, capture: nil, createdAt: 0, updatedAt: 0)
             return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
+        }
+
+        // MARK: The Librarian
+
+        private func act(on id: String, _ action: String?) -> (Data, Int) {
+            guard var board = held(CardList.self, "/bulletin"),
+                let at = board.cards.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            board.cards[at].state = action == nil ? .dismissed : .acted
+            board.cards[at].actedWith = action
+            answers["/bulletin"] = json(board)
+            let card = board.cards[at]
+            if action == nil { return (json(card), 200) }
+            return (json(CardActed(card: card, itemId: nil, sourceId: nil)), 200)
+        }
+
+        private func say(_ words: String) -> (Data, Int) {
+            guard var chat = held(ChatHistory.self, "/chat") else { return (Data(), 404) }
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let message = ChatMessage(
+                id: "said-\(made)", author: .owner, authorName: nil, body: words, outside: nil,
+                citations: [], steps: [], status: .done, replyTo: nil, subject: nil, cards: [],
+                pageId: nil, createdAt: now)
+            var answer = message
+            answer.id = "answer-\(made)"
+            answer.author = .librarian
+            answer.body = ""
+            answer.status = .answering
+            answer.replyTo = message.id
+            answer.createdAt = now + 1
+            chat.messages += [message, answer]
+            answers["/chat"] = json(chat)
+            return (json(ChatSent(message: message, answer: answer)), 202)
+        }
+
+        /// An answer comes a few words at a time, as the Librarian's does.
+        func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+            let id = request.url!.pathComponents.dropLast().last ?? ""
+            guard var chat = held(ChatHistory.self, "/chat"),
+                let at = chat.messages.firstIndex(where: { $0.id == id })
+            else { throw Failure.unanswered(404) }
+            for part in ["", "You saved **two pieces** on this. ", "Both say to keep a log. [item:a1]"] {
+                chat.messages[at].steps = ["Searched the library"]
+                chat.messages[at].body += part
+                each("data: " + String(decoding: json(chat.messages[at]), as: UTF8.self))
+                try await Task.sleep(for: .milliseconds(700))
+            }
+            chat.messages[at].status = .done
+            chat.messages[at].citations = [
+                Citation(
+                    type: "item", id: "a1", itemId: "a1", title: items.first { $0.id == "a1" }?.title,
+                    quote: nil)
+            ]
+            answers["/chat"] = json(chat)
+            each("data: " + String(decoding: json(chat.messages[at]), as: UTF8.self))
+        }
+
+        private func savePage(of id: String) -> (Data, Int) {
+            guard var chat = held(ChatHistory.self, "/chat"),
+                let at = chat.messages.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            chat.messages[at].pageId = "pg7"
+            answers["/chat"] = json(chat)
+            return (json(ChatSaved(pageId: "pg7", message: chat.messages[at])), 201)
+        }
+
+        private func comment(on id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard var page = held(Page.self, "/pages/\(id)") else { return (Data(), 404) }
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let comment = PageComment(
+                id: "comment-\(made)", pageId: id,
+                kind: CommentKind(rawValue: body["kind"] as? String ?? ""), mark: nil,
+                quote: (body["passage"] as? [String: String])?["quote"], anchored: true, start: nil,
+                end: nil, author: "owner", origin: nil, state: .open,
+                messages: [
+                    CommentMessage(
+                        id: "message-\(made)", author: "owner", body: body["body"] as? String ?? "",
+                        revision: nil, createdAt: now)
+                ],
+                moves: [], createdAt: now, updatedAt: now)
+            page.comments.insert(comment, at: 0)
+            answers["/pages/\(id)"] = json(page)
+            return (json(comment), 201)
+        }
+
+        private func held<Thing: Decodable>(_ type: Thing.Type, _ path: String) -> Thing? {
+            answers[path].flatMap { try? JSONDecoder().decode(type, from: $0) }
         }
 
         private func json(_ value: some Encodable) -> Data { (try? JSONEncoder().encode(value)) ?? Data() }

@@ -267,6 +267,18 @@ final class Library {
     }
 }
 
+// MARK: The Librarian
+
+extension Library {
+    /// Asks the API for something of the Librarian's, and keeps it to be read without a connection.
+    func read<Thing: Codable>(_ name: String, _ ask: () async throws -> Thing) async throws -> Thing {
+        let mine = turn
+        let found = try await ask()
+        if mine == turn { try? kept.keep(found, as: name) }
+        return found
+    }
+}
+
 // MARK: Periodicals
 
 extension Library {

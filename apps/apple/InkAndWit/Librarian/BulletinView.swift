@@ -1,0 +1,376 @@
+import SwiftUI
+
+/// The board: one card for each thing the Librarian found, did or asks.
+struct BulletinView: View {
+    @Environment(LibrarianModel.self) private var librarian
+
+    var body: some View { Board(model: librarian.bulletin, isHistory: false) }
+}
+
+/// The cards that left the board, each with how it ended.
+struct HistoryScreen: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View { History(library: app.library) }
+
+    private struct History: View {
+        @State private var model: BulletinModel
+
+        init(library: Library) {
+            _model = State(wrappedValue: BulletinModel(library: library, isHistory: true))
+        }
+
+        var body: some View {
+            Board(model: model, isHistory: true)
+                .navigationTitle("Earlier cards")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private struct Board: View {
+    let model: BulletinModel
+    let isHistory: Bool
+
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(model.cards ?? []) { card in
+                    BoardCard(card: card, isFirst: !isHistory && card.id == model.cards?.first?.id) {
+                        model.saw(card)
+                    }
+                }
+                if model.hasMore {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .id(model.cards?.count)
+                        .task { await model.more() }
+                }
+                if model.cards != nil, !isHistory { beside }
+            }
+            .padding(.horizontal, Theme.margin)
+            .padding(.vertical, 12)
+            // Room for the first card's offset.
+            .padding(.trailing, 4)
+        }
+        .background(Ink.paper.color.ignoresSafeArea())
+        .overlay { state }
+        .refreshable { await model.load() }
+        .task(id: phase) { if phase == .active { await model.load() } }
+    }
+
+    private var beside: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavigationLink("Cards that left the board", value: LibraryPlace.history)
+                .frame(minHeight: 44)
+            Link("What the Librarian changed", destination: Self.changes).frame(minHeight: 44)
+        }
+        .font(.label)
+        .foregroundStyle(Ink.link)
+    }
+
+    /// Each change with its Undo is a list of the web app's.
+    private static var changes: URL {
+        AppEnvironment.web.appending(path: "bulletin")
+            .appending(queryItems: [URLQueryItem(name: "changes", value: "true")])
+    }
+
+    /// The one state the board shows while it has no cards.
+    @ViewBuilder private var state: some View {
+        if model.cards?.isEmpty == true {
+            ContentUnavailableView {
+                Text(isHistory ? "No earlier cards" : "Nothing on the board").font(.heading)
+            } description: {
+                Text(
+                    isHistory
+                        ? "No cards have left the board yet."
+                        : "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days."
+                )
+                .font(.label)
+            }
+            .foregroundStyle(Ink.ink)
+            // The links under the board stay in reach.
+            .allowsHitTesting(false)
+        } else if model.cards == nil {
+            if let failure = model.failure {
+                FailureView(failure: failure) { await model.load() }
+            } else {
+                ProgressView("Loading…").font(.meta)
+            }
+        }
+    }
+}
+
+/// A card on the board, which says when it was looked at.
+private struct BoardCard: View {
+    let card: Card
+    let isFirst: Bool
+    let saw: () -> Void
+
+    @State private var isInSight = false
+
+    var body: some View {
+        CardView(card: card, isFocal: isFirst && card.state == .new)
+            .onScrollVisibilityChange(threshold: 0.3) { isInSight = $0 }
+            .task(id: isInSight) {
+                guard isInSight, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+                saw()
+            }
+    }
+}
+
+/// One card, on the board or under an answer in Chat: its kind, what it says, what it is about and
+/// what can be done with it.
+struct CardView: View {
+    let card: Card
+    var isFocal = false
+    /// Under an answer: Chat is where the member is already.
+    var isInChat = false
+
+    @Environment(AppModel.self) private var app
+    @Environment(LibrarianModel.self) private var librarian
+    /// A recall card keeps its answer hidden until it is asked for (decision 328).
+    @State private var isRevealed = false
+    @State private var isBusy = false
+    @State private var error: String?
+    /// The item an action led to.
+    @State private var made: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            head
+            if let found = card.acquisition { acquisition(found) }
+            Text(card.body)
+                .font(.prose)
+                .foregroundStyle(Ink.inkReading)
+                .fixedSize(horizontal: false, vertical: true)
+            if !card.lines.isEmpty { lines }
+            if card.kind == .recall, let answer = card.answer, !isHidden { quote(answer, marked: true) }
+            if !isHidden {
+                ForEach(quotes) { quote($0.label ?? "", marked: false) }
+                ForEach(links) { link($0) }
+            }
+            if card.isOnBoard {
+                actions
+            } else if let made {
+                NavigationLink("Open the item", value: LibraryPlace.item(made))
+                    .font(.label).foregroundStyle(Ink.link).frame(minHeight: 44)
+            }
+            if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .risoCard(focal: isFocal)
+        .opacity(card.isOnBoard ? 1 : 0.85)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(card.kind.words)
+    }
+
+    private var isHidden: Bool { card.kind == .recall && card.isOnBoard && !isRevealed }
+
+    private var head: some View {
+        HStack(spacing: 6) {
+            if card.state == .new {
+                Circle().fill(Ink.pink).frame(width: 9, height: 9)
+                    .accessibilityElement().accessibilityLabel("New")
+            }
+            Text(card.kind.words).foregroundStyle(Ink.ink)
+            if let origin = card.acquisition?.origin {
+                Text(origin.words).foregroundStyle(Ink.inkMuted).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let outcome = card.outcome {
+                Text(outcome.words).foregroundStyle(outcome.isYes ? Ink.success : Ink.inkMuted)
+            } else {
+                Text(age(of: card.createdAt)).foregroundStyle(Ink.inkMuted)
+            }
+        }
+        .font(.meta)
+    }
+
+    @ViewBuilder private func acquisition(_ found: Acquisition) -> some View {
+        let title = Text(found.title ?? found.url).font(.rowTitle).multilineTextAlignment(.leading)
+        if let url = webAddress(found.url) {
+            Link(destination: url) { title }.foregroundStyle(Ink.link)
+        } else {
+            title.foregroundStyle(Ink.ink)
+        }
+    }
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(card.lines, id: \.activityId) { line in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(line.summary)
+                        .strikethrough(line.undone)
+                        .foregroundStyle(line.undone ? Ink.inkMuted : Ink.ink)
+                    Spacer(minLength: 8)
+                    if line.undone {
+                        Text("Undone").foregroundStyle(Ink.inkMuted)
+                    } else if card.isOnBoard,
+                        let undo = card.actions.first(where: { $0.key == "undo:\(line.activityId)" })
+                    {
+                        Button("Undo") { act(undo) }.frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("Undo: \(line.summary)")
+                    }
+                }
+            }
+        }
+        .font(.label)
+    }
+
+    private func quote(_ words: String, marked: Bool) -> some View {
+        QuoteView(words: words, isMarked: marked)
+    }
+
+    /// A card about an item says in its own words what the item's highlights mean: they are quoted
+    /// only where the card names no item.
+    private var quotes: [CardRef] {
+        guard !card.refs.contains(where: { $0.type == "item" }) else { return [] }
+        return card.refs.filter { $0.type == "highlight" && $0.label != nil }
+    }
+
+    private var links: [CardRef] {
+        card.refs.filter { ref in
+            ref.type != "highlight" && ref.type != "acquisition" && ref.label != nil
+                && (ref.place(in: app.library.kept) != nil || ref.address != nil)
+        }
+    }
+
+    @ViewBuilder private func link(_ ref: CardRef) -> some View {
+        let label = VStack(alignment: .leading, spacing: 2) {
+            Text(ref.kind).font(.meta).foregroundStyle(Ink.inkMuted)
+            Text(ref.label ?? "").font(.label).foregroundStyle(Ink.link)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(minHeight: 44, alignment: .leading)
+        if let place = ref.place(in: app.library.kept) {
+            NavigationLink(value: place) { label }
+        } else if let address = ref.address {
+            Link(destination: address) { label }
+        }
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if isHidden {
+                Button("Show the answer") { isRevealed = true }.buttonStyle(FilledButton())
+            } else {
+                // Beside each other where there is room for their words.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { decisions }
+                    VStack(alignment: .leading, spacing: 10) { decisions }
+                }
+            }
+            HStack(spacing: 24) {
+                if !isInChat { Button("Discuss") { librarian.discuss(card) } }
+                // A card that only tells something has one way off the board, Noted (decision 823).
+                if !card.actions.contains(where: { $0.key == "noted" }) {
+                    Button("Dismiss") { change { try await librarian.dismiss(card) } }
+                }
+            }
+            .buttonStyle(QuietButton())
+        }
+        .disabled(isBusy)
+    }
+
+    private var decisions: some View {
+        let own = card.actions.filter { !$0.key.hasPrefix("undo:") }
+        return ForEach(own, id: \.key) { action in
+            // A filled button decides something; Noted only says the card was read.
+            if action == own.first, action.key != "noted" {
+                Button(action.label) { act(action) }.buttonStyle(FilledButton())
+            } else {
+                Button(action.label) { act(action) }.buttonStyle(OutlinedButton())
+            }
+        }
+    }
+
+    private func act(_ action: CardAction) {
+        change { made = try await librarian.act(on: card, action.key) }
+    }
+
+    private func change(_ how: @escaping () async throws -> Void) {
+        guard !isBusy else { return }
+        isBusy = true
+        error = nil
+        Task {
+            defer { isBusy = false }
+            do { try await how() } catch is CancellationError {} catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// A passage in the member's own marks, cut until all of it is asked for.
+struct QuoteView: View {
+    let words: String
+    var isMarked = false
+
+    private static let shown = 220
+    @State private var isWhole = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(isWhole || !isLong ? words : String(words.prefix(Self.shown)) + "…")
+                .font(isMarked ? .prose : .quote)
+                .foregroundStyle(isMarked ? Ink.markInk : Ink.inkReading)
+                .padding(isMarked ? 10 : 0)
+                .background(
+                    isMarked ? Ink.mark.color : .clear, in: RoundedRectangle(cornerRadius: 10))
+            if isLong {
+                Button(isWhole ? "Show less" : "Show the whole passage") { isWhole.toggle() }
+                    .buttonStyle(QuietButton())
+            }
+        }
+        .padding(.leading, isMarked ? 0 : 14)
+        .overlay(alignment: .leading) {
+            if !isMarked { Ink.pink.color.frame(width: 4) }
+        }
+    }
+
+    private var isLong: Bool { words.count > Self.shown }
+}
+
+extension Card {
+    var isOnBoard: Bool { state == .new || state == .seen }
+
+    /// How a card that left the board ended.
+    var outcome: (words: String, isYes: Bool)? {
+        if state == .dismissed { return ("Dismissed", false) }
+        if state == .faded { return ("Faded", false) }
+        guard state == .acted else { return nil }
+        switch actedWith ?? "" {
+        case "accept": return ("Accepted", true)
+        case "decline": return ("Declined", false)
+        case "read": return ("Back to Reading", true)
+        case "subscribe": return ("Subscribed", true)
+        case "add": return ("Added to the Collection", true)
+        case "keep": return ("Kept", true)
+        case "noted": return ("Noted", false)
+        case "remembered": return ("Remembered", true)
+        case "forgot": return ("Forgotten", false)
+        case let key where key.hasPrefix("undo:"): return ("Undone", false)
+        default: return ("Done", false)
+        }
+    }
+}
+
+extension CardKind {
+    /// "Source suggestion", as the web app says it.
+    var words: String { kindWords(rawValue) }
+}
+
+extension AcquisitionOrigin {
+    var words: String {
+        switch self {
+        case .periodicals: "From Periodicals"
+        case .reference: "Cited in a highlight"
+        case .webSearch: "Found on the web"
+        default: ""
+        }
+    }
+}

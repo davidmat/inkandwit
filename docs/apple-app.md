@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1109). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1111). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
 
 ## What it does
 
@@ -10,15 +10,21 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | 2, first half ([#580](https://github.com/davidmat/inkandwit/issues/580)) | Saving from the share sheet, with the page as Safari shows it, and files | Built |
 | 2, second half ([#584](https://github.com/davidmat/inkandwit/issues/584)) | The library kept on the phone, and changes made offline sent later | Built |
 | 3, first half ([#586](https://github.com/davidmat/inkandwit/issues/586)) | Periodicals: entries, sources and folders, Save, Subscribe | Built |
-| 3, second half | The Bulletin, Chat and the Encyclopedia | Planned |
+| 3, second half ([#588](https://github.com/davidmat/inkandwit/issues/588)) | The Librarian: the Bulletin, Chat and the Encyclopedia with its comments | Built |
 | 4 | Videos, recordings, PDFs and books played and drawn in the app | Planned |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
 
-The tab bar has Reading, Reference, Periodicals and Search. Reading has Up next above its list, and Stacks and All beside it. A swipe to the right is an item's primary move (Done in Reading), a swipe to the left archives it, and a long press shows every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds. Search finds items, highlights and notes; Encyclopedia pages join it with the second half of part 3.
+The tab bar has Reading, Reference, Periodicals, the Librarian and Search. Reading has Up next above its list, and Stacks and All beside it. A swipe to the right is an item's primary move (Done in Reading), a swipe to the left archives it, and a long press shows every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds. Search finds items, highlights, notes and pages of the Encyclopedia, and opens a highlight where it is in its text.
 
 Periodicals lists the entries newest first, Unread or All. The name above the list opens the sources: all of them, a folder or one source, each with what is unread in it, and Subscribe and Unsubscribe. Subscribe takes an address, shows what it leads to and subscribes to what is chosen. A swipe to the right marks an entry read or unread, a swipe to the left saves it, and the check mark marks all that is listed as read, which it asks first. An entry that was read keeps its place in Unread until the list is pulled down, so nothing moves under a finger. An entry opens in the reader with the version its source says (decision 432), and More switches between what the feed sent and the full page; what a feed attaches plays above the text. An entry cannot be highlighted before it is saved (decision 441). Names, folders, lists from another reader and feeds made for a page that has none stay in the web app.
+
+The Librarian's tab has a switch on top for its three places, and shows the number of new cards (decision 1110):
+
+- **Bulletin** is the board of cards. Each says what it is about, and has its own actions, Dismiss and Discuss. A recall card hides its answer until it is asked for. A card is new until it was on the screen for a moment (decision 823). Under the board are the cards that left it, and a link to what the Librarian changed, which stays in the web app with the activity log.
+- **Chat** is the one conversation. An answer appears as it is written, and its sources are listed under it, one line for each item or page. Save as a page makes a page of an answer that has sources. A message half typed is there when the app is opened again.
+- **Encyclopedia** finds a page by its name and by its kind, and lists what changed last and the Topics. A page is read in the same view as an article, with a number after each sentence for its source: pressing the number says what the sentence rests on and opens the item at that place. Selecting words offers **Comment**. Details holds the page's item, the related pages, the member's notes and the sources by their item. A page's older revisions stay in the web app.
 
 The reader draws the text with `packages/reader`, as the web app does, and opens where the member stopped on any device. Selecting words offers **Highlight** and **Add note** in the system's own menu; pressing a highlight opens its note and the way to remove it. Details shows the summary, the key points, why it matters, the Topics and every highlight. A video, a recording or a PDF opens where it came from until part 4.
 
@@ -55,6 +61,7 @@ The app shows the library it keeps on the phone, always: it opens to it at once,
 
 - **What is kept:** every item, highlight and note; every source and every entry still in Periodicals, with what the feeds sent of the newest 100 unread ones and both versions of what was opened, 300 texts at most (an entry's page is never read ahead, decision 433); Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. Pictures in a text, PDFs and books are not kept yet.
 - **What can be done:** moving, Delete and its Undo, highlights and notes, reading on, marking entries as read or unread, and saving one. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection, and so do Subscribe and Unsubscribe.
+- **The Librarian** answers only through the API. What was last read of it is kept, to read without a connection: the board and the cards that left it, the conversation, the Encyclopedia's index with the names of its pages, and the last 100 pages opened. An action on a card, a message, a comment and a note on a page need a connection; what was typed stays in its field when there is none.
 - **Search** asks the API, and without a connection looks through titles, authors, sites, addresses, highlights and notes on the phone, which it says.
 - **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost.
 - **A change the API will not take** is said, with the member's own words when it was a note or a highlight, and holds up nothing behind it. One that only fails for now is tried again for a day.
@@ -70,7 +77,7 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 |---|---|
 | `Shared/` | What the app and its share sheet both use, and the Mac app will: the API, the session, the look, the words and `Generated/` |
 | `Shared/Generated/` | The Swift models from the API's OpenAPI document and the colours from the design tokens. `pnpm --filter @library/apple generate` rewrites them, and a test fails when they are behind |
-| `InkAndWit/` | The iPhone app's screens, and in `Kept/` the library on the phone |
+| `InkAndWit/` | The iPhone app's screens, in `Kept/` the library on the phone and in `Librarian/` the Librarian's three places |
 | `InkAndWitShare/`, `share/` | The share sheet: its way in, and what Safari runs in a shared page |
 | `reader/` | The page the reader's web view draws with, around `packages/reader` |
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |
@@ -79,6 +86,7 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - **A new field or value in an API answer breaks no installed app** (decision 1103). A value of an enumeration the app does not know is kept as it came, and a field it does not know is ignored. A field that goes away, or that may now be empty, does break one: an app on a phone is updated days or weeks after a deploy, so the API keeps what `Shared/Generated/Models.swift` names until no installed version reads it.
 - **To read one more kind of answer**, add its schema's name to the list in `scripts/swift.ts` and generate.
 - **The web view never holds the session.** Swift reads the text and hands it over, and gives it a book's pictures through a scheme of its own, for that one kind of path. The page's content policy allows no request to an API and no script but its own, and asks for a text's pictures over HTTPS only.
+- **What a model wrote is shown as words** (decision 1111). A link in an answer, a comment or a page leads nowhere; what can be pressed is what the API names: an item, a page, a source.
 - **Failures are the app's sentences** (decision 906), as on the web.
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
 - Navigation, lists, menus, search and the tab bar are the system's, with the Riso inks, Bricolage Grotesque and Spectral ([Design system](design-system.md)). Text follows the size set on the phone.
@@ -93,5 +101,5 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time; TestFlight and push need the paid membership.
