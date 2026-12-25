@@ -106,6 +106,19 @@ struct ShareTests {
         #expect(await waiting().save(with: api(door), for: "ada") == 1)
     }
 
+    @Test func signingOutDeletesWhatThatMemberSharedAndNoOneElses() async {
+        #expect(waiting(for: "ada").keep("https://example.com/a", html: nil))
+        #expect(waiting(for: "bob").keep("https://example.com/b", html: nil))
+        let away = StandIn { _ in throw URLError(.notConnectedToInternet) }
+        let store = SessionStore(service: "test.\(UUID())")
+        #expect(store.write("app.secret"))
+        await AppModel(api: api(away), store: store, waiting: waiting(for: "ada")).signOut()
+        #expect(store.read() == nil)
+        let door = StandIn { _ in (saved, 202) }
+        #expect(await waiting().save(with: api(door), for: "ada") == 0)
+        #expect(await waiting().save(with: api(door), for: "bob") == 1)
+    }
+
     @Test func aRefusedLinkLeavesAndTheNextIsSaved() async {
         #expect(waiting().keep("https://example.com/bad", html: nil))
         try? await Task.sleep(for: .milliseconds(5))

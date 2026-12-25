@@ -153,7 +153,7 @@ final class AppModel {
     /// runs out by itself, and Membership can end it.
     func signOut() async {
         await saveWaiting()
-        if !isDemo { waiting?.clear() }
+        if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         try? await api.endSession()
         forget()
     }

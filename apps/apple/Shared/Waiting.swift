@@ -61,10 +61,7 @@ struct Waiting {
     func save(with api: API, for member: String) async -> Int {
         var saved = 0
         for file in files {
-            guard let data = try? Data(contentsOf: file),
-                let link = try? JSONDecoder().decode(Link.self, from: data)
-            else { continue }
-            guard link.member == member else { continue }
+            guard let link = link(in: file), link.member == member else { continue }
             do {
                 _ = try await api.savePage(link.url, html: link.html)
                 saved += 1
@@ -78,8 +75,15 @@ struct Waiting {
         return saved
     }
 
-    func clear() {
-        try? FileManager.default.removeItem(at: folder)
+    /// Deletes what this member shared and is not saved yet.
+    func clear(for member: String) {
+        for file in files where link(in: file)?.member == member {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func link(in file: URL) -> Link? {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Link.self, from: $0) }
     }
 }
 
