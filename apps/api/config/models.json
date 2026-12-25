@@ -150,7 +150,6 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 7000, "output": 0 },
-      "scores": { "websearch": 0.98 },
       "note": "Trains on searches unless the Exa account is on its Growth plan (decision 972). Uses the Exa key stored in the gateway"
     },
     {
@@ -160,7 +159,6 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 5000, "output": 0 },
-      "scores": { "websearch": 0.8 },
       "note": "Keeps no search, says Cloudflare. Paid from the gateway's credits"
     },
     {
@@ -170,7 +168,6 @@
       "kind": "search",
       "limit": 8,
       "price": { "input": 250, "output": 0 },
-      "scores": { "websearch": 0.75 },
       "note": "Keeps no search and does not train on them. Paid from the gateway's credits"
     }
   ]
