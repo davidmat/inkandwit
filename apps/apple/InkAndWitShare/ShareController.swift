@@ -17,7 +17,11 @@ final class ShareController: UIViewController {
         view.addSubview(screen.view)
         screen.didMove(toParent: self)
         Task {
-            await model.save(await read())
+            let shared = await read()
+            await model.save(shared)
+            if case .file(let copy, _) = shared {
+                try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
+            }
             guard case .saved = model.state else { return }
             try? await Task.sleep(for: .seconds(1.5))
             close()
@@ -81,16 +85,19 @@ extension NSItemProvider {
         return text.flatMap { InkAndWitShare.link(in: $0) }
     }
 
-    /// A copy of the file under its own name, since the one handed over goes at once.
+    /// A copy of the file under its own name, in a folder of its own, since the one handed over
+    /// goes at once.
     fileprivate func file(_ kind: UploadKind) async -> URL? {
         let name = suggestedName
         return await withCheckedContinuation { done in
             loadFileRepresentation(forTypeIdentifier: kind.type.identifier) { @Sendable file, _ in
                 guard let file else { return done.resume(returning: nil) }
                 let ending = kind == .pdf ? "pdf" : "epub"
-                var kept = file.lastPathComponent
+                var kept = file.deletingPathExtension().lastPathComponent
                 if let name, !name.isEmpty { kept = name }
-                if !kept.lowercased().hasSuffix(".\(ending)") { kept += ".\(ending)" }
+                if kept.lowercased().hasSuffix(".\(ending)") { kept.removeLast(ending.count + 1) }
+                // A file's name holds 255 bytes, and a letter up to four of them.
+                kept = "\(kept.prefix(60)).\(ending)"
                 let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
                 let copy = folder.appending(path: kept.replacingOccurrences(of: "/", with: "-"))
                 do {
@@ -98,6 +105,7 @@ extension NSItemProvider {
                     try FileManager.default.copyItem(at: file, to: copy)
                     done.resume(returning: copy)
                 } catch {
+                    try? FileManager.default.removeItem(at: folder)
                     done.resume(returning: nil)
                 }
             }

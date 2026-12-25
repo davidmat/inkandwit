@@ -45,7 +45,7 @@ final class ShareModel {
             case .page(let url, let html): saved = try await api.savePage(url, html: html)
             case .file(let file, let kind): saved = try await api.upload(file, as: kind)
             case .otherFile: throw Failure.otherFile
-            case .nothing: throw Failure(words: "There is no link in what was shared.", status: 0)
+            case .nothing: throw Failure(words: "There is nothing in this that Ink & Wit can save.", status: 0)
             }
             state = .saved("Saved to \((saved.shelf ?? .reading).words).")
         } catch let failure as Failure {

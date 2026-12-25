@@ -160,7 +160,7 @@ struct ShareTests {
         await model.save(.otherFile)
         #expect(model.state == .refused("Only PDF and EPUB files can be saved."))
         await model.save(.nothing)
-        #expect(model.state == .refused("There is no link in what was shared."))
+        #expect(model.state == .refused("There is nothing in this that Ink & Wit can save."))
         #expect(door.asked.isEmpty)
         #expect(UploadKind(URL(filePath: "/a/Book.EPUB")) == .epub)
         #expect(UploadKind(URL(filePath: "/a/notes.docx")) == nil)
