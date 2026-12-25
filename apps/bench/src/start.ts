@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { BenchWorkload, Dataset } from "./cases";
 import { type BenchConfig, eurToMicro } from "./config";
 import {
+  benchOf,
   type Candidate,
   candidatesFor,
   catalogueSetting,
@@ -25,6 +26,11 @@ export interface RunRequest {
   judged: boolean;
   /** Asks for a summary in two calls, as shared work would (decision 999, #554). */
   summaryInTwo?: boolean | undefined;
+  /**
+   * Another judge for this run, as a typed line `provider/model in out` (#579). A run is compared
+   * only with runs of the same judge, and a judge should not be of the vendor it judges.
+   */
+  judge?: string | undefined;
 }
 
 /**
@@ -45,6 +51,7 @@ export const RunRequestInput = z
     budgetEur: z.number().positive().finite(),
     judged: z.boolean().default(false),
     summaryInTwo: z.boolean().optional(),
+    judge: z.string().optional(),
   })
   .strict();
 
@@ -66,7 +73,7 @@ export async function planRun(input: {
   dataset: <W extends BenchWorkload>(workload: W) => Promise<Dataset<W>>;
   monthLeft: number;
 }): Promise<Planned> {
-  const { request, base, catalogue, bench } = input;
+  const { request, base, catalogue } = input;
   const errors: string[] = [];
   const workloads = Object.keys(request.workloads);
   if (!workloads.length) errors.push("Pick at least one workload.");
@@ -77,12 +84,20 @@ export async function planRun(input: {
       `The budget is more than is left this month (€${(input.monthLeft / 1e6).toFixed(2)}).`,
     );
 
+  // The run's own judge, when it names one: exactly one line, and only for a judged run.
+  const named = parseTyped(request.judge);
+  errors.push(...named.errors.map((e) => `judge: ${e}`));
+  if (named.models.length > 1) errors.push("judge: name one model.");
+  if (named.models.length && !request.judged) errors.push("judge: the run is not judged.");
+  const ownJudge = request.judged ? named.models[0] : undefined;
+  const bench = benchOf(input.bench, { ...(ownJudge ? { judge: ownJudge } : {}) });
   const plan: Plan = {
     workloads: {},
     base,
     datasets: {},
     judged: request.judged,
     judgeModel: request.judged ? bench.judge.model : null,
+    ...(ownJudge ? { judge: ownJudge } : {}),
     ...(request.summaryInTwo ? { summaryInTwo: true } : {}),
   };
   const estimate: Planned["estimate"] = [];

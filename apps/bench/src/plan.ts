@@ -24,6 +24,11 @@ export interface Plan {
   /** The judge's model when the run is judged: scores are compared only with the same judge. */
   judgeModel: string | null;
   /**
+   * The judge of this run alone, when its request named one in place of the configured judge
+   * (#579): the run holds and books the judge's calls at this price.
+   */
+  judge?: { model: string; price: { input: number; output: number } };
+  /**
    * The run asks for a summary in two calls, the item's own part and the owner's (decision 999,
    * #554), to compare with the one call the app makes. Its scores are a version of their own.
    */
@@ -152,4 +157,12 @@ export function candidatesFor(
     out.push({ key, setting: pick, baseline: false });
   }
   return out;
+}
+
+/** The bench's configuration as a run uses it: with the run's own judge, when it named one. */
+export function benchOf<B extends { judge: { model: string } }>(
+  bench: B,
+  plan: Pick<Plan, "judge">,
+): B {
+  return plan.judge ? { ...bench, judge: plan.judge } : bench;
 }

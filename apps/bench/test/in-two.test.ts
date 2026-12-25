@@ -1,9 +1,13 @@
+import { env } from "cloudflare:test";
 import type { ChatMessage, Models } from "@library/ai";
 import { describe, expect, it } from "vitest";
 import type { SummariseCase } from "../src/cases";
-import { asksAsTheApp, type Plan, scoringVersion, versionNote } from "../src/plan";
+import { benchConfig } from "../src/config";
+import { loadDataset } from "../src/datasets";
+import { asksAsTheApp, benchOf, type Plan, scoringVersion, versionNote } from "../src/plan";
 import { JUDGED, scoreCase } from "../src/scoring";
-import { RunRequestInput } from "../src/start";
+import { planRun, RunRequestInput } from "../src/start";
+import { BASE } from "./node/fixtures";
 
 /**
  * A summary asked for in two calls (decision 999, #554): the first is given the item alone, so its
@@ -91,6 +95,65 @@ describe("a summary in two calls", () => {
     // The reply that failed is there to be read, after the one that did not.
     expect(outcome.output).toContain("A rooftop hive needs water close by.");
     expect(outcome.output.trimEnd().endsWith("---\n{}")).toBe(true);
+  });
+
+  it("is judged by the judge its run names, and compared only with runs of that judge", () => {
+    const request = RunRequestInput.parse({
+      workloads: { summarise: {} },
+      budgetEur: 1,
+      judged: true,
+      judge: "google/gemini-3.7-flash 0.5 3",
+    });
+    expect(request.judge).toBe("google/gemini-3.7-flash 0.5 3");
+    const configured = { judge: { model: "openai/gpt-5.5", price: { input: 5, output: 30 } } };
+    const own = { model: "google/gemini-3.7-flash", price: { input: 0.5, output: 3 } };
+    expect(benchOf(configured, {})).toBe(configured);
+    expect(benchOf(configured, { judge: own }).judge).toEqual(own);
+
+    const plan = {
+      workloads: {},
+      base: {},
+      datasets: { summarise: { version: "v7", cases: 24 } },
+      judged: true,
+      judgeModel: "openai/gpt-5.5",
+    } as unknown as Plan;
+    expect(
+      scoringVersion({ ...plan, judgeModel: own.model, judge: own }, "summarise", JUDGED),
+    ).not.toBe(scoringVersion(plan, "summarise", JUDGED));
+  });
+
+  it("plans a run with the judge it names, and says what is wrong with a name", async () => {
+    const bench = benchConfig(env);
+    const planned = (request: Record<string, unknown>) =>
+      planRun({
+        request: RunRequestInput.parse({ workloads: { summarise: {} }, budgetEur: 1, ...request }),
+        base: BASE,
+        catalogue: [],
+        bench,
+        dataset: (workload) => loadDataset(env, workload),
+        monthLeft: 5_000_000,
+      });
+    const configured = await planned({ judged: true });
+    expect(configured.plan.judgeModel).toBe(bench.judge.model);
+    expect(configured.plan.judge).toBeUndefined();
+
+    const own = await planned({ judged: true, judge: "google/gemini-3.7-flash 0.5 3" });
+    expect(own.errors).toEqual([]);
+    expect(own.plan.judgeModel).toBe("google/gemini-3.7-flash");
+    expect(own.plan.judge).toEqual({
+      model: "google/gemini-3.7-flash",
+      price: { input: 0.5, output: 3 },
+    });
+    // The hold for each case is made at the named judge's price, here a cheaper one.
+    expect(own.estimate[0]?.highest).toBeLessThan(configured.estimate[0]?.highest ?? 0);
+
+    expect((await planned({ judged: true, judge: "google/gemini-3.7-flash" })).errors[0]).toMatch(
+      /^judge: /,
+    );
+    expect((await planned({ judged: true, judge: "a/b 1 2\nc/d 1 2" })).errors).toContain(
+      "judge: name one model.",
+    );
+    expect((await planned({ judge: "a/b 1 2" })).errors).toContain("judge: the run is not judged.");
   });
 
   it("is a run's choice, and its scores are a version of their own", () => {

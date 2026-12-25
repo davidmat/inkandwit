@@ -725,6 +725,49 @@ describe("the pages", () => {
     expect(await (await get("/feeds", cookie)).text()).toContain("No feed has been made yet.");
   });
 
+  it("shows what shared work holds and removes a page's work by its address", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/shared-work", cookie)).text();
+    expect(html).toContain('<a href="/shared-work" aria-current="page">Shared work</a>');
+    expect(html).toContain("The text read from a page");
+    expect(html).toContain("1.3 MB");
+
+    const gone = await post("/shared-work", cookie, {
+      address: "https://example.com/a-page",
+      removed: "1",
+    });
+    expect(gone.status).toBe(200);
+    const said = await gone.text();
+    expect(said).toContain("2 pieces of work were removed.");
+    // The address is in the call and nowhere on the page that answers.
+    expect(said).not.toContain("example.com/a-page");
+    expect(called("setSharedRemoved")).toEqual([
+      ["setSharedRemoved", "https://example.com/a-page", true],
+    ]);
+    const back = await post("/shared-work", cookie, {
+      address: "https://example.com/a-page",
+      removed: "0",
+    });
+    expect(await back.text()).toContain("shared again from now on");
+
+    const never = await post("/shared-work", cookie, {
+      address: "https://example.com/search?q=a",
+      removed: "1",
+    });
+    expect(never.status).toBe(400);
+    expect(await never.text()).toContain("Nothing is ever kept for this address.");
+    // A form that says neither changes nothing.
+    expect((await post("/shared-work", cookie, { address: "https://example.com/b" })).status).toBe(
+      303,
+    );
+    expect(called("setSharedRemoved")).toHaveLength(3);
+
+    library.shared = null;
+    expect(await (await get("/shared-work", cookie)).text()).toContain(
+      "Shared work does not answer.",
+    );
+  });
+
   it("shows a feed with its recipe, and what a page says stays text", async () => {
     const cookie = await signIn();
     let html = await (await get("/feeds/feed-1", cookie)).text();

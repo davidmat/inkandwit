@@ -14,6 +14,7 @@ import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./
 import type { JobRun, JobState } from "./jobs";
 import type { KeeperHealth } from "./keeper";
 import type { DataRequest } from "./library";
+import type { SharedFigures } from "./shared-work";
 
 /** The admin a portal session belongs to. */
 export interface PortalAdmin {
@@ -507,6 +508,12 @@ export interface PortalWays {
   google: "on" | "off" | "unset";
 }
 
+/** What shared work holds, by kind. `here` is false when its Worker did not answer. */
+export interface PortalSharedWork {
+  here: boolean;
+  figures: SharedFigures[];
+}
+
 /** The numbers on the portal's first page. */
 export interface PortalOverview {
   /** Accounts that are not leaving: open and paused ones. */
@@ -620,6 +627,18 @@ export interface AdminApi {
   runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>>;
   removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
 
+  /** How much work on public pages is kept for everybody (decision 999). No address, no member. */
+  sharedWork(token: string): Promise<Answer<PortalSharedWork>>;
+  /**
+   * Removes all shared work made from an address, and keeps none from then on (`removed`), or
+   * lets the address in again. Answers how many pieces went.
+   */
+  setSharedRemoved(
+    token: string,
+    address: string,
+    removed: boolean,
+  ): Promise<Answer<{ removed: number } | Failed>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -725,6 +744,8 @@ export const ADMIN_API_METHODS = [
   "setFeedPaused",
   "runFeed",
   "removeFeed",
+  "sharedWork",
+  "setSharedRemoved",
   "models",
   "setModel",
   "resetModel",
