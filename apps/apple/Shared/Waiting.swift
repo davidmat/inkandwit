@@ -12,6 +12,9 @@ struct Waiting {
 
     static let shared = Waiting(group: AppEnvironment.group)
 
+    /// Above this many bytes in all, a page waits by its address alone.
+    static let roomForPages = 100 * 1024 * 1024
+
     private let folder: URL
     private let settings: UserDefaults
 
@@ -37,11 +40,15 @@ struct Waiting {
     /// False when it was not kept: nobody is known to be signed in, or the phone is full.
     func keep(_ url: String, html: String?) -> Bool {
         guard let member else { return false }
+        let held = files.reduce(0) { sum, file in
+            sum + ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        let page = held + (html?.utf8.count ?? 0) > Self.roomForPages ? nil : html
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // The time first, so they are saved in the order they were shared.
             let name = "\(Int(Date.now.timeIntervalSince1970 * 1000))-\(UUID().uuidString).json"
-            try JSONEncoder().encode(Link(url: url, html: html, member: member)).write(
+            try JSONEncoder().encode(Link(url: url, html: page, member: member)).write(
                 to: folder.appending(path: name),
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return true

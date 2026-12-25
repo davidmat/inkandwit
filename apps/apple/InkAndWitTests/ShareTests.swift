@@ -119,6 +119,15 @@ struct ShareTests {
         #expect(await waiting().save(with: api(door), for: "bob") == 1)
     }
 
+    @Test func aPageWaitsByItsAddressOnceManyPagesWait() async throws {
+        _ = try file("filler.json", Waiting.roomForPages)
+        #expect(waiting().keep("https://example.com/a", html: "<p>here</p>"))
+        try FileManager.default.removeItem(at: folder.appending(path: "filler.json"))
+        let door = StandIn { _ in (saved, 202) }
+        #expect(await waiting().save(with: api(door), for: "ada") == 1)
+        #expect(body(door.asked[0]) == ["url": "https://example.com/a"])
+    }
+
     @Test func aRefusedLinkLeavesAndTheNextIsSaved() async {
         #expect(waiting().keep("https://example.com/bad", html: nil))
         try? await Task.sleep(for: .milliseconds(5))
