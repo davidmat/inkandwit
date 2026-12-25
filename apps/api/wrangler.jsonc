@@ -57,7 +57,7 @@
       "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
       // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
       // priced per million searches.
-      "websearch": { "model": "exa", "limit": 8 },
+      "websearch": { "model": "ceramic", "limit": 8 },
       // Chat workloads, called by model name through the gateway (decision 179).
       "repair": {
         "model": "anthropic/claude-haiku-5.5",
@@ -88,7 +88,7 @@
         "relate": { "input": 2, "output": 10 },
         "watch": { "input": 0.75, "output": 3.75 },
         "transcribe": { "input": 8.33, "output": 0 },
-        "websearch": { "input": 7000, "output": 0 },
+        "websearch": { "input": 250, "output": 0 },
         "agent": { "input": 2, "output": 10 },
         "describe": { "input": 0.1, "output": 0.5 },
         "recipe": { "input": 0.1, "output": 0.5 }
@@ -187,7 +187,7 @@
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
           // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
           // priced per million searches.
-          "websearch": { "model": "exa", "limit": 8 },
+          "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
@@ -218,7 +218,7 @@
             "relate": { "input": 2, "output": 10 },
             "watch": { "input": 0.75, "output": 3.75 },
             "transcribe": { "input": 8.33, "output": 0 },
-            "websearch": { "input": 7000, "output": 0 },
+            "websearch": { "input": 250, "output": 0 },
             "agent": { "input": 2, "output": 10 },
             "describe": { "input": 0.1, "output": 0.5 },
             "recipe": { "input": 0.1, "output": 0.5 }
@@ -324,7 +324,7 @@
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
           // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
           // priced per million searches.
-          "websearch": { "model": "exa", "limit": 8 },
+          "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
@@ -355,7 +355,7 @@
             "relate": { "input": 2, "output": 10 },
             "watch": { "input": 0.75, "output": 3.75 },
             "transcribe": { "input": 8.33, "output": 0 },
-            "websearch": { "input": 7000, "output": 0 },
+            "websearch": { "input": 250, "output": 0 },
             "agent": { "input": 2, "output": 10 },
             "describe": { "input": 0.1, "output": 0.5 },
             "recipe": { "input": 0.1, "output": 0.5 }
