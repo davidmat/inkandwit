@@ -27,7 +27,7 @@ struct ShareTests {
     private func file(_ name: String, _ bytes: Int = 4) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
-        #expect(FileManager.default.createFile(atPath: file.path(), contents: Data("%PDF".utf8)))
+        #expect(FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("%PDF".utf8)))
         let handle = try FileHandle(forWritingTo: file)
         try handle.truncate(atOffset: UInt64(bytes))
         try handle.close()

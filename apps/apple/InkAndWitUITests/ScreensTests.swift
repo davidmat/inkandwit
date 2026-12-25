@@ -140,13 +140,18 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
         rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
-        XCTAssert(app.buttons["Share"].waitForExistence(timeout: 15))
-        app.buttons["Share"].tap()
+        let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
+        XCTAssert(
+            share.waitForExistence(timeout: 15),
+            "no Share among \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        share.tap()
         let ours = text(app, "Ink & Wit staging")
-        XCTAssert(ours.waitForExistence(timeout: 30), "not in the share sheet")
+        XCTAssert(
+            ours.waitForExistence(timeout: 30),
+            "not in the share sheet, which holds \(app.cells.allElementsBoundByIndex.map(\.label))")
         ours.tap()
         let said = text(app, "sign in first")
-        XCTAssert(said.waitForExistence(timeout: 30), "the share sheet's page did not open")
+        XCTAssert(said.waitForExistence(timeout: 30), "the share sheet's page says nothing")
         picture("share-signed-out", dark: false)
     }
 }
