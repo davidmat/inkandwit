@@ -166,10 +166,22 @@ export type Origin = (typeof ORIGINS)[number];
 export const mayBeShared = (origin: Origin): boolean => origin !== "private";
 
 /**
- * The key a fetch of this address is shared under, or null when the address may itself be a
- * secret: one with a name or password in it, or with a query string left once the tracking
- * parameters the library drops are gone (an unlisted document, a link with a token). It is the
- * library's own key for "already saved" and takes nothing else off the address.
+ * A part of a path that reads as a made-up id and not as words: twenty characters or more, with
+ * a stretch that mixes letters and digits (a document's id, a share token, a UUID). A slug of
+ * words and numbers (`how-to-keep-bees-2026`) is not one.
+ */
+function opaque(segment: string): boolean {
+  if (segment.length < 20 || !/^[\w-]+$/.test(segment)) return false;
+  return segment.split(/[-_]/).some((part) => /[a-z]/i.test(part) && /\d/.test(part));
+}
+
+/**
+ * The key a fetch of this address is shared under, or null when the address looks as if it may
+ * itself be a secret: one with a name or password in it, with a query string left once the
+ * tracking parameters the library drops are gone, or with a made-up id in its path (an unlisted
+ * document, a link with a token). A short or wordy secret in a path cannot be told from a page's
+ * name: that much is accepted in decision 999. The key is the library's own for "already saved"
+ * and takes nothing else off the address.
  */
 export function sharedAddress(input: string): string | null {
   let url: URL;
@@ -180,6 +192,7 @@ export function sharedAddress(input: string): string | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.username || url.password) return null;
+  if (url.pathname.split("/").some(opaque)) return null;
   const key = pageKey(input);
   return key.includes("?") ? null : key;
 }

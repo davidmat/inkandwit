@@ -97,6 +97,15 @@ describe("where content came from (decision 999)", () => {
     expect(sharedAddress("https://example.com/search?q=bees")).toBeNull();
     expect(sharedAddress("https://name:word@example.com/post")).toBeNull();
     expect(sharedAddress("https://name@example.com/post")).toBeNull();
+    // A made-up id in the path is as good as a token: an unlisted document, a share link.
+    expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
+    expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();
+    expect(sharedAddress("https://example.com/2026/12/how-to-keep-bees-in-a-city-2026")).toBe(
+      "example.com/2026/12/how-to-keep-bees-in-a-city-2026",
+    );
+    expect(sharedAddress("https://example.com/posts/1234567890123456789012")).toBe(
+      "example.com/posts/1234567890123456789012",
+    );
     expect(sharedAddress("upload:file.pdf")).toBeNull();
     expect(sharedAddress("not an address")).toBeNull();
   });
