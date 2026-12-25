@@ -100,6 +100,23 @@ describe("where content came from (decision 999)", () => {
     // A made-up id in the path is as good as a token: an unlisted document, a share link.
     expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
     expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();
+    // Nor is one excused by a file's extension, or by the dashes a token happens to hold.
+    expect(sharedAddress("https://example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6.html")).toBeNull();
+    expect(sharedAddress("https://example.com/f/1aB3xZ9kQ7mN2pL5vT8wY4cR6.pdf")).toBeNull();
+    expect(sharedAddress("https://example.com/t/Xk9-_aQ2mZ7-pL0vT_wY4cR6bN1")).toBeNull();
+    expect(sharedAddress("https://example.com/t/AbCdEfGhIjKlMnOpQrStUvWx")).toBeNull();
+    // A page's name stays a name: words, numbers, capitals, brackets, another alphabet.
+    expect(
+      sharedAddress(
+        "https://en.wikipedia.org/wiki/List_of_countries_by_population_(United_Nations)",
+      ),
+    ).not.toBeNull();
+    expect(
+      sharedAddress(
+        "https://fr.wikipedia.org/wiki/%C3%89lections_l%C3%A9gislatives_fran%C3%A7aises",
+      ),
+    ).not.toBeNull();
+    expect(sharedAddress("https://example.com/files/annual-report-2026-final.pdf")).not.toBeNull();
     expect(sharedAddress("https://example.com/2026/12/how-to-keep-bees-in-a-city-2026")).toBe(
       "example.com/2026/12/how-to-keep-bees-in-a-city-2026",
     );

@@ -165,22 +165,36 @@ export type Origin = (typeof ORIGINS)[number];
 /** Whether work on content of this origin may be shared: asked for, or kept, for every member. */
 export const mayBeShared = (origin: Origin): boolean => origin !== "private";
 
+/** A piece of a path's part that reads as a word: a number, a word, a short acronym. */
+const WORD = /^(\p{N}+|\p{Lu}?\p{Ll}+|\p{Lu}{2,5}|\p{Lo}+)$/u;
+
 /**
- * A part of a path that reads as a made-up id and not as words: twenty characters or more, with
- * a stretch that mixes letters and digits (a document's id, a share token, a UUID). A slug of
- * words and numbers (`how-to-keep-bees-2026`) is not one.
+ * A part of a path that reads as a made-up id and not as a name: twenty characters or more
+ * (a file's extension aside) that are not all words and numbers. A document's id, a share token
+ * and a UUID are such; `how-to-keep-bees-2026` and `List_of_countries_(United_Nations)` are not.
+ * The part is judged whole, so a token is not excused by the dashes that happen to be in it.
  */
 function opaque(segment: string): boolean {
-  if (segment.length < 20 || !/^[\w-]+$/.test(segment)) return false;
-  return segment.split(/[-_]/).some((part) => /[a-z]/i.test(part) && /\d/.test(part));
+  let part = segment;
+  try {
+    part = decodeURIComponent(segment);
+  } catch {
+    // Judged as it is written.
+  }
+  const core = part.replace(/\.[a-z0-9]{1,5}$/i, "");
+  if (core.length < 20) return false;
+  return !core
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .every((piece) => WORD.test(piece));
 }
 
 /**
  * The key a fetch of this address is shared under, or null when the address looks as if it may
  * itself be a secret: one with a name or password in it, with a query string left once the
  * tracking parameters the library drops are gone, or with a made-up id in its path (an unlisted
- * document, a link with a token). A short or wordy secret in a path cannot be told from a page's
- * name: that much is accepted in decision 999. The key is the library's own for "already saved"
+ * document, a link with a token). A secret in a path that is short, or made of words and numbers
+ * alone, cannot be told from a page's name: that much is accepted in decision 999. The key is the library's own for "already saved"
  * and takes nothing else off the address.
  */
 export function sharedAddress(input: string): string | null {
