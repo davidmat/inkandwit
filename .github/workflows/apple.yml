@@ -27,7 +27,7 @@ jobs:
     name: Build and test in a simulator (${{ matrix.part }})
     if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

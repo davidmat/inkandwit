@@ -1,0 +1,22 @@
+{
+  "name": "@library/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Work on public content, done once for everybody (docs/member-stores.md).",
+  "scripts": {
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typegen": "wrangler types",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@library/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.4",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}
