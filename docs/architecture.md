@@ -306,4 +306,4 @@ The iPhone app is being built in parts (epic [#58](https://github.com/davidmat/i
 
 SwiftUI, one codebase for iOS and macOS. Navigation, lists, gestures, menus, selection and settings are native. The article body renders in a web view using `packages/reader`. Acceptance: the owner cannot tell where the web view starts; if that fails on a device, the body gets a native renderer.
 
-Planned with part 2: the share extension captures the page content from Safari where the system allows; for apps that pass only a URL, an in-app browser view with persistent logins captures the rendered page.
+The share sheet's extension saves the page as Safari shows it, a link from any other app, and PDF and EPUB files, with the app's own session (decision 1104). Planned: an in-app browser view with persistent logins, for apps that pass only an address.

@@ -11,6 +11,7 @@ on:
       - apps/web/screens/fixtures.ts
       - docs/design/riso-tokens.json
       - packages/api-client/openapi.json
+      - packages/extractor/src/serialise.ts
       - packages/reader/**
       - .github/workflows/apple.yml
 

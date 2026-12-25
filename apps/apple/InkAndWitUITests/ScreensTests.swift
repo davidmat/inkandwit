@@ -69,6 +69,14 @@ final class ScreensTests: XCTestCase {
         XCTAssert(reference.cells.firstMatch.waitForExistence(timeout: 60))
         picture("reference", dark: dark)
         reference.terminate()
+
+        // The share sheet's page, which the system draws in another app and these pictures in this one.
+        for state in ["saved", "waiting", "refused"] {
+            let share = open(["-share", state], dark: dark)
+            XCTAssert(share.buttons["Close"].waitForExistence(timeout: 60))
+            picture("share-\(state)", dark: dark)
+            share.terminate()
+        }
     }
 
     func testScreensByDay() { walk(dark: false) }
@@ -124,5 +132,26 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+    }
+
+    /// The real share sheet, from this app: nobody is signed in, and it says so.
+    func testTheShareSheetHoldsTheApp() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
+        rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
+        let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
+        XCTAssert(
+            share.waitForExistence(timeout: 15),
+            "no Share among \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        share.tap()
+        let ours = text(app, "Ink & Wit staging")
+        XCTAssert(
+            ours.waitForExistence(timeout: 30),
+            "not in the share sheet, which holds \(app.cells.allElementsBoundByIndex.map(\.label))")
+        ours.tap()
+        let said = text(app, "sign in first")
+        XCTAssert(said.waitForExistence(timeout: 30), "the share sheet's page says nothing")
+        picture("share-signed-out", dark: false)
     }
 }

@@ -1,0 +1,79 @@
+import Foundation
+import Observation
+
+/// What another app shared.
+nonisolated enum Shared: Equatable, Sendable {
+    /// A link, with the page when it was shared from Safari.
+    case page(url: String, html: String?)
+    case file(URL, UploadKind)
+    case otherFile
+    case nothing
+}
+
+/// One share: saves what was shared and says what became of it.
+@Observable
+final class ShareModel {
+    enum State: Equatable {
+        case saving
+        case saved(String)
+        case waiting
+        case refused(String)
+    }
+
+    private(set) var state = State.saving
+    private let api: API
+    private let waiting: Waiting?
+
+    init(
+        api: API = API(), token: String? = SessionStore().read(), waiting: Waiting? = Waiting.shared,
+        state: State = .saving
+    ) {
+        self.api = api
+        self.waiting = waiting
+        self.state = state
+        api.token = token
+    }
+
+    func save(_ shared: Shared) async {
+        guard api.token != nil else {
+            state = .refused("Open Ink & Wit and sign in first, then share this again.")
+            return
+        }
+        do {
+            let saved: SaveResponse
+            switch shared {
+            case .page(let url, let html): saved = try await api.savePage(url, html: html)
+            case .file(let file, let kind): saved = try await api.upload(file, as: kind)
+            case .otherFile: throw Failure.otherFile
+            case .nothing: throw Failure(words: "There is nothing in this that Ink & Wit can save.", status: 0)
+            }
+            state = .saved("Saved to \((saved.shelf ?? .reading).words).")
+        } catch let failure as Failure {
+            if case .page(let url, let html) = shared, failure.isOffline,
+                waiting?.keep(url, html: html) == true
+            {
+                state = .waiting
+            } else if failure.status == 401 {
+                state = .refused("Your sign-in ended. Open Ink & Wit and sign in, then share this again.")
+            } else {
+                state = .refused(failure.words)
+            }
+        } catch {
+            state = .refused(Failure.unreachable.words)
+        }
+    }
+
+    #if DEBUG
+        /// The sheet as the pictures draw it, in the app: `-share saved`, `waiting` or `refused`.
+        static let demo: ShareModel? = {
+            let state: State
+            switch UserDefaults.standard.string(forKey: "share") {
+            case "saved": state = .saved("Saved to Reading.")
+            case "waiting": state = .waiting
+            case "refused": state = .refused("Only PDF and EPUB files can be saved.")
+            default: return nil
+            }
+            return ShareModel(token: nil, waiting: nil, state: state)
+        }()
+    #endif
+}

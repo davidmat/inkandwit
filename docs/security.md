@@ -64,6 +64,8 @@ It names no site in its manifest and reads a page only when its member presses t
 
 It signs in on the web app's own page and gets a session of its own, a bearer token kept in that phone's Keychain and listed in Membership, which opens no change to the account (`app-sign-in.test.ts`). The code that comes back to the app works once, for two minutes, and only with the secret of the app that asked, so another app that claims the same address scheme gains nothing. The page the reader draws in never holds the session, and its content policy lets it call no API ([The iPhone app](apple-app.md)).
 
+Its share sheet reads only what a member shares with it, and reaches the same session through a Keychain group of the app's own. A link shared without a connection waits in the app's own folder on the phone, under the member who shared it: nobody else who signs in there gets it, and signing out deletes it (`ShareTests.swift`).
+
 ### The admin portal
 
 Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.

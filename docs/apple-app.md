@@ -7,9 +7,10 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | Part | What it holds | State |
 |---|---|---|
 | 1 ([#564](https://github.com/davidmat/inkandwit/issues/564)) | Signing in, the Library, Search, Add with a link, the reader with highlights and notes | Built |
-| 2 | Saving from the share sheet, with the page as Safari shows it, and files | Planned |
+| 2, first half ([#580](https://github.com/davidmat/inkandwit/issues/580)) | Saving from the share sheet, with the page as Safari shows it, and files | Built |
+| 2, second half | The library kept on the phone, and changes made offline sent later | Planned |
 | 3 | Periodicals, the Bulletin, Chat and the Encyclopedia | Planned |
-| 4 | Reading offline, videos, recordings, PDFs and books played and drawn in the app | Planned |
+| 4 | Videos, recordings, PDFs and books played and drawn in the app | Planned |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
@@ -33,15 +34,28 @@ A custom scheme can be claimed by any app on a phone, which is why the code alon
 
 The code is `apps/api/src/app-sign-in.ts` and `apps/apple/InkAndWit/AppModel.swift`.
 
+## Saving from other apps
+
+**Ink & Wit** is in the share sheet of any app that shares a link or a file (decision 1104). It saves at once, says where it went and closes itself.
+
+- **From Safari** it saves the page as Safari shows it, so a page behind a sign-in is saved as the member sees it. `share/page.ts` runs in the page and hands it over; it uses what the Chrome extension uses (`@library/extractor/serialise`). A very large page is saved by its address.
+- **From another app** it saves the link, or the first link in a text.
+- **A PDF or an EPUB** is uploaded, up to 95 MB. Another file is refused in a sentence. Add in the app takes the same two from Files.
+- **Without a connection** a link waits on the phone, with its page (by its address alone once 100 MB wait), and is saved when the app next opens (`Shared/Waiting.swift`). It is saved only for the member who shared it, and signing out deletes it, which the app asks about first. When a sign-in ends by itself, the link waits for the same member to sign in again and goes when another does. A file does not wait: the sheet says that Ink & Wit could not be reached.
+- **Signed out**, it says so and keeps nothing.
+
+The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
+
 ## How it is made
 
 `apps/apple` is a package of the workspace and an Xcode project.
 
 | Place | What it is |
 |---|---|
-| `Shared/` | What the Mac app and the share extension will use too: the API, the session, and `Generated/` |
+| `Shared/` | What the app and its share sheet both use, and the Mac app will: the API, the session, the look, the words and `Generated/` |
 | `Shared/Generated/` | The Swift models from the API's OpenAPI document and the colours from the design tokens. `pnpm --filter @library/apple generate` rewrites them, and a test fails when they are behind |
 | `InkAndWit/` | The iPhone app's screens |
+| `InkAndWitShare/`, `share/` | The share sheet: its way in, and what Safari runs in a shared page |
 | `reader/` | The page the reader's web view draws with, around `packages/reader` |
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |
 | `InkAndWitTests/`, `InkAndWitUITests/` | Tests of the code, and walks through the screens |
@@ -61,7 +75,7 @@ The tests and the pictures use the demo library, which is made from the web app'
 
 On a Mac with Xcode 26 or later:
 
-- `pnpm --filter @library/apple build` makes the reader's page and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/` or `packages/reader`.
+- `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
 - The launch argument `-demo YES` opens the staging build on the demo library, without signing in.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time; TestFlight and push need the paid membership.
