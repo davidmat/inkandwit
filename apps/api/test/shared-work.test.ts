@@ -237,6 +237,25 @@ describe("a public page is summarised once for everybody (decisions 999 and 1003
     expect(kept).not.toContain(bob.id);
   });
 
+  it("asks again for the member when what was kept is not a summary", async () => {
+    const gateway = resetModels();
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-badly-kept";
+    await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    const [place] = [...shared.kept.keys()].filter((key) => key.startsWith("gist/"));
+    const entry = shared.kept.get(place ?? "");
+    expect(entry).toBeDefined();
+    if (entry) entry.value = JSON.stringify({ gist: "of another shape" });
+    const second = await saved(bob.cookie, { url });
+    await drainQueue();
+    expect(gateway.summaries()).toHaveLength(2);
+    const enrichment = (await (
+      await call(`/items/${second}/enrichment`, { headers: { cookie: bob.cookie } })
+    ).json()) as { summary: string };
+    expect(enrichment.summary).toBeTruthy();
+  });
+
   it("summarises for the member alone a page their browser sent", async () => {
     const gateway = resetModels();
     const [alice, bob] = [await createUser(), await createUser()];
