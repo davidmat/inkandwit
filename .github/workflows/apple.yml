@@ -34,12 +34,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter '@library/apple...'
+      # The demo library is made from the web app's screen fixtures, which import its packages.
+      - run: pnpm install --frozen-lockfile --filter '@library/apple...' --filter '@library/web...'
       - name: Build the reader's page and the demo library
         run: pnpm --filter @library/apple build
       - name: Build the app and run its tests
         run: node apps/apple/scripts/xcode-test.ts --pictures
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: screenshots

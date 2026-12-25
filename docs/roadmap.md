@@ -17,13 +17,13 @@ The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](h
 - Milestones up to 14 are one branch and one pull request each. Milestones 15 to 22 are made of many pull requests, as each issue describes.
 - A milestone is complete when every acceptance criterion in its issue is demonstrated by an automated test or a recorded check in the pull request description, and CI is green. Where a criterion is the owner's word, it is recorded in `docs/decisions.md`.
 - Scope is what the issue lists. Anything else waits for its own milestone.
-- The web app comes first (decisions 203, 235). Milestones 11 to 14 are the foundation: they build the concept agreed on 08/12/2026 (decisions 203 to 232). Then come design (15), a first acceptance round (16) alongside the AI optimisation round with WebMCP (17), polish and a second acceptance round (18), multi-user (19), GDPR compliance (20, added on 19/12/2026 by decision 770), hardening (21) and scaling (22). Everything on the roadmap is built in the cloud.
+- The web app comes first (decisions 203, 235). Milestones 11 to 14 are the foundation: they build the concept agreed on 08/12/2026 (decisions 203 to 232). Then come design (15), a first acceptance round (16) alongside the AI optimisation round with WebMCP (17), polish and a second acceptance round (18), multi-user (19), GDPR compliance (20, added on 19/12/2026 by decision 770), hardening (21) and scaling (22). Everything on the roadmap is built in the cloud, the iPhone app included (decision 1101); only trying it on a real phone needs the owner's Mac.
 - Milestones 11 to 14 are built with the design system as it stands: a new screen is laid out from the existing components and patterns and gets no design canvas of its own, because every screen is redesigned in milestone 15 (decision 233).
 - The model test bench is an epic without a number ([#77](https://github.com/davidmat/inkandwit/issues/77)). It starts when milestone 15 is complete and runs alongside milestones 16 and 17 in its own threads, in two phases: design, then implementation (decision 244).
 - Periodicals as a feed reader is an epic without a number ([#152](https://github.com/davidmat/inkandwit/issues/152)), asked for by the owner on 09/12/2026 as soon as possible. It runs alongside milestones 16 and 17 in its own threads, in two phases: the analysis and specification (`docs/periodicals-reader.md`, with the feed corpus), then the build in four pull requests (decision 430).
 - Modern web standards (PWA and more) is an epic without a number ([#131](https://github.com/davidmat/inkandwit/issues/131)). It is built after milestone 18's polish and before the owner walks its second acceptance round, so that round covers it too (decision 523), in two phases. The analysis is done: `docs/web-standards.md` has a recommendation per standard and the scope and acceptance criteria of the build, which the owner confirmed on 10/12/2026 (decisions 380 and 480 to 493). The build is six pull requests, each with its own issue ([#131](https://github.com/davidmat/inkandwit/issues/131) lists them).
 - The landing page at inkandwit.app ([#198](https://github.com/davidmat/inkandwit/issues/198)) is not a milestone. The owner asked for it on 11/12/2026, to be built before milestone 19; it was built in pull request #208.
-- The iOS and macOS apps are in the backlog, without a number ([#58](https://github.com/davidmat/inkandwit/issues/58)). They are looked at only after milestone 22.
+- The iPhone and Mac apps are an epic without a number ([#58](https://github.com/davidmat/inkandwit/issues/58)). The owner started it on 25/12/2026, beside milestone 22 and not after it (decision 1100). It has five parts, each its own issue and pull request; part 1, signing in with the Library and the reader, is [#564](https://github.com/davidmat/inkandwit/issues/564) ([The iPhone app](apple-app.md)).
 
 ## Keeping the issues current
 
@@ -63,6 +63,6 @@ The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](h
 | 20 | GDPR compliance | [#354](https://github.com/davidmat/inkandwit/issues/354) |
 | 21 | Hardening | [#56](https://github.com/davidmat/inkandwit/issues/56) |
 | 22 | Scaling | [#57](https://github.com/davidmat/inkandwit/issues/57) |
-| | Backlog: iOS and macOS apps | [#58](https://github.com/davidmat/inkandwit/issues/58) |
+| | Epic: iPhone and Mac apps, alongside 22 | [#58](https://github.com/davidmat/inkandwit/issues/58) |
 | | Feed discovery, after the feed reader (built 22/12/2026) | [#153](https://github.com/davidmat/inkandwit/issues/153) |
 | | Feeds for sites that have none, after feed discovery (built 22/12/2026) | [#154](https://github.com/davidmat/inkandwit/issues/154) |

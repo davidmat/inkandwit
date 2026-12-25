@@ -43,6 +43,7 @@ const sections = [
       { text: "Member stores", link: "/member-stores" },
       { text: "Data model", link: "/data-model" },
       { text: "Admin portal", link: "/admin-portal" },
+      { text: "iPhone app", link: "/apple-app" },
     ],
   },
   {

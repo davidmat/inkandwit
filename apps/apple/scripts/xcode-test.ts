@@ -61,6 +61,11 @@ function failures(nodes: TestNode[], test = ""): string[] {
   });
 }
 
+process.on("uncaughtException", (error) => {
+  annotate("The tests did not run", [String(error.stack ?? error)]);
+  process.exit(1);
+});
+
 const phone = simulator();
 console.log(`Testing on ${phone.name}`);
 rmSync(RESULT, { recursive: true, force: true });
