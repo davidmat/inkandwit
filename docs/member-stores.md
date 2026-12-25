@@ -53,12 +53,14 @@ The owner's question: when fifty members save the same article, is it fetched an
 | Extraction of a fetched page into text and blocks | Yes | A hash of the fetched page and the extractor's version |
 | A transcript of a public video or recording | Yes: the dearest work on a save, and the most often the same | The recording's address or a hash of the file |
 | What a picture in a public page shows | Yes | A hash of the picture and the prompt's version |
-| Summary and key points | Yes, since their prompt holds only the text | A hash of the text, the prompt's version and the model |
+| Summary and key points | Yes, once their call is split (below) | A hash of the text, the prompt's version and the model |
 | Embeddings of the text | Yes | A hash of the passage and the model |
 | Topics chosen for the item | No: chosen from the member's own Topics | |
-| "Why this matters to you", links to the rest of the library, the Librarian's every run | No: made from the library | |
+| "Why this matters to you", the triage score, links to the rest of the library, the Librarian's every run | No: made from the library | |
 | A page saved with the extension | **Never.** It is what the member's own browser showed, perhaps behind their sign-in or made for them | |
 | An uploaded file, pasted text, a capture, a highlight, a note | **Never** | |
+
+**The summary's call is split first.** Today one call (`summariseMessages`) writes the summary, the key points, "why this matters to you", the proposed Topics and the triage score, and its prompt holds the member's main Topics and their recent highlights and notes. Nothing of that call can be shared as it is. It becomes two: one that is given the text alone and writes the summary and key points, which is shared, and one that is given that summary and the member's context and writes the rest, which never is. The test bench says whether the two together are as good as the one before the split is merged; if they are not, the summary stays a member's own and this row leaves the table.
 
 What our own servers fetched without anybody's sign-in is public by construction: it is what any stranger gets from that address. That is the line, and it needs no judgment about a page.
 
