@@ -93,7 +93,8 @@ export async function fetchedOnce(
  * same public address. `origin` is the item's (`Library.origin`): anything private does the work
  * for its member alone and never asks, so a lookup cannot tell a member that their own text
  * matches somebody's. `input` is all the work depends on (the content's hash, the version of what
- * does the work, the model), and the work must be plain JSON.
+ * does the work, the model), and the work must be plain JSON. A result `whole` says no to (one
+ * a model broke off) is its member's alone, so the next to ask has the work done over.
  */
 export async function workedOnce<T>(
   env: Pick<Env, "SHARED">,
@@ -101,6 +102,7 @@ export async function workedOnce<T>(
   from: { origin: Origin; url: string },
   input: string[],
   work: () => Promise<T>,
+  whole: (result: T) => boolean = () => true,
 ): Promise<T> {
   const api = mayBeShared(from.origin) ? sharedWork(env) : null;
   const address = api && shareable(from.url);
@@ -119,6 +121,6 @@ export async function workedOnce<T>(
     }
   }
   const result = await work();
-  await kept(api, kind, key, source, JSON.stringify(result));
+  if (whole(result)) await kept(api, kind, key, source, JSON.stringify(result));
   return result;
 }

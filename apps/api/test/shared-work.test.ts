@@ -1,9 +1,11 @@
 import { env } from "cloudflare:test";
 import { ItemContent, SaveResponse, sharedAddress, sharedKey } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { picturesOf } from "../src/body-media";
 import { Library } from "../src/library";
 import { useSharedWork } from "../src/shared-work";
-import { ARTICLE, call, createUser, drainQueue, queued } from "./helpers";
+import { ARTICLE, call, createUser, drainQueue, noFetch, queued, resetModels } from "./helpers";
+import type { FakeGateway } from "./models";
 import { StandInShared } from "./shared";
 
 const save = (cookie: string, body: unknown) =>
@@ -221,5 +223,122 @@ describe("what is not public never asks shared work", () => {
     });
     expect(shared.calls).toEqual([]);
     expect(await new Library(env.DB, userId).origin(id)).toBe("private");
+  });
+});
+
+describe("what a public page shows and plays is described and heard once (decision 999)", () => {
+  let gateway: FakeGateway;
+  beforeEach(() => {
+    gateway = resetModels();
+    gateway.description = "A line falls from ninety to twelve.";
+  });
+
+  const para = (words: string) =>
+    `<p>${words} This paragraph has words enough to be read as a part of an ordinary article.</p>`;
+  const page = (body: string) =>
+    `<!doctype html><html lang="en"><head><title>A count</title></head><body><article><h1>A count</h1>
+     ${para("Before it.")}${body}${para("After it.")}${para("The end of it.")}</article></body></html>`;
+  const PICTURE = "https://cdn.example/shared-count.png";
+  const FIGURE = page(
+    `<figure><img src="${PICTURE}" alt=""><figcaption>Figure 1: the count</figcaption></figure>`,
+  );
+  const png = async () =>
+    new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]), {
+      headers: { "Content-Type": "image/png" },
+    });
+  const described = async (cookie: string, id: string) =>
+    picturesOf(
+      ItemContent.parse(await (await call(`/items/${id}/content`, { headers: { cookie } })).json())
+        .blocks,
+    ).map((block) => block.description);
+  const kinds = (name: string) =>
+    shared.calls.filter(([call]) => call === name).map(([, kind]) => kind);
+
+  it("describes a figure once for two members, and again for a page a browser sent", async () => {
+    const [alice, bob, carol] = [await createUser(), await createUser(), await createUser()];
+    const url = "https://example.com/shared-figure";
+    const deps = { ...noFetch, fetchPage: async () => FIGURE, fetchFile: png };
+    const first = await saved(alice.cookie, { url });
+    await drainQueue(deps);
+    expect(gateway.callsFor("describe")).toHaveLength(1);
+    expect(kinds("keep")).toContain("describe");
+
+    const second = await saved(bob.cookie, { url });
+    await drainQueue(deps);
+    expect(gateway.callsFor("describe")).toHaveLength(1);
+    expect(await described(bob.cookie, second)).toEqual(await described(alice.cookie, first));
+    expect(await described(bob.cookie, second)).toEqual(["A line falls from ninety to twelve."]);
+
+    // What a member's own browser showed asks nothing and is told nothing.
+    shared.calls.length = 0;
+    const own = await saved(carol.cookie, { url, html: FIGURE });
+    await drainQueue(deps);
+    expect(gateway.callsFor("describe")).toHaveLength(2);
+    expect(await described(carol.cookie, own)).toEqual(["A line falls from ninety to twelve."]);
+    expect(shared.calls).toEqual([]);
+  });
+
+  const VIDEO = `https://www.youtube.com/watch?v=sh${crypto.randomUUID().slice(0, 6)}`;
+  const VIDEO_PAGE = `<!doctype html><html><head><title>A talk - YouTube</title>
+    <meta property="og:title" content="A talk"></head><body><ytd-watch-metadata><h1>A talk</h1>
+    <div id="description">How a library keeps saving fast.</div></ytd-watch-metadata></body></html>`;
+
+  it("watches a video once for two members", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const deps = { ...noFetch, fetchPage: async () => VIDEO_PAGE };
+    const first = await saved(alice.cookie, { url: VIDEO });
+    await drainQueue(deps);
+    expect(kinds("keep")).toContain("transcript");
+    // The item's visual pass asks the video model too, and is each member's own.
+    const said = (calls = gateway.callsFor("watch")) =>
+      calls.filter((call) => JSON.stringify(call.body).includes("Transcribe everything")).length;
+    expect(said()).toBe(1);
+
+    const second = await saved(bob.cookie, { url: VIDEO });
+    await drainQueue(deps);
+    expect(said()).toBe(1);
+    expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
+    expect(await text(bob.cookie, second)).toContain("Transcript");
+  });
+
+  it("keeps no transcript a model broke off", async () => {
+    const { cookie } = await createUser();
+    gateway.transcriptBreaks = true;
+    const url = `https://www.youtube.com/watch?v=br${crypto.randomUUID().slice(0, 6)}`;
+    await saved(cookie, { url });
+    await drainQueue({ ...noFetch, fetchPage: async () => VIDEO_PAGE });
+    expect(kinds("find")).toContain("transcript");
+    expect(kinds("keep")).not.toContain("transcript");
+  });
+
+  it("hears a recording in a page once for two members", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-heard";
+    const HEARD = page(`<audio controls src="https://cdn.example/shared-walk.mp3"></audio>`);
+    const asked: string[] = [];
+    const deps = {
+      ...noFetch,
+      fetchPage: async () => HEARD,
+      fetchFile: async (address: string) => {
+        asked.push(address);
+        const bytes = new TextEncoder().encode("We walked up to the tarn before the light went.");
+        return new Response(bytes, {
+          headers: { "Content-Type": "audio/mpeg", "Content-Length": String(bytes.byteLength) },
+        });
+      },
+    };
+    const first = await saved(alice.cookie, { url });
+    await drainQueue(deps);
+    const heard = gateway.callsFor("transcribe").length;
+    expect(heard).toBeGreaterThan(0);
+    expect(asked).toHaveLength(1);
+
+    const second = await saved(bob.cookie, { url });
+    await drainQueue(deps);
+    // Neither the file nor the model is asked a second time.
+    expect(gateway.callsFor("transcribe")).toHaveLength(heard);
+    expect(asked).toHaveLength(1);
+    expect(await text(bob.cookie, second)).toBe(await text(alice.cookie, first));
+    expect(await text(bob.cookie, second)).toContain("walked up to the tarn");
   });
 });
