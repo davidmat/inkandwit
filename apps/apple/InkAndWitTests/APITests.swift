@@ -25,7 +25,7 @@ struct APITests {
         let door = StandIn { _ in ("", 204) }
         let api = API(base: base, transport: door)
         api.token = "app.secret"
-        try await api.delete("a/../b?c")
+        try await api.run("DELETE", ["items", "a/../b?c"])
         #expect(door.asked[0].url?.absoluteString == "https://api.example/items/a%2F..%2Fb%3Fc")
         #expect(door.asked[0].httpMethod == "DELETE")
         #expect(door.asked[0].value(forHTTPHeaderField: "Authorization") == "Bearer app.secret")

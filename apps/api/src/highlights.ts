@@ -22,7 +22,7 @@ import { indexStatements, unindexStatement } from "./search";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
-interface HighlightRow {
+export interface HighlightRow {
   id: string;
   item_id: string;
   quote: string;
@@ -43,7 +43,7 @@ interface HighlightRow {
   updated_at: number;
 }
 
-interface NoteRow {
+export interface NoteRow {
   id: string;
   item_id: string | null;
   /** Notes on a page are stored as 'concept_page', the name the table allows (decision 257). */
@@ -54,11 +54,11 @@ interface NoteRow {
   updated_at: number;
 }
 
-const HIGHLIGHT_COLUMNS =
+export const HIGHLIGHT_COLUMNS =
   "id, item_id, quote, prefix, suffix, start_offset, end_offset, time_start, time_end, rects, kind, source, media_type, moment, description, description_status, created_at, updated_at";
-const NOTE_COLUMNS = "id, item_id, target_type, target_id, body, created_at, updated_at";
+export const NOTE_COLUMNS = "id, item_id, target_type, target_id, body, created_at, updated_at";
 
-function toHighlight(row: HighlightRow): Highlight {
+export function toHighlight(row: HighlightRow): Highlight {
   return {
     id: row.id,
     itemId: row.item_id,
@@ -90,7 +90,7 @@ function toHighlight(row: HighlightRow): Highlight {
   };
 }
 
-function toNote(row: NoteRow): Note {
+export function toNote(row: NoteRow): Note {
   return {
     id: row.id,
     itemId: row.item_id,
@@ -593,10 +593,16 @@ export class Highlights {
     return note;
   }
 
-  async editNote(id: string, body: string): Promise<Note | null> {
+  /**
+   * `made` is when the member wrote it: a note edited since then stays as it is (decision 1106).
+   * One that was only added is never later than its edit, even when both were made offline and the
+   * API saw the first of them after the second was written.
+   */
+  async editNote(id: string, body: string, made?: number): Promise<Note | null> {
     const note = await this.getNote(id);
     if (!note) return null;
-    const at = now();
+    const at = made ?? now();
+    if (note.updatedAt > at && note.updatedAt !== note.createdAt) return note;
     await this.db.batch([
       this.db
         .prepare("UPDATE notes SET body = ?, updated_at = ? WHERE user_id = ? AND id = ?")

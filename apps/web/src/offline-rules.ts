@@ -69,6 +69,8 @@ export const NOT_KEPT = [
   "/chat",
   "/chat/{id}/stream",
   "/changes",
+  // The iPhone app's own copy of the library: the web app never asks for it.
+  "/sync",
   "/connectors",
   "/membership",
   "/membership/card",

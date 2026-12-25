@@ -24,76 +24,33 @@ enum LibraryView: String, CaseIterable, Identifiable {
         case .all: "Nothing saved yet."
         }
     }
-
-    func holds(_ item: Item) -> Bool { shelf == nil || item.shelf == shelf }
 }
 
-/// One view's list, page by page.
+/// One view's list, as much of it as was scrolled to.
 @Observable
 final class ShelfModel {
+    static let page = 50
+
     let view: LibraryView
     private(set) var items: [Item] = []
     private(set) var upNext: [UpNextEntry] = []
-    private(set) var isLoaded = false
-    private(set) var failure: Failure?
-    private var next: String?
-    private var isLoadingMore = false
-    /// Goes up with each load, so an answer to an older one changes nothing.
-    private var load = 0
+    private(set) var hasMore = false
 
     init(_ view: LibraryView) { self.view = view }
 
-    var hasMore: Bool { next != nil }
     var isProcessing: Bool { items.contains(where: \.isProcessing) }
 
-    /// Reads the list again from its start, as long as it was, so nothing the member scrolled to
+    /// Reads the list again from the phone, as long as it was, so nothing the member scrolled to
     /// goes away.
-    func refresh(_ api: API) async {
-        load += 1
-        let mine = load
-        let wanted = items.count
-        async let suggested = view == .reading ? try? api.upNext() : nil
-        do {
-            var page = try await api.items(shelf: view.shelf)
-            var found = page.items
-            while found.count < wanted, let before = page.next {
-                page = try await api.items(shelf: view.shelf, before: before)
-                found += page.items
-            }
-            let entries = await suggested?.entries
-            guard mine == load else { return }
-            items = found
-            next = page.next
-            if let entries { upNext = entries }
-            failure = nil
-            isLoaded = true
-        } catch let error as Failure where mine == load {
-            failure = error
-        } catch {}
-    }
+    func read(_ kept: Kept) { read(kept, max(items.count, Self.page)) }
 
-    func more(_ api: API) async {
-        guard let before = next, !isLoadingMore else { return }
-        isLoadingMore = true
-        defer { isLoadingMore = false }
-        let mine = load
-        guard let page = try? await api.items(shelf: view.shelf, before: before), mine == load
-        else { return }
-        let known = Set(items.map(\.id))
-        items += page.items.filter { !known.contains($0.id) }
-        next = page.next
-    }
+    func more(_ kept: Kept) { read(kept, items.count + Self.page) }
 
-    /// Takes an item that was moved off the list at once; the list is read again after.
-    func moved(_ item: Item, to shelf: Shelf) {
-        guard let at = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[at].shelf = shelf
-        if !view.holds(items[at]) { remove(item) }
-    }
-
-    func remove(_ item: Item) {
-        items.removeAll { $0.id == item.id }
-        upNext.removeAll { $0.item.id == item.id }
+    private func read(_ kept: Kept, _ length: Int) {
+        let found = kept.items(view.shelf, limit: length + 1)
+        items = Array(found.prefix(length))
+        hasMore = found.count > length
+        if view == .reading { upNext = kept.upNext }
     }
 }
 
@@ -121,8 +78,10 @@ struct LibraryScreen: View {
                 .toolbar { LibraryToolbar() }
                 .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
-        // Read again when the Library changed, and when the member comes to another view.
-        .task(id: Asked(view: view, changes: app.changes)) { await model.refresh(app.api) }
+        // Read again when the library changed, and when the member comes to another view.
+        .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
+            model.read(app.library.kept)
+        }
     }
 
     private struct Asked: Hashable {
@@ -191,16 +150,16 @@ struct ShelfList<Header: View>: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .id(model.items.count)
-                    .task { await model.more(app.api) }
+                    .onAppear { model.more(app.library.kept) }
             }
         }
         .listStyle(.plain)
         .onPaper()
-        .refreshable { await model.refresh(app.api) }
+        .refreshable { await app.library.refresh() }
         .overlay { state }
         .task(id: model.isProcessing) {
             while model.isProcessing, (try? await Task.sleep(for: processingPoll)) != nil {
-                await model.refresh(app.api)
+                await app.library.sync()
             }
         }
     }
@@ -208,15 +167,15 @@ struct ShelfList<Header: View>: View {
     /// The one state a list shows while it has no rows.
     @ViewBuilder private var state: some View {
         if model.items.isEmpty {
-            if let failure = model.failure {
-                FailureView(failure: failure) { await model.refresh(app.api) }
-            } else if model.isLoaded {
+            if app.library.isWhole {
                 ContentUnavailableView {
                     Text(model.view == .reading ? "Nothing to read" : "Nothing here").font(.heading)
                 } description: {
                     Text(model.view.empty).font(.label)
                 }
                 .foregroundStyle(Ink.ink)
+            } else if let failure = app.library.failure {
+                FailureView(failure: failure) { await app.library.refresh() }
             } else {
                 ProgressView("Loading…").font(.meta)
             }
@@ -246,16 +205,14 @@ struct ShelfList<Header: View>: View {
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                Task { if await app.delete(item) { model.remove(item) } }
+                app.delete(item)
             }
         }
     }
 
     private func button(_ item: Item, _ move: Move) -> some View {
         Button(move.words, systemImage: move.symbol) {
-            Task {
-                if await app.move(item, to: move.shelf) != nil { model.moved(item, to: move.shelf) }
-            }
+            app.move(item, to: move.shelf)
         }
     }
 }

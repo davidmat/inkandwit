@@ -4,66 +4,68 @@ import Testing
 @testable import InkAndWit
 
 struct LibraryTests {
-    private func demo() -> API { API(transport: DemoTransport()) }
+    private func demo() -> Library {
+        let library = Library(api: API(transport: DemoTransport()), kept: Kept.inMemory())
+        library.api.token = "demo"
+        return library
+    }
 
     @Test func aMoveTakesTheItemOffItsShelfAndUndoBringsItBack() async throws {
-        let app = AppModel(api: demo(), store: SessionStore(service: "test"), demo: true)
+        let app = AppModel(
+            api: API(transport: DemoTransport()), store: SessionStore(service: "test"), demo: true,
+            kept: Kept.inMemory())
+        await app.library.refresh()
         let shelf = ShelfModel(.reading)
-        await shelf.refresh(app.api)
+        shelf.read(app.library.kept)
+        #expect(!shelf.upNext.isEmpty)
         let item = try #require(shelf.items.first { $0.status == .ready })
-        #expect(await app.move(item, to: .done)?.shelf == .done)
-        await shelf.refresh(app.api)
+        #expect(app.move(item, to: .done)?.shelf == .done)
+        shelf.read(app.library.kept)
         #expect(!shelf.items.contains { $0.id == item.id })
         let notice = try #require(app.notice)
-        await app.undo(notice)
-        await shelf.refresh(app.api)
+        app.undo(notice)
+        shelf.read(app.library.kept)
         #expect(shelf.items.contains { $0.id == item.id })
         #expect(app.notice == nil)
+
+        #expect(app.delete(item))
+        shelf.read(app.library.kept)
+        #expect(!shelf.items.contains { $0.id == item.id })
+        await app.library.sync()
+        app.undo(try #require(app.notice))
+        await app.library.sync()
+        #expect(app.library.kept.item(item.id) != nil)
+        #expect(app.library.unsent == 0)
     }
 
-    @Test func aListIsReadPageByPageAndKeepsItsLengthWhenReadAgain() async throws {
-        let answer = try await demo().items()
-        let (first, second) = (answer.items[0], answer.items[1])
-        let door = StandIn { request in
-            let isSecond = request.url?.query()?.contains("before=next") == true
-            let page = ItemList(items: [isSecond ? second : first], next: isSecond ? nil : "next")
-            return (String(decoding: try JSONEncoder().encode(page), as: UTF8.self), 200)
+    @Test func aListGrowsAsItIsScrolledAndKeepsItsLengthWhenReadAgain() async throws {
+        let server = Server()
+        for number in 0..<(ShelfModel.page + 10) {
+            server.save("i\(number)", created: Double(number))
         }
-        let api = API(base: URL(string: "https://api.example")!, transport: door)
+        let library = server.library()
+        await library.sync()
         let shelf = ShelfModel(.all)
-        await shelf.refresh(api)
-        #expect(shelf.items.map(\.id) == [first.id])
+        shelf.read(library.kept)
+        #expect(shelf.items.count == ShelfModel.page)
+        #expect(shelf.items.first?.id == "i\(ShelfModel.page + 9)", "the newest first")
         #expect(shelf.hasMore)
-        await shelf.more(api)
-        #expect(shelf.items.map(\.id) == [first.id, second.id])
+        shelf.more(library.kept)
+        #expect(shelf.items.count == ShelfModel.page + 10)
         #expect(!shelf.hasMore)
-        await shelf.refresh(api)
-        #expect(shelf.items.count == 2)
-    }
-
-    @Test func aFailedReadKeepsWhatIsShown() async throws {
-        var fails = false
-        let good = try await demo().items()
-        let door = StandIn { _ in
-            if fails { throw URLError(.notConnectedToInternet) }
-            return (String(decoding: try JSONEncoder().encode(good), as: UTF8.self), 200)
-        }
-        let api = API(base: URL(string: "https://api.example")!, transport: door)
-        let shelf = ShelfModel(.all)
-        await shelf.refresh(api)
-        fails = true
-        await shelf.refresh(api)
-        #expect(shelf.items.count == good.items.count)
-        #expect(shelf.failure == .unreachable)
+        shelf.read(library.kept)
+        #expect(shelf.items.count == ShelfModel.page + 10)
     }
 
     @Test func aHighlightAndItsNoteAreRemovedTogether() async throws {
-        let model = ItemModel(id: "a1", api: demo())
+        let library = demo()
+        await library.sync()
+        let model = ItemModel(id: "a1", library: library)
         await model.load()
         #expect(model.content != nil)
         let noted = try #require(model.highlights.first { model.note(on: $0.id) != nil })
         #expect(model.shown.first { $0.id == noted.id }?.hasNote == true)
-        try await model.remove(noted)
+        try model.remove(noted)
         #expect(!model.shown.contains { $0.id == noted.id })
         #expect(model.note(on: noted.id) == nil)
     }

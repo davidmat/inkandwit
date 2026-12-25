@@ -1,0 +1,278 @@
+import Foundation
+
+/// The member's library as every screen reads it: from the phone. What a member changes is made
+/// here at once and sent when it can be; what changed elsewhere is read after (decision 1106).
+@Observable
+final class Library {
+    let api: API
+    let kept: Kept
+    /// Goes up when the library on the phone changed, so each list reads itself again.
+    private(set) var changes = 0
+    private(set) var me: Me?
+    /// The first reading of the whole library is behind it: an empty shelf is an empty shelf.
+    private(set) var isWhole = false
+    /// Why the library could not be brought in step the last time, when it could not.
+    private(set) var failure: Failure?
+    /// Says something to the member: what the API would not take.
+    @ObservationIgnored var say: (String) -> Void = { _ in }
+    /// On a connection the member wants spared, no text is read ahead.
+    @ObservationIgnored var isSparing = false
+
+    /// Goes up when the library stops being this member's, so nothing asked for them is kept.
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var isAskedAgain = false
+    @ObservationIgnored private var wantsUpNext = false
+    @ObservationIgnored private var isReadingAhead = false
+    /// Texts that could not be read ahead: not asked again until the app is opened anew.
+    @ObservationIgnored private var unread: Set<String> = []
+
+    init(api: API, kept: Kept) {
+        self.api = api
+        self.kept = kept
+        me = kept.me
+        isWhole = kept.isWhole
+    }
+
+    // MARK: Whose it is
+
+    func belong(to me: Me) throws {
+        do {
+            try kept.belong(to: me)
+        } catch {
+            throw Failure.phoneFull
+        }
+        self.me = me
+        isWhole = kept.isWhole
+        changes += 1
+    }
+
+    /// Takes the library off the phone. What the member changed and was not sent is deleted too
+    /// when they sign out, and waits for them when their session ended by itself.
+    func leave(withChanges: Bool) {
+        turn += 1
+        unread = []
+        failure = nil
+        do {
+            if withChanges { try kept.clear() } else { try kept.clearLibrary() }
+        } catch {
+            // The phone would not have it deleted one way; the next sign-in tries again.
+        }
+        me = nil
+        isWhole = false
+        changes += 1
+    }
+
+    /// What the member did that the API does not know yet.
+    var unsent: Int { kept.waiting().count { !$0.edit.isReading } }
+
+    // MARK: Changing it
+
+    /// Makes a change on the phone, and sends it when it can be.
+    func make(_ edit: Edit) throws {
+        do {
+            try kept.add(edit)
+        } catch {
+            throw Failure.phoneFull
+        }
+        if !edit.isReading {
+            wantsUpNext = true
+            changes += 1
+        }
+        Task { await sync() }
+    }
+
+    /// An item was read, and the lists show how far.
+    func wasRead() { changes += 1 }
+
+    // MARK: In step with the API
+
+    /// Reads everything anew that can have changed, Up next included.
+    func refresh() async {
+        wantsUpNext = true
+        await sync()
+        Task { await readAhead() }
+    }
+
+    /// Sends what waits, and reads what changed. Asked for while it is at it, it goes around again.
+    func sync() async {
+        if let running {
+            isAskedAgain = true
+            await running.value
+            return
+        }
+        let round = Task {
+            repeat {
+                isAskedAgain = false
+                await once()
+            } while isAskedAgain
+            // Before anything else runs, so nobody waits for a round that is over.
+            running = nil
+        }
+        running = round
+        await round.value
+    }
+
+    private func once() async {
+        guard api.token != nil else { return }
+        let mine = turn
+        do {
+            if kept.me == nil {
+                let found = try await api.me()
+                guard mine == turn else { return }
+                try belong(to: found)
+            }
+            try await sendWaiting(mine)
+            var more = true
+            while more, mine == turn {
+                let page = try await api.sync(kept.cursor)
+                guard mine == turn else { return }
+                try kept.take(page)
+                more = page.more
+                if page.last { isWhole = true }
+                if !page.isEmpty { changes += 1 }
+            }
+            guard mine == turn else { return }
+            failure = nil
+            if wantsUpNext {
+                let found = try await api.upNext()
+                guard mine == turn else { return }
+                wantsUpNext = false
+                kept.upNext = found.entries
+                changes += 1
+            }
+        } catch let failure as Failure {
+            if mine == turn { self.failure = failure }
+        } catch is Database.Fault {
+            if mine == turn { failure = .phoneFull }
+        } catch {}
+    }
+
+    private func sendWaiting(_ mine: Int) async throws {
+        while mine == turn, let next = kept.waiting(limit: 1).first, let me = kept.me {
+            kept.sending = next.place
+            defer { kept.sending = nil }
+            do {
+                let answer = try await api.send(next, for: me.id)
+                guard mine == turn else { return }
+                try kept.settle(next, answer)
+            } catch let failure as Failure {
+                guard mine == turn else { return }
+                switch Outcome(failure, of: next) {
+                case .gone: try kept.settle(next, .nothing)
+                case .refused: say(try kept.drop(next))
+                case .later:
+                    // What changed elsewhere can still be read.
+                    try kept.failed(next)
+                    return
+                case .away: throw failure
+                }
+            }
+            changes += 1
+        }
+    }
+
+    /// What a failure means for a change that waits.
+    enum Outcome {
+        /// What it was about is not there any more, and reading what changed says so.
+        case gone
+        case refused, later
+        /// Nothing is known of it: no connection, or nobody signed in.
+        case away
+
+        init(_ failure: Failure, of waiting: WaitingEdit, now: Double = milliseconds()) {
+            switch failure.status {
+            case nil, 401, 403: self = .away
+            case 404 where !waiting.edit.holdsWords: self = .gone
+            // The item is still being read, or the change is being made right now.
+            case .some(let status) where failure.isRefusal && status != 409: self = .refused
+            default:
+                // Failing for a day, five times and more, it would hold up all that is behind it.
+                let since = waiting.firstFailedAt ?? now
+                self = waiting.failures >= 4 && now - since > 24 * 3_600_000 ? .refused : .later
+            }
+        }
+    }
+
+    // MARK: Texts
+
+    /// An item's text: the kept one when the API has none newer, or when it cannot be reached.
+    func text(_ item: String) async throws -> Data {
+        let held = kept.text(item)
+        if let held, held.isCurrent {
+            kept.used(item)
+            return held.json
+        }
+        do {
+            return try await read(item)
+        } catch {
+            guard let held, (error as? Failure)?.status != 404 else { throw error }
+            kept.used(item)
+            return held.json
+        }
+    }
+
+    private func read(_ item: String) async throws -> Data {
+        let mine = turn
+        // Before it is asked for: one written meanwhile is then found to be newer, and read again.
+        let version = kept.version(item)
+        let text = try await api.content(item)
+        // Not keeping it is no reason not to show it.
+        if mine == turn, let version { try? kept.keep(text: text, of: item, version: version) }
+        return text
+    }
+
+    /// The summary and the rest of the details, as they are now or as they were last read.
+    func enrichment(_ item: String) async -> ItemEnrichment? {
+        let mine = turn
+        guard let found = try? await api.enrichment(item) else { return kept.enrichment(item) }
+        if mine == turn { try? kept.keep(found, of: item) }
+        return found
+    }
+
+    /// Reads the newest of Reading before they are opened, so they are there without a connection.
+    private func readAhead() async {
+        guard !isReadingAhead, !isSparing, failure == nil else { return }
+        isReadingAhead = true
+        defer { isReadingAhead = false }
+        let mine = turn
+        for item in kept.items(.reading, limit: Kept.textsAhead) where item.status == .ready {
+            guard mine == turn, !isSparing else { return }
+            guard !unread.contains(item.id) else { continue }
+            do {
+                if kept.text(item.id)?.isCurrent != true { _ = try await read(item.id) }
+                if item.enrichment == .done, kept.enrichment(item.id) == nil {
+                    let found = try await api.enrichment(item.id)
+                    guard mine == turn else { return }
+                    try kept.keep(found, of: item.id)
+                }
+            } catch let failure as Failure {
+                if failure.isOffline || failure.status == 401 { return }
+                unread.insert(item.id)
+            } catch {
+                return
+            }
+        }
+    }
+}
+
+extension Edit {
+    /// Words of the member's, which are never dropped without saying so.
+    nonisolated var holdsWords: Bool {
+        switch self {
+        case .highlight, .addNote, .editNote: true
+        default: false
+        }
+    }
+}
+
+extension SyncPage {
+    var isEmpty: Bool {
+        items.isEmpty && highlights.isEmpty && notes.isEmpty && gone.isEmpty && !last
+    }
+}
+
+extension Failure {
+    static let phoneFull = Failure(
+        words: "This iPhone could not keep that. It may be full.", status: 0)
+}

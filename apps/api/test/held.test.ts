@@ -66,7 +66,7 @@ const FREE = new Set(
   getLayout getMedia getEnrichment listHighlights getCaptureMedia deleteHighlight deleteNote
   listCollections createCollection getCollection updateCollection deleteCollection addToCollection
   removeFromCollection itemCollections setItemCollections itemLinks highlightLinks updateLink
-  relationTypes topics topic encyclopedia pageKinds pages page changes connectors sources
+  relationTypes topics topic encyclopedia pageKinds pages page changes sync connectors sources
   exportSources getSource updateSource unsubscribe entries markAllRead getEntry markEntryRead
   librarianRuns activity undo bulletin getCard markCardsSeen dismissCard chat acquisitions
   declineAcquisition membership updateMembership leaveMembership accountEmail signInWays

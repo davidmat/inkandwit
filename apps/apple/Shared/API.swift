@@ -78,15 +78,6 @@ final class API {
 
     // MARK: The Library
 
-    static let page = 50
-
-    func items(shelf: Shelf? = nil, before: String? = nil) async throws -> ItemList {
-        try await send(
-            "GET", ["items"],
-            query: ["shelf": shelf?.rawValue, "before": before, "limit": String(Self.page)])
-    }
-
-    func shelves() async throws -> ShelfCounts { try await send("GET", ["shelves"]) }
     func upNext() async throws -> UpNext { try await send("GET", ["up-next"]) }
     func item(_ id: String) async throws -> Item { try await send("GET", ["items", id]) }
 
@@ -112,21 +103,11 @@ final class API {
         return try answer(data)
     }
 
-    func move(_ id: String, to shelf: Shelf) async throws -> Item {
-        try await send("PUT", ["items", id, "shelf"], body: ["shelf": shelf.rawValue])
-    }
-
-    func delete(_ id: String) async throws { try await run("DELETE", ["items", id]) }
-    func restore(_ id: String) async throws { try await run("POST", ["items", id, "restore"]) }
-
     func search(_ words: String) async throws -> SearchResponse {
         try await send("GET", ["search"], query: ["q": words])
     }
 
     // MARK: Reading
-
-    /// Opening counts as a touch, and brings back an item the Librarian resurfaced.
-    func opened(_ id: String) async throws -> Item { try await send("POST", ["items", id, "opened"]) }
 
     /// The content as it was sent: the reader's page draws it, and Swift reads none of it.
     func content(_ id: String) async throws -> Data { try await data("GET", ["items", id, "content"]) }
@@ -144,39 +125,13 @@ final class API {
         try await send("GET", ["items", id, "enrichment"])
     }
 
-    func saveProgress(_ id: String, offset: Int, fraction: Double) async throws -> Item {
-        struct Body: Encodable {
-            var offset: Int
-            var fraction: Double
-        }
-        return try await send(
-            "PUT", ["items", id, "progress"], body: Body(offset: offset, fraction: fraction))
-    }
-
-    func highlight(_ id: String, _ selection: Selection) async throws -> HighlightCreated {
-        try await send("POST", ["items", id, "highlights"], body: selection)
-    }
-
-    func removeHighlight(_ id: String) async throws { try await run("DELETE", ["highlights", id]) }
-
-    func addNote(to highlight: String, _ body: String) async throws -> Note {
-        try await send(
-            "POST", ["notes"], body: ["targetType": "highlight", "targetId": highlight, "body": body])
-    }
-
-    func editNote(_ id: String, _ body: String) async throws -> Note {
-        try await send("PATCH", ["notes", id], body: ["body": body])
-    }
-
-    func removeNote(_ id: String) async throws { try await run("DELETE", ["notes", id]) }
-
     // MARK: Asking
 
-    private func send<Answer: Decodable>(
+    func send<Answer: Decodable>(
         _ method: String, _ path: [String], query: [String: String?] = [:],
-        body: (any Encodable)? = nil
+        body: (any Encodable)? = nil, headers: [String: String] = [:]
     ) async throws -> Answer {
-        try answer(await data(method, path, query: query, body: body))
+        try answer(await data(method, path, query: query, body: body, headers: headers))
     }
 
     private func answer<Answer: Decodable>(_ data: Data) throws -> Answer {
@@ -187,16 +142,18 @@ final class API {
         }
     }
 
-    private func run(_ method: String, _ path: [String]) async throws {
-        _ = try await data(method, path)
+    func run(_ method: String, _ path: [String], headers: [String: String] = [:]) async throws {
+        _ = try await data(method, path, headers: headers)
     }
 
     private func data(
         _ method: String, _ path: [String], query: [String: String?] = [:],
-        body: (any Encodable)? = nil, file: (url: URL, type: String)? = nil
+        body: (any Encodable)? = nil, headers: [String: String] = [:],
+        file: (url: URL, type: String)? = nil
     ) async throws -> Data {
         var request = URLRequest(url: address(path, query))
         request.httpMethod = method
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let sent = token
         if let sent { request.setValue("Bearer \(sent)", forHTTPHeaderField: "Authorization") }
         if let body {

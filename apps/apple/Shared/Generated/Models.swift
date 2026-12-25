@@ -139,11 +139,6 @@ nonisolated struct ItemHighlights: Codable, Hashable, Sendable {
     var notes: [Note]
 }
 
-nonisolated struct ItemList: Codable, Hashable, Sendable {
-    var items: [Item]
-    var next: String?
-}
-
 nonisolated struct ItemStatus: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -312,15 +307,6 @@ nonisolated struct Shelf: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
-nonisolated struct ShelfCounts: Codable, Hashable, Sendable {
-    var reading: Int
-    var reference: Int
-    var stacks: Int
-    var done: Int
-    var all: Int
-    var deleted: Int
-}
-
 nonisolated struct ShelfMover: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -336,6 +322,28 @@ nonisolated struct ShelfMover: RawRepresentable, Codable, Hashable, Sendable {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
+}
+
+nonisolated struct SyncGone: Codable, Hashable, Sendable, Identifiable {
+    var entity: String
+    var id: String
+}
+
+nonisolated struct SyncPage: Codable, Hashable, Sendable {
+    var items: [Item]
+    var texts: [SyncText]
+    var highlights: [Highlight]
+    var notes: [Note]
+    var gone: [SyncGone]
+    var first: Bool
+    var last: Bool
+    var cursor: String
+    var more: Bool
+}
+
+nonisolated struct SyncText: Codable, Hashable, Sendable {
+    var itemId: String
+    var updatedAt: Double
 }
 
 nonisolated struct ItemTag: Codable, Hashable, Sendable, Identifiable {

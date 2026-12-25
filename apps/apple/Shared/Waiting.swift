@@ -110,9 +110,9 @@ struct Waiting {
 }
 
 extension Failure {
-    /// The API read the link and will not take it, today or later.
-    /// (a page that is a bot check is a 422). A sign-in that ended, the day's limit and a call too
-    /// many pass, and so does a fault of the API's.
+    /// The API read what was sent and will not take it, today or later (a page that is a bot check
+    /// is a 422). A sign-in that ended, the day's limit and a call too many pass, and so does a fault
+    /// of the API's.
     var isRefusal: Bool {
         guard let status else { return false }
         return (400..<500).contains(status) && ![401, 403, 408, 429].contains(status)

@@ -306,7 +306,13 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
       // Marked before it goes out: from now on it may exist on the API, so it is never dropped
       // or rewritten, only followed by further changes (outbox-api.ts).
       if (!change.tried) await put({ ...change, tried: true });
-      const headers = new Headers({ "Idempotency-Key": change.key, "Library-User": user });
+      // How long it waited: a later change made elsewhere is not undone by it (decision 1106).
+      const age = String(Math.max(0, Date.now() - change.createdAt));
+      const headers = new Headers({
+        "Idempotency-Key": change.key,
+        "Library-User": user,
+        "Change-Age": age,
+      });
       if (body !== null) headers.set("Content-Type", "application/json");
       let response: Response;
       try {

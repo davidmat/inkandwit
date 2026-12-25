@@ -36,7 +36,7 @@ struct InkAndWitApp: App {
             if let demo = DemoTransport.asked() {
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true)
+                    demo: true, kept: Kept.inMemory())
             }
         #endif
         return AppModel()
@@ -80,8 +80,8 @@ struct Tabs: View {
         .sheet(isPresented: $app.showsAccount) { AccountSheet() }
         .task(id: phase) {
             guard phase == .active else { return }
-            await app.loadMe()
-            await app.saveWaiting()
+            app.followTheNetwork()
+            await app.refresh()
         }
     }
 

@@ -7,17 +7,30 @@ struct SearchScreen: View {
     @State private var results: [SearchResult]?
     @State private var failure: Failure?
     @State private var attempt = 0
+    /// The API could not be reached, and these were found on the phone.
+    @State private var isLocal = false
 
     var body: some View {
         NavigationStack {
-            List(results ?? [], id: \.self) { result in
-                if let item = result.itemId {
-                    NavigationLink(value: item) { row(result) }
-                        .navigationLinkIndicatorVisibility(.hidden)
+            List {
+                if isLocal, results?.isEmpty == false {
+                    Text(Self.local)
+                        .font(.meta)
+                        .foregroundStyle(Ink.inkMuted)
                         .listRowBackground(Color.clear)
-                        .listRowSeparatorTint(Ink.hairline.color)
-                        .listRowInsets(
-                            EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+                        .listRowSeparator(.hidden)
+                }
+                ForEach(results ?? [], id: \.self) { result in
+                    if let item = result.itemId {
+                        NavigationLink(value: item) { row(result) }
+                            .navigationLinkIndicatorVisibility(.hidden)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparatorTint(Ink.hairline.color)
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: 12, leading: Theme.margin, bottom: 12,
+                                    trailing: Theme.margin))
+                    }
                 }
             }
             .listStyle(.plain)
@@ -30,6 +43,9 @@ struct SearchScreen: View {
         .task(id: "\(attempt) \(words)") { await search() }
     }
 
+    private static let local =
+        "Without a connection, only titles, highlights and notes on this iPhone are searched."
+
     @ViewBuilder private var state: some View {
         if let failure {
             FailureView(failure: failure) { attempt += 1 }
@@ -37,7 +53,8 @@ struct SearchScreen: View {
             ContentUnavailableView {
                 Text("Nothing found").font(.heading)
             } description: {
-                Text("No item, highlight or note matches “\(words)”.").font(.label)
+                Text(isLocal ? Self.local : "No item, highlight or note matches “\(words)”.")
+                    .font(.label)
             }
             .foregroundStyle(Ink.ink)
         }
@@ -75,6 +92,12 @@ struct SearchScreen: View {
             let found = try await app.api.search(asked).results.filter { $0.itemId != nil }
             guard !Task.isCancelled else { return }
             results = found
+            isLocal = false
+            failure = nil
+        } catch let error as Failure where error.isOffline {
+            guard !Task.isCancelled else { return }
+            results = app.library.kept.search(asked)
+            isLocal = true
             failure = nil
         } catch let error as Failure {
             results = nil

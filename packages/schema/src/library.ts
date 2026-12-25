@@ -647,6 +647,39 @@ export const ChangePage = z.object({
 });
 export type ChangePage = z.infer<typeof ChangePage>;
 
+/** Something that is in the library no more: deleted, or waiting in Deleted. */
+export const SyncGone = z.object({ entity: z.enum(["item", "highlight", "note"]), id: z.string() });
+export type SyncGone = z.infer<typeof SyncGone>;
+
+/** When an item's text was last written: a copy read before then is an older one. */
+export const SyncText = z.object({ itemId: z.string(), updatedAt: z.number() });
+export type SyncText = z.infer<typeof SyncText>;
+
+/**
+ * Body of `GET /sync?cursor=…` (decision 1105): things as they are now, never the changes that led
+ * there. Without a cursor it begins with the whole library: `first` is on the first page of that
+ * and `last` on its last, so a client that held a library drops what neither named. Ask again with
+ * `cursor`, which only the API reads, until `more` is false.
+ */
+export const SyncPage = z.object({
+  items: z.array(Item),
+  texts: z.array(SyncText),
+  highlights: z.array(Highlight),
+  notes: z.array(Note),
+  gone: z.array(SyncGone),
+  first: z.boolean(),
+  last: z.boolean(),
+  cursor: z.string(),
+  more: z.boolean(),
+});
+export type SyncPage = z.infer<typeof SyncPage>;
+
+/**
+ * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
+ * text and an edited note: the last one made wins, not the last to arrive (decision 1106).
+ */
+export const CHANGE_AGE = "Change-Age";
+
 export const Me = z.object({
   id: z.string(),
   name: z.string(),
