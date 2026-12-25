@@ -48,7 +48,7 @@ struct RootView: View {
 
     var body: some View {
         if app.isSignedIn {
-            Tabs().id(app.member)
+            Tabs(library: app.library).id(app.member)
         } else {
             SignInView()
         }
@@ -56,11 +56,14 @@ struct RootView: View {
 }
 
 struct Tabs: View {
-    enum Place: Hashable { case reading, reference, periodicals, search }
+    enum Place: Hashable { case reading, reference, periodicals, librarian, search }
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @State private var place = Tabs.first
+    @State private var librarian: LibrarianModel
+
+    init(library: Library) { _librarian = State(wrappedValue: LibrarianModel(library: library)) }
 
     var body: some View {
         @Bindable var app = app
@@ -74,10 +77,15 @@ struct Tabs: View {
             Tab("Periodicals", systemImage: "newspaper", value: Place.periodicals) {
                 PeriodicalsScreen()
             }
+            Tab("Librarian", systemImage: "sparkles", value: Place.librarian) {
+                LibrarianScreen()
+            }
+            .badge(librarian.bulletin.fresh)
             Tab(value: Place.search, role: .search) {
                 SearchScreen()
             }
         }
+        .environment(librarian)
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 64) }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet() }
@@ -85,7 +93,11 @@ struct Tabs: View {
             guard phase == .active else { return }
             app.followTheNetwork()
             await app.refresh()
+            // Its number of new cards stands on the tab, which reads the board itself once opened.
+            if place != .librarian { await librarian.bulletin.load() }
         }
+        // Signed out: nobody is there to read the answers any more.
+        .onDisappear { librarian.chat.leave() }
     }
 
     /// The tests and the pictures open the app at a place.
@@ -94,6 +106,7 @@ struct Tabs: View {
             switch UserDefaults.standard.string(forKey: "place") {
             case "reference": return .reference
             case "periodicals": return .periodicals
+            case "librarian": return .librarian
             case "search": return .search
             default: break
             }

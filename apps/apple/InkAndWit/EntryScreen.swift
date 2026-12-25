@@ -155,13 +155,14 @@ private struct EntryReader: View {
             .task {
                 page.onLink = { openURL($0) }
                 // An entry is not in the library yet, so nothing in it can be marked (decision 441).
-                page.view.canHighlight = false
+                page.view.offer = .nothing
                 await model.load()
             }
             .onChange(of: app.changes) { model.read() }
             .onChange(of: model.text) { draw() }
             .onChange(of: model.note) { page.note(model.note) }
             .onChange(of: size) { page.resize(size) }
+            .onDisappear { page.quiet() }
     }
 
     @ViewBuilder private var text: some View {

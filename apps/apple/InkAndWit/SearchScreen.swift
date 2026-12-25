@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Search over items, highlights and notes. Encyclopedia pages join with part 3 (#58).
+/// Search over items, highlights, notes and the pages of the Encyclopedia.
 struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var words = Self.asked
@@ -21,8 +21,8 @@ struct SearchScreen: View {
                         .listRowSeparator(.hidden)
                 }
                 ForEach(results ?? [], id: \.self) { result in
-                    if let item = result.itemId {
-                        NavigationLink(value: item) { row(result) }
+                    if let place = result.place {
+                        NavigationLink(value: place) { row(result) }
                             .navigationLinkIndicatorVisibility(.hidden)
                             .listRowBackground(Color.clear)
                             .listRowSeparatorTint(Ink.hairline.color)
@@ -37,8 +37,8 @@ struct SearchScreen: View {
             .onPaper()
             .overlay { state }
             .navigationTitle("Search")
-            .navigationDestination(for: String.self) { ItemScreen(id: $0) }
-            .searchable(text: $words, prompt: "Items, highlights and notes")
+            .libraryPlaces()
+            .searchable(text: $words, prompt: "Items, highlights, notes and pages")
         }
         .task(id: "\(attempt) \(words)") { await search() }
         // What is found on the phone follows what the phone holds: its first reading may still run.
@@ -58,7 +58,7 @@ struct SearchScreen: View {
             ContentUnavailableView {
                 Text("Nothing found").font(.heading)
             } description: {
-                Text(isLocal ? Self.local : "No item, highlight or note matches “\(words)”.")
+                Text(isLocal ? Self.local : "No item, highlight, note or page matches “\(words)”.")
                     .font(.label)
             }
             .foregroundStyle(Ink.ink)
@@ -80,6 +80,7 @@ struct SearchScreen: View {
         switch result.kind {
         case .highlight: "Highlight"
         case .note: "Your note"
+        case .page: result.pageKind.map(kindWords) ?? "Page"
         default: "Item"
         }
     }
@@ -94,7 +95,7 @@ struct SearchScreen: View {
         // The member is still typing: one question for a word, not one for each letter.
         guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
         do {
-            let found = try await app.api.search(asked).results.filter { $0.itemId != nil }
+            let found = try await app.api.search(asked).results.filter { $0.place != nil }
             guard !Task.isCancelled else { return }
             results = found
             isLocal = false
@@ -116,5 +117,13 @@ struct SearchScreen: View {
         #else
             ""
         #endif
+    }
+}
+
+extension SearchResult {
+    /// What it opens: a page, or the item it is of, at the highlight.
+    var place: LibraryPlace? {
+        if kind == .page { return .page(id) }
+        return itemId.map { .item($0, at: kind == .highlight ? id : nil) }
     }
 }

@@ -14,6 +14,7 @@ import {
   youtubeId,
 } from "@library/reader";
 import type { Block, Enclosure } from "@library/schema";
+import { drawPage, type PageBody, selectedPassage } from "./page";
 
 /** How long the page keeps still before its place is told, so it is saved once for a scroll. */
 const SETTLE_MS = 800;
@@ -22,7 +23,7 @@ export interface Drawn {
   title: string | null;
   /** The line under the title: where it is from, its author, its day. */
   byline: string;
-  blocks: Block[];
+  blocks?: Block[];
   highlights: ShownHighlight[];
   /** Where the member was, in the text model. */
   offset: number | null;
@@ -32,13 +33,17 @@ export interface Drawn {
   enclosures?: Enclosure[];
   /** A line between the head and the text: why a page could not be read, or that it is being read. */
   note?: string | null;
+  /** Of an Encyclopedia page: what it is about in a sentence, and its body in place of blocks. */
+  lede?: string | null;
+  page?: PageBody;
 }
 
 export type Said =
   | { type: "ready" }
   | { type: "place"; offset: number; fraction: number; settled: boolean }
   | { type: "highlight"; id: string }
-  | { type: "link"; url: string };
+  | { type: "link"; url: string }
+  | { type: "cite"; source: string };
 
 declare global {
   interface Window {
@@ -51,6 +56,7 @@ const say = (said: Said) => window.webkit?.messageHandlers?.reader?.postMessage(
 const head = document.getElementById("head") as HTMLElement;
 const text = document.getElementById("text") as HTMLElement;
 let view: ReaderView | null = null;
+let page: PageBody | null = null;
 
 /** Share of the text that was scrolled past, as the web app counts it. */
 function fraction(): number {
@@ -83,17 +89,30 @@ function entryBlocks(url: string, blocks: Block[], attached: Enclosure[]): Block
 
 const bridge = {
   draw(drawn: Drawn): void {
-    const { title, byline, highlights, offset, size, entry, enclosures = [], note } = drawn;
-    const blocks =
-      entry === undefined ? drawn.blocks : entryBlocks(entry, drawn.blocks, enclosures);
+    const { title, byline, highlights, offset, size, entry, enclosures = [], note, lede } = drawn;
+    const given = drawn.blocks ?? [];
+    const blocks = entry === undefined ? given : entryBlocks(entry, given, enclosures);
     view?.destroy();
+    view = null;
+    page = drawn.page ?? null;
     document.documentElement.dataset.size = size;
     const heading = document.createElement("h1");
     heading.textContent = title ?? "";
     const line = document.createElement("p");
     line.textContent = byline;
-    head.replaceChildren(...(title ? [heading] : []), line);
+    const about = document.createElement("p");
+    about.className = "lede";
+    about.textContent = lede ?? "";
+    head.replaceChildren(...(title ? [heading] : []), ...(lede ? [about] : []), line);
     bridge.note(note ?? null);
+    if (page) {
+      // Drawn again after the Librarian revised it, the page stays where it was scrolled to.
+      const at = window.scrollY;
+      text.className = "page";
+      text.replaceChildren(...drawPage(page, (source) => say({ type: "cite", source })));
+      window.scrollTo(0, at);
+      return;
+    }
     view = new ReaderView(text, blocks, {
       onHighlightClick: (id) => say({ type: "highlight", id }),
     });
@@ -127,7 +146,7 @@ const bridge = {
 
   /** What is selected, as a highlight is made of it; null when it is no text of the item. */
   selected() {
-    const selection = view?.currentSelection() ?? null;
+    const selection = page ? selectedPassage(text, page.body) : (view?.currentSelection() ?? null);
     document.getSelection()?.removeAllRanges();
     return selection;
   },

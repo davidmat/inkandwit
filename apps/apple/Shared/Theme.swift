@@ -115,3 +115,33 @@ struct FilledButton: ButtonStyle {
             .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
     }
 }
+
+/// A button beside the filled one: the line alone.
+struct OutlinedButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.label)
+            .foregroundStyle(Ink.ink)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 48)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.inkLine, lineWidth: 2))
+            .contentShape(Rectangle())
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// A button that is words alone, with a finger's room around them.
+struct QuietButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.label)
+            .foregroundStyle(Ink.link)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+    }
+}

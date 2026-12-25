@@ -54,6 +54,69 @@ body {
   padding-left: 12px;
 }
 
+#head p.lede {
+  color: var(--ink);
+  font-size: 17px;
+  margin-bottom: 10px;
+}
+
+/* An Encyclopedia page is the Librarian's: its text is set as the article's, its numbers are not. */
+#text.page {
+  font-family: Spectral, Georgia, serif;
+  font-size: var(--size);
+  line-height: 1.65;
+}
+#text.page :is(p, ul) {
+  margin: 0 0 1em;
+  overflow-wrap: break-word;
+}
+#text.page ul {
+  padding-left: 1.2em;
+}
+#text.page h2 {
+  margin: 1.6em 0 0.5em;
+}
+#text.page figure {
+  margin: 1.4em 0;
+}
+#text.page img {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+  height: auto;
+  max-width: 100%;
+}
+#text.page figcaption {
+  color: var(--ink-muted);
+  font: 500 14px / 1.45 var(--font-display);
+  margin-top: 8px;
+}
+.cite {
+  font-size: 1em;
+  line-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  vertical-align: baseline;
+}
+.cite button {
+  background: none;
+  border: 0;
+  color: var(--link);
+  font: 700 0.68em / 1 var(--font-display);
+  margin: 0;
+  padding: 0.2em 0.25em;
+  position: relative;
+  top: -0.45em;
+}
+/* A finger's worth to press, without moving the words around it. */
+.cite button::after {
+  content: "";
+  inset: -8px -5px;
+  position: absolute;
+}
+.cite button:disabled {
+  color: var(--ink-muted);
+}
+
 #text.reader {
   --reader-text: var(--ink-reading);
   --reader-muted: var(--ink-muted);

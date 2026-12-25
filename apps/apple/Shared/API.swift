@@ -6,9 +6,17 @@ protocol Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int)
     /// Sends a file as the body, read from the disk as it goes: a share sheet has little memory.
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int)
+    /// An answer that is still being written, line by line as it comes.
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws
 }
 
 extension Transport {
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+        let (data, status) = try await send(request)
+        guard status == 200 else { throw Failure.unanswered(status) }
+        String(decoding: data, as: UTF8.self).split(separator: "\n").forEach { each(String($0)) }
+    }
+
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int) {
         try await send(request)
     }
@@ -29,6 +37,13 @@ struct NetworkTransport: Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+        let (bytes, response) = try await session.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw Failure.unanswered(status) }
+        for try await line in bytes.lines { each(line) }
     }
 
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int) {
@@ -152,6 +167,90 @@ final class API {
         var settings: [String: String]
     }
 
+    // MARK: The Librarian
+
+    func bulletin(history: Bool, before: String? = nil) async throws -> CardList {
+        try await send(
+            "GET", ["bulletin"], query: ["history": history ? "true" : nil, "before": before])
+    }
+
+    /// The board had these on screen, so they are new no longer.
+    func saw(_ cards: [String]) async throws {
+        try await run("POST", ["cards", "seen"], body: ["ids": cards])
+    }
+
+    func act(on card: String, _ action: String) async throws -> CardActed {
+        try await send("POST", ["cards", card, "act"], body: ["action": action])
+    }
+
+    func dismiss(_ card: String) async throws -> Card {
+        try await send("POST", ["cards", card, "dismiss"])
+    }
+
+    func chat() async throws -> ChatHistory { try await send("GET", ["chat"]) }
+
+    func say(_ words: String, about card: String?) async throws -> ChatSent {
+        try await send(
+            "POST", ["chat"], body: ["body": words, "cardId": card].compactMapValues { $0 })
+    }
+
+    /// Gives an answer as it is written, each time as it stands, until it is whole or the
+    /// connection ends: it is kept by the API, so nothing is lost with a connection.
+    func follow(_ answer: String, each: (ChatMessage) -> Void) async throws {
+        var request = URLRequest(url: address(["chat", answer, "stream"]))
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        // The Librarian can read for a while without a word.
+        request.timeoutInterval = 120
+        try await transport.lines(request) { line in
+            guard line.hasPrefix("data: ") else { return }
+            let data = Data(line.dropFirst(6).utf8)
+            if let message = try? JSONDecoder().decode(ChatMessage.self, from: data) {
+                each(message)
+            }
+        }
+    }
+
+    /// Makes a page of the Encyclopedia of an answer.
+    func savePage(of answer: String) async throws -> ChatSaved {
+        try await send("POST", ["chat", answer, "page"])
+    }
+
+    // MARK: The Encyclopedia
+
+    func encyclopedia() async throws -> EncyclopediaIndex {
+        try await send("GET", ["encyclopedia"])
+    }
+
+    func pages(before: String?) async throws -> PageList {
+        try await send("GET", ["pages"], query: ["limit": "200", "before": before])
+    }
+
+    func page(_ id: String) async throws -> Page { try await send("GET", ["pages", id]) }
+
+    func comment(on page: String, _ comment: NewComment) async throws {
+        try await run("POST", ["pages", page, "comments"], body: comment)
+    }
+
+    func reply(to comment: String, _ words: String) async throws {
+        try await run("POST", ["comments", comment, "replies"], body: ["body": words])
+    }
+
+    /// Undoes something the Librarian did.
+    func undo(_ activity: String) async throws {
+        try await run("POST", ["activity", activity, "undo"])
+    }
+
+    func addNote(to page: String, _ words: String) async throws {
+        try await run(
+            "POST", ["notes"], body: ["targetType": "page", "targetId": page, "body": words])
+    }
+
+    func editNote(_ id: String, _ words: String) async throws {
+        try await run("PATCH", ["notes", id], body: ["body": words])
+    }
+
+    func removeNote(_ id: String) async throws { try await run("DELETE", ["notes", id]) }
+
     // MARK: Asking
 
     func send<Answer: Decodable>(
@@ -228,6 +327,21 @@ final class API {
         if !asked.isEmpty { parts.percentEncodedQuery = asked.sorted().joined(separator: "&") }
         return parts.url!
     }
+}
+
+/// A passage of an Encyclopedia page, with the words around it.
+nonisolated struct Passage: Codable, Hashable, Sendable {
+    var quote: String
+    var prefix: String
+    var suffix: String
+}
+
+/// What a member says about a page, or about a passage of it.
+nonisolated struct NewComment: Encodable, Sendable {
+    var kind: CommentKind
+    var mark: CommentMark?
+    var body: String
+    var passage: Passage?
 }
 
 /// The kinds of file a library takes, by media type (`UPLOAD_TYPES` in packages/schema).

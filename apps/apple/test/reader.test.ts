@@ -47,6 +47,8 @@ beforeAll(async () => {
       return route.abort();
     }
     const name = url.pathname.slice(1);
+    // The app answers these from the API; here there is none.
+    if (name.endsWith("/media")) return route.abort();
     const body = await file(`Reader/${name}`);
     return route.fulfill({ body, contentType: TYPES[name.split(".").pop() ?? ""] ?? "" });
   });
@@ -143,4 +145,44 @@ it("asks for an old page's pictures over https, never in the clear", async () =>
 
 it("asks no other site for anything but the pictures of the text", () => {
   expect(elsewhere.filter((url) => !/\.(png|jpe?g|webp|svg|gif)(\?|$)/.test(url))).toEqual([]);
+});
+
+it("draws an Encyclopedia page with numbers that lead to its sources", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { body, citations } = demo.answers["/pages/pg1"];
+  const capture = {
+    ...citations[1],
+    id: "h9",
+    capture: { kind: "image", at: null, hasMedia: true, description: "A log of undone steps" },
+  };
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+    title: "Agent scaffolding",
+    lede: "What is built around a model.",
+    byline: "Concept · revision 3",
+    highlights: [],
+    offset: null,
+    size: "medium",
+    page: { body: `${body}\n\n[figure:h9]`, citations: [...citations, capture] },
+  } satisfies Drawn);
+  expect(await page.locator("#text h2").allTextContents()).toEqual(["What it is", "Will it last"]);
+  expect(await page.locator("#head .lede").textContent()).toBe("What is built around a model.");
+  expect(await page.locator(".cite").allTextContents()).toEqual(["1", "2", "3", "4", "5", "6"]);
+  expect(await page.locator("figcaption").textContent()).toContain("A log of undone steps");
+  // The picture is asked for at the API's own path, which this test does not serve.
+  await expect.poll(() => page.locator("#text img").count()).toBe(0);
+  await page.locator(".cite button").nth(2).click();
+  expect(await said()).toContainEqual({ type: "cite", source: "highlight:h2" });
+
+  // A passage over a number and into the next sentence is the words alone.
+  const passage = await page.evaluate(() => {
+    const line = document.querySelectorAll("#text p")[2] as HTMLElement;
+    document.getSelection()?.selectAllChildren(line);
+    return (window as unknown as Bridge).inkAndWit.selected();
+  });
+  expect(passage).toEqual({
+    quote:
+      "The revisit argues the scaffolding is the domain knowledge the essay warned about. You read this as the argument for keeping tools small and replaceable.",
+    prefix: expect.stringMatching(/Will it last $/),
+    suffix: expect.stringMatching(/^ One thread holds/),
+  });
 });

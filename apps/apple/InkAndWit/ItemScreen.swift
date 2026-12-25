@@ -12,6 +12,8 @@ final class ItemModel {
     private(set) var failure: Failure?
     /// How far the text is read, as it scrolls.
     private(set) var fraction = 0.0
+    /// Where the text was scrolled to, until it stays there.
+    @ObservationIgnored private var scrolled: (offset: Int, fraction: Double)?
 
     init(id: String, library: Library) {
         self.id = id
@@ -107,7 +109,14 @@ final class ItemModel {
 
     func place(offset: Int, fraction: Double, settled: Bool) {
         self.fraction = fraction
-        guard settled else { return }
+        scrolled = (offset, fraction)
+        if settled { settle() }
+    }
+
+    /// Keeps the place: once the text stays where it is, and when the reader is left before that.
+    func settle() {
+        guard let (offset, fraction) = scrolled else { return }
+        scrolled = nil
         try? library.make(.place(item: id, offset: offset, fraction: fraction))
         read()
     }
@@ -116,10 +125,12 @@ final class ItemModel {
 /// The reader. It knows an item by its id, so it opens from a list, a search or a link alike.
 struct ItemScreen: View {
     let id: String
+    /// The highlight it opens at, when a link was about one.
+    var highlight: String?
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        ItemReader(id: id, library: app.library)
+        ItemReader(id: id, highlight: highlight, library: app.library)
     }
 }
 
@@ -133,9 +144,11 @@ private struct ItemReader: View {
     @State private var opened: Highlight?
     @State private var showsDetails = false
 
-    init(id: String, library: Library) {
+    init(id: String, highlight: String?, library: Library) {
         _model = State(wrappedValue: ItemModel(id: id, library: library))
-        _page = State(wrappedValue: ReaderPage.make(api: library.api))
+        let page = ReaderPage.make(api: library.api)
+        page.opensAt = highlight
+        _page = State(wrappedValue: page)
     }
 
     var body: some View {
@@ -163,8 +176,12 @@ private struct ItemReader: View {
             .onChange(of: model.content) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
             .onChange(of: size) { page.resize(size) }
-            // The list behind shows how far the member came.
-            .onDisappear { app.library.wasRead() }
+            .onDisappear {
+                page.quiet()
+                model.settle()
+                // The list behind shows how far the member came.
+                app.library.wasRead()
+            }
     }
 
     @ViewBuilder private var text: some View {

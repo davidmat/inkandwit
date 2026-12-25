@@ -18,6 +18,14 @@ struct PageHead: Encodable {
     var entry: String?
     /// A line between the head and the text.
     var note: String?
+    /// Of an Encyclopedia page: what it is about, in a sentence.
+    var lede: String?
+}
+
+/// What of an Encyclopedia page its text is drawn from.
+struct PageBody: Encodable {
+    var body: String
+    var citations: [PageCitation]
 }
 
 nonisolated struct ShownHighlight: Encodable, Equatable {
@@ -36,12 +44,16 @@ final class ReaderPage: NSObject {
     var onPlace: (_ offset: Int, _ fraction: Double, _ settled: Bool) -> Void = { _, _, _ in }
     var onHighlight: (String) -> Void = { _ in }
     var onLink: (URL) -> Void = { _ in }
+    /// The number of a source was pressed: `highlight:<id>` and the like.
+    var onCite: (String) -> Void = { _ in }
 
     let view: SelectableWebView
     private let api: API
     private var isReady = false
     /// What is drawn, kept to draw it again when iOS took the page's process away.
     private var drawn: (content: String, head: PageHead)?
+    /// The highlight a link led to, brought into sight once the text is drawn.
+    var opensAt: String?
     private var loading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     /// The handler comes first: a web view takes what it asks only when it is made.
@@ -72,6 +84,15 @@ final class ReaderPage: NSObject {
         #endif
     }
 
+    /// Lets go of the screen it was on, which holds it: a reader that was left goes away.
+    func quiet() {
+        onHighlight = { _ in }
+        onLink = { _ in }
+        onCite = { _ in }
+        view.onHighlight = { _ in }
+        view.onComment = {}
+    }
+
     // MARK: Swift to the page
 
     func draw(content: Data, head: PageHead) {
@@ -79,14 +100,21 @@ final class ReaderPage: NSObject {
         drawNow()
     }
 
+    func draw(_ page: PageBody, head: PageHead) {
+        drawn = ("{\"page\":\(json(page))}", head)
+        drawNow()
+    }
+
     private func drawNow() {
         guard isReady, let drawn else { return }
         call(
             """
-            const { blocks, enclosures } = JSON.parse(content);
-            inkAndWit.draw({ ...JSON.parse(head), blocks, enclosures });
+            const { blocks, enclosures, page } = JSON.parse(content);
+            inkAndWit.draw({ ...JSON.parse(head), blocks, enclosures, page });
+            if (at) inkAndWit.reveal(at);
             """,
-            ["head": json(drawn.head), "content": drawn.content])
+            ["head": json(drawn.head), "content": drawn.content, "at": opensAt ?? ""])
+        opensAt = nil
     }
 
     func show(_ highlights: [ShownHighlight]) {
@@ -112,11 +140,16 @@ final class ReaderPage: NSObject {
     func reveal(_ highlight: String) { call("inkAndWit.reveal(id)", ["id": highlight]) }
 
     /// The passage that is selected now, which is then no longer selected.
-    func selected() async -> Selection? {
+    func selected() async -> Selection? { await selected(as: Selection.self) }
+
+    /// The same of an Encyclopedia page.
+    func passage() async -> Passage? { await selected(as: Passage.self) }
+
+    private func selected<Found: Decodable>(as type: Found.Type) async -> Found? {
         let answer = try? await view.callAsyncJavaScript(
             "return JSON.stringify(inkAndWit.selected())", contentWorld: .page)
         guard let text = answer as? String else { return nil }
-        return try? JSONDecoder().decode(Selection.self, from: Data(text.utf8))
+        return try? JSONDecoder().decode(type, from: Data(text.utf8))
     }
 
     private func call(_ script: String, _ arguments: [String: Any]) {
@@ -145,6 +178,8 @@ final class ReaderPage: NSObject {
             onPlace(offset, fraction, said["settled"] as? Bool ?? false)
         case "highlight":
             if let id = said["id"] as? String { onHighlight(id) }
+        case "cite":
+            if let source = said["source"] as? String { onCite(source) }
         case "link":
             if let text = said["url"] as? String, let url = URL(string: text) { onLink(url) }
         default: break
@@ -179,8 +214,9 @@ final class ReaderPage: NSObject {
 
     private func file(at url: URL) async -> (Data, String)? {
         let path = url.path(percentEncoded: true)
-        // A picture of a book is at the API's own path. No other path of the API is asked for.
-        if path.wholeMatch(of: /\/items\/[^\/]+\/assets\/[^\/]+/) != nil {
+        // A picture of a book and one the member captured are at the API's own paths. No other path
+        // of the API is asked for.
+        if path.wholeMatch(of: /\/items\/[^\/]+\/assets\/[^\/]+|\/highlights\/[^\/]+\/media/) != nil {
             guard let data = try? await api.asset(path: path), let type = Self.picture(data)
             else { return nil }
             return (data, type)
@@ -247,20 +283,35 @@ extension ReaderPage: WKNavigationDelegate {
 
 /// A web view whose menu over a selection begins with the app's own moves.
 final class SelectableWebView: WKWebView {
+    /// What can be done with a selection here.
+    enum Offer { case highlight, comment, nothing }
+
+    var offer = Offer.highlight
     var onHighlight: (_ withNote: Bool) -> Void = { _ in }
-    var canHighlight = true
+    var onComment: () -> Void = {}
 
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard canHighlight else { return }
+        if let own { builder.insertSibling(own, beforeMenu: .standardEdit) }
+    }
+
+    private var own: UIMenu? {
+        switch offer {
+        case .nothing: return nil
+        case .comment:
+            let comment = UIAction(title: "Comment", image: UIImage(systemName: "text.bubble")) {
+                [weak self] _ in self?.onComment()
+            }
+            return UIMenu(options: .displayInline, children: [comment])
+        case .highlight: break
+        }
         let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
             [weak self] _ in self?.onHighlight(false)
         }
         let note = UIAction(title: "Add note", image: UIImage(systemName: "square.and.pencil")) {
             [weak self] _ in self?.onHighlight(true)
         }
-        builder.insertSibling(
-            UIMenu(options: .displayInline, children: [highlight, note]), beforeMenu: .standardEdit)
+        return UIMenu(options: .displayInline, children: [highlight, note])
     }
 }
 

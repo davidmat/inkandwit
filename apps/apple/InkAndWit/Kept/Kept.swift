@@ -25,10 +25,12 @@ final class Kept {
     static let texts = 500
     /// The same for the entries of Periodicals, of which the newest unread ones are read ahead.
     static let entryTexts = 300
+    /// The pages of the Encyclopedia that were opened last.
+    static let pages = 100
 
     /// What the whole library names thing by thing, so what it does not name is in it no more.
     private static let things = ["items", "highlights", "notes", "sources", "entries"]
-    private static let library = things + ["texts", "entry_texts"]
+    private static let library = things + ["texts", "entry_texts", "lasts"]
     private static let schema = 2
 
     init(path: String, build: String = Kept.build) throws {
@@ -70,6 +72,8 @@ final class Kept {
                 CREATE TABLE IF NOT EXISTS entry_texts (
                   entry TEXT NOT NULL, origin TEXT NOT NULL, json BLOB NOT NULL, used REAL NOT NULL,
                   PRIMARY KEY (entry, origin));
+                CREATE TABLE IF NOT EXISTS lasts (
+                  name TEXT PRIMARY KEY, json BLOB NOT NULL, used REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS queue (
                   place INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT,
                   item TEXT NOT NULL, json BLOB NOT NULL, made REAL NOT NULL,
@@ -726,6 +730,31 @@ final class Kept {
         try database.run(
             "UPDATE texts SET enrichment = ? WHERE item = ? AND json IS NOT NULL",
             .data(try Self.json(enrichment)), .text(item))
+    }
+
+    // MARK: The Librarian
+
+    /// Something of the Librarian's as it was last read, by the name it was kept under (decision
+    /// 1110): the board, the conversation, the Encyclopedia's index and the pages that were opened.
+    func last<Thing: Decodable>(_ name: String, as type: Thing.Type) -> Thing? {
+        found(type, "SELECT json FROM lasts WHERE name = ?", .text(name)).first
+    }
+
+    func keep(_ thing: some Encodable, as name: String) throws {
+        try database.together {
+            try database.run(
+                "INSERT OR REPLACE INTO lasts (name, json, used) VALUES (?, ?, ?)",
+                .text(name), .data(try Self.json(thing)), .number(milliseconds()))
+            try database.run(
+                """
+                DELETE FROM lasts WHERE name IN (
+                  SELECT name FROM lasts WHERE name LIKE 'page:%' ORDER BY used DESC LIMIT -1 OFFSET ?)
+                """, .whole(Self.pages))
+        }
+    }
+
+    func forget(_ name: String) {
+        try? database.run("DELETE FROM lasts WHERE name = ?", .text(name))
     }
 
     // MARK: Between Swift and the tables
