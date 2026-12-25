@@ -1382,7 +1382,14 @@ api.post("/entries/:id/read", async (c) => {
 api.post("/entries/:id/save", async (c) => {
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
-  const result = await saveEntry(c.env, c.var.userId, c.req.param("id"));
+  const result = await saveEntry(
+    c.env,
+    c.var.userId,
+    c.req.param("id"),
+    undefined,
+    undefined,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if ("error" in result) return c.json({ error: result.error, id: result.itemId }, 503);
   return c.json(

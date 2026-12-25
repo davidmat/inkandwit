@@ -669,15 +669,21 @@ export class Periodicals {
     ];
   }
 
-  /** Records that the owner saved an entry as an item. */
-  async markSaved(entryId: string, itemId: string): Promise<Entry | null> {
+  /**
+   * Records that the owner saved an entry as an item, which also marks it read. `made` is when
+   * they saved it: what they said later about read or unread stays (decision 1106).
+   */
+  async markSaved(entryId: string, itemId: string, made = now()): Promise<Entry | null> {
     const at = now();
     await this.db.batch([
       this.db
         .prepare(
-          "UPDATE entries SET state = 'saved', item_id = ?, read_at = COALESCE(read_at, ?), read_set_at = MAX(COALESCE(read_set_at, 0), ?), updated_at = ? WHERE user_id = ? AND id = ?",
+          `UPDATE entries SET state = 'saved', item_id = ?1,
+             read_at = CASE WHEN COALESCE(read_set_at, 0) <= ?2 THEN COALESCE(read_at, ?2) ELSE read_at END,
+             read_set_at = MAX(COALESCE(read_set_at, 0), ?2), updated_at = ?3
+           WHERE user_id = ?4 AND id = ?5`,
         )
-        .bind(itemId, at, at, at, this.userId, entryId),
+        .bind(itemId, made, at, this.userId, entryId),
       this.db
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)

@@ -667,6 +667,30 @@ describe("Periodicals on a phone (GET /sync, #586)", () => {
     expect(await unread()).not.toContain(other.id);
   });
 
+  it("an entry saved offline and sent late leaves what was said since about read or unread", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [first, second] = (await entries(cookie)) as [Entry, Entry];
+    const save = async (id: string, age: number) => {
+      const response = await call(`/entries/${id}/save`, {
+        method: "POST",
+        cookie,
+        headers: { "Change-Age": String(age), "Idempotency-Key": `late-save-${id}` },
+      });
+      return EntrySaved.parse(await response.json()).entry;
+    };
+
+    // Saved two hours ago, then marked unread an hour ago; the phone sends them in that order.
+    expect((await save(first.id, 2 * HOUR)).readAt).not.toBeNull();
+    const marked = await mark(cookie, first.id, false, HOUR);
+    expect(await marked.json()).toMatchObject({ state: "saved", readAt: null });
+
+    // Marked unread on another device before the late save arrives: saved, and still unread.
+    await mark(cookie, second.id, false, HOUR);
+    expect(await save(second.id, 2 * HOUR)).toMatchObject({ state: "saved", readAt: null });
+  });
+
   it("an entry saved offline and sent twice is saved once, also when its item was deleted", async () => {
     const { cookie } = await createUser();
     feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
