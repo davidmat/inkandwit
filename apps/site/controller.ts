@@ -2,7 +2,8 @@
  * Who answers for the data, as the privacy policy and the terms name them (milestone 20, decision
  * 967). A name and an address are facts of the person who runs the site, so they come from the
  * deploy (`VITE_CONTROLLER_NAME` and `VITE_CONTACT_EMAIL`, from the repository's variables) and are
- * never in this repository. Until both are set, the pages say how to reach the owner without them.
+ * never in this repository. The name is a person's own, never a business name, since the policy says
+ * that a private person answers (decision 976). Until both are set, the pages say how to reach the owner without them.
  *
  * The country whose law the terms are under is such a fact too (decision 873): it is the one the
  * owner lives in, named by `VITE_CONTROLLER_COUNTRY` and by itself, since a country identifies
@@ -63,9 +64,10 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
       : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask the member who invited you to pass it on. There is no public contact address yet.",
   // Only the privacy policy has this one: what becomes of a letter to the address it names.
+  // Mail to the app's own domain is forwarded by Cloudflare (decision 976); any other address is not.
   letters: (c) =>
     c
-      ? "What you write there goes through Cloudflare’s e-mail service to the owner’s own mailbox. It is used to answer you, and for nothing else."
+      ? `${c.email.toLowerCase().endsWith("@inkandwit.app") ? "What you write there goes through Cloudflare’s e-mail service to the owner’s own mailbox. It" : "What you write there"} is used to answer you, and for nothing else.`
       : "",
   law: (_c, country) =>
     country
