@@ -18,7 +18,7 @@ One D1 database holds 10 GB, and Cloudflare does not raise that. Slimmed to 40 K
 |---|---|
 | A store | A Durable Object with SQLite storage: 10 GB each on Workers Paid, any number of them, no limit for the account |
 | Full-text search | FTS5 is part of a Durable Object's SQLite, so each store has its own index |
-| A row | 8 MB at most in a store, where D1 allows 2 MB, so every row of today fits; 100 bound parameters a statement, as D1. A function takes 32 arguments where D1 takes 127, which the trial checks against the statements of today ([limits](https://developers.cloudflare.com/durable-objects/platform/limits/), [D1's](https://developers.cloudflare.com/d1/platform/limits/)) |
+| A row | 8 MB at most in a store, where D1 allows 2 MB, so every row of today fits; 100 bound parameters a statement, as D1. A function takes 32 arguments where D1 takes 127: the widest call in a statement of today takes 28 (a `json_object` in `periodicals.ts`), so all fit, with little room there ([limits](https://developers.cloudflare.com/durable-objects/platform/limits/), [D1's](https://developers.cloudflare.com/d1/platform/limits/)) |
 | Throughput | One object does one thing at a time, about 1,000 requests a second: far more than one member asks |
 | Where it is | Made near the first request, or where a hint says; it does not move afterwards. A namespace can be held to a jurisdiction (`eu`), which is a promise and not a hint |
 | Going back in time | Point-in-time recovery of one object, in place, to any moment of the last 30 days |
@@ -89,6 +89,17 @@ The API has 239 places that take a `D1Database` and 167 batches. Rewriting them 
 4. **Nothing walks every member.** The cron step of today chooses accounts with one statement. A store sets its own alarm for its own work (the Librarian's review, retention, measuring storage), and tells the register its day's figures when it has any: a member who is away costs nothing and is asked nothing. Feeds stay a schedule, because they are shared.
 5. **Tests.** The API's tests share one database and give each test its own user; with stores each test's user has its own store. The isolation tests stay, at the one door where a request is handed to an object. The load rig measures a store.
 
+## What the trial found
+
+The trial ([#552](https://github.com/davidmat/inkandwit/issues/552), 25/12/2026) built the first step above and ran the app on it. It says the plan holds, and it changes one thing in it.
+
+- **The interface** is `storeDatabase` in `apps/api/src/store/database.ts`, about 150 lines. Its test (`apps/api/test/member-store.test.ts`) puts the same statements to D1 and to a store and compares the answers: what a statement changed, the row it made, a batch that is whole or not at all, a blob, a boolean, a value that is missing.
+- **The library's code runs on it unchanged.** `pnpm --filter @library/api store` runs the API's whole test suite with a store where D1 was. Of 1,063 tests 958 pass, and no failure is a statement a store answers differently. The 105 that fail do so for one of two reasons: the test hands work to the Librarian's object (a Chat answer, a run, an account's removal), or the test file writes to the database before its tests begin.
+- **Search works in a store.** Every migration D1 has applies in a store as it is, the search index's FTS5 tables and triggers among them, and an item saved there is found by search there.
+- **One object cannot read another's store.** The runtime refuses it outright ("Cannot perform I/O on behalf of a different Durable Object"). Today the Librarian's object reads and writes the library through the D1 binding, in every tool it has. With the library in a store of its own, each of those is a call from one object to the other, or the Librarian's tools run inside the store. This is the largest piece of work the trial found that this page had not named, and it is decided with the Librarian's object in [#555](https://github.com/davidmat/inkandwit/issues/555).
+- **The limits could not be tried locally.** The local D1 is the same engine as a local store, so both take a row up to 8 MB and both take a function of 120 arguments there; what Cloudflare documents is what counts. Today's statements are inside both sets of limits: a row that fits D1's 2 MB fits a store's 8 MB, and the widest function call takes 28 arguments of 32.
+- **Timing, locally only.** The median of 60 calls through the app, on a clock that counts whole milliseconds: a save took 6 ms on D1 and 3 ms in a store, a search 21 to 25 ms on D1 and 4 ms in a store, and a single read 1 ms or less on both. The store is faster because a statement there is a function call, where each statement to D1 is a trip. These are a laptop's figures and say nothing of the trip from the API Worker to an object in the `eu` jurisdiction, which is what a member will wait for. That is measured on staging once the class is deployed there (#555), since a class is only deployed by a merge to `main`.
+
 ## What changes around it
 
 | Today | With stores |
@@ -118,7 +129,7 @@ Every store is made in Cloudflare's `eu` jurisdiction: what is in the store then
 
 Each line is an issue. The first three are useful by themselves and decide nothing that cannot be undone.
 
-1. **A trial** ([#552](https://github.com/davidmat/inkandwit/issues/552)): the D1 interface over a store, `Library`'s own tests run against it, and the time a read and a save take measured on staging. If the trial fails, this page is rewritten before anything else is built.
+1. **A trial** ([#552](https://github.com/davidmat/inkandwit/issues/552)): the D1 interface over a store, `Library`'s own tests run against it, and the time a read and a save take. Done on 25/12/2026, except the timing on staging, which waits for the class to be deployed there: see "What the trial found".
 2. **The inventory** ([#553](https://github.com/davidmat/inkandwit/issues/553)): every table named as the member's, the register's or shared; every statement that reads across; a test that holds the list.
 3. **Shared work** ([#554](https://github.com/davidmat/inkandwit/issues/554)): the Worker, its contract, and the save pipeline asking it first. It pays from the day it is merged, with the database as it is.
 4. **The store** ([#555](https://github.com/davidmat/inkandwit/issues/555)): the class, the door that hands requests to it, the schema's roll-out.
