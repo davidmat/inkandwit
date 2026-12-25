@@ -121,6 +121,20 @@ struct ShareTests {
         #expect(await waiting().save(with: api(door), for: "bob").saved == 1)
     }
 
+    @Test func whatWaitsOutlivesAnEndedSessionForItsMemberAlone() async {
+        #expect(waiting(for: "ada").keep("https://example.com/a", html: nil))
+        let ended = StandIn { _ in (#"{"error":"sign in first"}"#, 401) }
+        let store = SessionStore(service: "test.\(UUID())")
+        defer { store.delete() }
+        #expect(store.write("app.old"))
+        let app = AppModel(api: api(ended), store: store, waiting: waiting(for: "ada"))
+        await app.saveWaiting()
+        #expect(!app.isSignedIn)
+        #expect(waiting().count(for: "ada") == 1)
+        waiting().belong(to: "bob")
+        #expect(waiting().count(for: "ada") == 0)
+    }
+
     @Test func aPageWaitsByItsAddressOnceManyPagesWait() async throws {
         _ = try file("filler.json", Waiting.roomForPages)
         #expect(waiting().keep("https://example.com/a", html: "<p>here</p>"))

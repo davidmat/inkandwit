@@ -46,7 +46,7 @@ final class AppModel {
         let asked = member
         guard let found = try? await api.me(), asked == member, isSignedIn else { return }
         me = found
-        if !isDemo { waiting?.member = found.id }
+        if !isDemo { waiting?.belong(to: found.id) }
     }
 
     /// Saves what was shared while there was no connection, for the member who shared it.

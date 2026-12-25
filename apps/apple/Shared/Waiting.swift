@@ -95,6 +95,15 @@ struct Waiting {
         }
     }
 
+    /// Says who is signed in, and deletes what an earlier member shared, whose sign-in ended by
+    /// itself: theirs waited for them alone.
+    func belong(to member: String) {
+        self.member = member
+        for file in files where link(in: file)?.member != member {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     private func link(in file: URL) -> Link? {
         (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Link.self, from: $0) }
     }
