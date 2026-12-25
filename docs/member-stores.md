@@ -64,6 +64,8 @@ The owner's question: when fifty members save the same article, is it fetched an
 
 What our own servers fetched without anybody's sign-in is public by construction: it is what any stranger gets from that address. That is the line, and it needs no judgment about a page.
 
+**Where the content came from travels with it.** A hash says what a text is, not where it came from: the same hash can be made from a page the extension saved, an upload or pasted text. So an item's content carries its origin through every stage of the pipeline, and only content whose origin is "fetched by our own servers, with no sign-in" ever asks shared work, to read from it or to add to it. Everything else never calls it: it is not looked up and not kept, and so a lookup can never tell a member that their private text matches something another member has. What is derived keeps the origin of what it was derived from (a transcript of an uploaded recording is an upload's). A test tries each private origin at each stage and fails on any call to shared work.
+
 How it is kept safe:
 
 - **No member in it.** No method of its contract takes a member, an account or an item, as with the feeds Worker today. A test fails when one does. So a kept page cannot say who saved it, or that anybody still has it.
