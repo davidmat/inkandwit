@@ -32,8 +32,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: probe
-            only: -only-testing:InkAndWitUITests/ProbeTests
+          - part: code and moves
+            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+          - part: screens by day
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
+          - part: screens by night
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByNight
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5

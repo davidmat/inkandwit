@@ -237,7 +237,6 @@ final class SelectableWebView: WKWebView {
 
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
-        if UserDefaults.standard.bool(forKey: "plainmenu") { return }  // PROBE
         let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
             [weak self] _ in self?.onHighlight(false)
         }

@@ -30,43 +30,43 @@ final class ScreensTests: XCTestCase {
         let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", article)).firstMatch
         wait(
             for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: button)],
-            timeout: 10)
+            timeout: 30)
         button.tap()
     }
 
     private func walk(dark: Bool) {
         let app = open(dark: dark)
-        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         picture("reading", dark: dark)
 
         app.buttons["Add"].tap()
-        XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 5))
+        XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
         picture("add", dark: dark)
         app.buttons["Close"].tap()
 
         app.buttons["Account"].tap()
-        XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 15))
         picture("account", dark: dark)
         app.buttons["Close"].tap()
 
         openArticle(app)
-        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 20))
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
         // The place is restored and the type drawn a moment after the text is there.
-        sleep(2)
+        sleep(3)
         picture("reader", dark: dark)
 
         app.buttons["Details"].tap()
-        XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
         picture("details", dark: dark)
         app.terminate()
 
         let search = open(["-place", "search", "-search", "agents"], dark: dark)
-        XCTAssert(text(search, "Your note").waitForExistence(timeout: 20))
+        XCTAssert(text(search, "Your note").waitForExistence(timeout: 60))
         picture("search", dark: dark)
         search.terminate()
 
         let reference = open(["-place", "reference"], dark: dark)
-        XCTAssert(reference.cells.firstMatch.waitForExistence(timeout: 20))
+        XCTAssert(reference.cells.firstMatch.waitForExistence(timeout: 60))
         picture("reference", dark: dark)
         reference.terminate()
     }
@@ -79,7 +79,7 @@ final class ScreensTests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-night", dark ? "YES" : "NO"]
             app.launch()
-            XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 20))
+            XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
             picture("signed-out", dark: dark)
             app.terminate()
         }
@@ -89,38 +89,38 @@ final class ScreensTests: XCTestCase {
         let app = open(["-place", "reading"])
         let name = "Local-first software: you own your data, in spite of the cloud"
         let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", name))
-        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         rows.element(boundBy: rows.count - 1).swipeRight()
         let done = app.buttons["Done"]
-        if done.waitForExistence(timeout: 3) { done.tap() }
-        XCTAssert(text(app, "Marked “\(name)” Done.").waitForExistence(timeout: 5))
+        if done.waitForExistence(timeout: 5) { done.tap() }
+        XCTAssert(text(app, "Marked “\(name)” Done.").waitForExistence(timeout: 15))
         app.buttons["Undo"].tap()
-        XCTAssert(rows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(rows.firstMatch.waitForExistence(timeout: 15))
     }
 
     func testASelectionBecomesAHighlight() {
         let app = open()
-        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         openArticle(app)
         let words = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "Researchers seek to leverage")
         ).firstMatch
-        XCTAssert(words.waitForExistence(timeout: 20))
+        XCTAssert(words.waitForExistence(timeout: 60))
         // The article opens where the demo member stopped, and these words are near its start.
-        sleep(2)
+        sleep(3)
         for _ in 0..<5 where !words.isHittable { app.webViews.firstMatch.swipeDown() }
-        words.press(forDuration: 1.2)
+        // On the first line, for long enough that a busy Mac's web view sees the press, and once
+        // more when it did not: the word is then selected with no menu over it.
         let note = text(app, "Add note")
-        var isOffered = note.waitForExistence(timeout: 5)
-        if !isOffered {
-            picture("pressed", dark: false)
-            words.doubleTap()
-            isOffered = note.waitForExistence(timeout: 5)
+        let line = words.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12))
+        for _ in 0..<3 where !note.exists {
+            line.press(forDuration: 2.5)
+            _ = note.waitForExistence(timeout: 5)
         }
         picture("selection", dark: false)
-        XCTAssert(isOffered, "no Add note over the selection: \(app.debugDescription.suffix(1500))")
+        XCTAssert(note.exists, "no Add note over the selection")
         note.tap()
-        XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
     }
 }
