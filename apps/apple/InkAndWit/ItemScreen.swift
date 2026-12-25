@@ -175,7 +175,7 @@ private struct ItemReader: View {
 
     private var progress: some View {
         GeometryReader { room in
-            Ink.inkLine.frame(width: room.size.width * model.fraction, height: 3)
+            Ink.inkLine.color.frame(width: room.size.width * model.fraction, height: 3)
         }
         .frame(height: 3)
         .accessibilityElement()
@@ -413,7 +413,7 @@ struct DetailsSheet: View {
                 }
                 .multilineTextAlignment(.leading)
                 .padding(.leading, 14)
-                .overlay(alignment: .leading) { Ink.pink.frame(width: 4) }
+                .overlay(alignment: .leading) { Ink.pink.color.frame(width: 4) }
                 .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
