@@ -10,6 +10,8 @@ declare namespace Cloudflare {
     REPORTS_MIGRATION_DB: D1Database;
     LOAD_DB: D1Database;
     LOAD: string;
+    STORE: string;
+    MEMBER_STORE: DurableObjectNamespace<import("../src/store/member-store").MemberStore>;
   }
 }
 
