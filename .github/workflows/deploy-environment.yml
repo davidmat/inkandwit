@@ -154,6 +154,8 @@ jobs:
           # Who answers for the data, named in the privacy policy and the terms (decision 967).
           VITE_CONTROLLER_NAME: ${{ vars.CONTROLLER_NAME }}
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+          # The country whose law the terms are under, where the owner lives (decision 873).
+          VITE_CONTROLLER_COUNTRY: ${{ vars.CONTROLLER_COUNTRY }}
         run: |
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }}

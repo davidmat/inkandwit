@@ -35,6 +35,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    # Its own Cloudflare token comes with the environment (decision 1091).
+    environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
