@@ -55,7 +55,7 @@
       "providers": { "google": "google-ai-studio" },
       "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
       "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
-      // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
+      // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
       // priced per million searches.
       "websearch": { "model": "ceramic", "limit": 8 },
       // Chat workloads, called by model name through the gateway (decision 179).
@@ -185,7 +185,7 @@
           "providers": { "google": "google-ai-studio" },
           "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
-          // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
+          // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
           // priced per million searches.
           "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).
@@ -322,7 +322,7 @@
           "providers": { "google": "google-ai-studio" },
           "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
-          // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Exa,
+          // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
           // priced per million searches.
           "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).

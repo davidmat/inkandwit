@@ -6,7 +6,7 @@ Facts only the owner can give are not made up here. They are listed under [To be
 
 ## Who is responsible
 
-The controller is the person who runs Ink & Wit. Their name and contact address are not in this repository: the deploy writes them into the privacy policy and the terms from two repository variables, `CONTROLLER_NAME` and `CONTACT_EMAIL` (decision 967). Until both are set, the pages say that the owner of inkandwit.app is responsible and that there is no public address yet.
+The controller is the person who runs Ink & Wit. Their name and contact address are not in this repository: the deploy writes them into the privacy policy and the terms from two repository variables, `CONTROLLER_NAME` and `CONTACT_EMAIL` (decision 967). Until both are set, the pages say that the owner of inkandwit.app is responsible and that there is no public address yet. A third variable, `CONTROLLER_COUNTRY`, names the country the owner lives in, whose law the terms of use are under (decision 873); until it is set, the terms say "the country where the owner lives".
 
 To set them: in GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**, add both, and run the Deploy workflow. The address is shown to everybody, so use one made for it.
 
@@ -141,11 +141,12 @@ A member asks in Membership and the admin answers in the portal within a month (
 | What | By | State on 25/12/2026 |
 |---|---|---|
 | The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
+| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Open: the terms give the rule without the name until then (decision 873) |
 | Cloudflare's addendum is agreed to for this account | Claude | Done on 25/12/2026: it is part of the agreement every self-serve account is under |
 | Anthropic's key belongs to an account under the commercial terms | Claude | Done on 25/12/2026: the terms cover every use of an API key |
 | Google's key belongs to a project with billing on | The owner | Open: it shows only in Google AI Studio, under the key's project |
 | An agreement with Exa, or another provider for web search | Claude | Done on 25/12/2026: Ceramic, which keeps nothing and does not train (decision 972) |
-| A data processing agreement with Ceramic, which its terms ask for when a search can hold personal data, such as a name asked about in Chat | The owner | Open: asked for by mail, at the address in its terms |
+| A data processing agreement with Ceramic, which its terms ask for when a search can hold personal data, such as a name asked about in Chat | The owner | Open: not asked yet; it is requested by mail, at the address in its terms |
 | The old AI Gateway log, from before texts were left out of it, is deleted | Claude | Done on 25/12/2026: the 5,248 calls from before 20/12/2026 07:00 UTC and all 81 searches with Exa |
 | Whether the AI Gateway's log is turned off, so that it keeps no web search either (decision 1033) | Claude | Done on 25/12/2026, and seen on staging: 20 searches with Exa left no line, and 40 with Linkup and Ceramic left figures and no text (decision 973) |
 | **Email preview** is off for the sending domain, so that the mail service keeps no copy of a message and its link (decision 872, [#549](https://github.com/davidmat/inkandwit/issues/549)) | The owner | Done on 25/12/2026: Cloudflare turned it on when the domain was onboarded, and it was turned off before the first message was sent |
