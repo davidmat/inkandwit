@@ -26,6 +26,15 @@ final class ScreensTests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
+    /// Presses the article once nothing covers it: a sheet that closes still does for a moment.
+    private func openArticle(_ app: XCUIApplication) {
+        let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", article)).firstMatch
+        wait(
+            for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: button)],
+            timeout: 10)
+        button.tap()
+    }
+
     private func walk(dark: Bool) {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
@@ -41,7 +50,7 @@ final class ScreensTests: XCTestCase {
         picture("account", dark: dark)
         app.buttons["Close"].tap()
 
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", article)).firstMatch.tap()
+        openArticle(app)
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 20))
         // The place is restored and the type drawn a moment after the text is there.
         sleep(2)
@@ -93,16 +102,17 @@ final class ScreensTests: XCTestCase {
     func testASelectionBecomesAHighlight() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 20))
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", article)).firstMatch.tap()
+        openArticle(app)
         let words = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "years of AI research")
         ).firstMatch
         XCTAssert(words.waitForExistence(timeout: 20))
         sleep(2)
         words.press(forDuration: 1.2)
-        let note = app.menuItems["Add note"].exists ? app.menuItems["Add note"] : app.buttons["Add note"]
-        XCTAssert(note.waitForExistence(timeout: 5))
+        let note = text(app, "Add note")
+        let isOffered = note.waitForExistence(timeout: 5)
         picture("selection", dark: false)
+        XCTAssert(isOffered, "\(app.menuItems.debugDescription) \(app.menus.debugDescription)")
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 5))
         picture("highlight", dark: false)
