@@ -3,7 +3,7 @@
  * once it exists, so a move is a new database, created with a location hint, and a copy of every
  * row. `provision.ts` calls it when the Wrangler config names a database from `MOVES` that does
  * not exist yet: the deploy that first names it creates it, copies the old one into it, and
- * deploys the Worker on it. The old database is left as it was, as a backup.
+ * deploys the Worker on it. The old database is left as it was, until the owner has it deleted.
  *
  * The copy goes through D1's REST API, not `wrangler d1 export`, because export refuses databases
  * with virtual tables and the search index is an FTS5 table. Shadow tables of FTS5 are rebuilt by
