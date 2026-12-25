@@ -231,7 +231,11 @@ describe("the place in what a body plays", () => {
     expect(placed(Item.parse(await late.json()))).toEqual(placed(now));
     // Played to its end, it starts over.
     await place(cookie, id, { src: audioAt("long"), at: 0, duration: HOUR });
-    expect(await placesOf(cookie, id)).toEqual([]);
+    const over = [{ src: audioAt("long"), at: 0 }];
+    expect(await placesOf(cookie, id)).toEqual(over);
+    // An older place that comes late does not undo that either.
+    await place(cookie, id, { src: audioAt("long"), at: 9, duration: HOUR }, 60_000);
+    expect(await placesOf(cookie, id)).toEqual(over);
   });
 
   it("4: is known to be long by the block, and two saved at once are both kept", async () => {

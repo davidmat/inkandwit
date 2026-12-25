@@ -18,12 +18,13 @@ export interface MediaPlace {
 }
 
 /**
- * The places with this one set last: the newest stands at the end. A place at the start is none,
- * so it takes the kept one away (what was played to its end starts over).
+ * The places with this one set last: the newest stands at the end. What was played to its end
+ * starts over: it is kept at the start with the time that was noted, so an older place that comes
+ * late does not undo it, and without a time there is nothing to keep.
  */
 export function withPlace(places: MediaPlace[], { src, at, setAt }: MediaPlace): MediaPlace[] {
   const others = places.filter((place) => place.src !== src);
-  return at > 0
+  return at > 0 || setAt !== undefined
     ? [...others, { src, at, ...(setAt === undefined ? {} : { setAt }) }].slice(-MAX_MEDIA_PLACES)
     : others;
 }
