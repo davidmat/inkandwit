@@ -84,6 +84,10 @@ struct Waiting {
         return (saved, refused)
     }
 
+    func count(for member: String) -> Int {
+        files.count { link(in: $0)?.member == member }
+    }
+
     /// Deletes what this member shared and is not saved yet.
     func clear(for member: String) {
         for file in files where link(in: file)?.member == member {

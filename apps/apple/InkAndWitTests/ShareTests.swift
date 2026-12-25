@@ -112,7 +112,9 @@ struct ShareTests {
         let away = StandIn { _ in throw URLError(.notConnectedToInternet) }
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
-        await AppModel(api: api(away), store: store, waiting: waiting(for: "ada")).signOut()
+        let app = AppModel(api: api(away), store: store, waiting: waiting(for: "ada"))
+        #expect(await app.stillWaiting() == 1, "said before it is deleted")
+        await app.signOut()
         #expect(store.read() == nil)
         let door = StandIn { _ in (saved, 202) }
         #expect(await waiting().save(with: api(door), for: "ada").saved == 0)

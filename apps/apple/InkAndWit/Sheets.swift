@@ -103,6 +103,7 @@ struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var isLeaving = false
+    @State private var unsaved = 0
 
     var body: some View {
         NavigationStack {
@@ -127,7 +128,23 @@ struct AccountSheet: View {
                 Section {
                     Button("Sign out", role: .destructive) {
                         isLeaving = true
-                        Task { await app.signOut() }
+                        Task {
+                            unsaved = await app.stillWaiting()
+                            if unsaved == 0 { await app.signOut() }
+                        }
+                    }
+                    .alert(
+                        unsaved == 1
+                            ? "A link you shared offline is not saved yet."
+                            : "\(unsaved) links you shared offline are not saved yet.",
+                        isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
+                    ) {
+                        Button("Sign out and delete", role: .destructive) {
+                            Task { await app.signOut() }
+                        }
+                        Button("Stay signed in", role: .cancel) { isLeaving = false }
+                    } message: {
+                        Text("Ink & Wit saves them when you open it with a connection.")
                     }
                     .foregroundStyle(Ink.danger)
                     .disabled(isLeaving)

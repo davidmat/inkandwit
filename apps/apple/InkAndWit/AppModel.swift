@@ -157,10 +157,18 @@ final class AppModel {
         isSignedIn = true
     }
 
-    /// Ends this app's session. The phone forgets it even when the API cannot be told: it then
-    /// runs out by itself, and Membership can end it.
-    func signOut() async {
+    /// How many links shared offline signing out would delete, once saving them was tried.
+    func stillWaiting() async -> Int {
+        while isSavingWaiting { try? await Task.sleep(for: .milliseconds(100)) }
         await saveWaiting()
+        guard !isDemo, let waiting, let member = waiting.member else { return 0 }
+        return waiting.count(for: member)
+    }
+
+    /// Ends this app's session, and deletes what still waits: the account sheet asks first. The phone
+    /// forgets the session even when the API cannot be told: it then runs out by itself, and
+    /// Membership can end it.
+    func signOut() async {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         try? await api.endSession()
         forget()
