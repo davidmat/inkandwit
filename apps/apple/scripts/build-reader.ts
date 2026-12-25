@@ -1,0 +1,71 @@
+/**
+ * Builds what the app's reader draws with into `InkAndWit/Reader` (not in the repository): the
+ * page, its script and styles, and the fonts. Also the demo library the app's tests and pictures
+ * are drawn with, from the web app's own fixtures, which only the staging build carries.
+ *
+ *   node scripts/build-reader.ts
+ */
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const OUT = at("../InkAndWit/Reader");
+const DEMO = at("../InkAndWit/Demo");
+
+type Token = { name: string; value: { light: string; dark: string } | string };
+
+/** The colours of the design tokens as custom properties, by day and by night. */
+async function colours(): Promise<string> {
+  const tokens = JSON.parse(await readFile(at("../../../docs/design/riso-tokens.json"), "utf8"));
+  const of = (theme: "light" | "dark") =>
+    (tokens.color.tokens as Token[])
+      .map(({ name, value }) => `--${name}:${typeof value === "string" ? value : value[theme]}`)
+      .join(";");
+  return `:root{${of("light")}}@media (prefers-color-scheme:dark){:root{${of("dark")}}}\n`;
+}
+
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+await build({
+  entryPoints: { reader: at("../reader/reader.ts") },
+  outdir: OUT,
+  bundle: true,
+  minify: true,
+  format: "esm",
+  // Mermaid is large and few texts hold a diagram: it is loaded when one does.
+  splitting: true,
+  chunkNames: "chunk-[hash]",
+  target: "safari26",
+  logLevel: "warning",
+});
+await build({
+  entryPoints: { reader: at("../reader/reader.css") },
+  outdir: OUT,
+  bundle: true,
+  minify: true,
+  assetNames: "[name]-[hash]",
+  // WebKit reads woff2; the older formats the packages also name are left out.
+  loader: { ".woff2": "file", ".woff": "empty", ".ttf": "empty" },
+  target: "safari26",
+  logLevel: "warning",
+});
+const css = `${OUT}/reader.css`;
+await writeFile(css, (await colours()) + (await readFile(css, "utf8")));
+await cp(at("../reader/index.html"), `${OUT}/index.html`);
+
+const demo = await build({
+  entryPoints: [at("./demo.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "node",
+  logLevel: "warning",
+});
+const source = Buffer.from(demo.outputFiles[0]?.contents ?? []).toString("base64");
+const { DEMO: answers } = (await import(`data:text/javascript;base64,${source}`)) as {
+  DEMO: unknown;
+};
+await rm(DEMO, { recursive: true, force: true });
+await mkdir(DEMO, { recursive: true });
+await writeFile(`${DEMO}/demo.json`, JSON.stringify(answers));

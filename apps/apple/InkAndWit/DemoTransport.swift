@@ -1,0 +1,102 @@
+#if DEBUG
+    import Foundation
+
+    /// The demo library: the app's tests and its pictures are drawn with what the web app's screens
+    /// are drawn with (scripts/demo.ts). It is in the staging build alone, and only when asked for
+    /// with `-demo YES`. Changes are kept in memory, so a test sees what it did.
+    final class DemoTransport: Transport {
+        private var answers: [String: Data]
+        private var made = 0
+
+        static func asked() -> DemoTransport? {
+            UserDefaults.standard.bool(forKey: "demo") ? DemoTransport() : nil
+        }
+
+        init() {
+            guard let file = Bundle.main.url(forResource: "demo", withExtension: "json", subdirectory: "Demo"),
+                let data = try? Data(contentsOf: file),
+                let demo = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let found = demo["answers"] as? [String: Any]
+            else { fatalError("Run `pnpm --filter @library/apple build` first") }
+            // The fixtures' clock stands still: their times are moved to now, so ages stay as drawn.
+            let shift = Date.now.timeIntervalSince1970 * 1000 - (demo["now"] as? Double ?? 0)
+            answers = found.compactMapValues {
+                try? JSONSerialization.data(withJSONObject: Self.moved($0, by: shift))
+            }
+        }
+
+        func send(_ request: URLRequest) async throws -> (Data, Int) {
+            let url = request.url!
+            let method = request.httpMethod ?? "GET"
+            let parts = url.path().split(separator: "/").map(String.init)
+            let body = request.httpBody.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            switch (method, parts.first, parts.last) {
+            case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
+            case ("PUT", "items", "progress"), ("POST", "items", "opened"): return one(parts[1])
+            case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
+            case ("GET", "items", _) where parts.count == 2: return one(parts[1])
+            case ("DELETE", _, _): return (Data(), 204)
+            case ("GET", _, _): return read(parts, url)
+            default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
+            }
+        }
+
+        private func read(_ parts: [String], _ url: URL) -> (Data, Int) {
+            let path = "/" + parts.joined(separator: "/")
+            let shelf = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "shelf" }?.value
+            if path == "/items", let shelf { return (list(shelf), 200) }
+            if let data = answers[path] ?? answers["/items/*/\(parts.last ?? "")"] {
+                return (data, 200)
+            }
+            return (Data(#"{"error":"not found"}"#.utf8), 404)
+        }
+
+        private var items: [Item] {
+            get { answers["/items"].flatMap { try? JSONDecoder().decode(ItemList.self, from: $0) }?.items ?? [] }
+            set { answers["/items"] = json(ItemList(items: newValue, next: nil)) }
+        }
+
+        private func list(_ shelf: String) -> Data {
+            json(ItemList(items: items.filter { $0.shelf.rawValue == shelf }, next: nil))
+        }
+
+        private func one(_ id: String) -> (Data, Int) {
+            guard let item = items.first(where: { $0.id == id }) else { return (Data(), 404) }
+            return (json(item), 200)
+        }
+
+        private func move(_ id: String, to shelf: String?) -> (Data, Int) {
+            guard let shelf, let at = items.firstIndex(where: { $0.id == id }) else { return (Data(), 404) }
+            items[at].shelf = Shelf(rawValue: shelf)
+            return one(id)
+        }
+
+        private func highlight(_ id: String, _ body: [String: Any]) -> (Data, Int) {
+            made += 1
+            let place = (body["position"] as? [String: Int]) ?? [:]
+            let highlight = Highlight(
+                id: "made-\(made)", itemId: id, kind: .text, quote: body["quote"] as? String ?? "",
+                prefix: "", suffix: "",
+                position: Position(start: place["start"] ?? 0, end: place["end"] ?? 0),
+                time: nil, rects: nil, capture: nil, createdAt: 0, updatedAt: 0)
+            return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
+        }
+
+        private func json(_ value: some Encodable) -> Data { (try? JSONEncoder().encode(value)) ?? Data() }
+
+        private static func moved(_ value: Any, by shift: Double) -> Any {
+            if let list = value as? [Any] { return list.map { moved($0, by: shift) } }
+            guard let object = value as? [String: Any] else { return value }
+            return object.reduce(into: [String: Any]()) { result, field in
+                if field.key.hasSuffix("At"), let time = field.value as? Double {
+                    result[field.key] = (time + shift).rounded()
+                } else {
+                    result[field.key] = moved(field.value, by: shift)
+                }
+            }
+        }
+    }
+#endif

@@ -6,6 +6,7 @@
  *   apps/web/src/wordmark-path.ts   the outline as path data, drawn by `Wordmark.tsx`
  *   docs/design/wordmark.svg         blue on paper with the pink, for the docs and anywhere else
  *   docs/design/wordmark-plate.svg   white on the plate with the pink
+ *   apps/apple/.../Wordmark.imageset  the same without a ground, by day and by night, for the app
  *
  * Run with `pnpm --filter @library/scripts wordmark` after changing it and commit the files;
  * `wordmark.test.ts` fails when the committed path differs from this drawing.
@@ -101,5 +102,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await writeFile(join(root, "apps/web/src/wordmark-path.ts"), wordmarkModule(d));
   await writeFile(join(root, "docs/design/wordmark.svg"), wordmarkSvg(d, INK, PAPER));
   await writeFile(join(root, "docs/design/wordmark-plate.svg"), wordmarkSvg(d, ON_PLATE, PLATE));
+  const app = join(root, "apps/apple/InkAndWit/Assets.xcassets/Wordmark.imageset");
+  await writeFile(join(app, "wordmark.svg"), wordmarkSvg(d, INK));
+  await writeFile(join(app, "wordmark-dark.svg"), wordmarkSvg(d, PAPER));
   console.log(`wordmark ${d.width}x${d.height}, ${d.path.length} characters of path`);
 }

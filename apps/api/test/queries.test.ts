@@ -382,6 +382,11 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "enrichment.ts: SELECT COUNT(*) AS n FROM renditions r JOIN items i ON i.id = r.item_id WHERE r.kind = 'su #10330ae5":
     "everyone",
+  "app-sign-in.ts: DELETE FROM extension_sign_ins WHERE expires_at < ? #2dccc152": "secret",
+  "app-sign-in.ts: DELETE FROM extension_sign_ins WHERE code_hash = ? RETURNING user_id, origin, expires_at #b0385820":
+    "secret",
+  "app-sign-in.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'app' #58c41a72":
+    "secret",
   "extension-sign-in.ts: DELETE FROM extension_sign_ins WHERE expires_at < ? #2dccc152": "secret",
   "extension-sign-in.ts: DELETE FROM extension_sign_ins WHERE code_hash = ? RETURNING user_id, origin, expires_at #b0385820":
     "secret",

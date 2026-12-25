@@ -1,0 +1,113 @@
+/*
+ * The reader's page in the app: the reading view's own styles with the Riso tokens, as
+ * `.content .reader` has them in the web app's riso.css. Colours are the generated `--` names.
+ */
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource/spectral/400.css";
+@import "@fontsource/spectral/400-italic.css";
+@import "@fontsource/spectral/600.css";
+@import "@library/reader/reader.css";
+
+:root {
+  color-scheme: light dark;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --size: 19px;
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-size="small"] {
+  --size: 17px;
+}
+:root[data-size="large"] {
+  --size: 22px;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink-reading);
+  margin: 0 auto;
+  max-width: calc(var(--size) * 30);
+  padding: 12px 20px 48px;
+}
+
+#head {
+  margin-bottom: 24px;
+}
+#head h1 {
+  color: var(--ink);
+  font: 800 32px / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+#head p {
+  color: var(--ink-muted);
+  font: 500 13px / 1.4 var(--font-display);
+  margin: 0;
+}
+
+#text.reader {
+  --reader-text: var(--ink-reading);
+  --reader-muted: var(--ink-muted);
+  --reader-rule: var(--ink-line);
+  --reader-code-bg: var(--paper-raised);
+  --reader-highlight: var(--mark);
+  --reader-highlight-note: var(--mark);
+  font-family: Spectral, Georgia, serif;
+  font-size: var(--size);
+  line-height: 1.65;
+}
+#text :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--ink);
+  font-family: var(--font-display);
+}
+#text :is(h1, h2) {
+  font-size: 1.15em;
+}
+#text h3 {
+  font-size: 1em;
+}
+#text :is(h4, h5, h6) {
+  font-size: 0.9em;
+}
+#text a {
+  color: var(--link);
+}
+#text mark.reader-highlight {
+  color: var(--mark-ink);
+}
+#text mark.reader-highlight.has-note {
+  text-decoration: underline dotted var(--mark-ink);
+  text-underline-offset: 4px;
+}
+#text blockquote {
+  border-left: 4px solid var(--pink);
+  color: var(--reader-text);
+  font-style: italic;
+  padding-left: 1.2rem;
+}
+#text .reader-code {
+  border-radius: 12px;
+  border-width: 2px;
+}
+#text code {
+  font-family: ui-monospace, Menlo, monospace;
+}
+#text .reader-copy {
+  border: 1.5px solid var(--ink-line);
+  border-radius: 999px;
+  color: var(--ink);
+  font: 600 13px / 1 var(--font-display);
+  margin: 0;
+  min-height: 32px;
+  padding: 0 14px;
+}
+#text .reader-drawing img,
+#text :is(.reader-video video, .reader-platform, .reader-not-played > *, .reader-embed) {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+#text :is(.reader-media-title, .reader-not-played p, .reader-embed) {
+  color: var(--ink);
+  font-family: var(--font-display);
+}

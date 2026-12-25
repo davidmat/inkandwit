@@ -60,6 +60,10 @@ A page a member saved can hold words meant for the assistant that reads it. What
 
 It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
+### The iPhone app
+
+It signs in on the web app's own page and gets a session of its own, a bearer token kept in that phone's Keychain and listed in Membership, which opens no change to the account (`app-sign-in.test.ts`). The code that comes back to the app works once, for two minutes, and only with the secret of the app that asked, so another app that claims the same address scheme gains nothing. The page the reader draws in never holds the session, and its content policy lets it call no API ([The iPhone app](apple-app.md)).
+
 ### The admin portal
 
 Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.

@@ -1,0 +1,128 @@
+import Foundation
+
+/// The app's words for a type, a shelf, a time and a place, as the web app has them.
+extension ItemType {
+    var words: String {
+        switch self {
+        case .video: "Video"
+        case .audio: "Audio"
+        case .tweet: "Thread"
+        case .pdf: "PDF"
+        case .epub: "EPUB"
+        case .repo: "Repository"
+        case .tool: "Tool"
+        default: "Article"
+        }
+    }
+}
+
+struct Move: Hashable, Identifiable {
+    var shelf: Shelf
+    var words: String
+    var symbol: String
+    var id: Shelf { shelf }
+
+    static let done = Move(shelf: .done, words: "Done", symbol: "checkmark")
+    static let archive = Move(shelf: .stacks, words: "Archive", symbol: "archivebox")
+    static let keep = Move(shelf: .reference, words: "Keep as reference", symbol: "books.vertical")
+    static let back = Move(shelf: .reading, words: "Move to Reading", symbol: "book")
+}
+
+extension Shelf {
+    var words: String {
+        switch self {
+        case .reading: "Reading"
+        case .reference: "Reference"
+        case .done: "Done"
+        case .stacks: "Stacks"
+        default: rawValue.capitalized
+        }
+    }
+
+    /// Where an item can go from here, its primary move first (`movesFor` in the web app).
+    var moves: [Move] {
+        switch self {
+        case .reading: [.done, .archive, .keep]
+        case .reference: [.back, .archive]
+        default: [.back]
+        }
+    }
+}
+
+extension Item {
+    var isUpload: Bool { url.hasPrefix("upload:") }
+    var isProcessing: Bool { status == .queued || status == .extracting }
+
+    /// Its title; before the page gave one, its address.
+    var name: String {
+        if let title { return title }
+        guard status == .failed, let parts = URLComponents(string: url), let host = parts.host
+        else { return url }
+        return bareHost(host) + (parts.path == "/" ? "" : parts.path)
+    }
+
+    var place: String {
+        if isUpload { return "Uploaded file" }
+        return site ?? URL(string: url)?.host().map(bareHost) ?? url
+    }
+
+    /// How far a list says the member is, or nil where a bar would say nothing (decision 820).
+    var shownProgress: Double? {
+        guard status == .ready, shelf != .reference, shelf != .done else { return nil }
+        if progress == .finished { return 1 }
+        return readingFraction >= 0.1 ? readingFraction : nil
+    }
+
+    /// The line under the title: where it is from, what it is, its shelf and its age.
+    func meta(showsShelf: Bool, now: Date = .now) -> String {
+        if status == .failed {
+            let said = isUpload ? "Couldn't read this file." : "Couldn't read this page."
+            return [said, error].compactMap { $0 }.joined(separator: " ")
+        }
+        var parts = [place]
+        if type != .article { parts.append(type.words) }
+        if showsShelf { parts.append(shelf.words) }
+        parts.append(isProcessing ? "Saving…" : age(of: createdAt, now: now))
+        return parts.joined(separator: " · ")
+    }
+
+    /// The line under the title in the reader.
+    var byline: String {
+        let day = publishedOn.flatMap { day in
+            try? Date(day.prefix(10), strategy: .iso8601.year().month().day())
+        }
+        return [author, place, day.map { $0.formatted(date: .abbreviated, time: .omitted) }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+func bareHost(_ host: String) -> String {
+    host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+}
+
+/// "just now", "12 min ago", "3 h ago", "2 d ago", then the day (decision 831).
+func age(of milliseconds: Double, now: Date = .now) -> String {
+    let date = Date(timeIntervalSince1970: milliseconds / 1000)
+    let minutes = Int(now.timeIntervalSince(date) / 60)
+    if minutes < 1 { return "just now" }
+    if minutes < 60 { return "\(minutes) min ago" }
+    if minutes < 24 * 60 { return "\(minutes / 60) h ago" }
+    if minutes < 7 * 24 * 60 { return "\(minutes / (24 * 60)) d ago" }
+    let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+    let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+    return date.formatted(sameYear ? day : day.year())
+}
+
+/// The web address in what was typed or pasted: the first link in it, or a bare host made one.
+func link(in text: String) -> String? {
+    let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    let range = NSRange(text.startIndex..., in: text)
+    for match in detector?.matches(in: text, range: range) ?? [] {
+        guard let url = match.url, let scheme = url.scheme?.lowercased() else { continue }
+        guard scheme == "https" || scheme == "http" else { continue }
+        // Without a scheme the detector says http; the page is asked for over https.
+        let typed = Range(match.range, in: text).map { String(text[$0]) } ?? ""
+        return typed.lowercased().hasPrefix("http") ? typed : "https://\(typed)"
+    }
+    return nil
+}

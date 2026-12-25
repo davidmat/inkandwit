@@ -90,14 +90,14 @@ async function main(): Promise<void> {
       : {},
   );
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  const png = async (tile: Tile, size: number): Promise<Buffer> => {
+  const png = async (tile: Tile, size: number, omitBackground = true): Promise<Buffer> => {
     const src = `data:image/svg+xml;base64,${Buffer.from(markSvg(tile)).toString("base64")}`;
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(
       `<body style="margin:0"><img src="${src}" width="${size}" height="${size}" style="display:block"></body>`,
     );
     await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
-    return page.screenshot({ omitBackground: true });
+    return page.screenshot({ omitBackground });
   };
 
   const small: Tile = { rounded: true, halftone: false, scale: 1 };
@@ -130,8 +130,14 @@ async function main(): Promise<void> {
   for (const size of [16, 32, 48, 128]) {
     await writeFile(join(extension, `${size}.png`), await png(size >= 128 ? large : small, size));
   }
+  // The App Store's icon is square too, and holds no transparency at all.
+  const app = join(root, "apps/apple/InkAndWit/Assets.xcassets/AppIcon.appiconset");
+  await writeFile(
+    join(app, "icon-1024.png"),
+    await png({ rounded: false, halftone: true, scale: 0.8 }, 1024, false),
+  );
   await browser.close();
-  console.log("Wrote the icons to apps/web/public and apps/extension/icons");
+  console.log("Wrote the icons to apps/web/public, apps/extension/icons and apps/apple");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

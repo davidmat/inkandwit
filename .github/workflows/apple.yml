@@ -1,0 +1,89 @@
+name: iPhone app
+
+# Builds the iPhone app and runs its tests in a simulator, when something it is made of changed
+# (decision 1101). It signs and publishes nothing. Add the `pictures` label to a pull request to
+# have the screens drawn again and committed to its branch (apps/apple/screenshots).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - apps/apple/**
+      - apps/web/screens/fixtures.ts
+      - docs/design/riso-tokens.json
+      - packages/api-client/openapi.json
+      - packages/reader/**
+      - .github/workflows/apple.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  # The two walks through every screen take most of the time, so each has a Mac of its own.
+  test:
+    name: Build and test in a simulator (${{ matrix.part }})
+    if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: code and moves
+            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+          - part: screens by day
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
+          - part: screens by night
+            only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The demo library is made from the web app's screen fixtures, which import its packages.
+      - run: pnpm install --frozen-lockfile --filter '@library/apple...' --filter '@library/web...'
+      - name: Build the reader's page and the demo library
+        run: pnpm --filter @library/apple build
+      - name: Build the app and run its tests
+        run: node apps/apple/scripts/xcode-test.ts --pictures ${{ matrix.only }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots ${{ matrix.part }}
+          path: apps/apple/screenshots
+          if-no-files-found: ignore
+
+  # Only after every part passed, so a run with a part missing never takes pictures away.
+  pictures:
+    name: Commit the pictures
+    needs: test
+    if: github.event.label.name == 'pictures' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - run: rm -rf apps/apple/screenshots
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: screenshots *
+          merge-multiple: true
+          path: apps/apple/screenshots
+      - name: Commit them to the pull request's branch
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git add apps/apple/screenshots
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Draw the iPhone app's screens"
+          git pull --rebase origin "$HEAD_REF"
+          git push origin "HEAD:$HEAD_REF"
