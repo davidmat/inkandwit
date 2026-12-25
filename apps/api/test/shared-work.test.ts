@@ -281,7 +281,10 @@ describe("what is not public never asks shared work", () => {
       method: "POST",
       cookie,
       body: book,
-      headers: { "Content-Type": "application/epub+zip", "Content-Length": String(book.byteLength) },
+      headers: {
+        "Content-Type": "application/epub+zip",
+        "Content-Length": String(book.byteLength),
+      },
     });
     const { id } = SaveResponse.parse(await upload.json());
     const outcomes = await drainQueue();
