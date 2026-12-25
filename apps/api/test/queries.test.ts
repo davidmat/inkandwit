@@ -370,8 +370,10 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "encyclopedia/pages.ts: (EXISTS (SELECT 1 FROM page_citations c0 WHERE c0.page_id = ${alias}.id AND c0.revision =  #f9f83346":
     "part",
   "encyclopedia/pending.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?) #b29ba3bf": "part",
-  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id WHERE p.kind = ' #0f3dc558":
+  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p INDEXED BY pages_unwritten JOIN items i ON i.id = #b8f829fd":
     "everyone",
+  "review.ts: (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topi #9cdeb1f8":
+    "part",
   "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #d9603980":
     "everyone",
   "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":

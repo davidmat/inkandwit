@@ -106,7 +106,10 @@ async function writeSourcePageOnce(db: D1Database, userId: string, itemId: strin
 export async function backfillSourcePages(db: D1Database, limit = 100): Promise<number> {
   const { results } = await db
     .prepare(
-      `SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id
+      // Through the index of the source pages that have no body yet, which is those few: left
+      // to choose, the planner read every page of every library at every run (the load rig).
+      `SELECT p.user_id, p.item_id FROM pages p INDEXED BY pages_unwritten
+       JOIN items i ON i.id = p.item_id
        WHERE p.kind = 'source' AND p.revision = 0 AND p.deleted_at IS NULL AND p.status = 'active'
          AND i.deleted_at IS NULL AND ${accountOpenSql("p.user_id")}
          AND EXISTS (SELECT 1 FROM renditions r WHERE r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL)
