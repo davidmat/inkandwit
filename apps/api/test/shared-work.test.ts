@@ -278,6 +278,24 @@ describe("what a public page shows and plays is described and heard once (decisi
     expect(shared.calls).toEqual([]);
   });
 
+  it("keeps no description of a model that said nothing", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example.com/shared-figure-unsaid";
+    const deps = { ...noFetch, fetchPage: async () => FIGURE, fetchFile: png };
+    gateway.description = "  ";
+    await saved(alice.cookie, { url });
+    await drainQueue(deps);
+    expect(kinds("find")).toContain("describe");
+    expect(kinds("keep")).not.toContain("describe");
+
+    gateway.description = "A line falls from ninety to twelve.";
+    const asked = gateway.callsFor("describe").length;
+    const second = await saved(bob.cookie, { url });
+    await drainQueue(deps);
+    expect(gateway.callsFor("describe")).toHaveLength(asked + 1);
+    expect(await described(bob.cookie, second)).toEqual(["A line falls from ninety to twelve."]);
+  });
+
   const VIDEO = `https://www.youtube.com/watch?v=sh${crypto.randomUUID().slice(0, 6)}`;
   const VIDEO_PAGE = `<!doctype html><html><head><title>A talk - YouTube</title>
     <meta property="og:title" content="A talk"></head><body><ytd-watch-metadata><h1>A talk</h1>

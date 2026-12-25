@@ -137,6 +137,8 @@ export async function describePicture(
         (await effectiveConfig(env)).describe?.model ?? "",
       ],
       () => models.describe(picture.image, DESCRIBE_FIGURE_INSTRUCTIONS, context, "optional"),
+      // A model that said nothing is asked again by the next to save the page.
+      (said) => said.trim().length > 0,
     );
   } catch (error) {
     if (!(error instanceof BudgetRefused)) throw error;
