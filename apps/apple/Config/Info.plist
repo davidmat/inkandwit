@@ -6,6 +6,8 @@
 	<string>$(INK_NAME)</string>
 	<key>InkAPI</key>
 	<string>$(INK_API)</string>
+	<key>InkGroup</key>
+	<string>group.$(INK_ID)</string>
 	<key>InkWeb</key>
 	<string>$(INK_WEB)</string>
 	<key>InkScheme</key>

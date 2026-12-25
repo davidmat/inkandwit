@@ -1,6 +1,7 @@
 /**
- * Builds what the app's reader draws with into `InkAndWit/Reader` (not in the repository): the
- * page, its script and styles, and the fonts. Also the demo library the app's tests and pictures
+ * Builds the app's web parts. What the reader draws with goes into `InkAndWit/Reader` (not in
+ * the repository): the page, its script and styles, and the fonts. Also the script Safari runs in
+ * a shared page, and the demo library the app's tests and pictures
  * are drawn with, from the web app's own fixtures, which only the staging build carries.
  *
  *   node scripts/build-reader.ts
@@ -53,6 +54,18 @@ await build({
 const css = `${OUT}/reader.css`;
 await writeFile(css, (await colours()) + (await readFile(css, "utf8")));
 await cp(at("../reader/index.html"), `${OUT}/index.html`);
+
+// What Safari runs in a page that is shared (share/page.ts).
+await build({
+  entryPoints: [at("../share/page.ts")],
+  outfile: at("../InkAndWitShare/Page.js"),
+  bundle: true,
+  minify: true,
+  format: "iife",
+  globalName: "ExtensionPreprocessingJS",
+  target: "safari26",
+  logLevel: "warning",
+});
 
 const demo = await build({
   entryPoints: [at("./demo.ts")],

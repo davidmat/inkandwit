@@ -15,6 +15,8 @@ final class AppModel {
     let api: API
     private let store: SessionStore
     private let isDemo: Bool
+    private let waiting: Waiting?
+    private var isSavingWaiting = false
 
     private(set) var isSignedIn = false
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
@@ -26,8 +28,12 @@ final class AppModel {
     var isAdding = false
     var showsAccount = false
 
-    init(api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false) {
+    init(
+        api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
+        waiting: Waiting? = Waiting.shared
+    ) {
         self.api = api
+        self.waiting = waiting
         self.store = store
         isDemo = demo
         api.token = demo ? "demo" : store.read()
@@ -37,7 +43,24 @@ final class AppModel {
 
     func loadMe() async {
         guard me == nil else { return }
-        me = try? await api.me()
+        let asked = member
+        guard let found = try? await api.me(), asked == member, isSignedIn else { return }
+        me = found
+        if !isDemo { waiting?.member = found.id }
+    }
+
+    /// Saves what was shared while there was no connection, for the member who shared it.
+    func saveWaiting() async {
+        guard let waiting, !isDemo, !isSavingWaiting, isSignedIn else { return }
+        isSavingWaiting = true
+        defer { isSavingWaiting = false }
+        await loadMe()
+        guard let me else { return }
+        let saved = await waiting.save(with: api, for: me.id)
+        if saved == 0 { return }
+        notice = Notice(
+            words: saved == 1 ? "Saved a link you shared offline." : "Saved \(saved) links you shared offline.")
+        libraryChanged()
     }
 
     func libraryChanged() { changes += 1 }
@@ -129,6 +152,8 @@ final class AppModel {
     /// Ends this app's session. The phone forgets it even when the API cannot be told: it then
     /// runs out by itself, and Membership can end it.
     func signOut() async {
+        await saveWaiting()
+        if !isDemo { waiting?.clear() }
         try? await api.endSession()
         forget()
     }
@@ -137,6 +162,7 @@ final class AppModel {
         if !isDemo { store.delete() }
         api.token = nil
         me = nil
+        if !isDemo { waiting?.member = nil }
         notice = nil
         isAdding = false
         showsAccount = false

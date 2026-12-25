@@ -8,6 +8,9 @@ nonisolated enum AppEnvironment {
     /// The scheme the sign-in page's link answers with (`appScheme` in apps/api/src/app-sign-in.ts).
     static let scheme = value("InkScheme")
 
+    /// What the app and its share sheet both reach on the phone (an App Group).
+    static let group = value("InkGroup")
+
     private static func value(_ key: String) -> String {
         guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty
         else { fatalError("Info.plist has no \(key)") }
