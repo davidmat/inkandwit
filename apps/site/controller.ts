@@ -3,6 +3,10 @@
  * 967). A name and an address are facts of the person who runs the site, so they come from the
  * deploy (`VITE_CONTROLLER_NAME` and `VITE_CONTACT_EMAIL`, from the repository's variables) and are
  * never in this repository. Until both are set, the pages say how to reach the owner without them.
+ *
+ * The country whose law the terms are under is such a fact too (decision 873): it is the one the
+ * owner lives in, named by `VITE_CONTROLLER_COUNTRY` and by itself, since a country identifies
+ * nobody. Until it is set, the terms say "the country where the owner lives".
  */
 import type { Plugin } from "vite";
 
@@ -24,6 +28,21 @@ export function controllerOf(env: Record<string, string | undefined>): Controlle
   return { name, email };
 }
 
+/**
+ * The country the deploy names, as it reads after "the law of" ("Belgium", "the Netherlands"), or
+ * null while there is none. Letters, spaces, hyphens and apostrophes only, so a slip of the hand
+ * never becomes a sentence of the terms.
+ */
+export function countryOf(env: Record<string, string | undefined>): string | null {
+  const country = env.VITE_CONTROLLER_COUNTRY?.trim() ?? "";
+  if (!country) return null;
+  if (country.length > 60 || !/^\p{L}+(?:[ '’-]\p{L}+)*$/u.test(country)) {
+    console.warn('The terms name no country: set its name alone, as in "the law of …".');
+    return null;
+  }
+  return country;
+}
+
 const escaped = (text: string) =>
   text
     .replaceAll("&", "&amp;")
@@ -34,7 +53,7 @@ const escaped = (text: string) =>
 const mail = ({ email }: Controller) => `<a href="mailto:${escaped(email)}">${escaped(email)}</a>`;
 
 /** What each mark in a page becomes. */
-const WORDS: Record<string, (controller: Controller | null) => string> = {
+const WORDS: Record<string, (controller: Controller | null, country: string | null) => string> = {
   who: (c) =>
     c
       ? `The controller, who decides what is done with your data and answers for it, is ${escaped(c.name)}, called the owner on this page. Write to ${mail(c)}.`
@@ -43,14 +62,22 @@ const WORDS: Record<string, (controller: Controller | null) => string> = {
     c
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
       : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask the member who invited you to pass it on. There is no public contact address yet.",
+  law: (_c, country) =>
+    country
+      ? `The law of ${escaped(country)}, where the owner lives, applies to these terms.`
+      : "The law of the country where the owner lives applies to these terms.",
 };
 
-/** Writes the controller into a page, where it has `<!-- controller: who -->` or `contact`. */
-export function withController(html: string, controller: Controller | null): string {
+/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact` or `law`. */
+export function withController(
+  html: string,
+  controller: Controller | null,
+  country: string | null = null,
+): string {
   return html.replace(/<!-- controller: (\w+) -->/g, (_mark, name: string) => {
     const words = WORDS[name];
     if (!words) throw new Error(`No words for the mark "controller: ${name}"`);
-    return words(controller);
+    return words(controller, country);
   });
 }
 
@@ -58,6 +85,6 @@ export const controllerPlugin = (): Plugin => ({
   name: "controller",
   transformIndexHtml: {
     order: "pre",
-    handler: (html) => withController(html, controllerOf(process.env)),
+    handler: (html) => withController(html, controllerOf(process.env), countryOf(process.env)),
   },
 });

@@ -13,7 +13,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { controllerOf, withController } from "../controller";
+import { controllerOf, countryOf, withController } from "../controller";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 /** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
@@ -65,6 +65,34 @@ describe("who answers for the data (decision 967)", () => {
       expect(html(page), page).not.toMatch(/<!-- controller|mailto:/);
     }
     expect(html("privacy.html")).toContain("the one person who runs inkandwit.app");
+  });
+
+  it("names the country whose law the terms are under, once the deploy gives it (decision 873)", () => {
+    const terms = repo("apps/site/terms.html");
+    for (const country of ["Belgium", "the Netherlands", "Côte d’Ivoire", "Timor-Leste"]) {
+      expect(countryOf({ VITE_CONTROLLER_COUNTRY: ` ${country} ` }), country).toBe(country);
+      const text = withController(terms, null, country);
+      expect(text, country).toContain(
+        `The law of ${country}, where the owner lives, applies to these terms.`,
+      );
+      expect(text, country).not.toContain("<!-- controller");
+    }
+    // A country names nobody, so it needs neither the name nor the address beside it.
+    expect(controllerOf({ VITE_CONTROLLER_COUNTRY: "Belgium" })).toBeNull();
+
+    expect(countryOf({})).toBeNull();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const slip of ["<b>Belgium</b>", "Belgium. Any court will do", "B3lgium", "x".repeat(61)])
+      expect(countryOf({ VITE_CONTROLLER_COUNTRY: slip }), slip).toBeNull();
+    expect(warned).toHaveBeenCalledTimes(4);
+    warned.mockRestore();
+    // The page as built here, where nothing is set: the rule, without the name.
+    const built = html("terms.html");
+    expect(built).toContain("The law of the country where the owner lives applies to these terms.");
+    expect(built).toContain("These terms choose no court");
+    expect(built).not.toContain("<!-- controller");
+    // Only the terms speak of it.
+    expect(repo("apps/site/privacy.html")).not.toContain("controller: law");
   });
 });
 
