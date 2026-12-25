@@ -930,7 +930,7 @@ describe("transcripts behind the gateway", () => {
     expect(await job()).toMatchObject({ status: "done" });
     const media = ItemMedia.parse(await (await call(`/items/${id}/media`, { cookie })).json());
     expect(media.transcript.source).toBe("transcribe");
-    expect(gateway.callsFor("summarise")).toHaveLength(1);
+    expect(gateway.summaries()).toHaveLength(1);
   });
 
   it("a transcript's stage that keeps dying is still given up while they are off", async () => {

@@ -47,12 +47,11 @@ function models(asked: ChatMessage[][]): Models {
   } as unknown as Models;
 }
 
-const context = (asked: ChatMessage[][], summaryInTwo: boolean) => ({
+const context = (asked: ChatMessage[][]) => ({
   models: models(asked),
   shared: null,
   judge: null,
   media: {} as never,
-  ...(summaryInTwo ? { summaryInTwo: true } : {}),
 });
 
 const said = (messages: ChatMessage[] | undefined) =>
@@ -61,7 +60,7 @@ const said = (messages: ChatMessage[] | undefined) =>
 describe("a summary in two calls", () => {
   it("gives the first call nothing of the owner, and the second no text of the item", async () => {
     const asked: ChatMessage[][] = [];
-    const outcome = await scoreCase("summarise", CASE, context(asked, true));
+    const outcome = await scoreCase("summarise", CASE, context(asked));
     expect(outcome.status).toBe("ok");
     expect(asked).toHaveLength(2);
     expect(said(asked[0])).toContain("PASSAGE-OF-THE-ITEM");
@@ -70,13 +69,6 @@ describe("a summary in two calls", () => {
     expect(said(asked[1])).toContain("OWNER-HIGHLIGHT");
     expect(said(asked[1])).toContain("A rooftop hive needs water close by.");
     expect(said(asked[1])).not.toContain("PASSAGE-OF-THE-ITEM");
-  });
-
-  it("is scored as the one call is, on the same parts", async () => {
-    const one = await scoreCase("summarise", CASE, context([], false));
-    const two = await scoreCase("summarise", CASE, context([], true));
-    expect(two.parts).toEqual(one.parts);
-    expect(two.output).toBe(one.output);
   });
 
   it("fails the case when the owner's line does not come", async () => {
@@ -90,7 +82,7 @@ describe("a summary in two calls", () => {
         return asked.length === 2 ? "{}" : reply;
       },
     } as unknown as Models;
-    const outcome = await scoreCase("summarise", CASE, { ...context([], true), models: broken });
+    const outcome = await scoreCase("summarise", CASE, { ...context([]), models: broken });
     expect(outcome.status).toBe("failed");
     // The reply that failed is there to be read, after the one that did not.
     expect(outcome.output).toContain("A rooftop hive needs water close by.");
@@ -156,39 +148,50 @@ describe("a summary in two calls", () => {
     expect((await planned({ judge: "a/b 1 2" })).errors).toContain("judge: the run is not judged.");
   });
 
-  it("is a run's choice, and its scores are a version of their own", () => {
-    const request = RunRequestInput.parse({
-      workloads: { summarise: {} },
-      budgetEur: 1,
-      summaryInTwo: true,
+  it("is how every run asks, and marks what an older run's one call scored", async () => {
+    // The request has no choice left: a run asks as the app does (decision 1003).
+    const planned = await planRun({
+      request: RunRequestInput.parse({ workloads: { summarise: {} }, budgetEur: 1 }),
+      base: BASE,
+      catalogue: [],
+      bench: benchConfig(env),
+      dataset: (workload) => loadDataset(env, workload),
+      monthLeft: 5_000_000,
     });
-    expect(request.summaryInTwo).toBe(true);
-    expect(RunRequestInput.parse({ workloads: {}, budgetEur: 1 }).summaryInTwo).toBeUndefined();
+    expect(
+      RunRequestInput.safeParse({ workloads: {}, budgetEur: 1, summaryInTwo: true }).success,
+    ).toBe(false);
+    expect(planned.plan.summaryInTwo).toBe(true);
+    expect(asksAsTheApp(planned.plan, "summarise")).toBe(true);
+    expect(scoringVersion(planned.plan, "summarise", JUDGED)).toMatch(/\/in-two$/);
 
-    const plan = {
+    // A run from before made the one call the app then made.
+    const before = {
       workloads: {},
       base: {},
       datasets: { summarise: { version: "v7", cases: 24 }, repair: { version: "v2", cases: 24 } },
       judged: false,
       judgeModel: null,
     } as unknown as Plan;
-    expect(scoringVersion(plan, "summarise", JUDGED)).toBe("v7");
-    const inTwo = { ...plan, summaryInTwo: true };
-    expect(scoringVersion(inTwo, "summarise", JUDGED)).toBe("v7/in-two");
-    expect(scoringVersion(inTwo, "repair", JUDGED)).toBe("v2");
-
-    // Such a score is not the model's in the app: it is marked where scores are listed, and
-    // its run offers no default for the workload.
-    expect(versionNote("v7", "v7")).toBe("");
-    expect(versionNote("v7/judge-model", "v7")).toBe("");
-    expect(versionNote("v6", "v7")).toBe(" (older)");
-    expect(versionNote("v7/in-two", "v7")).toContain("asked in two calls");
-    expect(versionNote("v7/in-two/judge-model", "v7")).toContain("asked in two calls");
-    expect(versionNote("v6/in-two", "v7")).toBe(
-      " (asked in two calls, not as the app asks; older)",
+    expect(scoringVersion(before, "summarise", JUDGED)).toBe("v7");
+    expect(scoringVersion({ ...before, summaryInTwo: true }, "summarise", JUDGED)).toBe(
+      "v7/in-two",
     );
-    expect(asksAsTheApp(plan, "summarise")).toBe(true);
-    expect(asksAsTheApp(inTwo, "summarise")).toBe(false);
-    expect(asksAsTheApp(inTwo, "repair")).toBe(true);
+    expect(scoringVersion({ ...before, summaryInTwo: true }, "repair", JUDGED)).toBe("v2");
+    // Its score is not the model's in the app now: it is marked where scores are listed, and
+    // its run offers no default for the workload.
+    expect(asksAsTheApp(before, "summarise")).toBe(false);
+    expect(asksAsTheApp(before, "repair")).toBe(true);
+    expect(versionNote("v7/in-two", "v7", "summarise")).toBe("");
+    expect(versionNote("v7/in-two/judge-model", "v7", "summarise")).toBe("");
+    expect(versionNote("v6/in-two", "v7", "summarise")).toBe(" (older)");
+    expect(versionNote("v7", "v7", "summarise")).toBe(
+      " (asked in one call, as the app no longer asks)",
+    );
+    expect(versionNote("v6", "v7", "summarise")).toBe(
+      " (asked in one call, as the app no longer asks; older)",
+    );
+    expect(versionNote("v2", "v2", "repair")).toBe("");
+    expect(versionNote("v1/judge-model", "v2", "repair")).toBe(" (older)");
   });
 });

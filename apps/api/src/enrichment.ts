@@ -9,12 +9,17 @@ import {
   decideEnrichment,
   type EnrichInput,
   type EnrichmentDecision,
+  GIST_TOKENS,
+  Gist,
+  gistMessages,
   itemEmbeddingText,
   type Models,
   type OwnerContext,
   RENDITION_LISTS,
-  Renditions,
-  summariseMessages,
+  type Renditions,
+  WHY_TOKENS,
+  Why,
+  whyMessages,
 } from "@library/ai";
 import { describedText } from "@library/reader/text";
 import type { Item, ItemEnrichment, ItemType, Tag, Topic, VisualScene } from "@library/schema";
@@ -24,7 +29,8 @@ import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenSql } from "./members";
 import { appendToItemIndex, indexStatements } from "./search";
-import { newId, now } from "./util";
+import { onceFor } from "./shared-work";
+import { newId, now, sha256Hex } from "./util";
 import { upsertVector } from "./vectors";
 
 /**
@@ -37,6 +43,59 @@ const TOPIC_CANDIDATES = 20;
 /** New Topics one item may create when it fits none of the existing ones. */
 const NEW_TOPICS_PER_ITEM = 2;
 
+/**
+ * How the enrichment has work done that may be done once for everybody (decision 999): the
+ * pipeline gives one that asks shared work for an item of a public origin (`onceFor`), and
+ * without one the work is the member's alone. `input` is all the work depends on but the model,
+ * which the giver adds.
+ */
+export type Once = <T>(
+  kind: "gist" | "embed",
+  input: string[],
+  work: () => Promise<T>,
+  whole?: (result: T) => boolean,
+) => Promise<T>;
+const alone: Once = (_kind, _input, work) => work();
+
+/**
+ * An item's renditions, asked for in two calls (decisions 1000 and 1003). The first is given the
+ * item alone, so its answer is the same for every member and is kept once for a public page. The
+ * second is given that answer and what the library says about its owner, and is never shared.
+ */
+async function renditionsOf(
+  models: Models,
+  input: EnrichInput,
+  owner: OwnerContext,
+  importance: "essential" | "standard",
+  once: Once,
+): Promise<Renditions> {
+  const messages = gistMessages(input);
+  const ask = async () =>
+    Gist.parse(
+      await models.chatJson("summarise", messages, importance, {
+        maxTokens: GIST_TOKENS,
+        lists: RENDITION_LISTS,
+      }),
+    );
+  // The key names the answer's fields, so a change to what a gist holds makes a new key: work
+  // kept once is never replaced, and every member would be asked for again under the old one.
+  const found = Gist.safeParse(
+    await once(
+      "gist",
+      [await sha256Hex(JSON.stringify(messages)), Object.keys(Gist.shape).sort().join(",")],
+      ask,
+    ),
+  );
+  // Kept badly all the same: asked again, for this member.
+  const gist = found.success ? found.data : await ask();
+  const why = Why.parse(
+    await models.chatJson("summarise", whyMessages(input, gist, owner), importance, {
+      maxTokens: WHY_TOKENS,
+    }),
+  );
+  return { ...gist, ...why };
+}
+
 export async function enrichItem(
   db: D1Database,
   vectors: VectorizeIndex,
@@ -45,6 +104,7 @@ export async function enrichItem(
   itemId: string,
   /** More statements for the batch that finishes the enrichment, such as the compile mark. */
   extra: () => D1PreparedStatement[] = () => [],
+  once: Once = alone,
 ): Promise<void> {
   const userId = library.userId;
   const item = await library.getItem(itemId);
@@ -56,12 +116,7 @@ export async function enrichItem(
   // A new save's summary is essential enrichment: past the allowance it is still written, while
   // page writing waits (decision 230). Only a resting account's is refused (decision 840), and
   // the refusal leaves this stage waiting: the pipeline queues it again when the account works.
-  const renditions = Renditions.parse(
-    await models.chatJson("summarise", summariseMessages(input, owner), "essential", {
-      maxTokens: 1_200,
-      lists: RENDITION_LISTS,
-    }),
-  );
+  const renditions = await renditionsOf(models, input, owner, "essential", once);
 
   const allTopics = await topicsByUse(db, userId);
   const proposed = renditions.topics;
@@ -85,7 +140,15 @@ export async function enrichItem(
   if (!chosen.size)
     for (const name of proposed.slice(0, NEW_TOPICS_PER_ITEM)) chosen.set(name.toLowerCase(), name);
 
-  const [vector] = await models.embed([itemEmbeddingText(input, renditions.summary)], "essential");
+  // Made from the title, the summary and the text's start, none of them the member's: the vector
+  // of a public page is everybody's too.
+  const embedded = itemEmbeddingText(input, renditions.summary);
+  const vector = await once(
+    "embed",
+    [await sha256Hex(embedded)],
+    async () => (await models.embed([embedded], "essential"))[0] ?? null,
+    (made) => made !== null,
+  );
   // The vector is written before the job is marked done, with the type the write below gives the
   // item: if writing it fails, the stage is tried again; once done, nothing would write it.
   if (vector)
@@ -232,6 +295,7 @@ export async function rewriteSummary(
   library: Library,
   models: Models,
   itemId: string,
+  once: Once = alone,
 ): Promise<boolean> {
   const item = await library.getItem(itemId);
   if (!item) return false;
@@ -239,12 +303,7 @@ export async function rewriteSummary(
   const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, library.userId);
   // Background work: past the allowance it stops (BudgetRefused), unlike a new save's summary.
-  const renditions = Renditions.parse(
-    await models.chatJson("summarise", summariseMessages(input, owner), "standard", {
-      maxTokens: 1_200,
-      lists: RENDITION_LISTS,
-    }),
-  );
+  const renditions = await renditionsOf(models, input, owner, "standard", once);
   const at = now();
   const kept = await itemEnrichment(db, library.userId, itemId);
   // A video's visual pass appended its scene notes to the entry; they are kept.
@@ -325,7 +384,8 @@ export async function rewriteOldSummaries(
     if (atCap.has(row.user_id)) continue;
     const library = new Library(env.DB, row.user_id);
     try {
-      if (await rewriteSummary(env.DB, library, await modelsFor(row.user_id), row.item_id)) {
+      const once = await onceFor(env, library, row.item_id);
+      if (await rewriteSummary(env.DB, library, await modelsFor(row.user_id), row.item_id, once)) {
         await writeSourcePage(env.DB, row.user_id, row.item_id);
         rewritten++;
       } else {

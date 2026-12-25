@@ -29,8 +29,9 @@ export interface Plan {
    */
   judge?: { model: string; price: { input: number; output: number } };
   /**
-   * The run asks for a summary in two calls, the item's own part and the owner's (decision 999,
-   * #554), to compare with the one call the app makes. Its scores are a version of their own.
+   * The run asked for each summary in two calls, the item's own part and the owner's, as the app
+   * does since decision 1003 and as every run does now. A plan without it is of a run from
+   * before, which asked in the one call the app then made: its scores are a version of their own.
    */
   summaryInTwo?: boolean;
 }
@@ -49,21 +50,27 @@ export function scoringVersion(
     : version;
 }
 
-/** The mark in a scoring version of a run that asked for summaries in two calls. */
+/**
+ * The mark in a scoring version of a run that asked for summaries in two calls. Every run does
+ * since decision 1003, so a summarise score without it is of the one call the app made before.
+ */
 const IN_TWO = "in-two";
 
 /**
  * Whether a run asked this workload as the app does. Only then does a score say how a model does
- * in the app, so only then may it be made the default (decision 1000).
+ * in the app, so only then may it be made the default (decisions 1000 and 1003): a summarise
+ * run from before the app asked in two calls did not.
  */
 export const asksAsTheApp = (plan: Plan, workload: BenchWorkload): boolean =>
-  !(plan.summaryInTwo && workload === "summarise");
+  workload !== "summarise" || plan.summaryInTwo === true;
 
 /** What the Workloads page says beside a score's version, given the dataset's version of today. */
-export function versionNote(version: string, current: string): string {
+export function versionNote(version: string, current: string, workload: string): string {
   const [dataset, ...rest] = version.split("/");
   const notes = [
-    ...(rest.includes(IN_TWO) ? ["asked in two calls, not as the app asks"] : []),
+    ...(workload === "summarise" && !rest.includes(IN_TWO)
+      ? ["asked in one call, as the app no longer asks"]
+      : []),
     ...(dataset === current ? [] : ["older"]),
   ];
   return notes.length ? ` (${notes.join("; ")})` : "";

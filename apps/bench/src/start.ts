@@ -24,8 +24,6 @@ export interface RunRequest {
   workloads: Partial<Record<string, { models: string[]; typed: string }>>;
   budgetEur: number;
   judged: boolean;
-  /** Asks for a summary in two calls, as shared work would (decision 999, #554). */
-  summaryInTwo?: boolean | undefined;
   /**
    * Another judge for this run, as a typed line `provider/model in out` (#579). A run is compared
    * only with runs of the same judge, and a judge should not be of the vendor it judges.
@@ -50,7 +48,6 @@ export const RunRequestInput = z
     ),
     budgetEur: z.number().positive().finite(),
     judged: z.boolean().default(false),
-    summaryInTwo: z.boolean().optional(),
     judge: z.string().optional(),
   })
   .strict();
@@ -98,7 +95,7 @@ export async function planRun(input: {
     judged: request.judged,
     judgeModel: request.judged ? bench.judge.model : null,
     ...(ownJudge ? { judge: ownJudge } : {}),
-    ...(request.summaryInTwo ? { summaryInTwo: true } : {}),
+    summaryInTwo: true,
   };
   const estimate: Planned["estimate"] = [];
   let casesTotal = 0;
@@ -153,7 +150,6 @@ export async function planRun(input: {
           setting: candidate.setting,
           bench,
           judged: request.judged,
-          summaryInTwo: request.summaryInTwo,
         });
     estimate.push({
       workload,

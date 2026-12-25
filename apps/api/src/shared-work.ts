@@ -13,6 +13,10 @@ import {
   sharedKey,
 } from "@library/schema";
 
+import { effectiveConfig } from "./ai";
+import type { Once } from "./enrichment";
+import type { Library } from "./library";
+
 let stand: SharedWorkApi | null | undefined;
 /** Tests answer for the shared work Worker, or say there is none (null). */
 export function useSharedWork(api: SharedWorkApi | null | undefined) {
@@ -132,4 +136,23 @@ export async function workedOnce<T>(
   const result = await work();
   if (whole(result)) await kept(api, kind, key, source, JSON.stringify(result));
   return result;
+}
+
+/**
+ * `workedOnce` for one item's enrichment: its summary's first call and its vector, each keyed
+ * with the model that makes it. The origin is read once, here, so an item a browser sent asks
+ * nothing whatever the stage goes on to do.
+ */
+export async function onceFor(env: Env, library: Library, itemId: string): Promise<Once> {
+  const item = await library.getItem(itemId);
+  const origin = item ? await library.origin(itemId) : "private";
+  if (!item || !mayBeShared(origin) || !sharedWork(env)) return (_kind, _input, work) => work();
+  const config = await effectiveConfig(env);
+  // The fallback is named too: its answer is kept under a key that says it may be its own.
+  const models = {
+    gist: `${config.summarise?.model ?? ""}|${config.summarise?.fallback ?? ""}`,
+    embed: config.embed?.model ?? "",
+  };
+  return (kind, input, work, whole) =>
+    workedOnce(env, kind, { origin, url: item.url }, [...input, models[kind]], work, whole);
 }

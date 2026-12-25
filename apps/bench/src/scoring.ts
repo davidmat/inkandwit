@@ -28,11 +28,10 @@ import {
   RENDITION_LISTS,
   REPAIR_MAX_TOKENS,
   REPAIR_PROMPT,
-  Renditions,
+  type Renditions,
   recipeMessages,
   STARTER_RELATION_TYPES,
   SUMMARY_WORDS,
-  summariseMessages,
   WHY_TOKENS,
   WHY_WORDS,
   Why,
@@ -90,8 +89,6 @@ export interface ScoreContext<W extends BenchWorkload> {
   media: Media;
   /** embed: the documents' vectors, made once per model before the queries. */
   documentVectors?: number[][];
-  /** summarise: ask in two calls, the item's own part and the owner's (decision 999, #554). */
-  summaryInTwo?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -304,30 +301,27 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
   let shown: string | undefined;
   let parsed: Renditions;
   try {
-    if (ctx.summaryInTwo) {
-      text = await ctx.models.chat("summarise", gistMessages(input), "standard", {
-        maxTokens: GIST_TOKENS,
+    // Two calls, as the app makes them (decision 1003): the item's own part, which the app keeps
+    // once for a public page, and the owner's line.
+    text = await ctx.models.chat("summarise", gistMessages(input), "standard", {
+      maxTokens: GIST_TOKENS,
+      whole: true,
+    });
+    const gist = Gist.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
+    // A case that fails on the second reply shows both; `text` stays the first, whose key
+    // points are counted below.
+    const second = await ctx.models.chat(
+      "summarise",
+      whyMessages(input, gist, c.owner),
+      "standard",
+      {
+        maxTokens: WHY_TOKENS,
         whole: true,
-      });
-      const gist = Gist.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
-      // A case that fails on the second reply shows both; `text` stays the first, whose key
-      // points are counted below.
-      const second = await ctx.models.chat(
-        "summarise",
-        whyMessages(input, gist, c.owner),
-        "standard",
-        { maxTokens: WHY_TOKENS, whole: true },
-      );
-      shown = `${text}\n---\n${second}`;
-      const why = Why.parse(parseJsonReply(second));
-      parsed = { ...gist, ...why };
-    } else {
-      text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
-        maxTokens: 1200,
-        whole: true,
-      });
-      parsed = Renditions.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
-    }
+      },
+    );
+    shown = `${text}\n---\n${second}`;
+    const why = Why.parse(parseJsonReply(second));
+    parsed = { ...gist, ...why };
   } catch (error) {
     return failed(error, shown ?? text);
   }

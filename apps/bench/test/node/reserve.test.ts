@@ -46,23 +46,14 @@ describe("what a summarise case may use (decision 1000)", () => {
     expect: { language: "en", mentions: [] },
   };
 
-  it("holds the app's one call for a run that asks as the app does", () => {
-    const one = highestUsage("summarise", c, null);
-    expect(one.output).toBe(1_200 + THINKING_ROOM);
-    expect(highestUsage("summarise", c, null, false)).toEqual(one);
-  });
-
-  it("holds both calls for a run that asks in two, with the text sent once", () => {
-    const one = highestUsage("summarise", c, null);
-    const two = highestUsage("summarise", c, null, true);
+  it("holds both of a summary's calls, with the text sent once", () => {
+    const two = highestUsage("summarise", c, null);
     expect(two.output).toBe(GIST_TOKENS + WHY_TOKENS + 2 * THINKING_ROOM);
-    expect(two.input).toBeGreaterThan(one.input);
-    // The second call is given the first's answer, not the item's text again: what it adds
-    // is the same however long the text is.
+    // The second call is given the first's answer, not the item's text again: a text four times
+    // as long adds its own length once.
     const long = { ...c, item: { ...c.item, text: c.item.text.repeat(4) } };
-    expect(
-      highestUsage("summarise", long, null, true).input -
-        highestUsage("summarise", long, null).input,
-    ).toBe(two.input - one.input);
+    const more = highestUsage("summarise", long, null).input - two.input;
+    expect(more).toBeGreaterThan(0);
+    expect(more).toBeLessThan(2 * two.input);
   });
 });

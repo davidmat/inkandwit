@@ -113,6 +113,16 @@ export class FakeGateway {
     return this.calls.filter((c) => c.workload === workload);
   }
 
+  /**
+   * The summaries asked for: of the two calls a summary takes (decision 1003), the first, which
+   * is given the item's text. The second is given that answer and the owner's context.
+   */
+  summaries(): Call[] {
+    return this.callsFor("summarise").filter(
+      (c) => !JSON.stringify(c.body).includes("Key points:"),
+    );
+  }
+
   private answerFor(name: string): RawAnswer | undefined {
     return this.answers[name] ?? this.answers[name.replace(/\d+$/, "")];
   }
