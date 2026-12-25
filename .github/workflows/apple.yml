@@ -58,10 +58,11 @@ jobs:
           path: apps/apple/screenshots
           if-no-files-found: ignore
 
+  # Only after every part passed, so a run with a part missing never takes pictures away.
   pictures:
     name: Commit the pictures
     needs: test
-    if: always() && github.event.label.name == 'pictures' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.label.name == 'pictures' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write
