@@ -6,6 +6,7 @@
 import { admits, BudgetRefused, DESCRIBE_FIGURE_INSTRUCTIONS, type Models } from "@library/ai";
 import { inlinesText } from "@library/reader/text";
 import type { ImageBlock, Item } from "@library/schema";
+import { effectiveConfig } from "./ai";
 import { drawingMarkup, isFigure, picturesOf } from "./body-media";
 import { REFUSED } from "./body-transcripts";
 import { fairUseLevel } from "./fair-use";
@@ -20,6 +21,7 @@ import {
   isVisionType,
 } from "./media-captures";
 import type { PipelineMessage } from "./pipeline";
+import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 
 /** Figures of one item that are described, all without being asked for. */
@@ -89,7 +91,7 @@ function contextOf(item: Item, block: ImageBlock, markup: string | null): string
  * had, and is not tried again.
  */
 export async function describePicture(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "SHARED" | "WORKLOADS">,
   library: Library,
   models: Models,
   item: Item,
@@ -120,12 +122,23 @@ export async function describePicture(
     return;
   }
   let description: string;
+  const context = contextOf(item, block, picture.markup);
   try {
-    description = await models.describe(
-      picture.image,
-      DESCRIBE_FIGURE_INSTRUCTIONS,
-      contextOf(item, block, picture.markup),
-      "optional",
+    // A figure of a public page is described once for everybody (decision 999): the same
+    // picture, told the same about it, by the same model.
+    description = await workedOnce(
+      env,
+      "describe",
+      { origin: await library.origin(item.id), url: item.url },
+      [
+        target,
+        await sha256Hex(picture.image?.data ?? picture.markup ?? ""),
+        await sha256Hex(`${DESCRIBE_FIGURE_INSTRUCTIONS}\n${context}`),
+        (await effectiveConfig(env)).describe?.model ?? "",
+      ],
+      () => models.describe(picture.image, DESCRIBE_FIGURE_INSTRUCTIONS, context, "optional"),
+      // A model that said nothing is asked again by the next to save the page.
+      (said) => said.trim().length > 0,
     );
   } catch (error) {
     if (!(error instanceof BudgetRefused)) throw error;
