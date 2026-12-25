@@ -6,6 +6,7 @@ import Foundation
 final class Library {
     let api: API
     let kept: Kept
+    let files: Files
     /// Goes up when the library on the phone changed, so each list reads itself again.
     private(set) var changes = 0
     private(set) var me: Me?
@@ -28,17 +29,20 @@ final class Library {
     /// Texts that could not be read ahead: not asked again until the app is opened anew.
     @ObservationIgnored private var unread: Set<String> = []
 
-    init(api: API, kept: Kept) {
+    init(api: API, kept: Kept, files: Files = .temporary()) {
         self.api = api
         self.kept = kept
+        self.files = files
         me = kept.me
         isWhole = kept.isWhole
+        files.only { kept.item($0) != nil }
     }
 
     // MARK: Whose it is
 
     func belong(to me: Me) throws {
         do {
+            if let before = kept.me, before.id != me.id { files.clear() }
             try kept.belong(to: me)
         } catch {
             throw Failure.phoneFull
@@ -54,6 +58,7 @@ final class Library {
         turn += 1
         unread = []
         failure = nil
+        files.clear()
         do {
             if withChanges { try kept.clear() } else { try kept.clearLibrary() }
         } catch {
@@ -79,7 +84,7 @@ final class Library {
         if edit.isOnLibrary { wantsUpNext = true }
         switch edit {
         // The list behind the reader is told once, when it is left.
-        case .opened, .place: break
+        case .opened, .place, .playing, .heard: break
         default: changes += 1
         }
         Task { await sync() }
@@ -168,7 +173,7 @@ final class Library {
                 case .gone: try kept.settle(next, .nothing)
                 case .refused:
                     let words = try kept.drop(next)
-                    // The day's saves are used up: the API says so in the app's own words.
+                    // The API says which of the two it is in the app's own words.
                     say(failure.status == 403 ? "\(words) \(failure.words)" : words)
                 case .later:
                     // What changed elsewhere can still be read.
@@ -191,8 +196,9 @@ final class Library {
 
         init(_ failure: Failure, of waiting: WaitingEdit, now: Double = milliseconds()) {
             switch failure.status {
-            // The day's saves are used up: said now, since waiting would hold up all behind it.
-            case 403 where waiting.edit.isSave: self = .refused
+            // The day's saves are used up, or there is no room for a picture: said now, since
+            // waiting would hold up all behind it.
+            case 403 where waiting.edit.isHeldToUse: self = .refused
             case nil, 401, 403: self = .away
             case 404 where !waiting.edit.isMissed: self = .gone
             // The item is still being read, or the change is being made right now.
@@ -264,6 +270,35 @@ final class Library {
                 return
             }
         }
+    }
+}
+
+// MARK: Files and pictures
+
+extension Library {
+    /// The PDF of an item with where its text is on its pages: the kept one, or the API's. It goes
+    /// with the text that was just read, so ask for that first.
+    func pdf(_ item: String) async throws -> (file: URL, layout: Data) {
+        let version = kept.heldVersion(item)
+        if let version, let found = files.pdf(item, version: version) { return found }
+        let mine = turn
+        async let asked = api.layout(item)
+        let file = try await api.file(item)
+        let layout = try await asked
+        // Not keeping it is no reason not to show it.
+        guard mine == turn, let version,
+            let kept = try? files.keep(file, layout: layout, of: item, version: version)
+        else { return (file, layout) }
+        return (kept, layout)
+    }
+
+    /// What a capture shows: the phone's own picture until it was sent, then the API's.
+    func picture(of highlight: Highlight) async -> Data? {
+        for waiting in kept.waiting() {
+            guard case .capture(highlight.id, _, let capture) = waiting.edit else { continue }
+            return capture.image.flatMap { Data(base64Encoded: $0.data) }
+        }
+        return try? await api.asset(path: "/highlights/\(kept.real(highlight.id))/media")
     }
 }
 
@@ -351,13 +386,17 @@ extension Edit {
     /// What is never dropped without saying so: words of the member's, and what they meant to keep.
     nonisolated var isMissed: Bool {
         switch self {
-        case .highlight, .addNote, .editNote, .saveEntry: true
+        case .highlight, .capture, .addNote, .editNote, .saveEntry: true
         default: false
         }
     }
 
-    nonisolated var isSave: Bool {
-        if case .saveEntry = self { true } else { false }
+    /// What fair use can refuse.
+    nonisolated var isHeldToUse: Bool {
+        switch self {
+        case .saveEntry, .capture: true
+        default: false
+        }
     }
 }
 

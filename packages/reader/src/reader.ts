@@ -38,6 +38,11 @@ export interface ReaderOptions extends RenderOptions {
    * transcript. A passage under a player in the text plays that player, without a call.
    */
   onTimeClick?: (seconds: number) => void;
+  /**
+   * Offered each video of YouTube or Vimeo in the text that is played, from a second in it: true
+   * when the app plays it in a player of its own, and nothing is then put in the page.
+   */
+  onPlayVideo?: (src: string, seconds: number) => boolean;
   /** Called with a player's address when the reader asks for its transcript. */
   onGetTranscript?: (src: string) => void;
   /**
@@ -96,8 +101,15 @@ export class ReaderView {
     if (!timed || !this.root.contains(timed) || selecting) return;
     const seconds = Number(timed.dataset.start);
     const figure = playerOf(timed);
-    if (figure) playFrom(figure, seconds);
+    if (figure) this.play(figure, seconds);
     else this.options.onTimeClick?.(seconds);
+  };
+  /** Before the poster's own button hears it. */
+  private readonly onPoster = (event: Event) => {
+    const button = (event.target as Element | null)?.closest?.(".reader-play");
+    const figure = button?.closest<HTMLElement>("figure[data-media]");
+    if (figure && this.playsElsewhere(figure, Number(figure.dataset.place) || 0))
+      event.stopPropagation();
   };
 
   constructor(
@@ -109,6 +121,7 @@ export class ReaderView {
     root.classList.add("reader");
     root.replaceChildren(renderBlocks(root.ownerDocument, blocks, options).fragment);
     root.addEventListener("click", this.onClick);
+    root.addEventListener("click", this.onPoster, true);
     const { onCaptureMoment, onMediaTime, onRecordings, placeOf } = options;
     for (const figure of players(root)) {
       const place = placeOf?.(figure.dataset.media ?? "");
@@ -186,7 +199,17 @@ export class ReaderView {
   playFrom(id: string, seconds: number): boolean {
     const mark = this.markOf(id);
     const figure = mark && playerOf(mark);
-    return figure ? playFrom(figure, seconds) : false;
+    return figure ? this.play(figure, seconds) : false;
+  }
+
+  private play(figure: HTMLElement, seconds: number): boolean {
+    return this.playsElsewhere(figure, seconds) || playFrom(figure, seconds);
+  }
+
+  private playsElsewhere(figure: HTMLElement, seconds: number): boolean {
+    const src = figure.dataset.media ?? "";
+    if (!this.options.onPlayVideo || !figure.querySelector(".reader-platform")) return false;
+    return this.options.onPlayVideo(src, seconds);
   }
 
   /**
@@ -197,7 +220,7 @@ export class ReaderView {
     const figure = players(this.root).find((player) => player.dataset.media === src);
     if (!figure) return false;
     figure.scrollIntoView({ block: "center" });
-    playFrom(figure, seconds);
+    this.play(figure, seconds);
     return true;
   }
 
@@ -277,6 +300,7 @@ export class ReaderView {
 
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
+    this.root.removeEventListener("click", this.onPoster, true);
     for (const stop of this.stops) stop();
     stopHearing(this.root);
     this.root.replaceChildren();

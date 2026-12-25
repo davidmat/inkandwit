@@ -744,7 +744,11 @@ api.put("/items/:id/progress", async (c) => {
 api.put("/items/:id/media/place", async (c) => {
   const body = PlaceUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const saved = await new Library(c.env.DB, c.var.userId).savePlace(c.req.param("id"), body.data);
+  const saved = await new Library(c.env.DB, c.var.userId).savePlace(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (saved === "absent") return c.json({ error: "not found" }, 404);
   if (saved === "short")
     return c.json({ error: "only what is ten minutes or longer keeps its place" }, 409);

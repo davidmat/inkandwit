@@ -13,13 +13,17 @@ export const MAX_MEDIA_PLACES = 20;
 export interface MediaPlace {
   src: string;
   at: number;
+  /** When it was noted, by the API's clock: a place sent late does not undo a later one. */
+  setAt?: number | undefined;
 }
 
 /**
  * The places with this one set last: the newest stands at the end. A place at the start is none,
  * so it takes the kept one away (what was played to its end starts over).
  */
-export function withPlace(places: MediaPlace[], { src, at }: MediaPlace): MediaPlace[] {
+export function withPlace(places: MediaPlace[], { src, at, setAt }: MediaPlace): MediaPlace[] {
   const others = places.filter((place) => place.src !== src);
-  return at > 0 ? [...others, { src, at }].slice(-MAX_MEDIA_PLACES) : others;
+  return at > 0
+    ? [...others, { src, at, ...(setAt === undefined ? {} : { setAt }) }].slice(-MAX_MEDIA_PLACES)
+    : others;
 }

@@ -5331,6 +5331,9 @@
           "at": {
             "type": "number",
             "minimum": 0
+          },
+          "setAt": {
+            "type": "number"
           }
         },
         "required": [

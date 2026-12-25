@@ -1,6 +1,6 @@
 import type { Block } from "@library/schema";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { contentText } from "../src/index";
+import { contentText, ReaderView } from "../src/index";
 import { leafModelText, leaves, mount as mountView } from "./helpers";
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
@@ -245,5 +245,36 @@ describe("one thing plays at a time", () => {
     const other = document.body.appendChild(document.createElement("audio"));
     start(other);
     expect(own.paused).toBe(false);
+  });
+});
+
+describe("a video that the app plays itself", () => {
+  it("is offered to it, from the place it was left, and put in the page when it is not taken", () => {
+    let takes = true;
+    const asked: [string, number][] = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    const view = new ReaderView(root, [YOUTUBE, FILE], {
+      placeOf: (src) => (src === (YOUTUBE as { src: string }).src ? 90 : undefined),
+      onPlayVideo: (src, at) => {
+        asked.push([src, at]);
+        return takes;
+      },
+    });
+    const src = (YOUTUBE as { src: string }).src;
+    const press = () => (root.querySelector(".reader-play") as HTMLElement).click();
+    press();
+    expect(asked).toEqual([[src, 90]]);
+    expect(root.querySelector("iframe")).toBeNull();
+    Element.prototype.scrollIntoView ??= () => {};
+    expect(view.playAt(src, 12)).toBe(true);
+    expect(asked.at(-1)).toEqual([src, 12]);
+    // A file plays in the page, and nobody is asked.
+    expect(root.querySelectorAll("video")).toHaveLength(1);
+    takes = false;
+    press();
+    expect(root.querySelector("iframe")).not.toBeNull();
+    view.destroy();
+    root.remove();
   });
 });

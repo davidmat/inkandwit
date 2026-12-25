@@ -60,6 +60,18 @@ final class ScreensTests: XCTestCase {
         picture("details", dark: dark)
         app.terminate()
 
+        for (item, name, words) in [
+            ("p1", "pdf", "A demo page in place"), ("r1", "recording", "We print on Thursdays"),
+            ("v1", "video", "general methods"),
+        ] {
+            let media = open(["-item", item], dark: dark)
+            XCTAssert(media.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            XCTAssert(text(media, words).waitForExistence(timeout: 30), "\(name) shows no text")
+            sleep(3)
+            picture(name, dark: dark)
+            media.terminate()
+        }
+
         let search = open(["-place", "search", "-search", "agents"], dark: dark)
         XCTAssert(text(search, "Your note").waitForExistence(timeout: 60))
         picture("search", dark: dark)
@@ -257,6 +269,38 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+    }
+
+    func testARegionOfAPageIsCaptured() {
+        let app = open(["-item", "p1"])
+        XCTAssert(text(app, "A demo page in place").waitForExistence(timeout: 60))
+        sleep(3)
+        app.buttons["Capture a region"].tap()
+        XCTAssert(text(app, "Drag over the part").waitForExistence(timeout: 15))
+        let page = app.webViews.firstMatch
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(
+            forDuration: 0.1,
+            thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
+        picture("captured", dark: false)
+        app.buttons["Details"].tap()
+        XCTAssert(text(app, "Part of a page").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "kept in the demo").waitForExistence(timeout: 30))
+        picture("capture", dark: false)
+    }
+
+    func testARecordingPlaysFromALineOfItsTranscript() {
+        let app = open(["-item", "r1"])
+        let play = app.buttons["Play"]
+        XCTAssert(play.waitForExistence(timeout: 60))
+        let line = text(app, "When the second colour")
+        XCTAssert(line.waitForExistence(timeout: 30))
+        sleep(2)
+        line.tap()
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30))
+        XCTAssert(text(app, "3:3").waitForExistence(timeout: 15))
+        app.buttons["Pause"].tap()
+        XCTAssert(play.waitForExistence(timeout: 15))
     }
 
     /// The real share sheet, from this app: nobody is signed in, and it says so.

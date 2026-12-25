@@ -66,7 +66,9 @@ It signs in on the web app's own page and gets a session of its own, a bearer to
 
 Its share sheet reads only what a member shares with it, and reaches the same session through a Keychain group of the app's own. A link shared without a connection waits in the app's own folder on the phone, under the member who shared it: nobody else who signs in there gets it, and signing out deletes it (`ShareTests.swift`).
 
-The library it keeps on the phone is in the app's own folder, which no other app can read and no backup holds. Signing out deletes it. A session ended in Membership takes it off the phone the next time the app reaches the API, so a phone that stays offline keeps it: the phone's own lock is what guards it until then. Another member who signs in sees and sends none of it, and a change is sent under the name of the member who made it, which the API checks (`KeptTests.swift`).
+A file of the library is played with the session added to each request, which goes to the item's own file at the API and to no other address (`MediaTests.swift`). YouTube's player runs in a page of its own that holds nothing of the library.
+
+The library it keeps on the phone, with the PDFs that were opened, is in the app's own folder, which no other app can read and no backup holds. Signing out deletes it. A session ended in Membership takes it off the phone the next time the app reaches the API, so a phone that stays offline keeps it: the phone's own lock is what guards it until then. Another member who signs in sees and sends none of it, and a change is sent under the name of the member who made it, which the API checks (`KeptTests.swift`).
 
 ### The admin portal
 

@@ -1,9 +1,13 @@
 import {
   contentText,
   formatTime,
+  hideVideoPoster,
   isLong,
   type LongRecording,
   type MediaTime,
+  markCaptured,
+  type PageRenderer,
+  PdfView,
   ReaderView,
   type Selector,
 } from "@library/reader";
@@ -23,7 +27,6 @@ import {
   REPORT_DAYS,
   withPlace,
 } from "@library/schema";
-import { youtubeVideoId } from "@library/schema/urls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
@@ -35,7 +38,7 @@ import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
 import { MEDIA_POLL_MS, type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
-import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
+import { pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
 import {
   detailsAsSheet,
@@ -85,14 +88,6 @@ const CAPTURE_LABEL: Record<Highlight["kind"], string> = {
 /** The address of the video in the text a moment is of; null for anything else (decision 1054). */
 const videoInText = (h: Highlight | undefined): string | null =>
   h?.kind === "video_moment" ? (h.capture?.source ?? null) : null;
-
-/** Whether an image element in the reader shows the image a capture was taken from. */
-function showsSource(img: HTMLImageElement, source: string): boolean {
-  const src = img.getAttribute("src") ?? "";
-  return (
-    src === source || img.src === source || (source.startsWith("/") && img.src.endsWith(source))
-  );
-}
 
 /** The text without what is folded under its players, wherever they stand in it. */
 const withoutTranscripts = (blocks: Block[]): Block[] =>
@@ -500,11 +495,7 @@ export function ItemPage({
     const sources = highlights.flatMap((h) =>
       h.kind === "image" && h.capture?.source ? [h.capture.source] : [],
     );
-    for (const img of Array.from(root.querySelectorAll<HTMLImageElement>(".reader-image img")))
-      img.closest(".reader-image")?.classList.toggle(
-        "captured",
-        sources.some((source) => showsSource(img, source)),
-      );
+    markCaptured(root, sources);
   }, [highlights, content, viewReady, isPdf]);
 
   // Captures are described in the background: look again until their descriptions are in.
@@ -1797,27 +1788,4 @@ export function hideRepeatedTitle(root: HTMLElement, title: string | null) {
   const before = (root.textContent ?? "").indexOf(first.textContent ?? "");
   if ((root.textContent ?? "").slice(0, before).trim()) return;
   first.setAttribute("hidden", "");
-}
-
-/**
- * A saved YouTube page's content opens with the video's poster ("Watch on YouTube") and a line
- * naming its channel. The item page shows the player and the author above the content, so both
- * would be there twice: they are hidden, like a repeated title.
- */
-export function hideVideoPoster(root: HTMLElement, item: Pick<Item, "type" | "url"> | null) {
-  if (item?.type !== "video") return;
-  let videoId: string | null = null;
-  try {
-    videoId = youtubeVideoId(new URL(item.url));
-  } catch {
-    return;
-  }
-  if (!videoId) return;
-  const poster = root.querySelector<HTMLElement>(":scope > figure.reader-image");
-  const image = poster?.querySelector("img");
-  if (!poster || !image?.getAttribute("src")?.includes(`/vi/${videoId}/`)) return;
-  poster.setAttribute("hidden", "");
-  const byline = poster.nextElementSibling;
-  if (byline?.tagName === "P" && /^Video by /.test(byline.textContent ?? ""))
-    byline.setAttribute("hidden", "");
 }

@@ -6,6 +6,8 @@ protocol Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int)
     /// Sends a file as the body, read from the disk as it goes: a share sheet has little memory.
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int)
+    /// Reads a file onto the disk, which the caller then owns.
+    func download(_ request: URLRequest) async throws -> (URL, Int)
     /// An answer that is still being written, line by line as it comes.
     func lines(_ request: URLRequest, each: (String) -> Void) async throws
 }
@@ -19,6 +21,13 @@ extension Transport {
 
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int) {
         try await send(request)
+    }
+
+    func download(_ request: URLRequest) async throws -> (URL, Int) {
+        let (data, status) = try await send(request)
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try data.write(to: file)
+        return (file, status)
     }
 }
 
@@ -37,6 +46,11 @@ struct NetworkTransport: Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    func download(_ request: URLRequest) async throws -> (URL, Int) {
+        let (file, response) = try await session.download(for: request)
+        return (file, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
     func lines(_ request: URLRequest, each: (String) -> Void) async throws {
@@ -139,6 +153,28 @@ final class API {
     func enrichment(_ id: String) async throws -> ItemEnrichment {
         try await send("GET", ["items", id, "enrichment"])
     }
+
+    /// Where a PDF's text is on its pages, as it was sent: the reader's page reads it.
+    func layout(_ id: String) async throws -> Data { try await data("GET", ["items", id, "layout"]) }
+
+    /// Reads an item's file onto the disk.
+    func file(_ id: String) async throws -> URL {
+        let request = question("GET", ["items", id, "file"])
+        let (file, status) = try await reach { try await transport.download(request) }
+        if (200..<300).contains(status) { return file }
+        let said = (try? Data(contentsOf: file)) ?? Data()
+        try? FileManager.default.removeItem(at: file)
+        throw refused(said, status, sent: request)
+    }
+
+    /// The request for the file of an item, when that is what this address is. The session goes to
+    /// no other address.
+    func ownFile(_ address: URL, of id: String) -> URLRequest? {
+        let own = question("GET", ["items", id, "file"])
+        return own.url == address ? own : nil
+    }
+
+    func media(_ id: String) async throws -> ItemMedia { try await send("GET", ["items", id, "media"]) }
 
     // MARK: Periodicals
 
@@ -280,24 +316,35 @@ final class API {
         body: (any Encodable)? = nil, headers: [String: String] = [:],
         file: (url: URL, type: String)? = nil
     ) async throws -> Data {
-        var request = URLRequest(url: address(path, query))
-        request.httpMethod = method
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let sent = token
-        if let sent { request.setValue("Bearer \(sent)", forHTTPHeaderField: "Authorization") }
+        var request = question(method, path, query: query, headers: headers)
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let data: Data
-        let status: Int
+        if let file { request.setValue(file.type, forHTTPHeaderField: "Content-Type") }
+        let asked = request
+        let (data, status) = try await reach { () async throws -> (Data, Int) in
+            if let file { return try await transport.send(asked, file: file.url) }
+            return try await transport.send(asked)
+        }
+        if (200..<300).contains(status) { return data }
+        throw refused(data, status, sent: asked)
+    }
+
+    private func question(
+        _ method: String, _ path: [String], query: [String: String?] = [:],
+        headers: [String: String] = [:]
+    ) -> URLRequest {
+        var request = URLRequest(url: address(path, query))
+        request.httpMethod = method
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    private func reach<Answer>(_ ask: () async throws -> Answer) async throws -> Answer {
         do {
-            if let file {
-                request.setValue(file.type, forHTTPHeaderField: "Content-Type")
-                (data, status) = try await transport.send(request, file: file.url)
-            } else {
-                (data, status) = try await transport.send(request)
-            }
+            return try await ask()
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
@@ -305,11 +352,17 @@ final class API {
         } catch {
             throw Failure.unreachable
         }
-        if (200..<300).contains(status) { return data }
+    }
+
+    private func refused(_ data: Data, _ status: Int, sent: URLRequest) -> Failure {
         // Of a session this app no longer holds, an answer says nothing about the one it has now.
-        if status == 401, sent != nil, sent == token { onSessionEnded() }
+        if status == 401, let token,
+            sent.value(forHTTPHeaderField: "Authorization") == "Bearer \(token)"
+        {
+            onSessionEnded()
+        }
         let said = try? JSONDecoder().decode(ApiError.self, from: data)
-        throw said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
+        return said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
     }
 
     /// Each part of the path is one part, whatever an id holds.

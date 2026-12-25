@@ -22,6 +22,8 @@ type Bridge = {
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
     note(words: string): void;
+    region(on: boolean): void;
+    play(id: string, at: number, src: string | null): boolean;
   };
   said: Said[];
 };
@@ -30,6 +32,7 @@ let browser: Browser;
 let page: Page;
 let drawn: Drawn;
 const elsewhere: string[] = [];
+const pdfPages: string[] = [];
 
 beforeAll(async () => {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
@@ -49,6 +52,14 @@ beforeAll(async () => {
     const name = url.pathname.slice(1);
     // The app answers these from the API; here there is none.
     if (name.endsWith("/media")) return route.abort();
+    // A page of a PDF, which the system draws: here a red one.
+    if (name.startsWith("pdf/")) {
+      pdfPages.push(url.pathname + url.search);
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1009"><rect width="780" height="1009" fill="red"/></svg>',
+      });
+    }
     const body = await file(`Reader/${name}`);
     return route.fulfill({ body, contentType: TYPES[name.split(".").pop() ?? ""] ?? "" });
   });
@@ -185,4 +196,75 @@ it("draws an Encyclopedia page with numbers that lead to its sources", async () 
     prefix: expect.stringMatching(/Will it last $/),
     suffix: expect.stringMatching(/^ One thread holds/),
   });
+});
+
+const draw = (over: Partial<Drawn>) =>
+  page.evaluate(
+    (it) => {
+      const bridge = window as unknown as Bridge;
+      bridge.said.length = 0;
+      window.scrollTo(0, 0);
+      bridge.inkAndWit.draw(it);
+    },
+    { ...drawn, highlights: [], ...over },
+  );
+const about = { type: "article" as const, url: "https://example.com/a", places: [] };
+
+it("draws a PDF's pages with its words over them, and captures a region of one", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { blocks } = demo.answers["/items/p1/content"];
+  const layout = demo.answers["/items/p1/layout"];
+  const mark = demo.answers["/sync"].highlights.find((it: { id: string }) => it.id === "hp1");
+  await draw({ blocks, layout, highlights: [mark], item: { ...about, type: "pdf" } });
+  await expect
+    .poll(() => page.locator(".pdf-page canvas").first().getAttribute("width"))
+    .toBe("780");
+  expect(pdfPages).toContain("/pdf/0?w=390");
+  expect(await page.locator(".pdf-page").count()).toBe(2);
+  // One that was made on words alone is drawn where the pages have them.
+  const box = page.locator(".pdf-highlight").first();
+  await box.click({ force: true });
+  expect(await said()).toContainEqual({ type: "highlight", id: "hp1" });
+
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.region(true));
+  const at = await page.locator(".pdf-page").first().boundingBox();
+  if (!at) throw new Error("no page");
+  await page.mouse.move(at.x + 40, at.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 240, at.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const region = (await said()).find((it) => it.type === "region");
+  expect(region).toMatchObject({ rect: { page: 0 } });
+  expect(region?.type === "region" && region.image?.length).toBeGreaterThan(100);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(async () => (await said()).findLast((it) => it.type === "place" && it.settled))
+    .toMatchObject({ page: expect.any(Number) });
+});
+
+it("hands a video of YouTube, a line of a transcript and a picture to Swift", async () => {
+  const src = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+  const picture = "https://app.test/index.html?picture.png";
+  await draw({
+    item: { ...about, places: [{ src, at: 65 }] },
+    blocks: [
+      { type: "video", src, poster: picture },
+      { type: "paragraph", content: [{ text: "Said here." }], time: { start: 12, end: 20 } },
+      { type: "image", src: picture, alt: "A press" },
+    ],
+  });
+  await page.locator(".reader-play").first().click();
+  expect(await page.locator("iframe").count()).toBe(0);
+  await page.locator("p[data-start]").click();
+  await page.locator(".reader-image img").last().dispatchEvent("click");
+  const all = await said();
+  expect(all).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 65 });
+  expect(all).toContainEqual({ type: "time", seconds: 12 });
+  expect(all).toContainEqual({ type: "image", src: picture, alt: "A press" });
+  // From a capture of a moment in it.
+  expect(
+    await page.evaluate((src) => (window as unknown as Bridge).inkAndWit.play("h", 30, src), src),
+  ).toBe(true);
+  expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
 });

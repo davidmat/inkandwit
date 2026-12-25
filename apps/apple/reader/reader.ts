@@ -4,32 +4,56 @@
  * nothing but the pictures and players of the text: Swift reads the content and hands it over.
  */
 import {
+  contentText,
   enclosureKind,
   fileName,
+  hideVideoPoster,
+  isLong,
+  type MediaTime,
+  markCaptured,
+  type PageRenderer,
+  PdfView,
   playable,
   ReaderView,
-  type ShownHighlight,
+  rectsFor,
   shownEnclosures,
+  showsSource,
   withoutShown,
   youtubeId,
 } from "@library/reader";
-import type { Block, Enclosure } from "@library/schema";
+import type { Block, Enclosure, Item, MediaPlace, PageRect, PdfLayout } from "@library/schema";
 import { drawPage, type PageBody, selectedPassage } from "./page";
 
 /** How long the page keeps still before its place is told, so it is saved once for a scroll. */
 const SETTLE_MS = 800;
+/** How often the place in what plays is told. */
+const HEARD_MS = 10_000;
+
+/** What the member marked, where it is: words, a region of a page, or both on a PDF. */
+export interface Mark {
+  id: string;
+  position?: { start: number; end: number } | null;
+  rects?: PageRect[] | null;
+  hasNote?: boolean;
+  /** Of a capture: the address of its image. */
+  source?: string | null;
+}
 
 export interface Drawn {
   title: string | null;
   /** The line under the title: where it is from, its author, its day. */
   byline: string;
   blocks?: Block[];
-  highlights: ShownHighlight[];
+  highlights: Mark[];
   /** Where the member was, in the text model. */
   offset: number | null;
   size: "small" | "medium" | "large";
   /** Of an entry of Periodicals: its address, and the files its feed attaches to it. */
   entry?: string;
+  /** Of an item: what it is, and where the member stopped in the players of its text. */
+  item?: Pick<Item, "type" | "url"> & { places: MediaPlace[] };
+  /** Of a PDF whose pages are drawn: where its text is on them. */
+  layout?: PdfLayout | null;
   enclosures?: Enclosure[];
   /** A line between the head and the text: why a page could not be read, or that it is being read. */
   note?: string | null;
@@ -40,10 +64,21 @@ export interface Drawn {
 
 export type Said =
   | { type: "ready" }
-  | { type: "place"; offset: number; fraction: number; settled: boolean }
+  | { type: "place"; offset: number; fraction: number; settled: boolean; page?: number }
   | { type: "highlight"; id: string }
   | { type: "link"; url: string }
-  | { type: "cite"; source: string };
+  | { type: "cite"; source: string }
+  /** A line of the item's own transcript was pressed. */
+  | { type: "time"; seconds: number }
+  /** A video of YouTube in the text is to be played. */
+  | { type: "video"; src: string; id: string; at: number }
+  /** Something in the text began to play. */
+  | { type: "playing" }
+  | { type: "heard"; src: string; at: number; duration: number }
+  | { type: "moment"; src: string; at: number }
+  | { type: "image"; src: string; alt: string }
+  /** A region of a page; without its picture when the page was not drawn. */
+  | { type: "region"; rect: PageRect; image: string | null };
 
 declare global {
   interface Window {
@@ -55,7 +90,9 @@ declare global {
 const say = (said: Said) => window.webkit?.messageHandlers?.reader?.postMessage(said);
 const head = document.getElementById("head") as HTMLElement;
 const text = document.getElementById("text") as HTMLElement;
-let view: ReaderView | null = null;
+let view: ReaderView | PdfView | null = null;
+/** What is drawn now, to draw a PDF again at another width. */
+let shown: Drawn | null = null;
 let page: PageBody | null = null;
 
 /** Share of the text that was scrolled past, as the web app counts it. */
@@ -87,6 +124,60 @@ function entryBlocks(url: string, blocks: Block[], attached: Enclosure[]): Block
   ];
 }
 
+/** A page of the PDF as the system draws it, sharp enough for this screen. */
+const drawPdfPage: PageRenderer = async (index, canvas, width) => {
+  const picture = new Image();
+  picture.src = `/pdf/${index}?w=${Math.round(width * Math.min(3, window.devicePixelRatio || 1))}`;
+  await picture.decode();
+  canvas.width = picture.naturalWidth;
+  canvas.height = picture.naturalHeight;
+  canvas.getContext("2d")?.drawImage(picture, 0, 0);
+};
+
+/** When the place in each player was last told. */
+const heard = new Map<string, number>();
+/** A place is kept of what is ten minutes or longer, as the web app has it (decision 1055). */
+function onMediaTime({ src, at, duration, state }: MediaTime): void {
+  if (state === "moved" || duration === null || !isLong(duration)) return;
+  // Played to its end it starts over; in its first second there is nothing to keep yet.
+  const place = at >= duration - 1 ? 0 : at;
+  if (place !== 0 && place < 1) return;
+  const now = Date.now();
+  if (state === "playing" && now - (heard.get(src) ?? 0) < HEARD_MS) return;
+  heard.set(src, now);
+  say({ type: "heard", src, at: place, duration });
+}
+
+function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
+  const onHighlightClick = (id: string) => say({ type: "highlight", id });
+  if (drawn.layout)
+    return new PdfView(text, drawn.layout, contentText(blocks), drawPdfPage, {
+      onHighlightClick,
+      letsGo: true,
+    });
+  const places = drawn.item?.places ?? [];
+  return new ReaderView(text, blocks, {
+    onHighlightClick,
+    onTimeClick: (seconds) => say({ type: "time", seconds }),
+    // YouTube plays only for a page that says who it is, which one of an app's own scheme cannot:
+    // Swift plays it in a page of its own. Vimeo asks for nothing and plays here.
+    onPlayVideo: (src, at) => {
+      const id = youtubeId(src);
+      if (!id) return false;
+      say({ type: "video", src, id, at });
+      return true;
+    },
+    // An entry is not in the library yet, so nothing of it is kept.
+    ...(drawn.item
+      ? {
+          onCaptureMoment: (src: string, at: number) => say({ type: "moment", src, at }),
+          placeOf: (src: string) => places.find((place) => place.src === src)?.at,
+          onMediaTime,
+        }
+      : {}),
+  });
+}
+
 const bridge = {
   draw(drawn: Drawn): void {
     const { title, byline, highlights, offset, size, entry, enclosures = [], note, lede } = drawn;
@@ -94,6 +185,8 @@ const bridge = {
     const blocks = entry === undefined ? given : entryBlocks(entry, given, enclosures);
     view?.destroy();
     view = null;
+    shown = drawn;
+    text.classList.remove("reader", "pdf-document");
     page = drawn.page ?? null;
     document.documentElement.dataset.size = size;
     const heading = document.createElement("h1");
@@ -113,9 +206,7 @@ const bridge = {
       window.scrollTo(0, at);
       return;
     }
-    view = new ReaderView(text, blocks, {
-      onHighlightClick: (id) => say({ type: "highlight", id }),
-    });
+    view = drawText(drawn, blocks);
     // The title stands above the text, so a first heading that repeats it is not drawn twice.
     const first = [...text.children].find((it) => !it.matches(".reader-video, .reader-audio")) as
       | HTMLElement
@@ -126,7 +217,8 @@ const bridge = {
       words(first.textContent ?? "") === words(title ?? "")
     )
       first.hidden = true;
-    view.setHighlights(highlights);
+    if (drawn.item) hideVideoPoster(text, drawn.item);
+    bridge.show(highlights);
     if (offset) view.scrollToOffset(offset);
   },
 
@@ -140,8 +232,28 @@ const bridge = {
     head.append(note);
   },
 
-  show(highlights: ShownHighlight[]): void {
-    view?.setHighlights(highlights);
+  show(highlights: Mark[]): void {
+    if (shown) shown.highlights = highlights;
+    if (view instanceof PdfView) {
+      const layout = shown?.layout;
+      // One the API did not answer yet has its words, and the pages say where they are.
+      view.setHighlights(
+        highlights.flatMap(({ id, rects, position, hasNote = false }) => {
+          const at = rects ?? (position && layout ? rectsFor(layout, position) : null);
+          return at ? [{ id, rects: at, hasNote }] : [];
+        }),
+      );
+      return;
+    }
+    view?.setHighlights(
+      highlights.flatMap(({ id, position, hasNote = false }) =>
+        position ? [{ id, position, hasNote }] : [],
+      ),
+    );
+    markCaptured(
+      text,
+      highlights.flatMap(({ source }) => (source ? [source] : [])),
+    );
   },
 
   /** What is selected, as a highlight is made of it; null when it is no text of the item. */
@@ -151,11 +263,39 @@ const bridge = {
     return selection;
   },
 
-  /** Brings a highlight into sight. */
+  /** Brings a highlight into sight, or the picture it was captured from. */
   reveal(id: string): boolean {
-    const mark = view?.reveal(id);
+    const source = shown?.highlights.find((mark) => mark.id === id)?.source;
+    const mark =
+      (view instanceof PdfView ? view.markOf(id) : view?.reveal(id)) ??
+      (source
+        ? [...text.querySelectorAll<HTMLImageElement>(".reader-image img")].find((image) =>
+            showsSource(image, source),
+          )
+        : null);
     mark?.scrollIntoView({ block: "center" });
     return Boolean(mark);
+  },
+
+  /** Pauses what plays in the text: something else in the app began. */
+  pause(): void {
+    for (const media of text.querySelectorAll<HTMLMediaElement>("audio, video")) media.pause();
+  },
+
+  /** Plays what a highlight was said in, or the video at this address. False when not in the text. */
+  play(id: string, at: number, src: string | null): boolean {
+    if (!(view instanceof ReaderView)) return false;
+    return src ? view.playAt(src, at) : view.playFrom(id, at);
+  },
+
+  /** The next drag over a page captures that region of it; `false` lets it be. */
+  region(on: boolean): void {
+    if (!(view instanceof PdfView)) return;
+    if (on)
+      view.captureRegion((rect, image) =>
+        say({ type: "region", rect, image: image?.data ?? null }),
+      );
+    else view.cancelRegion();
   },
 
   size(size: Drawn["size"]): void {
@@ -170,7 +310,9 @@ window.inkAndWit = bridge;
 let settle: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 const place = (settled: boolean) => {
-  if (view) say({ type: "place", offset: view.offsetAtTop(), fraction: fraction(), settled });
+  if (!view) return;
+  const at = { offset: view.offsetAtTop(), fraction: fraction(), settled };
+  say({ type: "place", ...at, ...(view instanceof PdfView ? { page: view.pageAtTop() } : {}) });
 };
 window.addEventListener(
   "scroll",
@@ -185,6 +327,32 @@ window.addEventListener(
   },
   { passive: true },
 );
+
+// The words over a page are laid out for one width: turned, the phone shows it at another.
+let width = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (width === window.innerWidth) return;
+  width = window.innerWidth;
+  if (shown && view instanceof PdfView) bridge.draw({ ...shown, offset: view.offsetAtTop() });
+});
+
+// `play` does not bubble, so it is caught on its way down. A short clip without sound, which
+// plays over and over, takes the sound from nobody.
+document.addEventListener(
+  "play",
+  (event) => {
+    if (!(event.target as HTMLMediaElement).muted) say({ type: "playing" });
+  },
+  true,
+);
+
+// A picture can be captured. A drawing is in the text itself and has no address to name it by.
+document.addEventListener("click", (event) => {
+  const image = event.target;
+  if (!shown?.item || !(image instanceof HTMLImageElement) || image.closest("a[href]")) return;
+  if (!image.closest(".reader-image") || image.closest(".reader-drawing")) return;
+  say({ type: "image", src: image.getAttribute("src") ?? image.src, alt: image.alt });
+});
 
 // A link is the app's to open: the page itself never leaves the text.
 document.addEventListener("click", (event) => {

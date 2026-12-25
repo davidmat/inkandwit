@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1111). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1113). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, and on the owner's phone once it is signed on the owner's Mac.
 
 ## What it does
 
@@ -11,7 +11,8 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | 2, second half ([#584](https://github.com/davidmat/inkandwit/issues/584)) | The library kept on the phone, and changes made offline sent later | Built |
 | 3, first half ([#586](https://github.com/davidmat/inkandwit/issues/586)) | Periodicals: entries, sources and folders, Save, Subscribe | Built |
 | 3, second half ([#588](https://github.com/davidmat/inkandwit/issues/588)) | The Librarian: the Bulletin, Chat and the Encyclopedia with its comments | Built |
-| 4 | Videos, recordings, PDFs and books played and drawn in the app | Planned |
+| 4, first half ([#590](https://github.com/davidmat/inkandwit/issues/590)) | Videos, recordings and PDFs in the app, and captures of a picture, a part of a page and a moment | Built |
+| 4, second half ([#591](https://github.com/davidmat/inkandwit/issues/591)) | Collections, the Writing desk, Membership and Deleted | Planned |
 | 5 | Push, TestFlight and the App Store, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
@@ -26,7 +27,15 @@ The Librarian's tab has a switch on top for its three places, and shows the numb
 - **Chat** is the one conversation. An answer appears as it is written, and its sources are listed under it, one line for each item or page. Save as a page makes a page of an answer that has sources. A message half typed is there when the app is opened again.
 - **Encyclopedia** finds a page by its name and by its kind, and lists what changed last and the Topics. A page is read in the same view as an article, with a number after each sentence for its source: pressing the number says what the sentence rests on and opens the item at that place. Selecting words offers **Comment**. Details holds the page's item, the related pages, the member's notes and the sources by their item. A page's older revisions stay in the web app.
 
-The reader draws the text with `packages/reader`, as the web app does, and opens where the member stopped on any device. Selecting words offers **Highlight** and **Add note** in the system's own menu; pressing a highlight opens its note and the way to remove it. Details shows the summary, the key points, why it matters, the Topics and every highlight. A video, a recording or a PDF opens where it came from until part 4.
+The reader draws the text with `packages/reader`, as the web app does, and opens where the member stopped on any device. Selecting words offers **Highlight** and **Add note** in the system's own menu; pressing a highlight opens its note and the way to remove it. Details shows the summary, the key points, why it matters, the Topics and every highlight.
+
+What is no article is played and drawn in the app too (decisions 1112 and 1113):
+
+- **A video or a recording** has its player above its transcript and opens where it was left on any device. A line of the transcript plays from there. A recording has back 15 seconds, on 30 and its speed, and goes on with the phone locked, with the system's own controls. A video of YouTube within a text, or in an entry, plays in the same place above the text, with a way to close it; other videos and recordings of a text play where they stand. What starts pauses what was playing.
+- **A PDF** shows its original pages, with the words over them to select and the highlights where the web app has them. It opens on the page it was left at. More switches between the pages and the text alone; a PDF whose pages cannot be drawn shows its text and says so.
+- **A capture** is a picture of a text (press it), a part of a PDF's page (the crop button, then a drag over the page) or the moment on screen of a video. Each takes a note, stands in Details with its picture and what a model says it shows, and leads back to where it is from. A moment of a YouTube video has no picture, as on the web (decision 421).
+
+An item that has no player here, and a PDF whose pages cannot be drawn, still offer the place they came from.
 
 The account sheet links to Membership in the web app, where everything about an account is changed, and signs out.
 
@@ -59,15 +68,15 @@ The share sheet is an app of its own to the system (`InkAndWitShare/`), so the t
 
 The app shows the library it keeps on the phone, always: it opens to it at once, with or without a connection, and brings it in step with the API when it opens, when a connection is back and after each change (decisions 1105 to 1107).
 
-- **What is kept:** every item, highlight and note; every source and every entry still in Periodicals, with what the feeds sent of the newest 100 unread ones and both versions of what was opened, 300 texts at most (an entry's page is never read ahead, decision 433); Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. Pictures in a text, PDFs and books are not kept yet.
-- **What can be done:** moving, Delete and its Undo, highlights and notes, reading on, marking entries as read or unread, and saving one. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection, and so do Subscribe and Unsubscribe.
+- **What is kept:** every item, highlight and note; every source and every entry still in Periodicals, with what the feeds sent of the newest 100 unread ones and both versions of what was opened, 300 texts at most (an entry's page is never read ahead, decision 433); Up next as it was last read; the texts and details of the newest 100 items on Reading, read ahead, and of what was opened, 500 texts at most. Where the member asked the phone to spare data (Low Data Mode), nothing is read ahead. A PDF that was opened is kept with where its text is on its pages, 500 MB of them at most, and those opened longest ago make room. Pictures in a text are not kept, and a video or a recording is played over a connection.
+- **What can be done:** moving, Delete and its Undo, highlights, captures and notes, reading and playing on, marking entries as read or unread, and saving one. Each shows at once, waits in a queue on the phone and is sent in the order it was made. A link added in the app waits as a shared one does. A file needs a connection, and so do Subscribe and Unsubscribe.
 - **The Librarian** answers only through the API. What was last read of it is kept, to read without a connection: the board and the cards that left it, the conversation, the Encyclopedia's index with the names of its pages, and the last 100 pages opened. An action on a card, a message, a comment and a note on a page need a connection; what was typed stays in its field when there is none.
 - **Search** asks the API, and without a connection looks through titles, authors, sites, addresses, highlights and notes on the phone, which it says.
 - **When the same thing was changed elsewhere**, the last change made wins, not the last to arrive. A note written on a highlight that got one elsewhere meanwhile is added to it, so neither is lost.
 - **A change the API will not take** is said, with the member's own words when it was a note or a highlight, and holds up nothing behind it. One that only fails for now is tried again for a day.
 - **Signing out** deletes all of it, and asks first when changes were not sent. When a session ends by itself, the library leaves the phone and only the unsent changes wait, for the same member; another member who signs in deletes them unseen.
 
-The library is a file of the system's SQLite in the app's own folder, in no backup. `InkAndWit/Kept/` holds it: `Database.swift` is SQLite, `Edit.swift` a change and how it is sent, `Kept.swift` what is in the file, and `Library.swift` what every screen asks. A screen reads from `Library` and changes through `make`, never through the API itself. What waits is made once more on top of each page the API gives, so an answer never undoes on the screen what was not sent yet. A new version of the app reads the library again from the start, over the one that is there, because it may read more of an item than the version before; a change to the tables raises `schema`, which drops the library and keeps the queue.
+The library is a file of the system's SQLite in the app's own folder, in no backup. `InkAndWit/Kept/` holds it: `Database.swift` is SQLite, `Edit.swift` a change and how it is sent, `Kept.swift` what is in the file, `Files.swift` the PDFs beside it, and `Library.swift` what every screen asks. A screen reads from `Library` and changes through `make`, never through the API itself. What waits is made once more on top of each page the API gives, so an answer never undoes on the screen what was not sent yet. A new version of the app reads the library again from the start, over the one that is there, because it may read more of an item than the version before; a change to the tables raises `schema`, which drops the library and keeps the queue.
 
 ## How it is made
 
@@ -77,7 +86,7 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 |---|---|
 | `Shared/` | What the app and its share sheet both use, and the Mac app will: the API, the session, the look, the words and `Generated/` |
 | `Shared/Generated/` | The Swift models from the API's OpenAPI document and the colours from the design tokens. `pnpm --filter @library/apple generate` rewrites them, and a test fails when they are behind |
-| `InkAndWit/` | The iPhone app's screens, in `Kept/` the library on the phone and in `Librarian/` the Librarian's three places |
+| `InkAndWit/` | The iPhone app's screens, in `Kept/` the library on the phone, in `Media/` the players and the pages of PDFs, and in `Librarian/` the Librarian's three places |
 | `InkAndWitShare/`, `share/` | The share sheet: its way in, and what Safari runs in a shared page |
 | `reader/` | The page the reader's web view draws with, around `packages/reader` |
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |
@@ -86,6 +95,9 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - **A new field or value in an API answer breaks no installed app** (decision 1103). A value of an enumeration the app does not know is kept as it came, and a field it does not know is ignored. A field that goes away, or that may now be empty, does break one: an app on a phone is updated days or weeks after a deploy, so the API keeps what `Shared/Generated/Models.swift` names until no installed version reads it.
 - **To read one more kind of answer**, add its schema's name to the list in `scripts/swift.ts` and generate.
 - **The web view never holds the session.** Swift reads the text and hands it over, and gives it a book's pictures through a scheme of its own, for that one kind of path. The page's content policy allows no request to an API and no script but its own, and asks for a text's pictures over HTTPS only.
+- **A PDF's pages** are drawn by the system (`Media/PDFPages.swift`), one picture each at the width of the screen, and handed to the reader's page as it asks for them. The words, the highlights and the drag of a region over them are the web app's own code (`packages/reader/src/pdf-view.ts`), so a rectangle is the same on both.
+- **A file the library keeps** is played piece by piece through `Media/OwnFile.swift`, which adds the session to the request. The session goes to the item's own file at the API and to no other address.
+- **YouTube's player** is in a page of its own (`Media/Tube.swift`) whose address is the app's identifier, because YouTube refuses to play for a page that does not say who it is, and the reader's page has no web address to say. It is at least 200 points high and nothing covers it, which YouTube's terms ask.
 - **What a model wrote is shown as words** (decision 1111). A link in an answer, a comment or a page leads nowhere; what can be pressed is what the API names: an item, a page, a source.
 - **Failures are the app's sentences** (decision 906), as on the web.
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
@@ -101,5 +113,5 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time; TestFlight and push need the paid membership.

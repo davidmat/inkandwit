@@ -56,10 +56,17 @@ const json = async <T>(path: string, cookie: string, parse: { parse(v: unknown):
   parse.parse(await (await call(path, { cookie })).json());
 const capture = (cookie: string, id: string, body: unknown) =>
   call(`/items/${id}/captures`, { method: "POST", cookie, body: JSON.stringify(body) });
-const place = (cookie: string, id: string, body: unknown) =>
-  call(`/items/${id}/media/place`, { method: "PUT", cookie, body: JSON.stringify(body) });
+const place = (cookie: string, id: string, body: unknown, age = 0) =>
+  call(`/items/${id}/media/place`, {
+    method: "PUT",
+    cookie,
+    headers: { "Change-Age": String(age) },
+    body: JSON.stringify(body),
+  });
+/** The places without when each was noted. */
+const placed = (item: Item) => item.mediaPlaces.map(({ src, at }) => ({ src, at }));
 const placesOf = async (cookie: string, id: string) =>
-  (await json(`/items/${id}`, cookie, Item)).mediaPlaces;
+  placed(await json(`/items/${id}`, cookie, Item));
 const usageOf = async (userId: string, workload: string) =>
   (
     await env.DB.prepare("SELECT priority FROM usage WHERE user_id = ? AND workload = ?")
@@ -201,11 +208,9 @@ describe("the place in what a body plays", () => {
     expect(before.mediaPlaces).toEqual([]);
     const saved = await place(cookie, id, { src: audioAt("long"), at: 754.52, duration: HOUR });
     expect(saved.status).toBe(200);
-    expect(Item.parse(await saved.json()).mediaPlaces).toEqual([
-      { src: audioAt("long"), at: 754.5 },
-    ]);
+    expect(placed(Item.parse(await saved.json()))).toEqual([{ src: audioAt("long"), at: 754.5 }]);
     const now = await json(`/items/${id}`, cookie, Item);
-    expect(now.mediaPlaces).toEqual([{ src: audioAt("long"), at: 754.5 }]);
+    expect(placed(now)).toEqual([{ src: audioAt("long"), at: 754.5 }]);
     for (const field of ["progress", "readingFraction", "mediaPosition", "shelf"] as const)
       expect(now[field], field).toEqual(before[field]);
     const { changes } = await json("/changes?cursor=0&limit=500", cookie, ChangePage);
@@ -221,6 +226,9 @@ describe("the place in what a body plays", () => {
       404,
     );
     expect((await place(cookie, id, { src: audioAt("long"), at: -1 })).status).toBe(400);
+    // One that was kept on a phone and comes late does not undo it (decision 1106).
+    const late = await place(cookie, id, { src: audioAt("long"), at: 9, duration: HOUR }, 60_000);
+    expect(placed(Item.parse(await late.json()))).toEqual(placed(now));
     // Played to its end, it starts over.
     await place(cookie, id, { src: audioAt("long"), at: 0, duration: HOUR });
     expect(await placesOf(cookie, id)).toEqual([]);

@@ -284,7 +284,7 @@ export const STORES: Record<string, Kept> = {
   },
   "The member's own devices": {
     how: "Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
-    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the Bulletin, the conversation and the Encyclopedia as they were last read",
+    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Bulletin, the conversation and the Encyclopedia as they were last read",
   },
 };
 

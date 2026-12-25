@@ -30,9 +30,10 @@ final class AppModel {
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
-        waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open()
+        waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
+        files: Files = Files.open()
     ) {
-        library = Library(api: api, kept: kept)
+        library = Library(api: api, kept: kept, files: files)
         self.waiting = waiting
         self.store = store
         isDemo = demo

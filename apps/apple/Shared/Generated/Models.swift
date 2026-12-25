@@ -70,6 +70,12 @@ nonisolated struct AppSession: Codable, Hashable, Sendable {
     var expiresAt: Int
 }
 
+nonisolated struct BlockTranscript: Codable, Hashable, Sendable {
+    var src: String
+    var status: MediaStageStatus
+    var error: String?
+}
+
 nonisolated struct HighlightCapture: Codable, Hashable, Sendable {
     var source: String?
     var mediaType: String?
@@ -621,6 +627,28 @@ nonisolated struct ItemHighlights: Codable, Hashable, Sendable {
     var notes: [Note]
 }
 
+nonisolated struct ItemMedia: Codable, Hashable, Sendable {
+    var itemId: String
+    var player: ItemPlayer?
+    var transcript: ItemMediaTranscript
+    var visual: ItemMediaVisual
+    var body: [BlockTranscript]
+}
+
+nonisolated struct ItemMediaTranscript: Codable, Hashable, Sendable {
+    var status: MediaStageStatus
+    var source: String?
+    var partial: Bool
+    var error: String?
+}
+
+nonisolated struct ItemMediaVisual: Codable, Hashable, Sendable {
+    var status: MediaStageStatus
+    var scenes: [VisualScene]
+    var partial: Bool
+    var error: String?
+}
+
 nonisolated struct ItemStatus: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -670,6 +698,31 @@ nonisolated struct Me: Codable, Hashable, Sendable, Identifiable {
 nonisolated struct MediaPlace: Codable, Hashable, Sendable {
     var src: String
     var at: Double
+    var setAt: Double?
+}
+
+nonisolated struct ItemPlayer: Codable, Hashable, Sendable {
+    var kind: String
+    var videoId: String?
+    var src: String?
+}
+
+nonisolated struct MediaStageStatus: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let none = MediaStageStatus(rawValue: "none")
+    static let pending = MediaStageStatus(rawValue: "pending")
+    static let done = MediaStageStatus(rawValue: "done")
+    static let failed = MediaStageStatus(rawValue: "failed")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 nonisolated struct Note: Codable, Hashable, Sendable, Identifiable {
@@ -1065,4 +1118,10 @@ nonisolated struct UpNextEntry: Codable, Hashable, Sendable {
     var rank: Int
     var reason: String
     var item: Item
+}
+
+nonisolated struct VisualScene: Codable, Hashable, Sendable {
+    var start: Double
+    var end: Double
+    var text: String
 }

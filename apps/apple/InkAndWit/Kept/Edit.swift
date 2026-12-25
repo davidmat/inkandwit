@@ -8,8 +8,14 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     case delete(item: String)
     case restore(item: String)
     case opened(item: String)
-    case place(item: String, offset: Int, fraction: Double)
+    /// `page` is of a PDF whose pages are drawn.
+    case place(item: String, offset: Int, fraction: Double, page: Int?)
+    /// Where the item's own video or recording is.
+    case playing(item: String, at: Double, fraction: Double)
+    /// Where a video or a recording in its text is, by its address there.
+    case heard(item: String, src: String, at: Double, length: Double)
     case highlight(id: String, item: String, selection: Selection)
+    case capture(id: String, item: String, capture: NewCapture)
     case removeHighlight(id: String, item: String)
     case addNote(id: String, highlight: String, item: String, body: String)
     case editNote(id: String, item: String, body: String)
@@ -25,7 +31,8 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     var item: String {
         switch self {
         case .move(let item, _), .delete(let item), .restore(let item), .opened(let item),
-            .place(let item, _, _), .highlight(_, let item, _), .removeHighlight(_, let item),
+            .place(let item, _, _, _), .playing(let item, _, _), .heard(let item, _, _, _),
+            .highlight(_, let item, _), .capture(_, let item, _), .removeHighlight(_, let item),
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
             .readEntry(let item, _), .saveEntry(let item, _):
             item
@@ -36,7 +43,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// The id of what it creates.
     var made: String? {
         switch self {
-        case .highlight(let id, _, _), .addNote(let id, _, _, _): id
+        case .highlight(let id, _, _), .capture(let id, _, _), .addNote(let id, _, _, _): id
         default: nil
         }
     }
@@ -47,7 +54,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Whether Up next can be another after it.
     var isOnLibrary: Bool {
         switch self {
-        case .opened, .place, .readEntry, .readEntries: false
+        case .opened, .place, .playing, .heard, .readEntry, .readEntries: false
         default: true
         }
     }
@@ -56,7 +63,8 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     var replaces: String? {
         switch self {
         case .opened: "opened"
-        case .place: "place"
+        case .place, .playing: "place"
+        case .heard(_, let src, _, _): "heard \(src)"
         case .readEntry: "readEntry"
         default: nil
         }
@@ -86,16 +94,39 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
             "Could not save your note “\(start(body))”."
         case .highlight(_, _, let selection):
             "Could not save your highlight “\(start(selection.quote))”."
+        case .capture: "Could not save your capture."
         case .removeHighlight: "Could not remove a highlight."
         case .removeNote: "Could not remove a note."
         case .delete: "Could not delete an item."
         case .restore: "Could not bring back an item."
         case .move: "Could not move an item."
-        case .opened, .place: "Could not save where you were."
+        case .opened, .place, .playing, .heard: "Could not save where you were."
         case .readEntry, .readEntries: "Could not save what you read."
         case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
         }
     }
+}
+
+/// A picture, a region of a page or a moment of a video, as the API takes it (`CreateCapture` in
+/// packages/schema).
+nonisolated struct NewCapture: Codable, Equatable, Sendable {
+    struct Picture: Codable, Equatable, Sendable {
+        var mediaType: String
+        /// In Base64.
+        var data: String
+    }
+
+    var kind: HighlightKind
+    /// Of a picture: its address, and what it says it shows.
+    var source: String?
+    var alt: String?
+    /// Of a page.
+    var rect: PageRect?
+    /// Of a video: the second, and which video of the text when it is not the item itself.
+    var at: Double?
+    var src: String?
+    /// What the phone itself drew; the API reads a picture of the text by its address.
+    var image: Picture?
 }
 
 /// What the API answers to a change: the thing as it is now, where it says so.
@@ -143,18 +174,28 @@ extension API {
             }
         case .opened(let item):
             return .item(try await send("POST", ["items", item, "opened"], headers: headers))
-        case .place(let item, let offset, let fraction):
-            struct Place: Encodable {
-                var offset: Int
-                var fraction: Double
+        case .place(let item, let offset, let fraction, let page):
+            return try await place(
+                item, Place(offset: offset, page: page, fraction: fraction), headers)
+        case .playing(let item, let at, let fraction):
+            return try await place(item, Place(position: at, fraction: fraction), headers)
+        case .heard(let item, let src, let at, let length):
+            struct Heard: Encodable {
+                var src: String
+                var at: Double
+                var duration: Double
             }
             return .item(
                 try await send(
-                    "PUT", ["items", item, "progress"],
-                    body: Place(offset: offset, fraction: fraction), headers: headers))
+                    "PUT", ["items", item, "media", "place"],
+                    body: Heard(src: src, at: at, duration: length), headers: headers))
         case .highlight(_, let item, let selection):
             let made: HighlightCreated = try await send(
                 "POST", ["items", item, "highlights"], body: selection, headers: headers)
+            return .highlight(made.highlight)
+        case .capture(_, let item, let capture):
+            let made: HighlightCreated = try await send(
+                "POST", ["items", item, "captures"], body: capture, headers: headers)
             return .highlight(made.highlight)
         case .removeHighlight(let id, _):
             return try await remove(["highlights", id], headers)
@@ -203,6 +244,19 @@ extension API {
                 "POST", ["entries", id, "save"], headers: headers)
             return .entry(saved.entry)
         }
+    }
+
+    private struct Place: Encodable {
+        var offset: Int?
+        var position: Double?
+        var page: Int?
+        var fraction: Double
+    }
+
+    private func place(_ item: String, _ place: Place, _ headers: [String: String]) async throws
+        -> Settled
+    {
+        .item(try await send("PUT", ["items", item, "progress"], body: place, headers: headers))
     }
 
     private func remove(_ path: [String], _ headers: [String: String]) async throws -> Settled {

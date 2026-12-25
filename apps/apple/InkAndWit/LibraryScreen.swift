@@ -60,13 +60,21 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var app
     @State private var view: LibraryView
     @State private var models: [LibraryView: ShelfModel]
-    @State private var path: [String] = []
+    @State private var path = LibraryScreen.first
 
     init(shelves: [LibraryView]) {
         self.shelves = shelves
         _view = State(initialValue: shelves[0])
         _models = State(
             initialValue: Dictionary(uniqueKeysWithValues: shelves.map { ($0, ShelfModel($0)) }))
+    }
+
+    /// The tests and the pictures open the app on an item: `-item p1`.
+    private static var first: [String] {
+        #if DEBUG
+            if let item = UserDefaults.standard.string(forKey: "item") { return [item] }
+        #endif
+        return []
     }
 
     private var model: ShelfModel { models[view]! }

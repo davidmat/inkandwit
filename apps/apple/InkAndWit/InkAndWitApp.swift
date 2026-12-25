@@ -36,7 +36,7 @@ struct InkAndWitApp: App {
             if let demo = DemoTransport.asked() {
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true, kept: Kept.inMemory())
+                    demo: true, kept: Kept.inMemory(), files: Files.temporary())
             }
         #endif
         return AppModel()
