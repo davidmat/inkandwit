@@ -10,6 +10,7 @@ import {
   SaveResponse,
   Source,
   SourceList,
+  SyncPage,
 } from "@library/schema";
 import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
@@ -580,5 +581,132 @@ describe("an entry with large drawings", () => {
       "Plan 3.",
       "After.",
     ]);
+  });
+});
+
+describe("Periodicals on a phone (GET /sync, #586)", () => {
+  const HOUR = 3600_000;
+
+  /** Every page from a cursor on, as one. */
+  async function sync(cookie: string, from?: string) {
+    const all = { sources: [], entries: [], gone: [] } as unknown as SyncPage;
+    let cursor = from;
+    for (let more = true; more; ) {
+      const query = cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+      const page = SyncPage.parse(await (await call(`/sync${query}`, { cookie })).json());
+      all.sources.push(...page.sources);
+      all.entries.push(...page.entries);
+      all.gone.push(...page.gone);
+      ({ cursor, more } = page);
+    }
+    return { ...all, cursor: cursor as string };
+  }
+
+  const mark = (cookie: string, id: string, read: boolean, age = 0) =>
+    call(`/entries/${id}/read`, {
+      method: "POST",
+      cookie,
+      headers: { "Change-Age": String(age) },
+      ...json({ read }),
+    });
+
+  it("gives what is in Periodicals, then what changed there, and says what left it", async () => {
+    const user = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    const source = await subscribed(user.cookie);
+    const listed = await entries(user.cookie);
+    expect(listed.length).toBeGreaterThan(1);
+
+    const first = await sync(user.cookie);
+    const { unreadCount: _count, ...kept } = (await sources(user.cookie))[0] as Source;
+    expect(first.sources).toEqual([kept]);
+    const byId = (list: Entry[]) => [...list].sort((a, b) => a.id.localeCompare(b.id));
+    expect(byId(first.entries)).toEqual(byId(listed));
+
+    const [read, expired] = listed as [Entry, Entry];
+    await mark(user.cookie, read.id, true);
+    const changed = await sync(user.cookie, first.cursor);
+    expect(changed.entries.map((e) => [e.id, e.readAt !== null])).toEqual([[read.id, true]]);
+
+    // One whose 30 days are over is in neither reading, and said to be gone once it was marked so.
+    await env.DB.prepare("UPDATE entries SET expires_at = 1 WHERE id = ?").bind(expired.id).run();
+    expect((await sync(user.cookie)).entries.map((e) => e.id)).not.toContain(expired.id);
+    await runSchedule(testEnv);
+    const after = await sync(user.cookie, changed.cursor);
+    expect(after.gone).toEqual([{ entity: "entry", id: expired.id }]);
+
+    await call(`/sources/${source.id}`, { method: "DELETE", cookie: user.cookie });
+    const left = await sync(user.cookie, after.cursor);
+    expect(left.gone).toContainEqual({ entity: "source", id: source.id });
+    expect(left.gone).toContainEqual({ entity: "entry", id: read.id });
+    expect((await sync(user.cookie)).entries).toEqual([]);
+  });
+
+  it("read or unread, said offline and sent late, does not undo what was said later", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [entry, other] = (await entries(cookie)) as [Entry, Entry];
+    const unread = async () => (await entries(cookie, "?view=unread")).map((e) => e.id);
+
+    await mark(cookie, entry.id, true);
+    await mark(cookie, entry.id, false, HOUR);
+    expect(await unread()).not.toContain(entry.id);
+    await mark(cookie, entry.id, false);
+    expect(await unread()).toContain(entry.id);
+
+    // Mark all as read, asked an hour ago: the one marked unread since stays so.
+    const response = await call("/entries/read", {
+      method: "POST",
+      cookie,
+      headers: { "Change-Age": String(HOUR) },
+      ...json({ before: Date.now() }),
+    });
+    expect(response.status).toBe(200);
+    expect(await unread()).toEqual([entry.id]);
+    expect(await unread()).not.toContain(other.id);
+  });
+
+  it("an entry saved offline and sent late leaves what was said since about read or unread", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [first, second] = (await entries(cookie)) as [Entry, Entry];
+    const save = async (id: string, age: number) => {
+      const response = await call(`/entries/${id}/save`, {
+        method: "POST",
+        cookie,
+        headers: { "Change-Age": String(age), "Idempotency-Key": `late-save-${id}` },
+      });
+      return EntrySaved.parse(await response.json()).entry;
+    };
+
+    // Saved two hours ago, then marked unread an hour ago; the phone sends them in that order.
+    expect((await save(first.id, 2 * HOUR)).readAt).not.toBeNull();
+    const marked = await mark(cookie, first.id, false, HOUR);
+    expect(await marked.json()).toMatchObject({ state: "saved", readAt: null });
+
+    // Marked unread on another device before the late save arrives: saved, and still unread.
+    await mark(cookie, second.id, false, HOUR);
+    expect(await save(second.id, 2 * HOUR)).toMatchObject({ state: "saved", readAt: null });
+  });
+
+  it("an entry saved offline and sent twice is saved once, also when its item was deleted", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [entry] = (await entries(cookie)) as [Entry];
+    const save = async () => {
+      const response = await call(`/entries/${entry.id}/save`, {
+        method: "POST",
+        cookie,
+        headers: { "Idempotency-Key": "phone-save" },
+      });
+      return EntrySaved.parse(await response.json()).itemId;
+    };
+    const item = await save();
+    await call(`/items/${item}`, { method: "DELETE", cookie });
+    expect(await save()).toBe(item);
+    expect((await call(`/items/${item}`, { cookie })).status).toBe(404);
   });
 });

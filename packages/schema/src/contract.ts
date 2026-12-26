@@ -32,6 +32,7 @@ import {
   RegisterVerifyRequest,
   RelationTypeList,
   SignInQuery,
+  SyncQuery,
   UploadQuery,
 } from "./api";
 import {
@@ -130,6 +131,7 @@ import {
   Setup,
   ShelfCounts,
   ShelfMove,
+  SyncPage,
   UpdateNote,
   UpNext,
 } from "./library";
@@ -163,7 +165,7 @@ import {
   PitchList,
   PublishDraft,
 } from "./publicist";
-import { NewPushDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "./push";
+import { NewPushApp, NewPushDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "./push";
 import {
   WebMcpAsk,
   WebMcpComment,
@@ -874,6 +876,14 @@ export const CONTRACT: Operation[] = [
     query: ChangesQuery,
     response: ChangePage,
   }),
+  op({
+    id: "sync",
+    method: "get",
+    path: "/sync",
+    summary: "The library as it is, and then what changed since a cursor, for a phone's own copy",
+    query: SyncQuery,
+    response: SyncPage,
+  }),
 
   // Periodicals
   op({
@@ -1457,7 +1467,7 @@ export const CONTRACT: Operation[] = [
     id: "pushKey",
     method: "get",
     path: "/push/key",
-    summary: "The key a browser subscribes to pushes with",
+    summary: "The key a browser subscribes to pushes with, and whether the iPhone app has pushes",
     response: PushKey,
   }),
   op({
@@ -1473,6 +1483,15 @@ export const CONTRACT: Operation[] = [
     path: "/push/devices",
     summary: "Stores this browser's push subscription (again, if it is known)",
     body: NewPushDevice,
+    status: 201,
+    response: PushDevice,
+  }),
+  op({
+    id: "addPushApp",
+    method: "post",
+    path: "/push/apps",
+    summary: "Stores the iPhone app on this phone as a device that receives pushes",
+    body: NewPushApp,
     status: 201,
     response: PushDevice,
   }),

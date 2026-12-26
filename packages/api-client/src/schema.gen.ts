@@ -1206,6 +1206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The library as it is, and then what changed since a cursor, for a phone's own copy */
+        get: operations["sync"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/connectors": {
         parameters: {
             query?: never;
@@ -2231,7 +2248,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The key a browser subscribes to pushes with */
+        /** The key a browser subscribes to pushes with, and whether the iPhone app has pushes */
         get: operations["pushKey"];
         put?: never;
         post?: never;
@@ -2253,6 +2270,23 @@ export interface paths {
         put?: never;
         /** Stores this browser's push subscription (again, if it is known) */
         post: operations["addPushDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the iPhone app on this phone as a device that receives pushes */
+        post: operations["addPushApp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2915,6 +2949,7 @@ export interface components {
             body?: string;
             format?: components["schemas"]["PitchFormat"];
             topic?: string;
+            basedOn?: number;
         };
         EmailAddress: string;
         EmailConfirmed: {
@@ -3408,6 +3443,7 @@ export interface components {
         MediaPlace: {
             src: string;
             at: number;
+            setAt?: number;
         };
         MediaPlayer: {
             /** @constant */
@@ -3503,6 +3539,13 @@ export interface components {
             kind: components["schemas"]["OwnerMemoryKind"];
             body: string;
             onDate?: string | null;
+        };
+        NewPushApp: {
+            token: unknown;
+            /** @enum {string} */
+            service: "production" | "sandbox";
+            timeZone: string;
+            name: string;
         };
         NewPushDevice: {
             /** Format: uri */
@@ -3794,6 +3837,7 @@ export interface components {
         };
         PushKey: {
             publicKey: string | null;
+            apps: boolean;
         };
         PushTest: {
             delivered: boolean;
@@ -3999,6 +4043,51 @@ export interface components {
         };
         /** @enum {string} */
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
+        SyncGone: {
+            /** @enum {string} */
+            entity: "item" | "highlight" | "note" | "source" | "entry";
+            id: string;
+        };
+        SyncPage: {
+            items: components["schemas"]["Item"][];
+            texts: components["schemas"]["SyncText"][];
+            highlights: components["schemas"]["Highlight"][];
+            notes: components["schemas"]["Note"][];
+            sources: components["schemas"]["SyncSource"][];
+            entries: components["schemas"]["Entry"][];
+            gone: components["schemas"]["SyncGone"][];
+            first: boolean;
+            last: boolean;
+            cursor: string;
+            more: boolean;
+        };
+        SyncQuery: {
+            cursor?: string;
+        };
+        SyncSource: {
+            id: string;
+            kind: string;
+            address: string;
+            title: string | null;
+            feedTitle: string | null;
+            folder: string | null;
+            content: components["schemas"]["SourceContent"];
+            iconUrl: string | null;
+            siteUrl: string | null;
+            settings: {
+                [key: string]: string;
+            };
+            status: components["schemas"]["SourceStatus"];
+            error: string | null;
+            lastCheckedAt: number | null;
+            nextCheckAt: number;
+            createdAt: number;
+            updatedAt: number;
+        };
+        SyncText: {
+            itemId: string;
+            updatedAt: number;
+        };
         Tag: {
             id: string;
             name: string;
@@ -6844,6 +6933,37 @@ export interface operations {
             };
         };
     };
+    sync: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     connectors: {
         parameters: {
             query?: never;
@@ -9019,6 +9139,7 @@ export interface operations {
                     /** @enum {string} */
                     format?: "x" | "linkedin" | "article";
                     topic?: string;
+                    basedOn?: number;
                 };
             };
         };
@@ -9376,6 +9497,45 @@ export interface operations {
                         p256dh: string;
                         auth: string;
                     };
+                    timeZone: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addPushApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    service: "production" | "sandbox";
                     timeZone: string;
                     name: string;
                 };

@@ -18,6 +18,7 @@ type Schema = {
   oneOf?: Schema[];
   items?: Schema;
   properties?: Record<string, Schema>;
+  additionalProperties?: Schema | boolean;
   required?: string[];
 };
 type Document = { components: { schemas: Record<string, Schema> } };
@@ -26,22 +27,55 @@ type Document = { components: { schemas: Record<string, Schema> } };
 export const ROOTS = [
   "ApiError",
   "AppSession",
+  "CardActed",
+  "CardList",
+  "ChatHistory",
+  "ChatSaved",
+  "ChatSent",
+  "Collection",
+  "CollectionDetail",
+  "CollectionList",
+  "ConnectorList",
+  "DraftList",
+  "EncyclopediaIndex",
+  "EntryContent",
+  "EntrySaved",
   "HighlightCreated",
   "Item",
+  "ItemCollections",
   "ItemEnrichment",
   "ItemHighlights",
   "ItemList",
+  "ItemMedia",
   "Me",
+  "Membership",
+  "MembershipCard",
+  "OwnerMemoryList",
+  "Page",
+  "PageList",
+  "PitchList",
+  "PushDeviceList",
+  "PushKey",
+  "PushTest",
   "SaveResponse",
   "SearchResponse",
-  "ShelfCounts",
+  "SourceDiscovery",
+  "SyncPage",
   "UpNext",
 ];
+
+/**
+ * What Swift knows nothing of: a body's blocks, which only the reader's page reads and gets as JSON,
+ * and why the Librarian waits, which the app does not say.
+ */
+const UNREAD = new Set(["Block", "LibrarianRest"]);
 
 /** Names Swift or SwiftUI already uses for something the app also uses. */
 const RENAMED: Record<string, string> = {
   Capture: "HighlightCapture",
+  Collection: "LibraryCollection",
   Link: "ItemLink",
+  MediaPlayer: "ItemPlayer",
   Progress: "ReadingProgress",
   Tag: "ItemTag",
 };
@@ -49,7 +83,7 @@ const RENAMED: Record<string, string> = {
 const HEADER = (what: string) =>
   `// Generated from ${what}. Do not edit: run \`pnpm --filter @library/apple generate\`.\n\n`;
 
-const RESERVED = new Set(["as", "default", "extension", "in", "is", "operator", "self", "where"]);
+const RESERVED = new Set(["as", "default", "extension", "in", "is", "operator", "where"]);
 const word = (name: string) => (RESERVED.has(name) ? `\`${name}\`` : name);
 const camel = (value: string) =>
   value.replace(/[^A-Za-z0-9]+([A-Za-z0-9])/g, (_, next: string) => next.toUpperCase());
@@ -60,6 +94,7 @@ const swiftName = (schema: string) => RENAMED[schema] ?? schema;
 function typeOf(schema: Schema): { type: string; optional: boolean; names: string[] } | null {
   if (schema.$ref) {
     const name = named(schema.$ref);
+    if (UNREAD.has(name)) return null;
     return { type: swiftName(name), optional: false, names: [name] };
   }
   const either = schema.anyOf ?? schema.oneOf;
@@ -74,6 +109,10 @@ function typeOf(schema: Schema): { type: string; optional: boolean; names: strin
   if (type === "array") {
     const inner = schema.items ? typeOf(schema.items) : null;
     return inner && { type: `[${inner.type}]`, optional, names: inner.names };
+  }
+  if (type === "object" && typeof schema.additionalProperties === "object") {
+    const value = typeOf(schema.additionalProperties);
+    return value && { type: `[String: ${value.type}]`, optional, names: value.names };
   }
   const plain = { string: "String", number: "Double", integer: "Int", boolean: "Bool" }[type ?? ""];
   return plain ? { type: plain, optional, names: [] } : null;
@@ -100,8 +139,20 @@ ${cases.join("\n")}
 `;
 }
 
+/** One of several kinds of thing as one, which has every field and must have what they all have. */
+function merged(schemas: Record<string, Schema>, kinds: Schema[]): Schema {
+  const all = kinds.map((kind) => (kind.$ref ? (schemas[named(kind.$ref)] ?? {}) : kind));
+  return {
+    type: "object",
+    properties: Object.assign({}, ...all.map((kind) => kind.properties)),
+    required: Object.keys(all[0]?.properties ?? {}).filter((key) =>
+      all.every((kind) => kind.required?.includes(key)),
+    ),
+  };
+}
+
 export function swiftModels(document: Document, roots = ROOTS): string {
-  const { schemas } = document.components;
+  const schemas = { ...document.components.schemas };
   const todo = [...roots];
   const written = new Map<string, string>();
   for (let name = todo.shift(); name; name = todo.shift()) {
@@ -112,20 +163,37 @@ export function swiftModels(document: Document, roots = ROOTS): string {
       written.set(name, enumeration(swiftName(name), schema.enum.map(String)));
       continue;
     }
-    if (schema.type !== "object" || !schema.properties)
+    if (schema.oneOf) schemas[name] = merged(schemas, schema.oneOf);
+    const { type, properties, required } = schemas[name] as Schema;
+    if (type !== "object" || !properties)
       throw new Error(`${name} is neither an object nor an enum`);
     const fields: string[] = [];
-    for (const [key, value] of Object.entries(schema.properties)) {
-      const found = typeOf(value);
+    for (const [key, whole] of Object.entries(properties)) {
+      let value = whole;
+      // A thing the contract gives no name of its own is named after where it is.
+      const inside = `${name}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+      const either = value.anyOf?.find((it) => it.properties);
+      if (value.type === "array" && value.items?.properties) {
+        schemas[inside] = value.items;
+        value = { type: "array", items: { $ref: inside } };
+      } else if (value.properties) {
+        schemas[inside] = value;
+        value = { $ref: inside };
+      } else if (either && value.anyOf?.length === 2) {
+        schemas[inside] = either;
+        value = { anyOf: [{ $ref: inside }, { type: "null" }] };
+      }
+      // Swift has a meaning of its own for `self`, with no way to write a property of that name.
+      const found = key === "self" ? null : typeOf(value);
       if (!found) {
         fields.push(`    // ${key}: not read by the app.`);
         continue;
       }
       todo.push(...found.names);
-      const missing = found.optional || !schema.required?.includes(key);
+      const missing = found.optional || !required?.includes(key);
       fields.push(`    var ${word(key)}: ${found.type}${missing ? "?" : ""}`);
     }
-    const id = schema.properties.id ? ", Identifiable" : "";
+    const id = properties.id ? ", Identifiable" : "";
     written.set(
       name,
       `nonisolated struct ${swiftName(name)}: Codable, Hashable, Sendable${id} {\n${fields.join("\n")}\n}\n`,

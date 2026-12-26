@@ -251,15 +251,18 @@ export class Library {
   /**
    * The owner moves an item to a shelf: Done, Archive (the Stacks), Keep as reference or Back to
    * Reading. It counts as touching the item, and is recorded as a behaviour event for the
-   * interest profile. Moving it back undoes it.
+   * interest profile. Moving it back undoes it. `made` is when the owner did it: one sent late
+   * leaves a move the owner made since then, and not one the app made (decision 1106).
    */
-  async moveToShelf(itemId: string, shelf: Shelf): Promise<Item | null> {
+  async moveToShelf(itemId: string, shelf: Shelf, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
-    if (item.shelf === shelf) return item;
     const at = now();
+    const movedAt = made ?? at;
+    if (item.shelfChangedBy === "owner" && item.shelfChangedAt > movedAt) return item;
+    if (item.shelf === shelf) return item;
     await this.db.batch([
-      ...this.shelfStatements(itemId, shelf, "owner", at),
+      ...this.shelfStatements(itemId, shelf, "owner", at, movedAt),
       this.event(SHELF_EVENT[shelf], itemId, at, { from: item.shelf }),
       // Done and Reference raise an item's weight as evidence: its pages take it in again.
       ...(shelf === "done" || shelf === "reference"
@@ -269,7 +272,7 @@ export class Library {
     return {
       ...item,
       shelf,
-      shelfChangedAt: at,
+      shelfChangedAt: movedAt,
       shelfChangedBy: "owner",
       touchedAt: at,
       resurfaced: false,
@@ -281,7 +284,13 @@ export class Library {
    * Statements that put an item on a shelf. A move by the owner touches the item; any move clears
    * a resurfacing mark.
    */
-  shelfStatements(itemId: string, shelf: Shelf, by: ShelfMover, at: number): D1PreparedStatement[] {
+  shelfStatements(
+    itemId: string,
+    shelf: Shelf,
+    by: ShelfMover,
+    at: number,
+    movedAt = at,
+  ): D1PreparedStatement[] {
     const touched = by === "owner";
     return [
       this.db
@@ -289,10 +298,10 @@ export class Library {
           `UPDATE items SET shelf = ?, shelf_changed_at = ?, shelf_changed_by = ?, resurfaced_at = NULL,
            ${touched ? "touched_at = ?," : ""} updated_at = ? WHERE user_id = ? AND id = ?`,
         )
-        .bind(shelf, at, by, ...(touched ? [at] : []), at, this.userId, itemId),
+        .bind(shelf, movedAt, by, ...(touched ? [at] : []), at, this.userId, itemId),
       changeRow(this.db, this.userId, "item", itemId, {
         shelf,
-        shelfChangedAt: at,
+        shelfChangedAt: movedAt,
         shelfChangedBy: by,
         resurfaced: false,
         ...(touched ? { touchedAt: at } : {}),
@@ -1004,11 +1013,14 @@ export class Library {
    * Saves where the owner is in an item: the scroll offset, the playback position or the PDF page,
    * and the share done. Progress follows the fraction and never goes back on its own; an explicit
    * `progress` sets it either way. It never changes the item's shelf (decision 206). Reading
-   * further counts as touching the item.
+   * further counts as touching the item. `made` is when the owner was there: a place sent late does
+   * not undo a later one (decision 1106).
    */
-  async saveProgress(itemId: string, update: ProgressUpdate): Promise<Item | null> {
+  async saveProgress(itemId: string, update: ProgressUpdate, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
+    const placeAt = made ?? now();
+    if (await this.placedSince(itemId, placeAt)) return item;
     const read: Progress =
       update.fraction >= FINISHED_FRACTION
         ? "finished"
@@ -1025,7 +1037,12 @@ export class Library {
       ...(update.page !== undefined ? { page: update.page } : {}),
     };
     const statements = [
-      ...this.itemUpdate(itemId, { progress, readingFraction: update.fraction, ...position }, at),
+      ...this.itemUpdate(
+        itemId,
+        { progress, readingFraction: update.fraction, ...position },
+        at,
+        placeAt,
+      ),
       ...this.touchStatements(itemId, at),
     ];
     if (progress !== item.progress)
@@ -1041,22 +1058,40 @@ export class Library {
     };
   }
 
+  /** Whether the owner's place in an item was noted after this moment. */
+  private async placedSince(itemId: string, at: number): Promise<boolean> {
+    const row = await this.db
+      .prepare("SELECT 1 FROM items WHERE user_id = ? AND id = ? AND place_at > ?")
+      .bind(this.userId, itemId, at)
+      .first();
+    return row !== null;
+  }
+
   /**
    * Saves where the member is in a video or a recording of the body that is ten minutes or longer
    * (decision 1055). "absent" when the item, or a block at that address in it, is not there, and
    * "short" for one that keeps no place. Listening on touches the item, as reading further does,
-   * and moves neither its progress nor its shelf.
+   * and moves neither its progress nor its shelf. `made` is when the member was there: a place
+   * sent late does not undo a later one (decision 1106).
    */
-  async savePlace(itemId: string, update: PlaceUpdate): Promise<Item | "absent" | "short"> {
+  async savePlace(
+    itemId: string,
+    update: PlaceUpdate,
+    made?: number,
+  ): Promise<Item | "absent" | "short"> {
     return this.fromStored(itemId, async (stored) => {
       const item = await this.getItem(itemId);
       const block = mediaOf(stored?.blocks ?? []).find((media) => media.src === update.src);
       if (!item || !block) return "absent";
       if (Math.max(block.duration ?? 0, update.duration ?? 0) < LONG_MEDIA_SECONDS) return "short";
       const at = now();
+      const setAt = made ?? at;
+      const kept = item.mediaPlaces.find((place) => place.src === update.src);
+      if (kept?.setAt !== undefined && kept.setAt > setAt) return item;
       const mediaPlaces = withPlace(item.mediaPlaces, {
         src: update.src,
         at: Math.round(update.at * 10) / 10,
+        setAt,
       });
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
@@ -1341,6 +1376,8 @@ export class Library {
       >
     >,
     at: number,
+    /** When the owner was at the place these fields hold, for `saveProgress`. */
+    placeAt?: number,
   ): D1PreparedStatement[] {
     const columns = Object.keys(fields).map((name) =>
       name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
@@ -1359,8 +1396,11 @@ export class Library {
     );
     return [
       this.db
-        .prepare(`UPDATE items SET ${assignments}, updated_at = ? WHERE user_id = ? AND id = ?`)
-        .bind(...values, at, this.userId, itemId),
+        .prepare(
+          `UPDATE items SET ${assignments}, ${placeAt === undefined ? "" : "place_at = ?, "}updated_at = ?
+           WHERE user_id = ? AND id = ?`,
+        )
+        .bind(...values, ...(placeAt === undefined ? [] : [placeAt]), at, this.userId, itemId),
       changeRow(this.db, this.userId, "item", itemId, { ...fields, updatedAt: at }),
     ];
   }

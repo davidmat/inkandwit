@@ -25,6 +25,7 @@ export async function saveEntry(
   entryId: string,
   origin: Record<string, string> = {},
   extra?: Extra,
+  made?: number,
 ): Promise<
   "missing" | { error: string; itemId: string } | { entry: Entry; itemId: string; created: boolean }
 > {
@@ -38,7 +39,7 @@ export async function saveEntry(
   const kept = await library.savedPage(entry.url, false);
   if (kept) {
     await retryIfFailed(env, library, kept);
-    const saved = await periodicals.markSaved(entry.id, kept.item.id);
+    const saved = await periodicals.markSaved(entry.id, kept.item.id, made);
     const logged = extra?.(kept.item, false) ?? [];
     if (logged.length) await env.DB.batch(logged);
     return { entry: saved ?? entry, itemId: kept.item.id, created: false };
@@ -63,7 +64,7 @@ export async function saveEntry(
     if (!taken?.itemId) throw error;
     return { entry: taken, itemId: taken.itemId, created: false };
   }
-  const saved = await periodicals.markSaved(entry.id, item.id);
+  const saved = await periodicals.markSaved(entry.id, item.id, made);
   // An episode whose audio the feed attaches is kept as audio, whatever its web page plays
   // (decision 852): the feed's own text and the file are written as its page.
   const episode = await episodeOfEntry(env.DB, userId, entry);

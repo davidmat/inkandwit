@@ -1,0 +1,63 @@
+name: TestFlight
+
+# Builds the iPhone app, signs it with Apple's cloud signing and uploads it to TestFlight (decision
+# 1118, docs/operations.md, "TestFlight"). By hand, from main. The staging app and production's are
+# two apps in TestFlight, so both can be on one phone.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app to upload
+        type: choice
+        options: [production, staging]
+        default: production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload the ${{ inputs.app }} app
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      # Said before twenty minutes on a Mac are spent.
+      - name: Look for Apple's key
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+        run: |
+          missing=""
+          for name in APPLE_TEAM_ID APP_STORE_KEY APP_STORE_KEY_ID APP_STORE_ISSUER_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=TestFlight is not set up::Add these secrets first (docs/operations.md, TestFlight):$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter '@library/apple...' --filter '@library/web...'
+      - name: Build the reader's page
+        run: pnpm --filter @library/apple build
+      # The key reaches this step alone, not what is installed or built before it.
+      - name: Archive, sign and upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+          CONFIGURATION: ${{ inputs.app == 'production' && 'Release' || 'Debug' }}
+          BUILD: ${{ github.run_number }}
+        run: bash apps/apple/scripts/testflight.sh

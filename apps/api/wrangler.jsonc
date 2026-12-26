@@ -19,6 +19,8 @@
     "ENVIRONMENT": "local",
     "COMMIT": "local",
     "WEB_ORIGIN": "http://localhost:5173",
+    // The iPhone app this environment sends notifications to (decision 1116).
+    "APPLE_APP": "app.inkandwit.staging",
     // The MCP Worker's origin (apps/mcp): the only place the assistant sign-in hand-off returns to
     // (decision 183).
     "MCP_ORIGIN": "http://localhost:8788",
@@ -160,6 +162,7 @@
         "ENVIRONMENT": "staging",
         "COMMIT": "unknown",
         "WEB_ORIGIN": "https://members.stage.inkandwit.app",
+        "APPLE_APP": "app.inkandwit.staging",
         "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.stage.inkandwit.app",
         "ADMIN_ORIGIN": "https://admin.stage.inkandwit.app",
@@ -298,6 +301,7 @@
         "ENVIRONMENT": "production",
         "COMMIT": "unknown",
         "WEB_ORIGIN": "https://members.inkandwit.app",
+        "APPLE_APP": "app.inkandwit",
         "MCP_ORIGIN": "https://mcp.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.inkandwit.app",
         "ADMIN_ORIGIN": "https://admin.inkandwit.app",

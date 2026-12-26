@@ -457,6 +457,22 @@
   margin-bottom: 0;
 }
 
+/* A narrow page has no margin for the times: the passages make room for them. */
+@media (max-width: 899px) {
+  .reader p.reader-timed {
+    padding-left: 3.25rem;
+  }
+
+  .reader p.reader-timed::before {
+    left: 0;
+    text-align: left;
+  }
+
+  .reader .reader-transcript > div {
+    padding-left: 0.75rem;
+  }
+}
+
 /* PDF pages: the rendered page, an invisible text layer to select, and highlight boxes. */
 .pdf-page {
   margin: 0 auto 1rem;

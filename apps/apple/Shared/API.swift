@@ -6,11 +6,28 @@ protocol Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int)
     /// Sends a file as the body, read from the disk as it goes: a share sheet has little memory.
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int)
+    /// Reads a file onto the disk, which the caller then owns.
+    func download(_ request: URLRequest) async throws -> (URL, Int)
+    /// An answer that is still being written, line by line as it comes.
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws
 }
 
 extension Transport {
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+        let (data, status) = try await send(request)
+        guard status == 200 else { throw Failure.unanswered(status) }
+        String(decoding: data, as: UTF8.self).split(separator: "\n").forEach { each(String($0)) }
+    }
+
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int) {
         try await send(request)
+    }
+
+    func download(_ request: URLRequest) async throws -> (URL, Int) {
+        let (data, status) = try await send(request)
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try data.write(to: file)
+        return (file, status)
     }
 }
 
@@ -29,6 +46,18 @@ struct NetworkTransport: Transport {
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    func download(_ request: URLRequest) async throws -> (URL, Int) {
+        let (file, response) = try await session.download(for: request)
+        return (file, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+        let (bytes, response) = try await session.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw Failure.unanswered(status) }
+        for try await line in bytes.lines { each(line) }
     }
 
     func send(_ request: URLRequest, file: URL) async throws -> (Data, Int) {
@@ -68,6 +97,13 @@ final class API {
 
     // MARK: Sign-in
 
+    /// The same API for another session, whose end says nothing about this one.
+    func with(token: String) -> API {
+        let other = API(base: base, transport: transport)
+        other.token = token
+        return other
+    }
+
     func session(code: String, verifier: String) async throws -> AppSession {
         try await send("POST", ["app", "sessions"], body: ["code": code, "verifier": verifier])
     }
@@ -78,15 +114,6 @@ final class API {
 
     // MARK: The Library
 
-    static let page = 50
-
-    func items(shelf: Shelf? = nil, before: String? = nil) async throws -> ItemList {
-        try await send(
-            "GET", ["items"],
-            query: ["shelf": shelf?.rawValue, "before": before, "limit": String(Self.page)])
-    }
-
-    func shelves() async throws -> ShelfCounts { try await send("GET", ["shelves"]) }
     func upNext() async throws -> UpNext { try await send("GET", ["up-next"]) }
     func item(_ id: String) async throws -> Item { try await send("GET", ["items", id]) }
 
@@ -112,21 +139,11 @@ final class API {
         return try answer(data)
     }
 
-    func move(_ id: String, to shelf: Shelf) async throws -> Item {
-        try await send("PUT", ["items", id, "shelf"], body: ["shelf": shelf.rawValue])
-    }
-
-    func delete(_ id: String) async throws { try await run("DELETE", ["items", id]) }
-    func restore(_ id: String) async throws { try await run("POST", ["items", id, "restore"]) }
-
     func search(_ words: String) async throws -> SearchResponse {
         try await send("GET", ["search"], query: ["q": words])
     }
 
     // MARK: Reading
-
-    /// Opening counts as a touch, and brings back an item the Librarian resurfaced.
-    func opened(_ id: String) async throws -> Item { try await send("POST", ["items", id, "opened"]) }
 
     /// The content as it was sent: the reader's page draws it, and Swift reads none of it.
     func content(_ id: String) async throws -> Data { try await data("GET", ["items", id, "content"]) }
@@ -144,39 +161,149 @@ final class API {
         try await send("GET", ["items", id, "enrichment"])
     }
 
-    func saveProgress(_ id: String, offset: Int, fraction: Double) async throws -> Item {
-        struct Body: Encodable {
-            var offset: Int
-            var fraction: Double
-        }
-        return try await send(
-            "PUT", ["items", id, "progress"], body: Body(offset: offset, fraction: fraction))
+    /// Where a PDF's text is on its pages, as it was sent: the reader's page reads it.
+    func layout(_ id: String) async throws -> Data { try await data("GET", ["items", id, "layout"]) }
+
+    /// Reads an item's file onto the disk.
+    func file(_ id: String) async throws -> URL {
+        let request = question("GET", ["items", id, "file"])
+        let (file, status) = try await reach { try await transport.download(request) }
+        if (200..<300).contains(status) { return file }
+        let said = (try? Data(contentsOf: file)) ?? Data()
+        try? FileManager.default.removeItem(at: file)
+        throw refused(said, status, sent: request)
     }
 
-    func highlight(_ id: String, _ selection: Selection) async throws -> HighlightCreated {
-        try await send("POST", ["items", id, "highlights"], body: selection)
+    /// The request for the file of an item, when that is what this address is. The session goes to
+    /// no other address.
+    func ownFile(_ address: URL, of id: String) -> URLRequest? {
+        let own = question("GET", ["items", id, "file"])
+        return own.url == address ? own : nil
     }
 
-    func removeHighlight(_ id: String) async throws { try await run("DELETE", ["highlights", id]) }
+    func media(_ id: String) async throws -> ItemMedia { try await send("GET", ["items", id, "media"]) }
 
-    func addNote(to highlight: String, _ body: String) async throws -> Note {
+    // MARK: Periodicals
+
+    /// An entry's text as it was sent. `origin` is the feed's, the page's, or as the source has it
+    /// (`auto`): a page nobody asked for yet is read by the API meanwhile.
+    func entryContent(_ id: String, origin: String) async throws -> Data {
+        try await data("GET", ["entries", id, "content"], query: ["origin": origin])
+    }
+
+    func connectors() async throws -> ConnectorList { try await send("GET", ["connectors"]) }
+
+    /// What an address leads to, before anything is subscribed to.
+    func discover(_ kind: String, _ settings: [String: String]) async throws -> SourceDiscovery {
         try await send(
-            "POST", ["notes"], body: ["targetType": "highlight", "targetId": highlight, "body": body])
+            "POST", ["sources", "discover"], body: Subscription(kind: kind, settings: settings))
     }
 
-    func editNote(_ id: String, _ body: String) async throws -> Note {
-        try await send("PATCH", ["notes", id], body: ["body": body])
+    func subscribe(_ kind: String, _ settings: [String: String]) async throws -> SyncSource {
+        try await send("POST", ["sources"], body: Subscription(kind: kind, settings: settings))
+    }
+
+    func unsubscribe(_ source: String) async throws { try await run("DELETE", ["sources", source]) }
+
+    private struct Subscription: Encodable {
+        var kind: String
+        var settings: [String: String]
+    }
+
+    // MARK: The Librarian
+
+    func bulletin(history: Bool, before: String? = nil) async throws -> CardList {
+        try await send(
+            "GET", ["bulletin"], query: ["history": history ? "true" : nil, "before": before])
+    }
+
+    /// The board had these on screen, so they are new no longer.
+    func saw(_ cards: [String]) async throws {
+        try await run("POST", ["cards", "seen"], body: ["ids": cards])
+    }
+
+    func act(on card: String, _ action: String) async throws -> CardActed {
+        try await send("POST", ["cards", card, "act"], body: ["action": action])
+    }
+
+    func dismiss(_ card: String) async throws -> Card {
+        try await send("POST", ["cards", card, "dismiss"])
+    }
+
+    func chat() async throws -> ChatHistory { try await send("GET", ["chat"]) }
+
+    func say(_ words: String, about card: String?) async throws -> ChatSent {
+        try await send(
+            "POST", ["chat"], body: ["body": words, "cardId": card].compactMapValues { $0 })
+    }
+
+    /// Gives an answer as it is written, each time as it stands, until it is whole or the
+    /// connection ends: it is kept by the API, so nothing is lost with a connection.
+    func follow(_ answer: String, each: (ChatMessage) -> Void) async throws {
+        var request = URLRequest(url: address(["chat", answer, "stream"]))
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        // The Librarian can read for a while without a word.
+        request.timeoutInterval = 120
+        try await transport.lines(request) { line in
+            guard line.hasPrefix("data: ") else { return }
+            let data = Data(line.dropFirst(6).utf8)
+            if let message = try? JSONDecoder().decode(ChatMessage.self, from: data) {
+                each(message)
+            }
+        }
+    }
+
+    /// Makes a page of the Encyclopedia of an answer.
+    func savePage(of answer: String) async throws -> ChatSaved {
+        try await send("POST", ["chat", answer, "page"])
+    }
+
+    // MARK: The Encyclopedia
+
+    func encyclopedia() async throws -> EncyclopediaIndex {
+        try await send("GET", ["encyclopedia"])
+    }
+
+    func pages(before: String?) async throws -> PageList {
+        try await send("GET", ["pages"], query: ["limit": "200", "before": before])
+    }
+
+    func page(_ id: String) async throws -> Page { try await send("GET", ["pages", id]) }
+
+    func comment(on page: String, _ comment: NewComment) async throws {
+        try await run("POST", ["pages", page, "comments"], body: comment)
+    }
+
+    func reply(to comment: String, _ words: String) async throws {
+        try await run("POST", ["comments", comment, "replies"], body: ["body": words])
+    }
+
+    /// Undoes something the Librarian did.
+    func undo(_ activity: String) async throws {
+        try await run("POST", ["activity", activity, "undo"])
+    }
+
+    func addNote(to page: String, _ words: String) async throws {
+        try await run(
+            "POST", ["notes"], body: ["targetType": "page", "targetId": page, "body": words])
+    }
+
+    func editNote(_ id: String, _ words: String) async throws {
+        try await run("PATCH", ["notes", id], body: ["body": words])
     }
 
     func removeNote(_ id: String) async throws { try await run("DELETE", ["notes", id]) }
 
     // MARK: Asking
 
-    private func send<Answer: Decodable>(
+    func send<Answer: Decodable>(
         _ method: String, _ path: [String], query: [String: String?] = [:],
-        body: (any Encodable)? = nil
+        body: (any Encodable)? = nil, headers: [String: String] = [:],
+        patience: TimeInterval? = nil
     ) async throws -> Answer {
-        try answer(await data(method, path, query: query, body: body))
+        try answer(
+            await data(
+                method, path, query: query, body: body, headers: headers, patience: patience))
     }
 
     private func answer<Answer: Decodable>(_ data: Data) throws -> Answer {
@@ -187,31 +314,48 @@ final class API {
         }
     }
 
-    private func run(_ method: String, _ path: [String]) async throws {
-        _ = try await data(method, path)
+    func run(
+        _ method: String, _ path: [String], query: [String: String?] = [:],
+        body: (any Encodable)? = nil, headers: [String: String] = [:]
+    ) async throws {
+        _ = try await data(method, path, query: query, body: body, headers: headers)
     }
 
     private func data(
         _ method: String, _ path: [String], query: [String: String?] = [:],
-        body: (any Encodable)? = nil, file: (url: URL, type: String)? = nil
+        body: (any Encodable)? = nil, headers: [String: String] = [:],
+        file: (url: URL, type: String)? = nil, patience: TimeInterval? = nil
     ) async throws -> Data {
-        var request = URLRequest(url: address(path, query))
-        request.httpMethod = method
-        let sent = token
-        if let sent { request.setValue("Bearer \(sent)", forHTTPHeaderField: "Authorization") }
+        var request = question(method, path, query: query, headers: headers)
+        if let patience { request.timeoutInterval = patience }
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let data: Data
-        let status: Int
+        if let file { request.setValue(file.type, forHTTPHeaderField: "Content-Type") }
+        let asked = request
+        let (data, status) = try await reach { () async throws -> (Data, Int) in
+            if let file { return try await transport.send(asked, file: file.url) }
+            return try await transport.send(asked)
+        }
+        if (200..<300).contains(status) { return data }
+        throw refused(data, status, sent: asked)
+    }
+
+    private func question(
+        _ method: String, _ path: [String], query: [String: String?] = [:],
+        headers: [String: String] = [:]
+    ) -> URLRequest {
+        var request = URLRequest(url: address(path, query))
+        request.httpMethod = method
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    private func reach<Answer>(_ ask: () async throws -> Answer) async throws -> Answer {
         do {
-            if let file {
-                request.setValue(file.type, forHTTPHeaderField: "Content-Type")
-                (data, status) = try await transport.send(request, file: file.url)
-            } else {
-                (data, status) = try await transport.send(request)
-            }
+            return try await ask()
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
@@ -219,11 +363,17 @@ final class API {
         } catch {
             throw Failure.unreachable
         }
-        if (200..<300).contains(status) { return data }
+    }
+
+    private func refused(_ data: Data, _ status: Int, sent: URLRequest) -> Failure {
         // Of a session this app no longer holds, an answer says nothing about the one it has now.
-        if status == 401, sent != nil, sent == token { onSessionEnded() }
+        if status == 401, let token,
+            sent.value(forHTTPHeaderField: "Authorization") == "Bearer \(token)"
+        {
+            onSessionEnded()
+        }
         let said = try? JSONDecoder().decode(ApiError.self, from: data)
-        throw said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
+        return said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
     }
 
     /// Each part of the path is one part, whatever an id holds.
@@ -241,6 +391,21 @@ final class API {
         if !asked.isEmpty { parts.percentEncodedQuery = asked.sorted().joined(separator: "&") }
         return parts.url!
     }
+}
+
+/// A passage of an Encyclopedia page, with the words around it.
+nonisolated struct Passage: Codable, Hashable, Sendable {
+    var quote: String
+    var prefix: String
+    var suffix: String
+}
+
+/// What a member says about a page, or about a passage of it.
+nonisolated struct NewComment: Encodable, Sendable {
+    var kind: CommentKind
+    var mark: CommentMark?
+    var body: String
+    var passage: Passage?
 }
 
 /// The kinds of file a library takes, by media type (`UPLOAD_TYPES` in packages/schema).

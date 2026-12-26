@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Block, ExtractorInfo, TimeRange } from "./content";
 import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE, MAX_PAGE_HTML } from "./inline";
+import { Entry, Source } from "./periodicals";
 
 /** Where an item is in the ingestion pipeline. */
 export const ItemStatus = z.enum(["queued", "extracting", "ready", "failed"]);
@@ -51,6 +52,8 @@ export const MediaPlace = z.object({
   src: z.string().min(1).max(8192),
   /** The second its player starts at. */
   at: z.number().nonnegative(),
+  /** When it was noted, which the API writes. */
+  setAt: z.number().optional(),
 });
 export type MediaPlace = z.infer<typeof MediaPlace>;
 
@@ -267,9 +270,9 @@ export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
 /**
  * Body of `PUT /items/:id/media/place`: where the member is in a video or a recording of the body
  * that is ten minutes or longer, by its block or by the length its player reports (`duration`). A
- * place at 0 takes the kept one away. It moves neither the item's progress nor its shelf.
+ * place at 0 is of one that was played to its end: it starts over. It moves neither the item's progress nor its shelf.
  */
-export const PlaceUpdate = MediaPlace.extend({
+export const PlaceUpdate = MediaPlace.omit({ setAt: true }).extend({
   duration: z.number().nonnegative().optional(),
 });
 export type PlaceUpdate = z.infer<typeof PlaceUpdate>;
@@ -646,6 +649,49 @@ export const ChangePage = z.object({
   more: z.boolean(),
 });
 export type ChangePage = z.infer<typeof ChangePage>;
+
+/** Something that is in the library no more: deleted, or waiting in Deleted. */
+export const SyncGone = z.object({
+  entity: z.enum(["item", "highlight", "note", "source", "entry"]),
+  id: z.string(),
+});
+export type SyncGone = z.infer<typeof SyncGone>;
+
+/** When an item's text was last written: a copy read before then is an older one. */
+export const SyncText = z.object({ itemId: z.string(), updatedAt: z.number() });
+export type SyncText = z.infer<typeof SyncText>;
+
+/** A subscription as a phone keeps it: it counts what is unread itself, from the entries it holds. */
+export const SyncSource = Source.omit({ unreadCount: true });
+export type SyncSource = z.infer<typeof SyncSource>;
+
+/**
+ * Body of `GET /sync?cursor=…` (decision 1105): things as they are now, never the changes that led
+ * there. Without a cursor it begins with the whole library: `first` is on the first page of that
+ * and `last` on its last, so a client that held a library drops what neither named. Ask again with
+ * `cursor`, which only the API reads, until `more` is false.
+ */
+export const SyncPage = z.object({
+  items: z.array(Item),
+  texts: z.array(SyncText),
+  highlights: z.array(Highlight),
+  notes: z.array(Note),
+  sources: z.array(SyncSource),
+  /** Those still in Periodicals; one leaves it at its `expiresAt`, which nothing says again. */
+  entries: z.array(Entry),
+  gone: z.array(SyncGone),
+  first: z.boolean(),
+  last: z.boolean(),
+  cursor: z.string(),
+  more: z.boolean(),
+});
+export type SyncPage = z.infer<typeof SyncPage>;
+
+/**
+ * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
+ * text, an edited note and an entry marked read or unread: the last one made wins, not the last to arrive (decision 1106).
+ */
+export const CHANGE_AGE = "Change-Age";
 
 export const Me = z.object({
   id: z.string(),

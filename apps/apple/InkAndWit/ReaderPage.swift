@@ -14,12 +14,60 @@ struct PageHead: Encodable {
     var highlights: [ShownHighlight]
     var offset: Int?
     var size: String
+    /// Of an entry of Periodicals: its address. What its feed attaches is then shown with it.
+    var entry: String?
+    /// Of an item: what the reader has to know of it beside its text.
+    var item: About?
+    /// A line between the head and the text.
+    var note: String?
+    /// Of an Encyclopedia page: what it is about, in a sentence.
+    var lede: String?
+
+    struct About: Encodable {
+        var type: ItemType
+        var url: String
+        var places: [MediaPlace]
+    }
 }
 
+/// What of an Encyclopedia page its text is drawn from.
+struct PageBody: Encodable {
+    var body: String
+    var citations: [PageCitation]
+}
+
+/// What the member marked, and where it stands (`Mark` in reader/reader.ts).
 nonisolated struct ShownHighlight: Encodable, Equatable {
     var id: String
-    var position: Position
+    var position: Position?
+    var rects: [PageRect]?
+    /// Of a capture: the address of its picture.
+    var source: String?
     var hasNote: Bool
+
+    init(_ highlight: Highlight, hasNote: Bool) {
+        id = highlight.id
+        position = highlight.position
+        rects = highlight.rects
+        source = highlight.kind == .image ? highlight.capture?.source : nil
+        self.hasNote = hasNote
+    }
+}
+
+/// What is done in the text that Swift answers to.
+struct ReaderAsk {
+    /// A line of the item's own transcript was pressed.
+    var time: (_ second: Double) -> Void = { _ in }
+    /// A video of YouTube in the text is to be played: its address there, and its id.
+    var video: (_ src: String, _ id: String, _ from: Double) -> Void = { _, _, _ in }
+    /// Something in the text began to play.
+    var playing: () -> Void = {}
+    /// Where a long video or recording of the text is.
+    var heard: (_ src: String, _ at: Double, _ length: Double) -> Void = { _, _, _ in }
+    var moment: (_ src: String, _ at: Double) -> Void = { _, _ in }
+    var image: (_ src: String, _ alt: String) -> Void = { _, _ in }
+    /// A region of a page, as PNG; nothing when the page was not drawn yet.
+    var region: (PageRect, Data?) -> Void = { _, _ in }
 }
 
 /// The web view an item's text is drawn in, with `packages/reader`, and the calls between them.
@@ -29,15 +77,33 @@ final class ReaderPage: NSObject {
     static let scheme = "ink-reader"
     private static let home = URL(string: "\(scheme)://app/index.html")!
 
-    var onPlace: (_ offset: Int, _ fraction: Double, _ settled: Bool) -> Void = { _, _, _ in }
+    struct Spot {
+        var offset: Int
+        var fraction: Double
+        /// Of a PDF whose pages are drawn.
+        var page: Int?
+        /// The text stays where it is.
+        var isSettled: Bool
+    }
+
+    var onPlace: (Spot) -> Void = { _ in }
     var onHighlight: (String) -> Void = { _ in }
     var onLink: (URL) -> Void = { _ in }
+    /// The number of a source was pressed: `highlight:<id>` and the like.
+    var onCite: (String) -> Void = { _ in }
+    var on = ReaderAsk()
 
     let view: SelectableWebView
     private let api: API
     private var isReady = false
     /// What is drawn, kept to draw it again when iOS took the page's process away.
-    private var drawn: (content: String, head: PageHead)?
+    private var drawn: (content: String, head: PageHead, layout: String?)?
+    /// The PDF whose pages are shown.
+    private var pages: PDFPages?
+    /// Whose way back by a swipe is off, while a region is marked.
+    private weak var navigation: UINavigationController?
+    /// The highlight a link led to, brought into sight once the text is drawn.
+    var opensAt: String?
     private var loading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     /// The handler comes first: a web view takes what it asks only when it is made.
@@ -68,18 +134,47 @@ final class ReaderPage: NSObject {
         #endif
     }
 
+    /// Lets go of the screen it was on, which holds it: a reader that was left goes away.
+    func quiet() {
+        swipesBack(true)
+        onHighlight = { _ in }
+        onLink = { _ in }
+        onCite = { _ in }
+        on = ReaderAsk()
+        view.onHighlight = { _ in }
+        view.onComment = {}
+    }
+
     // MARK: Swift to the page
 
-    func draw(content: Data, head: PageHead) {
-        drawn = (String(decoding: content, as: UTF8.self), head)
+    /// With a PDF its pages are drawn, and `layout` says where the text is on them.
+    func draw(content: Data, head: PageHead, pdf: (pages: PDFPages, layout: Data)? = nil) {
+        pages = pdf?.pages
+        drawn = (
+            String(decoding: content, as: UTF8.self), head,
+            pdf.map { String(decoding: $0.layout, as: UTF8.self) }
+        )
+        drawNow()
+    }
+
+    func draw(_ page: PageBody, head: PageHead) {
+        drawn = ("{\"page\":\(json(page))}", head, nil)
         drawNow()
     }
 
     private func drawNow() {
         guard isReady, let drawn else { return }
         call(
-            "inkAndWit.draw({ ...JSON.parse(head), blocks: JSON.parse(content).blocks })",
-            ["head": json(drawn.head), "content": drawn.content])
+            """
+            const { blocks, enclosures, page } = JSON.parse(content);
+            inkAndWit.draw({ ...JSON.parse(head), blocks, enclosures, page, layout: JSON.parse(layout) });
+            if (at) inkAndWit.reveal(at);
+            """,
+            [
+                "head": json(drawn.head), "content": drawn.content, "at": opensAt ?? "",
+                "layout": drawn.layout ?? "null",
+            ])
+        opensAt = nil
     }
 
     func show(_ highlights: [ShownHighlight]) {
@@ -87,6 +182,13 @@ final class ReaderPage: NSObject {
         drawn?.head.highlights = highlights
         guard isReady else { return }
         call("inkAndWit.show(JSON.parse(highlights))", ["highlights": json(highlights)])
+    }
+
+    func note(_ words: String?) {
+        guard drawn != nil else { return }
+        drawn?.head.note = words
+        guard isReady else { return }
+        call("inkAndWit.note(words)", ["words": words ?? ""])
     }
 
     func resize(_ size: TextSize) {
@@ -97,12 +199,46 @@ final class ReaderPage: NSObject {
 
     func reveal(_ highlight: String) { call("inkAndWit.reveal(id)", ["id": highlight]) }
 
+    /// Pauses what plays in the text.
+    func pause() { call("inkAndWit.pause()", [:]) }
+
+    /// Plays what a highlight was said or seen in, when that is in the text.
+    func play(_ highlight: String, from second: Double, in src: String?) async -> Bool {
+        let answer = try? await view.callAsyncJavaScript(
+            "return inkAndWit.play(id, at, src || null)",
+            arguments: ["id": highlight, "at": second, "src": src ?? ""], contentWorld: .page)
+        return answer as? Bool ?? false
+    }
+
+    /// The next drag over a page captures that region of it.
+    func captures(region isOn: Bool) {
+        swipesBack(!isOn)
+        call("inkAndWit.region(on)", ["on": isOn])
+    }
+
+    /// A drag to the right over the page leaves the screen, but not one that marks a region.
+    private func swipesBack(_ isOn: Bool) {
+        if !isOn {
+            var next: UIResponder? = view
+            while let here = next, !(here is UINavigationController) { next = here.next }
+            navigation = next as? UINavigationController
+        }
+        navigation?.interactivePopGestureRecognizer?.isEnabled = isOn
+        navigation?.interactiveContentPopGestureRecognizer?.isEnabled = isOn
+        if isOn { navigation = nil }
+    }
+
     /// The passage that is selected now, which is then no longer selected.
-    func selected() async -> Selection? {
+    func selected() async -> Selection? { await selected(as: Selection.self) }
+
+    /// The same of an Encyclopedia page.
+    func passage() async -> Passage? { await selected(as: Passage.self) }
+
+    private func selected<Found: Decodable>(as type: Found.Type) async -> Found? {
         let answer = try? await view.callAsyncJavaScript(
             "return JSON.stringify(inkAndWit.selected())", contentWorld: .page)
         guard let text = answer as? String else { return nil }
-        return try? JSONDecoder().decode(Selection.self, from: Data(text.utf8))
+        return try? JSONDecoder().decode(type, from: Data(text.utf8))
     }
 
     private func call(_ script: String, _ arguments: [String: Any]) {
@@ -128,11 +264,38 @@ final class ReaderPage: NSObject {
             guard let offset = said["offset"] as? Int, let fraction = said["fraction"] as? Double
             else { return }
             drawn?.head.offset = offset
-            onPlace(offset, fraction, said["settled"] as? Bool ?? false)
+            onPlace(
+                Spot(
+                    offset: offset, fraction: fraction, page: said["page"] as? Int,
+                    isSettled: said["settled"] as? Bool ?? false))
         case "highlight":
             if let id = said["id"] as? String { onHighlight(id) }
+        case "cite":
+            if let source = said["source"] as? String { onCite(source) }
         case "link":
             if let text = said["url"] as? String, let url = URL(string: text) { onLink(url) }
+        case "time":
+            if let second = said["seconds"] as? Double { on.time(second) }
+        case "playing": on.playing()
+        case "video":
+            guard let src = said["src"] as? String, let id = said["id"] as? String else { return }
+            on.video(src, id, said["at"] as? Double ?? 0)
+        case "heard":
+            guard let src = said["src"] as? String, let at = said["at"] as? Double,
+                let length = said["duration"] as? Double
+            else { return }
+            on.heard(src, at, length)
+        case "moment":
+            guard let src = said["src"] as? String, let at = said["at"] as? Double else { return }
+            on.moment(src, at)
+        case "image":
+            if let src = said["src"] as? String { on.image(src, said["alt"] as? String ?? "") }
+        case "region":
+            guard let found = said["rect"] as? [String: Any],
+                let data = try? JSONSerialization.data(withJSONObject: found),
+                let rect = try? JSONDecoder().decode(PageRect.self, from: data)
+            else { return }
+            on.region(rect, (said["image"] as? String).flatMap { Data(base64Encoded: $0) })
         default: break
         }
     }
@@ -165,11 +328,20 @@ final class ReaderPage: NSObject {
 
     private func file(at url: URL) async -> (Data, String)? {
         let path = url.path(percentEncoded: true)
-        // A picture of a book is at the API's own path. No other path of the API is asked for.
-        if path.wholeMatch(of: /\/items\/[^\/]+\/assets\/[^\/]+/) != nil {
+        // A picture of a book and one the member captured are at the API's own paths. No other path
+        // of the API is asked for.
+        if path.wholeMatch(of: /\/items\/[^\/]+\/assets\/[^\/]+|\/highlights\/[^\/]+\/media/) != nil {
             guard let data = try? await api.asset(path: path), let type = Self.picture(data)
             else { return nil }
             return (data, type)
+        }
+        // A page of the PDF that is open, drawn here.
+        if let match = path.wholeMatch(of: /\/pdf\/(\d{1,6})/) {
+            guard let pages, let index = Int(match.output.1),
+                let width = url.query()?.split(separator: "=").last.flatMap({ Int($0) }),
+                let picture = await pages.picture(of: index, width: width)
+            else { return nil }
+            return (picture, "image/jpeg")
         }
         let name = url.lastPathComponent
         guard path == "/\(name)",
@@ -233,18 +405,35 @@ extension ReaderPage: WKNavigationDelegate {
 
 /// A web view whose menu over a selection begins with the app's own moves.
 final class SelectableWebView: WKWebView {
+    /// What can be done with a selection here.
+    enum Offer { case highlight, comment, nothing }
+
+    var offer = Offer.highlight
     var onHighlight: (_ withNote: Bool) -> Void = { _ in }
+    var onComment: () -> Void = {}
 
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
+        if let own { builder.insertSibling(own, beforeMenu: .standardEdit) }
+    }
+
+    private var own: UIMenu? {
+        switch offer {
+        case .nothing: return nil
+        case .comment:
+            let comment = UIAction(title: "Comment", image: UIImage(systemName: "text.bubble")) {
+                [weak self] _ in self?.onComment()
+            }
+            return UIMenu(options: .displayInline, children: [comment])
+        case .highlight: break
+        }
         let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
             [weak self] _ in self?.onHighlight(false)
         }
         let note = UIAction(title: "Add note", image: UIImage(systemName: "square.and.pencil")) {
             [weak self] _ in self?.onHighlight(true)
         }
-        builder.insertSibling(
-            UIMenu(options: .displayInline, children: [highlight, note]), beforeMenu: .standardEdit)
+        return UIMenu(options: .displayInline, children: [highlight, note])
     }
 }
 

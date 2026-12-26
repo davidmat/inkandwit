@@ -24,7 +24,7 @@ The record of processing (article 30). How long each kind is kept is on [What is
 | The account and signing in | Members | Name, e-mail address, public half of passkeys, sessions, when the app was last used (to the hour), Google's id and address when used | Agreement (b) | Cloudflare; Google when signing in with it |
 | Suggestions that fit a member | Members | What they opened, saved, highlighted, accepted and turned down, and the interests learned from it | Agreement (b) | Cloudflare, Anthropic |
 | Feeds made from pages that have none | People named on a public page | The titles, links, dates and summaries a public page lists; never which member asked | Legitimate interest (f): following a public page | Cloudflare; Anthropic, an outline of the page; whoever has the feed's address, which is listed nowhere |
-| Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them |
+| Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them; for the iPhone app Apple's, which can read how many new cards there are and nothing else |
 | Requests for an invitation | Visitors who ask | E-mail address, a line about themselves | Steps before an agreement, at their request (b) | Cloudflare |
 | Invitations | People a member or the admin invites | E-mail address, who invited them | Legitimate interest (f): asking a person one knows to join | Cloudflare |
 | Report a problem | Members who share a page | That page, and what they wrote about it | Agreement (b): their own act | The admin |
@@ -56,7 +56,7 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 |---|---|---|
 | X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
 | Apple | Podcast directory | The number of an episode or a show a member saved a link to |
-| Google, Vimeo | (players) | When a member presses play on a video inside a page, that platform's own player opens in their browser and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
+| Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
 | Sites members save from and follow | (fetching) | A request from Cloudflare for a page, a feed or a figure to describe; from the member's own browser for a video or picture shown from the site |

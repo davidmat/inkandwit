@@ -10,6 +10,7 @@ import {
   CardQuery,
   type CardsMarkedSeen,
   CardsSeen,
+  CHANGE_AGE,
   type ChatMessage,
   type ChatSaved,
   ChatSend,
@@ -75,6 +76,7 @@ import {
   SourceListQuery,
   SourceUpdate,
   Subscribe,
+  type SyncPage,
   type TopicList,
   UpdateNote,
   type UpNext,
@@ -194,6 +196,7 @@ import {
   wayCheck,
 } from "./sign-in-ways";
 import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { madeAt, syncPage } from "./sync";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
@@ -534,7 +537,11 @@ api.put("/items/:id/shelf", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const library = new Library(c.env.DB, c.var.userId);
   const before = await library.getItem(c.req.param("id"));
-  const item = await library.moveToShelf(c.req.param("id"), body.data.shelf);
+  const item = await library.moveToShelf(
+    c.req.param("id"),
+    body.data.shelf,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (!before || !item) return c.json({ error: "not found" }, 404);
   if (before.shelf !== "done" && item.shelf === "done")
     c.executionCtx.waitUntil(
@@ -725,7 +732,11 @@ api.post("/items/:id/visual-pass", async (c) => {
 api.put("/items/:id/progress", async (c) => {
   const body = ProgressUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).saveProgress(c.req.param("id"), body.data);
+  const item = await new Library(c.env.DB, c.var.userId).saveProgress(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
@@ -733,7 +744,11 @@ api.put("/items/:id/progress", async (c) => {
 api.put("/items/:id/media/place", async (c) => {
   const body = PlaceUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const saved = await new Library(c.env.DB, c.var.userId).savePlace(c.req.param("id"), body.data);
+  const saved = await new Library(c.env.DB, c.var.userId).savePlace(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (saved === "absent") return c.json({ error: "not found" }, 404);
   if (saved === "short")
     return c.json({ error: "only what is ten minutes or longer keeps its place" }, 409);
@@ -912,6 +927,7 @@ api.patch("/notes/:id", async (c) => {
   const note = await new Highlights(c.env.DB, c.var.userId).editNote(
     c.req.param("id"),
     body.data.body,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   if (note) await indexNoteLater(c.env, c.var.userId, note.id);
   return note ? c.json(note) : c.json({ error: "not found" }, 404);
@@ -1326,7 +1342,10 @@ api.get("/entries", async (c) => {
 api.post("/entries/read", async (c) => {
   const body = MarkAllRead.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const marked = await new Periodicals(c.env.DB, c.var.userId).markAllRead(body.data);
+  const marked = await new Periodicals(c.env.DB, c.var.userId).markAllRead(
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return c.json({ marked });
 });
 
@@ -1355,6 +1374,7 @@ api.post("/entries/:id/read", async (c) => {
   const entry = await new Periodicals(c.env.DB, c.var.userId).markRead(
     c.req.param("id"),
     body.data.read,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   return entry ? c.json(entry) : c.json({ error: "not found" }, 404);
 });
@@ -1366,7 +1386,14 @@ api.post("/entries/:id/read", async (c) => {
 api.post("/entries/:id/save", async (c) => {
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
-  const result = await saveEntry(c.env, c.var.userId, c.req.param("id"));
+  const result = await saveEntry(
+    c.env,
+    c.var.userId,
+    c.req.param("id"),
+    undefined,
+    undefined,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if ("error" in result) return c.json({ error: result.error, id: result.itemId }, 503);
   return c.json(
@@ -1911,6 +1938,8 @@ api.patch("/drafts/:id", async (c) => {
     c.req.param("id"),
     body.data,
   );
+  if (draft === "changed")
+    return c.json({ error: "This draft was changed on another device meanwhile." }, 409);
   return draft ? c.json(draft) : c.json({ error: "not found" }, 404);
 });
 
@@ -1958,6 +1987,11 @@ api.get("/changes", async (c) => {
     return c.json({ error: "invalid cursor or limit" }, 400);
   return c.json(await changesSince(c.env.DB, c.var.userId, cursor, limit));
 });
+
+/** What keeps a phone's copy of the library in step (decision 1105). */
+api.get("/sync", async (c) =>
+  c.json((await syncPage(c.env.DB, c.var.userId, c.req.query("cursor"))) satisfies SyncPage),
+);
 
 api.route("/push", push);
 api.route("/webmcp", webmcp);

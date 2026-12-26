@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct InkAndWitApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = InkAndWitApp.start()
 
     init() { Theme.apply() }
@@ -36,7 +37,8 @@ struct InkAndWitApp: App {
             if let demo = DemoTransport.asked() {
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true)
+                    demo: true, kept: Kept.inMemory(), files: Files.temporary(),
+                    phone: DemoPhone(), settings: DemoPhone.settings())
             }
         #endif
         return AppModel()
@@ -48,7 +50,7 @@ struct RootView: View {
 
     var body: some View {
         if app.isSignedIn {
-            Tabs().id(app.member)
+            Tabs(library: app.library).id(app.member)
         } else {
             SignInView()
         }
@@ -56,11 +58,14 @@ struct RootView: View {
 }
 
 struct Tabs: View {
-    enum Place: Hashable { case reading, reference, search }
+    enum Place: Hashable { case reading, reference, periodicals, librarian, search }
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @State private var place = Tabs.first
+    @State private var librarian: LibrarianModel
+
+    init(library: Library) { _librarian = State(wrappedValue: LibrarianModel(library: library)) }
 
     var body: some View {
         @Bindable var app = app
@@ -71,18 +76,48 @@ struct Tabs: View {
             Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
                 LibraryScreen(shelves: [.reference])
             }
+            Tab("Periodicals", systemImage: "newspaper", value: Place.periodicals) {
+                PeriodicalsScreen()
+            }
+            Tab("Librarian", systemImage: "sparkles", value: Place.librarian) {
+                LibrarianScreen()
+            }
+            .badge(librarian.bulletin.fresh)
             Tab(value: Place.search, role: .search) {
                 SearchScreen()
             }
         }
-        .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 64) }
+        .environment(librarian)
+        // The account's sheet has its own, over what it covers.
+        .overlay(alignment: .bottom) {
+            if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
+        }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet() }
         .task(id: phase) {
             guard phase == .active else { return }
-            await app.loadMe()
-            await app.saveWaiting()
+            if MorePlace.isAsked { app.showsAccount = true }
+            app.followTheNetwork()
+            await app.refresh()
+            // Its number of new cards stands on the tab and on the app's icon.
+            await librarian.bulletin.load()
+            if librarian.bulletin.failure == nil {
+                app.notifications.show(badge: librarian.bulletin.fresh)
+            }
         }
+        .onChange(of: librarian.bulletin.fresh) { _, fresh in
+            app.notifications.show(badge: fresh)
+        }
+        .onChange(of: Doorbell.shared.path, initial: true) { _, path in
+            guard path != nil else { return }
+            Doorbell.shared.path = nil
+            app.isAdding = false
+            app.showsAccount = false
+            librarian.place = .bulletin
+            place = .librarian
+        }
+        // Signed out: nobody is there to read the answers any more.
+        .onDisappear { librarian.chat.leave() }
     }
 
     /// The tests and the pictures open the app at a place.
@@ -90,6 +125,8 @@ struct Tabs: View {
         #if DEBUG
             switch UserDefaults.standard.string(forKey: "place") {
             case "reference": return .reference
+            case "periodicals": return .periodicals
+            case "librarian": return .librarian
             case "search": return .search
             default: break
             }

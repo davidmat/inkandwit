@@ -66,14 +66,14 @@ const FREE = new Set(
   getLayout getMedia getEnrichment listHighlights getCaptureMedia deleteHighlight deleteNote
   listCollections createCollection getCollection updateCollection deleteCollection addToCollection
   removeFromCollection itemCollections setItemCollections itemLinks highlightLinks updateLink
-  relationTypes topics topic encyclopedia pageKinds pages page changes connectors sources
+  relationTypes topics topic encyclopedia pageKinds pages page changes sync connectors sources
   exportSources getSource updateSource unsubscribe entries markAllRead getEntry markEntryRead
   librarianRuns activity undo bulletin getCard markCardsSeen dismissCard chat acquisitions
   declineAcquisition membership updateMembership leaveMembership accountEmail signInWays
   newPasskeyOptions addPasskey removePasskey removeGoogle extensionConnections disconnectExtension
   myInvites withdrawInvite dataRequests membershipCard interests correctInterest memories addMemory
   updateMemory deleteMemory pitches getPitch dismissPitch drafts createDraft getDraft updateDraft
-  deleteDraft publishDraft unpublishDraft pushKey pushDevices addPushDevice removePushDevice`
+  deleteDraft publishDraft unpublishDraft pushKey pushDevices addPushDevice addPushApp removePushDevice`
     .split(/\s+/)
     .filter(Boolean),
 );

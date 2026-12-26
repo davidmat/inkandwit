@@ -6,6 +6,7 @@
     /// with `-demo YES`. Changes are kept in memory, so a test sees what it did.
     final class DemoTransport: Transport {
         private var answers: [String: Data]
+        private let files: [String: String]
         private var made = 0
 
         static func asked() -> DemoTransport? {
@@ -20,9 +21,13 @@
             else { fatalError("Run `pnpm --filter @library/apple build` first") }
             // The fixtures' clock stands still: their times are moved to now, so ages stay as drawn.
             let shift = Date.now.timeIntervalSince1970 * 1000 - (demo["now"] as? Double ?? 0)
+            files = demo["files"] as? [String: String] ?? [:]
             answers = found.compactMapValues {
                 try? JSONSerialization.data(withJSONObject: Self.moved($0, by: shift))
             }
+            guard var media = held(ItemMedia.self, "/items/rec1/media") else { return }
+            media.player?.src = Self.recording().absoluteString
+            answers["/items/rec1/media"] = json(media)
         }
 
         func send(_ request: URLRequest) async throws -> (Data, Int) {
@@ -34,35 +39,104 @@
             }
             switch (method, parts.first, parts.last) {
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
-            case ("PUT", "items", "progress"), ("POST", "items", "opened"): return one(parts[1])
+            case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),
+                ("POST", "items", "restore"):
+                return one(parts[1])
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
+            case ("POST", "items", "captures"): return capture(parts[1], body ?? [:])
+            case ("GET", "highlights", "media"):
+                return pictures[parts[1]].map { ($0, 200) } ?? (Data(), 404)
             case ("POST", "items", "items"), ("POST", "uploads", _):
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
+            case ("POST", "entries", "read"):
+                let ids = parts.count == 3 ? [parts[1]] : page?.entries.map(\.id) ?? []
+                let read = parts.count == 2 || body?["read"] as? Bool == true
+                return change(ids) { $0.readAt = read ? $0.createdAt : nil }
+            case ("POST", "entries", "save"):
+                let item = items.first?.id
+                let (data, status) = change([parts[1]]) {
+                    $0.state = .saved
+                    $0.itemId = item
+                }
+                guard let entry = try? JSONDecoder().decode(Entry.self, from: data) else {
+                    return (data, status)
+                }
+                return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
+            case ("POST", "sources", "discover"): return try read(parts, url)
+            case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
+                return act(on: parts[1], body?["action"] as? String)
+            case ("POST", "cards", "seen"): return (Data(), 204)
+            case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
+            case ("POST", "chat", "page"): return savePage(of: parts[1])
+            case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])
+            case ("PUT", "items", "collections"):
+                return (request.httpBody ?? Data(), 200)
+            case ("PATCH", "drafts", _): return edit(draft: parts[1], body ?? [:])
+            case ("POST", "drafts", "drafts"): return (json(start(body ?? [:])), 201)
+            case ("POST", "pitches", "draft"):
+                return (json(start(["title": "Keep the log", "format": "linkedin"])), 201)
+            case ("POST", "push", "apps"):
+                let device = PushDevice(
+                    id: "phone", name: "The app on iPhone", timeZone: "UTC", endpoint: "/demo",
+                    createdAt: 1, lastPushAt: nil)
+                answers["/push/devices"] = json(PushDeviceList(devices: [device]))
+                return (json(device), 201)
+            case ("DELETE", "push", _):
+                answers["/push/devices"] = json(PushDeviceList(devices: []))
+                return (Data(), 204)
+            case ("POST", "push", "test"): return (json(PushTest(delivered: true, status: 200)), 200)
+            case ("PATCH", "membership", _): return change(membership: body ?? [:])
             case ("DELETE", _, _): return (Data(), 204)
-            case ("GET", _, _): return read(parts, url)
+            case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
             }
         }
 
-        private func read(_ parts: [String], _ url: URL) -> (Data, Int) {
+        private func read(_ parts: [String], _ url: URL) throws -> (Data, Int) {
             let path = "/" + parts.joined(separator: "/")
-            let shelf = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "shelf" }?.value
-            if path == "/items", let shelf { return (list(shelf), 200) }
-            if let data = answers[path] ?? answers["/items/*/\(parts.last ?? "")"] {
+            // `-away YES` asks the search of the phone itself.
+            if path == "/search", UserDefaults.standard.bool(forKey: "away") {
+                throw URLError(.notConnectedToInternet)
+            }
+            // Which version of an entry's text was asked for.
+            if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
+            // The whole library the first time, and after that nothing changed elsewhere.
+            if path == "/sync", url.query() != nil { return (Data(Self.nothingNew.utf8), 200) }
+            if let file = files[path].flatMap({ Data(base64Encoded: $0) }) { return (file, 200) }
+            if let data = answers[path] ?? answers["/\(parts[0])/*/\(parts.last ?? "")"]
+            {
                 return (data, 200)
             }
             return (Data(#"{"error":"not found"}"#.utf8), 404)
         }
 
         private var items: [Item] {
-            get { answers["/items"].flatMap { try? JSONDecoder().decode(ItemList.self, from: $0) }?.items ?? [] }
-            set { answers["/items"] = json(ItemList(items: newValue, next: nil)) }
+            get { page?.items ?? [] }
+            set {
+                guard var page else { return }
+                page.items = newValue
+                answers["/sync"] = json(page)
+            }
         }
 
-        private func list(_ shelf: String) -> Data {
-            json(ItemList(items: items.filter { $0.shelf.rawValue == shelf }, next: nil))
+        private var page: SyncPage? {
+            answers["/sync"].flatMap { try? JSONDecoder().decode(SyncPage.self, from: $0) }
+        }
+
+        private static let nothingNew =
+            #"{"items":[],"texts":[],"highlights":[],"notes":[],"sources":[],"entries":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
+
+        private func change(_ ids: [String], _ how: (inout Entry) -> Void) -> (Data, Int) {
+            guard var page else { return (Data(), 404) }
+            for at in page.entries.indices where ids.contains(page.entries[at].id) {
+                how(&page.entries[at])
+            }
+            answers["/sync"] = json(page)
+            guard let entry = page.entries.first(where: { $0.id == ids.first }) else {
+                return (Data(), 404)
+            }
+            return (json(entry), 200)
         }
 
         private func one(_ id: String) -> (Data, Int) {
@@ -87,6 +161,178 @@
             return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
         }
 
+        /// What was captured, by the id it was given.
+        private var pictures: [String: Data] = [:]
+
+        private func capture(_ id: String, _ body: [String: Any]) -> (Data, Int) {
+            made += 1
+            let rect = (body["rect"] as? [String: Any])
+                .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+                .flatMap { try? JSONDecoder().decode(PageRect.self, from: $0) }
+            let image = body["image"] as? [String: String]
+            let highlight = Highlight(
+                id: "made-\(made)", itemId: id,
+                kind: HighlightKind(rawValue: body["kind"] as? String ?? ""),
+                quote: body["alt"] as? String ?? "", prefix: "", suffix: "", position: nil,
+                time: nil, rects: rect.map { [$0] },
+                capture: HighlightCapture(
+                    source: body["source"] as? String, mediaType: image?["mediaType"],
+                    at: body["at"] as? Double, description: "A part of the page, kept in the demo.",
+                    descriptionStatus: .done), createdAt: 0, updatedAt: 0)
+            pictures[highlight.id] = image?["data"].flatMap { Data(base64Encoded: $0) }
+            return (json(HighlightCreated(highlight: highlight, note: nil)), 201)
+        }
+
+        /// Ten minutes of silence, as a file the player can open.
+        private static func recording() -> URL {
+            let file = URL.temporaryDirectory.appending(path: "demo-recording.wav")
+            let rate: UInt32 = 8_000
+            let length = rate * 2 * 600
+            func bytes(_ number: UInt32, _ count: Int) -> [UInt8] {
+                (0..<count).map { UInt8(truncatingIfNeeded: number >> (8 * UInt32($0))) }
+            }
+            let head: [[UInt8]] = [
+                Array("RIFF".utf8), bytes(36 + length, 4), Array("WAVEfmt ".utf8), bytes(16, 4),
+                bytes(1, 2), bytes(1, 2), bytes(rate, 4), bytes(rate * 2, 4), bytes(2, 2),
+                bytes(16, 2), Array("data".utf8), bytes(length, 4),
+            ]
+            var data = Data(head.joined())
+            data.append(Data(count: Int(length)))
+            try? data.write(to: file)
+            return file
+        }
+
+        // MARK: The Writing desk and Membership
+
+        private func start(_ body: [String: Any]) -> Draft {
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let title = body["title"] as? String ?? ""
+            let draft = Draft(
+                id: "made-\(made)", pitchId: nil,
+                format: PitchFormat(rawValue: body["format"] as? String ?? ""), topic: title,
+                title: title, body: body["body"] as? String ?? "", citations: [], publishedAt: nil,
+                publishedUrl: nil, createdAt: now, updatedAt: now)
+            let others = held(DraftList.self, "/drafts")?.drafts ?? []
+            answers["/drafts"] = json(DraftList(drafts: [draft] + others))
+            return draft
+        }
+
+        private func edit(draft id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard var list = held(DraftList.self, "/drafts"),
+                let at = list.drafts.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            list.drafts[at].title = body["title"] as? String ?? list.drafts[at].title
+            list.drafts[at].body = body["body"] as? String ?? list.drafts[at].body
+            list.drafts[at].updatedAt += 1
+            answers["/drafts"] = json(list)
+            return (json(list.drafts[at]), 200)
+        }
+
+        private func change(membership body: [String: Any]) -> (Data, Int) {
+            guard let data = answers["/membership"],
+                var now = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                var settings = now["settings"] as? [String: Any]
+            else { return (Data(), 404) }
+            for (name, value) in body["settings"] as? [String: Any] ?? [:] where name != "publicist" {
+                settings[name] = value
+            }
+            now["settings"] = settings
+            now["notes"] = body["notes"] ?? now["notes"]
+            let found = (try? JSONSerialization.data(withJSONObject: now)) ?? data
+            answers["/membership"] = found
+            return (found, 200)
+        }
+
+        // MARK: The Librarian
+
+        private func act(on id: String, _ action: String?) -> (Data, Int) {
+            guard var board = held(CardList.self, "/bulletin"),
+                let at = board.cards.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            board.cards[at].state = action == nil ? .dismissed : .acted
+            board.cards[at].actedWith = action
+            answers["/bulletin"] = json(board)
+            let card = board.cards[at]
+            if action == nil { return (json(card), 200) }
+            return (json(CardActed(card: card, itemId: nil, sourceId: nil)), 200)
+        }
+
+        private func say(_ words: String) -> (Data, Int) {
+            guard var chat = held(ChatHistory.self, "/chat") else { return (Data(), 404) }
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let message = ChatMessage(
+                id: "said-\(made)", author: .owner, authorName: nil, body: words, outside: nil,
+                citations: [], steps: [], status: .done, replyTo: nil, subject: nil, cards: [],
+                pageId: nil, createdAt: now)
+            var answer = message
+            answer.id = "answer-\(made)"
+            answer.author = .librarian
+            answer.body = ""
+            answer.status = .answering
+            answer.replyTo = message.id
+            answer.createdAt = now + 1
+            chat.messages += [message, answer]
+            answers["/chat"] = json(chat)
+            return (json(ChatSent(message: message, answer: answer)), 202)
+        }
+
+        /// An answer comes a few words at a time, as the Librarian's does.
+        func lines(_ request: URLRequest, each: (String) -> Void) async throws {
+            let id = request.url!.pathComponents.dropLast().last ?? ""
+            guard var chat = held(ChatHistory.self, "/chat"),
+                let at = chat.messages.firstIndex(where: { $0.id == id })
+            else { throw Failure.unanswered(404) }
+            for part in ["", "You saved **two pieces** on this. ", "Both say to keep a log. [item:a1]"] {
+                chat.messages[at].steps = ["Searched the library"]
+                chat.messages[at].body += part
+                each("data: " + String(decoding: json(chat.messages[at]), as: UTF8.self))
+                try await Task.sleep(for: .milliseconds(700))
+            }
+            chat.messages[at].status = .done
+            chat.messages[at].citations = [
+                Citation(
+                    type: "item", id: "a1", itemId: "a1", title: items.first { $0.id == "a1" }?.title,
+                    quote: nil)
+            ]
+            answers["/chat"] = json(chat)
+            each("data: " + String(decoding: json(chat.messages[at]), as: UTF8.self))
+        }
+
+        private func savePage(of id: String) -> (Data, Int) {
+            guard var chat = held(ChatHistory.self, "/chat"),
+                let at = chat.messages.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            chat.messages[at].pageId = "pg7"
+            answers["/chat"] = json(chat)
+            return (json(ChatSaved(pageId: "pg7", message: chat.messages[at])), 201)
+        }
+
+        private func comment(on id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard var page = held(Page.self, "/pages/\(id)") else { return (Data(), 404) }
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let comment = PageComment(
+                id: "comment-\(made)", pageId: id,
+                kind: CommentKind(rawValue: body["kind"] as? String ?? ""), mark: nil,
+                quote: (body["passage"] as? [String: String])?["quote"], anchored: true, start: nil,
+                end: nil, author: "owner", origin: nil, state: .open,
+                messages: [
+                    CommentMessage(
+                        id: "message-\(made)", author: "owner", body: body["body"] as? String ?? "",
+                        revision: nil, createdAt: now)
+                ],
+                moves: [], createdAt: now, updatedAt: now)
+            page.comments.insert(comment, at: 0)
+            answers["/pages/\(id)"] = json(page)
+            return (json(comment), 201)
+        }
+
+        private func held<Thing: Decodable>(_ type: Thing.Type, _ path: String) -> Thing? {
+            answers[path].flatMap { try? JSONDecoder().decode(type, from: $0) }
+        }
+
         private func json(_ value: some Encodable) -> Data { (try? JSONEncoder().encode(value)) ?? Data() }
 
         private static func moved(_ value: Any, by shift: Double) -> Any {
@@ -99,6 +345,22 @@
                     result[field.key] = moved(field.value, by: shift)
                 }
             }
+        }
+    }
+
+    /// Lets the app notify, and never does.
+    final class DemoPhone: Phone {
+        func isAllowed() async -> Bool { true }
+        func ask() async throws -> Bool { true }
+        func token() async throws -> String { "demo" }
+        func stop() {}
+        func show(badge: Int) {}
+
+        /// Empty each time the demo library is opened.
+        static func settings() -> UserDefaults {
+            let name = "demo"
+            UserDefaults.standard.removePersistentDomain(forName: name)
+            return UserDefaults(suiteName: name) ?? .standard
         }
     }
 #endif

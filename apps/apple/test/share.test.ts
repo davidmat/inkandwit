@@ -43,6 +43,17 @@ it("hands over the address alone of a page too large for a share sheet", async (
   expect(shared.html).toBeUndefined();
 });
 
+it("is the script the app keeps a page with, in a function of its own", async () => {
+  const page = await browser.newPage();
+  await page.setContent("<title>Behind a sign-in</title><p>For members</p>");
+  const script = await file("InkAndWit/Reader/keep.js");
+  const shared = (await page.evaluate(
+    `(async () => {${script}\nreturn await new Promise((done) => ExtensionPreprocessingJS.run({ completionFunction: done }));})()`,
+  )) as Shared;
+  expect(shared.html).toContain("For members");
+  await page.close();
+});
+
 it("holds the app to the size the API takes", async () => {
   expect(MAX_UPLOAD_BYTES).toBe(95 * 1024 * 1024);
   expect(await file("Shared/API.swift")).toContain("static let maxUpload = 95 * 1024 * 1024");

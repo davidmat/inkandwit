@@ -427,10 +427,18 @@ export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<stri
 /**
  * Secrets the owner keeps in GitHub and the deploy copies to a Worker on every run, so a new value
  * reaches it by itself (decision 666). An unset one is left as it is on the Worker. The Google
- * client is what signing in with Google needs (decision 816): without both there is none.
+ * client is what signing in with Google needs (decision 816): without both there is none. The
+ * same goes for Apple's key and the iPhone app's notifications (decision 1116).
  */
 export const COPIED_SECRETS: Record<string, string[]> = {
-  "library-api": ["X_API_BEARER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+  "library-api": [
+    "X_API_BEARER_TOKEN",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "APPLE_PUSH_KEY",
+    "APPLE_PUSH_KEY_ID",
+    "APPLE_TEAM_ID",
+  ],
 };
 
 export async function copySecrets(

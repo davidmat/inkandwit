@@ -21,6 +21,9 @@ type Bridge = {
     show(highlights: Drawn["highlights"]): void;
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
+    note(words: string): void;
+    region(on: boolean): void;
+    play(id: string, at: number, src: string | null): boolean;
   };
   said: Said[];
 };
@@ -29,6 +32,7 @@ let browser: Browser;
 let page: Page;
 let drawn: Drawn;
 const elsewhere: string[] = [];
+const pdfPages: string[] = [];
 
 beforeAll(async () => {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
@@ -46,6 +50,16 @@ beforeAll(async () => {
       return route.abort();
     }
     const name = url.pathname.slice(1);
+    // The app answers these from the API; here there is none.
+    if (name.endsWith("/media")) return route.abort();
+    // A page of a PDF, which the system draws: here a red one.
+    if (name.startsWith("pdf/")) {
+      pdfPages.push(url.pathname + url.search);
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1009"><rect width="780" height="1009" fill="red"/></svg>',
+      });
+    }
     const body = await file(`Reader/${name}`);
     return route.fulfill({ body, contentType: TYPES[name.split(".").pop() ?? ""] ?? "" });
   });
@@ -108,6 +122,28 @@ it("opens where the member stopped", async () => {
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 });
 
+it("draws an entry with what its feed attaches, and says why its page is not there", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { blocks, enclosures } = demo.answers["/entries/en6/content?origin=auto"];
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+    ...drawn,
+    title: "Episode 612",
+    blocks,
+    enclosures,
+    highlights: [],
+    entry: "https://changelog.example.org/podcast/612",
+    note: "The full page could not be read.",
+  });
+  expect(await page.locator("#text > :first-child audio").count()).toBe(1);
+  expect(await page.locator("#text a").allTextContents()).toEqual(["transcript.pdf"]);
+  expect(await page.locator("#head .note").allTextContents()).toEqual([
+    "The full page could not be read.",
+  ]);
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.note(""));
+  expect(await page.locator("#head .note").count()).toBe(0);
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
+});
+
 it("asks for an old page's pictures over https, never in the clear", async () => {
   await page.evaluate(() => {
     const picture = new Image();
@@ -120,4 +156,115 @@ it("asks for an old page's pictures over https, never in the clear", async () =>
 
 it("asks no other site for anything but the pictures of the text", () => {
   expect(elsewhere.filter((url) => !/\.(png|jpe?g|webp|svg|gif)(\?|$)/.test(url))).toEqual([]);
+});
+
+it("draws an Encyclopedia page with numbers that lead to its sources", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { body, citations } = demo.answers["/pages/pg1"];
+  const capture = {
+    ...citations[1],
+    id: "h9",
+    capture: { kind: "image", at: null, hasMedia: true, description: "A log of undone steps" },
+  };
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+    title: "Agent scaffolding",
+    lede: "What is built around a model.",
+    byline: "Concept · revision 3",
+    highlights: [],
+    offset: null,
+    size: "medium",
+    page: { body: `${body}\n\n[figure:h9]`, citations: [...citations, capture] },
+  } satisfies Drawn);
+  expect(await page.locator("#text h2").allTextContents()).toEqual(["What it is", "Will it last"]);
+  expect(await page.locator("#head .lede").textContent()).toBe("What is built around a model.");
+  expect(await page.locator(".cite").allTextContents()).toEqual(["1", "2", "3", "4", "5", "6"]);
+  expect(await page.locator("figcaption").textContent()).toContain("A log of undone steps");
+  // The picture is asked for at the API's own path, which this test does not serve.
+  await expect.poll(() => page.locator("#text img").count()).toBe(0);
+  await page.locator(".cite button").nth(2).click();
+  expect(await said()).toContainEqual({ type: "cite", source: "highlight:h2" });
+
+  // A passage over a number and into the next sentence is the words alone.
+  const passage = await page.evaluate(() => {
+    const line = document.querySelectorAll("#text p")[2] as HTMLElement;
+    document.getSelection()?.selectAllChildren(line);
+    return (window as unknown as Bridge).inkAndWit.selected();
+  });
+  expect(passage).toEqual({
+    quote:
+      "The revisit argues the scaffolding is the domain knowledge the essay warned about. You read this as the argument for keeping tools small and replaceable.",
+    prefix: expect.stringMatching(/Will it last $/),
+    suffix: expect.stringMatching(/^ One thread holds/),
+  });
+});
+
+const draw = (over: Partial<Drawn>) =>
+  page.evaluate(
+    (it) => {
+      const bridge = window as unknown as Bridge;
+      bridge.said.length = 0;
+      window.scrollTo(0, 0);
+      bridge.inkAndWit.draw(it);
+    },
+    { ...drawn, highlights: [], ...over },
+  );
+const about = { type: "article" as const, url: "https://example.com/a", places: [] };
+
+it("draws a PDF's pages with its words over them, and captures a region of one", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { blocks } = demo.answers["/items/p1/content"];
+  const layout = demo.answers["/items/p1/layout"];
+  const mark = demo.answers["/sync"].highlights.find((it: { id: string }) => it.id === "hp1");
+  await draw({ blocks, layout, highlights: [mark], item: { ...about, type: "pdf" } });
+  await expect
+    .poll(() => page.locator(".pdf-page canvas").first().getAttribute("width"))
+    .toBe("780");
+  expect(pdfPages).toContain("/pdf/0?w=390");
+  expect(await page.locator(".pdf-page").count()).toBe(2);
+  // One that was made on words alone is drawn where the pages have them.
+  const box = page.locator(".pdf-highlight").first();
+  await box.click({ force: true });
+  expect(await said()).toContainEqual({ type: "highlight", id: "hp1" });
+
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.region(true));
+  const at = await page.locator(".pdf-page").first().boundingBox();
+  if (!at) throw new Error("no page");
+  await page.mouse.move(at.x + 40, at.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 240, at.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const region = (await said()).find((it) => it.type === "region");
+  expect(region).toMatchObject({ rect: { page: 0 } });
+  expect(region?.type === "region" && region.image?.length).toBeGreaterThan(100);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(async () => (await said()).findLast((it) => it.type === "place" && it.settled))
+    .toMatchObject({ page: expect.any(Number) });
+});
+
+it("hands a video of YouTube, a line of a transcript and a picture to Swift", async () => {
+  const src = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+  const picture = "https://app.test/index.html?picture.png";
+  await draw({
+    item: { ...about, places: [{ src, at: 65 }] },
+    blocks: [
+      { type: "video", src, poster: picture },
+      { type: "paragraph", content: [{ text: "Said here." }], time: { start: 12, end: 20 } },
+      { type: "image", src: picture, alt: "A press" },
+    ],
+  });
+  await page.locator(".reader-play").first().click();
+  expect(await page.locator("iframe").count()).toBe(0);
+  await page.locator("p[data-start]").click();
+  await page.locator(".reader-image img").last().dispatchEvent("click");
+  const all = await said();
+  expect(all).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 65 });
+  expect(all).toContainEqual({ type: "time", seconds: 12 });
+  expect(all).toContainEqual({ type: "image", src: picture, alt: "A press" });
+  // From a capture of a moment in it.
+  expect(
+    await page.evaluate((src) => (window as unknown as Bridge).inkAndWit.play("h", 30, src), src),
+  ).toBe(true);
+  expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
 });

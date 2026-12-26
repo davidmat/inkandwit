@@ -217,8 +217,20 @@
             The iPhone app shows and changes your library through the same API as the web app. You
             sign in on the web app&rsquo;s own page, and the app then keeps a session of its own in
             your iPhone&rsquo;s Keychain, on that phone only, until you sign out, end it in
-            Membership or half a year has passed. It keeps your choice of text size too. It holds no
+            Membership or half a year has passed. If you sign out without a connection, the phone keeps
+            that session, for this alone, until it can tell the library that it ended. It keeps your choice of text size too. It holds no
             analytics and no code from anyone else that reports on you.
+          </p>
+          <p>
+            So that you can read without a connection, the app keeps a copy of your library on your
+            iPhone: your items, highlights and notes, your subscriptions and their entries, and the texts of
+            what is newest in Reading and in Periodicals and of what you opened, with the PDFs you opened. It also keeps the Bulletin, your conversation with the Librarian, a
+            message you began to type, the Encyclopedia pages you opened, your Collections, drafts and deleted items, and your
+            Membership settings with what the Librarian knows about you, as you last saw them. What you change there without a connection waits on the phone and is
+            sent when there is one. The copy is in the app&rsquo;s own folder and goes into no
+            backup. Signing out deletes it. If your sign-in ended by itself, the copy goes and only
+            the changes that were not sent stay, until you sign in again or someone else does on
+            that phone.
           </p>
           <p>
             It is also in the share sheet of other apps. It reads only what you share with it: a
@@ -442,7 +454,9 @@
           <p>
             If you turn on notifications, each notification goes through the push service of your
             browser&rsquo;s maker (such as Google, Apple, Mozilla or Microsoft) to reach your
-            device. Its content is encrypted so that the push service cannot read it. Nobody else
+            device. Its content is encrypted so that the push service cannot read it. A notification to
+            the iPhone app goes through Apple, which can read it: it says how many new cards there
+            are and nothing of what they say. Nobody else
             receives your data.
           </p>
 

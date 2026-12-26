@@ -60,15 +60,93 @@ final class ScreensTests: XCTestCase {
         picture("details", dark: dark)
         app.terminate()
 
+        for (item, name, words) in [
+            ("p1", "pdf", "A demo page in place"), ("rec1", "recording", "We print on Thursdays"),
+            ("v1", "video", "general methods"),
+        ] {
+            let media = open(["-item", item], dark: dark)
+            XCTAssert(media.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            XCTAssert(text(media, words).waitForExistence(timeout: 30), "\(name) shows no text")
+            sleep(3)
+            picture(name, dark: dark)
+            media.terminate()
+        }
+
         let search = open(["-place", "search", "-search", "agents"], dark: dark)
         XCTAssert(text(search, "Your note").waitForExistence(timeout: 60))
         picture("search", dark: dark)
         search.terminate()
 
+        // The same question without a connection: what the phone itself holds.
+        let away = open(["-place", "search", "-search", "bitter", "-away", "YES"], dark: dark)
+        XCTAssert(text(away, "Without a connection").waitForExistence(timeout: 60))
+        XCTAssert(text(away, "bitter lesson").waitForExistence(timeout: 60))
+        picture("search-offline", dark: dark)
+        away.terminate()
+
         let reference = open(["-place", "reference"], dark: dark)
         XCTAssert(reference.cells.firstMatch.waitForExistence(timeout: 60))
         picture("reference", dark: dark)
         reference.terminate()
+
+        let periodicals = open(["-place", "periodicals"], dark: dark)
+        XCTAssert(text(periodicals, "Prompt injection").waitForExistence(timeout: 60))
+        picture("periodicals", dark: dark)
+        periodicals.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sources'"))
+            .firstMatch.tap()
+        XCTAssert(text(periodicals, "Quanta Magazine").waitForExistence(timeout: 15))
+        picture("sources", dark: dark)
+        periodicals.terminate()
+
+        let subscribe = open(
+            ["-place", "periodicals", "-sources", "YES", "-subscribe", "fieldnotes.example.org"],
+            dark: dark)
+        let link = subscribe.buttons["Subscribe"].firstMatch
+        XCTAssert(link.waitForExistence(timeout: 60))
+        link.tap()
+        XCTAssert(text(subscribe, "Field Notes on Software").waitForExistence(timeout: 30))
+        picture("subscribe", dark: dark)
+        subscribe.terminate()
+
+        for (place, words) in [
+            ("bulletin", "Two of your sources disagree"), ("chat", "small, replaceable tools"),
+            ("encyclopedia", "Recent changes"),
+        ] {
+            let librarian = open(["-place", "librarian", "-librarian", place], dark: dark)
+            XCTAssert(text(librarian, words).waitForExistence(timeout: 60))
+            sleep(1)
+            picture(place, dark: dark)
+            if place == "encyclopedia" {
+                text(librarian, "Agent scaffolding").tap()
+                XCTAssert(librarian.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+                sleep(2)
+                picture("page", dark: dark)
+                librarian.buttons["Details"].tap()
+                XCTAssert(librarian.staticTexts["Related"].waitForExistence(timeout: 15))
+                picture("page-details", dark: dark)
+            }
+            librarian.terminate()
+        }
+
+        // A page that could not be read. The browser itself would ask its site.
+        let failed = open(["-item", "f1"], dark: dark)
+        XCTAssert(failed.buttons["Open the page"].waitForExistence(timeout: 60))
+        picture("failed", dark: dark)
+        failed.terminate()
+
+        for (place, words) in [
+            ("collections", "Home renovation"), ("collection", "4 items"),
+            ("desk", "Why now"), ("draft", " characters"),
+            ("deleted", "Crypto is the future"), ("membership", "Member since"),
+            ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
+            ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
+        ] {
+            let more = open(["-more", place], dark: dark)
+            XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
+            sleep(1)
+            picture("more-\(place)", dark: dark)
+            more.terminate()
+        }
 
         // The share sheet's page, which the system draws in another app and these pictures in this one.
         for state in ["saved", "waiting", "refused"] {
@@ -106,6 +184,85 @@ final class ScreensTests: XCTestCase {
         XCTAssert(rows.firstMatch.waitForExistence(timeout: 15))
     }
 
+    func testAnEntryIsReadAndSaved() {
+        let app = open(["-place", "periodicals"])
+        let title = "Mathematicians find a new kind of tiling"
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        XCTAssert(row.label.contains("Unread"), "says \(row.label)")
+        row.tap()
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        XCTAssert(text(app, "The full page could not be read").waitForExistence(timeout: 30))
+        sleep(2)
+        picture("entry", dark: false)
+        app.buttons["Save"].tap()
+        XCTAssert(app.buttons["Open in the library"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(row.waitForExistence(timeout: 15))
+        XCTAssertFalse(row.label.contains("Unread"), "says \(row.label)")
+
+        app.buttons["Mark all as read"].tap()
+        XCTAssert(app.buttons["Mark as read"].waitForExistence(timeout: 15))
+        picture("mark-all", dark: false)
+        app.buttons["Mark as read"].tap()
+        XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
+    }
+
+    func testACardIsDiscussedAndTheAnswerKept() {
+        let app = open(["-place", "librarian"])
+        XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
+        let answer = app.buttons["Show the answer"].firstMatch
+        XCTAssert(answer.waitForExistence(timeout: 15))
+        answer.tap()
+        let known = app.buttons["Discuss"].firstMatch
+        XCTAssert(known.waitForExistence(timeout: 15))
+        picture("card-answer", dark: false)
+        known.tap()
+        XCTAssert(text(app, "About the card").waitForExistence(timeout: 15))
+        let field = app.textViews["Message the Librarian"].firstMatch
+        let typed = field.waitForExistence(timeout: 5) ? field : app.textFields["Message the Librarian"]
+        typed.tap()
+        typed.typeText("What did I save on undo?")
+        app.buttons["Send"].tap()
+        XCTAssert(text(app, "Both say to keep a log.").waitForExistence(timeout: 30))
+        let save = app.buttons["Save as a page"].firstMatch
+        XCTAssert(save.waitForExistence(timeout: 15))
+        picture("chat-answer", dark: false)
+    }
+
+    func testAPageShowsItsSourcesAndTakesAComment() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let page = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Agent scaffolding'"))
+            .firstMatch
+        XCTAssert(page.waitForExistence(timeout: 60))
+        page.tap()
+        let source = app.webViews.buttons["Source 2"].firstMatch
+        XCTAssert(source.waitForExistence(timeout: 60))
+        sleep(2)
+        source.tap()
+        XCTAssert(app.buttons["Open the item"].waitForExistence(timeout: 15))
+        picture("source", dark: false)
+        app.buttons["Close"].tap()
+
+        let comment = app.buttons["Comment"].firstMatch
+        XCTAssert(comment.waitForExistence(timeout: 15))
+        comment.tap()
+        let send = app.buttons["Send to the Librarian"]
+        XCTAssert(send.waitForExistence(timeout: 15))
+        XCTAssertFalse(send.isEnabled)
+        let words = "What should the Librarian know or change?"
+        let typed = app.textViews[words].exists ? app.textViews[words] : app.textFields[words]
+        typed.tap()
+        typed.typeText("Is this still true?")
+        picture("comment", dark: false)
+        send.tap()
+        let comments = app.buttons["2 comments"]
+        XCTAssert(comments.waitForExistence(timeout: 15))
+        comments.tap()
+        XCTAssert(text(app, "waiting for the Librarian").waitForExistence(timeout: 15))
+        picture("comments", dark: false)
+    }
+
     func testASelectionBecomesAHighlight() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
@@ -132,6 +289,99 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+    }
+
+    func testARegionOfAPageIsCaptured() {
+        let app = open(["-item", "p1"])
+        XCTAssert(text(app, "A demo page in place").waitForExistence(timeout: 60))
+        sleep(3)
+        app.buttons["Capture a region"].tap()
+        XCTAssert(text(app, "Drag over the part").waitForExistence(timeout: 15))
+        let page = app.webViews.firstMatch
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(
+            forDuration: 0.1,
+            thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
+        picture("captured", dark: false)
+        app.buttons["Details"].tap()
+        XCTAssert(text(app, "Part of a page").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "kept in the demo").waitForExistence(timeout: 30))
+        picture("capture", dark: false)
+    }
+
+    func testARecordingPlaysFromALineOfItsTranscript() {
+        let app = open(["-item", "rec1"])
+        let play = app.buttons["Play"]
+        XCTAssert(play.waitForExistence(timeout: 60))
+        let line = text(app, "When the second colour")
+        XCTAssert(line.waitForExistence(timeout: 30))
+        sleep(2)
+        line.tap()
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30))
+        XCTAssert(text(app, "3:3").waitForExistence(timeout: 15))
+        app.buttons["Pause"].tap()
+        XCTAssert(play.waitForExistence(timeout: 15))
+    }
+
+    func testAnItemIsPutInACollection() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["More"].tap()
+        let choose = app.buttons["Collections…"]
+        XCTAssert(choose.waitForExistence(timeout: 15))
+        choose.tap()
+        let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Talk: calm'"))
+            .firstMatch
+        XCTAssert(second.waitForExistence(timeout: 15))
+        XCTAssertFalse(second.isSelected)
+        second.tap()
+        wait(
+            for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: second)],
+            timeout: 15)
+        picture("item-collections", dark: false)
+    }
+
+    func testADraftIsSavedByItself() {
+        let app = open(["-more", "desk"])
+        let start = app.buttons["New draft"]
+        XCTAssert(start.waitForExistence(timeout: 60))
+        start.tap()
+        let title = "Title of a new draft"
+        let field = app.textViews[title].waitForExistence(timeout: 5)
+            ? app.textViews[title] : app.textFields[title]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("On keeping a log")
+        picture("new-draft", dark: false)
+        app.buttons["Start the draft"].tap()
+        let editor = app.textViews["Draft"].waitForExistence(timeout: 10)
+            ? app.textViews["Draft"] : app.textFields["Draft"]
+        XCTAssert(editor.waitForExistence(timeout: 15))
+        editor.tap()
+        editor.typeText("Undo is what lets me trust it.")
+        XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
+        // Back at once: what was typed is saved when the page is left.
+        app.navigationBars["Draft"].buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["Writing desk"].waitForExistence(timeout: 15))
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'On keeping a log'"))
+            .firstMatch
+        // The drafts are under the pitches, and a list makes a row only when it comes into sight.
+        for _ in 0..<6 where !(row.waitForExistence(timeout: 3) && row.isHittable) { app.swipeUp() }
+        XCTAssert(row.exists, "no row among \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        row.tap()
+        XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
+    }
+
+    func testASettingIsSavedOrGivenUp() {
+        let app = open(["-more", "librarian"])
+        let recall = app.switches.firstMatch
+        XCTAssert(recall.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Save"].exists)
+        recall.switches.firstMatch.exists ? recall.switches.firstMatch.tap() : recall.tap()
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 15))
+        app.buttons["Save"].tap()
+        XCTAssert(text(app, "Saved.").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Cancel"].exists)
     }
 
     /// The real share sheet, from this app: nobody is signed in, and it says so.

@@ -10,6 +10,14 @@ interface Env {
    */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /**
+   * Apple's key for pushes to the iPhone app (decision 1116): the `.p8` file as it was downloaded,
+   * its id and the team's, copied from the GitHub secrets by the deploy; without all three the app
+   * has no notifications.
+   */
+  APPLE_PUSH_KEY?: string;
+  APPLE_PUSH_KEY_ID?: string;
+  APPLE_TEAM_ID?: string;
   /** Posts read from X a day, all members together (decision 667); unset means 2000. */
   X_DAILY_POST_LIMIT?: string;
 }

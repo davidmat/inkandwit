@@ -2924,6 +2924,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "basedOn": {
+            "type": "number"
           }
         },
         "additionalProperties": false
@@ -5331,6 +5334,9 @@
           "at": {
             "type": "number",
             "minimum": 0
+          },
+          "setAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -5734,6 +5740,36 @@
         "required": [
           "kind",
           "body"
+        ],
+        "additionalProperties": false
+      },
+      "NewPushApp": {
+        "type": "object",
+        "properties": {
+          "token": {},
+          "service": {
+            "type": "string",
+            "enum": [
+              "production",
+              "sandbox"
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "token",
+          "service",
+          "timeZone",
+          "name"
         ],
         "additionalProperties": false
       },
@@ -7097,10 +7133,14 @@
               "string",
               "null"
             ]
+          },
+          "apps": {
+            "type": "boolean"
           }
         },
         "required": [
-          "publicKey"
+          "publicKey",
+          "apps"
         ],
         "additionalProperties": false
       },
@@ -8039,6 +8079,227 @@
           "draft",
           "memory"
         ]
+      },
+      "SyncGone": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": [
+              "item",
+              "highlight",
+              "note",
+              "source",
+              "entry"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncText"
+            }
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSource"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncGone"
+            }
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "texts",
+          "highlights",
+          "notes",
+          "sources",
+          "entries",
+          "gone",
+          "first",
+          "last",
+          "cursor",
+          "more"
+        ],
+        "additionalProperties": false
+      },
+      "SyncQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/SourceContent"
+          },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "siteUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastCheckedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "nextCheckAt": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "address",
+          "title",
+          "feedTitle",
+          "folder",
+          "content",
+          "iconUrl",
+          "siteUrl",
+          "settings",
+          "status",
+          "error",
+          "lastCheckedAt",
+          "nextCheckAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "SyncText": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId",
+          "updatedAt"
+        ],
+        "additionalProperties": false
       },
       "Tag": {
         "type": "object",
@@ -12565,6 +12826,50 @@
         }
       }
     },
+    "/sync": {
+      "get": {
+        "operationId": "sync",
+        "summary": "The library as it is, and then what changed since a cursor, for a phone's own copy",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/connectors": {
       "get": {
         "operationId": "connectors",
@@ -15803,6 +16108,9 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "basedOn": {
+                    "type": "number"
                   }
                 }
               }
@@ -16304,7 +16612,7 @@
     "/push/key": {
       "get": {
         "operationId": "pushKey",
-        "summary": "The key a browser subscribes to pushes with",
+        "summary": "The key a browser subscribes to pushes with, and whether the iPhone app has pushes",
         "security": [
           {
             "session": []
@@ -16418,6 +16726,78 @@
                 "required": [
                   "endpoint",
                   "keys",
+                  "timeZone",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/push/apps": {
+      "post": {
+        "operationId": "addPushApp",
+        "summary": "Stores the iPhone app on this phone as a device that receives pushes",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{32,200}$"
+                  },
+                  "service": {
+                    "type": "string",
+                    "enum": [
+                      "production",
+                      "sandbox"
+                    ]
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "token",
+                  "service",
                   "timeZone",
                   "name"
                 ]

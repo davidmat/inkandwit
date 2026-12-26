@@ -139,9 +139,14 @@ export const DraftUpdate = z
     body: z.string().max(100_000),
     format: PitchFormat,
     topic: z.string().trim().min(1).max(200),
+    /**
+     * The `updatedAt` of the draft these words were written on (decision 1115): a draft that was
+     * changed since is left as it is, and answered with 409.
+     */
+    basedOn: z.number(),
   })
   .partial()
-  .refine((u) => Object.keys(u).length > 0, "nothing to update");
+  .refine((u) => Object.keys(u).some((key) => key !== "basedOn"), "nothing to update");
 export type DraftUpdate = z.infer<typeof DraftUpdate>;
 
 /** Body of `POST /drafts/:id/publish`: where the owner published it (decision 52). */

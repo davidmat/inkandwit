@@ -48,6 +48,10 @@ jobs:
           # The Google client for signing in with Google (decision 816); unset, there is none.
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # Apple's key for the iPhone app's notifications (decision 1116); unset, there are none.
+          APPLE_PUSH_KEY: ${{ secrets.APPLE_PUSH_KEY }}
+          APPLE_PUSH_KEY_ID: ${{ secrets.APPLE_PUSH_KEY_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc

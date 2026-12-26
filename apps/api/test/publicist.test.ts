@@ -822,6 +822,19 @@ describe('"not for publication"', () => {
       body: JSON.stringify({ body: `${draft.body}\n\nAnd [highlight:${secretMark.highlightId}].` }),
     });
     const edited = await json(`/drafts/${draft.id}`, cookie, Draft);
+    // One written on the version before is not put over it (decision 1115).
+    const late = await call(`/drafts/${draft.id}`, {
+      method: "PATCH",
+      cookie,
+      body: JSON.stringify({ body: "Written on a train.", basedOn: draft.updatedAt }),
+    });
+    expect(late.status).toBe(409);
+    expect((await json(`/drafts/${draft.id}`, cookie, Draft)).body).toBe(edited.body);
+    const seen = await json(`/drafts/${draft.id}`, cookie, Draft, {
+      method: "PATCH",
+      body: JSON.stringify({ title: "Bounded queues, again", basedOn: edited.updatedAt }),
+    });
+    expect(seen.updatedAt).toBeGreaterThan(edited.updatedAt);
     expect(edited.citations.find((c) => c.id === secretMark.highlightId)?.publishable).toBe(false);
     const refused = await call(`/drafts/${draft.id}/publish`, {
       method: "POST",
@@ -1226,13 +1239,15 @@ describe("nothing can post to an external platform", () => {
       // Web Push posts only to the push service of the owner's own browser, at the address that
       // browser gave, which must be a known push service (decision 528): a notification to the
       // owner, never a post anywhere. That one POST, in sendPush, is the only exception.
+      // The iPhone app's is the same notification through Apple's push service (decision 1116): one
+      // POST, in sendToApp, to a device the owner put on the list, at Apple's address alone.
       // X's batch compliance (decision 668) creates a job at X that checks the posts the library
       // keeps (one POST, in createComplianceJob) and uploads their IDs to the address X gives (one
       // PUT): it removes copies, and never posts anything.
       // Signing in with Google (decision 816) exchanges the code a browser came back with for who
       // it was: one POST, to Google's token endpoint, in redeem. It carries the code and the
       // client's secret, and nothing of a library.
-      const allowed = /\/src\/(web-push|integrations\/x-api|google)\.ts$/.test(file)
+      const allowed = /\/src\/(web-push|apple-push|integrations\/x-api|google)\.ts$/.test(file)
         ? ["POST"]
         : /\/src\/integrations\/x-compliance\.ts$/.test(file)
           ? ["PUT"]
@@ -1246,6 +1261,8 @@ describe("nothing can post to an external platform", () => {
       ).toEqual(allowed);
       if (/web-push\.ts$/.test(file))
         expect(text, file).toMatch(/export async function sendPush[\s\S]*method:\s*"POST"/);
+      if (/apple-push\.ts$/.test(file))
+        expect(text, file).toMatch(/export async function sendToApp[\s\S]*method:\s*"POST"/);
       if (/x-api\.ts$/.test(file))
         expect(text, file).toMatch(
           /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(\s*this\.fetchImpl,\s*`\$\{API\}\/compliance\/jobs`,\s*\{\s*method:\s*"POST"/,

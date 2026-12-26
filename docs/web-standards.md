@@ -140,7 +140,7 @@ Decision 13 has said since the start that saves made offline queue and sync. The
   - Only an answer that settles the change is kept: a success, or a refusal that will not change (400, 404, 409 from the route itself, 422). A 5xx, a 401 and a 429 are not kept: the row is removed, and the repeat runs the change again.
   - A request without the header behaves as today.
 - This is the one change to existing API routes in the epic; part 6 adds new routes for push subscriptions.
-- A change the API refuses (the item was deleted meanwhile) is dropped and listed in a notice, "2 changes could not be applied", with what they were. Conflicts resolve as the architecture says: the last write per field wins.
+- A change the API refuses (the item was deleted meanwhile) is dropped and listed in a notice, "2 changes could not be applied", with what they were. Conflicts resolve as the architecture says: the last write per field wins, by when it was made. A queued move, place in a text or edited note says how long it waited (`Change-Age`, decision 1106).
 - Background Sync is used where it exists (Chrome and Edge): the service worker sends the outbox after the app is closed. Elsewhere the outbox waits for the next opening. The same code sends in both cases.
 - WebMCP tools do not queue: an agent's action fails with a plain "offline" message, so the agent can say so.
 
@@ -208,7 +208,7 @@ A `web+library:` address scheme would let other pages open the Library. Nothing 
 - **WebMCP (milestone 17).** The tools stay in the page (`apps/web/src/webmcp.ts`). The service worker does not touch `/webmcp/*`. Offline, a tool fails with a plain message and queues nothing.
 - **The Chrome extension.** Unchanged. It captures the page the owner sees; the share target passes only a link. Both end in the same save. The extension does not use the web app's service worker or outbox.
 - **The MCP server.** Unchanged.
-- **The iOS and macOS apps (#58).** The installed web app covers opening from the Home Screen or Dock, offline reading, offline highlights, push and the badge. It does not cover the share sheet on iOS, widgets or sending while closed. When #58 is looked at, the first question is whether a share extension alone is enough. The `Idempotency-Key` and the change log serve a native client as they are.
+- **The iOS and macOS apps (#58).** The installed web app covers opening from the Home Screen or Dock, offline reading, offline highlights, push and the badge. It does not cover the share sheet on iOS, widgets or sending while closed. When #58 is looked at, the first question is whether a share extension alone is enough. The `Idempotency-Key` and the change log serve the iPhone app too, through `GET /sync` (decision 1105).
 
 ## Acceptance criteria
 

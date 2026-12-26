@@ -1,52 +1,90 @@
 import AuthenticationServices
 import CryptoKit
+import Network
 import SwiftUI
 
 /// What an action says after it was done, with a way back where there is one (decision 827).
 struct Notice: Identifiable {
     let id = UUID()
     var words: String
-    var undo: (() async throws -> Void)?
+    var undo: (() throws -> Void)?
 }
 
-/// Who is signed in, and what every screen shares: the API, the notice and the Library's changes.
+/// Who is signed in, and what every screen shares: the library on the phone and the notice.
 @Observable
 final class AppModel {
-    let api: API
+    let library: Library
+    let notifications: Notifications
     private let store: SessionStore
     private let isDemo: Bool
     private let waiting: Waiting?
     private var isSavingWaiting = false
+    private var isMeRead = false
+    @ObservationIgnored private var network: NWPathMonitor?
 
     private(set) var isSignedIn = false
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
-    private(set) var me: Me?
-    /// Goes up when the Library changed, so each list reads itself again.
-    private(set) var changes = 0
     var notice: Notice?
     var isAdding = false
     var showsAccount = false
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
-        waiting: Waiting? = Waiting.shared
+        waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
+        files: Files = Files.open(), phone: Phone = SystemPhone(),
+        settings: UserDefaults = .standard
     ) {
-        self.api = api
+        library = Library(api: api, kept: kept, files: files)
+        notifications = Notifications(api: api, phone: phone, store: settings)
         self.waiting = waiting
         self.store = store
         isDemo = demo
         api.token = demo ? "demo" : store.read()
         isSignedIn = api.token != nil
         api.onSessionEnded = { [weak self] in self?.forget() }
+        library.say = { [weak self] words in self?.notice = Notice(words: words) }
     }
 
+    var api: API { library.api }
+    var me: Me? { library.me }
+    var changes: Int { library.changes }
+
+    /// Reads who is signed in, once for each opening of the app: what is kept says it until then.
     func loadMe() async {
-        guard me == nil else { return }
+        guard !isMeRead else { return }
         let asked = member
         guard let found = try? await api.me(), asked == member, isSignedIn else { return }
-        me = found
+        do { try library.belong(to: found) } catch { return }
         if !isDemo { waiting?.belong(to: found.id) }
+        isMeRead = true
+        Task { await notifications.renew() }
+    }
+
+    /// Brings the phone and the API in step: when the app opens, and when a connection is back.
+    func refresh() async {
+        await endWhatWasLeft()
+        guard isSignedIn else { return }
+        await loadMe()
+        await saveWaiting()
+        await library.refresh()
+    }
+
+    /// Follows the phone's connection for as long as the app runs.
+    func followTheNetwork() {
+        guard network == nil, !isDemo else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let isThere = path.status == .satisfied
+            let isSparing = path.isConstrained
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.library.isSparing = isSparing
+                if isThere { await self.refresh() }
+            }
+        }
+        monitor.start(queue: .main)
+        network = monitor
     }
 
     /// Saves what was shared while there was no connection, for the member who shared it.
@@ -55,7 +93,7 @@ final class AppModel {
         isSavingWaiting = true
         defer { isSavingWaiting = false }
         await loadMe()
-        guard let me else { return }
+        guard isMeRead, let me else { return }
         let (saved, refused) = await waiting.save(with: api, for: me.id)
         if saved == 0, refused.isEmpty { return }
         var words: [String] = []
@@ -68,10 +106,12 @@ final class AppModel {
             words.append("Could not save \(first.prefix(80))\(others).")
         }
         notice = Notice(words: words.joined(separator: " "))
-        libraryChanged()
+        await library.sync()
     }
 
-    func libraryChanged() { changes += 1 }
+    /// Keeps a link that could not be saved now, for when there is a connection. False when the
+    /// phone does not take it.
+    func keepLink(_ url: String) -> Bool { !isDemo && waiting?.keep(url, html: nil) == true }
 
     /// Something a member asked for did not work: said where notices are, as the app's sentence.
     func say(_ error: Error) {
@@ -82,44 +122,37 @@ final class AppModel {
     // MARK: The Library's moves, the same wherever an item is listed
 
     @discardableResult
-    func move(_ item: Item, to shelf: Shelf) async -> Item? {
+    func move(_ item: Item, to shelf: Shelf) -> Item? {
         do {
-            let moved = try await api.move(item.id, to: shelf)
-            let from = item.shelf
-            notice = Notice(words: movedWords(item, to: shelf)) { [api] in
-                _ = try await api.move(item.id, to: from)
-            }
-            libraryChanged()
-            return moved
+            try library.make(.move(item: item.id, shelf: shelf))
         } catch {
             say(error)
             return nil
         }
+        let from = item.shelf
+        notice = Notice(words: movedWords(item, to: shelf)) { [library] in
+            try library.make(.move(item: item.id, shelf: from))
+        }
+        return library.kept.item(item.id)
     }
 
     @discardableResult
-    func delete(_ item: Item) async -> Bool {
+    func delete(_ item: Item) -> Bool {
         do {
-            try await api.delete(item.id)
-            notice = Notice(words: "Deleted “\(item.name)”.") { [api] in
-                try await api.restore(item.id)
-            }
-            libraryChanged()
-            return true
+            try library.make(.delete(item: item.id))
         } catch {
             say(error)
             return false
         }
+        notice = Notice(words: "Deleted “\(item.name)”.") { [library] in
+            try library.make(.restore(item: item.id))
+        }
+        return true
     }
 
-    func undo(_ notice: Notice) async {
+    func undo(_ notice: Notice) {
         self.notice = nil
-        do {
-            try await notice.undo?()
-            libraryChanged()
-        } catch {
-            say(error)
-        }
+        do { try notice.undo?() } catch { say(error) }
     }
 
     private func movedWords(_ item: Item, to shelf: Shelf) -> String {
@@ -149,35 +182,89 @@ final class AppModel {
             throw Failure(words: "Signing in did not finish. Try again.", status: 0)
         }
         let session = try await api.session(code: code, verifier: request.verifier)
+        // Before this member turns notifications on: the phone would be the same device.
+        await endWhatWasLeft()
+        store.left.delete()
         guard store.write(session.token) else {
             throw Failure(words: "This iPhone did not keep the sign-in. Try again.", status: 0)
         }
+        // Whose library this is comes first: what another member kept here is deleted before
+        // anything is shown.
         api.token = session.token
+        do {
+            let me = try await api.me()
+            try library.belong(to: me)
+            waiting?.belong(to: me.id)
+        } catch {
+            store.delete()
+            api.token = nil
+            throw error
+        }
+        isMeRead = true
         member += 1
         isSignedIn = true
     }
 
-    /// How many links shared offline signing out would delete, once saving them was tried.
+    /// How many things done offline signing out would delete, once sending them was tried.
     func stillWaiting() async -> Int {
         while isSavingWaiting { try? await Task.sleep(for: .milliseconds(100)) }
         await saveWaiting()
-        guard !isDemo, let waiting, let member = waiting.member else { return 0 }
-        return waiting.count(for: member)
+        await library.sync()
+        guard !isDemo, let waiting, let member = waiting.member else { return library.unsent }
+        return library.unsent + waiting.count(for: member)
     }
 
     /// Ends this app's session, and deletes what still waits: the account sheet asks first. The phone
-    /// forgets the session even when the API cannot be told: it then runs out by itself, and
-    /// Membership can end it.
+    /// is signed out even when the API cannot be told, and tells it when there is a connection.
     func signOut() async {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
-        try? await api.endSession()
+        library.leave(withChanges: true)
+        if let token = api.token {
+            let device = notifications.device
+            if await !end(token, device), !isDemo {
+                store.left.write([token, device].compactMap { $0 }.joined(separator: " "))
+            }
+        }
         forget()
     }
 
+    /// Ends a session, after it took this phone off the member's devices. False when the API did
+    /// not answer; any other answer means there is nothing left to end.
+    private func end(_ token: String, _ device: String?) async -> Bool {
+        let theirs = api.with(token: token)
+        do {
+            if let device { try await theirs.removePush(device) }
+            try await theirs.endSession()
+            return true
+        } catch let failure as Failure {
+            guard let status = failure.status else { return false }
+            return status < 500 && status != 429
+        } catch {
+            return false
+        }
+    }
+
+    /// Tells the API of who signed out while it could not be reached.
+    private func endWhatWasLeft() async {
+        guard !isDemo, let kept = store.left.read() else { return }
+        let parts = kept.split(separator: " ").map(String.init)
+        guard let token = parts.first else { return }
+        if await end(token, parts.count > 1 ? parts[1] : nil), store.left.read() == kept {
+            store.left.delete()
+        }
+    }
+
+    /// The session is over. The library leaves the phone with it; what the member changed and was
+    /// not sent waits for them to sign in again, unless they signed out.
     private func forget() {
-        if !isDemo { store.delete() }
+        if !isDemo {
+            store.delete()
+            Browser.forget()
+        }
         api.token = nil
-        me = nil
+        notifications.forget()
+        library.leave(withChanges: false)
+        isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil
         isAdding = false

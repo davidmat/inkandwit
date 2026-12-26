@@ -9,7 +9,24 @@ export {
   scrollToOffset,
   unpaint,
 } from "./dom";
+export {
+  enclosureKind,
+  fileName,
+  playable,
+  shownEnclosures,
+  withoutShown,
+  youtubeId,
+} from "./entry";
+export { hideVideoPoster, markCaptured, showsSource } from "./item";
+export { type PageLine, type PagePart, pageLines, pagePassage, pageWords } from "./page";
 export { drawPageHighlights, PdfTextLayer, rectsFor } from "./pdf";
+export {
+  cropCanvas,
+  type PageRenderer,
+  type PdfHighlight,
+  PdfView,
+  type PdfViewOptions,
+} from "./pdf-view";
 export { isLong, type LongRecording, type MediaTime } from "./played";
 export { hearPlayer } from "./players";
 export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";

@@ -10,6 +10,9 @@ struct SessionStore {
         self.service = service
     }
 
+    /// Where a session waits that was signed out while the API could not be told.
+    var left: SessionStore { SessionStore(service: "\(service).left") }
+
     private var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "session"]
     }

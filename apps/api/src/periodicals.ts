@@ -73,7 +73,7 @@ export interface CheckMessage {
   sourceId: string;
 }
 
-interface SourceRow {
+export interface SourceRow {
   id: string;
   kind: string;
   address: string;
@@ -95,7 +95,7 @@ interface SourceRow {
   unread_count?: number;
 }
 
-interface EntryRow {
+export interface EntryRow {
   id: string;
   source_id: string;
   url: string;
@@ -115,9 +115,9 @@ interface EntryRow {
   source_title: string | null;
 }
 
-const SOURCE_COLUMNS =
+export const SOURCE_COLUMNS =
   "id, kind, address, title, site_url, settings, cursor, status, error, failures, last_checked_at, next_check_at, created_at, updated_at, name, folder, content, icon_url";
-const ENTRY_COLUMNS =
+export const ENTRY_COLUMNS =
   "e.id, e.source_id, e.url, e.title, e.author, e.published_at, e.summary, e.state, e.item_id, e.sort_at, e.expires_at, e.created_at, e.updated_at, e.read_at, e.content_kind, e.image, COALESCE(s.name, s.title) AS source_title";
 
 /** States in which an entry still waits for the owner or the Librarian, and expires. */
@@ -133,7 +133,7 @@ const VISIBLE = `(e.state IN ${OPEN_STATES} OR (e.state != 'expired' AND e.expir
 const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.user_id = sources.user_id
   AND e.source_id = sources.id AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
 
-function toSource(row: SourceRow): Source {
+export function toSource(row: SourceRow): Source {
   return {
     id: row.id,
     kind: row.kind,
@@ -155,7 +155,7 @@ function toSource(row: SourceRow): Source {
   };
 }
 
-function toEntry(row: EntryRow): Entry {
+export function toEntry(row: EntryRow): Entry {
   return {
     id: row.id,
     sourceId: row.source_id,
@@ -575,17 +575,21 @@ export class Periodicals {
     return row ? toEntry(row) : null;
   }
 
-  /** Marks an entry read or unread for the owner (decision 434). */
-  async markRead(id: string, read: boolean): Promise<Entry | null> {
+  /**
+   * Marks an entry read or unread for the owner (decision 434). `made` is when they did it: one
+   * that was sent late does not undo what they said later (decision 1106).
+   */
+  async markRead(id: string, read: boolean, made = now()): Promise<Entry | null> {
     const at = now();
-    const readAt = read ? at : null;
-    const [updated] = await this.db.batch([
+    const readAt = read ? made : null;
+    await this.db.batch([
       this.db
         .prepare(
           `UPDATE entries SET read_at = CASE WHEN ?1 IS NULL THEN NULL ELSE COALESCE(read_at, ?1) END,
-             updated_at = ?2 WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL`,
+             read_set_at = ?5, updated_at = ?2
+           WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL AND COALESCE(read_set_at, 0) <= ?5`,
         )
-        .bind(readAt, at, this.userId, id),
+        .bind(readAt, at, this.userId, id, made),
       this.db
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
@@ -594,24 +598,25 @@ export class Periodicals {
         )
         .bind(at, this.userId, id),
     ]);
-    if (!updated?.meta.changes) return null;
     return this.getEntry(id);
   }
 
   /**
    * Marks as read every unread entry still in Periodicals, of one source, one folder or all, that
-   * arrived at or before `before`: what the owner had in the list when they asked.
+   * arrived at or before `before`: what the owner had in the list when they asked. One marked
+   * unread after `made`, when they asked, stays so.
    */
-  async markAllRead(scope: MarkAllRead): Promise<number> {
+  async markAllRead(scope: MarkAllRead, made = now()): Promise<number> {
     const at = now();
     const conditions = [
       "e.user_id = ?",
       "e.deleted_at IS NULL",
       "e.read_at IS NULL",
       "e.created_at <= ?",
+      "COALESCE(e.read_set_at, 0) <= ?",
       VISIBLE,
     ];
-    const values: unknown[] = [this.userId, scope.before, at];
+    const values: unknown[] = [this.userId, scope.before, made, at];
     if (scope.source) {
       conditions.push("e.source_id = ?");
       values.push(scope.source);
@@ -628,10 +633,12 @@ export class Periodicals {
            SELECT user_id, 'entry', id, 'upsert', json_object('readAt', ?, 'updatedAt', ?), ?
            FROM entries WHERE id IN (${due}) ORDER BY sort_at, id`,
         )
-        .bind(at, at, at, ...values),
+        .bind(made, at, at, ...values),
       this.db
-        .prepare(`UPDATE entries SET read_at = ?, updated_at = ? WHERE id IN (${due})`)
-        .bind(at, at, ...values),
+        .prepare(
+          `UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (${due})`,
+        )
+        .bind(made, made, at, ...values),
     ]);
     return updated?.meta.changes ?? 0;
   }
@@ -662,15 +669,21 @@ export class Periodicals {
     ];
   }
 
-  /** Records that the owner saved an entry as an item. */
-  async markSaved(entryId: string, itemId: string): Promise<Entry | null> {
+  /**
+   * Records that the owner saved an entry as an item, which also marks it read. `made` is when
+   * they saved it: what they said later about read or unread stays (decision 1106).
+   */
+  async markSaved(entryId: string, itemId: string, made = now()): Promise<Entry | null> {
     const at = now();
     await this.db.batch([
       this.db
         .prepare(
-          "UPDATE entries SET state = 'saved', item_id = ?, read_at = COALESCE(read_at, ?), updated_at = ? WHERE user_id = ? AND id = ?",
+          `UPDATE entries SET state = 'saved', item_id = ?1,
+             read_at = CASE WHEN COALESCE(read_set_at, 0) <= ?2 THEN COALESCE(read_at, ?2) ELSE read_at END,
+             read_set_at = MAX(COALESCE(read_set_at, 0), ?2), updated_at = ?3
+           WHERE user_id = ?4 AND id = ?5`,
         )
-        .bind(itemId, at, at, this.userId, entryId),
+        .bind(itemId, made, at, this.userId, entryId),
       this.db
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)

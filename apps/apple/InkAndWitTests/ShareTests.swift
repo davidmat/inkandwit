@@ -20,6 +20,11 @@ struct ShareTests {
         API(base: URL(string: "https://api.example")!, transport: door)
     }
 
+    /// The links a door was asked to save.
+    private func saves(_ door: StandIn) -> [URLRequest] {
+        door.asked.filter { $0.url?.path() == "/items" }
+    }
+
     private func body(_ request: URLRequest) -> [String: String]? {
         request.httpBody.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
     }
@@ -85,16 +90,17 @@ struct ShareTests {
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
         defer { store.delete() }
-        let app = AppModel(api: api(door), store: store, waiting: waiting())
+        let app = AppModel(
+            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory())
         await app.saveWaiting()
         #expect(app.notice == nil, "still offline")
         isOffline = false
         await app.saveWaiting()
         #expect(app.notice?.words == "Saved a link you shared offline.")
-        #expect(body(door.asked.last!)?["html"] == "<p>here</p>")
-        let count = door.asked.count
+        #expect(body(saves(door).last!)?["html"] == "<p>here</p>")
+        let count = saves(door).count
         await app.saveWaiting()
-        #expect(door.asked.count == count, "saved once")
+        #expect(saves(door).count == count, "saved once")
     }
 
     @Test func whatOneMemberSharedIsNeverSavedForAnother() async {
@@ -112,7 +118,8 @@ struct ShareTests {
         let away = StandIn { _ in throw URLError(.notConnectedToInternet) }
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
-        let app = AppModel(api: api(away), store: store, waiting: waiting(for: "ada"))
+        let app = AppModel(
+            api: api(away), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory())
         #expect(await app.stillWaiting() == 1, "said before it is deleted")
         await app.signOut()
         #expect(store.read() == nil)
@@ -127,7 +134,8 @@ struct ShareTests {
         let store = SessionStore(service: "test.\(UUID())")
         defer { store.delete() }
         #expect(store.write("app.old"))
-        let app = AppModel(api: api(ended), store: store, waiting: waiting(for: "ada"))
+        let app = AppModel(
+            api: api(ended), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory())
         await app.saveWaiting()
         #expect(!app.isSignedIn)
         #expect(waiting().count(for: "ada") == 1)
@@ -171,7 +179,8 @@ struct ShareTests {
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
         defer { store.delete() }
-        let app = AppModel(api: api(door), store: store, waiting: waiting())
+        let app = AppModel(
+            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory())
         await app.saveWaiting()
         #expect(
             app.notice?.words

@@ -1,34 +1,55 @@
 import SwiftUI
 
-/// Search over items, highlights and notes. Encyclopedia pages join with part 3 (#58).
+/// Search over items, highlights, notes and the pages of the Encyclopedia.
 struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var words = Self.asked
     @State private var results: [SearchResult]?
     @State private var failure: Failure?
     @State private var attempt = 0
+    /// The API could not be reached, and these were found on the phone.
+    @State private var isLocal = false
 
     var body: some View {
         NavigationStack {
-            List(results ?? [], id: \.self) { result in
-                if let item = result.itemId {
-                    NavigationLink(value: item) { row(result) }
-                        .navigationLinkIndicatorVisibility(.hidden)
+            List {
+                if isLocal, results?.isEmpty == false {
+                    Text(Self.local)
+                        .font(.meta)
+                        .foregroundStyle(Ink.inkMuted)
                         .listRowBackground(Color.clear)
-                        .listRowSeparatorTint(Ink.hairline.color)
-                        .listRowInsets(
-                            EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+                        .listRowSeparator(.hidden)
+                }
+                ForEach(results ?? [], id: \.self) { result in
+                    if let place = result.place {
+                        NavigationLink(value: place) { row(result) }
+                            .navigationLinkIndicatorVisibility(.hidden)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparatorTint(Ink.hairline.color)
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: 12, leading: Theme.margin, bottom: 12,
+                                    trailing: Theme.margin))
+                    }
                 }
             }
             .listStyle(.plain)
             .onPaper()
             .overlay { state }
             .navigationTitle("Search")
-            .navigationDestination(for: String.self) { ItemScreen(id: $0) }
-            .searchable(text: $words, prompt: "Items, highlights and notes")
+            .libraryPlaces()
+            .searchable(text: $words, prompt: "Items, highlights, notes and pages")
         }
         .task(id: "\(attempt) \(words)") { await search() }
+        // What is found on the phone follows what the phone holds: its first reading may still run.
+        .onChange(of: app.changes) {
+            guard isLocal, results != nil else { return }
+            results = app.library.kept.search(words)
+        }
     }
+
+    private static let local =
+        "Without a connection, only titles, highlights and notes on this iPhone are searched."
 
     @ViewBuilder private var state: some View {
         if let failure {
@@ -37,7 +58,8 @@ struct SearchScreen: View {
             ContentUnavailableView {
                 Text("Nothing found").font(.heading)
             } description: {
-                Text("No item, highlight or note matches “\(words)”.").font(.label)
+                Text(isLocal ? Self.local : "No item, highlight, note or page matches “\(words)”.")
+                    .font(.label)
             }
             .foregroundStyle(Ink.ink)
         }
@@ -58,6 +80,7 @@ struct SearchScreen: View {
         switch result.kind {
         case .highlight: "Highlight"
         case .note: "Your note"
+        case .page: result.pageKind.map(kindWords) ?? "Page"
         default: "Item"
         }
     }
@@ -72,9 +95,15 @@ struct SearchScreen: View {
         // The member is still typing: one question for a word, not one for each letter.
         guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
         do {
-            let found = try await app.api.search(asked).results.filter { $0.itemId != nil }
+            let found = try await app.api.search(asked).results.filter { $0.place != nil }
             guard !Task.isCancelled else { return }
             results = found
+            isLocal = false
+            failure = nil
+        } catch let error as Failure where error.isOffline {
+            guard !Task.isCancelled else { return }
+            results = app.library.kept.search(asked)
+            isLocal = true
             failure = nil
         } catch let error as Failure {
             results = nil
@@ -88,5 +117,13 @@ struct SearchScreen: View {
         #else
             ""
         #endif
+    }
+}
+
+extension SearchResult {
+    /// What it opens: a page, or the item it is of, at the highlight.
+    var place: LibraryPlace? {
+        if kind == .page { return .page(id) }
+        return itemId.map { .item($0, at: kind == .highlight ? id : nil) }
     }
 }
