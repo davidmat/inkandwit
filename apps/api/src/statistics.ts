@@ -21,6 +21,8 @@
  */
 import { monthStart, WORKLOADS } from "@library/ai";
 import {
+  CAPACITY_LIMITS,
+  CAPACITY_NEAR,
   FAILURE_KINDS,
   type FailureKind,
   INTEGRATIONS,
@@ -29,6 +31,7 @@ import {
   type PortalStatistics,
   STAT_DAYS_MAX,
   STAT_STAGES,
+  STAT_STORES,
   STAT_UPKEEP,
 } from "@library/schema";
 import { CEILING_KEY, ceilingMicroEur, dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
@@ -331,13 +334,15 @@ export type Told = Record<string, Record<string, number>>;
  * A day that is closed is never counted again, so what a store tells of one after it closed (a
  * stage that ended a minute before midnight, told by an alarm an hour later) is added to the
  * day's figures directly. What is told of a day still open waits in `stat_stores` for the count.
- * `library` is the store's database: the register is found from it.
+ * `library` is the store's database: the register is found from it. `measured` is what only the
+ * store itself can say of what there is now (that it is there, and its size, `storeMeasures`).
  */
 export async function tellStatistics(
   library: D1Database,
   member: string,
   told: Told = {},
   at = now(),
+  measured: Record<string, number> = {},
 ): Promise<Told> {
   const today = dayStart(at);
   // From the day before the last day it told of: a day it told as "today" may have gone on.
@@ -357,6 +362,7 @@ export async function tellStatistics(
   const stock = counted[0]?.results[0] ?? {};
   adder(holds)("items", stock.items);
   adder(holds)("pages", stock.pages);
+  for (const [name, value] of Object.entries(measured)) adder(holds)(name, value);
   const next: Told = { [NOW]: Object.fromEntries(holds) };
   days.forEach((day, index) => {
     const figures = new Map<string, number>();
@@ -384,6 +390,18 @@ export async function tellStatistics(
   }
   if (statements.length > 0) await register.batch(statements);
   return next;
+}
+
+/**
+ * What a store says of itself, from the size of its SQLite: one store, its bytes, and whether it
+ * is near what one store holds (decision 1155). Sums of these are all the register keeps.
+ */
+export function storeMeasures(bytes: number): Record<string, number> {
+  return {
+    [STAT_STORES.stores]: 1,
+    [STAT_STORES.bytes]: bytes,
+    [STAT_STORES.near]: bytes >= CAPACITY_NEAR * CAPACITY_LIMITS.storeBytes ? 1 : 0,
+  };
 }
 
 /**

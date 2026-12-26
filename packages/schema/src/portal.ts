@@ -214,6 +214,17 @@ export const STAT_CAPACITY = {
 } as const;
 
 /**
+ * What the libraries in stores of their own measure (decision 1155): each store tells the register
+ * that it is there, the size of its SQLite, and whether that is past `CAPACITY_NEAR` of what one
+ * store holds. The register adds them up, so it knows no store's size, only the sums.
+ */
+export const STAT_STORES = {
+  stores: "stores",
+  bytes: "stores.bytes",
+  near: "stores.near",
+} as const;
+
+/**
  * The tables whose weight is measured once a day: the ones that grow with every item, entry, page
  * or run, and the record of the schedule's runs, which grows with time alone. A table's figures are its rows and the bytes of what its rows hold, without the indexes
  * and the pages' own overhead, which only the file's size shows.
@@ -257,6 +268,8 @@ export function tableFigures(table: CapacityTable): {
  */
 export const CAPACITY_LIMITS = {
   databaseBytes: 10_000_000_000,
+  /** One member's store, a SQLite Durable Object. */
+  storeBytes: 10_000_000_000,
   vectors: 20_000_000,
   members: 50_000,
 } as const;

@@ -1472,6 +1472,8 @@ describe("the pages", () => {
     expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
     // Nothing is near its limit, so no line says so.
     expect(html).not.toContain('role="status"');
+    // And nobody's library is in a store of its own, so nothing is said of stores.
+    expect(html).not.toContain("Libraries in stores of their own");
     // The database is said from half, where the vectors at the same share are not yet.
     library.figures = week(
       {
@@ -1486,6 +1488,26 @@ describe("the pages", () => {
     expect(half.match(/role="status"/g)).toHaveLength(1);
     expect(half).toContain("<b>The database</b>: 5.5 GB of 10.0 GB, 55%.");
     expect(half).toContain("where a library lives has to be decided by now");
+
+    // Libraries in stores of their own: what the stores said of themselves, as sums.
+    library.figures = week(
+      {
+        items: last(100),
+        stores: last(3),
+        "stores.bytes": last(9_600_000_000),
+        "stores.near": last(1),
+      },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const own = await (await get("/statistics?days=7", cookie)).text();
+    expect(own).toContain(row("Libraries in a store of their own", "3"));
+    expect(own).toContain(row("They hold, together", "9.6 GB"));
+    expect(own).toContain(row("A store holds, on average", "3.2 GB"));
+    expect(own).toContain(row("A store holds at most", "10.0 GB"));
+    expect(own).toContain(row("Stores past 70% of that", "1"));
+    expect(own.match(/role="status"/g)).toHaveLength(1);
+    expect(own).toContain("<b>Stores near what one holds</b>: 1 of 3, each past 70% of 10.0 GB.");
 
     // A day with the file's size and no weighing yet (the first hour after a deploy): the day
     // before answers, and where no day was weighed a table shows no weight, not none.
