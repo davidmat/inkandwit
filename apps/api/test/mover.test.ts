@@ -259,7 +259,7 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(count(await kept(fay.id, env.DB))).toBe(0);
   }, 180_000);
 
-  it("compares a table too large for one step in several, from the row it reached", async () => {
+  it("compares a table too large for one step in several, and deletes it in several", async () => {
     const gil = await member("Gil, with many notes");
     const item = await env.DB.prepare("SELECT id FROM items WHERE user_id = ? LIMIT 1")
       .bind(gil.id)
@@ -279,16 +279,18 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     // A step may ask ten times: the notes alone take more than that to read in both places.
     useStepCalls(10);
     const midway: { table_at: number; row_at: number; side: string }[] = [];
+    const leaving: { flag: string | null; left: number }[] = [];
     try {
       let at = Date.now() + 3600_000;
       for (let step = 0; step < 150; step++) {
         at += 60_000;
         const next = await moveStep(testEnv, gil.id, at);
         const row = await env.DB.prepare(
-          "SELECT table_at, row_at, sums, tries, restarts FROM store_moves WHERE user_id = ?",
+          "SELECT state, table_at, row_at, sums, tries, restarts FROM store_moves WHERE user_id = ?",
         )
           .bind(gil.id)
           .first<{
+            state: string;
             table_at: number;
             row_at: number;
             sums: string;
@@ -303,6 +305,8 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
             row_at: row.row_at,
             side: (JSON.parse(row.sums) as { side: string }).side,
           });
+        if (row?.state === "leaving")
+          leaving.push({ flag: await flagOf(gil.id), left: count(await kept(gil.id, env.DB)) });
         if ("ended" in next) break;
       }
     } finally {
@@ -317,6 +321,12 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
       side: "here",
     });
     expect(midway.some((at) => at.row_at > 0)).toBe(true);
+    // Its rows left the database in several steps too, after the flag turned: fewer each time.
+    expect(leaving.length).toBeGreaterThan(1);
+    expect(leaving.every((seen) => seen.flag === "own")).toBe(true);
+    const left = leaving.map((seen) => seen.left);
+    expect(left).toEqual([...left].sort((a, b) => b - a));
+    expect(left[0]).toBeGreaterThan(left.at(-1) as number);
     expect(await move(gil.id)).toMatchObject({ state: "done" });
     expect(await flagOf(gil.id)).toBe("own");
     expect(await kept(gil.id, store(gil.id))).toEqual(before);

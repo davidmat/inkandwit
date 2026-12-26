@@ -184,7 +184,7 @@ export class MemberStore extends DurableObject<Env> {
     const at = Date.now();
     let next: number | null;
     try {
-      if (!(await this.lives(member))) return;
+      if (!(await this.lives(member, true))) return;
     } catch (error) {
       // The register did not answer: the look is tried again as one that failed is.
       console.error("A store could not ask where its library lives", error);
@@ -286,14 +286,21 @@ export class MemberStore extends DurableObject<Env> {
     }
   }
 
-  /** Whether the register says this member's library lives here. */
-  private async lives(member: string): Promise<boolean> {
+  /**
+   * Whether the register says this member's library lives here. `settled`: and its rows have
+   * left the database, which the mover deletes after it turned the flag (decision 1158). Until
+   * then the database's rows are still counted there, and the store tells nothing.
+   */
+  private async lives(member: string, settled = false): Promise<boolean> {
     const given = standIns?.() ?? {};
-    const flag = await (given.DB ?? this.env.DB)
-      .prepare("SELECT store FROM users WHERE id = ?")
+    const row = await (given.DB ?? this.env.DB)
+      .prepare(
+        `SELECT store, EXISTS (SELECT 1 FROM store_moves m WHERE m.user_id = users.id
+           AND m.ended_at IS NULL) AS leaving FROM users WHERE id = ?`,
+      )
       .bind(member)
-      .first<string>("store");
-    return flag === "own";
+      .first<{ store: string; leaving: number }>();
+    return row?.store === "own" && !(settled && row.leaving);
   }
 
   /**

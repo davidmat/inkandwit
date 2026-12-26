@@ -12,9 +12,11 @@
  * 4. `checking`: each table is read again in both places and the count of its rows and a sum
  *    over every value are compared. A difference begins the copy again. A table too large for
  *    one step is gone on with in the next: the sums so far and the row reached are in the row.
- * 5. One batch of the database then turns `store` to `own` and deletes the member's rows here.
- *    The statement that turns it counts every table once more, so rows that came or went since
- *    the comparison leave the flag as it was, and the copy begins again.
+ * 5. One batch of the database then turns `store` to `own`. The statement that turns it counts
+ *    every table once more, so rows that came or went since the comparison leave the flag as it
+ *    was, and the copy begins again.
+ * 6. `leaving`: the member's rows here are deleted, some at a time. From the turn on the move
+ *    can only end done: nothing gives the library back to the database.
  *
  * Nothing here reads a library's words into a log or the row: the row holds numbers.
  */
@@ -33,7 +35,7 @@ export type MoveMessage = { stage: "move"; userId: string };
 export const MOVE_FAILURES = ["differs", "tries", "account"] as const;
 export type MoveFailure = (typeof MOVE_FAILURES)[number];
 
-type State = "asked" | "waiting" | "copying" | "checking" | "done" | "failed";
+type State = "asked" | "waiting" | "copying" | "checking" | "leaving" | "done" | "failed";
 
 interface Move {
   user_id: string;
@@ -79,6 +81,8 @@ const LOOK_AT = 500;
 const PAGE_BYTES = 1_000_000;
 /** Rows one statement of a store's batch writes are one: a row's values are its arguments. */
 const ROWS_A_CALL = 50;
+/** Rows one statement deletes from the database once the library has moved. */
+const LEAVE_ROWS = 500;
 
 /**
  * The library's tables in the order they are filled: an account's removal deletes a table before
@@ -190,13 +194,18 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
   } catch (error) {
     // The error's words may be a statement's, with a row's values: only that it failed is kept.
     console.error("A step of a library's move failed", error instanceof Error ? error.name : "");
-    if (held.tries + 1 >= MOVE_TRIES) return fail(env, userId, "tries");
+    if (held.tries + 1 >= MOVE_TRIES) {
+      const given = await fail(env, userId, "tries");
+      if (given) return given;
+    }
+    // Counted, and tried again: also after the flag turned, when giving up is no longer a way
+    // out and the rows that are left here wait for a step that gets through.
     await env.DB.prepare(
-      "UPDATE store_moves SET lease_until = 0, tries = tries + 1 WHERE user_id = ?",
+      "UPDATE store_moves SET lease_until = 0, tries = MIN(tries + 1, ?2) WHERE user_id = ?1",
     )
-      .bind(userId)
+      .bind(userId, MOVE_TRIES)
       .run();
-    next = { again: 30 * (held.tries + 1) };
+    next = { again: 30 * Math.min(held.tries + 1, 2 * MOVE_TRIES) };
   }
   if ("again" in next)
     await env.INGEST.send({ stage: "move", userId } satisfies MoveMessage, {
@@ -205,8 +214,25 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
   return next;
 }
 
-/** The library is the database's again, and the store is emptied of the copy. */
-async function fail(env: MoveEnv, userId: string, reason: MoveFailure): Promise<Next> {
+/**
+ * The library is the database's again, and the store is emptied of the copy. Null, and nothing
+ * done, once the flag has turned: the library then lives in its store, the store refuses to be
+ * emptied, and the move can only go on.
+ */
+async function fail(env: MoveEnv, userId: string, reason: MoveFailure): Promise<Next | null> {
+  const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
+    .bind(userId)
+    .first<string>("store");
+  if (flag === "own") {
+    // A move that had not turned it has nothing to give back either: it ends as it is.
+    const ended = await env.DB.prepare(
+      `UPDATE store_moves SET state = 'failed', reason = ?2, ended_at = ?3, lease_until = 0
+       WHERE user_id = ?1 AND ended_at IS NULL AND state <> 'leaving'`,
+    )
+      .bind(userId, reason, now())
+      .run();
+    return ended.meta.changes ? { ended: "failed" } : null;
+  }
   // The store first: once the flag says `shared`, a store that still held rows would be a second
   // copy that nothing deletes from.
   await storeOf(env, userId).clear(userId);
@@ -242,8 +268,20 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
     .first<{ store: string; removal_at: number | null }>();
   // An account that is gone, or whose time to undo its deletion has passed, is not moved: the
   // removal takes its rows where they are.
-  if (!account || account.store === "own") return fail(env, userId, "account");
-  if (account.removal_at !== null && account.removal_at <= at) return fail(env, userId, "account");
+  const until = Date.now() + STEP_MS;
+  let calls = 0;
+  const over = () => Date.now() >= until || calls >= stepCalls;
+  const spend = (asked: number) => {
+    calls += asked;
+  };
+  // After the turn the library lives in its store whatever became of the account since: what
+  // is left of it here is deleted.
+  if (move.state === "leaving") return leave(env, userId, move.table_at, at, over, spend);
+  const gone =
+    !account ||
+    account.store === "own" ||
+    (account.removal_at !== null && account.removal_at <= at);
+  if (gone) return (await fail(env, userId, "account")) ?? { ended: "done" };
   const store = storeOf(env, userId);
   let state = move.state;
 
@@ -276,9 +314,6 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
   }
 
   const tables = moveOrder();
-  const until = Date.now() + STEP_MS;
-  let calls = 0;
-  const over = () => Date.now() >= until || calls >= stepCalls;
 
   if (state === "copying") {
     let { table_at: tableAt, row_at: rowAt, rows } = move;
@@ -354,12 +389,13 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
     if (over() && tableAt + 1 < tables.length) return { again: 0 };
   }
 
-  return turn(env, move, tables, counts, at);
+  return turn(env, move, tables, counts, at, over, spend);
 }
 
 /** The two places differed: the copy is begun again, a few times. */
 async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
-  if (move.restarts >= MOVE_RESTARTS) return fail(env, move.user_id, "differs");
+  if (move.restarts >= MOVE_RESTARTS)
+    return (await fail(env, move.user_id, "differs")) ?? { ended: "done" };
   if (!(await storeOf(env, move.user_id).clear(move.user_id)))
     throw new Error("the store was not emptied");
   // It waits again first, as long as a move just asked for: what differed was written by work
@@ -374,10 +410,10 @@ async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
 }
 
 /**
- * Turns the flag and deletes the member's rows from the database, in one batch. The statement
- * that turns it holds each table to the count that was compared, and every other statement of
- * the batch does its work only once the flag says `own`: so either the library is in its store
- * and nowhere else, or nothing changed.
+ * Turns the flag, in one batch of the database. The statement that turns it holds each table to
+ * the count that was compared, and every other statement of the batch does its work only once
+ * the flag says `own`: so either the library is in its store, or nothing changed. The member's
+ * rows here then leave (`leave`), which begins in this step.
  */
 async function turn(
   env: MoveEnv,
@@ -385,14 +421,13 @@ async function turn(
   tables: string[],
   counts: Record<string, number>,
   at: number,
+  over: () => boolean,
+  spend: (calls: number) => void,
 ): Promise<Next> {
   const userId = move.user_id;
   const same = tables
     .map((table) => `(SELECT COUNT(*) FROM ${table} WHERE user_id = ?1) = ${Number(counts[table])}`)
     .join(" AND ");
-  const moved = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND store = 'own')";
-  // Deleted as an account's removal deletes: a table before every table it points to.
-  const leaving = [...tables].reverse();
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE users SET store = 'own' WHERE id = ?1 AND store = 'moving' AND ${same}`,
@@ -401,27 +436,75 @@ async function turn(
     env.DB.prepare(
       `INSERT OR REPLACE INTO report_marks (id, user_id, expires_at)
        SELECT id, user_id, expires_at FROM reports
-       WHERE user_id = ?1 AND ended_at IS NULL AND expires_at > ?2 AND ${moved}`,
+       WHERE user_id = ?1 AND ended_at IS NULL AND expires_at > ?2 AND ${MOVED}`,
     ).bind(userId, at),
-    ...leaving.map((table) =>
-      env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?1 AND ${moved}`).bind(userId),
-    ),
     env.DB.prepare(
-      `UPDATE store_moves SET state = 'done', ended_at = ?2, lease_until = 0
-       WHERE user_id = ?1 AND ${moved}`,
-    ).bind(userId, at),
+      `UPDATE store_moves SET state = 'leaving', table_at = 0, row_at = 0, sums = ''
+       WHERE user_id = ?1 AND ${MOVED}`,
+    ).bind(userId),
   ]);
   const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
     .bind(userId)
     .first<string>("store");
+  spend(2);
   // A row came or went after its table was compared.
   if (flag !== "own") return again(env, move, at);
+  return leave(env, userId, 0, at, over, spend);
+}
+
+const MOVED = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND store = 'own')";
+
+/**
+ * The member's rows leave the database, now that the library is in its store and nothing reads
+ * them here: a table at a time and some rows at a time, since a library of any size deleted in
+ * one transaction would meet the database's limits and never move. Deleted as an account's
+ * removal deletes, a table before every table it points to. A step that stops goes on with the
+ * table it reached, and what it deleted stays deleted. Each statement works only while the
+ * flag says `own`.
+ */
+async function leave(
+  env: MoveEnv,
+  userId: string,
+  from: number,
+  at: number,
+  over: () => boolean,
+  spend: (calls: number) => void,
+): Promise<Next> {
+  const leaving = [...moveOrder()].reverse();
+  for (let tableAt = from; tableAt < leaving.length; tableAt++) {
+    const table = leaving[tableAt] as string;
+    for (;;) {
+      const gone = await env.DB.prepare(
+        `DELETE FROM ${table} WHERE rowid IN
+           (SELECT rowid FROM ${table} WHERE user_id = ?1 LIMIT ${LEAVE_ROWS}) AND ${MOVED}`,
+      )
+        .bind(userId)
+        .run();
+      spend(1);
+      if (gone.meta.changes < LEAVE_ROWS) break;
+      if (over()) {
+        await save(env, userId, "table_at = ?2", tableAt);
+        return { again: 0 };
+      }
+    }
+    if (over() && tableAt + 1 < leaving.length) {
+      await save(env, userId, "table_at = ?2", tableAt + 1);
+      return { again: 0 };
+    }
+  }
+  await env.DB.prepare(
+    `UPDATE store_moves SET state = 'done', ended_at = ?2, lease_until = 0
+     WHERE user_id = ?1 AND state = 'leaving'`,
+  )
+    .bind(userId, at)
+    .run();
   // The Librarian that worked on the database is ended: the member's is now the one beside the
   // store (decision 1006). Neither call can fail the move, which is done.
   await librarianOf(env, userId, "shared")
     .moved(userId)
     .catch(() => {});
-  // The store looks at its scheduled work, and tells the statistics, from now on.
+  // The store looks at its scheduled work, and tells the statistics, from now on: only now,
+  // when the database no longer counts the rows.
   await storeOf(env, userId)
     .begin(userId)
     .catch(() => {});

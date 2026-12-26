@@ -5,7 +5,7 @@
 CREATE TABLE store_moves (
   user_id TEXT PRIMARY KEY REFERENCES users(id),
   state TEXT NOT NULL DEFAULT 'asked'
-    CHECK (state IN ('asked', 'waiting', 'copying', 'checking', 'done', 'failed')),
+    CHECK (state IN ('asked', 'waiting', 'copying', 'checking', 'leaving', 'done', 'failed')),
   table_at INTEGER NOT NULL DEFAULT 0,   -- how many tables are done in this state
   row_at INTEGER NOT NULL DEFAULT 0,     -- the number of the last row done in the table under way
   counts TEXT NOT NULL DEFAULT '{}',     -- rows in each table that was compared, as JSON
