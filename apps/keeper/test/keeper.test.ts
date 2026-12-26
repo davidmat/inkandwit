@@ -965,6 +965,8 @@ describe("a library in a store of its own", () => {
     // In her store she then deleted something for good.
     await stores.prepare("DELETE FROM search_index WHERE user_id = ?").bind(ann.id).run();
     const inHerStore = await everythingOf(ann.id, stores);
+    // The night after, her store was copied: the newest backup knows there is one.
+    await backup();
 
     // The database is lost and comes back from that day. Her store says it holds her library.
     await empty(env.TRIAL);
@@ -997,6 +999,28 @@ describe("a library in a store of its own", () => {
     // His is in the database, whole, as that day.
     expect(await storeOf(ben.id)).toBe("shared");
     expect(await everythingOf(ben.id, env.TRIAL)).toEqual(await everythingOf(ben.id));
+    await empty(env.TRIAL);
+
+    // A store that cannot be asked is not a reason to stop: the newest backup answers for it.
+    // It holds a copy of her store and none of his, so hers is left where it is.
+    await env.TRIAL.batch(manifest.schema.sql.map((sql) => env.TRIAL.prepare(sql)));
+    useStores(
+      () => stores,
+      () => {
+        throw new Error("the store is away");
+      },
+    );
+    const again = id();
+    await restore({ ...env, LIBRARY_DB: env.TRIAL }, atOnce, again, {
+      kind: "database",
+      backup: manifest.id,
+    });
+    expect(await outcome(again)).toMatchObject({ error: null });
+    expect(await storeOf(ann.id)).toBe("own");
+    expect(
+      Object.keys(await everythingOf(ann.id, env.TRIAL)).filter((table) => inStore(table)),
+    ).toEqual([]);
+    expect(await storeOf(ben.id)).toBe("shared");
     await empty(env.TRIAL);
   });
 

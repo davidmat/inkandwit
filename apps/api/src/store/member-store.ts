@@ -323,7 +323,11 @@ export class MemberStore extends DurableObject<Env> {
    * older than the move (decision 1159): the store is then the only one that knows.
    */
   async holds(member: string): Promise<boolean> {
-    if (!(await this.isOf(member))) return false;
+    // Asked without `isOf`, which notes the member: a store that was never used stays empty.
+    const name = this.ctx.id.name;
+    if (name !== undefined && name !== member) return false;
+    const kept = await this.ctx.storage.get<string>("member");
+    if (kept !== undefined && kept !== member) return false;
     return (await this.ctx.storage.get<boolean>(HOLDS)) === true;
   }
 

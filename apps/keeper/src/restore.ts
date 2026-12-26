@@ -475,7 +475,7 @@ async function database(
       : await deletedSince(env, steps, manifest, await readManifest(env, newest), instance);
   // A library that was moved into its member's store after this backup is still among the
   // backup's rows of the database. It is not put back here: the store has it, as it is now.
-  const moved = await movedSince(env, steps, manifest);
+  const moved = await movedSince(env, steps, manifest, newest);
   const total = { rows: 0, skipped: 0, files: 0 };
   for (const table of target.tables) {
     // Which migrations ran is the new database's own to say.
@@ -520,16 +520,41 @@ async function database(
 /** Stores asked in one step. */
 const STORES_A_STEP = 200;
 
+/** The members whose store a backup holds a copy of: their library was in it that night. */
+async function storesIn(env: Env, backup: string): Promise<string[]> {
+  const all: string[] = [];
+  const prefix = `db/${backup}/stores/`;
+  let cursor: string | undefined;
+  do {
+    const page = await env.BACKUPS.list({ prefix, delimiter: "/", ...(cursor ? { cursor } : {}) });
+    all.push(...page.delimitedPrefixes.map((p) => p.slice(prefix.length, -1)));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return all;
+}
+
 /**
  * The members of a backup whose library the backup has in the database and their store now says
  * it holds (decision 1159): moved since. Each store is asked, since the register that knew is the
- * thing being put back. A keeper that reaches no store has none to ask, and no library has moved.
+ * thing being put back, and a move made today is in no backup. Asking writes nothing, so the
+ * store of a member who never moved stays as empty as it was. A store that cannot be asked does
+ * not stop the restore, which is run when things are already wrong: the newest backup then
+ * answers for it, which holds a copy of every store there was that night. A keeper that reaches
+ * no store has none to ask, and no library has moved.
  */
-async function movedSince(env: Env, steps: Steps, manifest: Manifest): Promise<Set<string>> {
+async function movedSince(
+  env: Env,
+  steps: Steps,
+  manifest: Manifest,
+  newest: string,
+): Promise<Set<string>> {
   const moved = new Set<string>();
   if (!reachesStores(env)) return moved;
   const users = manifest.schema.tables.find((t) => t.name === "users");
   if (!users) return moved;
+  const inStores = new Set(
+    await steps.do("stores of the newest backup", () => storesIn(env, newest)),
+  );
   const id = users.columns.findIndex((c) => c.name === "id") + 1;
   const store = users.columns.findIndex((c) => c.name === "store") + 1;
   for (const [n, chunk] of (manifest.chunks.users ?? []).entries()) {
@@ -543,8 +568,10 @@ async function movedSince(env: Env, steps: Steps, manifest: Manifest): Promise<S
     for (let from = 0; from < ids.length; from += STORES_A_STEP) {
       const there = await steps.do(`moved since ${n + 1}.${from / STORES_A_STEP + 1}`, async () => {
         const holding: string[] = [];
-        for (const member of ids.slice(from, from + STORES_A_STEP))
-          if (await holdsLibrary(env, member)) holding.push(member);
+        for (const member of ids.slice(from, from + STORES_A_STEP)) {
+          const holds = await holdsLibrary(env, member).catch(() => inStores.has(member));
+          if (holds) holding.push(member);
+        }
         return holding;
       });
       for (const member of there) moved.add(member);
