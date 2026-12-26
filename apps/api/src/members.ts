@@ -9,10 +9,12 @@
  * and restores in the portal; a member can delete their own account, and take that back by
  * signing in. An admin's account can be neither paused nor removed.
  */
+
 import { type MemberChange, type MemberState, REMOVAL_GRACE_DAYS } from "@library/schema";
 import { contactOf } from "./account-email";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
 import { accountClosedMail, sendMail, type WayChange, waysChangedMail } from "./mail";
+import { registerOf } from "./store/database";
 import { now } from "./util";
 
 /** How long a removal can be undone before the account is deleted. */
@@ -22,7 +24,9 @@ export const REMOVAL_GRACE_MS = REMOVAL_GRACE_DAYS * 86_400_000;
  * Whether work may run for this account: it exists and is not paused. Background work asks this
  * before it starts; a door asks it with its own statement.
  */
-export async function accountOpen(db: D1Database, userId: string): Promise<boolean> {
+export async function accountOpen(given: D1Database, userId: string): Promise<boolean> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const row = await db
     .prepare("SELECT 1 AS open FROM users WHERE id = ? AND paused_at IS NULL")
     .bind(userId)

@@ -164,6 +164,16 @@ class StoreStatement {
   }
 }
 
+let refused: ((table: string, sql: string) => void) | null = null;
+
+/**
+ * Lets a test hear each statement a store refused. Much of what a route does beside its answer
+ * catches its own failures, so a refusal there is otherwise only a line in the log.
+ */
+export function hearRefusals(hear: ((table: string, sql: string) => void) | null): void {
+  refused = hear;
+}
+
 /** The register beside each database that is a member's store. */
 const REGISTERS = new WeakMap<D1Database, D1Database>();
 
@@ -187,8 +197,10 @@ export function storeDatabase(
   const database = {
     prepare: (sql: string) => {
       const outside = options.only ? outsideStore(sql) : null;
-      if (outside)
+      if (outside) {
+        refused?.(outside, sql);
         throw new Error(`D1_ERROR: ${outside} is not in a member's store (decision 1004)`);
+      }
       return new StoreStatement(storage, sql) as unknown as D1PreparedStatement;
     },
 

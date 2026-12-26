@@ -5,12 +5,14 @@
  * with the new model, one account at a time, in batches on the pipeline queue. While an account's
  * run is unfinished its search uses keywords only.
  */
+
 import type { Models } from "@library/ai";
 import { itemEmbeddingText } from "@library/ai";
 import { describedText } from "@library/reader/text";
 import type { ReembedProgress } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { Library } from "./library";
+import { registerOf } from "./store/database";
 import { deleteVectors, pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
 
 /** The order a run writes vectors in. */
@@ -67,8 +69,9 @@ export async function startReembed(env: Env, model: string, at = Date.now()): Pr
 }
 
 /** Whether an account's vectors are being rewritten, so meaning-based search would mislead. */
-export async function reembedding(db: D1Database, userId: string): Promise<boolean> {
-  const row = await db
+export async function reembedding(library: D1Database, userId: string): Promise<boolean> {
+  // The runs are the register's, wherever the caller's library is (decision 1007).
+  const row = await registerOf(library)
     .prepare("SELECT 1 AS running FROM reembeds WHERE user_id = ? AND finished_at IS NULL")
     .bind(userId)
     .first<{ running: number }>();

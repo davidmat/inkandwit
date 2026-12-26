@@ -14,6 +14,7 @@ import {
 import { connectorList } from "@library/sources";
 import { changeRow, changeRowRead } from "./changes";
 import { librarianRest } from "./fair-use";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
 interface MembershipRow {
@@ -95,29 +96,33 @@ export class Members {
    * this one, deleted ones included, so a number is never given twice.
    */
   async card(): Promise<MembershipCard | null> {
-    const row = await this.db
-      .prepare(
-        `SELECT u.name, u.created_at AS since,
-           (SELECT COUNT(*) FROM users o
-             WHERE o.created_at < u.created_at OR (o.created_at = u.created_at AND o.id <= u.id))
-             AS number,
-           (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.deleted_at IS NULL) AS items,
-           (SELECT COUNT(*) FROM highlights h JOIN items i ON i.id = h.item_id
-             WHERE h.user_id = u.id AND h.deleted_at IS NULL AND i.deleted_at IS NULL)
-             AS highlights,
-           (SELECT COUNT(*) FROM pages p WHERE p.user_id = u.id AND p.deleted_at IS NULL
-             AND p.status = 'active' AND p.revision > 0) AS pages
-         FROM users u WHERE u.id = ?`,
-      )
-      .bind(this.userId)
-      .first<{
-        name: string;
-        since: number;
-        number: number;
-        items: number;
-        highlights: number;
-        pages: number;
-      }>();
+    // The account's line is the register's and the counts are the library's (decision 1004), so
+    // they are two reads, put together here.
+    const [account, counts] = await Promise.all([
+      registerOf(this.db)
+        .prepare(
+          `SELECT u.name, u.created_at AS since,
+             (SELECT COUNT(*) FROM users o
+               WHERE o.created_at < u.created_at OR (o.created_at = u.created_at AND o.id <= u.id))
+               AS number
+           FROM users u WHERE u.id = ?`,
+        )
+        .bind(this.userId)
+        .first<{ name: string; since: number; number: number }>(),
+      this.db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM items i WHERE i.user_id = ?1 AND i.deleted_at IS NULL) AS items,
+             (SELECT COUNT(*) FROM highlights h JOIN items i ON i.id = h.item_id
+               WHERE h.user_id = ?1 AND h.deleted_at IS NULL AND i.deleted_at IS NULL)
+               AS highlights,
+             (SELECT COUNT(*) FROM pages p WHERE p.user_id = ?1 AND p.deleted_at IS NULL
+               AND p.status = 'active' AND p.revision > 0) AS pages`,
+        )
+        .bind(this.userId)
+        .first<{ items: number; highlights: number; pages: number }>(),
+    ]);
+    const row = account && counts ? { ...account, ...counts } : null;
     if (!row) return null;
     return {
       name: row.name,

@@ -3,6 +3,7 @@
  * Gateway through the `AI` binding. Model identifiers come from configuration only (the
  * `WORKLOADS` variable, laid under the admin's settings in D1), never from this code.
  */
+
 import {
   applySettings,
   Models,
@@ -17,6 +18,7 @@ import {
 } from "@library/ai";
 import { searchWeb, serviceRunner } from "./integrations/models";
 import { Ledger } from "./ledger";
+import { registerOf } from "./store/database";
 
 let cached: { text: string; config: WorkloadConfig } | null = null;
 
@@ -42,7 +44,9 @@ export interface StoredSetting {
 }
 
 /** The admin's settings as stored, unreadable rows left out. */
-export async function storedSettings(db: D1Database): Promise<Map<Workload, StoredSetting>> {
+export async function storedSettings(given: D1Database): Promise<Map<Workload, StoredSetting>> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const { results } = await db
     .prepare("SELECT workload, setting, updated_by, updated_at FROM ai_settings")
     .all<{ workload: string; setting: string; updated_by: string; updated_at: number }>();

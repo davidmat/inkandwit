@@ -17,8 +17,10 @@
  *   transcript is made from, and a capture's picture. Each answers with the same line, `NO_ROOM`,
  *   which names no amount: a member is shown none (decision 840).
  */
+
 import { FILE_PREFIXES } from "./account-removal";
 import { storageLimitBytes } from "./fair-use";
+import { registerOf } from "./store/database";
 import { now } from "./util";
 
 /** What a member is told where a file finds no room: no amount, and what makes room. */
@@ -44,11 +46,13 @@ export class NoRoom extends Error {
  * for what is left, which would name the amount.
  */
 export async function holdRoom(
-  db: D1Database,
+  given: D1Database,
   userId: string,
   bytes: number,
   at = now(),
 ): Promise<boolean> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const limit = await storageLimitBytes(db);
   const held = await db
     .prepare(
@@ -68,11 +72,13 @@ export async function holdRoom(
  * it is known, a hold given back, the files of an item deleted for good. Never refused.
  */
 export async function addStored(
-  db: D1Database,
+  given: D1Database,
   userId: string,
   bytes: number,
   at = now(),
 ): Promise<void> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const change = Math.round(bytes);
   if (!change) return;
   await db

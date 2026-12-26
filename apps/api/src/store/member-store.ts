@@ -18,6 +18,17 @@ export function serveLibraryWith(app: LibraryApp): void {
   library = app;
 }
 
+let standIns: (() => Partial<Env>) | null = null;
+
+/**
+ * Lets a test give every store the stand-ins its Worker runs on (a model, the vectors, the
+ * queue). A store's bindings are its own, so a test cannot replace them from outside as it does
+ * the Worker's, and the real ones cannot be reached where tests run.
+ */
+export function useStoreBindings(bindings: (() => Partial<Env>) | null): void {
+  standIns = bindings;
+}
+
 /**
  * One member's library, in a Durable Object of its own (decisions 998 and 1005, #555).
  *
@@ -69,6 +80,7 @@ export class MemberStore extends DurableObject<Env> {
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
     const env: Env = {
       ...this.env,
+      ...standIns?.(),
       DB: storeDatabase(this.ctx.storage, { only: "store", register: this.env.DB }),
       REGISTER: this.env.DB,
       MEMBER: member,

@@ -3,6 +3,7 @@
  * is admitted here before it is made and recorded here after, per member: this is the one place
  * fair use is enforced for model calls. What a member's spend allows is `fairUseLevel`.
  */
+
 import {
   admits,
   type BudgetLevel,
@@ -14,6 +15,7 @@ import {
 } from "@library/ai";
 import { fairUseLevel } from "./fair-use";
 import { upkeepRead } from "./statistics";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
 const USAGE_ROW =
@@ -35,11 +37,15 @@ export class Ledger implements Gate {
   private readonly clock: () => number;
   private readonly exempt: boolean;
 
+  /** The register's database: the ledger is there, wherever the library is (decision 1007). */
+  private readonly db: D1Database;
+
   constructor(
-    private readonly db: D1Database,
+    library: D1Database,
     readonly userId: string,
     options: LedgerOptions = {},
   ) {
+    this.db = registerOf(library);
     this.clock = options.clock ?? now;
     this.exempt = options.exempt ?? false;
   }
@@ -119,11 +125,13 @@ export class Ledger implements Gate {
  * month for everyone, which the ceiling is read from, and in nobody's allowance.
  */
 export async function bookUpkeep(
-  db: D1Database,
+  given: D1Database,
   posts: number,
   costMicroEur: number,
   at = now(),
 ): Promise<void> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   if (posts <= 0) return;
   await db.batch([
     db.prepare(MONTH_ROW).bind(monthStart(at), Math.max(0, costMicroEur)),
