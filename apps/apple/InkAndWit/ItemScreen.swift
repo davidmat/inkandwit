@@ -187,6 +187,7 @@ private struct ItemReader: View {
     @State private var page: ReaderPage
     @State private var opened: Highlight?
     @State private var showsDetails = false
+    @State private var showsCollections = false
     @AppStorage("pdf-pages") private var showsPages = true
     /// What plays: the item itself, or a video of its text.
     @State private var player: Player?
@@ -210,7 +211,30 @@ private struct ItemReader: View {
         _page = State(wrappedValue: page)
     }
 
+    // In three parts: in one, the compiler gives up on a mistake instead of naming it.
     var body: some View {
+        overlaid
+            .task {
+                listen()
+                await model.load()
+            }
+            .task(id: model.item?.status == .ready) { await openPlayer() }
+            .onChange(of: app.changes) { model.read() }
+            .onChange(of: model.content) { draw() }
+            .onChange(of: showsPages) { draw() }
+            .onChange(of: model.shown) { page.show(model.shown) }
+            .onChange(of: size) { page.resize(size) }
+            .onDisappear {
+                page.quiet()
+                player?.stop()
+                player = nil
+                model.settle()
+                // The list behind shows how far the member came.
+                app.library.wasRead()
+            }
+    }
+
+    private var screen: some View {
         VStack(spacing: 0) {
             if let player { panel(player) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -220,42 +244,29 @@ private struct ItemReader: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
-        .sheet(item: $opened) { highlight in
-            HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
-        }
-        .sheet(isPresented: $showsDetails) {
-            DetailsSheet(model: model) { highlight in
-                showsDetails = false
-                if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+    }
+
+    private var overlaid: some View {
+        screen
+            .sheet(item: $opened) { highlight in
+                HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
             }
-        }
-        .confirmationDialog(
-            "Picture",
-            isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
-            presenting: picture
-        ) { picture in
-            let capture = NewCapture(kind: .image, source: picture.src, alt: picture.alt)
-            Button("Capture") { keep(capture) }
-            Button("Capture and add note") { keep(capture, withNote: true) }
-        }
-        .task {
-            listen()
-            await model.load()
-        }
-        .task(id: model.item?.status == .ready) { await openPlayer() }
-        .onChange(of: app.changes) { model.read() }
-        .onChange(of: model.content) { draw() }
-        .onChange(of: showsPages) { draw() }
-        .onChange(of: model.shown) { page.show(model.shown) }
-        .onChange(of: size) { page.resize(size) }
-        .onDisappear {
-            page.quiet()
-            player?.stop()
-            player = nil
-            model.settle()
-            // The list behind shows how far the member came.
-            app.library.wasRead()
-        }
+            .sheet(isPresented: $showsDetails) {
+                DetailsSheet(model: model) { highlight in
+                    showsDetails = false
+                    if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+                }
+            }
+            .sheet(isPresented: $showsCollections) { CollectionsSheet(item: model.id, library: app.library) }
+            .confirmationDialog(
+                "Picture",
+                isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
+                presenting: picture
+            ) { picture in
+                let capture = NewCapture(kind: .image, source: picture.src, alt: picture.alt)
+                Button("Capture") { keep(capture) }
+                Button("Capture and add note") { keep(capture, withNote: true) }
+            }
     }
 
     @ViewBuilder private var text: some View {
@@ -337,6 +348,7 @@ private struct ItemReader: View {
                         ShareLink(item: url)
                         Button("Open the original", systemImage: "safari") { openURL(url) }
                     }
+                    Button("Collections…", systemImage: "square.stack") { showsCollections = true }
                     Button("Delete", systemImage: "trash", role: .destructive) {
                         if app.delete(item) { dismiss() }
                     }

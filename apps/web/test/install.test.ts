@@ -138,7 +138,8 @@ describe("a change of screen", () => {
     await page.waitForURL((url) => url.search.includes("stacks"));
     await page.getByRole("link", { name: "Encyclopedia" }).first().click();
     await page.waitForURL((url) => url.pathname === "/encyclopedia");
-    await page.waitForTimeout(300);
+    // The address changes first; the fade starts once the page's code and its data are there.
+    await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
     const started = await transitions(page);
     await page.close();
     return started;

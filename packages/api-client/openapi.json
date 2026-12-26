@@ -2924,6 +2924,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "basedOn": {
+            "type": "number"
           }
         },
         "additionalProperties": false
@@ -16071,6 +16074,9 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "basedOn": {
+                    "type": "number"
                   }
                 }
               }

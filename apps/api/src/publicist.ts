@@ -10,6 +10,7 @@ import {
   citationMarks,
   type Draft,
   type DraftCitation,
+  type DraftUpdate,
   type Pitch,
   type PitchFormat,
   type PitchState,
@@ -18,7 +19,7 @@ import {
   type SourceRef,
 } from "@library/schema";
 import { Activities, type ActivityDraft } from "./activity";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { accountOpenSql } from "./members";
 import { newId, now } from "./util";
 
@@ -535,26 +536,41 @@ export class WritingDesk {
     return draft;
   }
 
-  /** The owner edits a draft. */
+  /**
+   * The owner edits a draft. With `basedOn`, a draft that was changed after that time is left
+   * alone: a device that was away did not see what it would write over (decision 1115).
+   */
   async updateDraft(
     id: string,
-    changes: { [K in "title" | "body" | "format" | "topic"]?: DraftRow[K] | undefined },
+    { basedOn, ...changes }: DraftUpdate,
     at = now(),
-  ): Promise<Draft | null> {
+  ): Promise<Draft | null | "changed"> {
     const row = await this.draftRow(id);
     if (!row) return null;
+    if (basedOn !== undefined && row.updated_at !== basedOn) return "changed";
+    // Two edits of one moment are two versions.
+    at = Math.max(at, row.updated_at + 1);
     const update = Object.fromEntries(
       Object.entries(changes).filter(([, v]) => v !== undefined),
     ) as Partial<DraftRow>;
     const next: DraftRow = { ...row, ...update, updated_at: at };
-    await this.db.batch([
+    const [written] = await this.db.batch([
       this.db
         .prepare(
-          "UPDATE drafts SET title = ?, body = ?, format = ?, topic = ?, updated_at = ? WHERE user_id = ? AND id = ?",
+          "UPDATE drafts SET title = ?, body = ?, format = ?, topic = ?, updated_at = ? WHERE user_id = ? AND id = ? AND updated_at = COALESCE(?, updated_at)",
         )
-        .bind(next.title, next.body, next.format, next.topic, at, this.userId, id),
-      changeRow(this.db, this.userId, "draft", id, { ...update, updatedAt: at }),
+        .bind(next.title, next.body, next.format, next.topic, at, this.userId, id, basedOn ?? null),
+      changeRow(
+        this.db,
+        this.userId,
+        "draft",
+        id,
+        { ...update, updatedAt: at },
+        "upsert",
+        CHANGED_ROW,
+      ),
     ]);
+    if (!written?.meta.changes) return (await this.draftRow(id)) ? "changed" : null;
     return (await this.toDrafts([next]))[0] ?? null;
   }
 

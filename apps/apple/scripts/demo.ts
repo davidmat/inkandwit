@@ -4,14 +4,21 @@ import type {
   Block,
   CardList,
   ChatHistory,
+  CollectionDetail,
+  CollectionList,
   ConnectorList,
+  DraftList,
   Highlight,
   Item,
+  ItemCollections,
   ItemContent,
+  ItemList,
   ItemMedia,
+  OwnerMemoryList,
   Page,
   PageList,
   PdfLayout,
+  PitchList,
   SyncPage,
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
@@ -154,6 +161,13 @@ const pages = Object.fromEntries(
   }),
 );
 
+const collections = Object.fromEntries(
+  F.COLLECTIONS.map(({ itemCount, ...collection }) => [
+    `/collections/${collection.id}`,
+    { collection, items: ITEMS.slice(0, itemCount) } satisfies CollectionDetail,
+  ]),
+);
+
 export const DEMO = {
   now: F.NOW,
   /** What is no JSON, in Base64. */
@@ -203,5 +217,14 @@ export const DEMO = {
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,
     ...pages,
+    "/collections": { collections: F.COLLECTIONS, suggested: ["c2"] } satisfies CollectionList,
+    ...collections,
+    "/items/*/collections": { collectionIds: ["c1"] } satisfies ItemCollections,
+    "/items?limit=200&view=deleted": { items: F.DELETED, next: null } satisfies ItemList,
+    "/pitches": { pitches: F.PITCHES } satisfies PitchList,
+    "/drafts": { drafts: F.DRAFTS } satisfies DraftList,
+    "/membership": F.MEMBERSHIP,
+    "/membership/card": F.MEMBERSHIP_CARD,
+    "/memories": { memories: F.OWNER_MEMORIES } satisfies OwnerMemoryList,
   },
 };

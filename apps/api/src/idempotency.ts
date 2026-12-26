@@ -29,6 +29,9 @@ const ROUTES: [method: string, path: RegExp][] = [
   ["POST", /^\/notes$/],
   ["PATCH", /^\/notes\/[^/]+$/],
   ["DELETE", /^\/notes\/[^/]+$/],
+  // Sent again, an edit would find its own first try and take it for somebody else's.
+  ["PATCH", /^\/drafts\/[^/]+$/],
+  ["POST", /^\/drafts$/],
 ];
 
 export const KEEP_MS = 7 * 24 * 3600_000;

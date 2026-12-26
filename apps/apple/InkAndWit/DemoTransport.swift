@@ -70,6 +70,13 @@
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
             case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])
+            case ("PUT", "items", "collections"):
+                return (request.httpBody ?? Data(), 200)
+            case ("PATCH", "drafts", _): return edit(draft: parts[1], body ?? [:])
+            case ("POST", "drafts", "drafts"): return (json(start(body ?? [:])), 201)
+            case ("POST", "pitches", "draft"):
+                return (json(start(["title": "Keep the log", "format": "linkedin"])), 201)
+            case ("PATCH", "membership", _): return change(membership: body ?? [:])
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
@@ -183,6 +190,48 @@
             data.append(Data(count: Int(length)))
             try? data.write(to: file)
             return file
+        }
+
+        // MARK: The Writing desk and Membership
+
+        private func start(_ body: [String: Any]) -> Draft {
+            made += 1
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let title = body["title"] as? String ?? ""
+            let draft = Draft(
+                id: "made-\(made)", pitchId: nil,
+                format: PitchFormat(rawValue: body["format"] as? String ?? ""), topic: title,
+                title: title, body: body["body"] as? String ?? "", citations: [], publishedAt: nil,
+                publishedUrl: nil, createdAt: now, updatedAt: now)
+            let others = held(DraftList.self, "/drafts")?.drafts ?? []
+            answers["/drafts"] = json(DraftList(drafts: [draft] + others))
+            return draft
+        }
+
+        private func edit(draft id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard var list = held(DraftList.self, "/drafts"),
+                let at = list.drafts.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            list.drafts[at].title = body["title"] as? String ?? list.drafts[at].title
+            list.drafts[at].body = body["body"] as? String ?? list.drafts[at].body
+            list.drafts[at].updatedAt += 1
+            answers["/drafts"] = json(list)
+            return (json(list.drafts[at]), 200)
+        }
+
+        private func change(membership body: [String: Any]) -> (Data, Int) {
+            guard let data = answers["/membership"],
+                var now = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                var settings = now["settings"] as? [String: Any]
+            else { return (Data(), 404) }
+            for (name, value) in body["settings"] as? [String: Any] ?? [:] where name != "publicist" {
+                settings[name] = value
+            }
+            now["settings"] = settings
+            now["notes"] = body["notes"] ?? now["notes"]
+            let found = (try? JSONSerialization.data(withJSONObject: now)) ?? data
+            answers["/membership"] = found
+            return (found, 200)
         }
 
         // MARK: The Librarian

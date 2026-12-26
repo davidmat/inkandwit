@@ -86,11 +86,15 @@ struct Tabs: View {
             }
         }
         .environment(librarian)
-        .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 64) }
+        // The account's sheet has its own, over what it covers.
+        .overlay(alignment: .bottom) {
+            if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
+        }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet() }
         .task(id: phase) {
             guard phase == .active else { return }
+            if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
             // Its number of new cards stands on the tab, which reads the board itself once opened.

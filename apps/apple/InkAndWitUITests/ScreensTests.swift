@@ -128,6 +128,20 @@ final class ScreensTests: XCTestCase {
             librarian.terminate()
         }
 
+        for (place, words) in [
+            ("collections", "Home renovation"), ("collection", "4 items"),
+            ("desk", "Why now"), ("draft", " characters"),
+            ("deleted", "Crypto is the future"), ("membership", "Member since"),
+            ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
+            ("publicist", "Most pitches a week"),
+        ] {
+            let more = open(["-more", place], dark: dark)
+            XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
+            sleep(1)
+            picture("more-\(place)", dark: dark)
+            more.terminate()
+        }
+
         // The share sheet's page, which the system draws in another app and these pictures in this one.
         for state in ["saved", "waiting", "refused"] {
             let share = open(["-share", state], dark: dark)
@@ -301,6 +315,67 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "3:3").waitForExistence(timeout: 15))
         app.buttons["Pause"].tap()
         XCTAssert(play.waitForExistence(timeout: 15))
+    }
+
+    func testAnItemIsPutInACollection() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["More"].tap()
+        let choose = app.buttons["Collections…"]
+        XCTAssert(choose.waitForExistence(timeout: 15))
+        choose.tap()
+        let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Talk: calm'"))
+            .firstMatch
+        XCTAssert(second.waitForExistence(timeout: 15))
+        XCTAssertFalse(second.isSelected)
+        second.tap()
+        wait(
+            for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: second)],
+            timeout: 15)
+        picture("item-collections", dark: false)
+    }
+
+    func testADraftIsSavedByItself() {
+        let app = open(["-more", "desk"])
+        let start = app.buttons["New draft"]
+        XCTAssert(start.waitForExistence(timeout: 60))
+        start.tap()
+        let title = "Title of a new draft"
+        let field = app.textViews[title].waitForExistence(timeout: 5)
+            ? app.textViews[title] : app.textFields[title]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("On keeping a log")
+        picture("new-draft", dark: false)
+        app.buttons["Start the draft"].tap()
+        let editor = app.textViews["Draft"].waitForExistence(timeout: 10)
+            ? app.textViews["Draft"] : app.textFields["Draft"]
+        XCTAssert(editor.waitForExistence(timeout: 15))
+        editor.tap()
+        editor.typeText("Undo is what lets me trust it.")
+        XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
+        // Back at once: what was typed is saved when the page is left.
+        app.navigationBars["Draft"].buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["Writing desk"].waitForExistence(timeout: 15))
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'On keeping a log'"))
+            .firstMatch
+        // The drafts are under the pitches, and a list makes a row only when it comes into sight.
+        for _ in 0..<6 where !(row.waitForExistence(timeout: 3) && row.isHittable) { app.swipeUp() }
+        XCTAssert(row.exists, "no row among \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        row.tap()
+        XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
+    }
+
+    func testASettingIsSavedOrGivenUp() {
+        let app = open(["-more", "librarian"])
+        let recall = app.switches.firstMatch
+        XCTAssert(recall.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Save"].exists)
+        recall.switches.firstMatch.exists ? recall.switches.firstMatch.tap() : recall.tap()
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 15))
+        app.buttons["Save"].tap()
+        XCTAssert(text(app, "Saved.").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Cancel"].exists)
     }
 
     /// The real share sheet, from this app: nobody is signed in, and it says so.

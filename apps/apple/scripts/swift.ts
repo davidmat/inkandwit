@@ -32,18 +32,28 @@ export const ROOTS = [
   "ChatHistory",
   "ChatSaved",
   "ChatSent",
+  "Collection",
+  "CollectionDetail",
+  "CollectionList",
   "ConnectorList",
+  "DraftList",
   "EncyclopediaIndex",
   "EntryContent",
   "EntrySaved",
   "HighlightCreated",
   "Item",
+  "ItemCollections",
   "ItemEnrichment",
   "ItemHighlights",
+  "ItemList",
   "ItemMedia",
   "Me",
+  "Membership",
+  "MembershipCard",
+  "OwnerMemoryList",
   "Page",
   "PageList",
+  "PitchList",
   "SaveResponse",
   "SearchResponse",
   "SourceDiscovery",
@@ -51,12 +61,16 @@ export const ROOTS = [
   "UpNext",
 ];
 
-/** What only the reader's page reads: it is handed over as JSON, and Swift knows none of it. */
-const UNREAD = new Set(["Block"]);
+/**
+ * What Swift knows nothing of: a body's blocks, which only the reader's page reads and gets as JSON,
+ * and why the Librarian waits, which the app does not say.
+ */
+const UNREAD = new Set(["Block", "LibrarianRest"]);
 
 /** Names Swift or SwiftUI already uses for something the app also uses. */
 const RENAMED: Record<string, string> = {
   Capture: "HighlightCapture",
+  Collection: "LibraryCollection",
   Link: "ItemLink",
   MediaPlayer: "ItemPlayer",
   Progress: "ReadingProgress",

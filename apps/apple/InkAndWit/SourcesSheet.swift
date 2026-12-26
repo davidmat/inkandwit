@@ -13,21 +13,24 @@ struct SourcesSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section { pick(.all, "All sources", systemImage: "newspaper") }
-                ForEach(model.folders, id: \.self) { folder in
+                Group {
+                    Section { pick(.all, "All sources", systemImage: "newspaper") }
+                    ForEach(model.folders, id: \.self) { folder in
+                        Section {
+                            pick(.folder(folder), folder, systemImage: "folder")
+                            ForEach(model.sources(in: folder)) { row($0) }
+                        }
+                    }
+                    if !model.sources(in: nil).isEmpty {
+                        Section { ForEach(model.sources(in: nil)) { row($0) } }
+                    }
                     Section {
-                        pick(.folder(folder), folder, systemImage: "folder")
-                        ForEach(model.sources(in: folder)) { row($0) }
+                    } footer: {
+                        Text("Names, folders and lists from another reader are in the web app.")
+                            .font(.meta)
                     }
                 }
-                if !model.sources(in: nil).isEmpty {
-                    Section { ForEach(model.sources(in: nil)) { row($0) } }
-                }
-                Section {
-                } footer: {
-                    Text("Names, folders and lists from another reader are in the web app.")
-                        .font(.meta)
-                }
+                .raisedRows()
             }
             .font(.label)
             .foregroundStyle(Ink.ink)
@@ -133,32 +136,35 @@ struct SubscribeView: View {
 
     var body: some View {
         List {
-            Section {
-                TextField("A site or a feed", text: $text)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .focused($isTyping)
-                    .onSubmit { look() }
-                Button(isBusy ? "Looking…" : "Look for feeds") { look() }
-                    .disabled(isBusy || link(in: text) == nil)
-            } footer: {
-                if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
-            }
-            if let found {
+            Group {
                 Section {
-                    ForEach(found.sources, id: \.settings) { row($0) }
-                } header: {
-                    if !found.sources.isEmpty { Text("Found there").font(.meta) }
+                    TextField("A site or a feed", text: $text)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .focused($isTyping)
+                        .onSubmit { look() }
+                    Button(isBusy ? "Looking…" : "Look for feeds") { look() }
+                        .disabled(isBusy || link(in: text) == nil)
                 } footer: {
-                    if found.sources.isEmpty {
-                        Text(["Nothing to subscribe to was found there.", found.problem]
-                            .compactMap { $0 }.joined(separator: " "))
-                            .font(.meta)
+                    if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
+                }
+                if let found {
+                    Section {
+                        ForEach(found.sources, id: \.settings) { row($0) }
+                    } header: {
+                        if !found.sources.isEmpty { Text("Found there").font(.meta) }
+                    } footer: {
+                        if found.sources.isEmpty {
+                            Text(["Nothing to subscribe to was found there.", found.problem]
+                                .compactMap { $0 }.joined(separator: " "))
+                                .font(.meta)
+                        }
                     }
                 }
             }
+            .raisedRows()
         }
         .font(.label)
         .foregroundStyle(Ink.ink)

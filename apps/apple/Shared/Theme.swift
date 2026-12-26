@@ -91,6 +91,10 @@ struct RisoCard: ViewModifier {
 extension View {
     func risoCard(focal: Bool = false) -> some View { modifier(RisoCard(focal: focal)) }
 
+    /// The rows of a grouped list on raised paper, which the system would draw grey at night. It goes
+    /// on the rows (a `Group` of them), since a list passes no background on to its own.
+    func raisedRows() -> some View { listRowBackground(Ink.paperRaised.color) }
+
     /// The paper every page is printed on.
     func onPaper() -> some View {
         scrollContentBackground(.hidden).background(Ink.paper.color.ignoresSafeArea())

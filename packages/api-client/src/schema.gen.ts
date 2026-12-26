@@ -2932,6 +2932,7 @@ export interface components {
             body?: string;
             format?: components["schemas"]["PitchFormat"];
             topic?: string;
+            basedOn?: number;
         };
         EmailAddress: string;
         EmailConfirmed: {
@@ -9113,6 +9114,7 @@ export interface operations {
                     /** @enum {string} */
                     format?: "x" | "linkedin" | "article";
                     topic?: string;
+                    basedOn?: number;
                 };
             };
         };
