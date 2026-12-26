@@ -277,6 +277,8 @@ export class Librarian extends DurableObject<Env> {
     harness: async ({ storage, context, instrument }) => {
       const models = createModels();
       models.setProvider(withOutputLimit((await this.models()).provider));
+      // A run that goes on after this object woke by itself uses its tools at once.
+      await this.placed();
       this.installExtension();
       return Harness.open(storage, instrument({ models, registry: this.registry }), context);
     },
@@ -299,8 +301,9 @@ export class Librarian extends DurableObject<Env> {
       migrateRuns(ctx.storage.sql);
       migrateRunNotes(ctx.storage.sql);
     });
-    // An object that wakes by itself (an alarm, a run whose end it watches) knows its member's
-    // place before anything else runs.
+    // An object that wakes by itself (an alarm, a run whose end it watches) asks its member's
+    // place before anything else runs. If the register does not answer, the place stays unknown:
+    // what needs it asks again (`placed`), and fails rather than work in the wrong place.
     const known = ctx.storage.kv.get<string>("userId");
     if (known) ctx.blockConcurrencyWhile(() => this.place(known).catch(() => {}));
     // After the constructor, when the harness can be asked.
@@ -309,10 +312,12 @@ export class Librarian extends DurableObject<Env> {
 
   /**
    * Whether the member's library is in their own store (decision 998), as the register said when
-   * this object was last asked for something. The mover (#560) ends this object when it turns the
-   * flag, so it changes under a living object only where a test turns it.
+   * this object was last asked for something. Not known until the register has answered: work
+   * done on a guess would read an empty library, or write into the wrong place. The mover (#560)
+   * ends this object when it turns the flag, so it changes under a living object only where a
+   * test turns it.
    */
-  private own = false;
+  private own: boolean | undefined;
 
   /** The bindings as the Worker has them, or a test's replacements: `DB` is the register. */
   private sharedEnv(): Env {
@@ -326,14 +331,27 @@ export class Librarian extends DurableObject<Env> {
    */
   private hostEnv(): Env {
     const env = this.sharedEnv();
+    if (this.own === undefined) throw new Error("the Librarian was not told where the library is");
     if (!this.own) return env;
     const member = this.userId();
     return { ...env, DB: libraryOf(env, member, "own"), REGISTER: env.DB, MEMBER: member } as Env;
   }
 
-  /** Asks the register where the member's library lives, before anything is done for them. */
+  /**
+   * Asks the register where the member's library lives, before anything is done for them. A
+   * question that fails leaves the place unknown, and the work that asked fails with it.
+   */
   private async place(userId: string): Promise<void> {
+    this.own = undefined;
     this.own = (await storeFlag(this.sharedEnv().DB, userId)) === "own";
+  }
+
+  /** The place, asked now if this object woke by itself and has not heard it yet. */
+  private async placed(): Promise<void> {
+    if (this.own !== undefined) return;
+    // An object nobody has asked anything of has no member, and nothing to do for one.
+    const known = this.ctx.storage.kv.get<string>("userId");
+    if (known) await this.place(known);
   }
 
   /** The user this object belongs to (objects are named by user id). */
@@ -567,6 +585,7 @@ export class Librarian extends DurableObject<Env> {
   }
 
   private async meter(message: AssistantMessage, run: RunRow | null): Promise<void> {
+    await this.placed();
     const env = this.hostEnv();
     const usage = {
       input: message.usage.input + message.usage.cacheRead + message.usage.cacheWrite,
@@ -738,6 +757,7 @@ export class Librarian extends DurableObject<Env> {
    * a run as it ends was lost to an eviction or a deploy. Called whenever a run starts.
    */
   async scoreFinished(): Promise<number> {
+    await this.placed();
     this.pruneRuns();
     // Runs this object started since it woke are watched by their own wait (`submit`), and one
     // may not have reached its session yet: only runs from before it woke need the fallback.
@@ -785,6 +805,7 @@ export class Librarian extends DurableObject<Env> {
    * then (decision 1083).
    */
   private async watchUnfinished(): Promise<void> {
+    await this.placed();
     const rows = this.ctx.storage.sql
       .exec<{ id: string; session: string; operation_id: string }>(
         "SELECT id, session, operation_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
@@ -1733,6 +1754,7 @@ export class Librarian extends DurableObject<Env> {
 
   /** Waits until a run has settled (tests use it). */
   async settle(runId: string): Promise<{ status: string; reason?: string; text?: string }> {
+    await this.placed();
     const row = this.ctx.storage.sql
       .exec<{ operation_id: string; session: string }>(
         "SELECT operation_id, session FROM librarian_runs WHERE id = ?",

@@ -4,15 +4,17 @@
  * and every kind of run is started for them. Nothing may ask the store for a table of the
  * register's, which a store refuses.
  */
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { agentHost } from "../src/agent/host";
 import { groundingTools, publicistTools } from "../src/agent/publicist";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { type AgentTask, agentRuntime, librarianOf } from "../src/agent/runtime";
 import { librarianTools, type ToolHost } from "../src/agent/tools";
+import { registerOf } from "../src/store/database";
 import { tablesOf } from "../src/store/places";
 import { libraryOf, memberEnv } from "../src/store/remote";
 import { faux, seen } from "./agent";
@@ -239,4 +241,50 @@ describe("the Librarian, for a member whose library is in their store", () => {
     expect(`${asked.status} ${await asked.text()}`).toMatch(/^201 .*Keeping things/);
     expect((await libraryRows()).here).toEqual(before.here);
   }, 60_000);
+
+  it("does no work while the register has not said where the library is", async () => {
+    // The register is away when the object asks: a guess would send its work to the database,
+    // where a library in a store has nothing, or an old copy.
+    let away = true;
+    agentHost.env = Object.defineProperty(
+      Object.create(null, Object.getOwnPropertyDescriptors(agentHost.env)),
+      "DB",
+      {
+        enumerable: true,
+        configurable: true,
+        value: new Proxy(env.DB, {
+          get(db, name) {
+            if (name === "prepare")
+              return (sql: string) => {
+                if (away && sql.includes("SELECT store FROM users"))
+                  throw new Error("the register is away");
+                return db.prepare(sql);
+              };
+            const value = Reflect.get(db, name);
+            return typeof value === "function" ? value.bind(db) : value;
+          },
+        }),
+      },
+    );
+    onTestFinished(() => {
+      delete agentHost.env?.DB;
+    });
+    await runInDurableObject(librarianOf(env, alice.id, "own"), async (instance) => {
+      const librarian = instance as unknown as {
+        own: boolean | undefined;
+        place(userId: string): Promise<void>;
+        placed(): Promise<void>;
+        hostEnv(): Env;
+      };
+      await expect(librarian.place(alice.id)).rejects.toThrow("the register is away");
+      expect(librarian.own).toBeUndefined();
+      expect(() => librarian.hostEnv()).toThrow("not told where the library is");
+      await expect(librarian.placed()).rejects.toThrow("the register is away");
+      // Once the register answers, what asks next learns the place, and it is the store.
+      away = false;
+      await librarian.placed();
+      const db = librarian.hostEnv().DB;
+      expect(registerOf(db)).not.toBe(db);
+    });
+  });
 });
