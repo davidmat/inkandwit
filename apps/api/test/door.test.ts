@@ -452,7 +452,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
   it("makes each change in a store as in the database, and reaches no other place", async () => {
     expect(inStore.length).toBe(IN_STORE.filter((route) => !route.startsWith("GET ")).length);
     const problems: string[] = [];
-    let changed = 0;
+    const unchanged: string[] = [];
     for (const change of inStore) {
       // A library for each: a change may delete what the next one names.
       const alice = await createUser(`Alice, ${change.o.id} both ways`);
@@ -509,7 +509,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
       const inTheDatabase = await keptIn(fromDatabase);
-      if (JSON.stringify(inTheStore) !== was) changed++;
+      if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
       if (queued.length > 0 || toQueue > 0)
         problems.push(`${change.name}: hands work to the queue, which reads the database`);
       queued.length = 0;
@@ -531,8 +531,17 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       }
     }
     expect(problems).toEqual([]);
-    // The comparison is of something: nearly every change left the store other than it was.
-    expect(changed).toBeGreaterThan(inStore.length - 6);
+    // The comparison is of something: every change left the store other than it was, but these.
+    expect(unchanged).toEqual([
+      // A share takes the place of the one the library had: the same row but for its id and time.
+      "POST /items/{id}/report",
+      // Its body names the Collection the item is in already.
+      "PUT /items/{id}/collections",
+      // It looks at an address and keeps nothing.
+      "POST /sources/discover",
+      // Its body sets what the source has already.
+      "PATCH /sources/{id}",
+    ]);
   }, 300_000);
 
   it("hands nothing to the Librarian, the queue or a model in any branch of a store's change", () => {
