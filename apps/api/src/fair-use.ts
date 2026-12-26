@@ -334,7 +334,7 @@ export class DayFull extends Error {
  *
  * `register` is where the ledger is, which is not where the library is once a member has a store
  * (decision 1004): so a save is held first and its item made after, and `releaseSave` gives the
- * hold back when no item was made. Between the two a failure of the Worker itself leaves a save
+ * hold back once the library says no item was made. Between the two a failure of the Worker itself leaves a save
  * counted that made nothing, which errs on the side of the limit and costs nothing.
  */
 export async function holdSave(

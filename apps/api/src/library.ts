@@ -424,7 +424,16 @@ export class Library {
         ...(options.extra?.(item) ?? []),
       ]);
     } catch (error) {
-      await releaseSave(register, this.userId, held).catch(() => {});
+      // A failure can be of the answer alone (a call to a store that was lost on its way back),
+      // with the item made. So the hold is given back only once the library says the item is
+      // not there: when it cannot say, the hold stays, which errs on the side of the limit.
+      const made = await this.db
+        .prepare("SELECT 1 AS made FROM items WHERE user_id = ? AND id = ?")
+        .bind(this.userId, item.id)
+        .first<{ made: number }>()
+        .then((row) => row !== null)
+        .catch(() => true);
+      if (!made) await releaseSave(register, this.userId, held).catch(() => {});
       throw error;
     }
     return item;

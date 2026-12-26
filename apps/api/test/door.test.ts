@@ -738,6 +738,34 @@ describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", 
     expect([await booked(), await items(db)]).toEqual([1, 2]);
   });
 
+  it("keeps the hold of a save whose item was made though its answer was lost", async () => {
+    const dave = await createUser("Dave, an answer lost");
+    // The batch is kept, and then its answer fails on the way back, as a call to a store can.
+    const lossy = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "batch")
+          return async (statements: D1PreparedStatement[]) => {
+            await target.batch(statements);
+            throw new Error("the answer was lost");
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(
+      new Library(lossy, dave.id).createItem("https://example.com/made-all-the-same"),
+    ).rejects.toThrow("the answer was lost");
+    const count = (sql: string) =>
+      env.DB.prepare(sql)
+        .bind(dave.id)
+        .first<{ n: number }>()
+        .then((row) => row?.n);
+    expect(await count("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")).toBe(1);
+    expect(
+      await count("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND workload = 'save'"),
+    ).toBe(1);
+  });
+
   it("holds the day's saves to their number when they are made at once", async () => {
     const carol = await createUser("Carol saves at once");
     await withPortalSetting("daily_saves", "3", async () => {
