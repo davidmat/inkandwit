@@ -3,6 +3,7 @@ import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Told, tellStatistics, untellStatistics } from "../statistics";
+import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
 import { memberUpkeep, TICK_MS } from "./upkeep";
@@ -49,6 +50,12 @@ export function useStoreBindings(bindings: (() => Partial<Env>) | null): void {
  * Nothing makes a member's library live here yet: `users.store` is `shared` for everybody until
  * the mover (#560).
  */
+/** Where a store that is being emptied notes how far it got with its library's vectors. */
+const FORGETTING = "forgetting";
+/** Rows whose vectors go in one call to the index, and calls to it in one call to `forget`. */
+const FORGET_ROWS = 100;
+const FORGET_CALLS = 100;
+
 /** Where a store notes what it told the statistics, in its own storage. */
 const TOLD = "told";
 
@@ -286,20 +293,65 @@ export class MemberStore extends DurableObject<Env> {
    * Empties the store of an account that is being deleted (decision 805). As the Librarian's
    * object does, it asks the register for itself whether the account's time to undo has passed,
    * so no caller can empty a library that is still somebody's. False: it has not, or this is
-   * another member's store, and nothing was deleted.
+   * another member's store, and nothing was deleted. "more": the library's vectors are not all
+   * gone yet, the store is still whole, and the next call goes on.
    */
-  async forget(member: string): Promise<boolean> {
+  async forget(member: string): Promise<boolean | "more"> {
     const due = await this.env.DB.prepare(
       "SELECT 1 AS due FROM users WHERE id = ? AND removal_at IS NOT NULL AND removal_at <= ?",
     )
       .bind(member, Date.now())
       .first<{ due: number }>();
     if (!due || !(await this.isOf(member))) return false;
+    if (!(await this.forgetVectors(member))) return "more";
     // What it told the statistics it holds is taken back first: its items and pages go now.
     await untellStatistics(this.env.DB, await this.ctx.storage.get<Told>(TOLD));
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.awake = false;
+    return true;
+  }
+
+  /**
+   * Deletes the vectors of the library this store holds, before the rows that name them go: a
+   * vector is `<kind>:<row id>`, and nothing else knows a row's id once the store is empty. It
+   * does a part a call and notes how far it got, so a library of any size is done in the end.
+   * False: more are left for the next call.
+   */
+  private async forgetVectors(member: string): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    // A store no library ever lived in has no tables, and is not given any to look through.
+    if (sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'items'").toArray().length === 0)
+      return true;
+    const vectors = this.memberEnv(member).VECTORS;
+    const tables = Object.entries(VECTOR_KINDS);
+    let { table, after } = (await this.ctx.storage.get<{ table: number; after: string }>(
+      FORGETTING,
+    )) ?? { table: 0, after: "" };
+    for (let calls = 0; table < tables.length; ) {
+      if (calls >= FORGET_CALLS) return false;
+      const [name, kinds] = tables[table] as (typeof tables)[number];
+      const ids = sql
+        .exec(
+          `SELECT id FROM ${name} WHERE user_id = ? AND id > ? ORDER BY id LIMIT ${FORGET_ROWS}`,
+          member,
+          after,
+        )
+        .toArray()
+        .map((row) => row.id as string);
+      for (const kind of kinds) {
+        await deleteVectors(
+          vectors,
+          ids.map((id) => ({ kind, id })),
+        );
+        calls++;
+      }
+      if (ids.length < FORGET_ROWS) {
+        table++;
+        after = "";
+      } else after = ids.at(-1) as string;
+      await this.ctx.storage.put(FORGETTING, { table, after });
+    }
     return true;
   }
 

@@ -20,7 +20,7 @@ import { librarianOf, storeFlag } from "./agent/runtime";
 import { countRemoval, rollUp } from "./statistics";
 import { storeOf } from "./store/door";
 import { now } from "./util";
-import { deleteVectors, type VectorKind } from "./vectors";
+import { deleteVectors, VECTOR_KINDS, type VectorKind } from "./vectors";
 
 /**
  * Every table whose rows carry `user_id`, each before the tables its rows point to, so a foreign
@@ -95,17 +95,8 @@ export const MEMBER_TABLES = [
 ] as const;
 export type MemberTable = (typeof MEMBER_TABLES)[number];
 
-/**
- * The tables whose rows have a vector, named `<kind>:<row id>` (`vectors.ts`). A page's vector
- * may still carry the name from before milestone 12, so both names go.
- */
-const VECTOR_KINDS: Partial<Record<MemberTable, VectorKind[]>> = {
-  notes: ["note"],
-  highlights: ["highlight"],
-  concept_pages: ["concept_page", "page"],
-  pages: ["page", "concept_page"],
-  items: ["item"],
-};
+/** The tables whose rows have a vector (`VECTOR_KINDS` in `vectors.ts`), as this file asks. */
+const VECTORS_OF: Partial<Record<MemberTable, readonly VectorKind[]>> = VECTOR_KINDS;
 
 /** Where a member's files are kept in R2, each followed by `/<user id>/`. */
 export const FILE_PREFIXES = ["snapshots", "renditions", "media", "captures", "incoming"] as const;
@@ -226,8 +217,11 @@ async function removeAccount(
     throw new Error("the Librarian did not forget an account that is being deleted");
   // The member's own store, whether a library ever lived in it or not (decision 1005). It checks
   // the account's time for itself too.
-  if (!(await storeOf(env, userId).forget(userId)))
+  const emptied = await storeOf(env, userId).forget(userId);
+  if (!emptied)
     throw new Error("the member's store was not emptied for an account that is being deleted");
+  // A large library's vectors take the store more than one call: the next run goes on.
+  if (emptied === "more") return false;
 
   // A file that was being listened to when the account closed is no file the member keeps, and
   // goes all the same.
@@ -244,7 +238,7 @@ async function removeAccount(
   }
 
   for (const table of MEMBER_TABLES) {
-    const kinds = VECTOR_KINDS[table];
+    const kinds = VECTORS_OF[table];
     for (;;) {
       if (budget.spent) return false;
       const deleted = kinds
@@ -302,7 +296,7 @@ async function deleteRows(
 async function deleteWithVectors(
   env: Pick<Env, "DB" | "VECTORS">,
   table: MemberTable,
-  kinds: VectorKind[],
+  kinds: readonly VectorKind[],
   userId: string,
   budget: Budget,
   counts: Counts,

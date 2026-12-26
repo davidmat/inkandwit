@@ -7,11 +7,13 @@ import { env } from "cloudflare:test";
 import type { ExportPlan } from "@library/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { MEMBER_TABLES } from "../src/account-removal";
+import { forgetSessions } from "../src/auth";
 import { EXPORT, exportPart, exportPlan, readme } from "../src/export";
 import { newId } from "../src/util";
 import { zip } from "../src/zip";
 import { call, createUser, testEnv } from "./helpers";
 import { CANARY, everythingOf, type Library, seed } from "./isolation-seed";
+import { moveToStore } from "./store-copy";
 import { unzip } from "./unzip";
 
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -303,5 +305,36 @@ describe("the archive's format", () => {
       })(),
     );
     await expect(new Response(broken).arrayBuffer()).rejects.toThrow("gone");
+  });
+});
+
+/** The archive of a library in its member's store (decision 1154, #558). */
+describe("the archives of a library in a store of its own", () => {
+  it("hold what they held while the library was in the database, each table read where it lives", async () => {
+    const erin = await createUser("Erin");
+    await seed(erin);
+    const before = await download(erin.cookie);
+    expect(await moveToStore(erin.id)).toBeGreaterThan(0);
+    forgetSessions();
+    const after = await download(erin.cookie);
+    expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+    // A table's rows come in the order they were written, which the copy into a store need not
+    // keep: a list is held to the same rows, a file to read to the same words.
+    const rows = (body: string | undefined) => {
+      try {
+        const list = JSON.parse(body ?? "") as unknown;
+        return Array.isArray(list) ? list.map((row) => JSON.stringify(row)).sort() : body;
+      } catch {
+        return body;
+      }
+    };
+    for (const [name, body] of before)
+      expect(name.endsWith(".json") ? rows(after.get(name)) : after.get(name), name).toEqual(
+        name.endsWith(".json") ? rows(body) : body,
+      );
+    // The library's tables and the account's are both there, and the member's words with them.
+    expect(after.get("data/usage.json")).toBeDefined();
+    expect(after.get("data/highlights.json")).toContain(CANARY);
+    expect(after.get("data/account.json")).toContain("Erin");
   });
 });

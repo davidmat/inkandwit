@@ -6,6 +6,18 @@
 /** `concept_page` names vectors written before milestone 12; they are pages now. */
 export type VectorKind = "item" | "highlight" | "note" | "page" | "concept_page";
 
+/**
+ * The tables whose rows have a vector, named `<kind>:<row id>`. A page's vector may still carry
+ * the name from before milestone 12, so both names go when a page does.
+ */
+export const VECTOR_KINDS = {
+  notes: ["note"],
+  highlights: ["highlight"],
+  concept_pages: ["concept_page", "page"],
+  pages: ["page", "concept_page"],
+  items: ["item"],
+} as const satisfies Record<string, readonly VectorKind[]>;
+
 export function vectorId(kind: VectorKind, id: string): string {
   return `${kind}:${id}`;
 }

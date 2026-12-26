@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
+import { forgetSessions } from "../src/auth";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { STALLED_AFTER_MS } from "../src/pipeline";
 import { recoverStalledReembeds } from "../src/reembed";
 import { call, createUser, drainQueue, queued, resetModels, testEnv, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
+import { moveToStore } from "./store-copy";
 
 /**
  * The admin's AI settings (decision 179), asked for as the portal's service asks for them, the one
@@ -414,6 +416,42 @@ describe("the admin's AI settings", () => {
       .first<{ model: string; total: number; finished_at: number | null }>();
     expect(run).toMatchObject({ model: workloadConfig(env).embed.model, total: 1 });
     expect(run?.finished_at).not.toBeNull();
+  });
+
+  it("counts and embeds a library where it lives, in its member's own store too", async () => {
+    const { id, cookie } = await createUser("Moved, restored");
+    const item = await saveAndProcess(
+      cookie,
+      "https://example.com/moved-vectors",
+      article("Moved", [
+        "A library in a store of its own is embedded again from the text its store holds.",
+        "The run and how far it got are kept with the account, where every account's run is.",
+        "What there is to embed is counted in the store, since the database holds none of it.",
+      ]),
+    );
+    await moveToStore(id);
+    forgetSessions();
+    // Made after the move: only the store holds it, so a count from the database misses it.
+    await highlightPassage(cookie, item, "A library in a store", "Counted where it is");
+    await drainQueue();
+    vectors.vectors.clear();
+    await env.DB.prepare(
+      "INSERT INTO reembeds (user_id, model, kind, started_at, updated_at) VALUES (?, '', 'item', ?, 0)",
+    )
+      .bind(id, Date.now())
+      .run();
+    expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS)).toBe(1);
+    await drainQueue();
+    const run = await env.DB.prepare(
+      "SELECT total, done, finished_at FROM reembeds WHERE user_id = ?",
+    )
+      .bind(id)
+      .first<{ total: number; done: number; finished_at: number | null }>();
+    // The item, the highlight and its note.
+    expect(run).toMatchObject({ total: 3, done: 3 });
+    expect(run?.finished_at).not.toBeNull();
+    expect(vectors.vectors.has(`${id}|item:${item}`)).toBe(true);
+    expect([...vectors.vectors.keys()].filter((key) => key.startsWith(`${id}|`))).toHaveLength(3);
   });
 
   it("does not re-embed when only the embedding price or cutoff changes", async () => {

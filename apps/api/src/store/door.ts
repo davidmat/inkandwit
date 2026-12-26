@@ -84,6 +84,7 @@ export const IN_STORE = [
   "GET /chat",
   "GET /acquisitions",
   "GET /membership/export",
+  "GET /membership/export/archive",
   "GET /interests",
   "GET /memories",
   "GET /pitches",
@@ -182,6 +183,8 @@ export const WITH_REGISTER: Record<string, string> = {
   "GET /search": "the month's fair-use level, the AI settings and whether vectors are rewritten",
   "GET /membership": "the month's fair-use level",
   "GET /membership/card": "the account's name, its date and its number",
+  "GET /membership/export/archive":
+    "the account's own row and the tables it keeps outside the library, each read where it lives",
   "PATCH /membership": "the month's fair-use level",
   "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
   "POST /items": "the day's saves, held in the ledger before the item is made (decision 1007)",
@@ -278,5 +281,8 @@ export const door: MiddlewareHandler<AppEnv> = async (c, next) => {
   const headers = new Headers(c.req.raw.headers);
   // Set, never added to: a header of this name sent by the caller is gone.
   headers.set(MEMBER_HEADER, c.var.userId);
-  return storeOf(c.env, c.var.userId).fetch(new Request(c.req.raw, { headers }));
+  // A redirect the store answers with is the caller's to follow, as it is the Worker's own.
+  return storeOf(c.env, c.var.userId).fetch(
+    new Request(c.req.raw, { headers, redirect: "manual" }),
+  );
 };

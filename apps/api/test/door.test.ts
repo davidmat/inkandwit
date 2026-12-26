@@ -27,7 +27,7 @@ import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
-import { vectorId } from "../src/vectors";
+import { upsertVector, vectorId } from "../src/vectors";
 import { faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
 import { StandInFeeds } from "./feeds";
@@ -219,8 +219,13 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     // Nobody empties it under another member's name.
     const bob = await createUser("Not leaving");
     expect(await storeOf(env, alice.id).forget(bob.id)).toBe(false);
+    // Its library's vectors go first: they are named by ids that only the store's rows know.
+    await upsertVector(testEnv.VECTORS, alice.id, "item", alice.itemId, [0.1, 0.2]);
+    const hers = () => [...vectors.vectors.keys()].filter((key) => key.startsWith(`${alice.id}|`));
+    expect(await hers()).toEqual([`${alice.id}|item:${alice.itemId}`]);
     expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
     expect(await rows()).toBe(0);
+    expect(await hers()).toEqual([]);
     // An account that never had a library in a store leaves nothing behind there either: the
     // store is not filled with tables only to be emptied.
     const carol = await createUser("Never moved");
@@ -233,6 +238,78 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     });
   });
 
+  it("deletes a large library's vectors a part a call, and empties the store only after the last", async () => {
+    const alice = await ownMember("Leaving with much");
+    // 10,100 notes: the hundred calls of one go take 10,000 of them, a hundred to a call. And
+    // exactly a hundred highlights, a full page with nothing after it.
+    await runInDurableObject(storeOf(env, alice.id), (_store, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 10099)
+         INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at, updated_at)
+         SELECT printf('n%05d', i), ?1, ?2, 'item', ?2, 'a note', 1, 1 FROM n`,
+        alice.id,
+        alice.itemId,
+      );
+      sql.exec(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 99)
+         INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+         SELECT printf('h%03d', i), ?1, ?2, 'a quote', '', '', 1, 1 FROM n`,
+        alice.id,
+        alice.itemId,
+      );
+    });
+    const kept = [
+      ["note", "n00000"],
+      ["note", "n09999"],
+      ["note", "n10000"],
+      ["note", "n10099"],
+      ["highlight", "h000"],
+      ["highlight", "h099"],
+      ["item", alice.itemId],
+    ] as const;
+    for (const [kind, id] of kept)
+      await upsertVector(testEnv.VECTORS, alice.id, kind, id, [0.1, 0.2]);
+    const hers = () =>
+      [...vectors.vectors.keys()]
+        .filter((key) => key.startsWith(`${alice.id}|`))
+        .map((key) => key.slice(alice.id.length + 1))
+        .sort();
+    const notes = () =>
+      runInDurableObject(
+        storeOf(env, alice.id),
+        (_store, state) =>
+          state.storage.sql.exec("SELECT COUNT(*) AS n FROM notes").one().n as number,
+      );
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() - 1, alice.id)
+      .run();
+    // The first go ends at its hundredth call: the first 10,000 notes' vectors are gone, the
+    // rest are still there, and so is every row, which the next go finds its way by.
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe("more");
+    expect(hers()).toEqual(
+      [
+        "highlight:h000",
+        "highlight:h099",
+        `item:${alice.itemId}`,
+        "note:n10000",
+        "note:n10099",
+      ].sort(),
+    );
+    expect(await notes()).toBe(10_100);
+    // The next go begins where the note says: the last hundred notes (a full page, then an
+    // empty one), the hundred highlights likewise, and the rest. Then the store is emptied.
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
+    expect(hers()).toEqual([]);
+    expect(
+      await runInDurableObject(
+        storeOf(env, alice.id),
+        (_store, state) =>
+          state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n as number,
+      ),
+    ).toBe(0);
+  });
+
   it("holds up only its own account's removal when it cannot be reached", async () => {
     const due = async (name: string) => {
       const user = await createUser(name);
@@ -243,6 +320,7 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     };
     const stuck = await due("Whose store is away");
     const other = await due("Whose store answers");
+    const large = await due("Whose store has vectors left to delete");
     const there = async (id: string) =>
       (await env.DB.prepare("SELECT 1 AS n FROM users WHERE id = ?").bind(id).first("n")) === 1;
     // A namespace whose store for one member cannot be reached.
@@ -254,7 +332,9 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
                 throw new Error("the store is away");
               },
             }
-          : env.MEMBER_STORE.getByName(name),
+          : name === large.id
+            ? { forget: async () => "more" }
+            : env.MEMBER_STORE.getByName(name),
     } as unknown as Env["MEMBER_STORE"];
     await expect(runRemovals({ ...testEnv, MEMBER_STORE: away })).rejects.toThrow(
       /could not be deleted and will be tried again: the store is away/,
@@ -263,9 +343,12 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     // an account to find it by; every other account went.
     expect(await there(stuck.id)).toBe(true);
     expect(await there(other.id)).toBe(false);
+    // One whose store is not done with its vectors waits too, and that is no failure.
+    expect(await there(large.id)).toBe(true);
     // The next run, with the store back, finishes it.
     await runRemovals(testEnv);
     expect(await there(stuck.id)).toBe(false);
+    expect(await there(large.id)).toBe(false);
   });
 
   it("refuses a statement that reaches the register", async () => {
@@ -332,7 +415,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  * yet" for these until #556 splits them.
  */
 const NOT_YET: Record<string, string> = {
-  "GET /membership/export/archive": "the archive is written from every table of the account",
   "POST /membership/leave": "an account with a store is closed by the mover's work (#560)",
   "POST /membership/email": WAY,
   "POST /membership/passkeys/options": WAY,
@@ -1240,11 +1322,9 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
   it("answers nothing of a library from the database once it has moved", async () => {
     const alice = await ownMember("Moved");
     // A route that has not been brought over says so, and shows no empty library.
-    const archive = await call("/membership/export/archive", { cookie: alice.cookie });
-    expect(archive.status).toBe(503);
-    expect(await archive.json()).toEqual({ error: NOT_MOVED });
     const leave = await call("/membership/leave", { method: "POST", cookie: alice.cookie });
     expect(leave.status).toBe(503);
+    expect(await leave.json()).toEqual({ error: NOT_MOVED });
     // A save is made in the store, and the database holds nothing of it.
     const save = await call("/items", {
       method: "POST",
@@ -1302,13 +1382,14 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       production,
     );
     expect(((await refused.json()) as { items: unknown[] }).items).toHaveLength(1);
-    // It never opens a route the store does not answer: the archive is still the database's.
-    const archive = await call("/membership/export/archive", {
+    // It never opens a route the store does not answer: a change is still the database's.
+    const leave = await call("/membership/leave", {
+      method: "POST",
       cookie: carol.cookie,
       headers: { [TRIAL_HEADER]: "1" },
+      body: "{}",
     });
-    expect(archive.status).not.toBe(503);
-    await archive.body?.cancel().catch(() => {});
+    expect(leave.status).not.toBe(503);
     forgetSessions();
   });
 });
