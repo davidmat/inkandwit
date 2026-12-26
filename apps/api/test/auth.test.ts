@@ -1,9 +1,11 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
-import { SESSION_CHECK_MS } from "../src/auth";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
+import { storeOf } from "../src/store/door";
+import { useStoreBindings } from "../src/store/member-store";
 import { sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createInvite, createUser, WEB_ORIGIN } from "./helpers";
+import { call, cookieFrom, createInvite, createUser, testEnv, WEB_ORIGIN } from "./helpers";
 
 const post = (path: string, body: unknown, cookie?: string) =>
   call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
@@ -51,6 +53,66 @@ describe("passkeys", () => {
     expect(signedOut.status).toBe(204);
     expect((await call("/items", { cookie })).status).toBe(401);
   });
+
+  it.skipIf(Boolean(env.STORE))(
+    "starts a new member's library in a store of its own once an admin's lives in one (decision 1165)",
+    async () => {
+      const admin = await createUser("Moved first");
+      await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(admin.id).run();
+      onTestFinished(async () => {
+        await env.DB.prepare("UPDATE users SET admin = 0, store = 'shared' WHERE id = ?")
+          .bind(admin.id)
+          .run();
+      });
+      const placeOf = async (id: string) =>
+        (
+          await env.DB.prepare("SELECT store FROM users WHERE id = ?")
+            .bind(id)
+            .first<{ store: string }>()
+        )?.store;
+      // Every admin's library is the database's: so is a new member's.
+      const moved = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM users WHERE admin = 1 AND store = 'own'",
+      ).first<{ n: number }>();
+      expect(moved?.n).toBe(0);
+      const early = await register(new SoftwareAuthenticator(WEB_ORIGIN), await createInvite());
+      expect(await placeOf(((await early.json()) as { id: string }).id)).toBe("shared");
+
+      await env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(admin.id).run();
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      }));
+      const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+      const registered = await register(authenticator, await createInvite(), "Born in a store");
+      expect(registered.status).toBe(200);
+      const { id } = (await registered.json()) as { id: string };
+      onTestFinished(async () => {
+        await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(id).run();
+        await storeOf(testEnv, id).clear(id);
+        useStoreBindings(null);
+        forgetSessions();
+      });
+      expect(await placeOf(id)).toBe("own");
+
+      // The library is there from the first thing kept: nothing of it reaches the database.
+      const cookie = cookieFrom(registered);
+      const made = await post("/collections", { name: "Kept in my own store" }, cookie);
+      expect(made.status).toBe(201);
+      const listed = await call("/collections", { cookie });
+      expect(JSON.stringify(await listed.json())).toContain("Kept in my own store");
+      const here = await env.DB.prepare("SELECT COUNT(*) AS n FROM collections WHERE user_id = ?")
+        .bind(id)
+        .first<{ n: number }>();
+      expect(here?.n).toBe(0);
+      // And the passkey signs in again, to the same library.
+      const again = await signIn(authenticator);
+      expect(await again.json()).toEqual({ id, name: "Born in a store" });
+      const after = await call("/collections", { cookie: cookieFrom(again) });
+      expect(JSON.stringify(await after.json())).toContain("Kept in my own store");
+    },
+  );
 
   it("keeps the session cookie to its own host (decision 577)", async () => {
     const registered = await register(new SoftwareAuthenticator(WEB_ORIGIN), await createInvite());
