@@ -468,7 +468,17 @@ describe("every library stays private", () => {
       saveEntry: { call: (b, a) => service.saveEntry(b, { entryId: a.entry }), refused: true },
     };
     /** Not about a library: the sign-in hand-off, tested in assistant-service.test.ts. */
-    const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+    const NOT_LIBRARY = [
+      "constructor",
+      "signIn",
+      "userActive",
+      "userGone",
+      "fetch",
+      "actions",
+      // Private helpers, which every tool above goes through.
+      "library",
+      "waits",
+    ];
     /** Asked of the Librarian, whose tools are tried in librarian-isolation.test.ts. */
     const LIBRARIAN = ["ask"];
 

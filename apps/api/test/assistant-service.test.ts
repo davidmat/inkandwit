@@ -463,6 +463,9 @@ describe("the assistant's library", () => {
         // Milestone 13: questions to the Librarian and reading the Bulletin.
         "ask",
         "listCards",
+        // Private helpers: where a member's library is, and whether a change must wait (#556).
+        "library",
+        "waits",
       ].sort(),
     );
   });

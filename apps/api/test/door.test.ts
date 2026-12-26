@@ -3,6 +3,7 @@ import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
+import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { Library } from "../src/library";
@@ -33,7 +34,7 @@ import {
   vectors,
   withPortalSetting,
 } from "./helpers";
-import { seed } from "./isolation-seed";
+import { CANARY, seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
@@ -290,6 +291,20 @@ async function said(response: Response): Promise<string> {
   return `${response.status} ${type} ${bytes.length} bytes`;
 }
 
+/**
+ * A search's answer without its order. Keywords are ranked by how rare a word is in the index,
+ * and a store's index holds one member's text where the database's holds everyone's: the same
+ * results can come in another order, with other scores, and which order depends on what else
+ * the shared database holds when the test runs.
+ */
+function unranked(answer: string): string {
+  const from = answer.indexOf("{");
+  const body = JSON.parse(answer.slice(from)) as { results?: Record<string, unknown>[] };
+  if (!body.results) return answer;
+  const results = body.results.map(({ score: _score, ...rest }) => JSON.stringify(rest)).sort();
+  return `${answer.slice(0, from)}${JSON.stringify({ ...body, results })}`;
+}
+
 /** Every `GET` of the contract a member can call, with where the door sends it. */
 const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
   o,
@@ -415,11 +430,13 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     const differs: string[] = [];
     for (const read of inStore) {
       refusals.length = 0;
-      const now = await said(await call(address(read), { cookie: alice.cookie }));
+      const search = read.name === "GET /search";
+      const answer = await said(await call(address(read), { cookie: alice.cookie }));
+      const now = search ? unranked(answer) : answer;
+      const was = search ? unranked(before.get(read.name) ?? "{}") : (before.get(read.name) ?? "");
       if (refusals.length > 0)
         differs.push(`${read.name}: the store refused ${refusals.join(", ")}`);
-      if (now !== before.get(read.name)) {
-        const was = before.get(read.name) ?? "";
+      if (now !== was) {
         let at = 0;
         while (at < now.length && now[at] === was[at]) at++;
         differs.push(
@@ -1058,6 +1075,111 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
     });
     expect(archive.status).not.toBe(503);
     await archive.body?.cancel().catch(() => {});
+    forgetSessions();
+  });
+});
+
+describe("the assistant's tools, for a library in a store", () => {
+  const service = new AssistantService(
+    { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext,
+    testEnv,
+  );
+  type Caller = { userId: string; clientId: string; clientName: string };
+  type Seeded = Awaited<ReturnType<typeof seed>>;
+  /** What an assistant reads of a library: asked of the store once the library is there. */
+  const READS: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
+    search: (c) => service.search(c.userId, { query: CANARY }),
+    readItem: (c, a) => service.readItem(c.userId, { itemId: a.item }),
+    readHighlights: (c, a) => service.readHighlights(c.userId, { itemId: a.item }),
+    listCollections: (c) => service.listCollections(c.userId),
+    readPage: (c, a) => service.readPage(c.userId, { pageId: a.page }),
+    listPages: (c) => service.listPages(c.userId, {}),
+    readIndex: (c) => service.readIndex(c.userId),
+    listAcquisitions: (c) => service.listAcquisitions(c.userId),
+    listCards: (c) => service.listCards(c.userId, {}),
+    listSources: (c) => service.listSources(c.userId),
+    listEntries: (c, a) => service.listEntries(c.userId, { sourceId: a.source }),
+  };
+  /**
+   * What an assistant changes. Each marks new material in the account's row, or hands work to
+   * the queue or the Librarian, so each waits for #557 as the routes that do the same.
+   */
+  const CHANGES_WAIT: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
+    save: (c) => service.save(c, { url: "https://example.com/from-an-assistant" }),
+    tag: (c, a) => service.tag(c, { itemId: a.item, tags: ["assistant"] }),
+    highlight: (c, a) => service.highlight(c, { itemId: a.item, quote: "Paragraph 1" }),
+    annotate: (c, a) => service.annotate(c, { target: "item", id: a.item, note: "A note" }),
+    addToCollection: (c, a) => service.addToCollection(c, { itemId: a.item, collection: "New" }),
+    commentOnPage: (c, a) =>
+      service.commentOnPage(c, { pageId: a.page, kind: "question", body: "Why?" }),
+    acceptAcquisition: (c, a) => service.acceptAcquisition(c, { acquisitionId: a.acquisition }),
+    ask: (c) => service.ask(c, { question: "What did I save?" }),
+    subscribe: (c) =>
+      service.subscribe(c, { kind: "rss", settings: { address: "https://example.com/a.xml" } }),
+    saveEntry: (c, a) => service.saveEntry(c, { entryId: a.entry }),
+  };
+  /** Not about a library: the sign-in hand-off and the two private helpers. */
+  const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+  const HELPERS = ["library", "waits"];
+
+  it("names every method of the service", () => {
+    const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
+      (name) => !NOT_LIBRARY.includes(name) && !HELPERS.includes(name),
+    );
+    expect(methods.sort()).toEqual([...Object.keys(READS), ...Object.keys(CHANGES_WAIT)].sort());
+  });
+
+  it("reads a library in a store as it read it in the database", async () => {
+    const alice = await createUser("Alice, with an assistant");
+    const library = await seed(alice);
+    await settleBackground();
+    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+    const before: Record<string, string> = {};
+    for (const [name, read] of Object.entries(READS))
+      before[name] = JSON.stringify(await read(caller, library));
+    // The answers hold the library, or the comparison would hold nothing to nothing.
+    expect(before.readItem).toContain(library.item);
+    expect(before.readItem).not.toContain('"error"');
+    expect(before.readPage).not.toContain('"error"');
+    expect(JSON.parse(before.search as string).results.length).toBeGreaterThan(0);
+
+    await moveToStore(alice.id);
+    // Nothing of the library is read from the database any more: its rows there are emptied
+    // of their words, so an answer that still came from it would differ.
+    await env.DB.prepare("UPDATE items SET title = 'left behind' WHERE user_id = ?")
+      .bind(alice.id)
+      .run();
+    const differs: string[] = [];
+    for (const [name, read] of Object.entries(READS)) {
+      refusals.length = 0;
+      const answer = JSON.stringify(await read(caller, library));
+      const now = name === "search" ? unranked(answer) : answer;
+      const was = name === "search" ? unranked(before[name] ?? "{}") : before[name];
+      if (now !== was) differs.push(`${name}: ${now.slice(0, 200)} was ${was?.slice(0, 200)}`);
+      if (refusals.length > 0) differs.push(`${name}: the store refused ${refusals.join(", ")}`);
+    }
+    expect(differs).toEqual([]);
+    forgetSessions();
+  }, 120_000);
+
+  it("changes nothing for a member whose library is in a store, and says why", async () => {
+    const alice = await createUser("Alice, whose assistant waits");
+    const library = await seed(alice);
+    await settleBackground();
+    await moveToStore(alice.id);
+    queued.length = 0;
+    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+    const rows = (sql: string) =>
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql} WHERE user_id = ?`)
+        .bind(alice.id)
+        .first<number>("n");
+    const tables = ["items", "highlights", "notes", "activities", "sources", "usage"];
+    const before = await Promise.all(tables.map(rows));
+    for (const [name, change] of Object.entries(CHANGES_WAIT))
+      expect(await change(caller, library), name).toEqual({ error: NOT_MOVED });
+    await settleBackground();
+    expect(await Promise.all(tables.map(rows))).toEqual(before);
+    expect(queued).toEqual([]);
     forgetSessions();
   });
 });
