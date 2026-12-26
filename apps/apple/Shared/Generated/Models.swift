@@ -1169,6 +1169,29 @@ nonisolated struct PublicistSettings: Codable, Hashable, Sendable {
     var notes: String
 }
 
+nonisolated struct PushDevice: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
+    var timeZone: String
+    var endpoint: String
+    var createdAt: Double
+    var lastPushAt: Double?
+}
+
+nonisolated struct PushDeviceList: Codable, Hashable, Sendable {
+    var devices: [PushDevice]
+}
+
+nonisolated struct PushKey: Codable, Hashable, Sendable {
+    var publicKey: String?
+    var apps: Bool
+}
+
+nonisolated struct PushTest: Codable, Hashable, Sendable {
+    var delivered: Bool
+    var status: Double
+}
+
 nonisolated struct ResolvedSource: Codable, Hashable, Sendable, Identifiable {
     var type: SourceRefType
     var id: String

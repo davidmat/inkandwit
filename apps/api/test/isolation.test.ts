@@ -115,6 +115,14 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
         name: "Bob's phone",
       },
     }),
+    addPushApp: () => ({
+      body: {
+        token: "b0b0".repeat(16),
+        service: "production",
+        timeZone: "Europe/Brussels",
+        name: "The app on Bob's phone",
+      },
+    }),
   };
 
 /** Routes whose query Bob points at Alice's things. */

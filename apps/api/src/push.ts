@@ -3,10 +3,21 @@
  * turned on in Membership's "This device" stores its subscription here, and pushes go out while
  * the account's "At most one push notification a day" is on; the cron step `push` sends a
  * user at most one push a day, when a card is newer than the last push, outside 22:00 to 08:00
- * in each device's time zone. The push is the newest card, with how many more, and the badge.
+ * in each device's time zone. The push is the newest card, with how many more, and the badge. The
+ * iPhone app is a device like a browser, reached through Apple's service, which can read what goes
+ * through it: its push says how many new cards there are and none of their words (decision 1116).
  */
-import { NewPushDevice, type PushDevice, type PushKey, type PushTest } from "@library/schema";
+import {
+  appEndpoint,
+  isAppDevice,
+  NewPushApp,
+  NewPushDevice,
+  type PushDevice,
+  type PushKey,
+  type PushTest,
+} from "@library/schema";
 import { Hono } from "hono";
+import { type AppleKey, appleKey, GONE, sendToApp } from "./apple-push";
 import type { AppEnv } from "./auth";
 import { accountOpenSql } from "./members";
 import { newId, now } from "./util";
@@ -38,6 +49,35 @@ export function key(env: Env): Promise<VapidKey | null> {
   }
   return found;
 }
+
+const appleKeys = new Map<string, Promise<AppleKey | null>>();
+/** Apple's key, or null where it is not whole or cannot be read (then: not set up). */
+export function appKey(env: Env): Promise<AppleKey | null> {
+  const { APPLE_PUSH_KEY: file, APPLE_PUSH_KEY_ID: id, APPLE_TEAM_ID: team } = env;
+  if (!file || !id || !team) return Promise.resolve(null);
+  const name = `${team}.${id}.${file}`;
+  let found = appleKeys.get(name);
+  if (!found) {
+    found = appleKey(file, id, team).catch((error: unknown) => {
+      console.error("APPLE_PUSH_KEY is not a usable key; the app's pushes are off", error);
+      return null;
+    });
+    appleKeys.set(name, found);
+  }
+  return found;
+}
+
+/** What each kind of device is reached with. */
+interface Services {
+  browsers: VapidKey | null;
+  apps: AppleKey | null;
+}
+const services = async (env: Env): Promise<Services> => ({
+  browsers: await key(env),
+  apps: await appKey(env),
+});
+const reachable = (keys: Services, row: DeviceRow) =>
+  (isAppDevice(row.endpoint) ? keys.apps : keys.browsers) !== null;
 
 interface DeviceRow {
   id: string;
@@ -105,19 +145,27 @@ export function cardTitle(body: string): string {
 async function deliver(
   env: Env,
   row: DeviceRow,
-  notice: Notice,
-  vapid: VapidKey,
+  { notice, forApp }: { notice: Notice; forApp: Notice },
+  keys: Services,
   { record = true } = {},
-) {
-  const status = await sendPush(
-    { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth },
-    notice,
-    vapid,
-    env.WEB_ORIGIN,
-    pushService,
-  );
-  if (status === 404 || status === 410) {
-    // The browser unsubscribed or the subscription expired: it will not take another.
+): Promise<number> {
+  let status = 0;
+  if (isAppDevice(row.endpoint)) {
+    if (keys.apps) {
+      status = await sendToApp(row.endpoint, forApp, keys.apps, env.APPLE_APP, pushService);
+    }
+  } else if (keys.browsers) {
+    status = await sendPush(
+      { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth },
+      notice,
+      keys.browsers,
+      env.WEB_ORIGIN,
+      pushService,
+    );
+  }
+  if (status === 404 || status === GONE) {
+    // The browser unsubscribed, the subscription expired or the app was deleted: it will not take
+    // another.
     await env.DB.prepare("DELETE FROM push_devices WHERE id = ?").bind(row.id).run();
   } else if (record && status >= 200 && status < 300) {
     // Only a Bulletin push is "last notified"; "Send a test" is not.
@@ -130,8 +178,8 @@ async function deliver(
 
 /** The cron step `push`: one push per user at most every 24 hours (decision 490). */
 export async function sendDuePushes(env: Env, at = now()): Promise<Record<string, number>> {
-  const vapid = await key(env);
-  if (!vapid) return { sent: 0, gone: 0 };
+  const keys = await services(env);
+  if (!keys.browsers && !keys.apps) return { sent: 0, gone: 0 };
   const { results: users } = await env.DB.prepare(
     `SELECT DISTINCT d.user_id AS id FROM push_devices d
      JOIN memberships m ON m.user_id = d.user_id
@@ -154,7 +202,7 @@ export async function sendDuePushes(env: Env, at = now()): Promise<Record<string
     )
       .bind(id)
       .all<DeviceRow>();
-    const awake = devices.filter((d) => !quiet(d.time_zone, at));
+    const awake = devices.filter((d) => reachable(keys, d) && !quiet(d.time_zone, at));
     if (!awake.length) continue;
     // The claim is one conditional write, so a second run (or the cron beside "Run now") finds
     // the day's push taken and sends nothing.
@@ -182,9 +230,15 @@ export async function sendDuePushes(env: Env, at = now()): Promise<Record<string
       navigate: `${env.WEB_ORIGIN}/bulletin`,
       badge: newest.count,
     };
+    const forApp: Notice = {
+      title: "The Librarian has something for you",
+      body: `${newest.count} new ${newest.count === 1 ? "card" : "cards"} on the Bulletin`,
+      navigate: notice.navigate,
+      badge: newest.count,
+    };
     let reached = 0;
     for (const row of awake) {
-      const status = await deliver(env, row, notice, vapid).catch(() => 0);
+      const status = await deliver(env, row, { notice, forApp }, keys).catch(() => 0);
       if (status === 404 || status === 410) gone++;
       else if (status >= 200 && status < 300) reached++;
     }
@@ -205,9 +259,11 @@ export async function sendDuePushes(env: Env, at = now()): Promise<Record<string
 
 export const push = new Hono<AppEnv>();
 
+const NOT_SET_UP = "Push notifications are not set up here.";
+
 push.get("/key", async (c) => {
-  const vapid = await key(c.env);
-  return c.json({ publicKey: vapid?.publicKey ?? null } satisfies PushKey);
+  const { browsers, apps } = await services(c.env);
+  return c.json({ publicKey: browsers?.publicKey ?? null, apps: !!apps } satisfies PushKey);
 });
 
 push.get("/devices", async (c) => {
@@ -222,10 +278,30 @@ push.get("/devices", async (c) => {
 push.post("/devices", async (c) => {
   const body = NewPushDevice.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const { endpoint, keys: subscription, timeZone, name } = body.data;
-  const at = now();
-  // A subscription belongs to the browser: signing in as someone else on it moves it over.
-  await c.env.DB.prepare(
+  const { endpoint, keys, timeZone, name } = body.data;
+  return c.json(
+    await keepDevice(c.env, c.var.userId, { endpoint, ...keys, time_zone: timeZone, name }),
+    201,
+  );
+});
+
+push.post("/apps", async (c) => {
+  const body = NewPushApp.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const { timeZone, name } = body.data;
+  // Apple's service takes no key of the device's.
+  const row = { endpoint: appEndpoint(body.data), p256dh: "", auth: "", time_zone: timeZone, name };
+  return c.json(await keepDevice(c.env, c.var.userId, row), 201);
+});
+
+async function keepDevice(
+  env: Env,
+  userId: string,
+  given: Pick<DeviceRow, "endpoint" | "p256dh" | "auth" | "time_zone" | "name">,
+): Promise<PushDevice> {
+  // A subscription belongs to the browser, and a token to the app on its phone: signing in as
+  // someone else there moves it over.
+  await env.DB.prepare(
     `INSERT INTO push_devices (id, user_id, endpoint, p256dh, auth, time_zone, name, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
@@ -233,20 +309,20 @@ push.post("/devices", async (c) => {
   )
     .bind(
       newId(),
-      c.var.userId,
-      endpoint,
-      subscription.p256dh,
-      subscription.auth,
-      timeZone,
-      name,
-      at,
+      userId,
+      given.endpoint,
+      given.p256dh,
+      given.auth,
+      given.time_zone,
+      given.name,
+      now(),
     )
     .run();
-  const row = await c.env.DB.prepare("SELECT * FROM push_devices WHERE endpoint = ?")
-    .bind(endpoint)
+  const row = await env.DB.prepare("SELECT * FROM push_devices WHERE endpoint = ?")
+    .bind(given.endpoint)
     .first<DeviceRow>();
-  return c.json(device(row as DeviceRow), 201);
-});
+  return device(row as DeviceRow);
+}
 
 push.delete("/devices/:id", async (c) => {
   const done = await c.env.DB.prepare("DELETE FROM push_devices WHERE id = ? AND user_id = ?")
@@ -257,22 +333,20 @@ push.delete("/devices/:id", async (c) => {
 });
 
 push.post("/devices/:id/test", async (c) => {
-  const vapid = await key(c.env);
-  if (!vapid) return c.json({ error: "Push notifications are not set up here." }, 503);
+  const keys = await services(c.env);
+  if (!keys.browsers && !keys.apps) return c.json({ error: NOT_SET_UP }, 503);
   const row = await c.env.DB.prepare("SELECT * FROM push_devices WHERE id = ? AND user_id = ?")
     .bind(c.req.param("id"), c.var.userId)
     .first<DeviceRow>();
   if (!row) return c.json({ error: "no such device" }, 404);
-  const status = await deliver(
-    c.env,
-    row,
-    {
-      title: "A test from the Library",
-      body: "Pushes reach this device. The Bulletin's come at most once a day.",
-      navigate: `${c.env.WEB_ORIGIN}/bulletin`,
-    },
-    vapid,
-    { record: false },
-  ).catch(() => 0);
+  if (!reachable(keys, row)) return c.json({ error: NOT_SET_UP }, 503);
+  const notice: Notice = {
+    title: "A test from the Library",
+    body: "Pushes reach this device. The Bulletin's come at most once a day.",
+    navigate: `${c.env.WEB_ORIGIN}/bulletin`,
+  };
+  const status = await deliver(c.env, row, { notice, forApp: notice }, keys, {
+    record: false,
+  }).catch(() => 0);
   return c.json({ delivered: status >= 200 && status < 300, status } satisfies PushTest);
 });

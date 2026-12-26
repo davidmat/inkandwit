@@ -24,7 +24,7 @@ The record of processing (article 30). How long each kind is kept is on [What is
 | The account and signing in | Members | Name, e-mail address, public half of passkeys, sessions, when the app was last used (to the hour), Google's id and address when used | Agreement (b) | Cloudflare; Google when signing in with it |
 | Suggestions that fit a member | Members | What they opened, saved, highlighted, accepted and turned down, and the interests learned from it | Agreement (b) | Cloudflare, Anthropic |
 | Feeds made from pages that have none | People named on a public page | The titles, links, dates and summaries a public page lists; never which member asked | Legitimate interest (f): following a public page | Cloudflare; Anthropic, an outline of the page; whoever has the feed's address, which is listed nowhere |
-| Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them |
+| Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them; for the iPhone app Apple's, which can read how many new cards there are and nothing else |
 | Requests for an invitation | Visitors who ask | E-mail address, a line about themselves | Steps before an agreement, at their request (b) | Cloudflare |
 | Invitations | People a member or the admin invites | E-mail address, who invited them | Legitimate interest (f): asking a person one knows to join | Cloudflare |
 | Report a problem | Members who share a page | That page, and what they wrote about it | Agreement (b): their own act | The admin |

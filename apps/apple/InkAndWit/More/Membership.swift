@@ -3,7 +3,7 @@ import SwiftUI
 /// The parts of Membership the app has itself; the account's own affairs are the web app's
 /// (docs/accounts.md).
 enum MembershipPart: String, CaseIterable, Identifiable {
-    case librarian, about, publicist
+    case librarian, about, publicist, notifications
 
     var id: Self { self }
 
@@ -12,6 +12,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: "The Librarian"
         case .about: "About you"
         case .publicist: "The Publicist"
+        case .notifications: "Notifications"
         }
     }
 
@@ -20,6 +21,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: "What it looks for, how often it writes to you, and your notes to it."
         case .about: "What the Librarian knows about you."
         case .publicist: "What it may pitch, how often, and your notes to it."
+        case .notifications: "Whether this iPhone says that the Bulletin has something new."
         }
     }
 
@@ -28,6 +30,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: SettingsScreen(part: .librarian)
         case .publicist: SettingsScreen(part: .publicist)
         case .about: AboutScreen()
+        case .notifications: NotificationsScreen()
         }
     }
 }

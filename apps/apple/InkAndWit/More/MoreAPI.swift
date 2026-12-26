@@ -139,6 +139,7 @@ nonisolated struct MembershipChange: Encodable, Equatable, Sendable {
         var boldness: Boldness?
         var bulletinFrequency: String?
         var recall: Bool?
+        var pushNotifications: Bool?
         var publicist: Publicist?
     }
     nonisolated struct Publicist: Encodable, Equatable, Sendable {

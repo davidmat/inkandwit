@@ -12,5 +12,10 @@ SWIFT_APPROACHABLE_CONCURRENCY = YES
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 
 CODE_SIGN_STYLE = Automatic
+// What the app may ask of the system. Notifications need the paid membership, so a build that has
+// them asks for them: Config/Push.entitlements (docs/apple-app.md).
+INK_ENTITLEMENTS = Config/InkAndWit.entitlements
+// Apple's service for a build from Xcode; one for TestFlight says `production`.
+INK_PUSH = sandbox
 // The owner's team, which no file of this public repository names: Local.xcconfig is not in it.
 #include? "Local.xcconfig"

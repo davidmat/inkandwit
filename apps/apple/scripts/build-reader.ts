@@ -55,7 +55,7 @@ const css = `${OUT}/reader.css`;
 await writeFile(css, (await colours()) + (await readFile(css, "utf8")));
 await cp(at("../reader/index.html"), `${OUT}/index.html`);
 
-// What Safari runs in a page that is shared (share/page.ts).
+// What Safari runs in a page that is shared (share/page.ts), and the app in a page it keeps.
 await build({
   entryPoints: [at("../share/page.ts")],
   outfile: at("../InkAndWitShare/Page.js"),
@@ -66,6 +66,7 @@ await build({
   target: "safari26",
   logLevel: "warning",
 });
+await cp(at("../InkAndWitShare/Page.js"), `${OUT}/keep.js`);
 
 const demo = await build({
   entryPoints: [at("./demo.ts")],

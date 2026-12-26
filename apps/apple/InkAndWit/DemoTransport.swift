@@ -76,6 +76,16 @@
             case ("POST", "drafts", "drafts"): return (json(start(body ?? [:])), 201)
             case ("POST", "pitches", "draft"):
                 return (json(start(["title": "Keep the log", "format": "linkedin"])), 201)
+            case ("POST", "push", "apps"):
+                let device = PushDevice(
+                    id: "phone", name: "The app on iPhone", timeZone: "UTC", endpoint: "/demo",
+                    createdAt: 1, lastPushAt: nil)
+                answers["/push/devices"] = json(PushDeviceList(devices: [device]))
+                return (json(device), 201)
+            case ("DELETE", "push", _):
+                answers["/push/devices"] = json(PushDeviceList(devices: []))
+                return (Data(), 204)
+            case ("POST", "push", "test"): return (json(PushTest(delivered: true, status: 200)), 200)
             case ("PATCH", "membership", _): return change(membership: body ?? [:])
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return try read(parts, url)
@@ -335,6 +345,22 @@
                     result[field.key] = moved(field.value, by: shift)
                 }
             }
+        }
+    }
+
+    /// Lets the app notify, and never does.
+    final class DemoPhone: Phone {
+        func isAllowed() async -> Bool { true }
+        func ask() async throws -> Bool { true }
+        func token() async throws -> String { "demo" }
+        func stop() {}
+        func show(badge: Int) {}
+
+        /// Empty each time the demo library is opened.
+        static func settings() -> UserDefaults {
+            let name = "demo"
+            UserDefaults.standard.removePersistentDomain(forName: name)
+            return UserDefaults(suiteName: name) ?? .standard
         }
     }
 #endif

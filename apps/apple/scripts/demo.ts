@@ -19,6 +19,8 @@ import type {
   PageList,
   PdfLayout,
   PitchList,
+  PushDeviceList,
+  PushKey,
   SyncPage,
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
@@ -224,6 +226,8 @@ export const DEMO = {
     "/pitches": { pitches: F.PITCHES } satisfies PitchList,
     "/drafts": { drafts: F.DRAFTS } satisfies DraftList,
     "/membership": F.MEMBERSHIP,
+    "/push/key": { publicKey: null, apps: true } satisfies PushKey,
+    "/push/devices": { devices: [] } satisfies PushDeviceList,
     "/membership/card": F.MEMBERSHIP_CARD,
     "/memories": { memories: F.OWNER_MEMORIES } satisfies OwnerMemoryList,
   },

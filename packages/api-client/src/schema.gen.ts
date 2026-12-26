@@ -2248,7 +2248,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The key a browser subscribes to pushes with */
+        /** The key a browser subscribes to pushes with, and whether the iPhone app has pushes */
         get: operations["pushKey"];
         put?: never;
         post?: never;
@@ -2270,6 +2270,23 @@ export interface paths {
         put?: never;
         /** Stores this browser's push subscription (again, if it is known) */
         post: operations["addPushDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the iPhone app on this phone as a device that receives pushes */
+        post: operations["addPushApp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3523,6 +3540,13 @@ export interface components {
             body: string;
             onDate?: string | null;
         };
+        NewPushApp: {
+            token: unknown;
+            /** @enum {string} */
+            service: "production" | "sandbox";
+            timeZone: string;
+            name: string;
+        };
         NewPushDevice: {
             /** Format: uri */
             endpoint: string;
@@ -3813,6 +3837,7 @@ export interface components {
         };
         PushKey: {
             publicKey: string | null;
+            apps: boolean;
         };
         PushTest: {
             delivered: boolean;
@@ -9472,6 +9497,45 @@ export interface operations {
                         p256dh: string;
                         auth: string;
                     };
+                    timeZone: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addPushApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    service: "production" | "sandbox";
                     timeZone: string;
                     name: string;
                 };

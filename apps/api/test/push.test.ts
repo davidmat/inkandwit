@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
-import { PushDevice, PushDeviceList, PushKey, PushTest } from "@library/schema";
+import { isAppDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "@library/schema";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { appleKey, appleToken } from "../src/apple-push";
 import { cardTitle, PUSH_EVERY_MS, quiet, sendDuePushes, usePushService } from "../src/push";
 import {
   base64url,
@@ -131,6 +132,14 @@ describe("Web Push encryption and VAPID (RFC 8291, RFC 8292)", () => {
   });
 });
 
+/** Apple's service: what an app was sent, with its headers, and what it answers. */
+const toApps: { endpoint: string; headers: Headers; payload: unknown }[] = [];
+let appleAnswer = () => new Response(null, { status: 200 });
+async function apple(request: Request) {
+  toApps.push({ endpoint: request.url, headers: request.headers, payload: await request.json() });
+  return appleAnswer();
+}
+
 /** The stand-in push service: what it was sent, and what it answers. */
 const delivered: { endpoint: string; payload: unknown }[] = [];
 let answer = 201;
@@ -139,6 +148,7 @@ let pushEnv: Env;
 beforeAll(async () => {
   pushEnv = { ...testEnv, VAPID_KEY: await newVapidKey() };
   usePushService(async (request) => {
+    if (isAppDevice(request.url)) return apple(request);
     const payload = await decrypt(new Uint8Array(await request.arrayBuffer()));
     expect(request.headers.get("Content-Encoding")).toBe("aes128gcm");
     expect(request.headers.get("Authorization")).toMatch(/^vapid t=/);
@@ -148,6 +158,8 @@ beforeAll(async () => {
 });
 afterEach(() => {
   delivered.length = 0;
+  toApps.length = 0;
+  appleAnswer = () => new Response(null, { status: 200 });
   answer = 201;
 });
 
@@ -194,6 +206,7 @@ describe("push devices", () => {
     expect(PushKey.parse(await (await call("/push/key", { cookie: plain.cookie })).json())).toEqual(
       {
         publicKey: null,
+        apps: false,
       },
     );
     const { cookie, device } = await member();
@@ -329,6 +342,7 @@ describe("the push step", () => {
       "https://example.com/push/abc",
       "https://fcm.googleapis.com.example.com/x",
       "https://fcm.googleapis.com:8443/x",
+      "https://api.push.apple.com/3/device/00fc13ad",
       "http://fcm.googleapis.com/x",
     ]) {
       const response = await call(
@@ -355,7 +369,7 @@ describe("the push step", () => {
     const broken = { ...testEnv, VAPID_KEY: '{"kty":"EC"}' };
     expect(await sendDuePushes(broken, NOON)).toEqual({ sent: 0, gone: 0 });
     const response = await call("/push/key", { cookie }, broken);
-    expect(PushKey.parse(await response.json())).toEqual({ publicKey: null });
+    expect(PushKey.parse(await response.json())).toEqual({ publicKey: null, apps: false });
     expect(mine(device.endpoint)).toEqual([]);
   });
 
@@ -364,5 +378,153 @@ describe("the push step", () => {
     await card(id, "No key", NOON - 60_000);
     expect(await sendDuePushes(testEnv, NOON)).toEqual({ sent: 0, gone: 0 });
     expect(mine(device.endpoint)).toEqual([]);
+  });
+});
+
+describe("pushes to the iPhone app", () => {
+  let appEnv: Env;
+  let publicKey: CryptoKey;
+  beforeAll(async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ])) as CryptoKeyPair;
+    publicKey = pair.publicKey;
+    const der = (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer;
+    const text = btoa(String.fromCharCode(...new Uint8Array(der)));
+    appEnv = {
+      ...pushEnv,
+      APPLE_APP: "app.inkandwit.test" as Env["APPLE_APP"],
+      APPLE_PUSH_KEY: `-----BEGIN PRIVATE KEY-----\n${text.replace(/.{64}/g, "$&\n")}\n-----END PRIVATE KEY-----\n`,
+      APPLE_PUSH_KEY_ID: "ABC123DEFG",
+      APPLE_TEAM_ID: "DEF123GHIJ",
+    };
+  });
+
+  const token = () => crypto.randomUUID().replaceAll("-", "").repeat(2);
+  const register = (cookie: string, body: unknown) =>
+    call("/push/apps", { method: "POST", cookie, body: JSON.stringify(body) }, appEnv);
+
+  /** A member with the setting on and the app on a phone. */
+  async function withApp(service = "production") {
+    const user = await member();
+    const mineToo = token();
+    const added = await register(user.cookie, {
+      token: mineToo.toUpperCase(),
+      service,
+      timeZone: "UTC",
+      name: "The app on iPhone",
+    });
+    expect(added.status).toBe(201);
+    return { ...user, token: mineToo, app: PushDevice.parse(await added.json()) };
+  }
+  const sentTo = (endpoint: string) => toApps.filter((push) => push.endpoint === endpoint);
+
+  it("says whether it is set up, and only when the key is whole", async () => {
+    const { cookie } = await createUser();
+    const apps = async (env: Env) =>
+      PushKey.parse(await (await call("/push/key", { cookie }, env)).json()).apps;
+    expect(await apps(appEnv)).toBe(true);
+    expect(await apps({ ...appEnv, APPLE_TEAM_ID: "" })).toBe(false);
+    expect(await apps({ ...appEnv, APPLE_PUSH_KEY: "no key" })).toBe(false);
+  });
+
+  it("signs with the team's key, and gives one time to every token of a half hour", async () => {
+    const key = await appleKey(
+      // As a secret pasted into one line holds it.
+      (appEnv.APPLE_PUSH_KEY as string).replaceAll("\n", "\\n"),
+      "ABC123DEFG",
+      "DEF123GHIJ",
+    );
+    const at = Date.UTC(2026, 11, 11, 12, 29);
+    const [head, claims, signature] = (await appleToken(key, at)).split(".") as string[];
+    const read = (part?: string) =>
+      JSON.parse(new TextDecoder().decode(fromBase64url(part as string)));
+    expect(read(head)).toEqual({ alg: "ES256", kid: "ABC123DEFG" });
+    expect(read(claims)).toEqual({ iss: "DEF123GHIJ", iat: Date.UTC(2026, 11, 11, 12) / 1000 });
+    expect(
+      await crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        publicKey,
+        fromBase64url(signature as string),
+        new TextEncoder().encode(`${head}.${claims}`),
+      ),
+    ).toBe(true);
+  });
+
+  it("goes to Apple's service with the number of new cards and none of their words", async () => {
+    const { id, device, app, token } = await withApp();
+    expect(app.endpoint).toBe(`https://api.push.apple.com/3/device/${token}`);
+    await card(id, "A thought about **backpressure**", NOON - 3600_000);
+    await card(id, "Another", NOON - 7200_000);
+    await sendDuePushes(appEnv, NOON);
+    // The browser and the app are both told, in the day's one push.
+    expect(mine(device.endpoint)).toHaveLength(1);
+    const [push] = sentTo(app.endpoint);
+    expect(push?.payload).toEqual({
+      aps: {
+        alert: {
+          title: "The Librarian has something for you",
+          body: "2 new cards on the Bulletin",
+        },
+        "thread-id": "bulletin",
+        badge: 2,
+      },
+      open: "/bulletin",
+    });
+    expect(push?.headers.get("Authorization")).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
+    expect(push?.headers.get("apns-topic")).toBe("app.inkandwit.test");
+    expect(push?.headers.get("apns-push-type")).toBe("alert");
+    await sendDuePushes(appEnv, NOON + 3600_000);
+    expect(sentTo(app.endpoint)).toHaveLength(1);
+  });
+
+  it("goes to the service of the app it is, and a test tells that it arrives", async () => {
+    const { cookie, app } = await withApp("sandbox");
+    expect(app.endpoint).toMatch(/^https:\/\/api\.sandbox\.push\.apple\.com\/3\/device\//);
+    const path = `/push/devices/${app.id}/test`;
+    const test = await call(path, { method: "POST", cookie }, appEnv);
+    expect(PushTest.parse(await test.json())).toEqual({ delivered: true, status: 200 });
+    // Without Apple's key the browsers keep theirs, and the app is told that it has none.
+    expect((await call(path, { method: "POST", cookie }, pushEnv)).status).toBe(503);
+  });
+
+  it("sends the browser's push where Apple's key is not set", async () => {
+    const { id, device, app } = await withApp();
+    await card(id, "For the browser", NOON - 60_000);
+    expect(await sendDuePushes(pushEnv, NOON)).toMatchObject({ sent: 1 });
+    expect(mine(device.endpoint)).toHaveLength(1);
+    expect(sentTo(app.endpoint)).toEqual([]);
+  });
+
+  it.each([
+    ["deleted from the phone", () => Response.json({ reason: "Unregistered" }, { status: 410 }), 0],
+    ["unknown to Apple", () => Response.json({ reason: "BadDeviceToken" }, { status: 400 }), 0],
+    [
+      "refused for a reason of ours",
+      () => Response.json({ reason: "DeviceTokenNotForTopic" }, { status: 400 }),
+      1,
+    ],
+  ])("forgets an app that is gone: %s", async (_, answers, left) => {
+    const { id, cookie, app } = await withApp();
+    await card(id, "Gone", NOON - 60_000);
+    appleAnswer = answers;
+    await sendDuePushes(appEnv, NOON);
+    const list = PushDeviceList.parse(await (await call("/push/devices", { cookie })).json());
+    expect(list.devices.filter((d) => d.id === app.id)).toHaveLength(left);
+  });
+
+  it("moves a phone to who signs in on it, and takes only what is a token", async () => {
+    const first = await withApp();
+    const second = await createUser();
+    const body = { token: first.token, service: "production", timeZone: "UTC", name: "iPhone" };
+    expect((await register(second.cookie, body)).status).toBe(201);
+    const list = PushDeviceList.parse(
+      await (await call("/push/devices", { cookie: first.cookie })).json(),
+    );
+    expect(list.devices.map((d) => d.id)).toEqual([first.device.id]);
+    for (const token of ["../../x", "00", `${first.token}?a=b`]) {
+      expect((await register(second.cookie, { ...body, token })).status, token).toBe(400);
+    }
   });
 });

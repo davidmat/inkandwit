@@ -11,6 +11,10 @@ nonisolated enum AppEnvironment {
     /// What the app and its share sheet both reach on the phone (an App Group).
     static let group = value("InkGroup")
 
+    /// Which of Apple's services brings this build its notifications: `sandbox` for one put on a
+    /// phone from Xcode, `production` for one from TestFlight or the App Store.
+    static var push: String { value("InkPush") }
+
     private static func value(_ key: String) -> String {
         guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty
         else { fatalError("Info.plist has no \(key)") }

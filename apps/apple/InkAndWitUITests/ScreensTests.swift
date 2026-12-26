@@ -128,12 +128,18 @@ final class ScreensTests: XCTestCase {
             librarian.terminate()
         }
 
+        // A page that could not be read. The browser itself would ask its site.
+        let failed = open(["-item", "f1"], dark: dark)
+        XCTAssert(failed.buttons["Open the page"].waitForExistence(timeout: 60))
+        picture("failed", dark: dark)
+        failed.terminate()
+
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
             ("desk", "Why now"), ("draft", " characters"),
             ("deleted", "Crypto is the future"), ("membership", "Member since"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
-            ("publicist", "Most pitches a week"),
+            ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
         ] {
             let more = open(["-more", place], dark: dark)
             XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")

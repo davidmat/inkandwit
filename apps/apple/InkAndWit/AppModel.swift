@@ -14,6 +14,7 @@ struct Notice: Identifiable {
 @Observable
 final class AppModel {
     let library: Library
+    let notifications: Notifications
     private let store: SessionStore
     private let isDemo: Bool
     private let waiting: Waiting?
@@ -31,9 +32,11 @@ final class AppModel {
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
-        files: Files = Files.open()
+        files: Files = Files.open(), phone: Phone = SystemPhone(),
+        settings: UserDefaults = .standard
     ) {
         library = Library(api: api, kept: kept, files: files)
+        notifications = Notifications(api: api, phone: phone, store: settings)
         self.waiting = waiting
         self.store = store
         isDemo = demo
@@ -55,6 +58,7 @@ final class AppModel {
         do { try library.belong(to: found) } catch { return }
         if !isDemo { waiting?.belong(to: found.id) }
         isMeRead = true
+        Task { await notifications.renew() }
     }
 
     /// Brings the phone and the API in step: when the app opens, and when a connection is back.
@@ -212,6 +216,8 @@ final class AppModel {
     func signOut() async {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         library.leave(withChanges: true)
+        try? await notifications.leave()
+        if !isDemo { Browser.forget() }
         try? await api.endSession()
         forget()
     }
@@ -221,6 +227,7 @@ final class AppModel {
     private func forget() {
         if !isDemo { store.delete() }
         api.token = nil
+        notifications.forget()
         library.leave(withChanges: false)
         isMeRead = false
         if !isDemo { waiting?.member = nil }

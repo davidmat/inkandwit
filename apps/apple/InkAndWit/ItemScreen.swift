@@ -188,6 +188,8 @@ private struct ItemReader: View {
     @State private var opened: Highlight?
     @State private var showsDetails = false
     @State private var showsCollections = false
+    /// The page of an item that could not be read, opened here.
+    @State private var browsed: Browsed?
     @AppStorage("pdf-pages") private var showsPages = true
     /// What plays: the item itself, or a video of its text.
     @State private var player: Player?
@@ -197,6 +199,12 @@ private struct ItemReader: View {
     @State private var isCapturing = false
     /// The highlight a link led to, until it was opened.
     @State private var led: String?
+
+    private struct Browsed: Identifiable {
+        var item: Item
+        var address: URL
+        var id: String { item.id }
+    }
 
     private struct PressedPicture {
         var src: String
@@ -258,6 +266,9 @@ private struct ItemReader: View {
                 }
             }
             .sheet(isPresented: $showsCollections) { CollectionsSheet(item: model.id, library: app.library) }
+            .fullScreenCover(item: $browsed) { browsed in
+                BrowserSheet(item: browsed.item, address: browsed.address) { Task { await again() } }
+            }
             .confirmationDialog(
                 "Picture",
                 isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
@@ -283,11 +294,33 @@ private struct ItemReader: View {
             VStack(spacing: 14) {
                 Text(item.meta(showsShelf: false)).font(.label).foregroundStyle(Ink.danger)
                     .multilineTextAlignment(.center)
-                original
+                if !item.isUpload, let address = URL(string: item.url), Browser.isPage(address) {
+                    Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                        .font(.meta).foregroundStyle(Ink.inkMuted).multilineTextAlignment(.center)
+                    Button("Open the page") { browsed = Browsed(item: item, address: address) }
+                        .buttonStyle(FilledButton())
+                    Button("Try again") { retry(item) }.buttonStyle(QuietButton())
+                }
             }
             .padding(24)
         } else {
             ProgressView(waiting).font(.meta)
+        }
+    }
+
+    /// Reads the item again, whose text may be there now.
+    private func again() async {
+        await app.library.sync()
+        await model.load()
+    }
+
+    /// Saved again, a link that could not be read is read once more (decision 752).
+    private func retry(_ item: Item) {
+        Task {
+            do {
+                _ = try await app.api.save(item.url)
+                await again()
+            } catch { app.say(error) }
         }
     }
 
@@ -320,7 +353,7 @@ private struct ItemReader: View {
         case .video where isWithoutPlayer: "Watch on \(item.place)"
         case .audio where isWithoutPlayer: "Listen on \(item.place)"
         case .pdf where model.noPages != nil: "Open the PDF"
-        default: item.status == .failed ? "Open the original" : nil
+        default: nil
         }
     }
 
