@@ -12,12 +12,8 @@
  * them, in `isolation.test.ts` and `librarian-isolation.test.ts`.
  */
 import { describe, expect, it } from "vitest";
+import { constants, filled, fingerprint, literals, SOURCES } from "./statements";
 
-const SOURCES: Record<string, string> = import.meta.glob("../src/**/*.ts", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
 const MIGRATIONS: Record<string, string> = import.meta.glob("../migrations/*.sql", {
   query: "?raw",
   import: "default",
@@ -38,130 +34,6 @@ function personalTables(): Set<string> {
       if (tables.delete(m[1] as string)) tables.add(m[2] as string);
   }
   return tables;
-}
-
-interface Literal {
-  text: string;
-  line: number;
-}
-
-/** The string and template literals of a source file, comments left out. */
-function literals(source: string): Literal[] {
-  const found: Literal[] = [];
-  let line = 1;
-  let i = 0;
-  const template = (): string => {
-    // At the character after the opening backtick; returns the text up to the closing one.
-    let text = "";
-    while (i < source.length && source[i] !== "`") {
-      if (source[i] === "\\") {
-        text += source.slice(i, i + 2);
-        i += 2;
-        continue;
-      }
-      if (source[i] === "$" && source[i + 1] === "{") {
-        let depth = 1;
-        let inner = "";
-        i += 2;
-        while (i < source.length && depth > 0) {
-          if (source[i] === "`") {
-            i++;
-            inner += `\`${template()}\``;
-            continue;
-          }
-          if (source[i] === "{") depth++;
-          if (source[i] === "}") depth--;
-          if (source[i] === "\n") line++;
-          if (depth > 0) inner += source[i];
-          i++;
-        }
-        text += `\${${inner}}`;
-        continue;
-      }
-      if (source[i] === "\n") line++;
-      text += source[i++];
-    }
-    i++;
-    return text;
-  };
-  // The last character that was not a space: a `/` after one of these starts a regular expression.
-  let last = "";
-  while (i < source.length) {
-    const c = source[i] as string;
-    if (c === "\n") line++;
-    if (
-      c === "/" &&
-      source[i + 1] !== "/" &&
-      source[i + 1] !== "*" &&
-      "(,=:[!&|?{};\n".includes(last || "\n")
-    ) {
-      // A regular expression may hold quotes and backticks: skip to its end.
-      let inClass = false;
-      i++;
-      while (i < source.length && (source[i] !== "/" || inClass) && source[i] !== "\n") {
-        if (source[i] === "\\") i++;
-        else if (source[i] === "[") inClass = true;
-        else if (source[i] === "]") inClass = false;
-        i++;
-      }
-      i++;
-      last = "/";
-      continue;
-    }
-    if (c.trim()) last = c;
-    if (c === "/" && source[i + 1] === "/") {
-      while (i < source.length && source[i] !== "\n") i++;
-      continue;
-    }
-    if (c === "/" && source[i + 1] === "*") {
-      const end = source.indexOf("*/", i + 2);
-      line += source.slice(i, end).split("\n").length - 1;
-      i = end + 2;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      const start = line;
-      let text = "";
-      i++;
-      while (i < source.length && source[i] !== c && source[i] !== "\n") {
-        if (source[i] === "\\") text += source[i++];
-        text += source[i++];
-      }
-      i++;
-      found.push({ text, line: start });
-      continue;
-    }
-    if (c === "`") {
-      const start = line;
-      i++;
-      found.push({ text: template(), line: start });
-      continue;
-    }
-    i++;
-  }
-  return found;
-}
-
-/** `const name = <literal>` of a file, to fill into the statements built from them. */
-function constants(source: string): Map<string, string> {
-  const named = new Map<string, string>();
-  for (const m of source.matchAll(/\bconst (\w+)(?::[^=]+)? =\s*(?:"([^"\n]*)"|`([^`]*)`)/g))
-    named.set(m[1] as string, (m[2] ?? m[3]) as string);
-  return named;
-}
-
-function filled(text: string, named: Map<string, string>, depth = 0): string {
-  if (depth > 3) return text;
-  return text.replace(/\$\{(\w+)\}/g, (all, name: string) =>
-    named.has(name) ? filled(named.get(name) as string, named, depth + 1) : all,
-  );
-}
-
-/** A short fingerprint of a whole statement, so two that start alike are told apart. */
-function fingerprint(text: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 /**

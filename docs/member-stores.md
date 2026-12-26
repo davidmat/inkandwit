@@ -40,6 +40,8 @@ The Librarian's own object (its sessions with the model) stays as it is, beside 
 
 Files stay in R2, under the member's prefix, as today.
 
+Which table goes where is settled table by table (decision 1004): the list is `PLACE` in `apps/api/src/store/places.ts`, shown in [the data model](data-model.md#where-each-table-lives) with every statement that reads two places today and how each comes apart. Two placements are worth knowing: the ledger's rows and what an account stores stay in the register although each is about one member, because a limit is counted from them before a cost is made; and a page shared with the admin is in its member's store, with the register keeping only which accounts have one open.
+
 ## Work done once
 
 The owner's question: when fifty members save the same article, is it fetched and summarised fifty times? Today, yes, except for posts on X (decision 667) and made feeds (decision 1012). With stores of their own it would stay so unless shared work is built with them. It is part of this design.
@@ -136,7 +138,7 @@ Every store is made in Cloudflare's `eu` jurisdiction: what is in the store then
 Each line is an issue. The first three are useful by themselves and decide nothing that cannot be undone.
 
 1. **A trial** ([#552](https://github.com/davidmat/inkandwit/issues/552)): the D1 interface over a store, `Library`'s own tests run against it, and the time a read and a save take. Done on 25/12/2026, except the timing on staging, which waits for the class to be deployed there: see "What the trial found".
-2. **The inventory** ([#553](https://github.com/davidmat/inkandwit/issues/553)): every table named as the member's, the register's or shared; every statement that reads across; a test that holds the list.
+2. **The inventory** ([#553](https://github.com/davidmat/inkandwit/issues/553)): every table named as the member's, the register's or shared; every statement that reads across; a test that holds the list. Done on 26/12/2026: see "What lives where".
 3. **Shared work** ([#554](https://github.com/davidmat/inkandwit/issues/554)): the Worker, its contract, and the save pipeline asking it first. It pays from the day it is merged, with the database as it is.
 4. **The store** ([#555](https://github.com/davidmat/inkandwit/issues/555)): the class, the door that hands requests to it, the schema's roll-out.
 5. **The library's reads and writes** ([#556](https://github.com/davidmat/inkandwit/issues/556)) through the store, behind the member's flag.
