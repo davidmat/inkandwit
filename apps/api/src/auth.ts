@@ -141,6 +141,15 @@ export async function claimInvite(
 }
 
 /**
+ * Where a new member's library starts (decision 1165): in a store of its own from the day an
+ * admin's library lives in one, which is the day a move was seen through on production. Until
+ * then in the shared database, like everyone's. The first account of an environment finds no
+ * admin, and starts in the database.
+ */
+export const NEW_MEMBER_STORE_SQL = `CASE WHEN EXISTS
+  (SELECT 1 FROM users a WHERE a.admin = 1 AND a.store = 'own') THEN 'own' ELSE 'shared' END`;
+
+/**
  * The statements that make an account from the invite it holds, for one batch: the account, its
  * first way to sign in (`way`: a passkey, or a Google identity), and the admin role for the first
  * account of an environment.
@@ -164,12 +173,13 @@ export function newAccount(
     // The account takes the address its invite was made for, unless an account has confirmed it
     // as its own. The address is confirmed when the invite was e-mailed. It starts with the
     // allowance the admin set for new members (fair use, decision 840), read as it is written.
+    // Its library starts in a store of its own once an admin's lives in one (decision 1165).
     db
       .prepare(
         `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted,
-           monthly_budget_micro_eur, created_at, updated_at)
+           monthly_budget_micro_eur, store, created_at, updated_at)
        SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5,
-         ${NEW_MEMBER_ALLOWANCE_SQL}, ?4, ?4
+         ${NEW_MEMBER_ALLOWANCE_SQL}, ${NEW_MEMBER_STORE_SQL}, ?4, ?4
        FROM (SELECT 1) one LEFT JOIN (
          SELECT i.email, i.sent_at FROM invites i
          WHERE i.id = ?3 AND i.email IS NOT NULL
