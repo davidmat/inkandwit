@@ -339,11 +339,13 @@ export class Librarian extends DurableObject<Env> {
 
   /**
    * Asks the register where the member's library lives, before anything is done for them. A
-   * question that fails leaves the place unknown, and the work that asked fails with it.
+   * question that fails fails the work that asked, and changes nothing: a run already under way
+   * keeps the place it was started with, and an object that has not heard yet still does not
+   * know.
    */
   private async place(userId: string): Promise<void> {
-    this.own = undefined;
-    this.own = (await storeFlag(this.sharedEnv().DB, userId)) === "own";
+    const flag = await storeFlag(this.sharedEnv().DB, userId);
+    this.own = flag === "own";
   }
 
   /** The place, asked now if this object woke by itself and has not heard it yet. */

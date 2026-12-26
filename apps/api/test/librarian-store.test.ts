@@ -276,6 +276,12 @@ describe("the Librarian, for a member whose library is in their store", () => {
         placed(): Promise<void>;
         hostEnv(): Env;
       };
+      // A run under way keeps the place it was started with while another question fails.
+      expect(librarian.own).toBe(true);
+      await expect(librarian.place(alice.id)).rejects.toThrow("the register is away");
+      expect(librarian.own).toBe(true);
+      // An object that has just woken has not heard yet.
+      librarian.own = undefined;
       await expect(librarian.place(alice.id)).rejects.toThrow("the register is away");
       expect(librarian.own).toBeUndefined();
       expect(() => librarian.hostEnv()).toThrow("not told where the library is");
