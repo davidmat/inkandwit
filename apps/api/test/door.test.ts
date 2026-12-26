@@ -1,5 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
@@ -8,6 +9,7 @@ import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
+import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
 import { useFeeds } from "../src/made-feeds";
 import type { StageDeps } from "../src/pipeline";
@@ -170,6 +172,86 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
       expect(upToDate(state.storage).applied).toEqual([]);
     });
   });
+
+  it("rebuilds a table in a store that holds rows other tables point to", async () => {
+    // A migration that changes a column cannot alter the table: it builds it again (decision
+    // 1089's line allows the drop). The database does that once, for everyone; a store does it
+    // alone, on its member's rows, when it next wakes. The rows are set aside, the table is
+    // dropped and made under its own name, and the rows come back: making it under another
+    // name and renaming it leaves the rows that point to it counted as pointing to nothing,
+    // in the database as in a store (`docs/architecture.md`, "Changing the database").
+    const user = await createUser("Rebuilt store");
+    const library = await seed(user);
+    await moveToStore(user.id);
+    // The copy turned the flag: other files' backups and steps count on `shared`.
+    await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(user.id).run();
+    await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+      const sql = state.storage.sql;
+      const all = (statement: string) => sql.exec(statement).toArray();
+      const everything = () =>
+        Object.fromEntries(
+          tablesOf("store")
+            .filter((table) => table !== "search_index")
+            .map((table) => [table, all(`SELECT * FROM ${table} ORDER BY rowid`)]),
+        );
+      const before = everything();
+      expect(before.items).toHaveLength(1);
+      expect((before.highlights ?? []).length).toBeGreaterThan(0);
+      const made = all("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'");
+      const table = String(made[0]?.sql ?? "").replace(/^CREATE TABLE "?items"?/, "");
+      const beside = all(
+        `SELECT sql FROM sqlite_master WHERE tbl_name = 'items' AND type IN ('index', 'trigger')
+           AND sql IS NOT NULL ORDER BY name`,
+      ).map((row) => row.sql as string);
+      expect(beside.length).toBeGreaterThan(0);
+      const rebuild = [
+        "-- Allowed by decision 1089",
+        "PRAGMA defer_foreign_keys = ON;",
+        "CREATE TABLE items_kept AS SELECT * FROM items;",
+        "DROP TABLE items;",
+        `CREATE TABLE items${table};`,
+        "INSERT INTO items SELECT * FROM items_kept;",
+        "DROP TABLE items_kept;",
+        ...beside.map((statement) => `${statement};`),
+      ].join("\n");
+      const now = upToDate(state.storage, [
+        ...STORE_MIGRATIONS,
+        { name: "9998_rebuild.sql", sql: rebuild },
+      ]);
+      expect(now.applied).toEqual(["9998_rebuild.sql"]);
+
+      // Every row is where it was, and what pointed to the table points to it still.
+      expect(everything()).toEqual(before);
+      expect(all("PRAGMA foreign_key_check")).toEqual([]);
+      expect(
+        all(
+          `SELECT sql FROM sqlite_master WHERE tbl_name = 'items' AND type IN ('index', 'trigger')
+             AND sql IS NOT NULL ORDER BY name`,
+        ).map((row) => row.sql),
+      ).toEqual(beside);
+      // The store still checks what a row points to.
+      expect(() =>
+        sql.exec("UPDATE highlights SET item_id = 'nothing' WHERE user_id = ?", user.id),
+      ).toThrow(/FOREIGN KEY/);
+      // And the library reads as before.
+      const db = storeDatabase(state.storage);
+      expect((await new Library(db, user.id).getItem(library.item))?.id).toBe(library.item);
+
+      // A rebuild that loses a row others point to is refused whole, and the store is as it was.
+      const losing = rebuild
+        .replace("INSERT INTO items SELECT * FROM items_kept;", "")
+        .replace("9998", "9999");
+      expect(() =>
+        upToDate(state.storage, [
+          ...STORE_MIGRATIONS,
+          { name: "9998_rebuild.sql", sql: rebuild },
+          { name: "9999_losing.sql", sql: losing },
+        ]),
+      ).toThrow("rows that point to nothing");
+      expect(schemaOf(state.storage)).not.toContain("9999_losing.sql");
+      expect(everything()).toEqual(before);
+    });
+  }, 60_000);
 
   it("lets older code work on a store a newer release brought forward", async () => {
     const user = await createUser("Newer store");
@@ -1486,6 +1568,83 @@ describe("the assistant's tools, for a library in a store", () => {
     expect(differs).toEqual([]);
     forgetSessions();
   }, 120_000);
+
+  it("asks the database for nothing of a library that moved, whoever asks", async () => {
+    // The door covers the API's routes. This holds everybody else to it as well (the review of
+    // PR 600): the database is heard, here and as the store's register, and no statement may
+    // name a table of a library together with the id of a member whose library moved. The
+    // Librarian's object has an environment of its own that a test cannot hear:
+    // `librarian-store.test.ts` holds it, by a title only the store has.
+    const alice = await createUser("Alice, moved, asked by everybody");
+    const library = await seed(alice);
+    await settleBackground();
+    await moveToStore(alice.id);
+    forgetSessions();
+    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+    let asking = "";
+    const strayed = new Set<string>();
+    const heard = counting(env.DB, undefined, (sql, values) => {
+      if (!values.includes(alice.id)) return;
+      for (const table of tablesIn(sql))
+        if (PLACE[table] === "store") strayed.add(`${asking}: ${table}`);
+    });
+    const real = testEnv.DB;
+    const worked: string[] = [];
+    testEnv.DB = heard.db;
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      VECTORS: testEnv.VECTORS,
+      INGEST: testEnv.INGEST,
+      DB: heard.db,
+    }));
+    try {
+      for (const read of ROUTES.filter((route) => route.o.method === "get")) {
+        asking = read.name;
+        const answer = await call(`${pathFor(read.o, library)}${QUERIES[read.o.path] ?? ""}`, {
+          cookie: alice.cookie,
+        });
+        if (answer.status < 300) worked.push(asking);
+        await answer.arrayBuffer();
+      }
+      for (const [name, read] of Object.entries(READS)) {
+        asking = `the assistant's ${name}`;
+        await read(caller, library);
+        worked.push(asking);
+      }
+      for (const [name, change] of Object.entries(CHANGES_MADE)) {
+        asking = `the assistant's ${name}`;
+        await change(caller, library);
+        worked.push(asking);
+      }
+      // What those changes handed to the queue, and what its stages hand on.
+      asking = "a stage of the queue";
+      const stages = await drainQueue(PAGES);
+      await settleBackground();
+      expect(stages.length).toBeGreaterThan(0);
+      // Every step of the schedule, as the clock runs it.
+      for (const job of JOB_NAMES) {
+        asking = `the step ${job}`;
+        await runJob(testEnv, job, false);
+        worked.push(asking);
+      }
+      await drainQueue(PAGES);
+      await settleBackground();
+      // And the store's own look at its member's scheduled work.
+      asking = "the store's alarm";
+      await runInDurableObject(storeOf(env, alice.id), (store) => store.alarm());
+    } finally {
+      testEnv.DB = real;
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      }));
+      forgetSessions();
+    }
+    expect([...strayed]).toEqual([]);
+    // The asking was real: most reads answered, and every tool and step ran.
+    expect(worked.length).toBeGreaterThan(60);
+  }, 300_000);
 
   it("asks the Librarian of a member whose library is in a store", async () => {
     const alice = await createUser("Alice, whose assistant asks");

@@ -31,6 +31,10 @@ function refused(sql: string): string | null {
   const statements = sql.replace(/--.*$/gm, "").replace(/'(?:[^']|'')*'/g, "''");
   const found = statements.match(/\b(?:DROP|RENAME)\b/i)?.[0].toUpperCase();
   if (!found) return null;
+  // A table made under another name and renamed leaves every row that points to it counted as
+  // pointing to nothing, and the migration fails where such rows are (decision 1161).
+  if (/\bRENAME\s+TO\b/i.test(statements))
+    return "a table is renamed: set its rows aside, drop it and make it under its own name";
   const allowed = sql.match(/^-- Allowed by decision (\d+)\b/m)?.[1];
   if (!allowed) return `${found} without a line "-- Allowed by decision <number>"`;
   return decisions.has(allowed) ? null : `there is no decision ${allowed}`;
@@ -54,6 +58,9 @@ describe("migrations", () => {
     expect(refused("ALTER TABLE items\n  drop column a;")).toContain("DROP");
     expect(refused("ALTER TABLE items RENAME COLUMN a TO b;")).toContain("RENAME");
     expect(refused("-- Allowed by decision 1089.\nDROP TABLE old;")).toBeNull();
+    expect(refused("-- Allowed by decision 1089.\nALTER TABLE a_new RENAME TO a;")).toContain(
+      "under its own name",
+    );
     expect(refused("-- Allowed by decision 99999.\nDROP TABLE old;")).toContain("no decision");
   });
 });
