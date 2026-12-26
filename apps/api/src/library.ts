@@ -350,9 +350,6 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
-    const register = registerOf(this.db);
-    const held = await holdSave(register, this.userId, at);
-    if (held === null) throw new DayFull();
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),
@@ -383,6 +380,11 @@ export class Library {
       createdAt: at,
       updatedAt: at,
     };
+    // Held last, once the item is worked out, so nothing between the hold and the batch can
+    // throw outside the block that gives it back.
+    const register = registerOf(this.db);
+    const held = await holdSave(register, this.userId, at);
+    if (held === null) throw new DayFull();
     // The statements are made inside as well: one that throws while it is made gives the hold back.
     try {
       await this.db.batch([
