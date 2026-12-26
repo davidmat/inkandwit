@@ -449,6 +449,8 @@ export class MemberStore extends DurableObject<Env> {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.awake = false;
+    this.marked = false;
+    this.noted = false;
     return true;
   }
 
