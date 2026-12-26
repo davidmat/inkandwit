@@ -468,6 +468,11 @@ async function turn(
     .first<string>("store");
   // A row came or went after its table was compared.
   if (flag !== "own") return again(env, move, at);
+  // The store notes for itself that the library lives in it (`holds`, decision 1159), which the
+  // keeper asks when the register is lost. Asked again, and waited for, when the rows have left.
+  await storeOf(env, userId)
+    .begin(userId)
+    .catch(() => {});
   // An instance of the Worker that still knows the account as `moving` reads the library here
   // for as long as it trusts a session: the rows stay whole until then, and leave afterwards.
   return { again: SETTLE_MS / 1000 };
@@ -491,6 +496,12 @@ async function leave(
   over: () => boolean,
   spend: (calls: number) => void,
 ): Promise<Next> {
+  // No row leaves before the store has noted that the library lives in it (`holds`, decision
+  // 1159): from here on the store is the only place that has it, and the only one that could
+  // say so if the register were lost. A store that does not answer is a failed step, tried again.
+  if (!(await storeOf(env, userId).begin(userId)))
+    throw new Error("the store did not note its library");
+  spend(1);
   const leaving = [...moveOrder()].reverse();
   for (let tableAt = from; tableAt < leaving.length; tableAt++) {
     const table = leaving[tableAt] as string;

@@ -60,6 +60,8 @@ const FORGET_CALLS = 100;
 
 /** Where a store notes what it told the statistics, in its own storage. */
 const TOLD = "told";
+/** Kept once the register said the library lives here. */
+const HOLDS = "holds";
 /** Rows of a table summed in one call for the mover. */
 const SUM_ROWS = 200;
 const SUM_PAGES = 5;
@@ -305,7 +307,33 @@ export class MemberStore extends DurableObject<Env> {
       )
       .bind(member)
       .first<{ store: string; leaving: number }>();
-    return row?.store === "own" && !(settled && row.leaving);
+    const own = row?.store === "own";
+    // Noted here too, for the day the register is lost (`holds`).
+    if (own && !this.noted) {
+      await this.ctx.storage.put(HOLDS, true);
+      this.noted = true;
+    }
+    return own && !(settled && row?.leaving);
+  }
+  private noted = false;
+
+  /**
+   * Whether a library lives here, as this store itself knows: it noted so when the register
+   * last said so. For the keeper, which puts a lost register back from a backup that may be
+   * older than the move (decision 1159): the store is then the only one that knows.
+   * The note is made only when the register says `own`, and from `own` nothing leads back: a
+   * move that fails does so before the turn (decision 1158), and an account that goes empties
+   * the store, note and all. So there is nothing to take the note back for. Taking it back when
+   * the register says `shared` would be worse than leaving it: a register put back from an old
+   * day says `shared` of a moved library until the restore has set it right.
+   */
+  async holds(member: string): Promise<boolean> {
+    // Asked without `isOf`, which notes the member: a store that was never used stays empty.
+    const name = this.ctx.id.name;
+    if (name !== undefined && name !== member) return false;
+    const kept = await this.ctx.storage.get<string>("member");
+    if (kept !== undefined && kept !== member) return false;
+    return (await this.ctx.storage.get<boolean>(HOLDS)) === true;
   }
 
   /**
@@ -321,6 +349,7 @@ export class MemberStore extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
     this.awake = false;
     this.marked = false;
+    this.noted = false;
     return true;
   }
 
@@ -420,6 +449,8 @@ export class MemberStore extends DurableObject<Env> {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.awake = false;
+    this.marked = false;
+    this.noted = false;
     return true;
   }
 

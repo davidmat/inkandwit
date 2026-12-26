@@ -65,6 +65,7 @@ export interface KeptRestore {
   rows: number;
   skipped: number;
   files: number;
+  /** Why it failed, or what one that ended (`finishedAt` set, rows counted) still has to say. */
   error: string | null;
 }
 

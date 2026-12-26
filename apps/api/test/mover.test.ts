@@ -214,6 +214,9 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(await flagOf(eve.id)).toBe("shared");
     expect(count(before)).toBeGreaterThan(20);
     expect(count(await kept(eve.id, store(eve.id)))).toBe(0);
+    // A store notes a library only once the register says `own`, which a failed move never
+    // reached: asked after the register is lost, it does not claim hers.
+    expect(await storeOf(testEnv, eve.id).holds(eve.id)).toBe(false);
     // The member changes it again where it is.
     forgetSessions();
     const changed = await call(`/items/${eve.library.item}`, {
@@ -352,6 +355,8 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     // for as long as it trusts a session (`SESSION_CHECK_MS`): every row is still there.
     expect(await flagOf(jo.id)).toBe("own");
     expect(await kept(jo.id, env.DB)).toEqual(before);
+    // The store knows by itself from the turn on, for a register that is lost meanwhile.
+    expect(await storeOf(testEnv, jo.id).holds(jo.id)).toBe(true);
     const turned = await env.DB.prepare("SELECT turned_at FROM store_moves WHERE user_id = ?")
       .bind(jo.id)
       .first<number>("turned_at");
@@ -467,8 +472,12 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     );
     await runDurableObjectAlarm(storeOf(testEnv, hal.id));
     expect(await told()).toBeUndefined();
+    // Nor does it say a library lives in it: the keeper asks that when the register is lost.
+    expect(await storeOf(testEnv, hal.id).holds(hal.id)).toBe(false);
     await drive(hal.id);
     expect(await flagOf(hal.id)).toBe("own");
+    expect(await storeOf(testEnv, hal.id).holds(hal.id)).toBe(true);
+    expect(await storeOf(testEnv, hal.id).holds("somebody else")).toBe(false);
     // The mover asked for its first look, which tells.
     expect(await runDurableObjectAlarm(storeOf(testEnv, hal.id))).toBe(true);
     expect(await told()).toBeDefined();
