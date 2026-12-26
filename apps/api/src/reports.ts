@@ -26,6 +26,8 @@ import {
 } from "@library/schema";
 import { Activities } from "./activity";
 import { type Actor, auditRecord } from "./admin-audit";
+import { registerOf } from "./store/database";
+import { libraryOf } from "./store/remote";
 import { newId, now } from "./util";
 
 const DAY_MS = 86_400_000;
@@ -77,6 +79,24 @@ async function openRow(
     .first<ReportRow>();
 }
 
+/**
+ * Takes a share's mark out of the register, for a library in a store of its own (decision 1153).
+ * A mark that stays is no harm (the portal shows what the store says is shared), so a failure
+ * here never fails what the member did.
+ */
+export async function unmark(db: D1Database, userId: string, id: string): Promise<void> {
+  const register = registerOf(db);
+  if (register === db) return;
+  try {
+    await register
+      .prepare("DELETE FROM report_marks WHERE user_id = ? AND id = ?")
+      .bind(userId, id)
+      .run();
+  } catch (error) {
+    console.error("A share's mark was not taken away", error);
+  }
+}
+
 /** The item's share while it is open; "missing" when the item is not the member's. */
 export async function itemReport(
   db: D1Database,
@@ -105,6 +125,14 @@ export async function reportItem(
   const open = await openRow(db, userId, itemId, at);
   if (open) return toReport(open);
   const id = newId();
+  // A library in a store of its own tells the register where the share is, before it is made:
+  // a mark with no share behind it shows nothing, and a share with no mark would never be found.
+  const register = registerOf(db);
+  if (register !== db)
+    await register
+      .prepare("INSERT INTO report_marks (id, user_id, expires_at) VALUES (?, ?, ?)")
+      .bind(id, userId, at + REPORT_MS)
+      .run();
   const activity = new Activities(db, userId).record(
     {
       role: "owner",
@@ -135,6 +163,7 @@ export async function reportItem(
       ...activity.statements,
     ]);
   } catch (error) {
+    await unmark(db, userId, id);
     // Two reports of one page at once: the second finds the first one's share.
     const first = await openRow(db, userId, itemId, at);
     if (first) return toReport(first);
@@ -171,6 +200,7 @@ export async function endItemReport(
       )
       .bind(at, at, userId, row.id)
       .run();
+  await unmark(db, userId, row.id);
   return "ended";
 }
 
@@ -181,6 +211,15 @@ export async function endItemReport(
 export async function endExpiredReports(db: D1Database, at = now()): Promise<number> {
   const done = await db
     .prepare("DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ?")
+    .bind(at)
+    .run();
+  return done.meta.changes ?? 0;
+}
+
+/** Deletes the marks of shares that ran out. A step of the schedule, safe to run twice. */
+export async function forgetReportMarks(register: D1Database, at = now()): Promise<number> {
+  const done = await register
+    .prepare("DELETE FROM report_marks WHERE expires_at <= ?")
     .bind(at)
     .run();
   return done.meta.changes ?? 0;
@@ -227,26 +266,97 @@ const toPortalReport = (row: SharedRow): PortalReport => ({
   status: row.status,
 });
 
+/**
+ * The same, asked of one library in a store of its own: the store has no `users`, so the mark in
+ * the register says whose the share is, and the account is asked there (`MARKED`).
+ */
+const SHARED_IN_STORE = `SELECT r.id, r.user_id, r.item_id, r.note, r.created_at, r.expires_at,
+    r.opened_at, i.url, i.title, i.type, i.status, i.error
+  FROM reports r
+  JOIN items i ON i.id = r.item_id AND i.user_id = r.user_id AND i.deleted_at IS NULL
+  WHERE r.user_id = ? AND r.id = ? AND r.ended_at IS NULL AND r.expires_at > ?`;
+
+/** SQL: the marks of shares in stores at `?`, of accounts that are not on their way out. */
+const MARKED = `FROM report_marks m
+  JOIN users u ON u.id = m.user_id AND u.removal_at IS NULL AND u.store = 'own'
+  WHERE m.expires_at > ?`;
+
+/** The most shares the portal lists, and so the most stores one page of it asks. */
+const REPORTS_MAX = 200;
+
+type Reach = Pick<Env, "DB" | "MEMBER_STORE" | "ENVIRONMENT">;
+interface Mark {
+  id: string;
+  user_id: string;
+  member_name: string;
+}
+/** A share with the library it is in. */
+interface Found {
+  row: SharedRow;
+  library: D1Database;
+}
+
+/** What the store a mark names says of the share now; null when it is no longer shared. */
+async function behind(env: Reach, mark: Mark, at: number): Promise<Found | null> {
+  const library = libraryOf(env, mark.user_id, "own");
+  try {
+    const row = await library
+      .prepare(SHARED_IN_STORE)
+      .bind(mark.user_id, mark.id, at)
+      .first<Omit<SharedRow, "member_name">>();
+    return row ? { row: { ...row, member_name: mark.member_name }, library } : null;
+  } catch (error) {
+    // A store that is away shows nothing for now, and holds up no other member's share.
+    console.error("A store did not answer for its share", error);
+    return null;
+  }
+}
+
+/** The shares in stores of their own, newest first: each mark, asked of its store. */
+async function sharedInStores(env: Reach, at: number): Promise<SharedRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT m.id, m.user_id, u.name AS member_name ${MARKED}
+     ORDER BY m.expires_at DESC, m.id LIMIT ${REPORTS_MAX}`,
+  )
+    .bind(at)
+    .all<Mark>();
+  const found = await Promise.all(results.map((mark) => behind(env, mark, at)));
+  return found.flatMap((share) => (share ? [share.row] : []));
+}
+
 /** How many pages are shared with the admin now. */
-export async function openReports(db: D1Database, at = now()): Promise<number> {
-  const row = await db.prepare(`SELECT COUNT(*) AS n ${SHARED}`).bind(at).first<{ n: number }>();
-  return row?.n ?? 0;
+export async function openReports(env: Reach, at = now()): Promise<number> {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n ${SHARED}`)
+    .bind(at)
+    .first<{ n: number }>();
+  return (row?.n ?? 0) + (await sharedInStores(env, at)).length;
 }
 
 /** The pages shared with the admin now, newest first. */
-export async function listReports(db: D1Database, at = now()): Promise<PortalReport[]> {
-  const { results } = await db
-    .prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} ORDER BY r.created_at DESC, r.id LIMIT 200`)
+export async function listReports(env: Reach, at = now()): Promise<PortalReport[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT ${SHARED_COLUMNS} ${SHARED} ORDER BY r.created_at DESC, r.id LIMIT ${REPORTS_MAX}`,
+  )
     .bind(at)
     .all<SharedRow>();
-  return results.map(toPortalReport);
+  return [...results, ...(await sharedInStores(env, at))]
+    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))
+    .slice(0, REPORTS_MAX)
+    .map(toPortalReport);
 }
 
-async function sharedRow(db: D1Database, id: string, at: number): Promise<SharedRow | null> {
-  return db
-    .prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.id = ?`)
+/** One share that is open now, with the library it is in: the database, or its member's store. */
+async function sharedRow(env: Reach, id: string, at: number): Promise<Found | null> {
+  const row = await env.DB.prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.id = ?`)
     .bind(at, id)
     .first<SharedRow>();
+  if (row) return { row, library: env.DB };
+  const mark = await env.DB.prepare(
+    `SELECT m.id, m.user_id, u.name AS member_name ${MARKED} AND m.id = ?`,
+  )
+    .bind(at, id)
+    .first<Mark>();
+  return mark ? behind(env, mark, at) : null;
 }
 
 const NOT_SHARED = { error: "This page is not shared, or no longer." };
@@ -260,13 +370,14 @@ const cut = (text: string) =>
  * by the share's id, in the batch that notes the first time the share was opened.
  */
 export async function readReport(
-  db: D1Database,
+  env: Reach,
   actor: Actor,
   id: string,
   at = now(),
 ): Promise<PortalReportDetail | { error: string }> {
-  const row = await sharedRow(db, id, at);
-  if (!row) return NOT_SHARED;
+  const found = await sharedRow(env, id, at);
+  if (!found) return NOT_SHARED;
+  const { row, library: db } = found;
   const [stages, copy, content] = await Promise.all([
     db
       .prepare(
@@ -301,14 +412,19 @@ export async function readReport(
       }>(),
   ]);
   const text = content ? contentText(JSON.parse(content.blocks) as Block[]) : null;
-  await db.batch([
-    db
-      .prepare(
-        "UPDATE reports SET opened_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND opened_at IS NULL",
-      )
-      .bind(at, at, row.user_id, row.id),
-    auditRecord(db, actor, "report.read", row.id, {}, at),
-  ]);
+  const opened = db
+    .prepare(
+      "UPDATE reports SET opened_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND opened_at IS NULL",
+    )
+    .bind(at, at, row.user_id, row.id);
+  const audit = auditRecord(env.DB, actor, "report.read", row.id, {}, at);
+  if (db === env.DB) await db.batch([opened, audit]);
+  else {
+    // The share is in a store: the record first, so that nothing is shown without it, and the
+    // member's "opened" after, which a store that fails here leaves for the next reading.
+    await audit.run();
+    await opened.run();
+  }
   return {
     ...toPortalReport({ ...row, opened_at: row.opened_at ?? at }),
     itemError: row.error,
@@ -338,17 +454,19 @@ export async function readReport(
  * id before the copy is read, so that it is never handed out without its record.
  */
 export async function readReportCopy(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Reach & Pick<Env, "SNAPSHOTS">,
   actor: Actor,
   id: string,
   at = now(),
 ): Promise<ReportCopy | { error: string }> {
-  const row = await sharedRow(env.DB, id, at);
-  if (!row) return NOT_SHARED;
-  const copy = await env.DB.prepare(
-    `SELECT r2_key, content_type, size FROM snapshots
+  const found = await sharedRow(env, id, at);
+  if (!found) return NOT_SHARED;
+  const { row, library } = found;
+  const copy = await library
+    .prepare(
+      `SELECT r2_key, content_type, size FROM snapshots
      WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
-  )
+    )
     .bind(row.user_id, row.item_id)
     .first<{ r2_key: string; content_type: string; size: number }>();
   if (!copy) return { error: "No copy of this page was kept." };

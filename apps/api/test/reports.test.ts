@@ -6,7 +6,7 @@
  * another member's page cannot be shared, in `isolation.test.ts`.
  */
 
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { type ActivityList, type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/admin-audit";
@@ -19,6 +19,9 @@ import {
   readReport,
   readReportCopy,
 } from "../src/reports";
+import { storeOf } from "../src/store/door";
+import { libraryOf } from "../src/store/remote";
+import { memberUpkeep } from "../src/store/upkeep";
 import { newId } from "../src/util";
 import {
   ARTICLE,
@@ -30,6 +33,7 @@ import {
   settleBackground,
   testEnv,
 } from "./helpers";
+import { moveToStore } from "./store-copy";
 
 type Member = { id: string; cookie: string };
 
@@ -71,7 +75,7 @@ async function ownLines(member: Member) {
 
 /** The member's pages among those the portal lists: other tests' members share theirs. */
 const listed = async (member: Member, at = Date.now()) =>
-  (await listReports(env.DB, at)).filter((entry) => entry.member.id === member.id);
+  (await listReports(testEnv, at)).filter((entry) => entry.member.id === member.id);
 
 const rows = async (member: Member) =>
   (
@@ -189,7 +193,7 @@ describe("a share ends", () => {
     const item = await savedPage(alice);
     const share = (await shared(await report(alice, item, { note: "Cut off" }))) as ItemReport;
     const admin = adminActor();
-    expect(await readReport(env.DB, admin, share.id)).toMatchObject({ id: share.id });
+    expect(await readReport(testEnv, admin, share.id)).toMatchObject({ id: share.id });
 
     const stopped = await stop(alice, item);
     expect(stopped.status).toBe(200);
@@ -197,7 +201,7 @@ describe("a share ends", () => {
     expect(await current(alice, item)).toBeNull();
     expect(await listed(alice)).toEqual([]);
     const gone = { error: "This page is not shared, or no longer." };
-    expect(await readReport(env.DB, admin, share.id)).toEqual(gone);
+    expect(await readReport(testEnv, admin, share.id)).toEqual(gone);
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual(gone);
     // The member's words go with the share, at once: the row that waits for the sweep is empty.
     expect(await rows(alice)).toMatchObject([{ id: share.id, note: "" }]);
@@ -257,7 +261,7 @@ describe("a share ends", () => {
     const lastMoment = share.until - 1;
     expect((await listed(alice, lastMoment)).map((entry) => entry.id)).toEqual([share.id]);
     expect(await listed(alice, share.until)).toEqual([]);
-    expect(await readReport(env.DB, admin, share.id, share.until)).toEqual({
+    expect(await readReport(testEnv, admin, share.id, share.until)).toEqual({
       error: "This page is not shared, or no longer.",
     });
     expect(await readReportCopy(testEnv, admin, share.id, share.until)).toEqual({
@@ -310,14 +314,14 @@ describe("a share ends", () => {
     const item = await savedPage(alice);
     const share = (await shared(await report(alice, item, { note: "Cut off" }))) as ItemReport;
     const admin = adminActor();
-    const count = await openReports(env.DB);
+    const count = await openReports(testEnv);
 
     expect((await call(`/items/${item}`, { method: "DELETE", cookie: alice.cookie })).ok).toBe(
       true,
     );
     expect(await listed(alice)).toEqual([]);
-    expect(await openReports(env.DB)).toBe(count - 1);
-    expect(await readReport(env.DB, admin, share.id)).toEqual({
+    expect(await openReports(testEnv)).toBe(count - 1);
+    expect(await readReport(testEnv, admin, share.id)).toEqual({
       error: "This page is not shared, or no longer.",
     });
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual({
@@ -341,7 +345,7 @@ describe("a share ends", () => {
     });
     expect(purged.ok).toBe(true);
     expect(await rows(alice)).toEqual([]);
-    expect(await readReport(env.DB, admin, share.id)).toEqual({
+    expect(await readReport(testEnv, admin, share.id)).toEqual({
       error: "This page is not shared, or no longer.",
     });
   });
@@ -354,7 +358,7 @@ describe("a share ends", () => {
       .bind(Date.now() + 86_400_000, alice.id)
       .run();
     expect(await listed(alice)).toEqual([]);
-    expect(await readReport(env.DB, adminActor(), share.id)).toEqual({
+    expect(await readReport(testEnv, adminActor(), share.id)).toEqual({
       error: "This page is not shared, or no longer.",
     });
     // The account is kept after all: the share is as it was.
@@ -382,7 +386,7 @@ describe("what the admin reads of a shared page", () => {
     const admin = adminActor();
 
     const at = Date.now();
-    const detail = await readReport(env.DB, admin, share.id, at);
+    const detail = await readReport(testEnv, admin, share.id, at);
     if ("error" in detail) throw new Error(detail.error);
     expect(detail).toMatchObject({
       id: share.id,
@@ -405,7 +409,7 @@ describe("what the admin reads of a shared page", () => {
 
     // The member is shown when the admin first opened it, and a later read does not move it.
     expect((await current(alice, item))?.openedAt).toBe(at);
-    const later = await readReport(env.DB, admin, share.id, at + 60_000);
+    const later = await readReport(testEnv, admin, share.id, at + 60_000);
     expect(later).toMatchObject({ openedAt: at });
     expect((await current(alice, item))?.openedAt).toBe(at);
 
@@ -445,7 +449,7 @@ describe("what the admin reads of a shared page", () => {
     await settleBackground();
     const share = (await shared(await report(alice, item, { note: "Never opens" }))) as ItemReport;
     const admin = adminActor();
-    const detail = await readReport(env.DB, admin, share.id);
+    const detail = await readReport(testEnv, admin, share.id);
     if ("error" in detail) throw new Error(detail.error);
     expect(detail).toMatchObject({
       status: "failed",
@@ -474,7 +478,7 @@ describe("what the admin reads of a shared page", () => {
     const item = await savedPage(alice, long);
     const share = (await shared(await report(alice, item))) as ItemReport;
     const admin = adminActor();
-    const detail = await readReport(env.DB, admin, share.id);
+    const detail = await readReport(testEnv, admin, share.id);
     if ("error" in detail) throw new Error(detail.error);
     expect(detail.text).toHaveLength(20_000);
     expect(detail.textCut).toBe(true);
@@ -486,5 +490,136 @@ describe("what the admin reads of a shared page", () => {
       error: "The saved copy is too large to hand out here.",
     });
     expect((await audit(admin)).map((record) => record.action)).toEqual(["report.read"]);
+  });
+});
+
+/**
+ * A library in its member's store (decision 1153, #558): the share is a row of the store, the
+ * register holds a mark that says where it is, and the portal reads it from the store.
+ */
+describe("a share of a page in a member's own store", () => {
+  const marks = async (member: Member) =>
+    (
+      await env.DB.prepare("SELECT id, expires_at FROM report_marks WHERE user_id = ?")
+        .bind(member.id)
+        .all<{ id: string; expires_at: number }>()
+    ).results;
+  const inStore = async (member: Member) =>
+    (
+      await libraryOf(testEnv, member.id, "own")
+        .prepare("SELECT id, note, ended_at, opened_at FROM reports WHERE user_id = ?")
+        .bind(member.id)
+        .all<{ id: string; note: string; ended_at: number | null; opened_at: number | null }>()
+    ).results;
+  const audited = async (id: string) =>
+    (
+      await env.DB.prepare("SELECT action FROM admin_audit WHERE subject = ? ORDER BY seq")
+        .bind(id)
+        .all<{ action: string }>()
+    ).results.map((row) => row.action);
+
+  it("is listed, read and handed out by the portal as one in the database is", async () => {
+    const cy = await createUser("Cy");
+    const item = await savedPage(cy);
+    await moveToStore(cy.id);
+    // Dee's library stays in the database: both are on the portal's one list.
+    const dee = await createUser("Dee");
+    const hers = (await shared(
+      await report(dee, await savedPage(dee), { note: "Dee's words" }),
+    )) as ItemReport;
+
+    const count = await openReports(testEnv);
+    const share = (await shared(
+      await report(cy, item, { note: "The table fell apart" }),
+    )) as ItemReport;
+    expect(await current(cy, item)).toEqual(share);
+    // The share is the store's, with the member's words. The register holds where it is, only.
+    expect(await inStore(cy)).toMatchObject([{ id: share.id, note: "The table fell apart" }]);
+    expect(await marks(cy)).toEqual([{ id: share.id, expires_at: share.until }]);
+    expect(await marks(dee)).toEqual([]);
+    expect(await openReports(testEnv)).toBe(count + 1);
+    expect(await listed(cy)).toMatchObject([
+      { id: share.id, member: { id: cy.id, name: "Cy" }, note: "The table fell apart" },
+    ]);
+    expect(await listed(dee)).toMatchObject([{ id: hers.id, note: "Dee's words" }]);
+
+    const admin = adminActor();
+    const read = await readReport(testEnv, admin, share.id);
+    expect(read).toMatchObject({ id: share.id, title: "On saving things" });
+    expect((read as { text: string }).text).toContain("saving");
+    expect((await inStore(cy))[0]?.opened_at).not.toBeNull();
+    const copy = await readReportCopy(testEnv, admin, share.id);
+    expect((copy as { bytes: ArrayBuffer }).bytes.byteLength).toBeGreaterThan(0);
+    // Each is in the audit log, by the share's id alone.
+    expect(await audited(share.id)).toEqual(["report.read", "report.copy"]);
+  });
+
+  it("ends when its member stops it or it runs out, and the store lets go of it", async () => {
+    const cy = await createUser("Cy");
+    const [stopped, undone, ranOut] = [
+      await savedPage(cy),
+      await savedPage(cy),
+      await savedPage(cy),
+    ];
+    await moveToStore(cy.id);
+    const admin = adminActor();
+    const gone = { error: "This page is not shared, or no longer." };
+    const first = (await shared(await report(cy, stopped))) as ItemReport;
+    const second = (await shared(await report(cy, undone))) as ItemReport;
+    const third = (await shared(await report(cy, ranOut))) as ItemReport;
+    expect(await marks(cy)).toHaveLength(3);
+
+    // Stopped from the page, and stopped with Undo in the activity log: the mark goes with it.
+    expect((await stop(cy, stopped)).status).toBe(200);
+    const [line] = (await ownLines(cy)).filter((entry) => entry.targetId === undone);
+    const undo = await call(`/activity/${line?.id}/undo`, { method: "POST", cookie: cy.cookie });
+    expect(undo.status).toBe(200);
+    expect((await marks(cy)).map((mark) => mark.id)).toEqual([third.id]);
+    expect(await readReport(testEnv, admin, first.id)).toEqual(gone);
+    expect(await readReport(testEnv, admin, second.id)).toEqual(gone);
+    expect(await listed(cy)).toMatchObject([{ id: third.id }]);
+
+    // Run out: the portal shows it no longer, the register's step forgets the mark, and the
+    // store's own housekeeping deletes the rows.
+    expect(await listed(cy, third.until)).toEqual([]);
+    expect(await readReportCopy(testEnv, admin, third.id, third.until)).toEqual(gone);
+    await env.DB.prepare("UPDATE report_marks SET expires_at = ? WHERE id = ?")
+      .bind(Date.now() - 1, third.id)
+      .run();
+    await runJob(testEnv, "removals", false);
+    expect(await marks(cy)).toEqual([]);
+    await runInDurableObject(storeOf(testEnv, cy.id), async (store) => {
+      const { memberEnv } = store as unknown as { memberEnv(member: string): Env };
+      await memberUpkeep(memberEnv.call(store, cy.id), cy.id, third.until);
+    });
+    expect(await inStore(cy)).toEqual([]);
+  });
+
+  it("shows nothing of a page in Deleted, or of an account on its way out", async () => {
+    const cy = await createUser("Cy");
+    const [kept, deleted] = [await savedPage(cy), await savedPage(cy)];
+    await moveToStore(cy.id);
+    const first = (await shared(await report(cy, kept))) as ItemReport;
+    const second = (await shared(await report(cy, deleted))) as ItemReport;
+    const admin = adminActor();
+    const gone = { error: "This page is not shared, or no longer." };
+
+    await call(`/items/${deleted}`, { method: "DELETE", cookie: cy.cookie });
+    expect(await readReport(testEnv, admin, second.id)).toEqual(gone);
+    expect((await listed(cy)).map((entry) => entry.id)).toEqual([first.id]);
+
+    const count = await openReports(testEnv);
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() + 86_400_000, cy.id)
+      .run();
+    expect(await openReports(testEnv)).toBe(count - 1);
+    expect(await readReport(testEnv, admin, first.id)).toEqual(gone);
+    expect(await readReportCopy(testEnv, admin, first.id)).toEqual(gone);
+    // Nothing was written to the audit log for what was not shown.
+    expect(await audited(first.id)).toEqual([]);
+    // The account stays: the test files share one database, and another's removals would take it.
+    await env.DB.prepare("UPDATE users SET paused_at = NULL, removal_at = NULL WHERE id = ?")
+      .bind(cy.id)
+      .run();
   });
 });

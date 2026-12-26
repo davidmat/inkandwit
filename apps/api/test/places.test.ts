@@ -60,7 +60,7 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
     "alarm",
   "reports.ts: SELECT COUNT(*) AS n FROM reports r JOIN users u ON u.id = r.user_id AND u.removal_at IS N #8fca0bf2":
     "portal",
-  "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #6bd330ac":
+  "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #c24f7722":
     "portal",
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #6782fe64":
     "portal",
@@ -94,7 +94,6 @@ function acrossBatches(): string[] {
  */
 const ACROSS_BATCHES: Record<string, keyof typeof SPLITS> = {
   "encyclopedia/pending.ts: encyclopedia_pending, users": "alarm",
-  "reports.ts: admin_audit, reports": "audited",
 };
 
 describe("where each table lives", () => {

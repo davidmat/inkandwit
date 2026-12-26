@@ -226,9 +226,23 @@ describe("a store's alarm", () => {
     // A member's request brings a look that is far off nearer.
     expect((await call("/shelves", { cookie: alice.cookie })).status).toBe(200);
     expect(await alarm()).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
-    // Away for more than the month an entry lives: nothing is read for nobody.
+    // Away for more than the month an entry lives: nothing is read for nobody. What still wakes
+    // the store is the page it shares with the admin, on the day the share runs out.
     await account("seen_at = ?", at - 31 * DAY);
+    await db
+      .prepare("UPDATE reports SET expires_at = ? WHERE user_id = ? AND ended_at IS NULL")
+      .bind(at + 5 * DAY, alice.id)
+      .run();
+    expect(await look()).toBe(at + 5 * DAY);
+    // Stopped, the share's row leaves at the next look, and nothing is left to wake for.
+    await db
+      .prepare("UPDATE reports SET ended_at = ?, note = '' WHERE user_id = ?")
+      .bind(at, alice.id)
+      .run();
     expect(asleep(await look(), at)).toBe(true);
+    expect(
+      (await db.prepare("SELECT 1 FROM reports WHERE user_id = ?").bind(alice.id).all()).results,
+    ).toEqual([]);
     // A stage that will never be tried again keeps nobody awake: its item is in Deleted, or its
     // page waits for rendering to be switched on.
     const deleted = crypto.randomUUID();

@@ -57,6 +57,7 @@ const NO_TEXT = [
   "push_sends",
   "recall",
   "reembeds",
+  "report_marks",
   "run_scores",
   "sessions",
   "sign_in_flows",

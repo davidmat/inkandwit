@@ -152,6 +152,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   // A page shared with the admin, once its member stopped the share or its thirty days are over.
   "reports.ts: DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ? #a0d9f567": "over",
+  "reports.ts: DELETE FROM report_marks WHERE expires_at <= ? #eeb7fc24": "over",
   // A link back into an account, a day after it was made: swept by its age, whoever it was for.
   "recovery.ts: DELETE FROM invites WHERE recovery = 1 AND created_at <= ? #86baf02d": "secret",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":

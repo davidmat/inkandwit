@@ -262,7 +262,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       openInvites: counts?.open_invites ?? 0,
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       waitingRequests: await waitingRequests(this.env.DB),
-      openReports: await openReports(this.env.DB, at),
+      openReports: await openReports(this.env, at),
       dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
@@ -590,7 +590,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
 
   async reports(token: string): Promise<Answer<PortalReport[]>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return listReports(this.env.DB);
+    return listReports(this.env);
   }
 
   async dataRequests(token: string): Promise<Answer<PortalDataRequest[]>> {
@@ -615,7 +615,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>> {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
-    return readReport(this.env.DB, actor, String(id));
+    return readReport(this.env, actor, String(id));
   }
 
   async reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>> {
