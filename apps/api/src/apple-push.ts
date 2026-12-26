@@ -77,5 +77,13 @@ export async function sendToApp(
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     }),
   );
+  if (!response.ok && response.status !== 410) {
+    // Apple's own word for it tells a wrong key or topic from a token of the other service. The
+    // log takes a word and nothing else.
+    const { reason } = (await response.json().catch(() => ({}))) as { reason?: unknown };
+    const word =
+      typeof reason === "string" && /^[A-Za-z]{1,40}$/.test(reason) ? reason : "no reason";
+    console.warn(`Apple refused a push: ${response.status} ${word}`);
+  }
   return response.status;
 }

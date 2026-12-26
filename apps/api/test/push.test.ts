@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { isAppDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "@library/schema";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appleKey, appleToken } from "../src/apple-push";
 import { cardTitle, PUSH_EVERY_MS, quiet, sendDuePushes, usePushService } from "../src/push";
 import {
@@ -516,6 +516,24 @@ describe("pushes to the iPhone app", () => {
     await sendDuePushes(appEnv, NOON);
     const list = PushDeviceList.parse(await (await call("/push/devices", { cookie })).json());
     expect(list.devices.filter((d) => d.id === app.id)).toHaveLength(left);
+  });
+
+  it("logs why Apple refused a push, in Apple's word and without the token", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { cookie, app } = await withApp();
+      const path = `/push/devices/${app.id}/test`;
+      for (const reason of ["InvalidProviderToken", `no word: ${app.endpoint}`]) {
+        appleAnswer = () => Response.json({ reason }, { status: 403 });
+        await call(path, { method: "POST", cookie }, appEnv);
+      }
+      expect(warn.mock.calls).toEqual([
+        ["Apple refused a push: 403 InvalidProviderToken"],
+        ["Apple refused a push: 403 no reason"],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("moves a phone to who signs in on it, and takes only what is a token", async () => {

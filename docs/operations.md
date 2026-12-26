@@ -113,7 +113,7 @@ The iPhone app's notifications go through Apple's service, which asks for a key 
 1. On [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), under Identifiers, open `app.inkandwit` and `app.inkandwit.staging` and turn on **Push Notifications** for each. Signing the app once with the team makes them, if they are not there.
 2. Under Keys, make a key with **Apple Push Notifications service (APNs)**, for the whole team. Choose the environment that covers both Sandbox and Production when it is offered, otherwise Production: an app from TestFlight or the App Store uses Production, one put on a phone from Xcode uses Sandbox. Download the `.p8` file, which Apple gives once.
 3. In the repository's settings, under Secrets and variables, Actions, add three secrets: `APPLE_PUSH_KEY` (the whole text of the `.p8` file), `APPLE_PUSH_KEY_ID` (the key's ten characters) and `APPLE_TEAM_ID` (the team's ten characters, under Membership details).
-4. The next deploy copies them to the API Worker. In the app, open Membership, Notifications, turn them on and press **Send a test**.
+4. The next deploy copies them to the API Worker. In the app, open Membership, Notifications, turn them on and press **Send a test**. If none arrives, the API Worker's log says why in Apple's own word: `InvalidProviderToken` is a wrong key, key ID or team, `TopicDisallowed` a wrong app and `BadDeviceToken` a key or an app of the other environment.
 
 The key does not run out. To replace it, make a new one, change the first two secrets, deploy, and then revoke the old one: the phones keep their place, since they are tied to the app and not to the key.
 
