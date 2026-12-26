@@ -74,9 +74,18 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
     await settleBackground();
     before = await kept(alice.id);
     await flag(alice.id, "moving");
+    // A move holds it, and a step is at work on it: without one the schedule would give the
+    // library back to the database (`sendMoves`).
+    await env.DB.prepare(
+      `INSERT INTO store_moves (user_id, state, lease_until, asked_at, touched_at)
+       VALUES (?, 'copying', ?, ?, ?)`,
+    )
+      .bind(alice.id, Date.now() + 3600_000, Date.now(), Date.now() + 3600_000)
+      .run();
   }, 120_000);
   afterAll(async () => {
     useStoreBindings(null);
+    await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(alice.id).run();
     await flag(alice.id, "shared");
   });
 
@@ -177,7 +186,8 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
   it("puts every stage of the queue off without a try, and runs none", async () => {
     const userId = alice.id;
     const a = library;
-    const messages: { [Stage in PipelineMessage["stage"]]: PipelineMessage } = {
+    // The mover's own message is the one that works meanwhile (`mover.test.ts`).
+    const messages: { [Stage in Exclude<PipelineMessage["stage"], "move">]: PipelineMessage } = {
       snapshot: { stage: "snapshot", userId, itemId: a.item },
       extract: { stage: "extract", userId, itemId: a.item },
       transcribe: { stage: "transcribe", userId, itemId: a.item },

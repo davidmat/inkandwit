@@ -56,8 +56,11 @@ export interface RestoreRequest {
 
 /** Of a member and never replaced: what was spent, what was asked, and what devices follow. */
 const NEVER_REPLACED = new Set(["changes", "usage", "run_scores", "data_requests"]);
-/** Not put back for a member: links into an account, and what is measured or made again. */
-const NOT_FOR_A_MEMBER = new Set(["invites", "member_storage", "reembeds"]);
+/**
+ * Not put back for a member: links into an account, what is measured or made again, and how the
+ * move of the library into its store went (the register's account of where the library is now).
+ */
+const NOT_FOR_A_MEMBER = new Set(["invites", "member_storage", "reembeds", "store_moves"]);
 
 /** Rows a restore may have to leave out: what was deleted for good while the backup ran. */
 const mayBeSkipped = (rows: number) => Math.max(20, rows / 1000);

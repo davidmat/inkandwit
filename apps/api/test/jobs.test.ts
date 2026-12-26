@@ -75,6 +75,7 @@ describe("background jobs in the admin portal", () => {
       "statistics",
       "retention",
       "removals",
+      "moves",
     ]);
     expect(list.every((j) => j.last === null && j.active === null)).toBe(true);
     expect(await runNow("nonsense", owner)).toMatchObject({ status: 404 });
@@ -223,7 +224,7 @@ describe("background jobs in the admin portal", () => {
       if (job === "librarian") throw new Error("the Librarian is unreachable");
       return { done: 1 };
     });
-    expect(ran).toHaveLength(13);
+    expect(ran).toHaveLength(14);
     const list = await jobs();
     expect(list.find((j) => j.job === "librarian")?.last).toMatchObject({
       trigger: "cron",

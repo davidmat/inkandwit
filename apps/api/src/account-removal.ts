@@ -79,6 +79,7 @@ export const MEMBER_TABLES = [
   "sessions",
   "sign_in_flows",
   "snapshots",
+  "store_moves",
   "usage",
   "collections",
   "concept_pages",

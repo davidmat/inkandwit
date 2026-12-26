@@ -228,6 +228,18 @@ export const JOBS: Record<
       reports: ["report of a problem deleted", "reports of a problem deleted"],
     },
   },
+  moves: {
+    name: "Libraries on their way",
+    does: "Goes on with the move of a library into its member's own store when the move was asked for and not begun, or stopped on its way. A move at work is left alone. Run now moves nothing that was not asked for.",
+    counts: {
+      sent: ["move gone on with", "moves gone on with"],
+      moving: ["library on its way", "libraries on their way"],
+      freed: [
+        "library that no move held given back to the database",
+        "libraries that no move held given back to the database",
+      ],
+    },
+  },
 };
 
 /** What each stage of the pipeline is called on the Statistics page, and what it does. */

@@ -378,6 +378,37 @@ export class Librarian extends DurableObject<Env> {
   }
 
   /**
+   * For the mover (#560): hears that the library is on its way, so that nothing more is begun
+   * and what a run under way writes is refused, and says whether nothing is under way.
+   */
+  async quiet(userId: string): Promise<boolean> {
+    const known = this.ctx.storage.kv.get<string>("userId");
+    if (known && known !== userId) return true;
+    await this.place(userId);
+    return this.flights.size === 0;
+  }
+
+  /**
+   * The library has moved into its member's store, where another object is its Librarian
+   * (decision 1006): this one, which worked on the database, forgets its runs and sessions. It
+   * asks the register for itself, so it is ended only for a library that did move.
+   */
+  async moved(userId: string): Promise<boolean> {
+    const env = this.sharedEnv();
+    // Where there are no jurisdictions (the local runtime) the member's Librarian is this very
+    // object, before the move and after it (`librarianOf`), and goes on as it is.
+    if (env.ENVIRONMENT === "local") return false;
+    if ((await storeFlag(env.DB, userId)) !== "own") return false;
+    const known = this.ctx.storage.kv.get<string>("userId");
+    if (known && known !== userId) return false;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.own = undefined;
+    this.moving = false;
+    return true;
+  }
+
+  /**
    * Deletes everything this object holds: its runs, their notes, the agent's sessions and its
    * alarm. For an account that is being deleted for good (`account-removal.ts`), and only that:
    * the database says whether the account's time to undo has passed, not the caller. False: it

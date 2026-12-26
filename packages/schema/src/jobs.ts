@@ -22,6 +22,8 @@ export const JOB_NAMES = [
   // After the statistics, which count a day from rows this step deletes when they are old.
   "retention",
   "removals",
+  // Libraries on their way into their members' stores (#560).
+  "moves",
 ] as const;
 export const JobName = z.enum(JOB_NAMES);
 export type JobName = z.infer<typeof JobName>;

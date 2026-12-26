@@ -3293,7 +3293,7 @@ export interface components {
             doNotProcess?: boolean;
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals" | "moves";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];

@@ -62,6 +62,7 @@ const NO_TEXT = [
   "sessions",
   "sign_in_flows",
   "snapshots",
+  "store_moves",
   "usage",
 ];
 
@@ -374,6 +375,8 @@ describe("every library stays private", () => {
     check: (userId, a) => [{ stage: "check", userId, sourceId: a.source }],
     // Names no thing: it goes through the library of the person it names.
     reembed: () => [],
+    // Names no thing either, and nobody asked for Bob's library to be moved: it does nothing.
+    move: (userId) => [{ stage: "move", userId }],
   };
 
   it("a queue message cannot work on Alice's things under Bob's account", async () => {

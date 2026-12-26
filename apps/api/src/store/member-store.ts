@@ -5,7 +5,9 @@ import { SETTLE_MS } from "../encyclopedia/pending";
 import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
+import { PLACE } from "./places";
 import { schemaOf, standInFor, upToDate } from "./schema";
+import { addRows, type Sum } from "./sums";
 import { memberUpkeep, TICK_MS } from "./upkeep";
 
 /** The longest a store waits between looks that fail, before it stops looking by itself. */
@@ -58,6 +60,9 @@ const FORGET_CALLS = 100;
 
 /** Where a store notes what it told the statistics, in its own storage. */
 const TOLD = "told";
+/** Rows of a table summed in one call for the mover. */
+const SUM_ROWS = 200;
+const SUM_PAGES = 5;
 
 export class MemberStore extends DurableObject<Env> {
   private awake = false;
@@ -172,10 +177,28 @@ export class MemberStore extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const member = this.ctx.id.name ?? (await this.ctx.storage.get<string>("member"));
     if (member === undefined) return;
-    this.wake();
-    standInFor(this.ctx.storage, member);
+    // A store looks at scheduled work, and tells the statistics, only for a library that lives
+    // in it. One that is being filled by the mover (#560) is the database's still, and is
+    // counted there: its first look is the one the mover asks for when the rows have left
+    // (`begin`). A store that sleeps on this is woken by that, or by its member.
     const at = Date.now();
     let next: number | null;
+    try {
+      if (!(await this.lives(member, true))) {
+        // Woken while its move was ending (the mover wakes it just before it marks the move
+        // done): it looks again shortly, or it would sleep until its member next came.
+        if (await this.lives(member)) await this.ctx.storage.setAlarm(at + 60_000);
+        return;
+      }
+    } catch (error) {
+      // The register did not answer: the look is tried again as one that failed is.
+      console.error("A store could not ask where its library lives", error);
+      next = await this.afterFailure(at);
+      if (next !== null) await this.ctx.storage.setAlarm(next);
+      return;
+    }
+    this.wake();
+    standInFor(this.ctx.storage, member);
     try {
       const env = this.memberEnv(member);
       const look = await memberSchedule(env, member, at);
@@ -266,6 +289,88 @@ export class MemberStore extends DurableObject<Env> {
     } catch (error) {
       return { failed: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  /**
+   * Whether the register says this member's library lives here. `settled`: and its rows have
+   * left the database, which the mover deletes after it turned the flag (decision 1158). Until
+   * then the database's rows are still counted there, and the store tells nothing.
+   */
+  private async lives(member: string, settled = false): Promise<boolean> {
+    const given = standIns?.() ?? {};
+    const row = await (given.DB ?? this.env.DB)
+      .prepare(
+        `SELECT store, EXISTS (SELECT 1 FROM store_moves m WHERE m.user_id = users.id
+           AND m.ended_at IS NULL) AS leaving FROM users WHERE id = ?`,
+      )
+      .bind(member)
+      .first<{ store: string; leaving: number }>();
+    return row?.store === "own" && !(settled && row.leaving);
+  }
+
+  /**
+   * Empties the store for the mover (#560), before a copy begins and after one that failed. It
+   * asks the register for itself: a store whose library lives in it is never emptied this way.
+   * What it told the statistics is taken back, as when an account goes.
+   */
+  async clear(member: string): Promise<boolean> {
+    if (!(await this.isOf(member)) || (await this.lives(member))) return false;
+    const given = standIns?.() ?? {};
+    await untellStatistics(given.DB ?? this.env.DB, await this.ctx.storage.get<Told>(TOLD));
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.awake = false;
+    this.marked = false;
+    return true;
+  }
+
+  /**
+   * The count and the sum of a table's rows after the row numbered `after`, added to `to`, for
+   * the mover's comparison with the database (`addRows` in `moves.ts`). `last` is where the next
+   * call goes on, or null at the table's end. Null: another member's store.
+   */
+  async sum(
+    member: string,
+    table: string,
+    after: number,
+    to: Sum,
+  ): Promise<{ sum: Sum; last: number | null } | null> {
+    if (!(await this.isOf(member))) return null;
+    if (PLACE[table] !== "store") return null;
+    this.wake();
+    // The member's rows alone: a store also holds the rows every library begins with. Several
+    // pages to a call, since a call is what the mover's step has few of, and a page at a time,
+    // since a page's rows are held in memory.
+    let sum = to;
+    let last = after;
+    for (let page = 0; page < SUM_PAGES; page++) {
+      const rows = this.ctx.storage.sql
+        .exec(
+          `SELECT rowid AS "rowid:", * FROM ${table} WHERE user_id = ? AND rowid > ?
+           ORDER BY rowid LIMIT ${SUM_ROWS}`,
+          member,
+          last,
+        )
+        .toArray() as Record<string, unknown>[];
+      const plain = rows.map((row) => {
+        last = row["rowid:"] as number;
+        const { "rowid:": _, ...values } = row;
+        return values;
+      });
+      sum = addRows(sum, plain);
+      if (rows.length < SUM_ROWS) return { sum, last: null };
+    }
+    return { sum, last };
+  }
+
+  /**
+   * The library lives here from now on (the mover turned the flag): the store looks at its
+   * scheduled work soon, which also tells the statistics for the first time.
+   */
+  async begin(member: string): Promise<boolean> {
+    if (!(await this.isOf(member)) || !(await this.lives(member))) return false;
+    await this.arm();
+    return true;
   }
 
   /**

@@ -18,6 +18,8 @@ const SPLITS = {
     "the admin's list of shared pages: the register keeps which accounts have an open share, and each of those stores answers for its own (#558)",
   statistics:
     "a day's counts over every account: each store counts its own day, and the register adds what the stores hand it (#558)",
+  mover:
+    "the mover's last batch, which is the move itself (#560): it turns the flag and takes the library's rows out of the database in one go, and goes with those tables (#561)",
   audited:
     "an admin opens a shared page: the audit record is written in the register first, and the store then marks the share as opened (#558)",
 } as const;
@@ -52,6 +54,8 @@ function across(): string[] {
 }
 
 const ACROSS: Record<string, keyof typeof SPLITS> = {
+  "store/moves.ts: INSERT OR REPLACE INTO report_marks (id, user_id, expires_at) SELECT id, user_id, expires_ #cf271a06":
+    "mover",
   'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = \'shar #f0d81216':
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at #4b274011":
@@ -94,6 +98,7 @@ function acrossBatches(): string[] {
  */
 const ACROSS_BATCHES: Record<string, keyof typeof SPLITS> = {
   "encyclopedia/pending.ts: encyclopedia_pending, users": "alarm",
+  "store/moves.ts: report_marks, reports, store_moves, users": "mover",
 };
 
 describe("where each table lives", () => {

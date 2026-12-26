@@ -108,6 +108,9 @@ export const EXPORT: Record<MemberTable, Rule> = {
   sessions: { in: "data", without: ["token_hash"] },
   sign_in_flows: MOMENT,
   snapshots: WITH_ITEM,
+  store_moves: {
+    out: "How far the move of your library into a store of its own got; nothing about you",
+  },
   sources: DATA,
   tags: DATA,
   topics: DATA,
