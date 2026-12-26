@@ -40,17 +40,23 @@ const RESTORES = ["test", "member", "files", "database"];
 /** The staging test account's name (docs/staging-testing.md). */
 export const TEST_ACCOUNT = "Claude (test)";
 
-/** The test account's id: of a member who is no admin, and only while one account has the name. */
-export const TEST_MEMBER_SQL = `SELECT id FROM users WHERE name = '${TEST_ACCOUNT}' AND admin = 0 AND removal_at IS NULL AND (SELECT COUNT(*) FROM users WHERE name = '${TEST_ACCOUNT}') = 1;`;
+/**
+ * The test account's id, and whether it is paused: of a member who is no admin and is not
+ * leaving, and only while one account has the name.
+ */
+export const TEST_MEMBER_SQL = `SELECT id, paused_at FROM users WHERE name = '${TEST_ACCOUNT}' AND admin = 0 AND removal_at IS NULL AND (SELECT COUNT(*) FROM users WHERE name = '${TEST_ACCOUNT}') = 1;`;
 
 /**
  * Opens the test account again after its restore, which left it paused for an admin to look at:
- * what **Resume** in the portal sets, for that one account and only when the restore paused it.
+ * what **Resume** in the portal sets, for that one account. Only a pause this run's restore made:
+ * the run asks for it only when the account was open before, and the statement takes no pause
+ * from before the run began (`since`), so one an admin made on purpose stays.
  */
-export function resumeSql(environment: string, member: string): string {
+export function resumeSql(environment: string, member: string, since: number): string {
   if (environment !== "staging") throw new Error("A restore is rehearsed on staging only");
   if (!/^[0-9A-Za-z-]{8,64}$/.test(member)) throw new Error("That is no account id");
-  return `UPDATE users SET paused_at = NULL, paused_by = NULL WHERE id = '${member}' AND name = '${TEST_ACCOUNT}' AND admin = 0 AND paused_by = 'admin';`;
+  if (!Number.isSafeInteger(since) || since <= 0) throw new Error("That is no time");
+  return `UPDATE users SET paused_at = NULL, paused_by = NULL WHERE id = '${member}' AND name = '${TEST_ACCOUNT}' AND admin = 0 AND paused_by = 'admin' AND paused_at >= ${since} AND removal_at IS NULL;`;
 }
 
 /** What to start, or an error that says what is missing. */
@@ -137,7 +143,7 @@ export async function run(
 }
 
 interface Rows {
-  results?: { id?: string }[];
+  results?: { id?: string; paused_at?: number | null }[];
   meta?: { changes?: number };
 }
 
@@ -184,11 +190,19 @@ async function main() {
   if (!configPath) throw new Error("A rehearsal needs the API's wrangler.jsonc");
   // Refused before anything is looked up, when it is not staging or the words are missing.
   startOf({ ...asked, member: "00000000" });
-  const member = execute("staging", configPath, TEST_MEMBER_SQL).results?.[0]?.id ?? "";
+  const found = execute("staging", configPath, TEST_MEMBER_SQL).results?.[0];
+  const member = found?.id ?? "";
   // GitHub then prints stars in its place, in every line after this one.
   if (member) console.log(`::add-mask::${member}`);
+  // The database's clock and this machine's may differ by a little: a minute is left for it.
+  const since = Date.now() - 60_000;
   console.log(`Done: ${await run(api, startOf({ ...asked, member }), console.log)}`);
-  const opened = execute("staging", configPath, resumeSql("staging", member)).meta?.changes ?? 0;
+  if (found?.paused_at != null) {
+    console.log("The test account was paused before the rehearsal, and stays so.");
+    return;
+  }
+  const opened =
+    execute("staging", configPath, resumeSql("staging", member, since)).meta?.changes ?? 0;
   console.log(
     opened === 1 ? "The test account is open again." : "The test account was not paused.",
   );

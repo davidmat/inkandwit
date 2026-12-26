@@ -117,7 +117,7 @@ describe("a rehearsal", () => {
 
   it("finds the test account by its name, and nobody when the name is not one member's", () => {
     const db = database();
-    expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([{ id: member }]);
+    expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([{ id: member, paused_at: null }]);
     db.exec(`UPDATE users SET admin = 1 WHERE id = '${member}'`);
     expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([]);
     db.exec(`UPDATE users SET admin = 0 WHERE id = '${member}'`);
@@ -127,18 +127,24 @@ describe("a rehearsal", () => {
     expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([]);
   });
 
-  it("opens the test account again, and no other, and only when the restore paused it", () => {
+  it("opens the test account again, and no other, and only when this restore paused it", () => {
     const db = database();
-    expect(() => resumeSql("production", member)).toThrow("staging only");
-    expect(() => resumeSql("staging", "x' OR 1 = 1; --")).toThrow("id");
-    db.exec("UPDATE users SET paused_at = 5, paused_by = 'admin'");
-    db.exec(resumeSql("staging", "owner-00"));
+    expect(() => resumeSql("production", member, 100)).toThrow("staging only");
+    expect(() => resumeSql("staging", "x' OR 1 = 1; --", 100)).toThrow("id");
+    expect(() => resumeSql("staging", member, Number.NaN)).toThrow("time");
+    db.exec("UPDATE users SET paused_at = 150, paused_by = 'admin'");
+    db.exec(resumeSql("staging", "owner-00", 100));
     expect(paused(db)).toHaveLength(2);
-    db.exec(resumeSql("staging", member));
+    // A pause from before the run began is an admin's own, and stays.
+    db.exec(resumeSql("staging", member, 151));
+    expect(paused(db)).toHaveLength(2);
+    db.exec(resumeSql("staging", member, 100));
     expect(paused(db)).toEqual([{ id: "owner-00" }]);
-    // A member who paused their own account stays paused.
-    db.exec(`UPDATE users SET paused_at = 5, paused_by = 'member' WHERE id = '${member}'`);
-    db.exec(resumeSql("staging", member));
+    // A member who paused their own account stays paused, and so does one who is leaving.
+    db.exec(`UPDATE users SET paused_at = 150, paused_by = 'member' WHERE id = '${member}'`);
+    db.exec(resumeSql("staging", member, 100));
+    db.exec(`UPDATE users SET paused_by = 'admin', removal_at = 900 WHERE id = '${member}'`);
+    db.exec(resumeSql("staging", member, 100));
     expect(paused(db)).toHaveLength(2);
   });
 });
