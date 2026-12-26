@@ -238,6 +238,21 @@ const DAY_MS = 24 * 3600_000;
 /** How often a store that has work looks again: the schedule's own step. */
 export const TICK_MS = 15 * 60_000;
 
+/** What a store's look at its schedule answers. */
+export interface Look {
+  /** When to look again, or null when nothing waits and nobody is here. */
+  next: number | null;
+  /**
+   * Set when the only reason to look again is material of a member who is away that a run was
+   * asked to take in: the time of its newest mark. A store that is told the same marks look after
+   * look waits longer each time (`MemberStore.whileStuck`), since a run that keeps failing must
+   * not keep it awake (decision 990).
+   */
+  stuck: number | null;
+}
+
+const ASLEEP: Look = { next: null, stuck: null };
+
 /**
  * The schedule for one member, whose library is in their own store (decision 998, #557): what
  * `librarianSchedule`, `publicistSchedule` and `encyclopediaSchedule` do for the accounts they
@@ -253,7 +268,7 @@ export async function memberSchedule(
   id: string,
   at = now(),
   runtime: AgentRuntime = agentRuntime(env),
-): Promise<number | null> {
+): Promise<Look> {
   const library = env.DB;
   const account = await registerOf(library)
     .prepare(
@@ -270,7 +285,7 @@ export async function memberSchedule(
     }>();
   // A closed account's library is left as it is, and taken up again once it is resumed: the
   // member's next visit wakes the store.
-  if (!account || account.paused_at !== null) return null;
+  if (!account || account.paused_at !== null) return ASLEEP;
   const seen = (account.seen_at ?? 0) > at - SEEN_WITHIN_MS;
   const day = new Date(at).toISOString().slice(0, 10);
   const run = (task: Parameters<AgentRuntime["run"]>[1], operation: string) =>
@@ -347,7 +362,12 @@ export async function memberSchedule(
 
   // Awake while the member is around or material waits: as often as the schedule's step, and
   // sooner when a mark is about to settle.
-  if (!seen && waiting === null) return null;
   const settles = waiting !== null && waiting > at - SETTLE_MS ? waiting + SETTLE_MS : null;
-  return Math.min(at + TICK_MS, settles ?? Number.POSITIVE_INFINITY);
+  if (seen)
+    return { next: Math.min(at + TICK_MS, settles ?? Number.POSITIVE_INFINITY), stuck: null };
+  if (waiting === null) return ASLEEP;
+  if (settles !== null) return { next: settles, stuck: null };
+  // Material of a member who is away was handed to the Librarian just now. Whether that run
+  // takes it in shows at the next look, so the store is told which marks it is waiting for.
+  return { next: at + TICK_MS, stuck: waiting };
 }

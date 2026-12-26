@@ -71,7 +71,7 @@ describe("a store's alarm", () => {
     const set = (await alarm()) as number;
     expect(set).toBeGreaterThanOrEqual(before + SETTLE_MS);
     expect(set).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
-    // An alarm that is set stays where it is.
+    // An alarm that is set for sooner stays where it is.
     await call("/shelves", { cookie: alice.cookie });
     expect(await alarm()).toBe(set);
     // New material, marked by whoever works on the library from outside (a stage, the Librarian).
@@ -130,6 +130,50 @@ describe("a store's alarm", () => {
     expect(await runDurableObjectAlarm(store())).toBe(true);
     // Not settled yet: it looks again when the mark has, sooner than the schedule's step.
     expect(await alarm()).toBe(at + SETTLE_MS);
+    queued.length = 0;
+  }, 120_000);
+
+  it("waits longer each time an away member's material is still not taken in", async () => {
+    const settled = Date.now() - 2 * SETTLE_MS;
+    await account("seen_at = ?", settled - 31 * DAY);
+    const waits: (number | null)[] = [];
+    for (let look = 0; look < 9; look++) {
+      // The run that was asked to take the material in did not: the same marks wait.
+      await own()
+        .prepare(
+          "UPDATE encyclopedia_pending SET taken_at = NULL, created_at = ? WHERE user_id = ?",
+        )
+        .bind(settled, alice.id)
+        .run();
+      await noAlarm();
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      const at = Date.now();
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      const next = await alarm();
+      waits.push(next === null ? null : Math.round((next - at) / TICK_MS));
+      if (next === null) break;
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
+    // New material is another matter, and begins again; so does the member's own return.
+    await runs();
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET taken_at = NULL, created_at = ? WHERE user_id = ?")
+      .bind(settled + 1, alice.id)
+      .run();
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    const at = Date.now();
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    expect(Math.round((((await alarm()) as number) - at) / TICK_MS)).toBe(1);
+    // An alarm that is far off is brought nearer by the member's request.
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now() + DAY));
+    expect((await call("/shelves", { cookie: alice.cookie })).status).toBe(200);
+    expect(await alarm()).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
+    await runs();
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+      .bind(Date.now(), alice.id)
+      .run();
+    await noAlarm();
     queued.length = 0;
   }, 120_000);
 

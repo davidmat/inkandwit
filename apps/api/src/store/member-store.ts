@@ -89,15 +89,18 @@ export class MemberStore extends DurableObject<Env> {
   }
 
   /**
-   * Sets the alarm, unless one is set already: the store then looks at its own scheduled work
+   * Sets the alarm, unless one is set for sooner: the store then looks at its own scheduled work
    * (`memberSchedule`) once what was marked has settled. Two things wake a store that sleeps:
    * new material marked for the Encyclopedia, by whoever marked it, and the member's own
    * request. Nothing else does, so a member who is away wakes no store (decision 990).
    */
   private async arm(): Promise<void> {
     this.marked = false;
-    if ((await this.ctx.storage.getAlarm()) === null)
-      await this.ctx.storage.setAlarm(Date.now() + SETTLE_MS);
+    // An alarm further off was set by a look that failed or found nothing new: the member is
+    // here now, or there is new material, so the look comes sooner.
+    const soon = Date.now() + SETTLE_MS;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > soon) await this.ctx.storage.setAlarm(soon);
   }
 
   /** The bindings the library's code runs on in this store, for its member. */
@@ -133,6 +136,21 @@ export class MemberStore extends DurableObject<Env> {
   }
 
   /**
+   * When to look again while material of a member who is away is not taken in: at the
+   * schedule's next step after the run was first asked for, then twice as long for each look
+   * that finds the same marks still waiting, and after a wait of a day not at all. A run that
+   * keeps failing (a model that is off, an account that rests) then keeps no store awake; a new
+   * mark is another time and begins again, and the member's return is a reason of its own.
+   */
+  private async whileStuck(at: number, mark: number): Promise<number | null> {
+    const kept = await this.ctx.storage.get<{ mark: number; looks: number }>("stuck");
+    const looks = kept?.mark === mark ? kept.looks + 1 : 0;
+    await this.ctx.storage.put("stuck", { mark, looks });
+    const wait = TICK_MS * 2 ** looks;
+    return wait > GIVE_UP_MS ? null : at + wait;
+  }
+
+  /**
    * The store's own scheduled work (#557): what the schedule's steps do for the accounts they
    * choose from the shared database, done for this store's member. It sets its next alarm
    * itself, or none.
@@ -145,14 +163,19 @@ export class MemberStore extends DurableObject<Env> {
     const at = Date.now();
     let next: number | null;
     try {
-      next = await memberSchedule(this.memberEnv(member), member, at);
+      const look = await memberSchedule(this.memberEnv(member), member, at);
+      next = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
+      if (look.stuck === null) await this.ctx.storage.delete("stuck");
       await this.ctx.storage.delete("failed");
     } catch (error) {
       console.error("A store's scheduled work failed", error);
       next = await this.afterFailure(at);
     }
     this.marked = false;
-    if (next !== null) await this.ctx.storage.setAlarm(next);
+    // A request or a mark that came while this ran set an alarm of its own: the sooner one holds.
+    const meanwhile = await this.ctx.storage.getAlarm();
+    if (next !== null && (meanwhile === null || next < meanwhile))
+      await this.ctx.storage.setAlarm(next);
   }
 
   async fetch(request: Request): Promise<Response> {
