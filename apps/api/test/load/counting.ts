@@ -19,6 +19,7 @@ class Counted {
     readonly real: D1PreparedStatement,
     private readonly sql: string,
     private readonly seen: (sql: string, meta: D1Meta | undefined) => void,
+    private readonly bound?: (sql: string, values: unknown[]) => void,
   ) {}
   private note(meta: D1Meta | undefined) {
     this.seen(this.sql, meta);
@@ -28,7 +29,8 @@ class Counted {
     this.note(meta);
   }
   bind(...values: unknown[]) {
-    return new Counted(this.real.bind(...values), this.sql, this.seen);
+    this.bound?.(this.sql, values);
+    return new Counted(this.real.bind(...values), this.sql, this.seen, this.bound);
   }
   /** `first` answers no figures, so it is asked as `all`, which reads the same rows. */
   async first(column?: string) {
@@ -54,10 +56,14 @@ class Counted {
   }
 }
 
-/** `each` is told every statement with what it read, for finding the one that scans. */
+/**
+ * `each` is told every statement with what it read, for finding the one that scans; `bound`
+ * every statement with the values it is given, for finding the one that asks for a member.
+ */
 export function counting(
   db: D1Database,
   each?: (sql: string, rowsRead: number) => void,
+  bound?: (sql: string, values: unknown[]) => void,
 ): { db: D1Database; take: () => Tally } {
   let tally = empty();
   const note = (sql: string, meta: D1Meta | undefined) => {
@@ -68,7 +74,7 @@ export function counting(
     tally.sqlMs += meta?.duration ?? 0;
   };
   const counted = {
-    prepare: (sql: string) => new Counted(db.prepare(sql), sql, note),
+    prepare: (sql: string) => new Counted(db.prepare(sql), sql, note, bound),
     async batch(statements: Counted[]) {
       const answers = await db.batch(statements.map((statement) => statement.real));
       answers.forEach((answer, index) => {

@@ -1,5 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
@@ -8,6 +9,7 @@ import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
+import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
 import { useFeeds } from "../src/made-feeds";
 import type { StageDeps } from "../src/pipeline";
@@ -1566,6 +1568,83 @@ describe("the assistant's tools, for a library in a store", () => {
     expect(differs).toEqual([]);
     forgetSessions();
   }, 120_000);
+
+  it("asks the database for nothing of a library that moved, whoever asks", async () => {
+    // The door covers the API's routes. This holds everybody else to it as well (the review of
+    // PR 600): the database is heard, here and as the store's register, and no statement may
+    // name a table of a library together with the id of a member whose library moved. The
+    // Librarian's object has an environment of its own that a test cannot hear:
+    // `librarian-store.test.ts` holds it, by a title only the store has.
+    const alice = await createUser("Alice, moved, asked by everybody");
+    const library = await seed(alice);
+    await settleBackground();
+    await moveToStore(alice.id);
+    forgetSessions();
+    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+    let asking = "";
+    const strayed = new Set<string>();
+    const heard = counting(env.DB, undefined, (sql, values) => {
+      if (!values.includes(alice.id)) return;
+      for (const table of tablesIn(sql))
+        if (PLACE[table] === "store") strayed.add(`${asking}: ${table}`);
+    });
+    const real = testEnv.DB;
+    const worked: string[] = [];
+    testEnv.DB = heard.db;
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      VECTORS: testEnv.VECTORS,
+      INGEST: testEnv.INGEST,
+      DB: heard.db,
+    }));
+    try {
+      for (const read of ROUTES.filter((route) => route.o.method === "get")) {
+        asking = read.name;
+        const answer = await call(`${pathFor(read.o, library)}${QUERIES[read.o.path] ?? ""}`, {
+          cookie: alice.cookie,
+        });
+        if (answer.status < 300) worked.push(asking);
+        await answer.arrayBuffer();
+      }
+      for (const [name, read] of Object.entries(READS)) {
+        asking = `the assistant's ${name}`;
+        await read(caller, library);
+        worked.push(asking);
+      }
+      for (const [name, change] of Object.entries(CHANGES_MADE)) {
+        asking = `the assistant's ${name}`;
+        await change(caller, library);
+        worked.push(asking);
+      }
+      // What those changes handed to the queue, and what its stages hand on.
+      asking = "a stage of the queue";
+      const stages = await drainQueue(PAGES);
+      await settleBackground();
+      expect(stages.length).toBeGreaterThan(0);
+      // Every step of the schedule, as the clock runs it.
+      for (const job of JOB_NAMES) {
+        asking = `the step ${job}`;
+        await runJob(testEnv, job, false);
+        worked.push(asking);
+      }
+      await drainQueue(PAGES);
+      await settleBackground();
+      // And the store's own look at its member's scheduled work.
+      asking = "the store's alarm";
+      await runInDurableObject(storeOf(env, alice.id), (store) => store.alarm());
+    } finally {
+      testEnv.DB = real;
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      }));
+      forgetSessions();
+    }
+    expect([...strayed]).toEqual([]);
+    // The asking was real: most reads answered, and every tool and step ran.
+    expect(worked.length).toBeGreaterThan(60);
+  }, 300_000);
 
   it("asks the Librarian of a member whose library is in a store", async () => {
     const alice = await createUser("Alice, whose assistant asks");
