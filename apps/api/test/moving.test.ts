@@ -248,6 +248,17 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
     ).rejects.toBeInstanceOf(LibraryMoving);
     // The register's tables are not the library: a session is still kept, a save still counted.
     expect(() => moving.DB.prepare("UPDATE users SET seen_at = ? WHERE id = ?")).not.toThrow();
+    // A session of the database is the same database: it reads, and is refused the same.
+    const session = moving.DB.withSession();
+    expect(() => session.prepare("UPDATE items SET title = 'x' WHERE user_id = ?")).toThrow(
+      LibraryMoving,
+    );
+    expect(() => moving.DB.exec("DELETE FROM items")).toThrow(LibraryMoving);
+    const read = await session
+      .prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+      .bind(alice.id)
+      .first<number>("n");
+    expect(read).toBeGreaterThan(0);
     await untouched();
   });
 

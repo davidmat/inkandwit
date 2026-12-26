@@ -57,7 +57,18 @@ export function closed(db: D1Database): D1Database {
     exec() {
       throw new LibraryMoving();
     },
-    withSession: (...given: Parameters<D1Database["withSession"]>) => db.withSession(...given),
+    // A session is another way to the same database, and is held to the same.
+    withSession(...given: Parameters<D1Database["withSession"]>) {
+      const session = db.withSession(...given);
+      return {
+        prepare(sql: string) {
+          if (changesLibrary(sql)) throw new LibraryMoving();
+          return session.prepare(sql);
+        },
+        batch: (statements: D1PreparedStatement[]) => session.batch(statements),
+        getBookmark: () => session.getBookmark(),
+      } as D1DatabaseSession;
+    },
     dump: () => db.dump(),
   } as unknown as D1Database;
   CLOSED.add(database);
