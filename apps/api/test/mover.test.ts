@@ -467,8 +467,12 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     );
     await runDurableObjectAlarm(storeOf(testEnv, hal.id));
     expect(await told()).toBeUndefined();
+    // Nor does it say a library lives in it: the keeper asks that when the register is lost.
+    expect(await storeOf(testEnv, hal.id).holds(hal.id)).toBe(false);
     await drive(hal.id);
     expect(await flagOf(hal.id)).toBe("own");
+    expect(await storeOf(testEnv, hal.id).holds(hal.id)).toBe(true);
+    expect(await storeOf(testEnv, hal.id).holds("somebody else")).toBe(false);
     // The mover asked for its first look, which tells.
     expect(await runDurableObjectAlarm(storeOf(testEnv, hal.id))).toBe(true);
     expect(await told()).toBeDefined();

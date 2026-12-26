@@ -34,7 +34,7 @@ import {
 import { hashOf, rowsBetween, unpack, type Write, writeRows } from "./rows";
 import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
-import { inStore, isOwn, ownAmong, reachesStores, storeDatabase } from "./stores";
+import { holdsLibrary, inStore, isOwn, ownAmong, reachesStores, storeDatabase } from "./stores";
 
 export interface RestoreRequest {
   kind: "test" | "member" | "database" | "files";
@@ -473,10 +473,14 @@ async function database(
     request.deleted || newest === manifest.id
       ? null
       : await deletedSince(env, steps, manifest, await readManifest(env, newest), instance);
+  // A library that was moved into its member's store after this backup is still among the
+  // backup's rows of the database. It is not put back here: the store has it, as it is now.
+  const moved = await movedSince(env, steps, manifest);
   const total = { rows: 0, skipped: 0, files: 0 };
   for (const table of target.tables) {
     // Which migrations ran is the new database's own to say.
     if (table.name in LEFT_OUT || table.name === "d1_migrations") continue;
+    const library = moved.size > 0 && inStore(table.name);
     const done = await fill(
       env,
       steps,
@@ -485,12 +489,25 @@ async function database(
       target,
       table,
       { existing: "replace", numbered: true },
-      newer ? (lines, from) => withoutGone(env.KEEPER, instance, from, lines) : undefined,
+      newer || library
+        ? async (lines, from) => {
+            const kept = library ? notOf(moved, lines, from) : lines;
+            return newer ? withoutGone(env.KEEPER, instance, from, kept) : kept;
+          }
+        : undefined,
     );
     total.rows += done.written;
     total.skipped += done.skipped;
   }
   await fillLater(env, steps, db, manifest, target);
+  if (moved.size > 0)
+    await steps.do("libraries in their stores", () =>
+      updateRows(
+        db,
+        "UPDATE users SET store = 'own' FROM json_each(?) j WHERE users.id = j.value ->> 0",
+        [...moved].map((id) => [id]),
+      ),
+    );
   if (newer) await closeAccounts(env, steps, newer);
   await steps.do("set the counters", () => setSequences(db, manifest.schema));
   await steps.do("ask for the vectors", async () => {
@@ -498,6 +515,49 @@ async function database(
     for (const { id } of results) await askForVectors(db, id);
   });
   return { ...total, files: await files(env, steps, undefined) };
+}
+
+/** Stores asked in one step. */
+const STORES_A_STEP = 200;
+
+/**
+ * The members of a backup whose library the backup has in the database and their store now says
+ * it holds (decision 1159): moved since. Each store is asked, since the register that knew is the
+ * thing being put back. A keeper that reaches no store has none to ask, and no library has moved.
+ */
+async function movedSince(env: Env, steps: Steps, manifest: Manifest): Promise<Set<string>> {
+  const moved = new Set<string>();
+  if (!reachesStores(env)) return moved;
+  const users = manifest.schema.tables.find((t) => t.name === "users");
+  if (!users) return moved;
+  const id = users.columns.findIndex((c) => c.name === "id") + 1;
+  const store = users.columns.findIndex((c) => c.name === "store") + 1;
+  for (const [n, chunk] of (manifest.chunks.users ?? []).entries()) {
+    const ids = await steps.do(`accounts of that day ${n + 1}`, async () =>
+      (await chunkLines(env, chunk))
+        .map((line) => JSON.parse(line) as string[])
+        // One that was in its store that day has no library in this backup's database.
+        .filter((row) => store === 0 || row[store] !== "own")
+        .map((row) => row[id] as string),
+    );
+    for (let from = 0; from < ids.length; from += STORES_A_STEP) {
+      const there = await steps.do(`moved since ${n + 1}.${from / STORES_A_STEP + 1}`, async () => {
+        const holding: string[] = [];
+        for (const member of ids.slice(from, from + STORES_A_STEP))
+          if (await holdsLibrary(env, member)) holding.push(member);
+        return holding;
+      });
+      for (const member of there) moved.add(member);
+    }
+  }
+  return moved;
+}
+
+/** The lines of a table that are not of these members. */
+function notOf(members: Set<string>, lines: string[], from: Table): string[] {
+  const user = from.columns.findIndex((c) => c.name === "user_id") + 1;
+  if (user === 0) return lines;
+  return lines.filter((line) => !members.has((JSON.parse(line) as string[])[user] as string));
 }
 
 /** Finds what was deleted for good between the backup and a newer one, and answers the newer. */

@@ -27,6 +27,8 @@ interface Store {
     asked: Asked[],
     how: How,
   ): Promise<{ rows?: unknown[]; failed?: string }>;
+  /** Whether a library lives in the store, as the store itself noted (decision 1159). */
+  holds(member: string): Promise<boolean>;
 }
 interface Stores {
   getByName(name: string): Store;
@@ -89,24 +91,42 @@ const boundStores = (env: Env): Stores | undefined =>
   (env as unknown as { MEMBER_STORE?: Stores }).MEMBER_STORE;
 
 let stand: ((member: string) => D1Database) | null = null;
+let standHolds: (member: string) => boolean | Promise<boolean> = () => false;
 /** Tests answer for the stores: the API's class cannot be loaded into the keeper's tests. */
-export function useStores(of: ((member: string) => D1Database) | null): void {
+export function useStores(
+  of: ((member: string) => D1Database) | null,
+  holds: (member: string) => boolean | Promise<boolean> = () => false,
+): void {
   stand = of;
+  standHolds = holds;
 }
 
 /** Whether this keeper can reach the stores: not on a developer's machine. */
 export const reachesStores = (env: Env): boolean =>
   stand !== null || boundStores(env) !== undefined;
 
-/** One member's store as a database. What the store refuses or cannot do is thrown here. */
-export function storeDatabase(env: Env, member: string): D1Database {
-  if (stand) return stand(member);
+function storeOf(env: Env, member: string): Store {
   const stores = boundStores(env);
   if (!stores) throw new Error("this keeper is not bound to the members' stores");
   // The local runtime has no jurisdictions; everywhere else a store is never asked for outside it.
-  const stub = (
+  return (
     env.ENVIRONMENT === "local" || !stores.jurisdiction ? stores : stores.jurisdiction(JURISDICTION)
   ).getByName(member);
+}
+
+/**
+ * Whether a member's library lives in their store, as the store says. Asked when the register
+ * cannot be: it was lost, and the backup it comes back from may be older than the move.
+ */
+export async function holdsLibrary(env: Env, member: string): Promise<boolean> {
+  if (stand) return standHolds(member);
+  return storeOf(env, member).holds(member);
+}
+
+/** One member's store as a database. What the store refuses or cannot do is thrown here. */
+export function storeDatabase(env: Env, member: string): D1Database {
+  if (stand) return stand(member);
+  const stub = storeOf(env, member);
   return asDatabase(async (asked, how) => {
     const answer = await stub.statements(member, asked, how);
     if (answer.failed !== undefined) throw new Error(answer.failed);

@@ -110,6 +110,8 @@ If the files are lost too, the same run puts them back.
 
 The libraries in stores of their own are not in the database and are not lost with it: each store still holds its library, and finds its account again once the database is back. A store that lost its library is put back as [one member](#one-member).
 
+A library that was moved after the day the database comes back from is still among that day's rows of the database (decision 1159). It is not put back there: a second copy in the database would be the library as it was before the move, with everything its member deleted since. The register that knew where each library is is the thing that was lost, so the restore asks each store of that day's accounts whether a library lives in it (a store notes so itself, the first time the register tells it). For those it leaves the library's rows out and sets the account to say `own`. The store is not written to. A store that does not answer stops the restore, which is then started again: it never guesses.
+
 ### The keeper itself
 
 Its own list of backups and restores is in a small database (`library-keeper-<environment>`). If that is lost, nothing else is: a restore finds the backups in the bucket.
@@ -133,5 +135,5 @@ What nothing can know after a loss of the whole database is what was deleted bet
 
 - Every Sunday, on real data, by the restore test above. Of the libraries in stores it takes five a week, others each week: a store numbers its own rows, so two cannot be in the trial database together, and each is put there by itself, compared and counted.
 - In `apps/keeper/test`, against the API's own migrations: each kind of restore, a member who is gone, a damaged library, a part that is changed or missing, a run that stopped half way.
-- A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, and the weekly test.
+- A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, the weekly test, and the whole database coming back from a day before a library moved.
 - By hand on staging after a change to the keeper: run the workflow with `backup`, then `test`. The restore of a library in its store is rehearsed there once an account has been moved ([#560](https://github.com/davidmat/inkandwit/issues/560)); until then no library on staging is in a store.

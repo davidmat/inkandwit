@@ -954,6 +954,52 @@ describe("a library in a store of its own", () => {
     expect(await inDatabase(ann.id)).toEqual([]);
   });
 
+  it("is left in its store when the whole database comes back from a day before it moved", async () => {
+    const ann = await aMember("Ann");
+    const ben = await aMember("Ben");
+    // That day both libraries were in the database.
+    const manifest = await backup();
+    const annThen = Object.keys(await everythingOf(ann.id)).filter((table) => inStore(table));
+    expect(annThen).toContain("items");
+    await move(ann);
+    // In her store she then deleted something for good.
+    await stores.prepare("DELETE FROM search_index WHERE user_id = ?").bind(ann.id).run();
+    const inHerStore = await everythingOf(ann.id, stores);
+
+    // The database is lost and comes back from that day. Her store says it holds her library.
+    await empty(env.TRIAL);
+    await env.TRIAL.batch(manifest.schema.sql.map((sql) => env.TRIAL.prepare(sql)));
+    const asked: string[] = [];
+    useStores(
+      () => stores,
+      (member) => {
+        asked.push(member);
+        return member === ann.id;
+      },
+    );
+    const instance = id();
+    await restore({ ...env, LIBRARY_DB: env.TRIAL }, atOnce, instance, {
+      kind: "database",
+      backup: manifest.id,
+    });
+    expect(await outcome(instance)).toMatchObject({ error: null, skipped: 0 });
+    expect(asked).toContain(ann.id);
+    expect(asked).toContain(ben.id);
+    const storeOf = (member: string) =>
+      env.TRIAL.prepare("SELECT store FROM users WHERE id = ?").bind(member).first("store");
+    // Her account is back and says where her library is; none of its rows is in the database,
+    // so nothing she deleted there since came back, and her store was not written to.
+    expect(await storeOf(ann.id)).toBe("own");
+    expect(
+      Object.keys(await everythingOf(ann.id, env.TRIAL)).filter((table) => inStore(table)),
+    ).toEqual([]);
+    expect(await everythingOf(ann.id, stores)).toEqual(inHerStore);
+    // His is in the database, whole, as that day.
+    expect(await storeOf(ben.id)).toBe("shared");
+    expect(await everythingOf(ben.id, env.TRIAL)).toEqual(await everythingOf(ben.id));
+    await empty(env.TRIAL);
+  });
+
   it("leaves out what its member deleted for good since", async () => {
     const ann = await aMember("Ann");
     const at = Date.now();
