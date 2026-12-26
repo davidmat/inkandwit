@@ -40,7 +40,7 @@ import { connectorList } from "@library/sources";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { noteSeen } from "./agent/idle";
-import { AgentBudgetRefused, agentRuntime } from "./agent/runtime";
+import { AgentBudgetRefused, agentRuntime, storeFlag } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { AssistantActions } from "./assistant";
 import { type AppEnv, SESSION_COOKIE, sessionUser } from "./auth";
@@ -54,6 +54,8 @@ import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
+import { NOT_MOVED } from "./store/door";
+import { libraryOf } from "./store/remote";
 import { now, randomToken, sha256Hex } from "./util";
 
 /** How long a sign-in ticket lasts: long enough to read the consent page and answer it. */
@@ -171,8 +173,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { query: string; type?: ItemType; limit?: number },
   ): Promise<{ results: AssistantSearchResult[] }> {
+    const db = await this.library(userId);
     const response = await search(
-      this.env.DB,
+      db,
       this.env.VECTORS,
       await modelsFor(this.env, userId),
       userId,
@@ -198,15 +201,16 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { itemId: string; offset?: number; maxLength?: number },
   ): Promise<AssistantItem | AssistantRefusal> {
-    const library = new Library(this.env.DB, userId);
+    const db = await this.library(userId);
+    const library = new Library(db, userId);
     const item = await library.getItem(query.itemId);
     if (!item) return { error: "No such item." };
-    const collections = new Collections(this.env.DB, userId);
+    const collections = new Collections(db, userId);
     // Marked "do not process": the owner's labels, never the text or what models made of it
     // (decision 734).
     const withheld = item.doNotProcess;
     const [enrichment, content, collectionIds, all] = await Promise.all([
-      itemEnrichment(this.env.DB, userId, item.id),
+      itemEnrichment(db, userId, item.id),
       withheld ? null : library.getContent(item.id),
       collections.ofItem(item.id),
       collections.list(),
@@ -244,12 +248,13 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { itemId?: string; limit?: number },
   ): Promise<AssistantItemHighlights | AssistantRecentHighlights | AssistantRefusal> {
+    const db = await this.library(userId);
     const { itemId } = query;
     if (itemId) {
-      const item = await new Library(this.env.DB, userId).getItem(itemId);
+      const item = await new Library(db, userId).getItem(itemId);
       if (!item) return { error: "No such item." };
       if (item.doNotProcess) return { itemId, highlights: [], notes: [], withheld: true };
-      const highlights = new Highlights(this.env.DB, userId);
+      const highlights = new Highlights(db, userId);
       const [list, notes] = await Promise.all([highlights.list(itemId), highlights.notes(itemId)]);
       return {
         itemId,
@@ -265,13 +270,14 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
           .map((n) => ({ id: n.id, body: n.body, createdAt: iso(n.createdAt) })),
       };
     }
-    const { results } = await this.env.DB.prepare(
-      `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
+    const { results } = await db
+      .prepare(
+        `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
        FROM highlights h JOIN items i ON i.id = h.item_id AND i.user_id = h.user_id AND i.deleted_at IS NULL
        LEFT JOIN notes n ON n.user_id = h.user_id AND n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
        WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.do_not_process = 0
        ORDER BY h.created_at DESC LIMIT ?`,
-    )
+      )
       .bind(userId, query.limit ?? 50)
       .all<{
         id: string;
@@ -295,8 +301,28 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   }
 
   async listCollections(userId: string): Promise<{ collections: { id: string; name: string }[] }> {
-    const collections = await new Collections(this.env.DB, userId).list();
+    const db = await this.library(userId);
+    const collections = await new Collections(db, userId).list();
     return { collections: collections.map((c) => ({ id: c.id, name: c.name })) };
+  }
+
+  /**
+   * The database a member's library is in: the shared one, or the member's store once the
+   * library is their own (`libraryOf`, decision 1006). What a tool reads of a library it reads
+   * through this, and what it asks of the register (the ledger, the settings) through `env.DB`.
+   */
+  private async library(userId: string): Promise<D1Database> {
+    return libraryOf(this.env, userId, await storeFlag(this.env.DB, userId));
+  }
+
+  /**
+   * A tool that changes a library says "not ready yet" for a member whose library is in a
+   * store, as the door does for a route that waits: its change marks new material in the
+   * account's row or hands work to the queue or the Librarian, which still read the database
+   * (#557), and made there it would be made beside the library.
+   */
+  private async waits(userId: string): Promise<AssistantRefusal | null> {
+    return (await storeFlag(this.env.DB, userId)) === "own" ? { error: NOT_MOVED } : null;
   }
 
   /** The actions of one caller, logged with the client the owner authorised. */
@@ -312,6 +338,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { url: string; reason?: string },
   ): Promise<{ itemId: string; status: string; alreadySaved: boolean } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const saved = await this.actions(caller).save(input.url, input.reason).catch(dayFull);
@@ -323,6 +351,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { itemId: string; tags: string[]; reason?: string },
   ): Promise<{ summary: string } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const result = await this.actions(caller).tag(input.itemId, input.tags, input.reason);
     return "ok" in result ? { summary: result.summary } : { error: result.error };
   }
@@ -338,6 +368,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       reason?: string;
     },
   ): Promise<{ highlightId: string; noteId: string | null } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const { itemId, quote, prefix, suffix, note, reason } = input;
     // An item marked "do not process" is not matched against the assistant's text: whether a
     // quote is found would tell, guess by guess, what it says (decision 734).
@@ -363,6 +395,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { target: "item" | "highlight"; id: string; note: string; reason?: string },
   ): Promise<{ noteId: string } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const result = await this.actions(caller).annotate(
       { type: input.target, id: input.id },
       input.note,
@@ -376,6 +410,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { itemId: string; collection: string; reason?: string },
   ): Promise<{ collectionId: string; createdCollection: boolean } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const result = await this.actions(caller).addToCollection(
       input.itemId,
       input.collection,
@@ -389,7 +425,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { pageId: string },
   ): Promise<AssistantPage | AssistantRefusal> {
-    const page = await new Encyclopedia(this.env.DB, userId).get(query.pageId);
+    const db = await this.library(userId);
+    const page = await new Encyclopedia(db, userId).get(query.pageId);
     if (!page) return { error: "No such page." };
     // The owner's notes on a page are theirs alone: never shown to a model (decision 216).
     return {
@@ -418,8 +455,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { kind?: string; topic?: string; limit?: number },
   ): Promise<{ pages: AssistantPageSummary[] } | AssistantRefusal> {
+    const db = await this.library(userId);
     try {
-      const { pages } = await new Encyclopedia(this.env.DB, userId).list({
+      const { pages } = await new Encyclopedia(db, userId).list({
         ...(query.kind ? { kind: query.kind } : {}),
         ...(query.topic ? { topic: query.topic } : {}),
         limit: query.limit ?? 50,
@@ -432,7 +470,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   }
 
   async readIndex(userId: string): Promise<AssistantEncyclopediaIndex> {
-    const index = await new Encyclopedia(this.env.DB, userId).index();
+    const db = await this.library(userId);
+    const index = await new Encyclopedia(db, userId).index();
     return {
       kinds: index.kinds,
       topics: index.topics.map((t) => ({
@@ -462,13 +501,16 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       reason?: string;
     },
   ): Promise<{ commentId: string } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const { reason, ...comment } = input;
     const result = await this.actions(caller).commentOnPage(comment, reason);
     return "error" in result ? { error: result.error } : { commentId: result.commentId };
   }
 
   async listAcquisitions(userId: string): Promise<{ acquisitions: AssistantAcquisition[] }> {
-    const list = await new Acquisitions(this.env.DB, userId).list();
+    const db = await this.library(userId);
+    const list = await new Acquisitions(db, userId).list();
     return {
       acquisitions: list.map((a) => ({
         id: a.id,
@@ -486,6 +528,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { acquisitionId: string; reason?: string },
   ): Promise<{ itemId: string } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const result = await this.actions(caller)
@@ -502,6 +546,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { question: string },
   ): Promise<AssistantAnswer | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const question = input.question.trim().slice(0, 4000);
     if (!question) return { error: "ask a question" };
     try {
@@ -529,10 +575,11 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { history?: boolean; limit?: number },
   ): Promise<{ cards: AssistantCard[] }> {
+    const db = await this.library(userId);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
     // A card about an item marked "do not process" is left out, as its body can quote the item
     // or name it (decision 734). Pages are read until enough cards are left (at most 10 pages).
-    const board = new Cards(this.env.DB, userId);
+    const board = new Cards(db, userId);
     const cards: Awaited<ReturnType<Cards["list"]>>["cards"] = [];
     let before: string | undefined;
     for (let page = 0; page < 10 && cards.length < limit; page++) {
@@ -541,7 +588,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
         limit: 50,
         ...(before ? { before } : {}),
       });
-      const marked = await markedRefs(this.env.DB, userId, read.cards);
+      const marked = await markedRefs(db, userId, read.cards);
       cards.push(
         ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
       );
@@ -564,7 +611,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async listSources(
     userId: string,
   ): Promise<{ sources: AssistantSource[]; connectors: AssistantConnector[] }> {
-    const sources = await new Periodicals(this.env.DB, userId).listSources();
+    const db = await this.library(userId);
+    const sources = await new Periodicals(db, userId).listSources();
     return {
       sources: sources.map((s) => ({
         id: s.id,
@@ -592,8 +640,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { sourceId?: string; unreadOnly?: boolean; limit?: number },
   ): Promise<{ entries: AssistantEntry[] } | AssistantRefusal> {
+    const db = await this.library(userId);
     try {
-      const { entries } = await new Periodicals(this.env.DB, userId).listEntries({
+      const { entries } = await new Periodicals(db, userId).listEntries({
         view: "all",
         ...(query.sourceId ? { source: query.sourceId } : {}),
         ...(query.unreadOnly ? { state: "unread" as const } : {}),
@@ -622,6 +671,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { kind: string; settings: Record<string, string>; reason?: string },
   ): Promise<{ sourceId: string; alreadySubscribed: boolean } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const result = await this.actions(caller).subscribe(input.kind, input.settings, input.reason);
     return "error" in result
       ? { error: result.error }
@@ -632,6 +683,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { entryId: string; reason?: string },
   ): Promise<{ itemId: string; alreadySaved: boolean } | AssistantRefusal> {
+    const waits = await this.waits(caller.userId);
+    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const result = await this.actions(caller).saveEntry(input.entryId, input.reason).catch(dayFull);
