@@ -291,6 +291,20 @@ async function said(response: Response): Promise<string> {
   return `${response.status} ${type} ${bytes.length} bytes`;
 }
 
+/**
+ * A search's answer without its order. Keywords are ranked by how rare a word is in the index,
+ * and a store's index holds one member's text where the database's holds everyone's: the same
+ * results can come in another order, with other scores, and which order depends on what else
+ * the shared database holds when the test runs.
+ */
+function unranked(answer: string): string {
+  const from = answer.indexOf("{");
+  const body = JSON.parse(answer.slice(from)) as { results?: Record<string, unknown>[] };
+  if (!body.results) return answer;
+  const results = body.results.map(({ score: _score, ...rest }) => JSON.stringify(rest)).sort();
+  return `${answer.slice(0, from)}${JSON.stringify({ ...body, results })}`;
+}
+
 /** Every `GET` of the contract a member can call, with where the door sends it. */
 const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
   o,
@@ -416,11 +430,13 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     const differs: string[] = [];
     for (const read of inStore) {
       refusals.length = 0;
-      const now = await said(await call(address(read), { cookie: alice.cookie }));
+      const search = read.name === "GET /search";
+      const answer = await said(await call(address(read), { cookie: alice.cookie }));
+      const now = search ? unranked(answer) : answer;
+      const was = search ? unranked(before.get(read.name) ?? "{}") : (before.get(read.name) ?? "");
       if (refusals.length > 0)
         differs.push(`${read.name}: the store refused ${refusals.join(", ")}`);
-      if (now !== before.get(read.name)) {
-        const was = before.get(read.name) ?? "";
+      if (now !== was) {
         let at = 0;
         while (at < now.length && now[at] === was[at]) at++;
         differs.push(
@@ -1136,9 +1152,10 @@ describe("the assistant's tools, for a library in a store", () => {
     const differs: string[] = [];
     for (const [name, read] of Object.entries(READS)) {
       refusals.length = 0;
-      const now = JSON.stringify(await read(caller, library));
-      if (now !== before[name])
-        differs.push(`${name}: ${now.slice(0, 200)} was ${before[name]?.slice(0, 200)}`);
+      const answer = JSON.stringify(await read(caller, library));
+      const now = name === "search" ? unranked(answer) : answer;
+      const was = name === "search" ? unranked(before[name] ?? "{}") : before[name];
+      if (now !== was) differs.push(`${name}: ${now.slice(0, 200)} was ${was?.slice(0, 200)}`);
       if (refusals.length > 0) differs.push(`${name}: the store refused ${refusals.join(", ")}`);
     }
     expect(differs).toEqual([]);
