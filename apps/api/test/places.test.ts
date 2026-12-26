@@ -19,8 +19,6 @@ const SPLITS = {
   statistics:
     "a day's counts over every account: each store counts its own day, and the register adds what the stores hand it (#558)",
   card: "the member's card: the account's line comes from the register and the counts from the store, put together in code (#556)",
-  booked:
-    "a save and its line in the ledger: the register counts the day and books the save in one statement before the store makes the item, and takes the line back when no item was made (#556)",
   audited:
     "an admin opens a shared page: the audit record is written in the register first, and the store then marks the share as opened (#558)",
   push: "who is sent a push: the devices are the register's, and the store tells the register when its member turns a kind of push on or off (#557)",
@@ -33,7 +31,7 @@ const SPLITS = {
 const NAMES_USERS = /\$\{(accountOpenSql|seenSql)\(/;
 
 /** Helpers that hand a batch a statement on a table of the register. */
-const WRITES: Record<string, string> = { saveBooking: "usage", auditRecord: "admin_audit" };
+const WRITES: Record<string, string> = { auditRecord: "admin_audit" };
 
 function reached(sql: string): string[] {
   const tables = new Set(
@@ -119,7 +117,6 @@ function acrossBatches(): string[] {
  * two steps, and its line says which goes first and what happens when the second fails.
  */
 const ACROSS_BATCHES: Record<string, keyof typeof SPLITS> = {
-  "library.ts: events, items, usage": "booked",
   "encyclopedia/pending.ts: encyclopedia_pending, users": "alarm",
   "reports.ts: admin_audit, reports": "audited",
 };

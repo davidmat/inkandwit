@@ -164,10 +164,25 @@ class StoreStatement {
   }
 }
 
+/** The register beside each database that is a member's store. */
+const REGISTERS = new WeakMap<D1Database, D1Database>();
+
+/**
+ * The register's database for code that holds a library's: the ledger and the settings are
+ * there, wherever the library is. For a library in the shared database it is that database.
+ */
+export const registerOf = (library: D1Database): D1Database => REGISTERS.get(library) ?? library;
+
+/** Says which register a store's database belongs beside. */
+export function besideRegister(library: D1Database, register: D1Database | undefined): D1Database {
+  if (register) REGISTERS.set(library, register);
+  return library;
+}
+
 /** The D1 interface over one Durable Object's SQLite. Use it only inside that object. */
 export function storeDatabase(
   storage: DurableObjectStorage,
-  options: { only?: "store" } = {},
+  options: { only?: "store"; register?: D1Database } = {},
 ): D1Database {
   const database = {
     prepare: (sql: string) => {
@@ -209,5 +224,5 @@ export function storeDatabase(
       throw new Error("A store is not dumped through this interface");
     },
   };
-  return database as unknown as D1Database;
+  return besideRegister(database as unknown as D1Database, options.register);
 }

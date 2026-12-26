@@ -311,15 +311,6 @@ export function dayStart(at: number): number {
  */
 export const SAVE_WORKLOAD = "save";
 
-/** Books one save. It belongs in the batch that makes the item, so one is never without the other. */
-export const saveBooking = (db: D1Database, userId: string, at: number): D1PreparedStatement =>
-  db
-    .prepare(
-      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
-       VALUES (?, ?, ?, 'essential', 1, 0, 0, ?)`,
-    )
-    .bind(newId(), userId, SAVE_WORKLOAD, at);
-
 /** What a member is told past the day's saves: no number, and when to come back. */
 export const DAY_FULL =
   "The library has taken in as much as it does in one day. Save this again tomorrow.";
@@ -336,22 +327,45 @@ export class DayFull extends Error {
   }
 }
 
-/** Whether the member may make one more save today. */
-export async function withinDailySaves(
-  db: D1Database,
+/**
+ * Holds one of a member's saves for the day: a row of `usage` that costs nothing, written only
+ * while the day's number has room. The count and the row are one statement, so saves made at
+ * once cannot pass the number between them. Null: the day is full.
+ *
+ * `register` is where the ledger is, which is not where the library is once a member has a store
+ * (decision 1004): so a save is held first and its item made after, and `releaseSave` gives the
+ * hold back when no item was made. Between the two a failure of the Worker itself leaves a save
+ * counted that made nothing, which errs on the side of the limit and costs nothing.
+ */
+export async function holdSave(
+  register: D1Database,
   userId: string,
   at = now(),
-): Promise<boolean> {
-  const row = await db
+): Promise<string | null> {
+  const stored = await register
+    .prepare("SELECT value FROM portal_settings WHERE key = ?")
+    .bind(KEYS.dailySaves)
+    .first<{ value: string }>();
+  const id = newId();
+  const held = await register
     .prepare(
-      `SELECT
-         (SELECT COALESCE(SUM(input_units), 0) FROM usage
-            WHERE user_id = ?1 AND workload = ?2 AND created_at >= ?3) AS saved,
-         (SELECT value FROM portal_settings WHERE key = ?4) AS most`,
+      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+       SELECT ?1, ?2, ?3, 'essential', 1, 0, 0, ?4
+       FROM (SELECT COALESCE(SUM(input_units), 0) AS saved FROM usage
+               WHERE user_id = ?2 AND workload = ?3 AND created_at >= ?5) AS today
+       WHERE today.saved < ?6`,
     )
-    .bind(userId, SAVE_WORKLOAD, dayStart(at), KEYS.dailySaves)
-    .first<{ saved: number; most: string | null }>();
-  return (row?.saved ?? 0) < setting("dailySaves", row?.most);
+    .bind(id, userId, SAVE_WORKLOAD, at, dayStart(at), setting("dailySaves", stored?.value))
+    .run();
+  return held.meta.changes > 0 ? id : null;
+}
+
+/** Gives back a hold whose item was not made. Safe to do twice. */
+export async function releaseSave(register: D1Database, userId: string, id: string): Promise<void> {
+  await register
+    .prepare("DELETE FROM usage WHERE user_id = ? AND id = ? AND workload = ?")
+    .bind(userId, id, SAVE_WORKLOAD)
+    .run();
 }
 
 /** The ledger's name for a post read from X: a row of `usage`, as a model call is. */
