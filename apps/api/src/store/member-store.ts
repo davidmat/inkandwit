@@ -31,12 +31,18 @@ export function serveLibraryWith(app: LibraryApp): void {
  * the mover (#560).
  */
 export class MemberStore extends DurableObject<Env> {
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    // No request is answered before the tables are what this code expects.
-    ctx.blockConcurrencyWhile(async () => {
-      upToDate(ctx.storage);
-    });
+  private awake = false;
+
+  /**
+   * Brings the tables up to date, once in this object's life, before anything is answered from
+   * them. An object runs one call at a time until it waits, and this does not wait, so no other
+   * call sees the tables half made. It is not done when the object is made: emptying the store
+   * of an account that never had a library there must not first fill it.
+   */
+  private wake(): void {
+    if (this.awake) return;
+    upToDate(this.ctx.storage);
+    this.awake = true;
   }
 
   /**
@@ -58,6 +64,7 @@ export class MemberStore extends DurableObject<Env> {
     const member = request.headers.get(MEMBER_HEADER);
     if (!member || !(await this.isOf(member)))
       return Response.json({ error: "not this member's store" }, { status: 403 });
+    this.wake();
     standInFor(this.ctx.storage, member);
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
     const env: Env = {
@@ -88,11 +95,13 @@ export class MemberStore extends DurableObject<Env> {
     if (!due || !(await this.isOf(member))) return false;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    this.awake = false;
     return true;
   }
 
   /** The migrations this store has applied, and the place it lives in. */
   async state(): Promise<{ schema: string[]; jurisdiction: string | null }> {
+    this.wake();
     return { schema: schemaOf(this.ctx.storage), jurisdiction: this.ctx.id.jurisdiction ?? null };
   }
 }

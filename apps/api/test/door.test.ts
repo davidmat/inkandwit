@@ -35,6 +35,7 @@ async function ownMember(title: string) {
   await env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(user.id).run();
   let itemId = "";
   await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+    upToDate(state.storage);
     standInFor(state.storage, user.id);
     const db = storeDatabase(state.storage);
     const at = Date.now();
@@ -174,6 +175,16 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     expect(await storeOf(env, alice.id).forget(bob.id)).toBe(false);
     expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
     expect(await rows()).toBe(0);
+    // An account that never had a library in a store leaves nothing behind there either: the
+    // store is not filled with tables only to be emptied.
+    const carol = await createUser("Never moved");
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() - 1, carol.id)
+      .run();
+    expect(await storeOf(env, carol.id).forget(carol.id)).toBe(true);
+    await runInDurableObject(storeOf(env, carol.id), (_store, state) => {
+      expect(state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n).toBe(0);
+    });
   });
 
   it("refuses a statement that reaches the register", async () => {
@@ -183,6 +194,7 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     expect(outsideStore("SELECT 1 FROM x_captures WHERE id = ?")).toBe("x_captures");
     const user = await createUser("Guarded");
     await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+      upToDate(state.storage);
       const db = storeDatabase(state.storage, { only: "store" });
       expect(() => db.prepare("SELECT name FROM users WHERE id = ?")).toThrow(/users is not in/);
       expect(await db.prepare("SELECT COUNT(*) AS n FROM items").first("n")).toBe(0);
