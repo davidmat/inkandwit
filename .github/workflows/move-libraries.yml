@@ -1,0 +1,60 @@
+name: Move libraries
+
+# Asks for libraries on staging to be moved into their members' own stores, or says how the moves
+# stand in either environment (decision 1160, docs/member-stores.md). A move that is asked for is
+# found by the schedule within a quarter of an hour and done by the API: this job writes the
+# asking and reads counts, and sees nothing of a library. Production's libraries are not moved
+# from here.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: >-
+          look: how many accounts are where, and the moves in each state. ask: ask for moves, on
+          staging only
+        type: choice
+        options: [look, ask]
+        default: look
+      environment:
+        description: Where
+        type: choice
+        options: [staging, production]
+        default: staging
+      who:
+        description: For ask, an account's name, or "all" for every library still in the database
+        type: string
+
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
+concurrency:
+  group: move-libraries-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    name: ${{ inputs.what }} on ${{ inputs.environment }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WHAT: ${{ inputs.what }}
+      WHO: ${{ inputs.who }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Writes the ID of the database the live API uses into the workspace config; creates nothing.
+      - name: Find the environment's database
+        run: node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc --live
+      - name: Ask or look
+        working-directory: apps/api
+        run: node ../../scripts/move-library.ts "$WHAT" ${{ inputs.environment }} wrangler.jsonc "$WHO"

@@ -230,7 +230,7 @@ Decision 1157, [#560](https://github.com/davidmat/inkandwit/issues/560). This is
 
 ## The mover, as built
 
-Decision 1158, [#560](https://github.com/davidmat/inkandwit/issues/560). The code is `apps/api/src/store/moves.ts`. Nothing asks for a move yet but a test: who may ask, and the moves on staging, are the next part.
+Decision 1158, [#560](https://github.com/davidmat/inkandwit/issues/560). The code is `apps/api/src/store/moves.ts`. On staging a move is asked for by the workflow **Move libraries** (decision 1160): it writes the row that says `asked`, for one account by its name or for every library still in the database, and the schedule's step `moves` sends its message within a quarter of an hour. The same workflow's `look` says how many accounts are where and how many moves are in each state, in either environment, as counts. Nothing asks for a move on production yet: that will be the owner's, in the admin portal.
 
 - **A move is a row and a message.** The row is in the register (`store_moves`, one for a member): its state, how far it got, how it ended. It holds numbers and the app's own words, and nothing of the library. The message is `move` on the queue: a delivery works for twenty seconds, writes how far it got, and sends the next.
 - **Asked.** The account's `store` becomes `moving`, which closes the library to every change (the section above), and the store is emptied of whatever an earlier try left.
