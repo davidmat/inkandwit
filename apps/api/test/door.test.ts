@@ -171,6 +171,86 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     });
   });
 
+  it("rebuilds a table in a store that holds rows other tables point to", async () => {
+    // A migration that changes a column cannot alter the table: it builds it again (decision
+    // 1089's line allows the drop). The database does that once, for everyone; a store does it
+    // alone, on its member's rows, when it next wakes. The rows are set aside, the table is
+    // dropped and made under its own name, and the rows come back: making it under another
+    // name and renaming it leaves the rows that point to it counted as pointing to nothing,
+    // in the database as in a store (`docs/architecture.md`, "Changing the database").
+    const user = await createUser("Rebuilt store");
+    const library = await seed(user);
+    await moveToStore(user.id);
+    // The copy turned the flag: other files' backups and steps count on `shared`.
+    await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(user.id).run();
+    await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+      const sql = state.storage.sql;
+      const all = (statement: string) => sql.exec(statement).toArray();
+      const everything = () =>
+        Object.fromEntries(
+          tablesOf("store")
+            .filter((table) => table !== "search_index")
+            .map((table) => [table, all(`SELECT * FROM ${table} ORDER BY rowid`)]),
+        );
+      const before = everything();
+      expect(before.items).toHaveLength(1);
+      expect((before.highlights ?? []).length).toBeGreaterThan(0);
+      const made = all("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'");
+      const table = String(made[0]?.sql ?? "").replace(/^CREATE TABLE "?items"?/, "");
+      const beside = all(
+        `SELECT sql FROM sqlite_master WHERE tbl_name = 'items' AND type IN ('index', 'trigger')
+           AND sql IS NOT NULL ORDER BY name`,
+      ).map((row) => row.sql as string);
+      expect(beside.length).toBeGreaterThan(0);
+      const rebuild = [
+        "-- Allowed by decision 1089",
+        "PRAGMA defer_foreign_keys = ON;",
+        "CREATE TABLE items_kept AS SELECT * FROM items;",
+        "DROP TABLE items;",
+        `CREATE TABLE items${table};`,
+        "INSERT INTO items SELECT * FROM items_kept;",
+        "DROP TABLE items_kept;",
+        ...beside.map((statement) => `${statement};`),
+      ].join("\n");
+      const now = upToDate(state.storage, [
+        ...STORE_MIGRATIONS,
+        { name: "9998_rebuild.sql", sql: rebuild },
+      ]);
+      expect(now.applied).toEqual(["9998_rebuild.sql"]);
+
+      // Every row is where it was, and what pointed to the table points to it still.
+      expect(everything()).toEqual(before);
+      expect(all("PRAGMA foreign_key_check")).toEqual([]);
+      expect(
+        all(
+          `SELECT sql FROM sqlite_master WHERE tbl_name = 'items' AND type IN ('index', 'trigger')
+             AND sql IS NOT NULL ORDER BY name`,
+        ).map((row) => row.sql),
+      ).toEqual(beside);
+      // The store still checks what a row points to.
+      expect(() =>
+        sql.exec("UPDATE highlights SET item_id = 'nothing' WHERE user_id = ?", user.id),
+      ).toThrow(/FOREIGN KEY/);
+      // And the library reads as before.
+      const db = storeDatabase(state.storage);
+      expect((await new Library(db, user.id).getItem(library.item))?.id).toBe(library.item);
+
+      // A rebuild that loses a row others point to is refused whole, and the store is as it was.
+      const losing = rebuild
+        .replace("INSERT INTO items SELECT * FROM items_kept;", "")
+        .replace("9998", "9999");
+      expect(() =>
+        upToDate(state.storage, [
+          ...STORE_MIGRATIONS,
+          { name: "9998_rebuild.sql", sql: rebuild },
+          { name: "9999_losing.sql", sql: losing },
+        ]),
+      ).toThrow("rows that point to nothing");
+      expect(schemaOf(state.storage)).not.toContain("9999_losing.sql");
+      expect(everything()).toEqual(before);
+    });
+  }, 60_000);
+
   it("lets older code work on a store a newer release brought forward", async () => {
     const user = await createUser("Newer store");
     await runInDurableObject(env.MEMBER_STORE.getByName(`newer-${user.id}`), async (_s, state) => {
