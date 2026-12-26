@@ -513,6 +513,39 @@ describe("the statistics of a library in a store", () => {
     expect(await figuresOn(day, day + 23 * HOUR)).toEqual(closed);
   });
 
+  it("tells of every day since it last told, however long it slept", async () => {
+    const day = Date.UTC(2010, 5, 1);
+    const fay = await memberAt("Fay", day - 40 * DAY);
+    await moveToStore(fay.id);
+    const library = libraryOf(testEnv, fay.id, "own");
+    const first = await itemIn(library, fay.id, day + HOUR);
+    const told = await tellStatistics(library, fay.id, {}, day + 2 * HOUR);
+    // A stage ends late that day and nothing looks; the store sleeps for four days.
+    await staged(library, fay.id, first, "extract", day + 23 * HOUR);
+    await itemIn(library, fay.id, day + 2 * DAY + HOUR);
+    const woke = day + 4 * DAY + HOUR;
+    await settle(woke);
+    const again = await tellStatistics(library, fay.id, told, woke);
+    expect(
+      Object.keys(again)
+        .map(Number)
+        .sort((a, b) => a - b),
+    ).toEqual([0, day - DAY, day, day + DAY, day + 2 * DAY, day + 3 * DAY, day + 4 * DAY]);
+    // The first two days closed while it slept: what it tells now goes into their figures.
+    expect(await figuresOn(day, day + HOUR)).toMatchObject({
+      "items.saved": 1,
+      "pipeline.extract.done": 1,
+    });
+    expect(await figuresOn(day + 2 * DAY, day + 2 * DAY + HOUR)).toMatchObject({
+      "items.saved": 1,
+      "members.active": 1,
+    });
+    // And told once more, nothing is added.
+    const sum = await sums();
+    await tellStatistics(library, fay.id, again, woke);
+    expect((await sums()).results).toEqual(sum.results);
+  });
+
   it("is told by the store itself when it looks at its work", async () => {
     const eve = await createUser("Eve");
     const at = Date.now();

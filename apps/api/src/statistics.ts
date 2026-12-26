@@ -310,8 +310,13 @@ const STORE_STOCKS_SQL = `SELECT
 
 /** The day of `stat_stores` that holds what there is now, as one running sum. */
 const NOW = 0;
-/** A store tells today and the day before, which may still be open or just have closed. */
-const DAYS_TOLD = 2;
+/**
+ * The most days a store tells at once: every day since it last told, and the day before that.
+ * Work can end in a store that does not look at once (a stage the queue ran, late in a day), and
+ * a store may sleep for days after it; what happened longer ago than this without one look in
+ * between is not counted.
+ */
+const DAYS_TOLD_MAX = 31;
 
 /** What a store has told the register so far: by day (and `0` for what there is now), by figure. */
 export type Told = Record<string, Record<string, number>>;
@@ -319,7 +324,8 @@ export type Told = Record<string, Record<string, number>>;
 /**
  * Tells the register what the library in this store adds to the statistics, as the difference
  * from what it told before: `told` is the store's own note of that, and the answer is the note
- * to keep. The register keeps sums only (`stat_stores`), so it never holds a row about one
+ * to keep. It tells of every day since it last told (`DAYS_TOLD_MAX` at most), so a store that
+ * slept over a day that work ended in still counts it. The register keeps sums only (`stat_stores`), so it never holds a row about one
  * member, and a store that tells the same twice adds nothing.
  *
  * A day that is closed is never counted again, so what a store tells of one after it closed (a
@@ -334,7 +340,11 @@ export async function tellStatistics(
   at = now(),
 ): Promise<Told> {
   const today = dayStart(at);
-  const days = Array.from({ length: DAYS_TOLD }, (_, back) => today - back * DAY_MS);
+  // From the day before the last day it told of: a day it told as "today" may have gone on.
+  const last = Math.max(0, ...Object.keys(told).map(Number));
+  const since = last === NOW ? today - DAY_MS : Math.min(last, today) - DAY_MS;
+  const length = Math.min(DAYS_TOLD_MAX, Math.round((today - since) / DAY_MS) + 1);
+  const days = Array.from({ length }, (_, back) => today - back * DAY_MS);
   const counted = await library.batch<Row>([
     library.prepare(STORE_STOCKS_SQL).bind(member),
     ...days.flatMap((day) =>
@@ -411,12 +421,6 @@ export async function rollUp(
     const over = at >= day + DAY_MS + (closeNow ? 0 : CLOSES_AFTER_MS);
     if (roll && !over && !force && at - roll.rolled_at < OPEN_EVERY_MS) continue;
     const figures = await figuresOf(db, day, day + DAY_MS);
-    // And what the libraries in stores of their own told: of this day, and of what there is now.
-    const stores = await db
-      .prepare("SELECT metric, value FROM stat_stores WHERE day IN (?, ?)")
-      .bind(day, NOW)
-      .all<{ metric: string; value: number }>();
-    for (const told of stores.results) adder(figures)(told.metric, told.value);
     await db.batch([
       db
         .prepare(
@@ -431,6 +435,17 @@ export async function rollUp(
             .prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)")
             .bind(day, metric, value),
         ),
+      // And what the libraries in stores of their own told: of this day, and of what there is
+      // now. Read in the batch that may close the day, so a store that tells meanwhile is either
+      // in this sum or finds the day closed and adds to its figures itself: never neither.
+      db
+        .prepare(
+          `INSERT INTO stat_days (day, metric, value)
+             SELECT ?1, metric, SUM(value) FROM stat_stores WHERE day IN (?1, ?2)
+             GROUP BY metric HAVING SUM(value) <> 0
+           ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`,
+        )
+        .bind(day, NOW),
       db
         .prepare(
           `INSERT INTO stat_rolls (day, rolled_at, closed) VALUES (?, ?, ?)
