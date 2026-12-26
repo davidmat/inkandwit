@@ -1015,7 +1015,12 @@ describe("a library in a store of its own", () => {
       kind: "database",
       backup: manifest.id,
     });
-    expect(await outcome(again)).toMatchObject({ error: null });
+    // It is put back, and the restore says beside it how many stores did not answer that the
+    // newest backup knows nothing of either, Ben's among them. Ann's is asked three times first.
+    expect((await outcome(again))?.error).toMatch(
+      /^stores that could not be asked whether a library lives in them: [1-9]\d*$/,
+    );
+    expect((await outcome(again))?.finished_at).toBeGreaterThan(0);
     expect(await storeOf(ann.id)).toBe("own");
     expect(
       Object.keys(await everythingOf(ann.id, env.TRIAL)).filter((table) => inStore(table)),

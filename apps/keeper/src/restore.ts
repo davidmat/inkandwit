@@ -71,6 +71,8 @@ export interface Outcome {
   rows: number;
   skipped: number;
   files: number;
+  /** What a restore that ended must still say, in the keeper's own words. */
+  said?: string;
 }
 
 export async function restore(
@@ -103,9 +105,10 @@ export async function restore(
     else done = { rows: 0, skipped: 0, files: await files(env, steps, request.member) };
     await steps.do("end", async () => {
       await env.KEEPER.prepare(
-        "UPDATE restores SET finished_at = ?, rows = ?, skipped = ?, files = ? WHERE id = ?",
+        `UPDATE restores SET finished_at = ?, rows = ?, skipped = ?, files = ?, error = ?
+         WHERE id = ?`,
       )
-        .bind(Date.now(), done.rows, done.skipped, done.files, instance)
+        .bind(Date.now(), done.rows, done.skipped, done.files, done.said ?? null, instance)
         .run();
       await forgetGone(env.KEEPER, instance);
     });
@@ -475,7 +478,7 @@ async function database(
       : await deletedSince(env, steps, manifest, await readManifest(env, newest), instance);
   // A library that was moved into its member's store after this backup is still among the
   // backup's rows of the database. It is not put back here: the store has it, as it is now.
-  const moved = await movedSince(env, steps, manifest, newest);
+  const { moved, unasked } = await movedSince(env, steps, manifest, newest);
   const total = { rows: 0, skipped: 0, files: 0 };
   for (const table of target.tables) {
     // Which migrations ran is the new database's own to say.
@@ -514,8 +517,19 @@ async function database(
     const { results } = await db.prepare("SELECT id FROM users").all<{ id: string }>();
     for (const { id } of results) await askForVectors(db, id);
   });
-  return { ...total, files: await files(env, steps, undefined) };
+  return {
+    ...total,
+    files: await files(env, steps, undefined),
+    // Everything is back, and this is said beside it: a library that moved today into one of
+    // these stores would now be in the database too, as it was on the backup's day.
+    ...(unasked > 0
+      ? { said: `stores that could not be asked whether a library lives in them: ${unasked}` }
+      : {}),
+  };
 }
+
+/** How often a store that does not answer is asked. */
+const ASKED_TIMES = 3;
 
 /** Stores asked in one step. */
 const STORES_A_STEP = 200;
@@ -538,20 +552,23 @@ async function storesIn(env: Env, backup: string): Promise<string[]> {
  * it holds (decision 1159): moved since. Each store is asked, since the register that knew is the
  * thing being put back, and a move made today is in no backup. Asking writes nothing, so the
  * store of a member who never moved stays as empty as it was. A store that cannot be asked does
- * not stop the restore, which is run when things are already wrong: the newest backup then
- * answers for it, which holds a copy of every store there was that night. A keeper that reaches
- * no store has none to ask, and no library has moved.
+ * not stop the restore, which is run when things are already wrong: it is asked three times, and
+ * the newest backup then answers for it, which holds a copy of every store there was that night.
+ * One that the newest backup does not know either is counted (`unasked`): its library is put
+ * back, as for a member who never moved, and the restore says how many there were. A keeper
+ * that reaches no store has none to ask, and no library has moved.
  */
 async function movedSince(
   env: Env,
   steps: Steps,
   manifest: Manifest,
   newest: string,
-): Promise<Set<string>> {
+): Promise<{ moved: Set<string>; unasked: number }> {
   const moved = new Set<string>();
-  if (!reachesStores(env)) return moved;
+  let unasked = 0;
+  if (!reachesStores(env)) return { moved, unasked };
   const users = manifest.schema.tables.find((t) => t.name === "users");
-  if (!users) return moved;
+  if (!users) return { moved, unasked };
   const inStores = new Set(
     await steps.do("stores of the newest backup", () => storesIn(env, newest)),
   );
@@ -568,16 +585,24 @@ async function movedSince(
     for (let from = 0; from < ids.length; from += STORES_A_STEP) {
       const there = await steps.do(`moved since ${n + 1}.${from / STORES_A_STEP + 1}`, async () => {
         const holding: string[] = [];
+        let silent = 0;
         for (const member of ids.slice(from, from + STORES_A_STEP)) {
-          const holds = await holdsLibrary(env, member).catch(() => inStores.has(member));
+          let holds: boolean | undefined;
+          for (let tries = 0; tries < ASKED_TIMES && holds === undefined; tries++)
+            holds = await holdsLibrary(env, member).catch(() => undefined);
+          if (holds === undefined) {
+            holds = inStores.has(member);
+            if (!holds) silent++;
+          }
           if (holds) holding.push(member);
         }
-        return holding;
+        return { holding, silent };
       });
-      for (const member of there) moved.add(member);
+      for (const member of there.holding) moved.add(member);
+      unasked += there.silent;
     }
   }
-  return moved;
+  return { moved, unasked };
 }
 
 /** The lines of a table that are not of these members. */

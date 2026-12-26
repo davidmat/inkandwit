@@ -496,6 +496,12 @@ async function leave(
   over: () => boolean,
   spend: (calls: number) => void,
 ): Promise<Next> {
+  // No row leaves before the store has noted that the library lives in it (`holds`, decision
+  // 1159): from here on the store is the only place that has it, and the only one that could
+  // say so if the register were lost. A store that does not answer is a failed step, tried again.
+  if (!(await storeOf(env, userId).begin(userId)))
+    throw new Error("the store did not note its library");
+  spend(1);
   const leaving = [...moveOrder()].reverse();
   for (let tableAt = from; tableAt < leaving.length; tableAt++) {
     const table = leaving[tableAt] as string;
