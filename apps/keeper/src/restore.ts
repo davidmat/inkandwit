@@ -71,7 +71,11 @@ export interface Outcome {
   rows: number;
   skipped: number;
   files: number;
-  /** What a restore that ended must still say, in the keeper's own words. */
+  /**
+   * What a restore that ended must still say, in the keeper's own words. It is kept as the
+   * restore's error, as a backup's is that copied all but some stores: everything is back, and
+   * the portal shows the restore as one to look at.
+   */
   said?: string;
 }
 
@@ -508,6 +512,17 @@ async function database(
       updateRows(
         db,
         "UPDATE users SET store = 'own' FROM json_each(?) j WHERE users.id = j.value ->> 0",
+        [...moved].map((id) => [id]),
+      ),
+    );
+  // A backup made while such a library was on its way holds its move as open. It ended since:
+  // left open, the mover would go on copying from a database that has none of its rows.
+  if (moved.size > 0 && target.tables.some((t) => t.name === "store_moves"))
+    await steps.do("moves that ended since", () =>
+      updateRows(
+        db,
+        `UPDATE store_moves SET state = 'done', ended_at = unixepoch() * 1000, lease_until = 0
+         FROM json_each(?) j WHERE store_moves.user_id = j.value ->> 0 AND ended_at IS NULL`,
         [...moved].map((id) => [id]),
       ),
     );

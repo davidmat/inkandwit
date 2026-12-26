@@ -957,8 +957,15 @@ describe("a library in a store of its own", () => {
   it("is left in its store when the whole database comes back from a day before it moved", async () => {
     const ann = await aMember("Ann");
     const ben = await aMember("Ben");
-    // That day both libraries were in the database.
+    // That day both libraries were in the database, and hers was on its way to her store.
+    await env.LIBRARY_DB.batch([
+      env.LIBRARY_DB.prepare(
+        "INSERT INTO store_moves (user_id, state, asked_at) VALUES (?, 'copying', 1)",
+      ).bind(ann.id),
+      env.LIBRARY_DB.prepare("UPDATE users SET store = 'moving' WHERE id = ?").bind(ann.id),
+    ]);
     const manifest = await backup();
+    await env.LIBRARY_DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(ann.id).run();
     const annThen = Object.keys(await everythingOf(ann.id)).filter((table) => inStore(table));
     expect(annThen).toContain("items");
     await move(ann);
@@ -996,6 +1003,14 @@ describe("a library in a store of its own", () => {
       Object.keys(await everythingOf(ann.id, env.TRIAL)).filter((table) => inStore(table)),
     ).toEqual([]);
     expect(await everythingOf(ann.id, stores)).toEqual(inHerStore);
+    // The move that day's backup holds as open has ended: nothing goes on copying.
+    const moveThen = await env.TRIAL.prepare(
+      "SELECT state, ended_at FROM store_moves WHERE user_id = ?",
+    )
+      .bind(ann.id)
+      .first<{ state: string; ended_at: number | null }>();
+    expect(moveThen?.state).toBe("done");
+    expect(moveThen?.ended_at).toBeGreaterThan(0);
     // His is in the database, whole, as that day.
     expect(await storeOf(ben.id)).toBe("shared");
     expect(await everythingOf(ben.id, env.TRIAL)).toEqual(await everythingOf(ben.id));
