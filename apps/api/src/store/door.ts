@@ -34,16 +34,73 @@ export const storeOf = (env: Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">, member: 
     : env.MEMBER_STORE.jurisdiction(STORE_JURISDICTION)
   ).getByName(member);
 
-/** Routes a store answers: each reads and writes the member's own tables only. */
+/**
+ * Routes a store answers: each reads and writes the member's own tables only. So far the reads
+ * (#556): `door.test.ts` measures every `GET` of the contract, fails when one listed here reaches
+ * a table of another place, and holds each to the answer the database gave for the same library.
+ */
 export const IN_STORE = [
   "GET /shelves",
   "GET /items",
+  "GET /up-next",
   "GET /items/:id",
+  "GET /items/:id/report",
   "GET /items/:id/content",
+  "GET /items/:id/file",
+  "GET /items/:id/assets/:name",
+  "GET /items/:id/layout",
+  "GET /items/:id/media",
+  "GET /items/:id/enrichment",
+  "GET /items/:id/highlights",
+  "GET /highlights/:id/media",
+  "GET /collections",
+  "GET /collections/:id",
+  "GET /items/:id/collections",
+  "GET /items/:id/links",
+  "GET /highlights/:id/links",
+  "GET /relation-types",
+  "GET /topics",
+  "GET /topics/:id",
+  "GET /encyclopedia",
+  "GET /page-kinds",
+  "GET /pages",
+  "GET /pages/:id",
+  "GET /changes",
+  "GET /sync",
+  "GET /sources",
+  "GET /sources/export",
+  "GET /sources/:id",
+  "GET /entries",
+  "GET /entries/:id",
+  "GET /entries/:id/content",
+  "GET /activity",
+  "GET /bulletin",
+  "GET /cards/:id",
+  "GET /chat",
+  "GET /acquisitions",
+  "GET /membership/export",
+  "GET /interests",
+  "GET /memories",
+  "GET /pitches",
+  "GET /pitches/:id",
+  "GET /drafts",
+  "GET /drafts/:id",
 ] as const;
 
 /** Routes that read nothing of a library, and so stay with the register for every member. */
-export const AT_REGISTER = ["GET /me", "GET /setup"] as const;
+export const AT_REGISTER = [
+  "GET /me",
+  "GET /setup",
+  "GET /connectors",
+  "GET /librarian/runs",
+  "GET /membership/email",
+  "GET /membership/ways",
+  "GET /membership/extensions",
+  "GET /membership/data-requests",
+  "GET /invites",
+  "GET /push/devices",
+  "GET /push/key",
+] as const;
 
 /** What a member whose library has moved is told about a route that has not. */
 export const NOT_MOVED = "This part of your library is not ready yet. Try again later.";
