@@ -352,6 +352,8 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     // for as long as it trusts a session (`SESSION_CHECK_MS`): every row is still there.
     expect(await flagOf(jo.id)).toBe("own");
     expect(await kept(jo.id, env.DB)).toEqual(before);
+    // The store knows by itself from the turn on, for a register that is lost meanwhile.
+    expect(await storeOf(testEnv, jo.id).holds(jo.id)).toBe(true);
     const turned = await env.DB.prepare("SELECT turned_at FROM store_moves WHERE user_id = ?")
       .bind(jo.id)
       .first<number>("turned_at");

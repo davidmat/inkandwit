@@ -468,6 +468,11 @@ async function turn(
     .first<string>("store");
   // A row came or went after its table was compared.
   if (flag !== "own") return again(env, move, at);
+  // The store notes for itself that the library lives in it (`holds`, decision 1159), which the
+  // keeper asks when the register is lost. Asked again, and waited for, when the rows have left.
+  await storeOf(env, userId)
+    .begin(userId)
+    .catch(() => {});
   // An instance of the Worker that still knows the account as `moving` reads the library here
   // for as long as it trusts a session: the rows stay whole until then, and leave afterwards.
   return { again: SETTLE_MS / 1000 };
