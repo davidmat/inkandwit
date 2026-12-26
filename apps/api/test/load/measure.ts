@@ -29,7 +29,7 @@ const NOT_CALLED = new Set([
   "/push/key",
 ]);
 /** The query a read needs to do its work. */
-const QUERIES: Record<string, string> = {
+export const QUERIES: Record<string, string> = {
   "/search": "?q=library+harbour",
   "/changes": "?since=0",
   "/items": "?shelf=reading",

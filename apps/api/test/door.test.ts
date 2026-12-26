@@ -1,10 +1,11 @@
 import { env, runInDurableObject } from "cloudflare:test";
+import { CONTRACT } from "@library/schema/contract";
 import { describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { forgetSessions } from "../src/auth";
 import { Library } from "../src/library";
-import { outsideStore, storeDatabase } from "../src/store/database";
+import { outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
   IN_STORE,
@@ -15,10 +16,16 @@ import {
   TRIAL_HEADER,
 } from "../src/store/door";
 import { MEMBER_HEADER } from "../src/store/member-store";
+import { PLACE } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
-import { call, createUser, testEnv } from "./helpers";
+import { call, createUser, settleBackground, testEnv } from "./helpers";
+import { seed } from "./isolation-seed";
+import { counting } from "./load/counting";
+import { QUERIES } from "./load/measure";
+import { pathFor } from "./owned";
+import { moveToStore } from "./store-copy";
 
 /**
  * A member's store and the door to it (decisions 998 and 1005, #555). Nobody's library lives in
@@ -245,6 +252,114 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
       expect(() => db.prepare("SELECT name FROM users WHERE id = ?")).toThrow(/users is not in/);
       expect(await db.prepare("SELECT COUNT(*) AS n FROM items").first("n")).toBe(0);
     });
+  });
+});
+
+/** What an answer says, without what differs from one call to the next. */
+async function said(response: Response): Promise<string> {
+  const type = response.headers.get("Content-Type") ?? "";
+  // `asOf` is the moment of the answer itself.
+  if (type.includes("json"))
+    return `${response.status} ${(await response.text()).replace(/"asOf":\d+/g, '"asOf":0')}`;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return `${response.status} ${type} ${bytes.length} bytes`;
+}
+
+/** Every `GET` of the contract a member can call, with where the door sends it. */
+const READS = CONTRACT.filter((o) => o.method === "get" && o.auth !== false).map((o) => ({
+  o,
+  name: `GET ${o.path}`,
+  place: placeOf("GET", o.path.replace(/\{(\w+)\}/g, "x")),
+}));
+
+/**
+ * Reads the door does not hand to a store yet, each with why. An `own` member is told "not ready
+ * yet" for these until #556 splits them.
+ */
+const NOT_YET: Record<string, string> = {
+  "GET /search": "the month's ledger and the AI settings are the register's",
+  "GET /membership": "the fair-use level is counted from the register's ledger",
+  "GET /membership/card": "the member's name and number are the register's",
+  "GET /membership/export/archive": "the archive is written from every table of the account",
+  "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
+};
+
+describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
+  it("gives every read of the contract one place", () => {
+    const routes = READS.filter((read) => !read.o.path.startsWith("/auth/"));
+    expect(
+      routes.filter((read) => read.place === null && !(read.name in NOT_YET)).map((r) => r.name),
+      "a new read goes into IN_STORE, AT_REGISTER or NOT_YET",
+    ).toEqual([]);
+    expect(routes.filter((read) => read.place !== null && read.name in NOT_YET)).toEqual([]);
+    // Every line of the door's lists is a read of the contract.
+    const named = new Set(routes.map((read) => read.name.replace(/\{(\w+)\}/g, ":$1")));
+    expect([...IN_STORE, ...AT_REGISTER].filter((route) => !named.has(route))).toEqual([]);
+  });
+
+  it("answers each read from a store as the database did, and reaches no other place", async () => {
+    const alice = await createUser("Alice, read both ways");
+    const library = await seed(alice);
+    const address = (read: (typeof READS)[number]) =>
+      `${pathFor(read.o, library)}${QUERIES[read.o.path] ?? ""}`;
+    const inStore = READS.filter((read) => read.place === "store");
+    const atRegister = READS.filter((read) => read.place === "register");
+    expect(inStore.length).toBe(IN_STORE.length);
+
+    // From the database, hearing each statement: a read the store answers reaches no table of
+    // another place, and one that stays with the register no table of a store.
+    let reading = "";
+    const strayed: string[] = [];
+    const heard = counting(testEnv.DB, (sql) => {
+      const place = READS.find((read) => read.name === reading)?.place;
+      for (const name of tablesIn(sql)) {
+        const table = PLACE[name];
+        if (table === undefined) continue;
+        if ((place === "store") !== (table === "store")) strayed.push(`${reading}: ${name}`);
+      }
+    });
+    const before = new Map<string, string>();
+    // Once unheard: the first call fills what the Worker keeps in memory (the session).
+    await call("/shelves", { cookie: alice.cookie });
+    for (const read of [...inStore, ...atRegister]) {
+      reading = read.name;
+      const response = await call(address(read), { cookie: alice.cookie }, {
+        ...testEnv,
+        DB: heard.db,
+      } as typeof testEnv);
+      before.set(read.name, await said(response));
+      await settleBackground();
+    }
+    expect([...new Set(strayed)]).toEqual([]);
+    const answered = [...before].filter(([, answer]) => answer.startsWith("200 "));
+    expect(answered.length).toBeGreaterThan(40);
+
+    // The same library, moved: the store answers what the database did.
+    expect(await moveToStore(alice.id)).toBeGreaterThan(20);
+    const differs: string[] = [];
+    for (const read of inStore) {
+      const now = await said(await call(address(read), { cookie: alice.cookie }));
+      if (now !== before.get(read.name)) {
+        const was = before.get(read.name) ?? "";
+        let at = 0;
+        while (at < now.length && now[at] === was[at]) at++;
+        differs.push(
+          `${read.name}\n  was …${was.slice(Math.max(0, at - 60), at + 120)}\n  is  …${now.slice(Math.max(0, at - 60), at + 120)}`,
+        );
+      }
+      await settleBackground();
+    }
+    expect(differs).toEqual([]);
+    // The register's reads go on as they did, and the rest wait.
+    for (const read of atRegister)
+      expect((await call(address(read), { cookie: alice.cookie })).status, read.name).toBe(
+        Number(before.get(read.name)?.slice(0, 3)),
+      );
+    for (const name of Object.keys(NOT_YET)) {
+      const read = READS.find((r) => r.name === name);
+      if (!read) throw new Error(`${name} is no read of the contract`);
+      expect((await call(address(read), { cookie: alice.cookie })).status, name).toBe(503);
+    }
   });
 });
 

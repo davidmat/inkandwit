@@ -17,20 +17,29 @@ import { PLACE } from "./places";
 export type Bound = string | number | null | ArrayBuffer;
 
 /**
- * The first table of another place a statement reaches, or null. It reads the statement's own
- * words, as the inventory does (`test/places.test.ts`), so it is a guard against a route brought
- * into a store too early, not a wall: the wall is that a store holds one member's rows only.
+ * The tables a statement names after `FROM`, `JOIN`, `UPDATE` or `INTO`, each further one of a
+ * list (`FROM items i, usage u`) among them. It reads the statement's own words, as the
+ * inventory does (`test/places.test.ts`).
+ */
+export function tablesIn(sql: string): string[] {
+  const named = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)((?:(?:\s+(?:AS\s+)?\w+)?\s*,\s*\w+)*)/gi;
+  const tables: string[] = [];
+  for (const match of sql.matchAll(named)) {
+    tables.push(match[1] as string);
+    for (const more of (match[2] ?? "").matchAll(/,\s*(\w+)/g)) tables.push(more[1] as string);
+  }
+  return tables;
+}
+
+/**
+ * The first table of another place a statement reaches, or null. A guard against a route
+ * brought into a store too early, not a wall: the wall is that a store holds one member's rows
+ * only.
  */
 export function outsideStore(sql: string): string | null {
-  // A table after one of these words, and each further one of a list (`FROM items i, usage u`).
-  const named = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)((?:(?:\s+(?:AS\s+)?\w+)?\s*,\s*\w+)*)/gi;
-  for (const match of sql.matchAll(named)) {
-    const tables = [match[1] as string];
-    for (const more of (match[2] ?? "").matchAll(/,\s*(\w+)/g)) tables.push(more[1] as string);
-    for (const table of tables) {
-      const place = PLACE[table];
-      if (place !== undefined && place !== "store") return table;
-    }
+  for (const table of tablesIn(sql)) {
+    const place = PLACE[table];
+    if (place !== undefined && place !== "store") return table;
   }
   return null;
 }
