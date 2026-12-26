@@ -619,6 +619,10 @@ async function member(
     const object = await env.BACKUPS.get(storeManifestKey(manifest.id, id));
     return object ? object.json<StoreManifest>() : null;
   });
+  // A library that was in its store that day is in no part of the database's backup. Without its
+  // copy there is nothing to put back, and a `replace` would leave the store empty.
+  if (wasThere.own && !storeCopy)
+    throw new Refused("that day's copy of this member's store was not made");
   const backup: Manifest = storeCopy
     ? {
         ...manifest,

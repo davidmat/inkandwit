@@ -1014,6 +1014,17 @@ describe("a library in a store of its own", () => {
     expect(await storeCopy(manifest.id, ann.id)).toBeDefined();
     expect(await storeCopy(manifest.id, ben.id)).toBeUndefined();
 
+    // That day has nothing of Ben's library: a restore from it is refused, and with `replace`
+    // it would have emptied his store.
+    useStores(() => stores);
+    const benBefore = await everythingOf(ben.id, stores);
+    for (const replace of [false, true])
+      expect(
+        await refused({ kind: "member", member: ben.id, backup: manifest.id, replace }),
+      ).toContain("copy of this member's store was not made");
+    expect(await everythingOf(ben.id, stores)).toEqual(benBefore);
+    expect(Object.keys(benBefore).length).toBeGreaterThan(2);
+
     // And a keeper that reaches no store says the same of every one.
     useStores(null);
     const none = await night();
