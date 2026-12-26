@@ -34,6 +34,8 @@ const size = (table: Table) =>
 const value = (c: Table["columns"][number]) => {
   if (!c.blob) return quoted(c.name);
   const name = quoted(c.name);
+  // A table as an older backup describes it: its lines are compared as that backup wrote them.
+  if (!c.kinds) return `HEX(${name})`;
   return `CASE typeof(${name}) WHEN 'blob' THEN 'blob:' || HEX(${name}) WHEN 'text' THEN 'text:' || ${name} ELSE ${name} END`;
 };
 

@@ -80,7 +80,8 @@ async function aMember(name: string): Promise<Member> {
   await insert("credentials", {
     id: id(),
     user_id: user,
-    public_key: PICTURE,
+    // As the API keeps it: text, in a column declared as bytes.
+    public_key: "pQECAyYgASFYIGZyb20tYS10ZXN0",
     counter: 7,
     created_at: at,
   });
@@ -503,6 +504,13 @@ describe("one member", () => {
     const { usage, changes: _, ...now } = await everythingOf(ann.id);
     const { usage: usageBefore, changes: __, ...rest } = before;
     expect(now).toEqual(rest);
+    // A passkey's key is the text it was, or the passkey is refused (decision 1163).
+    expect(
+      await db
+        .prepare("SELECT typeof(public_key) AS kind FROM credentials WHERE user_id = ?")
+        .bind(ann.id)
+        .first(),
+    ).toEqual({ kind: "text" });
     // What was spent stays spent.
     expect(usage).toHaveLength((usageBefore?.length ?? 0) + 1);
 
@@ -1172,6 +1180,8 @@ describe("the whole database", () => {
         await db.prepare(count).first(),
       );
     }
+    const keys = "SELECT group_concat(DISTINCT typeof(public_key)) AS kinds FROM credentials";
+    expect(await env.TRIAL.prepare(keys).first()).toEqual({ kinds: "text" });
     const invite = "SELECT user_id FROM invites WHERE used_by = ?";
     expect(await env.TRIAL.prepare(invite).bind(ann.id).first()).toEqual({ user_id: ann.id });
     // The next change gets a number no device has seen.
@@ -1184,7 +1194,7 @@ describe("the whole database", () => {
 describe("rows as text", () => {
   const columns = [
     { name: "id", blob: false, notNull: true },
-    { name: "bytes", blob: true, notNull: false },
+    { name: "bytes", blob: true, notNull: false, kinds: true as const },
     { name: "real", blob: false, notNull: false },
     ...Array.from({ length: 40 }, (_, i) => ({ name: `c${i}`, blob: false, notNull: false })),
   ];
@@ -1271,6 +1281,9 @@ describe("rows as text", () => {
       ).first<{ kind: string; length: number; begins: unknown }>();
       expect([name, row?.kind, row?.length]).toEqual([name, kind, key.length / 2]);
       if (kind === "text") expect(row?.begins).toBe("pQEC");
+      // And it is compared as that backup wrote it: the same line again, whatever kind it holds.
+      const again = await nextRows(env.TRIAL, of(name), 0);
+      expect(again?.lines).toEqual([JSON.stringify([1, "a", key.toUpperCase()])]);
       await env.TRIAL.prepare(`DROP TABLE ${name}`).run();
     }
   });
