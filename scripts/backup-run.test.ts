@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { run, startOf } from "./backup-run.ts";
+import { resumeSql, run, startOf, TEST_ACCOUNT, TEST_MEMBER_SQL } from "./backup-run.ts";
 import type { Api } from "./provision.ts";
 
 const member = "0b2f6b52-3b0c-4f0e-9d2e-0d9f3f1c2a11";
@@ -78,4 +79,66 @@ it("the workflow prints no account's id: it hands no input to a step", () => {
   const text = readFileSync(new URL("../.github/workflows/backups.yml", import.meta.url), "utf8");
   const used = [...text.matchAll(/inputs\.(\w+)/g)].map((m) => m[1]);
   expect(new Set(used)).toEqual(new Set(["environment", "what"]));
+});
+
+describe("a rehearsal", () => {
+  const MIGRATIONS = new URL("../apps/api/migrations/", import.meta.url);
+  /** A database with the API's own tables, an admin and the test account. */
+  function database(): DatabaseSync {
+    const db = new DatabaseSync(":memory:");
+    for (const file of readdirSync(MIGRATIONS).sort())
+      if (file.endsWith(".sql")) db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
+    db.exec("PRAGMA foreign_keys = OFF");
+    const add = db.prepare(
+      "INSERT INTO users (id, name, admin, created_at, updated_at, invite_id) VALUES (?, ?, ?, 1, 1, 'none')",
+    );
+    add.run("owner-00", "Olive", 1);
+    add.run(member, TEST_ACCOUNT, 0);
+    return db;
+  }
+  const paused = (db: DatabaseSync) =>
+    db.prepare("SELECT id FROM users WHERE paused_at IS NOT NULL ORDER BY id").all();
+
+  it("is a member's restore with replace on, on staging and with its words", () => {
+    const asked = { environment: "staging", what: "rehearse", member, deleted: true };
+    expect(() => startOf(asked)).toThrow("restore staging");
+    // The id was looked up in this run, so no ending is asked for.
+    expect(startOf({ ...asked, confirm: "restore staging", backup: "2026-12-26" })).toEqual({
+      workflow: "library-restore-staging",
+      params: { kind: "member", backup: "2026-12-26", member, replace: true },
+    });
+    expect(() => startOf({ ...asked, member: "", confirm: "restore staging" })).toThrow(
+      TEST_ACCOUNT,
+    );
+    expect(() =>
+      startOf({ ...asked, environment: "production", confirm: "restore production" }),
+    ).toThrow("staging only");
+  });
+
+  it("finds the test account by its name, and nobody when the name is not one member's", () => {
+    const db = database();
+    expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([{ id: member }]);
+    db.exec(`UPDATE users SET admin = 1 WHERE id = '${member}'`);
+    expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([]);
+    db.exec(`UPDATE users SET admin = 0 WHERE id = '${member}'`);
+    db.exec(
+      `INSERT INTO users (id, name, created_at, updated_at, invite_id) VALUES ('other-00', '${TEST_ACCOUNT}', 1, 1, 'none')`,
+    );
+    expect(db.prepare(TEST_MEMBER_SQL).all()).toEqual([]);
+  });
+
+  it("opens the test account again, and no other, and only when the restore paused it", () => {
+    const db = database();
+    expect(() => resumeSql("production", member)).toThrow("staging only");
+    expect(() => resumeSql("staging", "x' OR 1 = 1; --")).toThrow("id");
+    db.exec("UPDATE users SET paused_at = 5, paused_by = 'admin'");
+    db.exec(resumeSql("staging", "owner-00"));
+    expect(paused(db)).toHaveLength(2);
+    db.exec(resumeSql("staging", member));
+    expect(paused(db)).toEqual([{ id: "owner-00" }]);
+    // A member who paused their own account stays paused.
+    db.exec(`UPDATE users SET paused_at = 5, paused_by = 'member' WHERE id = '${member}'`);
+    db.exec(resumeSql("staging", member));
+    expect(paused(db)).toHaveLength(2);
+  });
 });

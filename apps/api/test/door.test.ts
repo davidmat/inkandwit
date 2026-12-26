@@ -1066,6 +1066,9 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       expect(await status(change), change.name).toBe("not ready");
     for (const change of CHANGES.filter((c) => c.place === "register"))
       expect(await status(change), change.name).toBe("answered");
+    // An address with no route is not found, as for a member whose library is in the database.
+    const nowhere = await call("/no/such/place", { cookie: alice.cookie });
+    expect(nowhere.status).toBe(404);
     await settleBackground();
     queued.length = 0;
   });

@@ -6,7 +6,7 @@ Claude threads see a change working in the real app on staging, never on product
 
 - **Staging only.** A thread may save, highlight, subscribe, chat with the Librarian and change settings on staging, as the test account. It never inserts, changes or deletes anything on production, and does not sign in there.
 - **The test account, not the owner's.** On staging a thread works in the test account, not in the owner's own staging account, so what a thread leaves behind is in one place and the owner's account stays as the owner left it.
-- **No shortcuts into the database.** What a thread does on staging, it does through the app: the web app, the API, the extension or the connector. The test account is made and signed in to through the app's own invite and passkey sign-in.
+- **No shortcuts into the database.** What a thread does on staging, it does through the app: the web app, the API, the extension or the connector. The test account is made and signed in to through the app's own invite and passkey sign-in. Two workflows are the exceptions, each for what the app gives a member no way to ask: "Move libraries" asks for an account's library to be moved into its own store (decision 1160), and "Back up or restore" with `rehearse` puts the test account's library back from a backup and opens the account again (decision 1162).
 
 ## The test account
 
