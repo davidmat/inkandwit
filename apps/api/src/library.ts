@@ -36,9 +36,10 @@ import {
 } from "./body-media";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
-import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
+import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
 import { appendToItemIndex, indexStatements } from "./search";
+import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -332,10 +333,9 @@ export class Library {
    *
    * Past the member's saves for the day it makes nothing and throws `DayFull` (fair use, decision
    * 841). The day is asked here because only here is a save known to be new: every door finds the
-   * page the member already keeps first, and answers with that item on any day. The number is
-   * read just before the batch, so saves at the same moment can pass it by as many as are under
-   * way: it is a measure of fair use, a save costs nothing by itself, and the minute's limit at
-   * the door keeps that few.
+   * page the member already keeps first, and answers with that item on any day. The save is held
+   * in the register's ledger first (`holdSave`), which is not where a library in a store is, and
+   * the hold is given back when the item was not made.
    */
   async createItem(
     url: string,
@@ -350,7 +350,6 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
-    if (!(await withinDailySaves(this.db, this.userId, at))) throw new DayFull();
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),
@@ -381,46 +380,64 @@ export class Library {
       createdAt: at,
       updatedAt: at,
     };
-    await this.db.batch([
-      this.db
-        .prepare(
-          "INSERT INTO items (id, user_id, type, url, title, site, status, shelf, shelf_changed_at, shelf_changed_by, touched_at, type_settled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?, ?)",
-        )
-        .bind(
-          item.id,
-          this.userId,
-          item.type,
-          url,
-          item.title,
-          item.site,
-          item.status,
-          item.shelf,
-          at,
-          at,
-          type === "article" ? 0 : 1,
-          at,
-          at,
-        ),
-      ...indexStatements(this.db, this.userId, "item", item.id, item.id, item.title ?? "", url),
-      // Every item has its source page from the moment it is saved (decision 214).
-      ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
-      changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
-      this.jobRow(item.id, "snapshot", "queued", at),
-      // The save is booked with its item, so the day's number holds it when the item is gone.
-      saveBooking(this.db, this.userId, at),
-      this.db
-        .prepare(
-          "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",
-        )
-        .bind(
-          newId(),
-          this.userId,
-          item.id,
-          options.origin ? JSON.stringify(options.origin) : null,
-          at,
-        ),
-      ...(options.extra?.(item) ?? []),
-    ]);
+    // Held last, once the item is worked out, so nothing between the hold and the batch can
+    // throw outside the block that gives it back.
+    const register = registerOf(this.db);
+    const held = await holdSave(register, this.userId, at);
+    if (held === null) throw new DayFull();
+    // The statements are made inside as well: one that throws while it is made gives the hold back.
+    try {
+      await this.db.batch([
+        this.db
+          .prepare(
+            "INSERT INTO items (id, user_id, type, url, title, site, status, shelf, shelf_changed_at, shelf_changed_by, touched_at, type_settled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?, ?)",
+          )
+          .bind(
+            item.id,
+            this.userId,
+            item.type,
+            url,
+            item.title,
+            item.site,
+            item.status,
+            item.shelf,
+            at,
+            at,
+            type === "article" ? 0 : 1,
+            at,
+            at,
+          ),
+        ...indexStatements(this.db, this.userId, "item", item.id, item.id, item.title ?? "", url),
+        // Every item has its source page from the moment it is saved (decision 214).
+        ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
+        changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
+        this.jobRow(item.id, "snapshot", "queued", at),
+        this.db
+          .prepare(
+            "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",
+          )
+          .bind(
+            newId(),
+            this.userId,
+            item.id,
+            options.origin ? JSON.stringify(options.origin) : null,
+            at,
+          ),
+        ...(options.extra?.(item) ?? []),
+      ]);
+    } catch (error) {
+      // A failure can be of the answer alone (a call to a store that was lost on its way back),
+      // with the item made. So the hold is given back only once the library says the item is
+      // not there: when it cannot say, the hold stays, which errs on the side of the limit.
+      const made = await this.db
+        .prepare("SELECT 1 AS made FROM items WHERE user_id = ? AND id = ?")
+        .bind(this.userId, item.id)
+        .first<{ made: number }>()
+        .then((row) => row !== null)
+        .catch(() => true);
+      if (!made) await releaseSave(register, this.userId, held).catch(() => {});
+      throw error;
+    }
     return item;
   }
 

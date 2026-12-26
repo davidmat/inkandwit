@@ -1,4 +1,4 @@
-import { type Bound, bindable, outsideStore } from "./database";
+import { type Bound, besideRegister, bindable, outsideStore } from "./database";
 import { storeOf } from "./door";
 
 /**
@@ -69,7 +69,7 @@ class RemoteStatement {
 }
 
 /** The D1 interface over a member's store, from outside it. */
-export function remoteDatabase(ask: Ask): D1Database {
+export function remoteDatabase(ask: Ask, register?: D1Database): D1Database {
   const database = {
     prepare: (sql: string) => {
       // Refused here as it would be there, before a call is spent on it.
@@ -103,7 +103,7 @@ export function remoteDatabase(ask: Ask): D1Database {
       throw new Error("A store is not dumped through this interface");
     },
   };
-  return database as unknown as D1Database;
+  return besideRegister(database as unknown as D1Database, register);
 }
 
 /**
@@ -122,5 +122,5 @@ export function libraryOf(
     const answer: { rows?: unknown[]; failed?: string } = await stub.statements(member, asked, how);
     if (answer.failed !== undefined) throw new Error(answer.failed);
     return answer.rows ?? [];
-  });
+  }, env.DB);
 }

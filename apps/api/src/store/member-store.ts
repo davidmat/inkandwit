@@ -69,7 +69,7 @@ export class MemberStore extends DurableObject<Env> {
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
     const env: Env = {
       ...this.env,
-      DB: storeDatabase(this.ctx.storage, { only: "store" }),
+      DB: storeDatabase(this.ctx.storage, { only: "store", register: this.env.DB }),
       REGISTER: this.env.DB,
       MEMBER: member,
     };

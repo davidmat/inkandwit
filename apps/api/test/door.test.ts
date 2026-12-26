@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { forgetSessions } from "../src/auth";
+import { DayFull } from "../src/fair-use";
 import { Library } from "../src/library";
 import { outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
@@ -21,7 +22,7 @@ import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { QUERIES as ASKED, BODIES } from "./bodies";
-import { call, createUser, queued, settleBackground, testEnv } from "./helpers";
+import { call, createUser, queued, settleBackground, testEnv, withPortalSetting } from "./helpers";
 import { seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
@@ -276,7 +277,6 @@ const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
 const READS = ROUTES.filter((route) => route.o.method === "get");
 const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
-const SAVES = "the day's saves are counted and booked in the register's ledger";
 const QUEUE = "it hands work to the queue, which still reads the database (#557)";
 const MARKS =
   "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
@@ -294,11 +294,11 @@ const NOT_YET: Record<string, string> = {
   "GET /membership/card": "the member's name and number are the register's",
   "GET /membership/export/archive": "the archive is written from every table of the account",
   "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
-  "POST /items": SAVES,
-  "POST /uploads": SAVES,
-  "POST /entries/{id}/save": SAVES,
-  "POST /acquisitions/{id}/accept": SAVES,
-  "POST /webmcp/items": SAVES,
+  "POST /items": QUEUE,
+  "POST /uploads": QUEUE,
+  "POST /entries/{id}/save": QUEUE,
+  "POST /acquisitions/{id}/accept": QUEUE,
+  "POST /webmcp/items": QUEUE,
   "POST /items/{id}/enrich": QUEUE,
   "DELETE /notes/{id}": QUEUE,
   "POST /sources/{id}/check": QUEUE,
@@ -452,7 +452,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
   it("makes each change in a store as in the database, and reaches no other place", async () => {
     expect(inStore.length).toBe(IN_STORE.filter((route) => !route.startsWith("GET ")).length);
     const problems: string[] = [];
-    let changed = 0;
+    const unchanged: string[] = [];
     for (const change of inStore) {
       // A library for each: a change may delete what the next one names.
       const alice = await createUser(`Alice, ${change.o.id} both ways`);
@@ -509,7 +509,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
       const inTheDatabase = await keptIn(fromDatabase);
-      if (JSON.stringify(inTheStore) !== was) changed++;
+      if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
       if (queued.length > 0 || toQueue > 0)
         problems.push(`${change.name}: hands work to the queue, which reads the database`);
       queued.length = 0;
@@ -531,8 +531,17 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       }
     }
     expect(problems).toEqual([]);
-    // The comparison is of something: nearly every change left the store other than it was.
-    expect(changed).toBeGreaterThan(inStore.length - 6);
+    // The comparison is of something: every change left the store other than it was, but these.
+    expect(unchanged).toEqual([
+      // A share takes the place of the one the library had: the same row but for its id and time.
+      "POST /items/{id}/report",
+      // Its body names the Collection the item is in already.
+      "PUT /items/{id}/collections",
+      // It looks at an address and keeps nothing.
+      "POST /sources/discover",
+      // Its body sets what the source has already.
+      "PATCH /sources/{id}",
+    ]);
   }, 300_000);
 
   it("hands nothing to the Librarian, the queue or a model in any branch of a store's change", () => {
@@ -671,6 +680,107 @@ describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", 
         .bind(alice.itemId)
         .raw({ columnNames: true }),
     ).toEqual([["title"], ["Renamed"]]);
+  });
+
+  it("books a save in the register's ledger and makes its item in the store", async () => {
+    const alice = await ownMember("Alice saves, from outside");
+    const db = libraryOf(env, alice.id, "own");
+    const booked = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND workload = 'save'",
+        )
+          .bind(alice.id)
+          .first<{ n: number }>()
+      )?.n;
+    const items = async (where: D1Database) =>
+      (
+        await where
+          .prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+          .bind(alice.id)
+          .first<{ n: number }>()
+      )?.n;
+    expect([await booked(), await items(db), await items(env.DB)]).toEqual([0, 1, 0]);
+
+    const item = await new Library(db, alice.id).createItem("https://example.com/saved-in-a-store");
+    expect((await new Library(db, alice.id).getItem(item.id))?.url).toBe(item.url);
+    // The line is in the register and the item in the store, each once and nowhere else.
+    expect([await booked(), await items(db), await items(env.DB)]).toEqual([1, 2, 0]);
+    const inStore: { rows?: unknown[]; failed?: string } = await storeOf(env, alice.id).statements(
+      alice.id,
+      [{ sql: "SELECT COUNT(*) AS n FROM jobs WHERE item_id = ?", values: [item.id] }],
+    );
+    expect(inStore.rows).toEqual([expect.objectContaining({ results: [{ n: 1 }] })]);
+
+    // An item that is not made gives its hold back.
+    await expect(
+      new Library(db, alice.id).createItem("https://example.com/not-made", {
+        extra: () => [db.prepare("UPDATE items SET no_such_column = 1")],
+      }),
+    ).rejects.toThrow(/D1_ERROR/);
+    expect([await booked(), await items(db)]).toEqual([1, 2]);
+    // So does one whose statements could not even be made.
+    await expect(
+      new Library(db, alice.id).createItem("https://example.com/not-made-either", {
+        extra: () => {
+          throw new Error("no statement");
+        },
+      }),
+    ).rejects.toThrow("no statement");
+    expect([await booked(), await items(db)]).toEqual([1, 2]);
+
+    // The day is the register's: full there, nothing is made in the store.
+    await withPortalSetting("daily_saves", "1", async () => {
+      await expect(
+        new Library(db, alice.id).createItem("https://example.com/one-too-many"),
+      ).rejects.toBeInstanceOf(DayFull);
+    });
+    expect([await booked(), await items(db)]).toEqual([1, 2]);
+  });
+
+  it("keeps the hold of a save whose item was made though its answer was lost", async () => {
+    const dave = await createUser("Dave, an answer lost");
+    // The batch is kept, and then its answer fails on the way back, as a call to a store can.
+    const lossy = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "batch")
+          return async (statements: D1PreparedStatement[]) => {
+            await target.batch(statements);
+            throw new Error("the answer was lost");
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(
+      new Library(lossy, dave.id).createItem("https://example.com/made-all-the-same"),
+    ).rejects.toThrow("the answer was lost");
+    const count = (sql: string) =>
+      env.DB.prepare(sql)
+        .bind(dave.id)
+        .first<{ n: number }>()
+        .then((row) => row?.n);
+    expect(await count("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")).toBe(1);
+    expect(
+      await count("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND workload = 'save'"),
+    ).toBe(1);
+  });
+
+  it("holds the day's saves to their number when they are made at once", async () => {
+    const carol = await createUser("Carol saves at once");
+    await withPortalSetting("daily_saves", "3", async () => {
+      const library = new Library(env.DB, carol.id);
+      const made = await Promise.allSettled(
+        [1, 2, 3, 4, 5, 6].map((n) => library.createItem(`https://example.com/at-once-${n}`)),
+      );
+      expect(made.filter((save) => save.status === "fulfilled").length).toBe(3);
+      for (const save of made)
+        if (save.status === "rejected") expect(save.reason).toBeInstanceOf(DayFull);
+    });
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+      .bind(carol.id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(3);
   });
 
   it("makes a batch one transaction in the store", async () => {
