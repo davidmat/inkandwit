@@ -40,8 +40,9 @@ export const storeOf = (env: Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">, member: 
  * table of another place. It holds each read to the answer the database gave for the same
  * library, and each change to what the database kept after the same change.
  *
- * A change is here only when it was measured doing its work, and when it hands nothing to the
- * queue or the Librarian, whose work still reads D1 (#557).
+ * A change is here only when it was measured doing its work, and when no branch of its handler
+ * hands anything to the queue or the Librarian, whose work still reads D1 (#557), or calls a
+ * model, which is booked in the register's ledger. The test reads each handler for that too.
  */
 export const IN_STORE = [
   "GET /shelves",
@@ -108,7 +109,6 @@ export const IN_STORE = [
   "DELETE /sources/:id",
   "POST /entries/read",
   "POST /entries/:id/read",
-  "POST /activity/:id/undo",
   "POST /cards/seen",
   "POST /cards/:id/dismiss",
   "POST /acquisitions/:id/decline",
@@ -117,7 +117,6 @@ export const IN_STORE = [
   "PATCH /memories/:id",
   "DELETE /memories/:id",
   "POST /pitches/:id/dismiss",
-  "POST /pitches/:id/draft",
   "POST /drafts",
   "PATCH /drafts/:id",
   "DELETE /drafts/:id",

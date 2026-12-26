@@ -26,6 +26,7 @@ import { seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
+import { SOURCES } from "./statements";
 import { moveToStore } from "./store-copy";
 
 /**
@@ -313,6 +314,9 @@ const NOT_YET: Record<string, string> = {
   "POST /chat": LEDGER,
   "PATCH /membership": LEDGER,
   "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
+  "POST /pitches/{id}/draft": "a pitch with no draft yet asks the Librarian for one (#557)",
+  "POST /activity/{id}/undo":
+    "an undo that brings a page back embeds it again, a model's call booked in the register",
   "DELETE /items/{id}": UNMEASURED,
   "POST /items/{id}/restore": UNMEASURED,
   "PUT /items/{id}/media/place": UNMEASURED,
@@ -530,6 +534,38 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     // The comparison is of something: nearly every change left the store other than it was.
     expect(changed).toBeGreaterThan(inStore.length - 6);
   }, 300_000);
+
+  it("hands nothing to the Librarian, the queue or a model in any branch of a store's change", () => {
+    // The comparison above takes one branch of each handler, the one the test's library leads
+    // to. So each handler is read as well: it may use the store, the bucket and the vectors, and
+    // give the whole environment only to what is named here, with what that does with it.
+    const WHOLE: Record<string, string> = {
+      "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
+    };
+    const source = SOURCES["../src/index.ts"] ?? "";
+    const problems: string[] = [];
+    for (const change of inStore) {
+      const route = change.name.replace(/\{(\w+)\}/g, ":$1");
+      const [method, path] = route.split(" ") as [string, string];
+      const from = source.indexOf(`api.${method.toLowerCase()}("${path}"`);
+      if (from < 0) {
+        problems.push(`${route}: its handler was not found in index.ts`);
+        continue;
+      }
+      const next = source.indexOf("\napi.", from + 1);
+      const handler = source.slice(from, next < 0 ? undefined : next);
+      const env = [...handler.matchAll(/c\.env\b(?:\.(\w+))?/g)].map((m) => m[1] ?? "whole");
+      const beyond = env.filter((name) => !["DB", "SNAPSHOTS", "VECTORS"].includes(name));
+      if (/agentRuntime|librarianOf|modelsWith/.test(handler))
+        problems.push(`${route}: names the Librarian or a model`);
+      // A helper given the request's context has the environment with it.
+      if (/[(,]\s*c\s*[,)]/.test(handler.replace(/\(c\) =>/g, ""))) beyond.push("its context");
+      if (beyond.length > 0 && !(route in WHOLE))
+        problems.push(`${route}: uses ${[...new Set(beyond)].join(", ")} of the environment`);
+    }
+    expect(problems).toEqual([]);
+    expect(Object.keys(WHOLE).filter((route) => !IN_STORE.includes(route as never))).toEqual([]);
+  });
 
   it("reaches the bucket from a store, where a change keeps or deletes a file", async () => {
     // A store is given the Worker's own bindings, so what a change does outside the tables it
