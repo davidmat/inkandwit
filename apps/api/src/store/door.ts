@@ -35,9 +35,14 @@ export const storeOf = (env: Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">, member: 
   ).getByName(member);
 
 /**
- * Routes a store answers: each reads and writes the member's own tables only. So far the reads
- * (#556): `door.test.ts` measures every `GET` of the contract, fails when one listed here reaches
- * a table of another place, and holds each to the answer the database gave for the same library.
+ * Routes a store answers: each reads and writes the member's own tables only (#556).
+ * `door.test.ts` measures every route of the contract and fails when one listed here reaches a
+ * table of another place. It holds each read to the answer the database gave for the same
+ * library, and each change to what the database kept after the same change.
+ *
+ * A change is here only when it was measured doing its work, and when no branch of its handler
+ * hands anything to the queue or the Librarian, whose work still reads D1 (#557), or calls a
+ * model, which is booked in the register's ledger. The test reads each handler for that too.
  */
 export const IN_STORE = [
   "GET /shelves",
@@ -85,9 +90,41 @@ export const IN_STORE = [
   "GET /pitches/:id",
   "GET /drafts",
   "GET /drafts/:id",
+  // Changes.
+  "PATCH /items/:id",
+  "POST /items/:id/report",
+  "DELETE /items/:id/report",
+  "PUT /items/:id/progress",
+  "POST /items/:id/opened",
+  "DELETE /highlights/:id",
+  "POST /collections",
+  "PATCH /collections/:id",
+  "DELETE /collections/:id",
+  "POST /collections/:id/items",
+  "DELETE /collections/:id/items/:itemId",
+  "PUT /items/:id/collections",
+  "PATCH /links/:id",
+  "POST /sources/discover",
+  "PATCH /sources/:id",
+  "DELETE /sources/:id",
+  "POST /entries/read",
+  "POST /entries/:id/read",
+  "POST /cards/seen",
+  "POST /cards/:id/dismiss",
+  "POST /acquisitions/:id/decline",
+  "PUT /interests",
+  "POST /memories",
+  "PATCH /memories/:id",
+  "DELETE /memories/:id",
+  "POST /pitches/:id/dismiss",
+  "POST /drafts",
+  "PATCH /drafts/:id",
+  "DELETE /drafts/:id",
+  "POST /drafts/:id/publish",
+  "DELETE /drafts/:id/publish",
 ] as const;
 
-/** Routes that read nothing of a library, and so stay with the register for every member. */
+/** Routes that reach nothing of a library, and so stay with the register for every member. */
 export const AT_REGISTER = [
   "GET /me",
   "GET /setup",
@@ -100,6 +137,15 @@ export const AT_REGISTER = [
   "GET /invites",
   "GET /push/devices",
   "GET /push/key",
+  // Changes.
+  "DELETE /membership/extensions/:id",
+  "POST /invites",
+  "DELETE /invites/:id",
+  "POST /membership/data-requests",
+  "POST /push/devices",
+  "POST /push/apps",
+  "DELETE /push/devices/:id",
+  "POST /push/devices/:id/test",
 ] as const;
 
 /** What a member whose library has moved is told about a route that has not. */
@@ -107,7 +153,8 @@ export const NOT_MOVED = "This part of your library is not ready yet. Try again 
 
 /**
  * On staging and locally, a signed-in member may ask for one answer from their store while their
- * library is still in D1, to time the way there (`docs/member-stores.md`). Never on production.
+ * library is still in D1, to time the way there (`docs/member-stores.md`). Never on production,
+ * and only a read: a change would be kept in a store nobody reads.
  */
 export const TRIAL_HEADER = "Library-Store-Trial";
 
@@ -130,7 +177,11 @@ export const door: MiddlewareHandler<AppEnv> = async (c, next) => {
   // Inside a store already: the routes below answer from it.
   if (c.env.MEMBER !== undefined) return next();
   const own = c.var.store === "own";
-  const asked = !own && c.env.ENVIRONMENT !== "production" && c.req.header(TRIAL_HEADER) === "1";
+  const asked =
+    !own &&
+    c.env.ENVIRONMENT !== "production" &&
+    c.req.method === "GET" &&
+    c.req.header(TRIAL_HEADER) === "1";
   if (!own && !asked) return next();
   const place = placeOf(c.req.method, c.req.path);
   // The trial's header opens nothing but a route the store answers.

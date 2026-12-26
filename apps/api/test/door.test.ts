@@ -16,15 +16,17 @@ import {
   TRIAL_HEADER,
 } from "../src/store/door";
 import { MEMBER_HEADER } from "../src/store/member-store";
-import { PLACE } from "../src/store/places";
+import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
-import { call, createUser, settleBackground, testEnv } from "./helpers";
+import { QUERIES as ASKED, BODIES } from "./bodies";
+import { call, createUser, queued, settleBackground, testEnv } from "./helpers";
 import { seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
+import { SOURCES } from "./statements";
 import { moveToStore } from "./store-copy";
 
 /**
@@ -266,14 +268,24 @@ async function said(response: Response): Promise<string> {
 }
 
 /** Every `GET` of the contract a member can call, with where the door sends it. */
-const READS = CONTRACT.filter((o) => o.method === "get" && o.auth !== false).map((o) => ({
+const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
   o,
-  name: `GET ${o.path}`,
-  place: placeOf("GET", o.path.replace(/\{(\w+)\}/g, "x")),
+  name: `${o.method.toUpperCase()} ${o.path}`,
+  place: placeOf(o.method.toUpperCase(), o.path.replace(/\{(\w+)\}/g, "x")),
 }));
+const READS = ROUTES.filter((route) => route.o.method === "get");
+const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
+
+const SAVES = "the day's saves are counted and booked in the register's ledger";
+const QUEUE = "it hands work to the queue, which still reads the database (#557)";
+const MARKS =
+  "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
+const LEDGER = "a model's call is admitted and booked in the register's ledger";
+const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
+const WAY = "it asks for a passkey check, so it was not measured at work";
 
 /**
- * Reads the door does not hand to a store yet, each with why. An `own` member is told "not ready
+ * Routes the door does not hand to a store yet, each with why. An `own` member is told "not ready
  * yet" for these until #556 splits them.
  */
 const NOT_YET: Record<string, string> = {
@@ -282,17 +294,65 @@ const NOT_YET: Record<string, string> = {
   "GET /membership/card": "the member's name and number are the register's",
   "GET /membership/export/archive": "the archive is written from every table of the account",
   "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
+  "POST /items": SAVES,
+  "POST /uploads": SAVES,
+  "POST /entries/{id}/save": SAVES,
+  "POST /acquisitions/{id}/accept": SAVES,
+  "POST /webmcp/items": SAVES,
+  "POST /items/{id}/enrich": QUEUE,
+  "DELETE /notes/{id}": QUEUE,
+  "POST /sources/{id}/check": QUEUE,
+  "PUT /items/{id}/shelf": MARKS,
+  "POST /items/{id}/highlights": MARKS,
+  "POST /notes": MARKS,
+  "PATCH /notes/{id}": MARKS,
+  "POST /pages/{id}/comments": MARKS,
+  "POST /comments/{id}/replies": MARKS,
+  "POST /webmcp/items/{id}/highlights": MARKS,
+  "POST /webmcp/items/{id}/notes": MARKS,
+  "POST /webmcp/pages/{id}/comments": MARKS,
+  "POST /chat": LEDGER,
+  "PATCH /membership": LEDGER,
+  "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
+  "POST /pitches/{id}/draft": "a pitch with no draft yet asks the Librarian for one (#557)",
+  "POST /activity/{id}/undo":
+    "an undo that brings a page back embeds it again, a model's call booked in the register",
+  "DELETE /items/{id}": UNMEASURED,
+  "POST /items/{id}/restore": UNMEASURED,
+  "PUT /items/{id}/media/place": UNMEASURED,
+  "POST /items/{id}/media/transcript": UNMEASURED,
+  "POST /items/{id}/transcript": UNMEASURED,
+  "POST /items/{id}/visual-pass": UNMEASURED,
+  "POST /items/{id}/captures": UNMEASURED,
+  "POST /cards/{id}/act": UNMEASURED,
+  "POST /chat/{id}/page": UNMEASURED,
+  "POST /links/check": UNMEASURED,
+  "POST /sources": UNMEASURED,
+  "POST /sources/make": UNMEASURED,
+  "POST /sources/import": UNMEASURED,
+  "POST /membership/leave": "an account with a store is closed by the mover's work (#560)",
+  "POST /membership/email": WAY,
+  "POST /membership/passkeys/options": WAY,
+  "POST /membership/passkeys/verify": WAY,
+  "DELETE /membership/passkeys/{id}": WAY,
+  "DELETE /membership/google": WAY,
 };
 
+/** An answer or a table's rows with what differs from one making to the next taken out. */
+const unmade = (text: string) =>
+  text
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>")
+    .replace(/\b1[0-9]{12}\b/g, "<when>");
+
 describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
-  it("gives every read of the contract one place", () => {
-    const routes = READS.filter((read) => !read.o.path.startsWith("/auth/"));
+  it("gives every route of the contract one place", () => {
+    const routes = ROUTES.filter((read) => !read.o.path.startsWith("/auth/"));
     expect(
       routes.filter((read) => read.place === null && !(read.name in NOT_YET)).map((r) => r.name),
-      "a new read goes into IN_STORE, AT_REGISTER or NOT_YET",
+      "a new route goes into IN_STORE, AT_REGISTER or NOT_YET",
     ).toEqual([]);
     expect(routes.filter((read) => read.place !== null && read.name in NOT_YET)).toEqual([]);
-    // Every line of the door's lists is a read of the contract.
+    // Every line of the door's lists is a route of the contract.
     const named = new Set(routes.map((read) => read.name.replace(/\{(\w+)\}/g, ":$1")));
     expect([...IN_STORE, ...AT_REGISTER].filter((route) => !named.has(route))).toEqual([]);
   });
@@ -304,7 +364,7 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
       `${pathFor(read.o, library)}${QUERIES[read.o.path] ?? ""}`;
     const inStore = READS.filter((read) => read.place === "store");
     const atRegister = READS.filter((read) => read.place === "register");
-    expect(inStore.length).toBe(IN_STORE.length);
+    expect(inStore.length).toBe(IN_STORE.filter((route) => route.startsWith("GET ")).length);
 
     // From the database, hearing each statement: a read the store answers reaches no table of
     // another place, and one that stays with the register no table of a store.
@@ -355,11 +415,226 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
       expect((await call(address(read), { cookie: alice.cookie })).status, read.name).toBe(
         Number(before.get(read.name)?.slice(0, 3)),
       );
-    for (const name of Object.keys(NOT_YET)) {
+    for (const name of Object.keys(NOT_YET).filter((route) => route.startsWith("GET "))) {
       const read = READS.find((r) => r.name === name);
       if (!read) throw new Error(`${name} is no read of the contract`);
       expect((await call(address(read), { cookie: alice.cookie })).status, name).toBe(503);
     }
+  });
+});
+
+/** Every row of a member's library, a table at a time, as a store or the database holds it. */
+async function keptIn(
+  rows: (sql: string) => Promise<Record<string, unknown>[]>,
+): Promise<Record<string, string[]>> {
+  const kept: Record<string, string[]> = {};
+  for (const table of tablesOf("store")) {
+    // The keys a repeat is told by are made for one request, and this test sends none.
+    if (table === "idempotency_keys") continue;
+    kept[table] = (await rows(table))
+      .map((row) =>
+        unmade(
+          JSON.stringify(row, (_key, value) =>
+            value instanceof ArrayBuffer || ArrayBuffer.isView(value) || Array.isArray(value)
+              ? "<bytes>"
+              : value,
+          ),
+        ),
+      )
+      .sort();
+  }
+  return kept;
+}
+
+describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
+  const inStore = CHANGES.filter((change) => change.place === "store");
+
+  it("makes each change in a store as in the database, and reaches no other place", async () => {
+    expect(inStore.length).toBe(IN_STORE.filter((route) => !route.startsWith("GET ")).length);
+    const problems: string[] = [];
+    let changed = 0;
+    for (const change of inStore) {
+      // A library for each: a change may delete what the next one names.
+      const alice = await createUser(`Alice, ${change.o.id} both ways`);
+      const library = await seed(alice);
+      const sent = BODIES[change.o.id]?.(library);
+      const send = (environment = testEnv) =>
+        call(
+          `${pathFor(change.o, library)}${ASKED[change.o.id]?.(library) ?? ""}`,
+          {
+            method: change.o.method.toUpperCase(),
+            cookie: alice.cookie,
+            ...(sent && sent.body !== null ? { body: JSON.stringify(sent.body) } : {}),
+          },
+          environment,
+        );
+      const answer = async (response: Response) =>
+        `${response.status} ${unmade(await response.text())}`;
+      const flag = async (to: "own" | "shared") => {
+        await env.DB.prepare("UPDATE users SET store = ? WHERE id = ?").bind(to, alice.id).run();
+        forgetSessions();
+      };
+
+      const fromDatabase = (table: string) =>
+        env.DB.prepare(`SELECT * FROM ${table} WHERE user_id = ?`)
+          .bind(alice.id)
+          .all<Record<string, unknown>>()
+          .then((all) => all.results);
+      const was = JSON.stringify(await keptIn(fromDatabase));
+
+      // In the store first, on a copy: the database still holds the library as it was.
+      await moveToStore(alice.id);
+      const there = await answer(await send());
+      await settleBackground();
+      const toQueue = queued.length;
+      queued.length = 0;
+      const store = storeOf(env, alice.id);
+      const inTheStore = await keptIn(async (table) => {
+        const asked: { rows?: unknown[]; failed?: string } = await store.statements(alice.id, [
+          { sql: `SELECT * FROM ${table} WHERE user_id = ?`, values: [alice.id] },
+        ]);
+        if (asked.failed !== undefined) throw new Error(asked.failed);
+        const [all] = (asked.rows ?? []) as { results: Record<string, unknown>[] }[];
+        return all?.results ?? [];
+      });
+
+      // Then in the database, hearing each statement.
+      await flag("shared");
+      await call("/shelves", { cookie: alice.cookie });
+      const strayed = new Set<string>();
+      const heard = counting(testEnv.DB, (sql) => {
+        for (const name of tablesIn(sql))
+          if (PLACE[name] !== undefined && PLACE[name] !== "store") strayed.add(name);
+      });
+      const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
+      await settleBackground();
+      const inTheDatabase = await keptIn(fromDatabase);
+      if (JSON.stringify(inTheStore) !== was) changed++;
+      if (queued.length > 0 || toQueue > 0)
+        problems.push(`${change.name}: hands work to the queue, which reads the database`);
+      queued.length = 0;
+
+      if (strayed.size > 0) problems.push(`${change.name}: reaches ${[...strayed].join(", ")}`);
+      if (!here.startsWith("2"))
+        problems.push(`${change.name}: was not measured at work, it answered ${here.slice(0, 80)}`);
+      if (there !== here)
+        problems.push(
+          `${change.name}: answered\n  there ${there.slice(0, 300)}\n  here  ${here.slice(0, 300)}`,
+        );
+      for (const [table, rows] of Object.entries(inTheDatabase)) {
+        const others = inTheStore[table] ?? [];
+        if (JSON.stringify(rows) === JSON.stringify(others)) continue;
+        const only = (a: string[], b: string[]) => a.filter((row) => !b.includes(row));
+        problems.push(
+          `${change.name}: ${table} differs\n  only there ${only(others, rows).join(" | ").slice(0, 400)}\n  only here  ${only(rows, others).join(" | ").slice(0, 400)}`,
+        );
+      }
+    }
+    expect(problems).toEqual([]);
+    // The comparison is of something: nearly every change left the store other than it was.
+    expect(changed).toBeGreaterThan(inStore.length - 6);
+  }, 300_000);
+
+  it("hands nothing to the Librarian, the queue or a model in any branch of a store's change", () => {
+    // The comparison above takes one branch of each handler, the one the test's library leads
+    // to. So each handler is read as well: it may use the store, the bucket and the vectors, and
+    // give the whole environment only to what is named here, with what that does with it.
+    const WHOLE: Record<string, string> = {
+      "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
+    };
+    const source = SOURCES["../src/index.ts"] ?? "";
+    const problems: string[] = [];
+    for (const change of inStore) {
+      const route = change.name.replace(/\{(\w+)\}/g, ":$1");
+      const [method, path] = route.split(" ") as [string, string];
+      const from = source.indexOf(`api.${method.toLowerCase()}("${path}"`);
+      if (from < 0) {
+        problems.push(`${route}: its handler was not found in index.ts`);
+        continue;
+      }
+      const next = source.indexOf("\napi.", from + 1);
+      const handler = source.slice(from, next < 0 ? undefined : next);
+      const env = [...handler.matchAll(/c\.env\b(?:\.(\w+))?/g)].map((m) => m[1] ?? "whole");
+      const beyond = env.filter((name) => !["DB", "SNAPSHOTS", "VECTORS"].includes(name));
+      if (/agentRuntime|librarianOf|modelsWith/.test(handler))
+        problems.push(`${route}: names the Librarian or a model`);
+      // A helper given the request's context has the environment with it.
+      if (/[(,]\s*c\s*[,)]/.test(handler.replace(/\(c\) =>/g, ""))) beyond.push("its context");
+      if (beyond.length > 0 && !(route in WHOLE))
+        problems.push(`${route}: uses ${[...new Set(beyond)].join(", ")} of the environment`);
+    }
+    expect(problems).toEqual([]);
+    expect(Object.keys(WHOLE).filter((route) => !IN_STORE.includes(route as never))).toEqual([]);
+  });
+
+  it("reaches the bucket from a store, where a change keeps or deletes a file", async () => {
+    // A store is given the Worker's own bindings, so what a change does outside the tables it
+    // does from there as well: a capture's picture goes with its highlight.
+    const alice = await createUser("Alice, a capture in a store");
+    const library = await seed(alice);
+    const key = `captures/${alice.id}/${library.item}/${library.highlight}.png`;
+    await env.SNAPSHOTS.put(key, new Uint8Array([1, 2, 3]));
+    await env.DB.prepare(
+      "UPDATE highlights SET kind = 'image', media_key = ?, media_type = 'image/png' WHERE user_id = ? AND id = ?",
+    )
+      .bind(key, alice.id, library.highlight)
+      .run();
+    await moveToStore(alice.id);
+    const shown = await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie });
+    expect(shown.status).toBe(200);
+    expect(new Uint8Array(await shown.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+
+    const removed = await call(`/highlights/${library.highlight}`, {
+      method: "DELETE",
+      cookie: alice.cookie,
+    });
+    expect(removed.status).toBe(204);
+    await settleBackground();
+    expect(await env.SNAPSHOTS.head(key)).toBeNull();
+    expect(
+      (await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie })).status,
+    ).toBe(404);
+  });
+
+  it("leaves a change that waits unanswered, and the register's with the register", async () => {
+    const alice = await createUser("Alice, changes that wait");
+    const library = await seed(alice);
+    await moveToStore(alice.id);
+    const status = async (change: (typeof CHANGES)[number]) => {
+      const sent = BODIES[change.o.id]?.(library);
+      const response = await call(
+        `${pathFor(change.o, library)}${ASKED[change.o.id]?.(library) ?? ""}`,
+        {
+          method: change.o.method.toUpperCase(),
+          cookie: alice.cookie,
+          ...(sent && sent.body !== null ? { body: JSON.stringify(sent.body) } : {}),
+        },
+      );
+      // The door's own answer, told from a route's by its words.
+      return (await response.text()).includes(NOT_MOVED) ? "not ready" : "answered";
+    };
+    for (const change of CHANGES.filter((c) => c.name in NOT_YET))
+      expect(await status(change), change.name).toBe("not ready");
+    for (const change of CHANGES.filter((c) => c.place === "register"))
+      expect(await status(change), change.name).toBe("answered");
+    await settleBackground();
+    queued.length = 0;
+  });
+
+  it("opens no change to the staging trial's header", async () => {
+    const carol = await createUser("Carol, trying a change");
+    const library = await seed(carol);
+    const before = await call("/collections", { cookie: carol.cookie });
+    const made = await call("/collections", {
+      method: "POST",
+      cookie: carol.cookie,
+      headers: { [TRIAL_HEADER]: "1" },
+      body: JSON.stringify(BODIES.createCollection?.(library).body),
+    });
+    expect(made.status).toBeLessThan(300);
+    // Kept in the database, where her library is.
+    const after = await call("/collections", { cookie: carol.cookie });
+    expect((await after.text()).length).toBeGreaterThan((await before.text()).length);
   });
 });
 
