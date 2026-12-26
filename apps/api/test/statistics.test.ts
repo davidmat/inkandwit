@@ -7,7 +7,7 @@
  * anything another file writes.
  */
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { runJob } from "../src/jobs";
 import { bookUpkeep } from "../src/ledger";
@@ -21,6 +21,7 @@ import {
   tellStatistics,
 } from "../src/statistics";
 import { storeOf } from "../src/store/door";
+import { useStoreBindings } from "../src/store/member-store";
 import { libraryOf } from "../src/store/remote";
 import { newId } from "../src/util";
 import { createUser, testEnv } from "./helpers";
@@ -418,6 +419,12 @@ describe("the daily roll-up", () => {
  * it counted (decision 1152, #558).
  */
 describe("the statistics of a library in a store", () => {
+  // A store that is emptied deletes its library's vectors: from the tests' index, not a real one.
+  beforeAll(() =>
+    useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST })),
+  );
+  afterAll(() => useStoreBindings(null));
+
   /** An item made at `at` in the library `db`, with the member's "saved" beside it. */
   async function itemIn(db: D1Database, userId: string, at: number): Promise<string> {
     const id = newId();
@@ -509,6 +516,8 @@ describe("the statistics of a library in a store", () => {
       .run();
     expect(await storeOf(testEnv, cy.id).forget(cy.id)).toBe(true);
     expect(await holds("items")).toBe(before);
+    // The account's own rows stay for this test: the removals of another file would take them.
+    await env.DB.prepare("UPDATE users SET removal_at = NULL WHERE id = ?").bind(cy.id).run();
     await settle(later + DAY);
     expect(await figuresOn(day, day + 23 * HOUR)).toEqual(closed);
   });

@@ -27,7 +27,7 @@ import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
-import { vectorId } from "../src/vectors";
+import { upsertVector, vectorId } from "../src/vectors";
 import { faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
 import { StandInFeeds } from "./feeds";
@@ -219,8 +219,13 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     // Nobody empties it under another member's name.
     const bob = await createUser("Not leaving");
     expect(await storeOf(env, alice.id).forget(bob.id)).toBe(false);
+    // Its library's vectors go first: they are named by ids that only the store's rows know.
+    await upsertVector(testEnv.VECTORS, alice.id, "item", alice.itemId, [0.1, 0.2]);
+    const hers = () => [...vectors.vectors.keys()].filter((key) => key.startsWith(`${alice.id}|`));
+    expect(await hers()).toEqual([`${alice.id}|item:${alice.itemId}`]);
     expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
     expect(await rows()).toBe(0);
+    expect(await hers()).toEqual([]);
     // An account that never had a library in a store leaves nothing behind there either: the
     // store is not filled with tables only to be emptied.
     const carol = await createUser("Never moved");
@@ -332,7 +337,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  * yet" for these until #556 splits them.
  */
 const NOT_YET: Record<string, string> = {
-  "GET /membership/export/archive": "the archive is written from every table of the account",
   "POST /membership/leave": "an account with a store is closed by the mover's work (#560)",
   "POST /membership/email": WAY,
   "POST /membership/passkeys/options": WAY,
@@ -1240,11 +1244,9 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
   it("answers nothing of a library from the database once it has moved", async () => {
     const alice = await ownMember("Moved");
     // A route that has not been brought over says so, and shows no empty library.
-    const archive = await call("/membership/export/archive", { cookie: alice.cookie });
-    expect(archive.status).toBe(503);
-    expect(await archive.json()).toEqual({ error: NOT_MOVED });
     const leave = await call("/membership/leave", { method: "POST", cookie: alice.cookie });
     expect(leave.status).toBe(503);
+    expect(await leave.json()).toEqual({ error: NOT_MOVED });
     // A save is made in the store, and the database holds nothing of it.
     const save = await call("/items", {
       method: "POST",
@@ -1302,13 +1304,14 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       production,
     );
     expect(((await refused.json()) as { items: unknown[] }).items).toHaveLength(1);
-    // It never opens a route the store does not answer: the archive is still the database's.
-    const archive = await call("/membership/export/archive", {
+    // It never opens a route the store does not answer: a change is still the database's.
+    const leave = await call("/membership/leave", {
+      method: "POST",
       cookie: carol.cookie,
       headers: { [TRIAL_HEADER]: "1" },
+      body: "{}",
     });
-    expect(archive.status).not.toBe(503);
-    await archive.body?.cancel().catch(() => {});
+    expect(leave.status).not.toBe(503);
     forgetSessions();
   });
 });

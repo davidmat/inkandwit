@@ -16,6 +16,8 @@ import type { Block, ExportPart, ExportPlan } from "@library/schema";
 import { z } from "zod";
 import { FILE_PREFIXES, type MemberTable } from "./account-removal";
 import { KEPT } from "./retention";
+import { registerOf } from "./store/database";
+import { PLACE } from "./store/places";
 import { type ZipEntry, zip } from "./zip";
 
 /** Items in one archive of items. */
@@ -365,11 +367,18 @@ const frontMatter = (fields: Record<string, unknown>): string =>
     .map(([name, value]) => `${name}: ${JSON.stringify(value)}`)
     .join("\n")}\n---\n\n`;
 
-/** The first archive: what this is, every table as JSON, and pages and drafts to read. */
+/**
+ * The first archive: what this is, every table as JSON, and pages and drafts to read. A table is
+ * read where it lives (`PLACE`): the library's from the library, the account's from the register.
+ */
 async function* dataEntries(db: D1Database, userId: string): AsyncGenerator<ZipEntry> {
   const at = Date.now();
+  // `db` is the library. What the account keeps outside it (its sessions, its devices, what it
+  // used) is the register's, which is this database until the library is in a store of its own.
+  const register = registerOf(db);
+  const whereIs = (table: MemberTable) => (PLACE[table] === "store" ? db : register);
   yield { name: "README.md", at, body: bytesOf(readme(at)) };
-  const account = await db
+  const account = await register
     .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = ?`)
     .bind(userId)
     .first<Row>();
@@ -378,7 +387,7 @@ async function* dataEntries(db: D1Database, userId: string): AsyncGenerator<ZipE
   for (const [table, rule] of Object.entries(EXPORT) as [MemberTable, Rule][]) {
     if (!("in" in rule) || rule.in !== "data") continue;
     const rows = async function* () {
-      for await (const row of rowsOf(db, table, userId)) yield shown(row, rule.without);
+      for await (const row of rowsOf(whereIs(table), table, userId)) yield shown(row, rule.without);
     };
     yield { name: `data/${table}.json`, at, body: jsonList(rows()) };
   }

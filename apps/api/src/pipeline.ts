@@ -687,7 +687,7 @@ const STALLED_LIMIT = 50;
  * trigger; a second message for a stage that is in fact running finds it busy and waits.
  */
 export async function recoverStalledJobs(
-  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS">,
+  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS" | "MEMBER_STORE" | "ENVIRONMENT">,
   at = Date.now(),
 ): Promise<{ requeued: number; failed: number; reembeds: number }> {
   const stages = await stalledStages(env, at);

@@ -13,6 +13,7 @@ import type { ReembedProgress } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { Library } from "./library";
 import { registerOf } from "./store/database";
+import { libraryOf } from "./store/remote";
 import { deleteVectors, pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
 
 /** The order a run writes vectors in. */
@@ -47,11 +48,12 @@ async function countFor(db: D1Database, userId: string): Promise<number> {
 
 /** Starts a run for every account, replacing any unfinished one. */
 export async function startReembed(env: Env, model: string, at = Date.now()): Promise<number> {
-  const { results } = await env.DB.prepare("SELECT id FROM users WHERE removal_at IS NULL").all<{
-    id: string;
-  }>();
-  for (const { id } of results) {
-    const total = await countFor(env.DB, id);
+  const { results } = await env.DB.prepare(
+    "SELECT id, store FROM users WHERE removal_at IS NULL",
+  ).all<{ id: string; store: "shared" | "moving" | "own" }>();
+  for (const { id, store } of results) {
+    // Counted where the library is: a store of its own is asked, and the run is the register's.
+    const total = await countFor(libraryOf(env, id, store), id);
     await env.DB.prepare(
       `INSERT INTO reembeds (user_id, model, kind, cursor, done, total, started_at, updated_at, finished_at)
        VALUES (?, ?, ?, '', 0, ?, ?, ?, NULL)
@@ -283,17 +285,20 @@ export async function reembedBatch(
  * A library put back from a backup (docs/backups.md) has no vectors, since none are in a backup:
  * the keeper leaves a run without a model, which gets the one in use here.
  */
-async function nameRestored(env: Pick<Env, "DB" | "WORKLOADS">): Promise<void> {
+async function nameRestored(
+  env: Pick<Env, "DB" | "WORKLOADS" | "MEMBER_STORE" | "ENVIRONMENT">,
+): Promise<void> {
   const { results } = await env.DB.prepare(
-    "SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100",
-  ).all<{ user_id: string }>();
+    `SELECT r.user_id, u.store FROM reembeds r JOIN users u ON u.id = r.user_id
+     WHERE r.model = '' AND r.finished_at IS NULL LIMIT 100`,
+  ).all<{ user_id: string; store: "shared" | "moving" | "own" }>();
   if (!results.length) return;
   const { embed } = await effectiveConfig(env, { fresh: true });
-  for (const { user_id } of results)
+  for (const { user_id, store } of results)
     await env.DB.prepare(
       "UPDATE reembeds SET model = ?, total = ? WHERE user_id = ? AND model = '' AND finished_at IS NULL",
     )
-      .bind(embed.model, await countFor(env.DB, user_id), user_id)
+      .bind(embed.model, await countFor(libraryOf(env, user_id, store), user_id), user_id)
       .run();
 }
 
@@ -303,7 +308,7 @@ async function nameRestored(env: Pick<Env, "DB" | "WORKLOADS">): Promise<void> {
  * the account's search would stay on keywords for good. Part of the stalled-stage sweep.
  */
 export async function recoverStalledReembeds(
-  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
+  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS" | "MEMBER_STORE" | "ENVIRONMENT">,
   stalledAfter: number,
   at = Date.now(),
 ): Promise<number> {
