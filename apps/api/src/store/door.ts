@@ -90,6 +90,10 @@ export const IN_STORE = [
   "GET /pitches/:id",
   "GET /drafts",
   "GET /drafts/:id",
+  // Reads whose part of the register is asked through `registerOf` (decision 1007).
+  "GET /search",
+  "GET /membership",
+  "GET /membership/card",
   // Changes.
   "PATCH /items/:id",
   "POST /items/:id/report",
@@ -122,7 +126,22 @@ export const IN_STORE = [
   "DELETE /drafts/:id",
   "POST /drafts/:id/publish",
   "DELETE /drafts/:id/publish",
+  "PATCH /membership",
+  "POST /activity/:id/undo",
 ] as const;
+
+/**
+ * Routes of `IN_STORE` that also ask the register, each with what it asks. The code that asks
+ * finds the register from the library's database (`registerOf`, decision 1007), so inside a
+ * store the question goes to D1 and the store refuses nothing.
+ */
+export const WITH_REGISTER: Record<string, string> = {
+  "GET /search": "the month's fair-use level, the AI settings and whether vectors are rewritten",
+  "GET /membership": "the month's fair-use level",
+  "GET /membership/card": "the account's name, its date and its number",
+  "PATCH /membership": "the month's fair-use level",
+  "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
+};
 
 /** Routes that reach nothing of a library, and so stay with the register for every member. */
 export const AT_REGISTER = [

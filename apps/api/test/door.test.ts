@@ -1,12 +1,12 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { CONTRACT } from "@library/schema/contract";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { Library } from "../src/library";
-import { outsideStore, storeDatabase, tablesIn } from "../src/store/database";
+import { hearRefusals, outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
   IN_STORE,
@@ -15,14 +15,24 @@ import {
   STORE_JURISDICTION,
   storeOf,
   TRIAL_HEADER,
+  WITH_REGISTER,
 } from "../src/store/door";
-import { MEMBER_HEADER } from "../src/store/member-store";
+import { MEMBER_HEADER, useStoreBindings } from "../src/store/member-store";
 import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
+import { vectorId } from "../src/vectors";
 import { QUERIES as ASKED, BODIES } from "./bodies";
-import { call, createUser, queued, settleBackground, testEnv, withPortalSetting } from "./helpers";
+import {
+  call,
+  createUser,
+  queued,
+  settleBackground,
+  testEnv,
+  vectors,
+  withPortalSetting,
+} from "./helpers";
 import { seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
@@ -43,6 +53,18 @@ const MIGRATIONS = import.meta.glob("../migrations/*.sql", {
 }) as Record<string, string>;
 
 /** A member whose library is their own store, with one page in it. */
+// A store runs on the stand-ins the Worker's tests run on, and every statement a store refuses
+// is heard: much of what a route does beside its answer catches its own failures.
+const refusals: string[] = [];
+beforeAll(() => {
+  useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST }));
+  hearRefusals((table) => refusals.push(table));
+});
+afterAll(() => {
+  useStoreBindings(null);
+  hearRefusals(null);
+});
+
 async function ownMember(title: string) {
   const user = await createUser(title);
   await env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(user.id).run();
@@ -280,7 +302,6 @@ const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 const QUEUE = "it hands work to the queue, which still reads the database (#557)";
 const MARKS =
   "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
-const LEDGER = "a model's call is admitted and booked in the register's ledger";
 const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
 const WAY = "it asks for a passkey check, so it was not measured at work";
 
@@ -289,9 +310,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  * yet" for these until #556 splits them.
  */
 const NOT_YET: Record<string, string> = {
-  "GET /search": "the month's ledger and the AI settings are the register's",
-  "GET /membership": "the fair-use level is counted from the register's ledger",
-  "GET /membership/card": "the member's name and number are the register's",
   "GET /membership/export/archive": "the archive is written from every table of the account",
   "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
   "POST /items": QUEUE,
@@ -311,12 +329,9 @@ const NOT_YET: Record<string, string> = {
   "POST /webmcp/items/{id}/highlights": MARKS,
   "POST /webmcp/items/{id}/notes": MARKS,
   "POST /webmcp/pages/{id}/comments": MARKS,
-  "POST /chat": LEDGER,
-  "PATCH /membership": LEDGER,
+  "POST /chat": "the message goes to the Librarian, which still reads the database (#557)",
   "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
   "POST /pitches/{id}/draft": "a pitch with no draft yet asks the Librarian for one (#557)",
-  "POST /activity/{id}/undo":
-    "an undo that brings a page back embeds it again, a model's call booked in the register",
   "DELETE /items/{id}": UNMEASURED,
   "POST /items/{id}/restore": UNMEASURED,
   "PUT /items/{id}/media/place": UNMEASURED,
@@ -375,6 +390,7 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
       for (const name of tablesIn(sql)) {
         const table = PLACE[name];
         if (table === undefined) continue;
+        if (reading.replace(/\{(\w+)\}/g, ":$1") in WITH_REGISTER && table !== "store") continue;
         if ((place === "store") !== (table === "store")) strayed.push(`${reading}: ${name}`);
       }
     });
@@ -398,7 +414,10 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     expect(await moveToStore(alice.id)).toBeGreaterThan(20);
     const differs: string[] = [];
     for (const read of inStore) {
+      refusals.length = 0;
       const now = await said(await call(address(read), { cookie: alice.cookie }));
+      if (refusals.length > 0)
+        differs.push(`${read.name}: the store refused ${refusals.join(", ")}`);
       if (now !== before.get(read.name)) {
         const was = before.get(read.name) ?? "";
         let at = 0;
@@ -484,8 +503,12 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
 
       // In the store first, on a copy: the database still holds the library as it was.
       await moveToStore(alice.id);
+      const asksRegister = change.name.replace(/\{(\w+)\}/g, ":$1") in WITH_REGISTER;
+      refusals.length = 0;
       const there = await answer(await send());
       await settleBackground();
+      if (refusals.length > 0)
+        problems.push(`${change.name}: the store refused ${refusals.join(", ")}`);
       const toQueue = queued.length;
       queued.length = 0;
       const store = storeOf(env, alice.id);
@@ -504,7 +527,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       const strayed = new Set<string>();
       const heard = counting(testEnv.DB, (sql) => {
         for (const name of tablesIn(sql))
-          if (PLACE[name] !== undefined && PLACE[name] !== "store") strayed.add(name);
+          if (PLACE[name] !== undefined && PLACE[name] !== "store" && !asksRegister)
+            strayed.add(name);
       });
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
@@ -550,6 +574,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     // give the whole environment only to what is named here, with what that does with it.
     const WHOLE: Record<string, string> = {
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
+      "POST /activity/:id/undo":
+        "an undo that brings a page back embeds it again: the vectors, and a model whose ledger finds the register (registerOf)",
     };
     const source = SOURCES["../src/index.ts"] ?? "";
     const problems: string[] = [];
@@ -576,7 +602,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     expect(Object.keys(WHOLE).filter((route) => !IN_STORE.includes(route as never))).toEqual([]);
   });
 
-  it("reaches the bucket from a store, where a change keeps or deletes a file", async () => {
+  it("reaches the bucket and the vectors from a store, where a change deletes there", async () => {
     // A store is given the Worker's own bindings, so what a change does outside the tables it
     // does from there as well: a capture's picture goes with its highlight.
     const alice = await createUser("Alice, a capture in a store");
@@ -588,6 +614,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     )
       .bind(key, alice.id, library.highlight)
       .run();
+    const vector = vectorId("highlight", library.highlight);
+    await vectors.upsert([{ id: vector, values: [1], namespace: alice.id }]);
     await moveToStore(alice.id);
     const shown = await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie });
     expect(shown.status).toBe(200);
@@ -600,6 +628,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     expect(removed.status).toBe(204);
     await settleBackground();
     expect(await env.SNAPSHOTS.head(key)).toBeNull();
+    // And its vector, from the index the store was given.
+    expect(vectors.vectors.has(`${alice.id}|${vector}`)).toBe(false);
     expect(
       (await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie })).status,
     ).toBe(404);
@@ -965,9 +995,9 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
   it("answers nothing of a library from the database once it has moved", async () => {
     const alice = await ownMember("Moved");
     // A route that has not been brought over says so, and shows no empty library.
-    const search = await call("/search?q=moved", { cookie: alice.cookie });
-    expect(search.status).toBe(503);
-    expect(await search.json()).toEqual({ error: NOT_MOVED });
+    const archive = await call("/membership/export/archive", { cookie: alice.cookie });
+    expect(archive.status).toBe(503);
+    expect(await archive.json()).toEqual({ error: NOT_MOVED });
     const save = await call("/items", {
       method: "POST",
       cookie: alice.cookie,
@@ -1021,12 +1051,13 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       production,
     );
     expect(((await refused.json()) as { items: unknown[] }).items).toHaveLength(1);
-    // It never opens a route the store does not answer.
-    const search = await call("/search?q=carol", {
+    // It never opens a route the store does not answer: the archive is still the database's.
+    const archive = await call("/membership/export/archive", {
       cookie: carol.cookie,
       headers: { [TRIAL_HEADER]: "1" },
     });
-    expect(search.status).toBe(200);
+    expect(archive.status).not.toBe(503);
+    await archive.body?.cancel().catch(() => {});
     forgetSessions();
   });
 });

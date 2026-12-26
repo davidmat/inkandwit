@@ -18,7 +18,6 @@ const SPLITS = {
     "the admin's list of shared pages: the register keeps which accounts have an open share, and each of those stores answers for its own (#558)",
   statistics:
     "a day's counts over every account: each store counts its own day, and the register adds what the stores hand it (#558)",
-  card: "the member's card: the account's line comes from the register and the counts from the store, put together in code (#556)",
   audited:
     "an admin opens a shared page: the audit record is written in the register first, and the store then marks the share as opened (#558)",
   push: "who is sent a push: the devices are the register's, and the store tells the register when its member turns a kind of push on or off (#557)",
@@ -70,8 +69,6 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
     "alarm",
   "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #d9603980":
     "alarm",
-  "membership.ts: SELECT u.name, u.created_at AS since, (SELECT COUNT(*) FROM users o WHERE o.created_at < u #a6d5ce61":
-    "card",
   'periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenSql("sources.use #4c7baf9d':
     "alarm",
   "pipeline.ts: SELECT user_id, item_id, stage, target_id, attempts FROM jobs j WHERE status IN ('queued', #121dfc15":

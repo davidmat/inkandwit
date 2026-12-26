@@ -13,6 +13,7 @@
  * - A member is shown no amount, no share and no setting: only that the Librarian is resting,
  *   and until when (`librarianRest`). The admin sees the figures in the portal.
  */
+
 import { type BudgetLevel, budgetLevel, monthStart, nextMonthStart, worse } from "@library/ai";
 import {
   ALLOWANCE_MAX_EUR,
@@ -24,6 +25,7 @@ import {
   STORAGE_MAX_GB,
 } from "@library/schema";
 import { type Actor, auditRecord, settingsBefore } from "./admin-audit";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
 const KEYS: Record<keyof FairUse, string> = {
@@ -168,10 +170,12 @@ export async function storageLimitBytes(db: D1Database): Promise<number> {
  * better than "essential-only" once everyone together has reached the ceiling.
  */
 export async function fairUseLevel(
-  db: D1Database,
+  given: D1Database,
   userId: string,
   at = now(),
 ): Promise<BudgetLevel> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const row = await db
     .prepare(
       `SELECT
@@ -385,11 +389,13 @@ export const X_WORKLOAD = "x";
  * stopped under it) leaves its hold, which costs the member posts of that day and nobody money.
  */
 export async function holdXPosts(
-  db: D1Database,
+  given: D1Database,
   userId: string,
   posts: number,
   at = now(),
 ): Promise<string | null> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   if (posts <= 0) return null;
   if ((await fairUseLevel(db, userId, at)) === "resting") return null;
   const stored = await db
@@ -411,7 +417,9 @@ export async function holdXPosts(
 }
 
 /** Whether everyone together has reached the month's ceiling: the app's own upkeep waits then. */
-export async function atCeiling(db: D1Database, at = now()): Promise<boolean> {
+export async function atCeiling(given: D1Database, at = now()): Promise<boolean> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const row = await db
     .prepare(
       `SELECT (SELECT micro_eur FROM spend_months WHERE month = ?1) AS everyone,

@@ -12,6 +12,7 @@
  * Nothing of a library is kept by any of it: a failure is stored as a kind, never as the error's
  * words, which can hold a saved page's address or a search's words (decision 763).
  */
+
 import {
   INTEGRATION_FAILURES,
   type Integration,
@@ -19,6 +20,7 @@ import {
   integrationFigures,
 } from "@library/schema";
 import { dayStart } from "../fair-use";
+import { registerOf } from "../store/database";
 import { now } from "../util";
 
 /** The row of `portal_settings` that holds a service's switch. No row means on. */
@@ -27,7 +29,9 @@ export function switchKey(id: Integration): string {
 }
 
 /** Whether the admin has the service on. It is on until it is turned off. */
-export async function integrationOn(db: D1Database, id: Integration): Promise<boolean> {
+export async function integrationOn(given: D1Database, id: Integration): Promise<boolean> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const row = await db
     .prepare("SELECT value FROM portal_settings WHERE key = ?")
     .bind(switchKey(id))
@@ -86,12 +90,14 @@ const ADD_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)
  * and goes no further.
  */
 export async function recordCall(
-  db: D1Database,
+  given: D1Database,
   id: Integration,
   ms: number,
   failure: IntegrationFailure | null,
   at = now(),
 ): Promise<void> {
+  // The register's, wherever the caller's library is (decision 1007).
+  const db = registerOf(given);
   const figures = integrationFigures(id);
   const day = dayStart(at);
   // A kind from the list, whatever a caller passed: the column never holds free text.
