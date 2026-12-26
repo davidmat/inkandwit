@@ -61,7 +61,7 @@ final class ScreensTests: XCTestCase {
         app.terminate()
 
         for (item, name, words) in [
-            ("p1", "pdf", "A demo page in place"), ("r1", "recording", "We print on Thursdays"),
+            ("p1", "pdf", "A demo page in place"), ("rec1", "recording", "We print on Thursdays"),
             ("v1", "video", "general methods"),
         ] {
             let media = open(["-item", item], dark: dark)
@@ -310,7 +310,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testARecordingPlaysFromALineOfItsTranscript() {
-        let app = open(["-item", "r1"])
+        let app = open(["-item", "rec1"])
         let play = app.buttons["Play"]
         XCTAssert(play.waitForExistence(timeout: 60))
         let line = text(app, "When the second colour")
