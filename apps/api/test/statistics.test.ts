@@ -151,6 +151,8 @@ describe("the daily roll-up", () => {
     expect(items).toBeGreaterThanOrEqual(4);
     delete daily.pages;
     delete daily.bytes;
+    // And so are the stores of members another file moved, once one of them looked at its work.
+    for (const name of ["stores", "stores.bytes", "stores.near"]) delete daily[name];
     expect(daily).toEqual({
       "members.joined": 1,
       "members.active": 2,
