@@ -43,7 +43,7 @@ import {
   visualPassItem,
 } from "./media";
 import { describeCapture } from "./media-captures";
-import { accountKept, accountOpen, accountOpenSql } from "./members";
+import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
@@ -690,12 +690,26 @@ export async function recoverStalledJobs(
   env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS">,
   at = Date.now(),
 ): Promise<{ requeued: number; failed: number; reembeds: number }> {
+  const stages = await stalledStages(env, at);
+  // A re-embedding run is not a job row: its stalls are found by its own time (#261).
+  const reembeds = await recoverStalledReembeds(env, STALLED_AFTER_MS, at);
+  return { ...stages, reembeds };
+}
+
+/**
+ * The stages of the library `env.DB` holds that did not finish: every member's in the database,
+ * and its one member's in a store, whose alarm asks this (decision 1009).
+ */
+export async function stalledStages(
+  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS">,
+  at = Date.now(),
+): Promise<{ requeued: number; failed: number }> {
   // A video's or an episode's enrichment waits for its transcript, however long that takes: it is
   // not stalled while the transcript is still queued or running (issue #260). A transcript of
   // something in a body holds it back only this long: the summary is written again with it.
   const { results } = await env.DB.prepare(
     `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
-     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenSql("j.user_id")}
+     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
        AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
          AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.target_id = ''
          AND t.status IN ('queued', 'running')))
@@ -756,9 +770,7 @@ export async function recoverStalledJobs(
       console.error("stalled job", stage, itemId, (error as Error).message);
     }
   }
-  // A re-embedding run is not a job row: its stalls are found by its own time (#261).
-  const reembeds = await recoverStalledReembeds(env, STALLED_AFTER_MS, at);
-  return { requeued, failed, reembeds };
+  return { requeued, failed };
 }
 
 /** What an X post X does not show says, in the item's failure (#278). */

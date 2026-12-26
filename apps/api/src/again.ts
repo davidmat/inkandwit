@@ -14,7 +14,7 @@ import type { DeadLetters } from "@library/schema";
 import { type Actor, auditRecord } from "./admin-audit";
 import type { JobMessage } from "./jobs";
 import { Library, nextTry, type Stage } from "./library";
-import { accountOpenSql } from "./members";
+import { accountOpenIn, accountOpenSql } from "./members";
 import { messageOf, type PipelineMessage } from "./pipeline";
 import { newId, now } from "./util";
 
@@ -91,13 +91,31 @@ export async function tryAgain(
   env: Pick<Env, "DB" | "INGEST">,
   at = now(),
 ): Promise<{ again: number }> {
+  let again = await stagesAgain(env, at);
+  const { results: letters } = await env.DB.prepare(
+    `SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ?
+       AND ${accountOpenSql("d.user_id")} ORDER BY again_at LIMIT ${LIMIT}`,
+  )
+    .bind(at)
+    .all<LetterRow>();
+  again += await send(env, letters, (message) =>
+    message.stage === "job" ? message : { ...message, again: (message.again ?? 0) + 1 },
+  );
+  return { again };
+}
+
+/**
+ * The failed stages of the library `env.DB` holds whose time to be tried again has come: every
+ * member's in the database, its one member's in a store (decision 1009).
+ */
+export async function stagesAgain(env: Pick<Env, "DB" | "INGEST">, at = now()): Promise<number> {
   let again = 0;
   const { results: jobs } = await env.DB.prepare(
     // A page that waits for the switch of page rendering has a way of its own (`unrendered.ts`).
     `SELECT j.user_id, j.item_id, j.stage, j.target_id, j.again FROM jobs j
      JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
      WHERE j.again_at IS NOT NULL AND j.again_at <= ? AND j.status = 'failed'
-       AND j.unrendered_at IS NULL AND ${accountOpenSql("j.user_id")}
+       AND j.unrendered_at IS NULL AND ${accountOpenIn(env.DB, "j.user_id")}
      ORDER BY j.again_at LIMIT ${LIMIT}`,
   )
     .bind(at)
@@ -116,16 +134,7 @@ export async function tryAgain(
       console.error("could not try a stage again", job.stage, (error as Error).message);
     }
   }
-  const { results: letters } = await env.DB.prepare(
-    `SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ?
-       AND ${accountOpenSql("d.user_id")} ORDER BY again_at LIMIT ${LIMIT}`,
-  )
-    .bind(at)
-    .all<LetterRow>();
-  again += await send(env, letters, (message) =>
-    message.stage === "job" ? message : { ...message, again: (message.again ?? 0) + 1 },
-  );
-  return { again };
+  return again;
 }
 
 /** For the portal: how many messages are kept, by kind. What is in them is a member's. */

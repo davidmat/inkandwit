@@ -225,7 +225,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "cards.ts: EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ? #024db7d0":
     "part",
   "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?) #12500275": "part",
-  "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #5d69fe81":
+  "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #486d1748":
     "everyone",
   "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
     "parent",
@@ -246,7 +246,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "review.ts: (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topi #9cdeb1f8":
     "part",
-  "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #d9603980":
+  "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #6983aff2":
     "everyone",
   "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":
     "everyone",
@@ -273,7 +273,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "periodicals.ts: SELECT id, key, content_hash, state, deleted_at FROM entries WHERE source_id = ? AND key I #49da953e":
     "parent",
-  'periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenSql("sources.use #4c7baf9d':
+  'periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenIn(env.DB, "sour #a83d0bb7':
     "everyone",
   "periodicals.ts: UPDATE sources SET next_check_at = ? WHERE id IN (SELECT value FROM json_each(?)) #cf444031":
     "everyone",

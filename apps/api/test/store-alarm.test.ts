@@ -6,12 +6,16 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { stagesAgain } from "../src/again";
 import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
-import { librarianSchedule, publicistSchedule, TICK_MS } from "../src/agent/schedule";
+import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
 import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
+import { runSchedule } from "../src/periodicals";
+import { stalledStages } from "../src/pipeline";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
 import { libraryOf } from "../src/store/remote";
+import { TICK_MS } from "../src/store/upkeep";
 import { faux } from "./agent";
 import { call, createUser, queued, resetModels, settleBackground, testEnv } from "./helpers";
 import { type Library, seed } from "./isolation-seed";
@@ -110,9 +114,127 @@ describe("a store's alarm", () => {
     expect(next).toBeLessThanOrEqual(Date.now() + TICK_MS);
   }, 120_000);
 
+  it("does its library's housekeeping, and none of the copy the database has", async () => {
+    const at = Date.now();
+    await account("seen_at = ?", at);
+    const db = own();
+    const job = (target: string, status: string, updated: number, again: number | null) =>
+      db
+        .prepare(
+          `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at,
+             updated_at, again_at, again) VALUES (?, ?, ?, 'connect', ?, ?, 1, ?, ?, ?, 1)`,
+        )
+        .bind(crypto.randomUUID(), alice.id, library.item, target, status, updated, updated, again);
+    await db.batch([
+      // A stage that never finished, and one that failed and is to be tried again.
+      job("stalled-in-store", "queued", at - DAY, null),
+      job("again-in-store", "failed", at - DAY, at - 1),
+      db
+        .prepare("UPDATE cards SET state = 'new', fades_at = ? WHERE user_id = ? AND id = ?")
+        .bind(at - 1, alice.id, library.card),
+      db
+        .prepare("UPDATE sources SET next_check_at = ?, failures = 0 WHERE user_id = ? AND id = ?")
+        .bind(at - 1, alice.id, library.source),
+      db
+        .prepare("UPDATE chat_messages SET created_at = ? WHERE user_id = ? AND id = ?")
+        .bind(at - 8 * DAY, alice.id, library.chat),
+    ]);
+    const copy = async () =>
+      JSON.stringify(
+        await env.DB.batch(
+          ["jobs", "cards", "sources", "chat_messages", "entries"].map((table) =>
+            env.DB.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY id`).bind(alice.id),
+          ),
+        ).then((answers) => answers.map((answer) => answer.results)),
+      );
+    const before = await copy();
+    queued.length = 0;
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    await runs();
+    const sent = queued.map((message) => message as Record<string, unknown>);
+    queued.length = 0;
+    // Both stages are on their way again, the second as another try.
+    expect(sent).toContainEqual(
+      expect.objectContaining({ stage: "connect", userId: alice.id, itemId: library.item }),
+    );
+    expect(sent.filter((message) => message.stage === "connect")).toHaveLength(2);
+    expect(sent.some((message) => message.stage === "connect" && message.again === 1)).toBe(true);
+    // The subscription that was due is checked.
+    expect(sent).toContainEqual({ stage: "check", userId: alice.id, sourceId: library.source });
+    const kept = await db.batch<Record<string, unknown>>([
+      db
+        .prepare("SELECT state FROM cards WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.card),
+      db
+        .prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.chat),
+      db
+        .prepare("SELECT next_check_at AS due FROM sources WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.source),
+    ]);
+    // The card nobody touched has faded, and the Chat message of last week is gone.
+    expect(kept[0]?.results[0]?.state).toBe("faded");
+    expect(kept[1]?.results[0]?.n).toBe(0);
+    expect(kept[2]?.results[0]?.due).toBeGreaterThan(at);
+    // The rows the database still has of this library are nobody's work.
+    expect(await copy()).toBe(before);
+    // The shared schedule's steps leave them alone too.
+    await stalledStages(testEnv, at);
+    await stagesAgain(testEnv, at);
+    await runSchedule(testEnv, at);
+    expect(
+      queued.filter((message) => (message as { userId?: string }).userId === alice.id),
+    ).toEqual([]);
+    expect(await copy()).toBe(before);
+    queued.length = 0;
+  }, 120_000);
+
+  it("is awake for what waits in the library, and for a member's subscriptions for a month", async () => {
+    const at = Date.now();
+    const db = own();
+    const look = async () => {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      await runs();
+      queued.length = 0;
+      return alarm();
+    };
+    // Nothing on its way, nothing to try again, no card that will fade, no material that waits.
+    await db.batch([
+      db
+        .prepare("UPDATE jobs SET status = 'done', again_at = NULL WHERE user_id = ?")
+        .bind(alice.id),
+      db.prepare("UPDATE cards SET state = 'dismissed' WHERE user_id = ?").bind(alice.id),
+      db
+        .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+        .bind(at, alice.id),
+      db
+        .prepare("UPDATE sources SET next_check_at = ? WHERE user_id = ?")
+        .bind(at + 2 * DAY, alice.id),
+    ]);
+    // Away for four days: the Librarian is not asked, and the subscription is still read.
+    await account("seen_at = ?", at - 4 * DAY);
+    expect(await look()).toBe(at + 2 * DAY);
+    // A member's request brings a look that is far off nearer.
+    expect((await call("/shelves", { cookie: alice.cookie })).status).toBe(200);
+    expect(await alarm()).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
+    // Away for more than the month an entry lives: nothing is read for nobody.
+    await account("seen_at = ?", at - 31 * DAY);
+    expect(await look()).toBeNull();
+    // A card that will fade wakes it for that, whoever is away.
+    await db
+      .prepare("UPDATE cards SET state = 'seen', fades_at = ? WHERE user_id = ? AND id = ?")
+      .bind(at + 3 * DAY, alice.id, library.card)
+      .run();
+    expect(await look()).toBe(at + 3 * DAY);
+    await db.prepare("UPDATE cards SET state = 'dismissed' WHERE user_id = ?").bind(alice.id).run();
+    await noAlarm();
+  }, 120_000);
+
   it("sleeps when its member is away and nothing waits", async () => {
     const at = Date.now();
-    await account("seen_at = ?", at - 4 * DAY);
+    await account("seen_at = ?", at - 31 * DAY);
     await own()
       .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
       .bind(at, alice.id)

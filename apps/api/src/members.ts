@@ -53,10 +53,15 @@ export const accountOpenSql = (column: string) =>
 /**
  * `accountOpenSql` for a statement on a library's database, wherever the library is. A member's
  * store has no accounts: what works there for its member (the store's alarm) has asked the
- * register whether the account is open before it starts, so the statement asks nothing.
+ * register whether the account is open before it starts, so the statement asks nothing. In the
+ * database it also leaves out a member whose library is in a store: rows of theirs that are still
+ * here (while a move ends, #560) are nobody's work.
  */
 export const accountOpenIn = (db: D1Database, column: string) =>
-  registerOf(db) === db ? accountOpenSql(column) : "1 = 1";
+  registerOf(db) === db
+    ? `EXISTS (SELECT 1 FROM users WHERE users.id = ${column} AND users.paused_at IS NULL
+        AND users.store <> 'own')`
+    : "1 = 1";
 
 interface AccountRow {
   admin: number;
