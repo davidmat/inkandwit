@@ -239,6 +239,14 @@ export const AT_REGISTER = [
   "POST /push/apps",
   "DELETE /push/devices/:id",
   "POST /push/devices/:id/test",
+  // The account itself: its address, the ways into it, and leaving. An account whose library is
+  // in a store is closed like any other; the store is emptied when its time has come.
+  "POST /membership/email",
+  "POST /membership/passkeys/options",
+  "POST /membership/passkeys/verify",
+  "DELETE /membership/passkeys/:id",
+  "DELETE /membership/google",
+  "POST /membership/leave",
 ] as const;
 
 /** What a member whose library has moved is told about a route that has not. */
