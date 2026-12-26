@@ -325,6 +325,7 @@ struct NotificationsScreen: View {
             }
             .font(.label)
             .foregroundStyle(Ink.ink)
+            .tint(Ink.action.color)
             .onPaper()
         }
         .navigationTitle(MembershipPart.notifications.words)
