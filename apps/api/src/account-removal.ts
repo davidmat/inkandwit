@@ -72,6 +72,7 @@ export const MEMBER_TABLES = [
   "recall",
   "reembeds",
   "renditions",
+  "report_marks",
   "reports",
   "run_scores",
   "search_index",

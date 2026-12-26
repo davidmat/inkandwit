@@ -17,6 +17,7 @@ import { rewriteOldSummaries } from "../enrichment";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
 import { memberPush } from "../push";
+import { endExpiredReports } from "../reports";
 import { retentionDue, runRetention } from "../retention";
 import { retryUnrendered } from "../unrendered";
 import { now } from "../util";
@@ -90,6 +91,8 @@ export async function memberUpkeep(
     for (const userId of await usersWithUnreported(library)) await reportChanges(library, userId);
     await pruneChat(library, at);
   });
+  // A share with the admin that its member stopped, or that ran out, leaves the library.
+  await part("reports", () => endExpiredReports(library, at));
   // After the cards are made and faded: the member is told of a new one, once a day at most.
   let tells: number | null = null;
   await part("push", async () => {
@@ -114,7 +117,8 @@ export async function memberUpkeep(
               AND j.unrendered_at IS NULL) AS again,
          (SELECT MIN(fades_at) FROM cards WHERE user_id = ?1 AND state IN ('new', 'seen')
             AND deleted_at IS NULL) AS fades,
-         (SELECT MIN(next_check_at) FROM sources WHERE user_id = ?1 AND deleted_at IS NULL) AS due`,
+         (SELECT MIN(next_check_at) FROM sources WHERE user_id = ?1 AND deleted_at IS NULL) AS due,
+         (SELECT MIN(expires_at) FROM reports WHERE user_id = ?1 AND ended_at IS NULL) AS shares`,
     )
     .bind(id)
     .first<{
@@ -122,6 +126,7 @@ export async function memberUpkeep(
       again: number | null;
       fades: number | null;
       due: number | null;
+      shares: number | null;
     }>();
   const times = [
     // A stage on its way is looked at again at the schedule's step while the member is around.
@@ -131,6 +136,7 @@ export async function memberUpkeep(
     waits?.again ?? null,
     waits?.fades ?? null,
     reads ? (waits?.due ?? null) : null,
+    waits?.shares ?? null,
     leaves,
     tells,
   ].filter((time): time is number => time !== null);

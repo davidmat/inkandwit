@@ -97,6 +97,9 @@ export const EXPORT: Record<MemberTable, Rule> = {
   reembeds: { out: "How far a change to the search index got; nothing about you" },
   relation_types: DATA,
   renditions: WITH_ITEM,
+  report_marks: {
+    out: "Where a page you shared with the admin is found; the share itself is in reports",
+  },
   reports: DATA,
   run_scores: { in: "data", without: ["cost_micro_eur"] },
   search_index: { out: "Repeats the text of your items, highlights, notes and pages" },

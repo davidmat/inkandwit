@@ -132,6 +132,11 @@ export const KEPT: Record<string, Kept> = {
     what: "A page shared with the admin with Report a problem",
   },
 
+  report_marks: {
+    how: "As long as the share it points to",
+    what: "Where a page shared with the admin is: whose, and until when",
+  },
+
   // The Encyclopedia.
   pages: { how: WITH_LIBRARY, what: "Encyclopedia pages" },
   page_revisions: {

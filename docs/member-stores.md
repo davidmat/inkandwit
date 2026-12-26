@@ -143,7 +143,7 @@ Built with [#555](https://github.com/davidmat/inkandwit/issues/555) (decision 10
 | Backups: the keeper copies the database | Each store writes its own copy, through the keeper, into the keeper's bucket; the register is copied as today. Restoring one member no longer touches another |
 | Removing an account: rows deleted table by table | The store is emptied whole, then the register's rows |
 | Export: read from the shared tables | Written by the store |
-| A page shared with the admin (Reports) | Read through the store, by the same three methods |
+| A page shared with the admin (Reports) | Read through the store, by the same three methods (built, decision 1153: see "Reports, as built") |
 | Re-embedding every library | Asked of each store through the queue |
 
 ## Where a store is
@@ -185,3 +185,15 @@ Decision 1152, [#558](https://github.com/davidmat/inkandwit/issues/558). The ste
 - **When a store is emptied.** An account's removal takes what the store told it holds back out of the running sum (`untellStatistics`, in `MemberStore.forget`). What it told of a day stays, so a closed day keeps its totals.
 
 The register is written before the store's note. Should the note fail to be kept after the register took the difference, the next look tells that difference again: a figure may then be counted twice for one store and one look, which was preferred to a figure that is lost.
+
+## Reports, as built
+
+Decision 1153, [#558](https://github.com/davidmat/inkandwit/issues/558). A page shared with the admin is a row of `reports` in its member's library, with the member's words. For a library in a store the portal cannot ask every store whether it holds one, so:
+
+- **A mark in the register.** When a library in a store takes a share, it first writes a mark to the register (`report_marks`: the share's id, its member, when it runs out). The mark holds none of the member's words, and a library in the database needs none.
+- **The portal reads the store.** The three methods (`reports`, `report`, `reportCopy`) take the shares of the database's libraries as before, and for each mark ask its member's store for the share as it is now, with the same conditions: open, not run out, the page not in Deleted. Whether the account is on its way out is asked of the register, with the mark. A mark whose share is gone shows nothing, and a store that does not answer holds up no other member's share. The count on the portal's first page is of the marks, and asks no store: it can say one more than the list shows for a share whose page went to Deleted, until the share runs out.
+- **The audit record first.** In the database the record and the member's "opened" are one batch. For a store they are in two places: the record is written to the register first, then "opened" to the store, so nothing is shown without its record.
+- **How a mark goes.** Stopping a share (from the page, or with Undo in the activity log) takes its mark away; the `removals` step deletes the marks of shares that ran out; an account's removal deletes its marks with its other rows. The store's own housekeeping deletes the ended rows of `reports`, as the same step does for the database, and wakes for the day a share runs out.
+
+The mover ([#560](https://github.com/davidmat/inkandwit/issues/560)) writes a mark for each share that is open when a library moves.
+

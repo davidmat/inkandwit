@@ -27,7 +27,7 @@ import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
-import { endExpiredReports } from "./reports";
+import { endExpiredReports, forgetReportMarks } from "./reports";
 import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
@@ -195,6 +195,7 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
       const invites = await forgetUnusedInvites(env.DB, at);
       const trips = await forgetRoundTrips(env.DB, at);
       const reports = await endExpiredReports(env.DB, at);
+      await forgetReportMarks(env.DB, at);
       return { ...(await runRemovals(env, at)), requests, invites, links, trips, reports };
     }
   }

@@ -951,7 +951,7 @@ describe("the audit log", () => {
     // A shared page is not read, and its copy not handed out, without the record of it.
     const page = await sharedPage("Shares and is not read");
     const queuedBySave = queued.length;
-    await expect(readReport(env.DB, lost, page.share)).rejects.toThrow();
+    await expect(readReport(testEnv, lost, page.share)).rejects.toThrow();
     expect(await count("reports WHERE id = ? AND opened_at IS NULL", page.share)).toBe(1);
     const copies = { ...testEnv, SNAPSHOTS: { get: () => expect.unreachable() } as never };
     await expect(readReportCopy(copies, lost, page.share)).rejects.toThrow(/CHECK|constraint/);

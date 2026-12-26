@@ -54,7 +54,15 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // What was spent and used: one ledger for every account, which a limit is counted from.
   ...register("usage", "spend_months", "run_scores", "member_storage"),
   // The schedule, its figures, and what the queue gave up on.
-  ...register("job_runs", "stat_days", "stat_rolls", "stat_stores", "dead_letters", "reembeds"),
+  ...register(
+    "job_runs",
+    "stat_days",
+    "stat_rolls",
+    "stat_stores",
+    "report_marks",
+    "dead_letters",
+    "reembeds",
+  ),
   // Where a push goes: the step that sends them looks at every device at once.
   ...register("push_devices", "push_sends"),
   // The app's own dealings with X: what it read in a day, and X's reports of what changed.

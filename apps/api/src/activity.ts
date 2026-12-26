@@ -445,6 +445,12 @@ export class Activities {
         throw error;
       }
     }
+    // A share that was stopped is no longer marked in the register (a library in a store).
+    const ended = steps.flatMap((step) => (step.op === "end_share" ? [step.id] : []));
+    if (ended.length) {
+      const { unmark } = await import("./reports");
+      for (const share of ended) await unmark(this.db, this.userId, share);
+    }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
