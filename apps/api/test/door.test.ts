@@ -5,7 +5,7 @@ import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { forgetSessions } from "../src/auth";
 import { Library } from "../src/library";
-import { outsideStore, storeDatabase } from "../src/store/database";
+import { outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
   IN_STORE,
@@ -312,10 +312,10 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     const strayed: string[] = [];
     const heard = counting(testEnv.DB, (sql) => {
       const place = READS.find((read) => read.name === reading)?.place;
-      for (const match of sql.matchAll(/\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)/gi)) {
-        const table = PLACE[match[1] as string];
+      for (const name of tablesIn(sql)) {
+        const table = PLACE[name];
         if (table === undefined) continue;
-        if ((place === "store") !== (table === "store")) strayed.push(`${reading}: ${match[1]}`);
+        if ((place === "store") !== (table === "store")) strayed.push(`${reading}: ${name}`);
       }
     });
     const before = new Map<string, string>();
