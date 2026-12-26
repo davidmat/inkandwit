@@ -5,6 +5,7 @@
  * the member has been here lately. Runs a member asks for (Chat, a comment, a draft) and what a
  * save sets off (the pipeline, a compile) are not held by any of this.
  */
+import { registerOf } from "../store/database";
 import { now } from "../util";
 
 const HOUR = 3600_000;
@@ -39,7 +40,8 @@ export async function noteSeen(
 
 /** Whether the member was seen in the last `SEEN_WITHIN_MS`. */
 export async function seenLately(db: D1Database, userId: string, at = now()): Promise<boolean> {
-  const row = await db
+  // Asked with the member's library, wherever it is: the account's row is the register's.
+  const row = await registerOf(db)
     .prepare(`SELECT 1 AS seen FROM users u WHERE u.id = ? AND ${seenSql("u")}`)
     .bind(userId, at - SEEN_WITHIN_MS)
     .first<{ seen: number }>();

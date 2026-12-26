@@ -11,6 +11,7 @@ import { reportChanges } from "./cards";
 import { itemLabel, LibrarianActions } from "./librarian";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { interestWeight, Members, siteOf } from "./membership";
+import { registerOf } from "./store/database";
 import { now } from "./util";
 
 const DAY = 24 * 3600_000;
@@ -77,7 +78,8 @@ export async function dailyReview(
 
   // Aging is housekeeping: it is reported on the day's one changes card, each move with its undo.
   const cardId = moved.length ? await reportChanges(db, userId, at) : null;
-  await db
+  // The account's row is the register's, wherever the library is.
+  await registerOf(db)
     .prepare("UPDATE users SET librarian_review_at = ? WHERE id = ?")
     // A batch that fully moved may leave more behind: come back on the next scheduled check, not
     // tomorrow. Items that failed to move would match again, so a batch with failures waits a day.

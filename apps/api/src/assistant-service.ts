@@ -546,8 +546,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { question: string },
   ): Promise<AssistantAnswer | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
+    // The member's Librarian works where the library is, so a question waits for nothing.
     const question = input.question.trim().slice(0, 4000);
     if (!question) return { error: "ask a question" };
     try {

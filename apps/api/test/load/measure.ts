@@ -115,6 +115,8 @@ export async function measureStoreReads(
     for (const o of CONTRACT) {
       const route = `GET ${o.path.replace(/\{(\w+)\}/g, ":$1")}`;
       if (o.method !== "get" || !IN_STORE.includes(route as never)) continue;
+      // An answer's stream is read while it is written, which this rig does not wait for.
+      if (NOT_CALLED.has(o.path)) continue;
       const path = pathFor(o, library);
       if (!path) throw new Error(`${o.path}: no line in OWNED`);
       const name = `GET ${o.path}`;
