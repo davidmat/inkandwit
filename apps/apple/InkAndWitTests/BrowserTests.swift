@@ -46,6 +46,15 @@ import WebKit
         #expect(!Browser.isPage(nil))
     }
 
+    @Test func aPageOfAnotherSiteIsAskedAbout() {
+        let item = "https://www.example.com/story"
+        #expect(Browser.isElsewhere(URL(string: "https://login.example.org/"), than: item))
+        #expect(!Browser.isElsewhere(URL(string: "https://Example.com/story?ok"), than: item))
+        #expect(!Browser.isElsewhere(URL(string: "https://members.example.com/story"), than: item))
+        #expect(!Browser.isElsewhere(URL(string: "about:blank"), than: item))
+        #expect(!Browser.isElsewhere(nil, than: item))
+    }
+
     private func wait(for isSo: () async -> Bool) async throws {
         for _ in 0..<100 {
             if await isSo() { return }

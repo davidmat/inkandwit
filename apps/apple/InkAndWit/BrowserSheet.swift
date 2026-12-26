@@ -40,6 +40,16 @@ final class Browser: NSObject {
         if view.url == nil { view.load(URLRequest(url: address)) } else { view.reload() }
     }
 
+    /// Whether an address is of another site than the item's: a sign-in elsewhere, or a link that
+    /// was followed. The last two parts of a name are its site, which is near enough to ask by.
+    static func isElsewhere(_ address: URL?, than item: String) -> Bool {
+        func site(_ url: URL?) -> [Substring]? {
+            (url?.host()?.lowercased().split(separator: ".").suffix(2)).map { Array($0) }
+        }
+        guard let here = site(address), let there = site(URL(string: item)) else { return false }
+        return here != there
+    }
+
     /// Sends the page as it stands here to the item it is of. True when the API has it.
     func keep(_ item: Item, with api: API) async -> Bool {
         guard !isKeeping else { return false }
@@ -140,6 +150,7 @@ struct BrowserSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var browser: Browser
+    @State private var isAsking = false
 
     init(item: Item, address: URL, kept: @escaping () -> Void) {
         self.item = item
@@ -181,9 +192,21 @@ struct BrowserSheet: View {
             .font(.meta)
             .foregroundStyle(browser.failure == nil ? Ink.inkMuted : Ink.danger)
             .multilineTextAlignment(.center)
-            Button(browser.isKeeping ? "Keeping…" : "Keep this page") { keep() }
-                .buttonStyle(FilledButton())
-                .disabled(browser.isKeeping || browser.isLoading)
+            Button(browser.isKeeping ? "Keeping…" : "Keep this page") {
+                if Browser.isElsewhere(browser.view.url, than: item.url) {
+                    isAsking = true
+                } else {
+                    keep()
+                }
+            }
+            .buttonStyle(FilledButton())
+            .disabled(browser.isKeeping || browser.isLoading)
+            .confirmationDialog(
+                "This page is on another site than the one you saved. It becomes the text of that one.",
+                isPresented: $isAsking, titleVisibility: .visible
+            ) {
+                Button("Keep it") { keep() }
+            }
         }
         .padding(Theme.margin)
         .frame(maxWidth: .infinity)
