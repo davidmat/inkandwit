@@ -221,9 +221,12 @@ export async function reembedBatch(
   message: ReembedMessage,
   modelInUse: string,
 ): Promise<void> {
-  const run = await env.DB.prepare(
-    "SELECT model, kind, cursor, done FROM reembeds WHERE user_id = ? AND finished_at IS NULL",
-  )
+  // The run's row is the register's, and what it embeds is the library's, wherever that is.
+  const register = registerOf(env.DB);
+  const run = await register
+    .prepare(
+      "SELECT model, kind, cursor, done FROM reembeds WHERE user_id = ? AND finished_at IS NULL",
+    )
     .bind(message.userId)
     .first<Run>();
   if (!run || run.model !== message.model) return;
@@ -256,10 +259,11 @@ export async function reembedBatch(
   const finishedKind = batch.length < REEMBED_BATCH;
   const nextKind = finishedKind ? (KINDS[KINDS.indexOf(kind) + 1] ?? "done") : kind;
   const nextCursor = finishedKind ? "" : (batch.at(-1)?.id ?? "");
-  const moved = await env.DB.prepare(
-    `UPDATE reembeds SET kind = ?, cursor = ?, done = done + ?, updated_at = ?, finished_at = ?
+  const moved = await register
+    .prepare(
+      `UPDATE reembeds SET kind = ?, cursor = ?, done = done + ?, updated_at = ?, finished_at = ?
      WHERE user_id = ? AND model = ? AND kind = ? AND cursor = ? AND finished_at IS NULL`,
-  )
+    )
     .bind(
       nextKind,
       nextCursor,

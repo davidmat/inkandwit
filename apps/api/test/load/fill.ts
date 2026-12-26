@@ -214,6 +214,9 @@ export async function fill(
         TITLES,
       ),
     ],
+    // Their time runs out a month later than a real entry's: the API's test files share one
+    // database, and a test that runs the schedule a month ahead would find these thousands due
+    // before its own entry, past what one run of the expiry takes.
     [
       "entries",
       made(
@@ -221,7 +224,7 @@ export async function fill(
          SELECT ?1 || '-n' || i, ?2, ?1 || '-s' || (i % 20), 'k' || i,
            'https://load.example/' || ?1 || '/entry/' || i, ${pick("?5")} || ' ' || i, ${pick("?6")},
            CASE i % 3 WHEN 0 THEN 'unread' ELSE 'read' END,
-           ?4 - i * ${MIN}, ?4 + 30 * 86400000, ?4 - i * ${MIN}, ?4 - i * ${MIN} FROM n`,
+           ?4 - i * ${MIN}, ?4 + 60 * 86400000, ?4 - i * ${MIN}, ?4 - i * ${MIN} FROM n`,
         Math.ceil(items / 2),
         TITLES,
         SHORT,

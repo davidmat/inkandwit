@@ -6,6 +6,7 @@
  */
 import { changeRow } from "../changes";
 import { accountOpenSql } from "../members";
+import { registerOf } from "../store/database";
 import { newId } from "../util";
 import { aboutLibraryIn } from "./text";
 
@@ -23,6 +24,11 @@ export function pendingStatements(
 ): D1PreparedStatement[] {
   // A page whose house-style rewrite is not done (decision 563) keeps that reason, even while a
   // run has it: the run's end clears it once the page passes (`giveBackUnfinishedStyle`).
+  // The time of the activity is in the account's row, where the schedule looks for it. A
+  // library in its member's store has no such row to write in the same batch: its mark is the
+  // row of `encyclopedia_pending` alone, until the store's alarm takes the schedule's place
+  // (#557).
+  const inDatabase = registerOf(db) === db;
   return [
     db
       .prepare(
@@ -34,7 +40,9 @@ export function pendingStatements(
            created_at = excluded.created_at, taken_at = NULL, given_back = 0`,
       )
       .bind(newId(), userId, targetType, targetId, reason, at),
-    db.prepare("UPDATE users SET encyclopedia_activity_at = ? WHERE id = ?").bind(at, userId),
+    ...(inDatabase
+      ? [db.prepare("UPDATE users SET encyclopedia_activity_at = ? WHERE id = ?").bind(at, userId)]
+      : []),
   ];
 }
 
