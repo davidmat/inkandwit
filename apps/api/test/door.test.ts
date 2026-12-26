@@ -1,0 +1,375 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { runRemovals } from "../src/account-removal";
+import { forgetSessions } from "../src/auth";
+import { Library } from "../src/library";
+import { outsideStore, storeDatabase } from "../src/store/database";
+import {
+  AT_REGISTER,
+  IN_STORE,
+  NOT_MOVED,
+  placeOf,
+  STORE_JURISDICTION,
+  storeOf,
+  TRIAL_HEADER,
+} from "../src/store/door";
+import { MEMBER_HEADER } from "../src/store/member-store";
+import { schemaOf, standInFor, upToDate } from "../src/store/schema";
+import { STORE_MIGRATIONS } from "../src/store/schema.gen";
+import { call, createUser, testEnv } from "./helpers";
+
+/**
+ * A member's store and the door to it (decisions 998 and 1005, #555). Nobody's library lives in
+ * a store yet, so these tests set the member's flag themselves and put a page into the store by
+ * hand, as the mover will (#560).
+ */
+
+const MIGRATIONS = import.meta.glob("../migrations/*.sql", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+}) as Record<string, string>;
+
+/** A member whose library is their own store, with one page in it. */
+async function ownMember(title: string) {
+  const user = await createUser(title);
+  await env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(user.id).run();
+  let itemId = "";
+  await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+    upToDate(state.storage);
+    standInFor(state.storage, user.id);
+    const db = storeDatabase(state.storage);
+    const at = Date.now();
+    itemId = crypto.randomUUID();
+    await db
+      .prepare(
+        `INSERT INTO items (id, user_id, url, title, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'ready', ?, ?)`,
+      )
+      .bind(itemId, user.id, `https://example.com/${itemId}`, title, at, at)
+      .run();
+  });
+  return { ...user, itemId };
+}
+
+// Under `STORE=1` every file already runs inside one store, and one object cannot open another.
+describe.skipIf(Boolean(env.STORE))("a member's store", () => {
+  it("carries the database's own migrations, every one", () => {
+    const files = Object.entries(MIGRATIONS)
+      .map(([path, sql]) => ({ name: path.split("/").pop() as string, sql }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    // After a new migration: `pnpm --filter @library/api store-schema`.
+    expect(STORE_MIGRATIONS).toEqual(files);
+  });
+
+  it("has the tables when it wakes", async () => {
+    const user = await createUser("Waking");
+    const state = await storeOf(env, user.id).state();
+    expect(state.schema).toEqual(STORE_MIGRATIONS.map((migration) => migration.name));
+  });
+
+  it("is made in the European Union everywhere but on a developer's machine", () => {
+    // The local runtime has no jurisdictions, so this is shown on a stand-in for the binding.
+    const asked: string[] = [];
+    const namespace = (place: string) => ({
+      jurisdiction(name: string) {
+        asked.push(`jurisdiction ${name}`);
+        return namespace(name);
+      },
+      getByName(name: string) {
+        asked.push(`${place}: ${name}`);
+        return {};
+      },
+    });
+    const binding = namespace("anywhere") as unknown as Env["MEMBER_STORE"];
+    for (const ENVIRONMENT of ["staging", "production"] as const) {
+      asked.length = 0;
+      storeOf(
+        { MEMBER_STORE: binding, ENVIRONMENT } as Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">,
+        "m",
+      );
+      expect(asked).toEqual(["jurisdiction eu", "eu: m"]);
+    }
+    asked.length = 0;
+    storeOf({ MEMBER_STORE: binding, ENVIRONMENT: "local" }, "m");
+    expect(asked).toEqual(["anywhere: m"]);
+    expect(STORE_JURISDICTION).toBe("eu");
+  });
+
+  it("brings an older store forward, with what it holds", async () => {
+    const user = await createUser("Older store");
+    const older = STORE_MIGRATIONS.filter((migration) => migration.name < "0069");
+    await runInDurableObject(env.MEMBER_STORE.getByName(`older-${user.id}`), async (_s, state) => {
+      // The object's own constructor brought it up to date: begin again from nothing.
+      await state.storage.deleteAll();
+      expect(upToDate(state.storage, older).applied).toEqual(older.map((m) => m.name));
+      standInFor(state.storage, user.id);
+      const db = storeDatabase(state.storage);
+      const library = new Library(db, user.id);
+      await db
+        .prepare(
+          `INSERT INTO items (id, user_id, url, title, status, created_at, updated_at)
+           VALUES ('kept', ?, 'https://example.com/kept', 'Kept', 'ready', 1, 1)`,
+        )
+        .bind(user.id)
+        .run();
+      // New code wakes it: only what is missing is applied, and the page is still there.
+      const now = upToDate(state.storage);
+      expect(now.applied).toEqual(
+        STORE_MIGRATIONS.filter((migration) => migration.name >= "0069").map((m) => m.name),
+      );
+      expect(now.ahead).toEqual([]);
+      expect((await library.getItem("kept"))?.title).toBe("Kept");
+      // Waking it again applies nothing.
+      expect(upToDate(state.storage).applied).toEqual([]);
+    });
+  });
+
+  it("lets older code work on a store a newer release brought forward", async () => {
+    const user = await createUser("Newer store");
+    await runInDurableObject(env.MEMBER_STORE.getByName(`newer-${user.id}`), async (_s, state) => {
+      const newer = [
+        ...STORE_MIGRATIONS,
+        // What a later release adds (decision 1088: it adds, and takes nothing away).
+        { name: "9999_later.sql", sql: "ALTER TABLE items ADD COLUMN later TEXT;" },
+      ];
+      upToDate(state.storage, newer);
+      standInFor(state.storage, user.id);
+      const db = storeDatabase(state.storage);
+      await db
+        .prepare(
+          `INSERT INTO items (id, user_id, url, title, status, created_at, updated_at, later)
+           VALUES ('kept', ?, 'https://example.com/kept', 'Kept', 'ready', 1, 1, 'x')`,
+        )
+        .bind(user.id)
+        .run();
+      // Yesterday's code after a rollback: it knows nothing of the last migration, says so, and
+      // neither fails nor undoes it.
+      const state2 = upToDate(state.storage);
+      expect(state2).toEqual({ applied: [], ahead: ["9999_later.sql"] });
+      expect(schemaOf(state.storage)).toContain("9999_later.sql");
+      expect((await new Library(db, user.id).getItem("kept"))?.title).toBe("Kept");
+    });
+  });
+
+  it("is emptied with its account, and not before", async () => {
+    const alice = await ownMember("Leaving");
+    const rows = () =>
+      runInDurableObject(
+        storeOf(env, alice.id),
+        (_store, state) =>
+          state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n as number,
+      );
+    expect(await rows()).toBeGreaterThan(50);
+    // An account that is open, or still within its time to undo, keeps its store.
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe(false);
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() + 60_000, alice.id)
+      .run();
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe(false);
+    expect(await rows()).toBeGreaterThan(50);
+    await env.DB.prepare("UPDATE users SET removal_at = ? WHERE id = ?")
+      .bind(Date.now() - 1, alice.id)
+      .run();
+    // Nobody empties it under another member's name.
+    const bob = await createUser("Not leaving");
+    expect(await storeOf(env, alice.id).forget(bob.id)).toBe(false);
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
+    expect(await rows()).toBe(0);
+    // An account that never had a library in a store leaves nothing behind there either: the
+    // store is not filled with tables only to be emptied.
+    const carol = await createUser("Never moved");
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() - 1, carol.id)
+      .run();
+    expect(await storeOf(env, carol.id).forget(carol.id)).toBe(true);
+    await runInDurableObject(storeOf(env, carol.id), (_store, state) => {
+      expect(state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n).toBe(0);
+    });
+  });
+
+  it("holds up only its own account's removal when it cannot be reached", async () => {
+    const due = async (name: string) => {
+      const user = await createUser(name);
+      await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+        .bind(Date.now() - 1, user.id)
+        .run();
+      return user;
+    };
+    const stuck = await due("Whose store is away");
+    const other = await due("Whose store answers");
+    const there = async (id: string) =>
+      (await env.DB.prepare("SELECT 1 AS n FROM users WHERE id = ?").bind(id).first("n")) === 1;
+    // A namespace whose store for one member cannot be reached.
+    const away = {
+      getByName: (name: string) =>
+        name === stuck.id
+          ? {
+              forget: async () => {
+                throw new Error("the store is away");
+              },
+            }
+          : env.MEMBER_STORE.getByName(name),
+    } as unknown as Env["MEMBER_STORE"];
+    await expect(runRemovals({ ...testEnv, MEMBER_STORE: away })).rejects.toThrow(
+      /could not be deleted and will be tried again: the store is away/,
+    );
+    // The account whose store did not answer keeps everything, so nothing of it is left without
+    // an account to find it by; every other account went.
+    expect(await there(stuck.id)).toBe(true);
+    expect(await there(other.id)).toBe(false);
+    // The next run, with the store back, finishes it.
+    await runRemovals(testEnv);
+    expect(await there(stuck.id)).toBe(false);
+  });
+
+  it("refuses a statement that reaches the register", async () => {
+    expect(outsideStore("SELECT id FROM items WHERE user_id = ?")).toBeNull();
+    expect(outsideStore("SELECT i.id FROM items i JOIN users u ON u.id = i.user_id")).toBe("users");
+    expect(outsideStore("INSERT INTO usage (id) VALUES (?)")).toBe("usage");
+    expect(outsideStore("SELECT 1 FROM x_captures WHERE id = ?")).toBe("x_captures");
+    // A list of tables is read to its end, with or without names for them.
+    expect(outsideStore("SELECT 1 FROM items i, usage u WHERE u.user_id = i.user_id")).toBe(
+      "usage",
+    );
+    expect(outsideStore("SELECT 1 FROM items AS i,notes n , sessions")).toBe("sessions");
+    expect(
+      outsideStore("SELECT i.id, i.title FROM items i, notes n WHERE n.item_id = i.id"),
+    ).toBeNull();
+    const user = await createUser("Guarded");
+    await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
+      upToDate(state.storage);
+      const db = storeDatabase(state.storage, { only: "store" });
+      expect(() => db.prepare("SELECT name FROM users WHERE id = ?")).toThrow(/users is not in/);
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM items").first("n")).toBe(0);
+    });
+  });
+});
+
+describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
+  it("answers a member whose library is their own from their store", async () => {
+    const alice = await ownMember("Alice's own page");
+    // Her library in the database is empty: what she is shown comes from the store.
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+        .bind(alice.id)
+        .first("n"),
+    ).toBe(0);
+    const item = await call(`/items/${alice.itemId}`, { cookie: alice.cookie });
+    expect(item.status).toBe(200);
+    expect(((await item.json()) as { title: string }).title).toBe("Alice's own page");
+    const list = (await (await call("/items", { cookie: alice.cookie })).json()) as {
+      items: { id: string }[];
+    };
+    expect(list.items.map((row) => row.id)).toEqual([alice.itemId]);
+    // Its text is asked of the store too: there is none, and the store says so.
+    expect((await call(`/items/${alice.itemId}/content`, { cookie: alice.cookie })).status).toBe(
+      404,
+    );
+    const shelves = (await (await call("/shelves", { cookie: alice.cookie })).json()) as {
+      all: number;
+    };
+    expect(shelves.all).toBe(1);
+  });
+
+  it("never lets another member's id reach a store", async () => {
+    const alice = await ownMember("Alice's");
+    const bob = await ownMember("Bob's");
+    const carol = await createUser("Carol, whose library is in the database");
+    // Her page by its id, asked by another member with a store, and by one without.
+    expect((await call(`/items/${alice.itemId}`, { cookie: bob.cookie })).status).toBe(404);
+    expect((await call(`/items/${alice.itemId}`, { cookie: carol.cookie })).status).toBe(404);
+    // The header the door writes, sent by the caller, chooses nothing: the door writes it again.
+    for (const who of [bob, carol]) {
+      const forged = await call(`/items/${alice.itemId}`, {
+        cookie: who.cookie,
+        headers: { [MEMBER_HEADER]: alice.id },
+      });
+      expect(forged.status).toBe(404);
+      const list = (await (
+        await call("/items", { cookie: who.cookie, headers: { [MEMBER_HEADER]: alice.id } })
+      ).json()) as { items: { id: string }[] };
+      expect(list.items.map((row) => row.id)).not.toContain(alice.itemId);
+    }
+    // A store itself answers nobody but its member, whoever knocks.
+    const direct = await storeOf(env, alice.id).fetch(
+      new Request("https://api.test/items", { headers: { [MEMBER_HEADER]: bob.id } }),
+    );
+    expect(direct.status).toBe(403);
+    const unnamed = await storeOf(env, alice.id).fetch(new Request("https://api.test/items"));
+    expect(unnamed.status).toBe(403);
+    // And without a session there is no door at all.
+    expect((await call(`/items/${alice.itemId}`)).status).toBe(401);
+    expect(
+      (await call(`/items/${alice.itemId}`, { headers: { [MEMBER_HEADER]: alice.id } })).status,
+    ).toBe(401);
+  });
+
+  it("answers nothing of a library from the database once it has moved", async () => {
+    const alice = await ownMember("Moved");
+    // A route that has not been brought over says so, and shows no empty library.
+    const search = await call("/search?q=moved", { cookie: alice.cookie });
+    expect(search.status).toBe(503);
+    expect(await search.json()).toEqual({ error: NOT_MOVED });
+    const save = await call("/items", {
+      method: "POST",
+      cookie: alice.cookie,
+      body: JSON.stringify({ url: "https://example.com/new" }),
+    });
+    expect(save.status).toBe(503);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+        .bind(alice.id)
+        .first("n"),
+    ).toBe(0);
+    // What reads nothing of a library is answered as ever.
+    const me = await call("/me", { cookie: alice.cookie });
+    expect(((await me.json()) as { id: string }).id).toBe(alice.id);
+  });
+
+  it("gives every route it names one place", () => {
+    for (const route of IN_STORE) {
+      const [method, path] = route.split(" ") as [string, string];
+      expect(placeOf(method, path.replace(/:\w+/g, "x")), route).toBe("store");
+    }
+    for (const route of AT_REGISTER) {
+      const [method, path] = route.split(" ") as [string, string];
+      expect(placeOf(method, path), route).toBe("register");
+    }
+    expect(placeOf("POST", "/items")).toBeNull();
+    expect(placeOf("GET", "/items/x/content/more")).toBeNull();
+    expect(placeOf("DELETE", "/items/x")).toBeNull();
+  });
+
+  it("leaves a member whose library is in the database where they are", async () => {
+    const carol = await createUser("Carol");
+    const saved = await call("/items", {
+      method: "POST",
+      cookie: carol.cookie,
+      body: JSON.stringify({ url: "https://example.com/carol" }),
+    });
+    expect(saved.status).toBeLessThan(300);
+    const list = (await (await call("/items", { cookie: carol.cookie })).json()) as {
+      items: { id: string }[];
+    };
+    expect(list.items).toHaveLength(1);
+    // The trial's header asks for one answer from her store, which holds nothing: on staging
+    // and locally only.
+    const trial = await call("/items", { cookie: carol.cookie, headers: { [TRIAL_HEADER]: "1" } });
+    expect(((await trial.json()) as { items: unknown[] }).items).toEqual([]);
+    const production = { ...testEnv, ENVIRONMENT: "production" } as Env;
+    const refused = await call(
+      "/items",
+      { cookie: carol.cookie, headers: { [TRIAL_HEADER]: "1" } },
+      production,
+    );
+    expect(((await refused.json()) as { items: unknown[] }).items).toHaveLength(1);
+    // It never opens a route the store does not answer.
+    const search = await call("/search?q=carol", {
+      cookie: carol.cookie,
+      headers: { [TRIAL_HEADER]: "1" },
+    });
+    expect(search.status).toBe(200);
+    forgetSessions();
+  });
+});

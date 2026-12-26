@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { SaveResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { ARTICLE, call, createUser, drainQueue, noFetch, queued } from "./helpers";
-import { inStore, migrated } from "./store";
+import { inStore } from "./store";
 
 /**
  * The trial of decision 998 (#552): a member's store answers the library's statements as D1 does.
@@ -114,8 +114,8 @@ describe.skipIf(Boolean(env.STORE))("a member's store, spoken to as D1", () => {
 
   it("holds the library's own tables, and a save is found by search there", async () => {
     await inStore("library", async (db) => {
-      // Every migration D1 has, the search index's virtual tables and triggers among them.
-      await migrated(db);
+      // A store applies every migration D1 has when it wakes (decision 1005), the search index's
+      // virtual tables and triggers among them.
       const tables = await db
         .prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'")
         .first<number>("n");

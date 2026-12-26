@@ -1,8 +1,8 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { aroundAll } from "vitest";
 
-async function prepare(db: D1Database) {
-  await applyD1Migrations(db, env.TEST_MIGRATIONS);
+async function prepare(db: D1Database, migrate = true) {
+  if (migrate) await applyD1Migrations(db, env.TEST_MIGRATIONS);
 
   // Every test file makes accounts in this one database, so the ceiling on members (25 by default)
   // is put out of the way. A test about the ceiling sets it, and puts this back.
@@ -29,7 +29,8 @@ if (!env.STORE) {
   const { inStore } = await import("./store");
   aroundAll(async (runSuite) => {
     await inStore("trial", async (db) => {
-      await prepare(db);
+      // A store has brought its own tables up to date by the time it answers (decision 1005).
+      await prepare(db, false);
       await runSuite();
     });
   });

@@ -17,6 +17,7 @@
  * revokes the grants of an account that is gone when one is next used (`apps/mcp/src/oauth.ts`).
  */
 import { countRemoval, rollUp } from "./statistics";
+import { storeOf } from "./store/door";
 import { now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -150,7 +151,7 @@ class Budget {
  * account is tried again on the next one.
  */
 export async function runRemovals(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "LIBRARIAN">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "LIBRARIAN" | "MEMBER_STORE" | "ENVIRONMENT">,
   at = now(),
   calls = CALLS_PER_RUN,
 ): Promise<Counts> {
@@ -203,7 +204,7 @@ export class RemovalsFailed extends Error {
 
 /** Deletes one account. False: the run's calls were spent first, and the next run goes on. */
 async function removeAccount(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "LIBRARIAN">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "LIBRARIAN" | "MEMBER_STORE" | "ENVIRONMENT">,
   userId: string,
   at: number,
   budget: Budget,
@@ -213,6 +214,10 @@ async function removeAccount(
   // account's time has passed.
   if (!(await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).forget(userId)))
     throw new Error("the Librarian did not forget an account that is being deleted");
+  // The member's own store, whether a library ever lived in it or not (decision 1005). It checks
+  // the account's time for itself too.
+  if (!(await storeOf(env, userId).forget(userId)))
+    throw new Error("the member's store was not emptied for an account that is being deleted");
 
   // A file that was being listened to when the account closed is no file the member keeps, and
   // goes all the same.

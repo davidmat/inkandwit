@@ -96,11 +96,15 @@ describe("change log", () => {
   it("writes a change row in the same transaction as every mutation of a synced table", async () => {
     // Guard against new write paths that skip the log: each statement that changes a synced table
     // must sit in a batch with a changeRow().
-    const sources: Record<string, string> = import.meta.glob("../src/**/*.ts", {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    });
+    const sources: Record<string, string> = import.meta.glob(
+      // The migrations as text are no source of the app.
+      ["../src/**/*.ts", "!../src/store/schema.gen.ts"],
+      {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      },
+    );
     expect(Object.keys(sources).length).toBeGreaterThan(3);
     for (const [file, text] of Object.entries(sources)) {
       const writes =

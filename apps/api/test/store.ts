@@ -1,5 +1,6 @@
-import { applyD1Migrations, env, runInDurableObject } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { storeDatabase } from "../src/store/database";
+import { upToDate } from "../src/store/schema";
 import { testEnv } from "./helpers";
 
 /**
@@ -14,6 +15,8 @@ export async function inStore(name: string, during: (db: D1Database) => Promise<
   const stub = env.MEMBER_STORE.get(env.MEMBER_STORE.idFromName(name));
   const d1 = env.DB;
   await runInDurableObject(stub, async (_object, state) => {
+    // A store makes its tables when it is first asked (decision 1005): here the test asks.
+    upToDate(state.storage);
     const db = storeDatabase(state.storage);
     Object.defineProperty(env, "DB", { value: db, configurable: true, writable: true });
     testEnv.DB = db;
@@ -25,6 +28,3 @@ export async function inStore(name: string, during: (db: D1Database) => Promise<
     }
   });
 }
-
-/** The library's own tables, made in a store by the migrations D1 has. */
-export const migrated = (db: D1Database) => applyD1Migrations(db, env.TEST_MIGRATIONS);

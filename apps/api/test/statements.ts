@@ -3,11 +3,15 @@
  * `places.test.ts` read. A statement built from parts is judged with the parts that are constants
  * of the same file filled in. It reads text and runs nothing.
  */
-export const SOURCES: Record<string, string> = import.meta.glob("../src/**/*.ts", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// The migrations as text (`schema.gen.ts`) are no source of the app: the migrations have their own checks.
+export const SOURCES: Record<string, string> = import.meta.glob(
+  ["../src/**/*.ts", "!../src/store/schema.gen.ts"],
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+);
 
 export interface Literal {
   text: string;

@@ -12,7 +12,28 @@
  * rows and not those of its triggers.
  */
 
+import { PLACE } from "./places";
+
 type Bound = string | number | null | ArrayBuffer;
+
+/**
+ * The first table of another place a statement reaches, or null. It reads the statement's own
+ * words, as the inventory does (`test/places.test.ts`), so it is a guard against a route brought
+ * into a store too early, not a wall: the wall is that a store holds one member's rows only.
+ */
+export function outsideStore(sql: string): string | null {
+  // A table after one of these words, and each further one of a list (`FROM items i, usage u`).
+  const named = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)((?:(?:\s+(?:AS\s+)?\w+)?\s*,\s*\w+)*)/gi;
+  for (const match of sql.matchAll(named)) {
+    const tables = [match[1] as string];
+    for (const more of (match[2] ?? "").matchAll(/,\s*(\w+)/g)) tables.push(more[1] as string);
+    for (const table of tables) {
+      const place = PLACE[table];
+      if (place !== undefined && place !== "store") return table;
+    }
+  }
+  return null;
+}
 
 const bindable = (value: unknown, at: number): Bound => {
   if (value === undefined) throw new Error(`D1_TYPE_ERROR: undefined bound at position ${at}`);
@@ -135,9 +156,17 @@ class StoreStatement {
 }
 
 /** The D1 interface over one Durable Object's SQLite. Use it only inside that object. */
-export function storeDatabase(storage: DurableObjectStorage): D1Database {
+export function storeDatabase(
+  storage: DurableObjectStorage,
+  options: { only?: "store" } = {},
+): D1Database {
   const database = {
-    prepare: (sql: string) => new StoreStatement(storage, sql) as unknown as D1PreparedStatement,
+    prepare: (sql: string) => {
+      const outside = options.only ? outsideStore(sql) : null;
+      if (outside)
+        throw new Error(`D1_ERROR: ${outside} is not in a member's store (decision 1004)`);
+      return new StoreStatement(storage, sql) as unknown as D1PreparedStatement;
+    },
 
     /** Every statement or none, as in D1. */
     async batch<T>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
