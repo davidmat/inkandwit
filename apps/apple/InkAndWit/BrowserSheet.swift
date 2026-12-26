@@ -41,13 +41,15 @@ final class Browser: NSObject {
     }
 
     /// Whether an address is of another site than the item's: a sign-in elsewhere, or a link that
-    /// was followed. The last two parts of a name are its site, which is near enough to ask by.
+    /// was followed. A site's own names are the same one: `members.example.com` of `example.com`.
+    /// Two names beside each other are not, since `a.github.io` and `b.github.io` are two people's.
     static func isElsewhere(_ address: URL?, than item: String) -> Bool {
-        func site(_ url: URL?) -> [Substring]? {
-            (url?.host()?.lowercased().split(separator: ".").suffix(2)).map { Array($0) }
+        func site(_ url: URL?) -> String? {
+            guard let host = url?.host()?.lowercased() else { return nil }
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
         guard let here = site(address), let there = site(URL(string: item)) else { return false }
-        return here != there
+        return here != there && !here.hasSuffix(".\(there)") && !there.hasSuffix(".\(here)")
     }
 
     /// Sends the page as it stands here to the item it is of. True when the API has it.

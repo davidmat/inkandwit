@@ -51,6 +51,8 @@ import WebKit
         #expect(Browser.isElsewhere(URL(string: "https://login.example.org/"), than: item))
         #expect(!Browser.isElsewhere(URL(string: "https://Example.com/story?ok"), than: item))
         #expect(!Browser.isElsewhere(URL(string: "https://members.example.com/story"), than: item))
+        #expect(Browser.isElsewhere(URL(string: "https://b.github.io/"), than: "https://a.github.io/"))
+        #expect(Browser.isElsewhere(URL(string: "https://notexample.com/"), than: item))
         #expect(!Browser.isElsewhere(URL(string: "about:blank"), than: item))
         #expect(!Browser.isElsewhere(nil, than: item))
     }
