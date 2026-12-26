@@ -95,11 +95,12 @@ export async function memberUpkeep(
   await part("push", async () => {
     tells = await memberPush(env, id, at);
   });
-  if (seen) {
+  // "Run now" of the summaries' step rewrites them for a member who is away too, as the shared
+  // step does for every library.
+  if (seen || asked === "summaries")
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
-    // Items saved before the Encyclopedia existed, a batch a look.
-    await part("backfill", () => backfillPending(library, at));
-  }
+  // Items saved before the Encyclopedia existed, a batch a look.
+  if (seen) await part("backfill", () => backfillPending(library, at));
 
   // The stages `stagesAgain` takes, and no other: one it leaves (its item is in Deleted, its page
   // waits for rendering) has a time that stays in the past, and would wake the store for good.

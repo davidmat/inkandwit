@@ -50,7 +50,7 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
   // The schedule leaves a library in its member's store to the store's own alarm. A person who
   // asks for a step now means every library, so each of those stores is asked to look now.
   if (!force || !IN_STORES.has(job)) return counts;
-  return { ...counts, stores: await askStores(env, job) };
+  return { ...counts, ...(await askStores(env, job)) };
 }
 
 /** The steps a store does for its own library (`memberSchedule`, `memberUpkeep`). */
@@ -67,23 +67,39 @@ const IN_STORES: ReadonlySet<JobName> = new Set<JobName>([
 ]);
 
 /**
- * Asks the store of every open account whose library is in one to look now, for "Run now". A
- * walk over those accounts, which the schedule never makes: a person asked. One store that
- * fails keeps no other waiting.
+ * The stores one "Run now" asks. Each is a call of its own from this request, which has a limit
+ * on them, and a look may start a run: so a press asks this many, the members seen last first,
+ * and says how many it left to their own alarms.
  */
-async function askStores(env: Env, job: JobName): Promise<number> {
+export const STORES_AT_ONCE = 500;
+
+/**
+ * Asks the stores of the accounts whose library is in one to look now, for "Run now". A walk
+ * over those accounts, which the schedule never makes: a person asked. An account that is closed
+ * is asked only for what goes on while it is closed, which is letting go of what is past its
+ * period. One store that fails keeps no other waiting, and is not counted.
+ */
+export async function askStores(env: Env, job: JobName, most = STORES_AT_ONCE): Promise<Counts> {
+  const open = job === "retention" ? "1 = 1" : "paused_at IS NULL";
   const { results } = await env.DB.prepare(
-    "SELECT id FROM users WHERE store = 'own' AND paused_at IS NULL",
-  ).all<{ id: string }>();
-  let asked = 0;
-  for (const { id } of results) {
+    `SELECT id FROM users WHERE store = 'own' AND ${open}
+     ORDER BY seen_at DESC LIMIT ?`,
+  )
+    .bind(most + 1)
+    .all<{ id: string }>();
+  let stores = 0;
+  for (const { id } of results.slice(0, most)) {
     try {
-      if (await storeOf(env, id).lookNow(id, job)) asked++;
+      if (await storeOf(env, id).lookNow(id, job)) stores++;
     } catch (error) {
       console.error("A store could not be asked to look now", job, error);
     }
   }
-  return asked;
+  if (results.length <= most) return { stores };
+  const all = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM users WHERE store = 'own' AND ${open}`,
+  ).first<number>("n");
+  return { stores, storesLeft: (all ?? 0) - most };
 }
 
 async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts> {

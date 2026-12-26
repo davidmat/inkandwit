@@ -294,12 +294,19 @@ export async function memberSchedule(
     });
 
   // The Librarian: the day's review, the week's discovery and the hour's reading.
-  if (account.librarian_review_at === null || account.librarian_review_at <= at) {
+  // "Run now" of the Librarian's step is the shared schedule's forced one: a review whether or not
+  // one is due or the library has changed, under an operation of its own, the week's discovery
+  // and the hour's reading for a member who is away too.
+  const librarian = asked === "librarian";
+  if (librarian) await run({ kind: "review", always: true }, `review:${day}:now`);
+  else if (account.librarian_review_at === null || account.librarian_review_at <= at)
     await run({ kind: "review" }, `review:${day}`);
-    if (seen) await run({ kind: "discover" }, `discover:${isoWeek(at)}`);
-  }
-  // "Run now" of the Librarian's step reads for every member, here or not.
-  if (seen || asked === "librarian") {
+  if (
+    librarian ||
+    (seen && (account.librarian_review_at === null || account.librarian_review_at <= at))
+  )
+    await run({ kind: "discover" }, `discover:${isoWeek(at)}`);
+  if (seen || librarian) {
     const unread = await library
       .prepare(
         `SELECT 1 FROM entries WHERE user_id = ? AND state = 'unread' AND deleted_at IS NULL
@@ -312,7 +319,13 @@ export async function memberSchedule(
   }
 
   // The Publicist: the day's pitches, and a check that did not finish.
-  if (account.publicist_pitch_at === null || account.publicist_pitch_at <= at)
+  // "Run now" of the Publicist's step takes the account as due; the operation still allows one
+  // pitch run a day.
+  if (
+    asked === "publicist" ||
+    account.publicist_pitch_at === null ||
+    account.publicist_pitch_at <= at
+  )
     await run({ kind: "pitches" }, `pitches:${day}`);
   for (const stalled of await stalledChecks(library, at)) {
     if (stalled.checks >= MAX_CHECKS) {

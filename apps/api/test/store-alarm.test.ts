@@ -8,15 +8,15 @@ import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { stagesAgain } from "../src/again";
 import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
-import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
+import { librarianSchedule, memberSchedule, publicistSchedule } from "../src/agent/schedule";
 import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
-import { runJob } from "../src/jobs";
+import { askStores, runJob } from "../src/jobs";
 import { runSchedule } from "../src/periodicals";
 import { stalledStages } from "../src/pipeline";
 import { ageColumn, ERASABLE } from "../src/retention";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
-import { libraryOf } from "../src/store/remote";
+import { libraryOf, memberEnv } from "../src/store/remote";
 import { TICK_MS } from "../src/store/upkeep";
 import { faux } from "./agent";
 import { call, createUser, queued, resetModels, settleBackground, testEnv } from "./helpers";
@@ -503,11 +503,19 @@ describe("a store's alarm", () => {
     await settleBackground();
     await moveToStore(bob.id);
     const at = Date.now();
-    await env.DB.prepare("UPDATE users SET seen_at = ? WHERE id = ?")
-      .bind(at - 31 * DAY, bob.id)
+    // Away for a month, and neither a review nor pitches due.
+    await env.DB.prepare(
+      "UPDATE users SET seen_at = ?, librarian_review_at = ?, publicist_pitch_at = ? WHERE id = ?",
+    )
+      .bind(at - 31 * DAY, at + DAY, at + DAY, bob.id)
       .run();
     const db = libraryOf(env, bob.id, "own");
     await db.batch([
+      db
+        .prepare(
+          "UPDATE renditions SET generator = 'summarise@1', updated_at = 0 WHERE user_id = ?",
+        )
+        .bind(bob.id),
       db
         .prepare(
           "UPDATE sources SET next_check_at = ?, last_checked_at = NULL, failures = 0 WHERE user_id = ? AND id = ?",
@@ -532,6 +540,39 @@ describe("a store's alarm", () => {
     // And compiles what was marked a moment ago, before it has settled.
     await runJob(testEnv, "encyclopedia", true);
     expect(await kinds()).toContain("compile");
+    // The Librarian's step reviews, looks on the web and reads, due or not, here or not.
+    expect(await kinds()).not.toContain("insights");
+    await runJob(testEnv, "librarian", true);
+    expect(await kinds()).toEqual(expect.arrayContaining(["insights", "discover"]));
+    // The Publicist's step asks for pitches that are not due (a run with nothing to pitch from
+    // leaves no record, so the asking itself is heard).
+    const heard: string[] = [];
+    const hears = {
+      run: async (_id: string, task: { kind: string }) => {
+        heard.push(task.kind);
+        return { runId: "", status: "skipped" };
+      },
+    } as unknown as AgentRuntime;
+    const theirEnv = await memberEnv(testEnv, bob.id);
+    await memberSchedule(theirEnv, bob.id, at, hears);
+    expect(heard).not.toContain("pitches");
+    await memberSchedule(theirEnv, bob.id, at, hears, "publicist");
+    expect(heard).toContain("pitches");
+    // And the summaries an older prompt wrote are written again.
+    const old = () =>
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM renditions WHERE user_id = ? AND generator = 'summarise@1'",
+        )
+        .bind(bob.id)
+        .first<number>("n");
+    expect(await old()).toBeGreaterThan(0);
+    await runJob(testEnv, "summaries", true);
+    expect(await old()).toBe(0);
+    // A press asks so many stores and no more, and says how many it left.
+    const some = await askStores(testEnv, "bulletin", 1);
+    expect(some.stores).toBeLessThanOrEqual(1);
+    expect(some.storesLeft).toBeGreaterThanOrEqual(1);
     for (const run of await stub.runs()) await stub.settle(run.id);
     queued.length = 0;
     await runInDurableObject(storeOf(env, bob.id), (_store, state) => state.storage.deleteAlarm());

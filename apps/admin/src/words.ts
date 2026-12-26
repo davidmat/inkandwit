@@ -66,6 +66,12 @@ const STORES_ASKED: [string, string] = [
   "libraries in their own stores asked",
 ];
 
+/** One press asks 500 of them, the members seen last first: the rest keep to their own alarms. */
+const STORES_LEFT: [string, string] = [
+  "library in its own store left to its own schedule",
+  "libraries in their own stores left to their own schedule",
+];
+
 /** What each job is called on the page, what it does, and how its counts read. */
 export const JOBS: Record<
   JobName,
@@ -76,6 +82,7 @@ export const JOBS: Record<
     does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made. Once page rendering is on again, tries the pages saved while it was off, a few a run.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
       reembeds: ["re-embedding started again", "re-embeddings started again"],
@@ -88,6 +95,7 @@ export const JOBS: Record<
     does: "Checks the sources that are due and lets unsaved entries expire after 30 days. Run now checks every source not checked in the last 5 minutes.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       queued: ["source checked", "sources checked"],
       expired: ["entry expired", "entries expired"],
     },
@@ -97,6 +105,7 @@ export const JOBS: Record<
     does: "The daily review, the weekly look on the web for Acquisitions, and an hourly read of new Periodicals entries. Run now runs them for every account; each still happens once a day, week or hour.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       reviews: ["review", "reviews"],
       readings: ["reading", "readings"],
     },
@@ -106,6 +115,7 @@ export const JOBS: Record<
     does: "Looks for pitches once a day, and checks again pitches whose grounding check did not finish. Run now looks for every account; still once a day.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       pitchRuns: ["pitch run", "pitch runs"],
       rechecks: ["check redone", "checks redone"],
     },
@@ -115,6 +125,7 @@ export const JOBS: Record<
     does: "Writes source pages, compiles new material once it has settled for 10 minutes, and tends the pages once a day. Run now compiles without waiting.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       sources: ["source page", "source pages"],
       compiles: ["compile", "compiles"],
       upkeeps: ["upkeep", "upkeeps"],
@@ -125,6 +136,7 @@ export const JOBS: Record<
     does: "Fades Bulletin cards left untouched for 7 days, puts the day's housekeeping on its changes card, and removes Chat messages older than 7 days.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       faded: ["card faded", "cards faded"],
       reported: ["changes card", "changes cards"],
       pruned: ["message removed", "messages removed"],
@@ -135,6 +147,7 @@ export const JOBS: Record<
     does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       rewritten: ["summary rewritten", "summaries rewritten"],
       left: ["still to rewrite", "still to rewrite"],
       failed: ["rewrite failed", "rewrites failed"],
@@ -146,6 +159,7 @@ export const JOBS: Record<
     does: "Sends each member with pushes on at most one a day, for a Bulletin card newer than the last one, never between 22:00 and 08:00 on the device's clock. Removes devices the push service no longer knows.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       sent: ["push sent", "pushes sent"],
       gone: ["device removed", "devices removed"],
     },
@@ -187,6 +201,7 @@ export const JOBS: Record<
     does: "Deletes what is past the time it is kept: what a member deleted 30 days ago, with its words in every log, its file and its vector; expired sessions and sign-ins; behaviour events after 180 days; activity, closed cards and earlier versions of a page after a year; the ledger after 400 days; and X posts no library holds any more. A lot to delete takes more than one run. Run now deletes nothing sooner.",
     counts: {
       stores: STORES_ASKED,
+      storesLeft: STORES_LEFT,
       leftovers: [
         "leftover of signing in or syncing deleted",
         "leftovers of signing in or syncing deleted",
