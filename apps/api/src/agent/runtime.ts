@@ -6,6 +6,7 @@
 import type { Draft, LibrarianAnswer } from "@library/schema";
 import type { StoreFlag } from "../auth";
 import { accountOpen } from "../members";
+import { registerOf } from "../store/database";
 import { STORE_JURISDICTION } from "../store/door";
 
 /** Work handed to a user's Librarian. Events and schedules start it (decision 36). */
@@ -95,13 +96,16 @@ export async function storeFlag(db: D1Database, userId: string): Promise<StoreFl
 
 /** The runtime this Worker uses. */
 export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB" | "ENVIRONMENT">): AgentRuntime {
+  // `env.DB` is the member's library where a stage of the queue runs for a moved member: the
+  // account's row is the register's.
+  const register = registerOf(env.DB);
   const librarian = async (userId: string) =>
-    librarianOf(env, userId, await storeFlag(env.DB, userId));
+    librarianOf(env, userId, await storeFlag(register, userId));
   return {
     run: async (userId, task, operationId) => {
       // No run starts for a paused account, or for one that is gone, whatever asked for it: a
       // schedule, a queue stage or an event. A run under way finishes.
-      if (!(await accountOpen(env.DB, userId)))
+      if (!(await accountOpen(register, userId)))
         return { runId: "", status: "skipped", reason: "the account is paused" };
       return (await librarian(userId)).run(userId, task, operationId);
     },

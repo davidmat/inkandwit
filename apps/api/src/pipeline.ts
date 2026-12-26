@@ -49,6 +49,8 @@ import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch 
 import { freshReferences } from "./references";
 import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
+import { registerOf } from "./store/database";
+import { memberEnv } from "./store/remote";
 import { now, sha256Hex } from "./util";
 
 /**
@@ -191,8 +193,9 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     // The admin's change of embedding model reaches a paused library too, or its search would
     // find nothing once it is resumed. An account that is being deleted is left out, and its
     // run is dropped so the change is not held up by it.
-    if (!(await accountKept(env.DB, message.userId))) {
-      await dropReembed(env.DB, message.userId);
+    const register = registerOf(env.DB);
+    if (!(await accountKept(register, message.userId))) {
+      await dropReembed(register, message.userId);
       return;
     }
   } else if (!(await accountOpen(env.DB, message.userId))) {
@@ -568,11 +571,15 @@ async function snapshotFile(
 
 export async function handleBatch(
   batch: MessageBatch<PipelineMessage>,
-  env: Env,
-  deps = defaultDeps(env),
+  shared: Env,
+  deps = defaultDeps(shared),
 ) {
   for (const message of batch.messages) {
+    // A stage works where the member's library is (decision 1006): `env.DB` is the shared
+    // database, or the member's store once the library is their own.
+    let env = shared;
     try {
+      env = await memberEnv(shared, messageUser(message.body));
       await runStage(env, message.body, deps);
       message.ack();
     } catch (error) {
@@ -596,7 +603,7 @@ export async function handleBatch(
         body.stage === "reembed"
       ) {
         // One sent again after an outage has fewer tries than the queue gives: it is kept here.
-        if (final && body.again) await keepDeadLetters(env.DB, [message]);
+        if (final && body.again) await keepDeadLetters(shared.DB, [message]);
         // After its last try the queue moves it to the dead-letter queue, which keeps it.
         else message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
         continue;

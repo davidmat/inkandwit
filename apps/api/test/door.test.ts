@@ -7,6 +7,7 @@ import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { Library } from "../src/library";
+import type { StageDeps } from "../src/pipeline";
 import { hearRefusals, outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
@@ -28,12 +29,15 @@ import { QUERIES as ASKED, BODIES } from "./bodies";
 import {
   call,
   createUser,
+  drainQueue,
+  noFetch,
   queued,
   settleBackground,
   testEnv,
   vectors,
   withPortalSetting,
 } from "./helpers";
+import { article } from "./intelligence";
 import { CANARY, seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
@@ -314,7 +318,6 @@ const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
 const READS = ROUTES.filter((route) => route.o.method === "get");
 const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
-const QUEUE = "it hands work to the queue, which still reads the database (#557)";
 const MARKS =
   "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
 const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
@@ -327,14 +330,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
 const NOT_YET: Record<string, string> = {
   "GET /membership/export/archive": "the archive is written from every table of the account",
   "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
-  "POST /items": QUEUE,
-  "POST /uploads": QUEUE,
-  "POST /entries/{id}/save": QUEUE,
-  "POST /acquisitions/{id}/accept": QUEUE,
-  "POST /webmcp/items": QUEUE,
-  "POST /items/{id}/enrich": QUEUE,
-  "DELETE /notes/{id}": QUEUE,
-  "POST /sources/{id}/check": QUEUE,
   "PUT /items/{id}/shelf": MARKS,
   "POST /items/{id}/highlights": MARKS,
   "POST /notes": MARKS,
@@ -347,6 +342,7 @@ const NOT_YET: Record<string, string> = {
   "POST /chat": "the message goes to the Librarian, which still reads the database (#557)",
   "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
   "POST /pitches/{id}/draft": "a pitch with no draft yet asks the Librarian for one (#557)",
+  "POST /uploads": "its body is a file, which the test does not send: not measured at work",
   "DELETE /items/{id}": UNMEASURED,
   "POST /items/{id}/restore": UNMEASURED,
   "PUT /items/{id}/media/place": UNMEASURED,
@@ -366,6 +362,14 @@ const NOT_YET: Record<string, string> = {
   "POST /membership/passkeys/verify": WAY,
   "DELETE /membership/passkeys/{id}": WAY,
   "DELETE /membership/google": WAY,
+};
+
+/** A stage that reads a page is given one, and a file it asks for is gone. */
+const PAGES: StageDeps = {
+  ...noFetch,
+  fetchPage: async () =>
+    article("A page for a stage", [`${CANARY} is read by a stage. `.repeat(30), "Second part."]),
+  fetchFile: async () => new Response("gone", { status: 404 }),
 };
 
 /** An answer or a table's rows with what differs from one making to the next taken out. */
@@ -489,6 +493,13 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     expect(inStore.length).toBe(IN_STORE.filter((route) => !route.startsWith("GET ")).length);
     const problems: string[] = [];
     const unchanged: string[] = [];
+    const handed: string[] = [];
+    /** Runs what was handed to the queue, and what that hands on, and says how each ended. */
+    const staged = async () => {
+      const outcomes = await drainQueue(PAGES);
+      await settleBackground();
+      return outcomes.map((outcome) => `${outcome.body.stage} ${outcome.result}`).join(", ");
+    };
     for (const change of inStore) {
       // A library for each: a change may delete what the next one names.
       const alice = await createUser(`Alice, ${change.o.id} both ways`);
@@ -522,12 +533,14 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       await moveToStore(alice.id);
       const asksRegister = change.name.replace(/\{(\w+)\}/g, ":$1") in WITH_REGISTER;
       refusals.length = 0;
+      queued.length = 0;
       const there = await answer(await send());
       await settleBackground();
+      // What the change handed to the queue is done before the rows are read: the stages work
+      // where the library is, so they are held to the database's as the change itself is.
+      const stagesThere = await staged();
       if (refusals.length > 0)
         problems.push(`${change.name}: the store refused ${refusals.join(", ")}`);
-      const toQueue = queued.length;
-      queued.length = 0;
       const store = storeOf(env, alice.id);
       const inTheStore = await keptIn(async (table) => {
         const asked: { rows?: unknown[]; failed?: string } = await store.statements(alice.id, [
@@ -549,11 +562,12 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       });
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
+      const stagesHere = await staged();
       const inTheDatabase = await keptIn(fromDatabase);
       if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
-      if (queued.length > 0 || toQueue > 0)
-        problems.push(`${change.name}: hands work to the queue, which reads the database`);
-      queued.length = 0;
+      if (stagesThere !== stagesHere)
+        problems.push(`${change.name}: stages\n  there ${stagesThere}\n  here  ${stagesHere}`);
+      if (stagesHere) handed.push(`${change.name}: ${stagesHere}`);
 
       if (strayed.size > 0) problems.push(`${change.name}: reaches ${[...strayed].join(", ")}`);
       if (!here.startsWith("2"))
@@ -572,6 +586,17 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       }
     }
     expect(problems).toEqual([]);
+    // The stages that ran in a store, each to its end, as they did in the database.
+    const SAVED = "snapshot ack, extract ack, enrich ack";
+    expect(handed).toEqual([
+      `POST /items: ${SAVED}`,
+      "POST /items/{id}/enrich: enrich ack",
+      "DELETE /notes/{id}: index ack",
+      "POST /sources/{id}/check: check ack",
+      `POST /entries/{id}/save: ${SAVED}`,
+      `POST /acquisitions/{id}/accept: ${SAVED}`,
+      `POST /webmcp/items: ${SAVED}`,
+    ]);
     // The comparison is of something: every change left the store other than it was, but these.
     expect(unchanged).toEqual([
       // A share takes the place of the one the library had: the same row but for its id and time.
@@ -585,11 +610,20 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     ]);
   }, 300_000);
 
-  it("hands nothing to the Librarian, the queue or a model in any branch of a store's change", () => {
+  it("hands nothing to the Librarian in any branch of a store's change", () => {
     // The comparison above takes one branch of each handler, the one the test's library leads
-    // to. So each handler is read as well: it may use the store, the bucket and the vectors, and
-    // give the whole environment only to what is named here, with what that does with it.
+    // to. So each handler is read as well: it may use the store, the bucket, the vectors and the
+    // queue (whose stages work where the library is), and give the whole environment only to
+    // what is named here, with what that does with it.
+    const SAVING =
+      "savingRefused asks the minute's limit, a binding, and the save hands its item to the queue";
     const WHOLE: Record<string, string> = {
+      "POST /items": SAVING,
+      "POST /entries/:id/save": SAVING,
+      "POST /acquisitions/:id/accept": SAVING,
+      "POST /webmcp/items": SAVING,
+      "DELETE /notes/:id": "indexNoteLater hands the note to the queue, to take its vector away",
+      "POST /sources/:id/check": "queueCheck hands the source to the queue",
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
       "POST /activity/:id/undo":
         "an undo that brings a page back embeds it again: the vectors, and a model whose ledger finds the register (registerOf)",
@@ -599,15 +633,19 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     for (const change of inStore) {
       const route = change.name.replace(/\{(\w+)\}/g, ":$1");
       const [method, path] = route.split(" ") as [string, string];
-      const from = source.indexOf(`api.${method.toLowerCase()}("${path}"`);
+      // The page's own tools are routes of their own file, under `/webmcp`.
+      const [file, app, at] = path.startsWith("/webmcp/")
+        ? [SOURCES["../src/webmcp.ts"] ?? "", "webmcp", path.slice("/webmcp".length)]
+        : [source, "api", path];
+      const from = file.indexOf(`${app}.${method.toLowerCase()}("${at}"`);
       if (from < 0) {
-        problems.push(`${route}: its handler was not found in index.ts`);
+        problems.push(`${route}: its handler was not found`);
         continue;
       }
-      const next = source.indexOf("\napi.", from + 1);
-      const handler = source.slice(from, next < 0 ? undefined : next);
+      const next = file.indexOf(`\n${app}.`, from + 1);
+      const handler = file.slice(from, next < 0 ? undefined : next);
       const env = [...handler.matchAll(/c\.env\b(?:\.(\w+))?/g)].map((m) => m[1] ?? "whole");
-      const beyond = env.filter((name) => !["DB", "SNAPSHOTS", "VECTORS"].includes(name));
+      const beyond = env.filter((name) => !["DB", "SNAPSHOTS", "VECTORS", "INGEST"].includes(name));
       if (/agentRuntime|librarianOf|modelsWith/.test(handler))
         problems.push(`${route}: names the Librarian or a model`);
       // A helper given the request's context has the environment with it.
@@ -1015,17 +1053,24 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
     const archive = await call("/membership/export/archive", { cookie: alice.cookie });
     expect(archive.status).toBe(503);
     expect(await archive.json()).toEqual({ error: NOT_MOVED });
+    const leave = await call("/membership/leave", { method: "POST", cookie: alice.cookie });
+    expect(leave.status).toBe(503);
+    // A save is made in the store, and the database holds nothing of it.
     const save = await call("/items", {
       method: "POST",
       cookie: alice.cookie,
       body: JSON.stringify({ url: "https://example.com/new" }),
     });
-    expect(save.status).toBe(503);
+    expect(save.status).toBe(202);
+    queued.length = 0;
     expect(
       await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
         .bind(alice.id)
         .first("n"),
     ).toBe(0);
+    expect(await (await call("/items", { cookie: alice.cookie })).text()).toContain(
+      "https://example.com/new",
+    );
     // What reads nothing of a library is answered as ever.
     const me = await call("/me", { cookie: alice.cookie });
     expect(((await me.json()) as { id: string }).id).toBe(alice.id);
@@ -1040,7 +1085,7 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       const [method, path] = route.split(" ") as [string, string];
       expect(placeOf(method, path), route).toBe("register");
     }
-    expect(placeOf("POST", "/items")).toBeNull();
+    expect(placeOf("POST", "/notes")).toBeNull();
     expect(placeOf("GET", "/items/x/content/more")).toBeNull();
     expect(placeOf("DELETE", "/items/x")).toBeNull();
   });

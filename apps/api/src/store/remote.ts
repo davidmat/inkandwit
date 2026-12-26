@@ -124,3 +124,20 @@ export function libraryOf(
     return answer.rows ?? [];
   }, env.DB);
 }
+
+/**
+ * The environment for work done for one member outside the door (a stage of the queue, a step
+ * of the schedule): the same environment while the member's library is in the shared database,
+ * and for a library in its store one whose `DB` is that library, as it is inside the store.
+ * Code that needs the register asks `registerOf(env.DB)`, which finds it either way.
+ */
+export async function memberEnv<E extends Pick<Env, "DB" | "MEMBER_STORE" | "ENVIRONMENT">>(
+  env: E,
+  member: string,
+): Promise<E> {
+  const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
+    .bind(member)
+    .first<"shared" | "moving" | "own">("store");
+  if (flag !== "own") return env;
+  return { ...env, DB: libraryOf(env, member, flag), REGISTER: env.DB, MEMBER: member };
+}

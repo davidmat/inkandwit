@@ -128,6 +128,14 @@ export const IN_STORE = [
   "DELETE /drafts/:id/publish",
   "PATCH /membership",
   "POST /activity/:id/undo",
+  // Changes that hand work to the queue, whose stages work where the library is (#557).
+  "POST /items",
+  "POST /entries/:id/save",
+  "POST /acquisitions/:id/accept",
+  "POST /webmcp/items",
+  "POST /items/:id/enrich",
+  "DELETE /notes/:id",
+  "POST /sources/:id/check",
 ] as const;
 
 /**
@@ -141,6 +149,13 @@ export const WITH_REGISTER: Record<string, string> = {
   "GET /membership/card": "the account's name, its date and its number",
   "PATCH /membership": "the month's fair-use level",
   "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
+  "POST /items": "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /entries/:id/save":
+    "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /acquisitions/:id/accept":
+    "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /webmcp/items":
+    "the day's saves, held in the ledger before the item is made (decision 1007)",
 };
 
 /** Routes that reach nothing of a library, and so stay with the register for every member. */
