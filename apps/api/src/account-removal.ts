@@ -215,10 +215,11 @@ async function removeAccount(
   // account's time has passed.
   if (!(await librarianOf(env, userId, "shared").forget(userId)))
     throw new Error("the Librarian did not forget an account that is being deleted");
-  // A member whose library moved, or was moving, has a Librarian in the European Union as well
-  // (decision 1006). An account that never moved has none, and none is made to be emptied.
+  // A member whose library is their own has a Librarian in the European Union as well (decision
+  // 1006): it begins when the flag turns. An account whose library never moved, or was still
+  // moving, has none there, and none is made only to be emptied.
   if (
-    (await storeFlag(env.DB, userId)) !== "shared" &&
+    (await storeFlag(env.DB, userId)) === "own" &&
     !(await librarianOf(env, userId, "own").forget(userId))
   )
     throw new Error("the Librarian did not forget an account that is being deleted");

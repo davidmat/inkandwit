@@ -345,6 +345,45 @@ describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", 
     expect(asked).toEqual(["anywhere: m"]);
   });
 
+  it("empties the Librarian's memory in both places, for an account whose library moved", async () => {
+    const due = async (flag: "shared" | "moving" | "own") => {
+      const user = await createUser(`Removed while ${flag}`);
+      await env.DB.prepare(
+        "UPDATE users SET store = ?1, paused_at = ?2, removal_at = ?2 WHERE id = ?3",
+      )
+        .bind(flag, Date.now() - 1, user.id)
+        .run();
+      return user.id;
+    };
+    const ids = { shared: await due("shared"), moving: await due("moving"), own: await due("own") };
+    // A binding that says where each Librarian was asked to forget: staging has jurisdictions.
+    const asked: string[] = [];
+    const namespace = (place: string, real: Env["LIBRARIAN"]) => ({
+      jurisdiction: (name: string) => namespace(name, real),
+      idFromName: (name: string) => real.idFromName(name),
+      get: (id: DurableObjectId) => ({
+        forget: (userId: string) => {
+          asked.push(`${place}: ${userId}`);
+          return real.get(id).forget(userId);
+        },
+      }),
+    });
+    const LIBRARIAN = namespace(
+      "beside the database",
+      env.LIBRARIAN,
+    ) as unknown as Env["LIBRARIAN"];
+    // The store stays the local one: only the Librarian's place is under test.
+    const local = { getByName: (name: string) => env.MEMBER_STORE.getByName(name) };
+    const MEMBER_STORE = { ...local, jurisdiction: () => local } as unknown as Env["MEMBER_STORE"];
+    await runRemovals({ ...testEnv, LIBRARIAN, MEMBER_STORE, ENVIRONMENT: "staging" });
+    const of = (id: string) => asked.filter((line) => line.endsWith(id));
+    expect(of(ids.shared)).toEqual([`beside the database: ${ids.shared}`]);
+    expect(of(ids.moving)).toEqual([`beside the database: ${ids.moving}`]);
+    expect(of(ids.own)).toEqual([`beside the database: ${ids.own}`, `eu: ${ids.own}`]);
+    for (const id of Object.values(ids))
+      expect(await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first()).toBeNull();
+  });
+
   it("reads where a library lives from the register", async () => {
     const alice = await ownMember("Alice, asked for");
     const bob = await createUser("Bob, asked for");
