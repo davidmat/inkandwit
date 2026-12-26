@@ -25,9 +25,9 @@
             answers = found.compactMapValues {
                 try? JSONSerialization.data(withJSONObject: Self.moved($0, by: shift))
             }
-            guard var media = held(ItemMedia.self, "/items/r1/media") else { return }
+            guard var media = held(ItemMedia.self, "/items/rec1/media") else { return }
             media.player?.src = Self.recording().absoluteString
-            answers["/items/r1/media"] = json(media)
+            answers["/items/rec1/media"] = json(media)
         }
 
         func send(_ request: URLRequest) async throws -> (Data, Int) {
