@@ -699,6 +699,14 @@ export interface AdminApi {
   jobs(token: string): Promise<Answer<JobState[]>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
 
+  /** Where the libraries live and how the moves into stores go: counts, and nothing of a library. */
+  stores(token: string): Promise<Answer<PortalStores>>;
+  /**
+   * Asks for libraries to be moved into stores of their own (decision 1164): the admin's own
+   * (`mine`), and once that lives in its store the next group of the others (`next`).
+   */
+  askMoves(token: string, who: MovesAsked): Promise<Answer<{ asked: number } | Failed>>;
+
   /** The pages members shared with the admin and still share, newest first. */
   reports(token: string): Promise<Answer<PortalReport[]>>;
   /** One shared page with what went wrong on it. Recorded in the audit log, by the report's id. */
@@ -726,6 +734,27 @@ export interface AdminApi {
     reason: OutsideReason,
     store: OutsideStore,
   ): Promise<Answer<{ ok: true } | Failed>>;
+}
+
+/** Whose libraries a press asks to be moved: the admin's own, or the next group of the others. */
+export const MOVES_ASKED = ["mine", "next"] as const;
+export type MovesAsked = (typeof MOVES_ASKED)[number];
+/** How many libraries one press asks for. */
+export const MOVES_AT_ONCE = 10;
+/** Why a move ended without moving its library, in the app's own words. */
+export const MOVE_FAILURES = ["differs", "tries", "account"] as const;
+export type MoveFailure = (typeof MOVE_FAILURES)[number];
+
+/** Where the libraries live (decision 998) and how their moves go. Counts only. */
+export interface PortalStores {
+  /** Accounts that are not on their way out, by where their library lives. */
+  places: { shared: number; moving: number; own: number };
+  /** Moves that were asked for and have not ended. */
+  open: number;
+  /** Libraries still in the database whose last move failed, by why. */
+  failed: { reason: MoveFailure; libraries: number }[];
+  /** Where the admin's own library lives. */
+  mine: "shared" | "moving" | "own";
 }
 
 /** Every method of `AdminApi`, for tests that must try each one. */
@@ -775,6 +804,8 @@ export const ADMIN_API_METHODS = [
   "setGoogle",
   "jobs",
   "runJob",
+  "stores",
+  "askMoves",
   "reports",
   "report",
   "reportCopy",

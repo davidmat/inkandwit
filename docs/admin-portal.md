@@ -30,6 +30,7 @@ Only an account with the admin role gets in. The first account of an environment
 | Reports | The pages members shared with **Report a problem**, newest first: the day each was shared, its member, the page, what the member said is wrong, whether the page was read, the day the share ends and the day you first opened it. A page opens on what the member said, its address, each stage of the pipeline with its tries and its error, the saved copy as a file to download, and the text as the reader shows it ([Reports](#reports)) |
 | Data requests | What members asked about the data kept about them, the first one due on top, and under them the ones that were answered: the member, what they ask, their words, when they asked and the day the answer is due, with **Overdue** beside one that is late. **Answer** sends your words to the member ([Data requests](#data-requests)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
+| Stores | How many libraries live in the shared database, are on their way, and live in a store of their member's own ([A library in its member's own store](member-stores.md)), how many moves are under way, and how many failed and why, as numbers. One button asks for moves (decision 1164): **Move my own library** first, and once it has arrived **Move the next 10 libraries**, the oldest accounts first. The page looks again by itself while a move is under way |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
 | Audit log | What admins did, newest first, with the value before and after. Under the newest records, **A reading outside the portal**: a form of two choices to write down that the database or the saved files were read with Cloudflare's own tools, and why ([The audit log](#the-audit-log)) |
 
@@ -181,6 +182,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
+| `store.move` | A library's move into its member's own store is asked for. The record holds the account's id and how its last move ended, and is written only when the asking takes |
 | `report.read`, `report.copy` | An admin opened a page its member shared, or downloaded its saved copy. The record holds the share's id and nothing of the page or of what the member wrote |
 | `data.answer` | A data request is answered. The record holds the ids of the request and its member, neither the question nor the answer |
 | `outside.read` | An admin wrote down that a library's data was read outside the portal: the store (`database` or `files`) and one of two reasons (`legal`, `security`). The admin writes it; nothing else can |
