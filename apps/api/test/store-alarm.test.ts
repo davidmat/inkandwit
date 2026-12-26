@@ -10,6 +10,7 @@ import { stagesAgain } from "../src/again";
 import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
 import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
 import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
+import { runJob } from "../src/jobs";
 import { runSchedule } from "../src/periodicals";
 import { stalledStages } from "../src/pipeline";
 import { ageColumn, ERASABLE } from "../src/retention";
@@ -494,4 +495,45 @@ describe("a store's alarm", () => {
     // A quarter of an hour, doubled up to a day, and then none: a request or a mark wakes it.
     expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
   });
+
+  it("looks now when a person asks for a step, wherever the member is", async () => {
+    // A member of their own, so that the runs asked for here are the first of their kind.
+    const bob = await createUser("Bob, whose store is asked to look now");
+    const theirs = await seed(bob);
+    await settleBackground();
+    await moveToStore(bob.id);
+    const at = Date.now();
+    await env.DB.prepare("UPDATE users SET seen_at = ? WHERE id = ?")
+      .bind(at - 31 * DAY, bob.id)
+      .run();
+    const db = libraryOf(env, bob.id, "own");
+    await db.batch([
+      db
+        .prepare(
+          "UPDATE sources SET next_check_at = ?, last_checked_at = NULL, failures = 0 WHERE user_id = ? AND id = ?",
+        )
+        .bind(at + 2 * DAY, bob.id, theirs.source),
+      ...pendingStatements(db, bob.id, "item", theirs.item, "saved", at),
+    ]);
+    const stub = librarianOf(env, bob.id, "own");
+    const kinds = async () => (await stub.runs()).map((run) => run.kind);
+    const sent = () =>
+      queued.filter((message) => (message as { userId?: string }).userId === bob.id);
+    queued.length = 0;
+    // The schedule's own step leaves the store alone: nothing is checked, nothing compiled.
+    await runJob(testEnv, "periodicals", false);
+    await runJob(testEnv, "encyclopedia", false);
+    expect(sent()).toEqual([]);
+    expect(await kinds()).not.toContain("compile");
+    // "Run now" checks a subscription that is not due, for a member who is away.
+    const checked = await runJob(testEnv, "periodicals", true);
+    expect(checked.stores).toBeGreaterThanOrEqual(1);
+    expect(sent()).toContainEqual({ stage: "check", userId: bob.id, sourceId: theirs.source });
+    // And compiles what was marked a moment ago, before it has settled.
+    await runJob(testEnv, "encyclopedia", true);
+    expect(await kinds()).toContain("compile");
+    for (const run of await stub.runs()) await stub.settle(run.id);
+    queued.length = 0;
+    await runInDurableObject(storeOf(env, bob.id), (_store, state) => state.storage.deleteAlarm());
+  }, 120_000);
 });

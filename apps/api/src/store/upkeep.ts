@@ -6,6 +6,7 @@
  * rewriting of old summaries, which is left to a member who has been here lately (decision 990).
  */
 
+import type { JobName } from "@library/schema";
 import { stagesAgain } from "../again";
 import { SEEN_WITHIN_MS } from "../agent/idle";
 import { modelsFor } from "../ai";
@@ -37,7 +38,12 @@ export const FEEDS_WITHIN_MS = 30 * DAY_MS;
  * will be over. One part that fails
  * keeps no other waiting.
  */
-export async function memberUpkeep(env: Env, id: string, at = now()): Promise<number | null> {
+export async function memberUpkeep(
+  env: Env,
+  id: string,
+  at = now(),
+  asked?: JobName,
+): Promise<number | null> {
   const library = env.DB;
   const account = await registerOf(library)
     .prepare("SELECT paused_at, seen_at FROM users WHERE id = ?")
@@ -76,7 +82,9 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
   await part("stalled", () => stalledStages(env, at));
   await part("again", () => stagesAgain(env, at));
   await part("unrendered", () => retryUnrendered(env));
-  if (reads) await part("periodicals", () => runSchedule(env, at));
+  // "Run now" of the step checks subscriptions that are not due yet, whoever is away.
+  if (reads || asked === "periodicals")
+    await part("periodicals", () => runSchedule(env, at, { force: asked === "periodicals" }));
   await part("bulletin", async () => {
     await fadeCards(library, at);
     for (const userId of await usersWithUnreported(library)) await reportChanges(library, userId);

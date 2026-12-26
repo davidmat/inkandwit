@@ -31,6 +31,7 @@ import { endExpiredReports } from "./reports";
 import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
+import { storeOf } from "./store/door";
 import { retryUnrendered } from "./unrendered";
 import { errorText, newId, now } from "./util";
 
@@ -45,6 +46,47 @@ type Counts = Record<string, number>;
  * on schedule, since running them early would undo their waiting.
  */
 export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
+  const counts = await runShared(env, job, force);
+  // The schedule leaves a library in its member's store to the store's own alarm. A person who
+  // asks for a step now means every library, so each of those stores is asked to look now.
+  if (!force || !IN_STORES.has(job)) return counts;
+  return { ...counts, stores: await askStores(env, job) };
+}
+
+/** The steps a store does for its own library (`memberSchedule`, `memberUpkeep`). */
+const IN_STORES: ReadonlySet<JobName> = new Set<JobName>([
+  "stalled",
+  "periodicals",
+  "librarian",
+  "publicist",
+  "encyclopedia",
+  "bulletin",
+  "summaries",
+  "push",
+  "retention",
+]);
+
+/**
+ * Asks the store of every open account whose library is in one to look now, for "Run now". A
+ * walk over those accounts, which the schedule never makes: a person asked. One store that
+ * fails keeps no other waiting.
+ */
+async function askStores(env: Env, job: JobName): Promise<number> {
+  const { results } = await env.DB.prepare(
+    "SELECT id FROM users WHERE store = 'own' AND paused_at IS NULL",
+  ).all<{ id: string }>();
+  let asked = 0;
+  for (const { id } of results) {
+    try {
+      if (await storeOf(env, id).lookNow(id, job)) asked++;
+    } catch (error) {
+      console.error("A store could not be asked to look now", job, error);
+    }
+  }
+  return asked;
+}
+
+async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts> {
   const at = now();
   switch (job) {
     case "stalled": {

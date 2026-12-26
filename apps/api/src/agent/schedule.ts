@@ -7,6 +7,7 @@
  * 370) treats every account as due, with no limit on how many; the operation ids still allow one review a day, one discovery
  * a week and one reading an hour.
  */
+import type { JobName } from "@library/schema";
 import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
@@ -266,6 +267,7 @@ export async function memberSchedule(
   id: string,
   at = now(),
   runtime: AgentRuntime = agentRuntime(env),
+  asked?: JobName,
 ): Promise<Look> {
   const library = env.DB;
   const account = await registerOf(library)
@@ -296,7 +298,8 @@ export async function memberSchedule(
     await run({ kind: "review" }, `review:${day}`);
     if (seen) await run({ kind: "discover" }, `discover:${isoWeek(at)}`);
   }
-  if (seen) {
+  // "Run now" of the Librarian's step reads for every member, here or not.
+  if (seen || asked === "librarian") {
     const unread = await library
       .prepare(
         `SELECT 1 FROM entries WHERE user_id = ? AND state = 'unread' AND deleted_at IS NULL
@@ -339,14 +342,18 @@ export async function memberSchedule(
     .bind(id)
     .first<{ newest: number | null; waiting: number | null }>();
   const waiting = marks?.waiting ?? null;
-  if (waiting !== null && waiting <= at - SETTLE_MS)
+  // "Run now" of the Encyclopedia's step compiles what waits before it has settled, and keeps up
+  // every library with pages, as it does for the libraries of the database.
+  const forced = asked === "encyclopedia";
+  if (waiting !== null && (forced || waiting <= at - SETTLE_MS))
     await run({ kind: "compile" }, `compile:${new Date(at).toISOString().slice(0, 16)}`);
   const upkept = account.encyclopedia_upkeep_at ?? 0;
   if (
-    upkept <= at - DAY_MS &&
-    // Daily while new material keeps arriving; with none since the last upkeep, once a week and
-    // only for a member who has been here lately (decision 990).
-    ((marks?.newest ?? 0) > upkept || (upkept <= at - SLICE_EVERY_MS && seen))
+    forced ||
+    (upkept <= at - DAY_MS &&
+      // Daily while new material keeps arriving; with none since the last upkeep, once a week and
+      // only for a member who has been here lately (decision 990).
+      ((marks?.newest ?? 0) > upkept || (upkept <= at - SLICE_EVERY_MS && seen)))
   ) {
     const pages = await library
       .prepare(
