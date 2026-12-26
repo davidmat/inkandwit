@@ -362,14 +362,15 @@ async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
   if (move.restarts >= MOVE_RESTARTS) return fail(env, move.user_id, "differs");
   if (!(await storeOf(env, move.user_id).clear(move.user_id)))
     throw new Error("the store was not emptied");
-  // It waits again first: what differed was written by work that had not ended.
+  // It waits again first, as long as a move just asked for: what differed was written by work
+  // that had not ended.
   await save(
     env,
     move.user_id,
     "state = 'waiting', began_at = ?2, restarts = restarts + 1, table_at = 0, row_at = 0, counts = '{}', sums = ''",
-    at - SETTLE_MS,
+    at,
   );
-  return { again: WAIT_SECONDS };
+  return { again: SETTLE_MS / 1000 };
 }
 
 /**

@@ -378,12 +378,6 @@ export class Librarian extends DurableObject<Env> {
   }
 
   /**
-   * Deletes everything this object holds: its runs, their notes, the agent's sessions and its
-   * alarm. For an account that is being deleted for good (`account-removal.ts`), and only that:
-   * the database says whether the account's time to undo has passed, not the caller. False: it
-   * has not, and nothing was deleted.
-   */
-  /**
    * For the mover (#560): hears that the library is on its way, so that nothing more is begun
    * and what a run under way writes is refused, and says whether nothing is under way.
    */
@@ -414,6 +408,12 @@ export class Librarian extends DurableObject<Env> {
     return true;
   }
 
+  /**
+   * Deletes everything this object holds: its runs, their notes, the agent's sessions and its
+   * alarm. For an account that is being deleted for good (`account-removal.ts`), and only that:
+   * the database says whether the account's time to undo has passed, not the caller. False: it
+   * has not, and nothing was deleted.
+   */
   async forget(userId: string): Promise<boolean> {
     const due = await this.sharedEnv()
       .DB.prepare(

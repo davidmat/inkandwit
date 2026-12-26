@@ -588,7 +588,7 @@ describe("the statistics of a library in a store", () => {
   });
 
   it("counts a day once when a library moves into its store while the day is open", async () => {
-    const day = Date.UTC(2012, 4, 7);
+    const day = Date.UTC(2016, 4, 7);
     const noon = day + 12 * HOUR;
     const ida = await memberAt("Ida", day - 40 * DAY);
     await item(ida.id, day + HOUR);
