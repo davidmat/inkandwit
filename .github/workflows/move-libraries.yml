@@ -21,7 +21,7 @@ on:
         options: [staging, production]
         default: staging
       who:
-        description: For ask, an account's name, or "all" for every library still in the database
+        description: For ask, a name that one account alone carries, or "all" for every library still in the database
         type: string
 
 # The job token reads the repository and nothing else (#253).

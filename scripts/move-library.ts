@@ -5,8 +5,8 @@
  * (`apps/api/src/store/moves.ts`, decision 1158). Run by the "Move libraries" workflow:
  *
  *   node scripts/move-library.ts ask staging <wrangler.jsonc> <an account's name | all>
- *     Asks for the move of the open account of that name, or of every account whose library is
- *     still in the database. Asking again changes nothing for a move that is under way.
+ *     Asks for the move of the one account of that name (of none when two carry the name), or of
+ *     every account whose library is still in the database. Asking again changes nothing for a move that is under way.
  *   node scripts/move-library.ts look <staging|production> <wrangler.jsonc>
  *     Prints how many accounts are where, and how many moves are in each state: numbers and the
  *     app's own words only, since a run's output may be public.
@@ -33,7 +33,11 @@ export function askSql(environment: string, who: string, now: number): string {
   if (environment !== "staging") throw new Error("Libraries are moved from here on staging only");
   const name = who.trim();
   if (!name) throw new Error("Name an account, or say all");
-  const match = name === "all" ? "1 = 1" : `name = ${quoted(name)}`;
+  // A name is nobody's alone: it asks for one account, or for none when two carry it.
+  const match =
+    name === "all"
+      ? "1 = 1"
+      : `name = ${quoted(name)} AND (SELECT COUNT(*) FROM users WHERE name = ${quoted(name)}) = 1`;
   return `INSERT INTO store_moves (user_id, state, asked_at, touched_at) SELECT id, 'asked', ${now}, 0 FROM users WHERE store = 'shared' AND removal_at IS NULL AND ${match} ON CONFLICT (user_id) DO UPDATE SET ${ASKED_ANEW} WHERE store_moves.ended_at IS NOT NULL;`;
 }
 

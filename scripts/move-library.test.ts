@@ -39,6 +39,13 @@ describe("asking for a move", () => {
     expect(moves(db).map((row) => row.user_id)).toEqual(["a", "b"]);
   });
 
+  it("asks for nobody when two accounts carry the name", () => {
+    const db = database();
+    db.exec("UPDATE users SET name = 'Cy' WHERE id = 'a'");
+    db.exec(askSql("staging", "Cy", 5));
+    expect(moves(db)).toEqual([]);
+  });
+
   it("asks for every library still in the database, and leaves the others be", () => {
     const db = database();
     db.exec("UPDATE users SET store = 'own' WHERE id = 'a'");
