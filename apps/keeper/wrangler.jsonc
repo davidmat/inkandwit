@@ -85,6 +85,19 @@
         { "binding": "FILES", "bucket_name": "library-staging-snapshots" },
         { "binding": "BACKUPS", "bucket_name": "library-staging-backups" }
       ],
+      // The members' own stores, a class of the API Worker (decision 1156): the keeper asks each
+      // store for its rows at night and writes them back in a restore. The API is given nothing in
+      // return: it has no way to the backups. Not bound locally, where no library is in a store.
+      // scripts/provision.ts leaves this out for an environment whose API was never deployed.
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "MEMBER_STORE",
+            "class_name": "MemberStore",
+            "script_name": "library-api-staging"
+          }
+        ]
+      },
       "workflows": [
         // Every night at 02:00 UTC.
         {
@@ -136,6 +149,19 @@
         { "binding": "FILES", "bucket_name": "library-production-snapshots" },
         { "binding": "BACKUPS", "bucket_name": "library-production-backups" }
       ],
+      // The members' own stores, a class of the API Worker (decision 1156): the keeper asks each
+      // store for its rows at night and writes them back in a restore. The API is given nothing in
+      // return: it has no way to the backups. Not bound locally, where no library is in a store.
+      // scripts/provision.ts leaves this out for an environment whose API was never deployed.
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "MEMBER_STORE",
+            "class_name": "MemberStore",
+            "script_name": "library-api-production"
+          }
+        ]
+      },
       "workflows": [
         // Every night at 02:00 UTC.
         {

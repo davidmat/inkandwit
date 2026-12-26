@@ -8,6 +8,7 @@
     "./urls": "./src/urls.ts",
     "./inline": "./src/inline.ts",
     "./places": "./src/places.ts",
+    "./table-places": "./src/table-places.ts",
     "./fetch": "./src/fetch.ts",
     "./contract": "./src/contract.ts",
     "./openapi": "./src/openapi.ts"

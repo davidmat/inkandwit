@@ -13,7 +13,12 @@ export default defineConfig(async () => {
       cloudflareTest({
         remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { KEEPER_MIGRATIONS: keeper, LIBRARY_MIGRATIONS: library } },
+        miniflare: {
+          bindings: { KEEPER_MIGRATIONS: keeper, LIBRARY_MIGRATIONS: library },
+          // Where the tests keep the libraries that are in stores of their own: the API's class
+          // cannot be loaded here, so a store is this database, asked as a store is (`useStores`).
+          d1Databases: { STORES: "stores-test" },
+        },
       }),
     ],
     test: {

@@ -17,6 +17,8 @@ import {
   isMembers,
   type Manifest,
   manifestKey,
+  type StoreManifest,
+  storeManifestKey,
 } from "./backup";
 import {
   aboutWhatCameBack,
@@ -32,6 +34,7 @@ import {
 import { hashOf, rowsBetween, unpack, type Write, writeRows } from "./rows";
 import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
+import { inStore, isOwn, ownAmong, reachesStores, storeDatabase } from "./stores";
 
 export interface RestoreRequest {
   kind: "test" | "member" | "database" | "files";
@@ -167,6 +170,8 @@ async function fill(
   table: Table,
   write: Write,
   pick: (lines: string[], from: Table) => Promise<string[]> | string[] = (lines) => lines,
+  /** What its steps are called: a run names each step once. */
+  as = "fill",
 ): Promise<{ written: number; skipped: number }> {
   const from = manifest.schema.tables.find((t) => t.name === table.name);
   const total = { written: 0, skipped: 0 };
@@ -177,7 +182,7 @@ async function fill(
     ...target.later.filter((l) => l.table === table.name).map((l) => l.column),
   ];
   for (const [n, chunk] of (manifest.chunks[table.name] ?? []).entries()) {
-    const done = await steps.do(`fill ${table.name} ${n + 1}`, async () => {
+    const done = await steps.do(`${as} ${table.name} ${n + 1}`, async () => {
       const lines = await pick(await chunkLines(env, chunk), from);
       return writeRows(db, from, table, lines, { ...write, without });
     });
@@ -288,6 +293,7 @@ async function test(env: Env, steps: Steps, manifest: Manifest): Promise<Outcome
     return { backedUp, short };
   });
   const missing = await steps.do("look for the files", () => missingFiles(env, db));
+  const stores = await testStores(env, steps, manifest);
   await steps.do("empty the trial database again", () => empty(db));
 
   if (wrong.length)
@@ -296,7 +302,125 @@ async function test(env: Env, steps: Steps, manifest: Manifest): Promise<Outcome
     throw new Refused(`${short} of ${backedUp} rows could not be put back`);
   if (missing.gone)
     throw new Refused(`${missing.gone} of ${missing.looked} saved copies are not in the backup`);
-  return { rows: backedUp - short, skipped: short, files: missing.looked };
+  if (stores.wrong)
+    throw new Refused(
+      `${stores.wrong} of ${stores.tried} copies of a store were not the same after a restore`,
+    );
+  if (stores.short > mayBeSkipped(stores.rows))
+    throw new Refused(`${stores.short} of ${stores.rows} rows of stores could not be put back`);
+  return {
+    rows: backedUp - short + stores.rows - stores.short,
+    skipped: short + stores.short,
+    files: missing.looked,
+  };
+}
+
+/** Copies of stores the weekly test puts back: others the week after, so each has its turn. */
+export const STORES_TESTED = 5;
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * Puts some of the backup's copies of stores into the trial database, each by itself, and
+ * compares them with what was backed up (decision 1156). A store's rows are numbered by that
+ * store, so two cannot be in one database: the trial database is emptied for each, and holds the
+ * accounts only, which a library's rows point to.
+ */
+async function testStores(
+  env: Env,
+  steps: Steps,
+  manifest: Manifest,
+): Promise<{ tried: number; wrong: number; rows: number; short: number }> {
+  const db = env.TRIAL;
+  const { schema } = manifest;
+  const done = { tried: 0, wrong: 0, rows: 0, short: 0 };
+  const members = await steps.do("which stores", async () => {
+    const all: string[] = [];
+    const prefix = `db/${manifest.id}/stores/`;
+    let cursor: string | undefined;
+    do {
+      const page = await env.BACKUPS.list({
+        prefix,
+        delimiter: "/",
+        ...(cursor ? { cursor } : {}),
+      });
+      all.push(...page.delimitedPrefixes.map((p) => p.slice(prefix.length, -1)));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    all.sort();
+    const from = all.length
+      ? (Math.floor(manifest.startedAt / WEEK_MS) * STORES_TESTED) % all.length
+      : 0;
+    return [...all.slice(from), ...all.slice(0, from)].slice(0, STORES_TESTED);
+  });
+  if (!members.length) return done;
+  const accounts = ["invites", "users"]
+    .map((name) => schema.tables.find((t) => t.name === name))
+    .filter((t): t is Table => t !== undefined);
+  const tables = schema.tables.filter((t) => inStore(t.name) && !(t.name in LEFT_OUT));
+  await steps.do("empty for the stores", async () => {
+    await empty(db);
+    await db.batch(schema.sql.map((sql) => db.prepare(sql)));
+  });
+  const numbered: Write = { existing: "keep", numbered: true };
+  for (const table of accounts)
+    await fill(env, steps, db, manifest, schema, table, numbered, undefined, "accounts");
+  for (const [index, member] of members.entries()) {
+    const n = index + 1;
+    const copy = await steps.do(`sample ${n}`, async () => {
+      const object = await env.BACKUPS.get(storeManifestKey(manifest.id, member));
+      // Without its manifest a copy was not finished, and the backup's list says a store failed.
+      return object ? object.json<StoreManifest>() : null;
+    });
+    if (!copy) continue;
+    done.tried++;
+    await steps.do(`sample ${n} clear`, async () => {
+      await db.batch([...tables].reverse().map((t) => db.prepare(`DELETE FROM ${quoted(t.name)}`)));
+    });
+    const whole: Manifest = { ...manifest, chunks: copy.chunks };
+    let skipped = false;
+    for (const table of tables) {
+      const filled = await fill(
+        env,
+        steps,
+        db,
+        whole,
+        schema,
+        table,
+        numbered,
+        undefined,
+        `sample ${n}`,
+      );
+      if (filled.skipped) skipped = true;
+    }
+    let same = true;
+    for (const table of tables)
+      for (const [part, chunk] of (copy.chunks[table.name] ?? []).entries()) {
+        if (skipped) continue;
+        const equal = await steps.do(
+          `sample ${n} compare ${table.name} ${part + 1}`,
+          async () =>
+            (await hashOf(await rowsBetween(db, table, chunk.after, chunk.last))) === chunk.hash,
+        );
+        if (!equal) same = false;
+      }
+    if (!same) done.wrong++;
+    const counted = await steps.do(`sample ${n} count`, async () => {
+      let rows = 0;
+      let short = 0;
+      for (const [name, chunks] of Object.entries(copy.chunks)) {
+        const expected = chunks.reduce((sum, chunk) => sum + chunk.rows, 0);
+        const row = await db
+          .prepare(`SELECT COUNT(*) AS n FROM ${quoted(name)}`)
+          .first<{ n: number }>();
+        rows += expected;
+        short += expected - (row?.n ?? 0);
+      }
+      return { rows, short };
+    });
+    done.rows += counted.rows;
+    done.short += counted.short;
+  }
+  return done;
 }
 
 /** Whether the saved copies some of the restored items point to are in the backup. */
@@ -461,16 +585,57 @@ async function member(
     const here = Boolean(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first());
     const users = schema.tables.find((t) => t.name === "users") as Table;
     const invite = users.columns.findIndex((c) => c.name === "invite_id") + 1;
+    // Where the library was that day; a backup from before libraries could move says nothing.
+    const store = users.columns.findIndex((c) => c.name === "store") + 1;
     for (const chunk of manifest.chunks.users ?? [])
-      for (const line of rowsOf("id", id)(await chunkLines(env, chunk), users))
-        return { here, invite: (JSON.parse(line) as string[])[invite] as string };
+      for (const line of rowsOf("id", id)(await chunkLines(env, chunk), users)) {
+        const row = JSON.parse(line) as string[];
+        return { here, invite: row[invite] as string, own: store > 0 && row[store] === "own" };
+      }
     // What a restore was about to replace has no account in it: that row was never replaced.
-    if (manifest.member === id) return { here, invite: null };
+    if (manifest.member === id) return { here, invite: null, own: false };
     throw new Refused("this member is not in that backup");
   });
 
   if (!request.deleted && !wasThere.here)
     throw new Refused("this account was deleted: it comes back only when its member asks");
+
+  // A library in its member's own store is put back there (decision 1156): where it is now, or
+  // for an account that is gone where it was that day, since its row comes back saying so. The
+  // account's own rows are the register's either way.
+  const own = await steps.do("where the library is", async () => {
+    const there = wasThere.here ? await isOwn(db, id) : wasThere.own;
+    if (there && !reachesStores(env))
+      throw new Refused("this library is in a store of its own, which this keeper cannot reach");
+    return there;
+  });
+  const library = own ? storeDatabase(env, id) : db;
+  const dbOf = (table: string) => (own && inStore(table) ? library : db);
+  // A store is asked about a library's tables only: the others are the register's.
+  const held = (tables: Table[]) => (own ? tables.filter((t) => inStore(t.name)) : tables);
+  // The rows of a library that was in its store that day are beside the backup, in a copy of
+  // their own; one that was moved since is still among the database's rows of that day.
+  const storeCopy = await steps.do("the store's copy", async () => {
+    const object = await env.BACKUPS.get(storeManifestKey(manifest.id, id));
+    return object ? object.json<StoreManifest>() : null;
+  });
+  // A library that was in its store that day is in no part of the database's backup. Without its
+  // copy there is nothing to put back, and a `replace` would leave the store empty.
+  if (wasThere.own && !storeCopy)
+    throw new Refused("that day's copy of this member's store was not made");
+  const backup: Manifest = storeCopy
+    ? {
+        ...manifest,
+        chunks: {
+          ...manifest.chunks,
+          ...Object.fromEntries(
+            schema.tables
+              .filter((t) => inStore(t.name))
+              .map((t) => [t.name, storeCopy.chunks[t.name] ?? []]),
+          ),
+        },
+      }
+    : manifest;
 
   // Closed first, so that nobody and nothing writes to the library meanwhile. It stays paused, and
   // a removal that was asked for is off: the admin resumes the account once they have looked.
@@ -493,14 +658,14 @@ async function member(
     for (let n = 1, after: string | null = ""; after !== null; n++) {
       const from: string = after;
       after = await steps.do(`what was deleted for good ${n}`, () =>
-        goneFromLibrary(env.KEEPER, db, target.tables, instance, id, from),
+        goneFromLibrary(env.KEEPER, library, held(target.tables), instance, id, from),
       );
     }
   if (request.replace) {
-    await backUpRows(env, steps, { id: `${instance}${BEFORE}`, at: Date.now() }, id);
+    await backUpRows(env, steps, { id: `${instance}${BEFORE}`, at: Date.now() }, id, dbOf);
     // Devices hear that everything they have is gone, and further on what there is instead.
     await steps.do("log what goes", async () => {
-      await db
+      await library
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
              SELECT ?1, entity, entity_id, 'delete', '${REPLACED}', ?2 FROM
@@ -514,7 +679,7 @@ async function member(
     for (const table of [...tables].reverse()) {
       if (NEVER_REPLACED.has(table.name)) continue;
       await steps.do(`clear ${table.name}`, async () => {
-        const statement = db
+        const statement = dbOf(table.name)
           .prepare(
             `DELETE FROM ${quoted(table.name)} WHERE rowid IN
                (SELECT rowid FROM ${quoted(table.name)} WHERE user_id = ? LIMIT 500)`,
@@ -529,7 +694,7 @@ async function member(
   // so those lines are written once more at its end. An account that was gone has no such device.
   const log = tableOf("changes");
   const oldLog = schema.tables.find((t) => t.name === "changes") as Table;
-  const devices = wasThere.here ? (manifest.chunks.changes ?? []) : [];
+  const devices = wasThere.here ? (backup.chunks.changes ?? []) : [];
   const logOf = async (chunk: Chunk) => {
     const own = rowsOf("user_id", id)(await chunkLines(env, chunk), oldLog);
     return request.deleted ? own : withoutGone(env.KEEPER, instance, oldLog, own);
@@ -543,7 +708,7 @@ async function member(
       const others = request.replace
         ? lines
         : lines.filter((line) => (JSON.parse(line) as unknown[])[index] !== id);
-      await noteWhatComesBack(env.KEEPER, db, target.tables, instance, oldLog, others);
+      await noteWhatComesBack(env.KEEPER, library, held(target.tables), instance, oldLog, others);
     });
 
   const total = { rows: 0, skipped: 0, files: 0 };
@@ -585,16 +750,25 @@ async function member(
   });
   for (const table of tables)
     add(
-      await fill(env, steps, db, manifest, target, table, write, async (lines, from) => {
-        const all = rowsOf("user_id", id)(lines, from);
-        const own = request.deleted ? all : await withoutGone(env.KEEPER, instance, from, all);
-        return table.name === "search_index" ? notIndexed(db, id, from, own) : own;
-      }),
+      await fill(
+        env,
+        steps,
+        dbOf(table.name),
+        backup,
+        target,
+        table,
+        write,
+        async (lines, from) => {
+          const all = rowsOf("user_id", id)(lines, from);
+          const kept = request.deleted ? all : await withoutGone(env.KEEPER, instance, from, all);
+          return table.name === "search_index" ? notIndexed(library, id, from, kept) : kept;
+        },
+      ),
     );
   for (const [n, chunk] of devices.entries())
     await steps.do(`tell devices ${n + 1}`, async () => {
       const lines = await aboutWhatCameBack(env.KEEPER, instance, oldLog, await logOf(chunk));
-      await writeRows(db, oldLog, log, lines, {
+      await writeRows(library, oldLog, log, lines, {
         existing: "keep",
         numbered: false,
         without: ["cursor"],
@@ -689,25 +863,45 @@ async function copyBack(
     ...(startAfter ? { startAfter } : {}),
   });
   const keys = page.objects.map((object) => object.key.slice(from.length + 1));
-  // `<place>/<member>/<item>/...`
-  const items = [...new Set(keys.map((key) => key.split("/").slice(1, 3).join("/")))];
-  const { results } = await env.LIBRARY_DB.prepare(
-    `SELECT value AS item FROM json_each(?) JOIN items
-       ON items.id = substr(value, instr(value, '/') + 1)
-      AND items.user_id = substr(value, 1, instr(value, '/') - 1)`,
-  )
-    .bind(JSON.stringify(items))
-    .all<{ item: string }>();
-  const needed = new Set(results.map((r) => r.item));
-  // A capture's file goes the moment its highlight is deleted, while the item stays.
-  const { results: captures } = await env.LIBRARY_DB.prepare(
-    `SELECT h.media_key AS key FROM json_each(?) j
-       CROSS JOIN highlights h ON h.id = j.value AND h.deleted_at IS NULL
-      WHERE h.media_key IS NOT NULL`,
-  )
-    .bind(JSON.stringify(keys.filter(isCapture).map((key) => key.split("/").at(-1))))
-    .all<{ key: string }>();
-  const captured = new Set(captures.map((r) => r.key));
+  // `<place>/<member>/<item>/...`: asked of the database, and for a member whose library is in a
+  // store of its own, of that store.
+  const memberOf = (key: string) => key.split("/")[1] as string;
+  const own = reachesStores(env)
+    ? await ownAmong(env.LIBRARY_DB, [...new Set(keys.map(memberOf))])
+    : new Set<string>();
+  const needed = new Set<string>();
+  const captured = new Set<string>();
+  const ask = async (db: D1Database, some: string[]) => {
+    const items = [...new Set(some.map((key) => key.split("/").slice(1, 3).join("/")))];
+    const { results } = await db
+      .prepare(
+        `SELECT value AS item FROM json_each(?) JOIN items
+           ON items.id = substr(value, instr(value, '/') + 1)
+          AND items.user_id = substr(value, 1, instr(value, '/') - 1)`,
+      )
+      .bind(JSON.stringify(items))
+      .all<{ item: string }>();
+    for (const row of results) needed.add(row.item);
+    // A capture's file goes the moment its highlight is deleted, while the item stays.
+    const { results: captures } = await db
+      .prepare(
+        `SELECT h.media_key AS key FROM json_each(?) j
+           CROSS JOIN highlights h ON h.id = j.value AND h.deleted_at IS NULL
+          WHERE h.media_key IS NOT NULL`,
+      )
+      .bind(JSON.stringify(some.filter(isCapture).map((key) => key.split("/").at(-1))))
+      .all<{ key: string }>();
+    for (const row of captures) captured.add(row.key);
+  };
+  await ask(
+    env.LIBRARY_DB,
+    keys.filter((key) => !own.has(memberOf(key))),
+  );
+  for (const member of own)
+    await ask(
+      storeDatabase(env, member),
+      keys.filter((key) => memberOf(key) === member),
+    );
   let copied = 0;
   for (const key of keys) {
     if (!needed.has(key.split("/").slice(1, 3).join("/"))) continue;
