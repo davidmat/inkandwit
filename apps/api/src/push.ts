@@ -19,7 +19,7 @@ import {
 import { Hono } from "hono";
 import { type AppleKey, appleKey, sendToApp } from "./apple-push";
 import type { AppEnv } from "./auth";
-import { accountOpenSql } from "./members";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 import { type Notice, sendPush, type VapidKey, vapidKey } from "./web-push";
 
@@ -122,6 +122,15 @@ export const quiet = (timeZone: string, at: number) => {
   return hour >= QUIET_FROM || hour < QUIET_UNTIL;
 };
 
+/** When the quiet hours of a device in this time zone are over: the first full hour it is awake. */
+export function wakes(timeZone: string, at: number): number {
+  let hour = at - (at % HOUR_MS) + HOUR_MS;
+  for (let ahead = 0; ahead < 24 && quiet(timeZone, hour); ahead++) hour += HOUR_MS;
+  return hour;
+}
+
+const HOUR_MS = 3600_000;
+
 /** A card's first line, without Markdown marks, short enough for a notification. */
 export function cardTitle(body: string): string {
   const line =
@@ -166,10 +175,11 @@ async function deliver(
   if (status === 404 || status === 410) {
     // The browser unsubscribed, the subscription expired or the app was deleted: it will not take
     // another.
-    await env.DB.prepare("DELETE FROM push_devices WHERE id = ?").bind(row.id).run();
+    await registerOf(env.DB).prepare("DELETE FROM push_devices WHERE id = ?").bind(row.id).run();
   } else if (record && status >= 200 && status < 300) {
     // Only a Bulletin push is "last notified"; "Send a test" is not.
-    await env.DB.prepare("UPDATE push_devices SET last_push_at = ? WHERE id = ?")
+    await registerOf(env.DB)
+      .prepare("UPDATE push_devices SET last_push_at = ? WHERE id = ?")
       .bind(now(), row.id)
       .run();
   }
@@ -180,81 +190,143 @@ async function deliver(
 export async function sendDuePushes(env: Env, at = now()): Promise<Record<string, number>> {
   const keys = await services(env);
   if (!keys.browsers && !keys.apps) return { sent: 0, gone: 0 };
+  // The accounts with a device, of the register alone. A member whose library is in a store is
+  // told by the store (`memberPush`, decision 1150).
   const { results: users } = await env.DB.prepare(
     `SELECT DISTINCT d.user_id AS id FROM push_devices d
-     JOIN memberships m ON m.user_id = d.user_id
-     WHERE json_extract(m.settings, '$.pushNotifications') = 1 AND ${accountOpenSql("d.user_id")}`,
+     WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = d.user_id AND u.paused_at IS NULL
+       AND u.store <> 'own')`,
   ).all<{ id: string }>();
   let sent = 0;
   let gone = 0;
   for (const { id } of users) {
-    const newest = await env.DB.prepare(
+    const told = await pushFor(env, env.DB, id, keys, at);
+    sent += told.sent;
+    gone += told.gone;
+  }
+  return { sent, gone };
+}
+
+/**
+ * A store's part of the step `push`: tells its member of a new card, and answers when to try
+ * again, or null when nothing waits to be told.
+ */
+export async function memberPush(env: Env, id: string, at = now()): Promise<number | null> {
+  const keys = await services(env);
+  if (!keys.browsers && !keys.apps) return null;
+  return (await pushFor(env, env.DB, id, keys, at)).again;
+}
+
+/**
+ * How soon a push no device took is tried again by a store: an hour, not the schedule's step, so
+ * a push service that is down wakes a store a few times and not all night. It ends with the card,
+ * which fades after a week.
+ */
+const PUSH_AGAIN_MS = HOUR_MS;
+
+/**
+ * One member's push, when one is due: the cards and the member's wish are read from `library`,
+ * the devices and the day's claim from the register. `again` is when a card that was not told of
+ * can be (tomorrow while no device can be reached, when the first device's quiet hours end, an hour after no device was reached, a day
+ * after the last push), or null.
+ */
+async function pushFor(
+  env: Env,
+  library: D1Database,
+  id: string,
+  keys: Awaited<ReturnType<typeof services>>,
+  at: number,
+): Promise<{ sent: number; gone: number; again: number | null }> {
+  const register = registerOf(library);
+  const none = { sent: 0, gone: 0, again: null };
+  const wants = await library
+    .prepare(
+      `SELECT 1 FROM memberships WHERE user_id = ?
+         AND json_extract(settings, '$.pushNotifications') = 1`,
+    )
+    .bind(id)
+    .first();
+  if (!wants) return none;
+  const newest = await library
+    .prepare(
       // The same cards as the sidebar's number: new ones, not the changes card (decision 528).
       `SELECT body, created_at, (SELECT COUNT(*) FROM cards WHERE user_id = ?1 AND state = 'new' AND kind != 'changes' AND deleted_at IS NULL) AS count
        FROM cards WHERE user_id = ?1 AND state = 'new' AND kind != 'changes' AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT 1`,
     )
-      .bind(id)
-      .first<{ body: string; created_at: number; count: number }>();
-    if (!newest) continue;
-    const { results: devices } = await env.DB.prepare(
-      "SELECT * FROM push_devices WHERE user_id = ?",
-    )
-      .bind(id)
-      .all<DeviceRow>();
-    const awake = devices.filter((d) => reachable(keys, d) && !quiet(d.time_zone, at));
-    if (!awake.length) continue;
-    // The claim is one conditional write, so a second run (or the cron beside "Run now") finds
-    // the day's push taken and sends nothing.
-    await env.DB.prepare("INSERT OR IGNORE INTO push_sends (user_id) VALUES (?)").bind(id).run();
-    const before = await env.DB.prepare(
-      "SELECT last_push_at, last_card_at FROM push_sends WHERE user_id = ?",
-    )
-      .bind(id)
-      .first<{ last_push_at: number | null; last_card_at: number | null }>();
-    const claim = await env.DB.prepare(
+    .bind(id)
+    .first<{ body: string; created_at: number; count: number }>();
+  if (!newest) return none;
+  const { results: devices } = await register
+    .prepare("SELECT * FROM push_devices WHERE user_id = ?")
+    .bind(id)
+    .all<DeviceRow>();
+  const reach = devices.filter((d) => reachable(keys, d));
+  // No device yet, or none that can be reached: one may be added while the card is still new.
+  // Adding it is the register's and wakes no store, so a store looks once a day while the card
+  // stands (a week at most).
+  if (!reach.length) return { ...none, again: at + PUSH_EVERY_MS };
+  // The claim is one conditional write, so a second run (or the cron beside "Run now") finds
+  // the day's push taken and sends nothing.
+  await register.prepare("INSERT OR IGNORE INTO push_sends (user_id) VALUES (?)").bind(id).run();
+  const before = await register
+    .prepare("SELECT last_push_at, last_card_at FROM push_sends WHERE user_id = ?")
+    .bind(id)
+    .first<{ last_push_at: number | null; last_card_at: number | null }>();
+  // Told of this card already: nothing waits.
+  if (before?.last_card_at != null && before.last_card_at >= newest.created_at) return none;
+  const awake = reach.filter((d) => !quiet(d.time_zone, at));
+  // Every device is asleep: the first of them to wake is told then, and no look before that.
+  if (!awake.length)
+    return { ...none, again: Math.min(...reach.map((d) => wakes(d.time_zone, at))) };
+  const claim = await register
+    .prepare(
       `UPDATE push_sends SET last_push_at = ?1, last_card_at = ?2
        WHERE user_id = ?3 AND (last_push_at IS NULL OR last_push_at <= ?4)
          AND (last_card_at IS NULL OR last_card_at < ?2)`,
     )
-      .bind(at, newest.created_at, id, at - PUSH_EVERY_MS)
-      .run();
-    if (claim.meta.changes !== 1) continue;
-    const others = newest.count - 1;
-    const notice: Notice = {
-      title: cardTitle(newest.body),
-      body:
-        others > 0
-          ? `and ${others} more ${others === 1 ? "card" : "cards"} on the Bulletin`
-          : "On the Bulletin",
-      navigate: `${env.WEB_ORIGIN}/bulletin`,
-      badge: newest.count,
+    .bind(at, newest.created_at, id, at - PUSH_EVERY_MS)
+    .run();
+  if (claim.meta.changes !== 1)
+    // The day's push was sent for an older card: this one is told of when the day is over.
+    return {
+      ...none,
+      again: before?.last_push_at != null ? before.last_push_at + PUSH_EVERY_MS : null,
     };
-    const forApp: Notice = {
-      title: "The Librarian has something for you",
-      body: `${newest.count} new ${newest.count === 1 ? "card" : "cards"} on the Bulletin`,
-      navigate: notice.navigate,
-      badge: newest.count,
-    };
-    let reached = 0;
-    for (const row of awake) {
-      const status = await deliver(env, row, { notice, forApp }, keys).catch(() => 0);
-      if (status === 404 || status === 410) gone++;
-      else if (status >= 200 && status < 300) reached++;
-    }
-    sent += reached;
-    if (!reached) {
-      // No device took it (a 5xx, a 429, the network, a bad key): give the day's push back, so
-      // the next run tries again with the same card.
-      await env.DB.prepare(
-        `UPDATE push_sends SET last_push_at = ?1, last_card_at = ?2
-         WHERE user_id = ?3 AND last_push_at = ?4`,
-      )
-        .bind(before?.last_push_at ?? null, before?.last_card_at ?? null, id, at)
-        .run();
-    }
+  const others = newest.count - 1;
+  const notice: Notice = {
+    title: cardTitle(newest.body),
+    body:
+      others > 0
+        ? `and ${others} more ${others === 1 ? "card" : "cards"} on the Bulletin`
+        : "On the Bulletin",
+    navigate: `${env.WEB_ORIGIN}/bulletin`,
+    badge: newest.count,
+  };
+  const forApp: Notice = {
+    title: "The Librarian has something for you",
+    body: `${newest.count} new ${newest.count === 1 ? "card" : "cards"} on the Bulletin`,
+    navigate: notice.navigate,
+    badge: newest.count,
+  };
+  let sent = 0;
+  let gone = 0;
+  for (const row of awake) {
+    const status = await deliver(env, row, { notice, forApp }, keys).catch(() => 0);
+    if (status === 404 || status === 410) gone++;
+    else if (status >= 200 && status < 300) sent++;
   }
-  return { sent, gone };
+  if (sent) return { sent, gone, again: null };
+  // No device took it (a 5xx, a 429, the network, a bad key): give the day's push back, so
+  // the next run tries again with the same card.
+  await register
+    .prepare(
+      `UPDATE push_sends SET last_push_at = ?1, last_card_at = ?2
+       WHERE user_id = ?3 AND last_push_at = ?4`,
+    )
+    .bind(before?.last_push_at ?? null, before?.last_card_at ?? null, id, at)
+    .run();
+  return { sent, gone, again: at + PUSH_AGAIN_MS };
 }
 
 export const push = new Hono<AppEnv>();

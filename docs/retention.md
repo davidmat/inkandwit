@@ -8,7 +8,7 @@ The lists below are the code's own: `KEPT` and `STORES` in `apps/api/src/retenti
 
 1. **Deleting something in the app** marks it. For 30 days Undo can bring it back, and nothing shows it any more.
 2. **An item** goes to Deleted with its highlights, notes and links. It waits there for its member, however long: Restore brings all of it back, and deleting it permanently, or emptying Deleted, removes all of it at once.
-3. **After the 30 days** the job **Retention** (`retention`, a step of the 15-minute schedule) deletes the thing itself, with its rows in the change log, its search entry, its vector, its file, the lines of the activity log about it and the Bulletin's cards that show it. In the change log one row stays, with the thing's number and that it is gone, so that a device that was offline hears of it.
+3. **After the 30 days** the job **Retention** (`retention`, a step of the 15-minute schedule; for a library in its member's own store, the store's own alarm, which is set for the day the thirty days are over, decision 1150) deletes the thing itself, with its rows in the change log, its search entry, its vector, its file, the lines of the activity log about it and the Bulletin's cards that show it. In the change log one row stays, with the thing's number and that it is gone, so that a device that was offline hears of it.
 4. **An account** goes 30 days after it was closed, with everything it has, by the job **Account removals** ([Accounts](accounts.md#what-deletion-removes)).
 
 An Undo that would bring back something deleted for good is refused, and says so.

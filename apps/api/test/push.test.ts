@@ -2,7 +2,15 @@ import { env } from "cloudflare:test";
 import { isAppDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "@library/schema";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appleKey, appleToken } from "../src/apple-push";
-import { cardTitle, PUSH_EVERY_MS, quiet, sendDuePushes, usePushService } from "../src/push";
+import {
+  cardTitle,
+  memberPush,
+  PUSH_EVERY_MS,
+  quiet,
+  sendDuePushes,
+  usePushService,
+} from "../src/push";
+import { memberEnv } from "../src/store/remote";
 import {
   base64url,
   ecdhKeyPair,
@@ -13,6 +21,7 @@ import {
   vapidKey,
 } from "../src/web-push";
 import { call, createUser, testEnv } from "./helpers";
+import { moveToStore } from "./store-copy";
 
 // RFC 8291, section 5 and appendix A.
 const RFC = {
@@ -257,6 +266,62 @@ describe("the push step", () => {
       .run();
     await sendDuePushes(pushEnv, NOON);
     expect(mine(device.endpoint)).toHaveLength(1);
+  });
+
+  it("tells a member whose library is in a store from the store, once, and not from the step", async () => {
+    const { id, device } = await member();
+    await card(id, "A card in a library that moved", NOON - 3600_000);
+    await moveToStore(id);
+    // The step of the shared schedule leaves the account to its store.
+    await sendDuePushes(pushEnv, NOON);
+    expect(mine(device.endpoint)).toEqual([]);
+    // The store reads the card and the member's wish from its library, the device from the register.
+    const own = await memberEnv(pushEnv, id);
+    expect(await memberPush(own, id, NOON)).toBeNull();
+    expect(mine(device.endpoint)).toHaveLength(1);
+    expect(await memberPush(own, id, NOON + 60_000)).toBeNull();
+    expect(mine(device.endpoint)).toHaveLength(1);
+    // A newer card the same day waits for the day to be over, and the store is told when that is.
+    await own.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'A newer card', ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), id, NOON + 8 * 86_400_000, NOON + 3600_000, NOON + 3600_000)
+      .run();
+    expect(await memberPush(own, id, NOON + 2 * 3600_000)).toBe(NOON + PUSH_EVERY_MS);
+    expect(mine(device.endpoint)).toHaveLength(1);
+    expect(await memberPush(own, id, NOON + PUSH_EVERY_MS)).toBeNull();
+    expect(mine(device.endpoint)).toHaveLength(2);
+    // While every device is asleep the store waits for the hour the first of them wakes.
+    await own.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'A card at night', ?, ?, ?)",
+    )
+      .bind(
+        crypto.randomUUID(),
+        id,
+        NOON + 9 * 86_400_000,
+        NOON + 2 * PUSH_EVERY_MS,
+        NOON + 2 * PUSH_EVERY_MS,
+      )
+      .run();
+    const night = NOON + 2 * PUSH_EVERY_MS + 12 * 3600_000;
+    const morning = (await memberPush(own, id, night + 20 * 60_000)) as number;
+    expect(mine(device.endpoint)).toHaveLength(2);
+    expect(morning).toBeGreaterThan(night + 3600_000);
+    expect(morning % 3600_000).toBe(0);
+    expect(quiet("UTC", morning - 1)).toBe(true);
+    expect(quiet("UTC", morning)).toBe(false);
+    // And then it is told.
+    expect(await memberPush(own, id, morning)).toBeNull();
+    expect(mine(device.endpoint)).toHaveLength(3);
+    // With a new card and no device to reach, it looks again a day later: one may be added by then.
+    await own.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'A card for no device', ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), id, morning + 9 * 86_400_000, morning + 1, morning + 1)
+      .run();
+    await env.DB.prepare("DELETE FROM push_devices WHERE user_id = ?").bind(id).run();
+    const later = morning + 2 * PUSH_EVERY_MS;
+    expect(await memberPush(own, id, later)).toBe(later + PUSH_EVERY_MS);
   });
 
   it("sends one push a day for a newer card, with the newest card and how many more", async () => {

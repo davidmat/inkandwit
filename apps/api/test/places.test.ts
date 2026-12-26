@@ -20,7 +20,6 @@ const SPLITS = {
     "a day's counts over every account: each store counts its own day, and the register adds what the stores hand it (#558)",
   audited:
     "an admin opens a shared page: the audit record is written in the register first, and the store then marks the share as opened (#558)",
-  push: "who is sent a push: the devices are the register's, and the store tells the register when its member turns a kind of push on or off (#557)",
 } as const;
 
 /**
@@ -59,8 +58,6 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at,  #da7c8f13":
     "alarm",
-  "push.ts: SELECT DISTINCT d.user_id AS id FROM push_devices d JOIN memberships m ON m.user_id = d.us #f0076956":
-    "push",
   "reports.ts: SELECT COUNT(*) AS n FROM reports r JOIN users u ON u.id = r.user_id AND u.removal_at IS N #8fca0bf2":
     "portal",
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #6bd330ac":
