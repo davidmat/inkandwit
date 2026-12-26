@@ -19,7 +19,7 @@
 import type { Item } from "@library/schema";
 import { integrationOn } from "./integrations/gateway";
 import { Library } from "./library";
-import { accountOpenSql } from "./members";
+import { accountOpenIn } from "./members";
 import {
   fetchPage,
   incomingKey,
@@ -41,7 +41,7 @@ type Marked = Pick<Item, "id" | "url" | "status" | "error" | "enrichment"> & {
 
 type Needs = Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "BROWSER">;
 
-/** The marked items in this state, oldest mark first. Read across every account on purpose. */
+/** The marked items in this state, oldest mark first: of every account in the database, of its member in a store. */
 async function marked(
   db: D1Database,
   status: "failed" | "ready",
@@ -52,7 +52,7 @@ async function marked(
       `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment, j.unrendered_at
        FROM jobs j JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id
        WHERE j.unrendered_at IS NOT NULL AND j.stage = 'snapshot' AND i.status = ?
-         AND i.deleted_at IS NULL AND i.shelf <> 'stacks' AND ${accountOpenSql("j.user_id")}
+         AND i.deleted_at IS NULL AND i.shelf <> 'stacks' AND ${accountOpenIn(db, "j.user_id")}
        ORDER BY j.unrendered_at LIMIT ?`,
     )
     .bind(status, limit)

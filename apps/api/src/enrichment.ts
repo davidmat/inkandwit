@@ -27,7 +27,7 @@ import { changeRow } from "./changes";
 import { writeSourcePage } from "./encyclopedia/sources";
 import { Library } from "./library";
 import { visualIndexText } from "./media";
-import { accountOpenSql } from "./members";
+import { accountOpenIn } from "./members";
 import { appendToItemIndex, indexStatements } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
@@ -366,7 +366,7 @@ export async function rewriteOldSummaries(
        AND r.generator NOT LIKE '%${GAVE_UP}' AND i.deleted_at IS NULL AND i.do_not_process = 0`;
   const { results } = await env.DB.prepare(
     `SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_id
-     WHERE ${due} AND ${accountOpenSql("r.user_id")} ORDER BY r.updated_at LIMIT ?`,
+     WHERE ${due} AND ${accountOpenIn(env.DB, "r.user_id")} ORDER BY r.updated_at LIMIT ?`,
   )
     .bind(SUMMARISE_GENERATOR, limit)
     .all<{ user_id: string; item_id: string; generator: string }>();

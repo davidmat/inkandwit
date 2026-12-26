@@ -12,6 +12,7 @@ import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
 import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../publicist";
 import { registerOf } from "../store/database";
+import { TICK_MS } from "../store/upkeep";
 import { now } from "../util";
 import { SEEN_WITHIN_MS, SLICE_EVERY_MS, seenSql } from "./idle";
 import { type AgentRuntime, agentRuntime } from "./runtime";
@@ -234,9 +235,6 @@ export async function encyclopediaSchedule(
 }
 
 const DAY_MS = 24 * 3600_000;
-
-/** How often a store that has work looks again: the schedule's own step. */
-export const TICK_MS = 15 * 60_000;
 
 /** What a store's look at its schedule answers. */
 export interface Look {

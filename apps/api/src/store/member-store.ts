@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import { memberSchedule, TICK_MS } from "../agent/schedule";
+import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
+import { memberUpkeep, TICK_MS } from "./upkeep";
 
 /** The longest a store waits between looks that fail, before it stops looking by itself. */
 const GIVE_UP_MS = 24 * 3600_000;
@@ -96,8 +97,9 @@ export class MemberStore extends DurableObject<Env> {
    */
   private async arm(): Promise<void> {
     this.marked = false;
-    // An alarm further off was set by a look that failed or found nothing new: the member is
-    // here now, or there is new material, so the look comes sooner.
+    // An alarm further off was set by a look that failed or found nothing new, or is for
+    // something that waits (a card that fades next week): the member is here now, or there is
+    // new material, so the look comes sooner.
     const soon = Date.now() + SETTLE_MS;
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > soon) await this.ctx.storage.setAlarm(soon);
@@ -163,9 +165,12 @@ export class MemberStore extends DurableObject<Env> {
     const at = Date.now();
     let next: number | null;
     try {
-      const look = await memberSchedule(this.memberEnv(member), member, at);
-      next = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
+      const env = this.memberEnv(member);
+      const look = await memberSchedule(env, member, at);
+      const runs = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
       if (look.stuck === null) await this.ctx.storage.delete("stuck");
+      const upkeep = await memberUpkeep(env, member, at);
+      next = runs === null ? upkeep : upkeep === null ? runs : Math.min(runs, upkeep);
       await this.ctx.storage.delete("failed");
     } catch (error) {
       console.error("A store's scheduled work failed", error);
