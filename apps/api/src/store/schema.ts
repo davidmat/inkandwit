@@ -40,8 +40,10 @@ export function upToDate(
   for (const migration of migrations) {
     if (have.has(migration.name)) continue;
     storage.transactionSync(() => {
-      // A file that ends in a comment ends, for the store, in a statement that is none.
-      sql.exec(migration.sql.replace(/^\s*--.*$/gm, ""));
+      // The file is applied as it is written, comments and all, so a store never runs other
+      // words than the database did. A file that ends in a comment would end, for the store, in
+      // a statement that is none: the last statement here is one that does nothing.
+      sql.exec(`${migration.sql}\nSELECT 1;`);
       sql.exec(
         `INSERT INTO ${APPLIED} (name, applied_at) VALUES (?, ?)`,
         migration.name,
