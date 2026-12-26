@@ -321,6 +321,11 @@ export class MemberStore extends DurableObject<Env> {
    * Whether a library lives here, as this store itself knows: it noted so when the register
    * last said so. For the keeper, which puts a lost register back from a backup that may be
    * older than the move (decision 1159): the store is then the only one that knows.
+   * The note is made only when the register says `own`, and from `own` nothing leads back: a
+   * move that fails does so before the turn (decision 1158), and an account that goes empties
+   * the store, note and all. So there is nothing to take the note back for. Taking it back when
+   * the register says `shared` would be worse than leaving it: a register put back from an old
+   * day says `shared` of a moved library until the restore has set it right.
    */
   async holds(member: string): Promise<boolean> {
     // Asked without `isOf`, which notes the member: a store that was never used stays empty.

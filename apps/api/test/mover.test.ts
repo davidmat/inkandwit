@@ -214,6 +214,9 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(await flagOf(eve.id)).toBe("shared");
     expect(count(before)).toBeGreaterThan(20);
     expect(count(await kept(eve.id, store(eve.id)))).toBe(0);
+    // A store notes a library only once the register says `own`, which a failed move never
+    // reached: asked after the register is lost, it does not claim hers.
+    expect(await storeOf(testEnv, eve.id).holds(eve.id)).toBe(false);
     // The member changes it again where it is.
     forgetSessions();
     const changed = await call(`/items/${eve.library.item}`, {
