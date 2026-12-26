@@ -1,6 +1,6 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { forgetSessions } from "../src/auth";
+import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
 import { runJob } from "../src/jobs";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
@@ -332,6 +332,31 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(await kept(gil.id, store(gil.id))).toEqual(before);
     expect(count(await kept(gil.id, env.DB))).toBe(0);
   }, 240_000);
+
+  it("leaves the database's rows whole for as long as an instance may still read them", async () => {
+    const jo = await member("Jo, just turned");
+    const before = await kept(jo.id, env.DB);
+    await askMove(testEnv, jo.id);
+    await drive(jo.id, (state) => state === "leaving");
+    // The flag has turned, and a Worker's instance that has not heard reads the library here
+    // for as long as it trusts a session (`SESSION_CHECK_MS`): every row is still there.
+    expect(await flagOf(jo.id)).toBe("own");
+    expect(await kept(jo.id, env.DB)).toEqual(before);
+    const turned = await env.DB.prepare("SELECT turned_at FROM store_moves WHERE user_id = ?")
+      .bind(jo.id)
+      .first<number>("turned_at");
+    expect(await moveStep(testEnv, jo.id, (turned as number) + SESSION_CHECK_MS - 1000)).toEqual({
+      again: 1,
+    });
+    expect(await kept(jo.id, env.DB)).toEqual(before);
+    expect(await moveStep(testEnv, jo.id, (turned as number) + SESSION_CHECK_MS)).toEqual({
+      ended: "done",
+    });
+    queued.length = 0;
+    forgetSessions();
+    expect(count(await kept(jo.id, env.DB))).toBe(0);
+    expect(await kept(jo.id, store(jo.id))).toEqual(before);
+  }, 120_000);
 
   it("gives back a library that says it is on its way when no move holds it", async () => {
     const ivy = await member("Ivy, stranded");

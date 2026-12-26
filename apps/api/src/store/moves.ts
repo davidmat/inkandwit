@@ -22,6 +22,7 @@
  */
 import { MEMBER_TABLES } from "../account-removal";
 import { librarianOf } from "../agent/runtime";
+import { SESSION_CHECK_MS } from "../auth";
 import { STAGE_LEASE_MS } from "../library";
 import { now } from "../util";
 import type { Bound } from "./database";
@@ -48,6 +49,7 @@ interface Move {
   tries: number;
   restarts: number;
   began_at: number | null;
+  turned_at: number | null;
 }
 
 /** How long one delivery works before it sends the next. */
@@ -71,7 +73,7 @@ const LEASE_MS = 5 * 60_000;
 /** Work that began before the library closed is waited for, and no longer than a stage's lease. */
 const WAIT_MS = STAGE_LEASE_MS;
 /** A request that was being answered when the library closed has ended by then. */
-const SETTLE_MS = 30_000;
+const SETTLE_MS = SESSION_CHECK_MS;
 const WAIT_SECONDS = 20;
 /** Steps that may fail one after another, and copies that may be begun again. */
 export const MOVE_TRIES = 5;
@@ -107,7 +109,7 @@ export async function askMove(env: MoveEnv, userId: string, at = now()): Promise
      SELECT id, 'asked', ?2, ?2 FROM users WHERE id = ?1 AND store = 'shared' AND removal_at IS NULL
      ON CONFLICT (user_id) DO UPDATE SET state = 'asked', table_at = 0, row_at = 0, counts = '{}',
        sums = '', rows = 0, tries = 0, restarts = 0, lease_until = 0, asked_at = ?2, began_at = NULL,
-       touched_at = ?2, ended_at = NULL, reason = NULL
+       touched_at = ?2, turned_at = NULL, ended_at = NULL, reason = NULL
      WHERE store_moves.ended_at IS NOT NULL`,
   )
     .bind(userId, at)
@@ -276,7 +278,11 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
   };
   // After the turn the library lives in its store whatever became of the account since: what
   // is left of it here is deleted.
-  if (move.state === "leaving") return leave(env, userId, move.table_at, at, over, spend);
+  if (move.state === "leaving") {
+    const from = (move.turned_at ?? at) + SETTLE_MS;
+    if (at < from) return { again: Math.ceil((from - at) / 1000) };
+    return leave(env, userId, move.table_at, at, over, spend);
+  }
   const gone =
     !account ||
     account.store === "own" ||
@@ -389,7 +395,7 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
     if (over() && tableAt + 1 < tables.length) return { again: 0 };
   }
 
-  return turn(env, move, tables, counts, at, over, spend);
+  return turn(env, move, tables, counts, at);
 }
 
 /** The two places differed: the copy is begun again, a few times. */
@@ -413,7 +419,7 @@ async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
  * Turns the flag, in one batch of the database. The statement that turns it holds each table to
  * the count that was compared, and every other statement of the batch does its work only once
  * the flag says `own`: so either the library is in its store, or nothing changed. The member's
- * rows here then leave (`leave`), which begins in this step.
+ * rows here then leave (`leave`), in the steps after this one.
  */
 async function turn(
   env: MoveEnv,
@@ -421,8 +427,6 @@ async function turn(
   tables: string[],
   counts: Record<string, number>,
   at: number,
-  over: () => boolean,
-  spend: (calls: number) => void,
 ): Promise<Next> {
   const userId = move.user_id;
   const same = tables
@@ -439,17 +443,18 @@ async function turn(
        WHERE user_id = ?1 AND ended_at IS NULL AND expires_at > ?2 AND ${MOVED}`,
     ).bind(userId, at),
     env.DB.prepare(
-      `UPDATE store_moves SET state = 'leaving', table_at = 0, row_at = 0, sums = ''
-       WHERE user_id = ?1 AND ${MOVED}`,
-    ).bind(userId),
+      `UPDATE store_moves SET state = 'leaving', table_at = 0, row_at = 0, sums = '',
+         turned_at = ?2 WHERE user_id = ?1 AND ${MOVED}`,
+    ).bind(userId, at),
   ]);
   const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
     .bind(userId)
     .first<string>("store");
-  spend(2);
   // A row came or went after its table was compared.
   if (flag !== "own") return again(env, move, at);
-  return leave(env, userId, 0, at, over, spend);
+  // An instance of the Worker that still knows the account as `moving` reads the library here
+  // for as long as it trusts a session: the rows stay whole until then, and leave afterwards.
+  return { again: SETTLE_MS / 1000 };
 }
 
 const MOVED = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND store = 'own')";

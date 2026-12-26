@@ -16,6 +16,7 @@ CREATE TABLE store_moves (
   lease_until INTEGER NOT NULL DEFAULT 0,-- a step is at work until then
   asked_at INTEGER NOT NULL,
   began_at INTEGER,
+  turned_at INTEGER,                     -- when the flag turned to `own`: the rows here leave after it
   touched_at INTEGER NOT NULL DEFAULT 0, -- when a step last got somewhere
   ended_at INTEGER,
   reason TEXT                            -- why it failed, one of the app's own words
