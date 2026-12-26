@@ -9,6 +9,7 @@ CREATE TABLE store_moves (
   table_at INTEGER NOT NULL DEFAULT 0,   -- how many tables are done in this state
   row_at INTEGER NOT NULL DEFAULT 0,     -- the number of the last row done in the table under way
   counts TEXT NOT NULL DEFAULT '{}',     -- rows in each table that was compared, as JSON
+  sums TEXT NOT NULL DEFAULT '',         -- the sums so far of the table being compared, as JSON
   rows INTEGER NOT NULL DEFAULT 0,       -- rows copied
   tries INTEGER NOT NULL DEFAULT 0,      -- steps that failed one after another
   restarts INTEGER NOT NULL DEFAULT 0,   -- copies begun again because the two places differed

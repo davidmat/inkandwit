@@ -62,6 +62,7 @@ const FORGET_CALLS = 100;
 const TOLD = "told";
 /** Rows of a table summed in one call for the mover. */
 const SUM_ROWS = 200;
+const SUM_PAGES = 5;
 
 export class MemberStore extends DurableObject<Env> {
   private awake = false;
@@ -325,22 +326,29 @@ export class MemberStore extends DurableObject<Env> {
     if (!(await this.isOf(member))) return null;
     if (PLACE[table] !== "store") return null;
     this.wake();
-    // The member's rows alone: a store also holds the rows every library begins with.
-    const rows = this.ctx.storage.sql
-      .exec(
-        `SELECT rowid AS "rowid:", * FROM ${table} WHERE user_id = ? AND rowid > ?
-         ORDER BY rowid LIMIT ${SUM_ROWS}`,
-        member,
-        after,
-      )
-      .toArray() as Record<string, unknown>[];
-    let last: number | null = null;
-    const plain = rows.map((row) => {
-      last = row["rowid:"] as number;
-      const { "rowid:": _, ...values } = row;
-      return values;
-    });
-    return { sum: addRows(to, plain), last: rows.length < SUM_ROWS ? null : last };
+    // The member's rows alone: a store also holds the rows every library begins with. Several
+    // pages to a call, since a call is what the mover's step has few of, and a page at a time,
+    // since a page's rows are held in memory.
+    let sum = to;
+    let last = after;
+    for (let page = 0; page < SUM_PAGES; page++) {
+      const rows = this.ctx.storage.sql
+        .exec(
+          `SELECT rowid AS "rowid:", * FROM ${table} WHERE user_id = ? AND rowid > ?
+           ORDER BY rowid LIMIT ${SUM_ROWS}`,
+          member,
+          last,
+        )
+        .toArray() as Record<string, unknown>[];
+      const plain = rows.map((row) => {
+        last = row["rowid:"] as number;
+        const { "rowid:": _, ...values } = row;
+        return values;
+      });
+      sum = addRows(sum, plain);
+      if (rows.length < SUM_ROWS) return { sum, last: null };
+    }
+    return { sum, last };
   }
 
   /**

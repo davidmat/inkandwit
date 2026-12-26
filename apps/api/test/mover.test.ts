@@ -4,7 +4,7 @@ import { forgetSessions } from "../src/auth";
 import { runJob } from "../src/jobs";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
-import { askMove, MOVE_RESTARTS, moveOrder, moveStep } from "../src/store/moves";
+import { askMove, MOVE_RESTARTS, moveOrder, moveStep, useStepCalls } from "../src/store/moves";
 import { tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { addRows, NO_ROWS } from "../src/store/sums";
@@ -258,6 +258,70 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(await kept(fay.id, store(fay.id))).toEqual(before);
     expect(count(await kept(fay.id, env.DB))).toBe(0);
   }, 180_000);
+
+  it("compares a table too large for one step in several, from the row it reached", async () => {
+    const gil = await member("Gil, with many notes");
+    const item = await env.DB.prepare("SELECT id FROM items WHERE user_id = ? LIMIT 1")
+      .bind(gil.id)
+      .first<string>("id");
+    const notes = Array.from({ length: 2100 }, (_, n) => ({ id: crypto.randomUUID(), n }));
+    for (let from = 0; from < notes.length; from += 300)
+      await env.DB.prepare(
+        `INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at, updated_at)
+         SELECT j.value ->> 'id', ?1, ?2, 'item', ?2, 'A note, number ' || (j.value ->> 'n'), ?3, ?3
+         FROM json_each(?4) j`,
+      )
+        .bind(gil.id, item, Date.now(), JSON.stringify(notes.slice(from, from + 300)))
+        .run();
+    const before = await kept(gil.id, env.DB);
+    await askMove(testEnv, gil.id);
+    await drive(gil.id, (state) => state === "checking");
+    // A step may ask ten times: the notes alone take more than that to read in both places.
+    useStepCalls(10);
+    const midway: { table_at: number; row_at: number; side: string }[] = [];
+    try {
+      let at = Date.now() + 3600_000;
+      for (let step = 0; step < 150; step++) {
+        at += 60_000;
+        const next = await moveStep(testEnv, gil.id, at);
+        const row = await env.DB.prepare(
+          "SELECT table_at, row_at, sums, tries, restarts FROM store_moves WHERE user_id = ?",
+        )
+          .bind(gil.id)
+          .first<{
+            table_at: number;
+            row_at: number;
+            sums: string;
+            tries: number;
+            restarts: number;
+          }>();
+        // No step failed, and none found a difference: a table was gone on with, not begun again.
+        expect(row).toMatchObject({ tries: 0, restarts: 0 });
+        if (row?.sums)
+          midway.push({
+            table_at: row.table_at,
+            row_at: row.row_at,
+            side: (JSON.parse(row.sums) as { side: string }).side,
+          });
+        if ("ended" in next) break;
+      }
+    } finally {
+      useStepCalls();
+    }
+    queued.length = 0;
+    forgetSessions();
+    // It stopped inside the table of the notes, with rows of it read and more to read.
+    expect(midway).toContainEqual({
+      table_at: moveOrder().indexOf("notes"),
+      row_at: expect.any(Number),
+      side: "here",
+    });
+    expect(midway.some((at) => at.row_at > 0)).toBe(true);
+    expect(await move(gil.id)).toMatchObject({ state: "done" });
+    expect(await flagOf(gil.id)).toBe("own");
+    expect(await kept(gil.id, store(gil.id))).toEqual(before);
+    expect(count(await kept(gil.id, env.DB))).toBe(0);
+  }, 240_000);
 
   it("gives back a library that says it is on its way when no move holds it", async () => {
     const ivy = await member("Ivy, stranded");

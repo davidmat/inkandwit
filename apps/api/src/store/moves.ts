@@ -10,7 +10,8 @@
  * 2. `waiting`: until the work that began before the library closed has ended.
  * 3. `copying`: the rows, table by table, each after the tables it points to.
  * 4. `checking`: each table is read again in both places and the count of its rows and a sum
- *    over every value are compared. A difference begins the copy again.
+ *    over every value are compared. A difference begins the copy again. A table too large for
+ *    one step is gone on with in the next: the sums so far and the row reached are in the row.
  * 5. One batch of the database then turns `store` to `own` and deletes the member's rows here.
  *    The statement that turns it counts every table once more, so rows that came or went since
  *    the comparison leave the flag as it was, and the copy begins again.
@@ -24,7 +25,7 @@ import { now } from "../util";
 import type { Bound } from "./database";
 import { storeOf } from "./door";
 import { PLACE, tablesOf } from "./places";
-import { addRows, NO_ROWS } from "./sums";
+import { addRows, NO_ROWS, type Sum } from "./sums";
 
 export type MoveMessage = { stage: "move"; userId: string };
 
@@ -40,6 +41,7 @@ interface Move {
   table_at: number;
   row_at: number;
   counts: string;
+  sums: string;
   rows: number;
   tries: number;
   restarts: number;
@@ -48,6 +50,20 @@ interface Move {
 
 /** How long one delivery works before it sends the next. */
 export const STEP_MS = 20_000;
+/**
+ * What one delivery asks of the database and the store before it sends the next, whatever the
+ * time: a Worker's invocation has a limit on both, and a step that met it would begin again
+ * where it began.
+ */
+export const STEP_CALLS = 400;
+let stepCalls = STEP_CALLS;
+/** For a test: a step that asks this little, so that a small table needs several. */
+export function useStepCalls(calls: number = STEP_CALLS): void {
+  stepCalls = calls;
+}
+/** A page of the database is three statements (the columns, the sizes, the rows), and the end
+ * of a table two. */
+const pageCalls = (page: Page | null) => (page === null ? 2 : 3);
 /** A step that died holds the move for this long. */
 const LEASE_MS = 5 * 60_000;
 /** Work that began before the library closed is waited for, and no longer than a stage's lease. */
@@ -86,7 +102,7 @@ export async function askMove(env: MoveEnv, userId: string, at = now()): Promise
     `INSERT INTO store_moves (user_id, state, asked_at, touched_at)
      SELECT id, 'asked', ?2, ?2 FROM users WHERE id = ?1 AND store = 'shared' AND removal_at IS NULL
      ON CONFLICT (user_id) DO UPDATE SET state = 'asked', table_at = 0, row_at = 0, counts = '{}',
-       rows = 0, tries = 0, restarts = 0, lease_until = 0, asked_at = ?2, began_at = NULL,
+       sums = '', rows = 0, tries = 0, restarts = 0, lease_until = 0, asked_at = ?2, began_at = NULL,
        touched_at = ?2, ended_at = NULL, reason = NULL
      WHERE store_moves.ended_at IS NOT NULL`,
   )
@@ -211,6 +227,14 @@ const save = (env: MoveEnv, userId: string, set: string, ...values: (string | nu
     .bind(userId, ...values)
     .run();
 
+/** The table being compared: which place is being read, and the sums of the rows read so far. */
+interface Under {
+  side: "here" | "there";
+  here: Sum;
+  there: Sum;
+}
+const BEGUN: Under = { side: "here", here: NO_ROWS, there: NO_ROWS };
+
 async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
   const userId = move.user_id;
   const account = await env.DB.prepare("SELECT store, removal_at FROM users WHERE id = ?")
@@ -253,51 +277,81 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
 
   const tables = moveOrder();
   const until = Date.now() + STEP_MS;
+  let calls = 0;
+  const over = () => Date.now() >= until || calls >= stepCalls;
 
   if (state === "copying") {
     let { table_at: tableAt, row_at: rowAt, rows } = move;
     while (tableAt < tables.length) {
       const table = tables[tableAt] as string;
       const page = await nextPage(env.DB, table, userId, rowAt);
+      calls += pageCalls(page) + 1;
       if (page === null) {
         tableAt++;
         rowAt = 0;
       } else {
-        await give(store, userId, table, page.rows);
+        calls += await give(store, userId, table, page.rows);
         rowAt = page.last;
         rows += page.rows.length;
       }
       await save(env, userId, "table_at = ?2, row_at = ?3, rows = ?4", tableAt, rowAt, rows);
-      if (Date.now() >= until && tableAt < tables.length) return { again: 0 };
+      if (over() && tableAt < tables.length) return { again: 0 };
     }
-    await save(env, userId, "state = 'checking', table_at = 0, row_at = 0, counts = '{}'");
+    await save(
+      env,
+      userId,
+      "state = 'checking', table_at = 0, row_at = 0, counts = '{}', sums = ''",
+    );
     // The comparison is a step of its own, with a step's whole time.
     return { again: 0 };
   }
 
-  // Checking: a table at a time, read whole in both places.
+  // Checking: a table at a time, read again in both places, first here and then there. A table
+  // that one step does not get through is gone on with from the row it reached.
   const counts = JSON.parse(move.counts) as Record<string, number>;
+  let under: Under = move.sums ? (JSON.parse(move.sums) as Under) : BEGUN;
+  let rowAt = move.row_at;
+  const later = async (): Promise<Next> => {
+    await save(env, userId, "row_at = ?2, sums = ?3", rowAt, JSON.stringify(under));
+    return { again: 0 };
+  };
   for (let tableAt = move.table_at; tableAt < tables.length; tableAt++) {
     const table = tables[tableAt] as string;
-    let here = NO_ROWS;
-    for (let after = 0; ; ) {
-      const page = await nextPage(env.DB, table, userId, after);
-      if (page === null) break;
-      here = addRows(here, page.rows);
-      after = page.last;
+    while (under.side === "here") {
+      const page = await nextPage(env.DB, table, userId, rowAt);
+      calls += pageCalls(page);
+      if (page === null) {
+        under = { ...under, side: "there" };
+        rowAt = 0;
+      } else {
+        under = { ...under, here: addRows(under.here, page.rows) };
+        rowAt = page.last;
+      }
+      if (over()) return later();
     }
-    let there = NO_ROWS;
-    for (let after = 0; ; ) {
-      const answer = await store.sum(userId, table, after, there);
+    for (;;) {
+      const answer = await store.sum(userId, table, rowAt, under.there);
+      calls++;
       if (answer === null) throw new Error("the store did not answer for a table");
-      there = answer.sum;
+      under = { ...under, there: answer.sum };
       if (answer.last === null) break;
-      after = answer.last;
+      rowAt = answer.last;
+      if (over()) return later();
     }
+    const { here, there } = under;
     if (here.count !== there.count || here.sum !== there.sum) return again(env, move, at);
     counts[table] = here.count;
-    await save(env, userId, "table_at = ?2, counts = ?3", tableAt + 1, JSON.stringify(counts));
-    if (Date.now() >= until && tableAt + 1 < tables.length) return { again: 0 };
+    under = BEGUN;
+    rowAt = 0;
+    await save(
+      env,
+      userId,
+      "table_at = ?2, row_at = 0, sums = '', counts = ?3",
+      tableAt + 1,
+      JSON.stringify(counts),
+    );
+    calls++;
+    if (over() && tableAt + 1 < tables.length) return { again: 0 };
   }
 
   return turn(env, move, tables, counts, at);
@@ -312,7 +366,7 @@ async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
   await save(
     env,
     move.user_id,
-    "state = 'waiting', began_at = ?2, restarts = restarts + 1, table_at = 0, row_at = 0, counts = '{}'",
+    "state = 'waiting', began_at = ?2, restarts = restarts + 1, table_at = 0, row_at = 0, counts = '{}', sums = ''",
     at - SETTLE_MS,
   );
   return { again: WAIT_SECONDS };
@@ -417,13 +471,17 @@ async function nextPage(
   return { rows: results, last };
 }
 
-/** Writes rows into the member's store. A row that is there already is written over. */
+/**
+ * Writes rows into the member's store, and answers how many times it asked the store. A row that
+ * is there already is written over.
+ */
 async function give(
   store: ReturnType<typeof storeOf>,
   userId: string,
   table: string,
   rows: Record<string, unknown>[],
-): Promise<void> {
+): Promise<number> {
+  let asks = 0;
   for (let from = 0; from < rows.length; from += ROWS_A_CALL) {
     const asked = rows.slice(from, from + ROWS_A_CALL).map((row) => {
       const columns = Object.keys(row);
@@ -437,6 +495,8 @@ async function give(
       };
     });
     const answer: { failed?: string } = await store.statements(userId, asked);
+    asks++;
     if (answer.failed !== undefined) throw new Error("the store did not take a table's rows");
   }
+  return asks;
 }
