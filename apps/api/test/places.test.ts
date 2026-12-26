@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { PLACE, PLACES, tablesOf } from "../src/store/places";
+import { PLACE, PLACES, SEEDED, tablesOf } from "../src/store/places";
 import { batches, statements } from "./statements";
 
 /**
@@ -143,6 +143,36 @@ describe("where each table lives", () => {
     expect(tablesOf("store").filter((table) => !personal.has(table))).toEqual([]);
     // What is kept once for everybody names nobody.
     expect(tablesOf("shared").filter((table) => personal.has(table))).toEqual([]);
+  });
+
+  it("lets a store's row name nobody only in the seeded catalogue", async () => {
+    const { results } = await env.DB.prepare(
+      `SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+       WHERE m.type = 'table' AND c.name = 'user_id' AND c."notnull" = 0`,
+    ).all<{ name: string }>();
+    const may = results.map((row) => row.name).filter((table) => PLACE[table] === "store");
+    expect(may.sort()).toEqual(
+      [
+        ...SEEDED,
+        // The member is this table's key, which SQLite does not report as required.
+        "memberships",
+        // A full-text table declares no column as required.
+        "search_index",
+      ].sort(),
+    );
+    for (const table of ["memberships", "search_index"]) {
+      const none = await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM ${table} WHERE user_id IS NULL`,
+      ).first<{ n: number }>();
+      expect(none?.n).toBe(0);
+    }
+    // The seeded rows are there, so the list is not an empty promise.
+    for (const table of SEEDED) {
+      const seeded = await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM ${table} WHERE user_id IS NULL`,
+      ).first<{ n: number }>();
+      expect(seeded?.n).toBeGreaterThan(0);
+    }
   });
 
   it("lists every statement that reads a library with the register, with how it comes apart", () => {

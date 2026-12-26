@@ -69,3 +69,11 @@ export const tablesOf = (place: Place): string[] =>
   Object.keys(PLACE)
     .filter((table) => PLACE[table] === place)
     .sort();
+
+/**
+ * Tables of a store whose rows may name nobody: the catalogue every account starts with (the
+ * kinds of relation and of page, seeded by a migration with no `user_id`). Each store gets these
+ * rows with its schema (#555), so a statement that reads `user_id IS NULL OR user_id = ?` reads
+ * the same in a store, and the mover copies only the rows that name its member.
+ */
+export const SEEDED = ["page_kinds", "relation_types"] as const;
