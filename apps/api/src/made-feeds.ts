@@ -25,6 +25,7 @@ import { MIN_PAGE_ENTRIES, pageOutline, readRecipe, runRecipe } from "@library/s
 import { modelsFor } from "./ai";
 import { dayStart, restingNow } from "./fair-use";
 import { Periodicals } from "./periodicals";
+import { registerOf } from "./store/database";
 import { now } from "./util";
 
 let stand: FeedsApi | null = null;
@@ -64,8 +65,8 @@ export const DAY_RECIPES = 20;
  * Whether the member may have one more recipe written, from the calls the ledger booked. Asked
  * before the call, so the few a minute allows (`MAKING_CHECKS`) can pass together at most.
  */
-async function withinDailyRecipes(db: D1Database, userId: string): Promise<boolean> {
-  const count = await db
+async function withinDailyRecipes(register: D1Database, userId: string): Promise<boolean> {
+  const count = await register
     .prepare(
       "SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND workload = 'recipe' AND created_at >= ?",
     )
@@ -138,7 +139,7 @@ export async function makeSource(
     if ("problem" in opened) return none(PROBLEMS[opened.problem]);
     if ("feed" in opened) made = opened.feed;
     else {
-      if (!(await withinDailyRecipes(env.DB, userId))) return none(MADE_ENOUGH);
+      if (!(await withinDailyRecipes(registerOf(env.DB), userId))) return none(MADE_ENOUGH);
       const written = await writeRecipe(await modelsFor(env, userId), opened.page);
       if (!written) return none(PROBLEMS.empty);
       const answer = await feeds.make({

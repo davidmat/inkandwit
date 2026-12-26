@@ -2,12 +2,14 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { Library } from "../src/library";
+import { useFeeds } from "../src/made-feeds";
 import type { StageDeps } from "../src/pipeline";
 import { hearRefusals, outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
@@ -28,19 +30,21 @@ import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { vectorId } from "../src/vectors";
 import { faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
+import { StandInFeeds } from "./feeds";
 import {
   call,
   createUser,
   drainQueue,
   noFetch,
   queued,
+  resetModels,
   settleBackground,
   testEnv,
   vectors,
   withPortalSetting,
 } from "./helpers";
 import { article } from "./intelligence";
-import { CANARY, seed } from "./isolation-seed";
+import { CANARY, type Library as Seeded, seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
@@ -329,26 +333,155 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  */
 const NOT_YET: Record<string, string> = {
   "GET /membership/export/archive": "the archive is written from every table of the account",
-  "POST /uploads": "its body is a file, which the test does not send: not measured at work",
-  "DELETE /items/{id}": UNMEASURED,
-  "POST /items/{id}/restore": UNMEASURED,
-  "PUT /items/{id}/media/place": UNMEASURED,
-  "POST /items/{id}/media/transcript": UNMEASURED,
-  "POST /items/{id}/transcript": UNMEASURED,
-  "POST /items/{id}/visual-pass": UNMEASURED,
-  "POST /items/{id}/captures": UNMEASURED,
-  "POST /cards/{id}/act": UNMEASURED,
-  "POST /chat/{id}/page": UNMEASURED,
-  "POST /links/check": UNMEASURED,
-  "POST /sources": UNMEASURED,
-  "POST /sources/make": UNMEASURED,
-  "POST /sources/import": UNMEASURED,
   "POST /membership/leave": "an account with a store is closed by the mover's work (#560)",
   "POST /membership/email": WAY,
   "POST /membership/passkeys/options": WAY,
   "POST /membership/passkeys/verify": WAY,
   "DELETE /membership/passkeys/{id}": WAY,
   "DELETE /membership/google": WAY,
+};
+
+const YOUTUBE = "https://www.youtube.com/watch?v=q1Talk";
+const RECORDING = "https://cdn.example/a-walk.mp3";
+/** A picture of one pixel, as a client sends the one it drew. */
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const OPML = `<?xml version="1.0" encoding="UTF-8"?><opml version="1.0"><head><title>A list</title></head>
+<body><outline text="Field notes" type="rss" xmlUrl="https://fieldnotes.example.org/feed/"/></body></opml>`;
+
+/**
+ * What a change needs before it has work to do on the member's own library, where the seeded
+ * library gives it none: a thing made ready first (which may take the place of the seeded one in
+ * the address), and what is sent where the body shared with the isolation test names nothing of
+ * the member's own.
+ */
+interface AtWork {
+  ready?: (alice: { id: string; cookie: string }, library: Seeded) => Promise<Partial<Seeded>>;
+  body?: (library: Seeded) => unknown;
+  text?: string | Uint8Array;
+  query?: string;
+  headers?: Record<string, string>;
+  /** Before the change is made a second time, in the database. */
+  again?: () => void;
+  /** When both are made. */
+  after?: () => void;
+}
+const inDeleted: AtWork["ready"] = async (alice, library) => {
+  await call(`/items/${library.item}`, { method: "DELETE", cookie: alice.cookie });
+  return {};
+};
+/** The seeded item as a video on YouTube. */
+const aVideo: AtWork["ready"] = async (alice, library) => {
+  await env.DB.prepare("UPDATE items SET type = 'video', url = ? WHERE user_id = ? AND id = ?")
+    .bind(YOUTUBE, alice.id, library.item)
+    .run();
+  return {};
+};
+/** An item of the member's with a recording in its body. */
+const withRecording: AtWork["ready"] = async (alice) => {
+  const html = `<!doctype html><html lang="en"><head><title>A walk</title></head><body><article><h1>A walk</h1>
+    ${"<p>This paragraph has words enough to be read as a part of an ordinary article.</p>".repeat(3)}
+    <audio controls src="${RECORDING}"></audio>
+    ${"<p>And this one follows the player, with words enough of its own to be kept.</p>".repeat(3)}</article></body></html>`;
+  const saved = await call("/items", {
+    method: "POST",
+    cookie: alice.cookie,
+    body: JSON.stringify({ url: `https://walks.example/${alice.id}`, html }),
+  });
+  const { id } = (await saved.json()) as { id: string };
+  await drainQueue(PAGES);
+  await settleBackground();
+  return { item: id };
+};
+const LISTING = "https://quiet.example.com/writing";
+/** A page with a list and no feed, and a model that writes the recipe to read it. */
+const aListing = () => {
+  const feeds = new StandInFeeds();
+  feeds.pages[LISTING] = `<!doctype html><html><head><title>Writing</title></head><body><ul>
+<li class="post"><a href="/a">First essay</a><time>December 3, 2026</time></li>
+<li class="post"><a href="/b">Second essay</a></li></ul></body></html>`;
+  useFeeds(feeds);
+  const gateway = resetModels();
+  const runner = gateway.runner;
+  gateway.runner = async (model, body, workload, route) =>
+    workload === "recipe"
+      ? {
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  entry: "li.post",
+                  link: "a",
+                  title: null,
+                  date: "time",
+                  summary: null,
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 3000, completion_tokens: 60 },
+        }
+      : runner(model, body, workload, route);
+};
+const PAPER = samplePaper();
+const AT_WORK: Record<string, AtWork> = {
+  makeSource: {
+    ready: async () => {
+      aListing();
+      return {};
+    },
+    body: () => ({ kind: "feed", settings: { address: LISTING } }),
+    again: aListing,
+    after: () => {
+      useFeeds(new StandInFeeds());
+      resetModels();
+    },
+  },
+  deleteItem: { ready: inDeleted },
+  restoreItem: { ready: inDeleted },
+  savePlace: {
+    ready: withRecording,
+    body: () => ({ src: RECORDING, at: 300, duration: 1200 }),
+  },
+  requestBlockTranscript: { ready: withRecording, body: () => ({ src: RECORDING }) },
+  requestTranscript: { ready: aVideo },
+  requestVisualPass: { ready: aVideo },
+  createCapture: {
+    body: () => ({
+      kind: "image",
+      source: "https://example.com/picture.png",
+      image: { mediaType: "image/png", data: PIXEL },
+    }),
+  },
+  actOnCard: {
+    ready: async (alice, library) => {
+      await env.DB.prepare(
+        "UPDATE cards SET kind = 'recommendation', data = ? WHERE user_id = ? AND id = ?",
+      )
+        .bind(JSON.stringify({ itemId: library.item }), alice.id, library.card)
+        .run();
+      return {};
+    },
+    body: () => ({ action: "read" }),
+  },
+  saveChatAnswer: {
+    ready: async (alice, library) => {
+      await env.DB.prepare("UPDATE chat_messages SET body = ? WHERE user_id = ? AND id = ?")
+        .bind(`What is kept is found again [item:${library.item}].`, alice.id, library.chat)
+        .run();
+      return {};
+    },
+  },
+  subscribe: {
+    body: () => ({ kind: "feed", settings: { address: "https://fieldnotes.example.org/feed/" } }),
+  },
+  upload: {
+    query: "?name=paper.pdf",
+    text: PAPER,
+    headers: { "Content-Type": "application/pdf", "Content-Length": String(PAPER.byteLength) },
+  },
+  importSources: { query: "?kind=feed", text: OPML, headers: { "Content-Type": "text/x-opml" } },
 };
 
 /** A stage that reads a page is given one, and a file it asks for is gone. */
@@ -490,15 +623,26 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     for (const change of inStore) {
       // A library for each: a change may delete what the next one names.
       const alice = await createUser(`Alice, ${change.o.id} both ways`);
-      const library = await seed(alice);
-      const sent = BODIES[change.o.id]?.(library);
+      const seeded = await seed(alice);
+      const work = AT_WORK[change.o.id];
+      const library = { ...seeded, ...(await work?.ready?.(alice, seeded)) };
+      const shared = BODIES[change.o.id]?.(library);
+      const sent = work?.text ?? (work?.body ? work.body(library) : (shared?.body ?? null));
       const send = (environment = testEnv) =>
         call(
-          `${pathFor(change.o, library)}${ASKED[change.o.id]?.(library) ?? ""}`,
+          `${pathFor(change.o, library)}${work?.query ?? ASKED[change.o.id]?.(library) ?? ""}`,
           {
             method: change.o.method.toUpperCase(),
             cookie: alice.cookie,
-            ...(sent && sent.body !== null ? { body: JSON.stringify(sent.body) } : {}),
+            ...(work?.headers ? { headers: work.headers } : {}),
+            ...(sent !== null
+              ? {
+                  body:
+                    typeof sent === "string" || sent instanceof Uint8Array
+                      ? sent
+                      : JSON.stringify(sent),
+                }
+              : {}),
           },
           environment,
         );
@@ -547,10 +691,12 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
           if (PLACE[name] !== undefined && PLACE[name] !== "store" && !asksRegister)
             strayed.add(name);
       });
+      work?.again?.();
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
       const stagesHere = await staged();
       const inTheDatabase = await keptIn(fromDatabase);
+      work?.after?.();
       if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
       if (stagesThere !== stagesHere)
         problems.push(`${change.name}: stages\n  there ${stagesThere}\n  here  ${stagesHere}`);
@@ -577,12 +723,20 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     const SAVED = "snapshot ack, extract ack, enrich ack";
     expect(handed).toEqual([
       `POST /items: ${SAVED}`,
+      `POST /uploads: ${SAVED}`,
+      // A recording in a body, a video's own transcript (and the summary after it), its frames.
+      "POST /items/{id}/media/transcript: media ack",
+      "POST /items/{id}/transcript: transcribe ack, enrich ack",
+      "POST /items/{id}/visual-pass: visual ack",
       "POST /items/{id}/enrich: enrich ack",
       // A highlight is linked to the rest of the library, a note indexed.
       "POST /items/{id}/highlights: connect ack",
+      "POST /items/{id}/captures: connect ack",
       "POST /notes: index ack",
       "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
+      "POST /sources: check ack",
+      "POST /sources/import: check ack",
       "POST /sources/{id}/check: check ack",
       `POST /entries/{id}/save: ${SAVED}`,
       `POST /acquisitions/{id}/accept: ${SAVED}`,
@@ -592,12 +746,19 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     ]);
     // The comparison is of something: every change left the store other than it was, but these.
     expect(unchanged).toEqual([
+      // It looks at addresses and keeps nothing.
+      "POST /links/check",
       // A share takes the place of the one the library had: the same row but for its id and time.
       "POST /items/{id}/report",
+      // The recording's file is gone, so no transcript is kept, and the job is the one its save
+      // left: the same row but for its time.
+      "POST /items/{id}/media/transcript",
       // Its body names the Collection the item is in already.
       "PUT /items/{id}/collections",
       // It looks at an address and keeps nothing.
       "POST /sources/discover",
+      // The feed it makes is kept by the feeds Worker, for everybody.
+      "POST /sources/make",
       // Its body sets what the source has already.
       "PATCH /sources/{id}",
       // The seeded pitch has its draft, which is the answer: one that has none is asked for in
@@ -628,6 +789,20 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "DELETE /notes/:id": "indexNoteLater hands the note to the queue, to take its vector away",
       "POST /sources/:id/check": "queueCheck hands the source to the queue",
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
+      "POST /links/check": "checksWithin asks the minute's limit, a binding",
+      "POST /uploads": SAVING,
+      "DELETE /items/:id": "a permanent deletion takes the item's files and vectors away",
+      "POST /items/:id/media/transcript":
+        "savingRefused asks the minute's limit, a binding, and the recording is handed to the queue",
+      "POST /items/:id/transcript": "sendTranscribe hands the item to the queue",
+      "POST /items/:id/visual-pass": "queueVisualPass hands the item to the queue",
+      "POST /items/:id/captures":
+        "createCapture keeps the picture in the bucket and hands the capture to the queue",
+      "POST /sources": "queueCheck hands the new source to the queue",
+      "POST /sources/make":
+        "checksWithin asks the minute's limit; makeSource asks the feeds Worker, which is told no member, and a model whose ledger and day's count find the register (registerOf)",
+      "POST /cards/:id/act":
+        "a card's action may save (the minute's limit, the queue) or subscribe (the queue)",
       "POST /activity/:id/undo":
         "an undo that brings a page back embeds it again: the vectors, and a model whose ledger finds the register (registerOf)",
       ...ASKS,
@@ -1100,9 +1275,8 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       const [method, path] = route.split(" ") as [string, string];
       expect(placeOf(method, path), route).toBe("register");
     }
-    expect(placeOf("POST", "/uploads")).toBeNull();
     expect(placeOf("GET", "/items/x/content/more")).toBeNull();
-    expect(placeOf("DELETE", "/items/x")).toBeNull();
+    expect(placeOf("POST", "/membership/leave")).toBeNull();
   });
 
   it("leaves a member whose library is in the database where they are", async () => {
@@ -1174,27 +1348,22 @@ describe("the assistant's tools, for a library in a store", () => {
       service.commentOnPage(c, { pageId: a.page, kind: "question", body: "Why?" }),
     acceptAcquisition: (c, a) => service.acceptAcquisition(c, { acquisitionId: a.acquisition }),
     saveEntry: (c, a) => service.saveEntry(c, { entryId: a.entry }),
-  };
-  /** A subscription is made by a route the store does not answer yet (`NOT_YET`). */
-  const CHANGES_WAIT: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     subscribe: (c) =>
-      service.subscribe(c, { kind: "rss", settings: { address: "https://example.com/a.xml" } }),
+      service.subscribe(c, {
+        kind: "feed",
+        settings: { address: "https://fieldnotes.example.org/feed/" },
+      }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
   const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
-  const HELPERS = ["library", "waits"];
+  const HELPERS = ["library"];
 
   it("names every method of the service", () => {
     const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
       (name) => !NOT_LIBRARY.includes(name) && !HELPERS.includes(name),
     );
     expect(methods.sort()).toEqual(
-      [
-        ...Object.keys(READS),
-        ...Object.keys(CHANGES_MADE),
-        ...Object.keys(CHANGES_WAIT),
-        "ask",
-      ].sort(),
+      [...Object.keys(READS), ...Object.keys(CHANGES_MADE), "ask"].sort(),
     );
   });
 
@@ -1292,25 +1461,4 @@ describe("the assistant's tools, for a library in a store", () => {
     expect(problems).toEqual([]);
     forgetSessions();
   }, 240_000);
-
-  it("changes nothing where a tool still waits, and says why", async () => {
-    const alice = await createUser("Alice, whose assistant waits");
-    const library = await seed(alice);
-    await settleBackground();
-    await moveToStore(alice.id);
-    queued.length = 0;
-    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
-    const rows = (sql: string) =>
-      env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql} WHERE user_id = ?`)
-        .bind(alice.id)
-        .first<number>("n");
-    const tables = ["items", "highlights", "notes", "activities", "sources", "usage"];
-    const before = await Promise.all(tables.map(rows));
-    for (const [name, change] of Object.entries(CHANGES_WAIT))
-      expect(await change(caller, library), name).toEqual({ error: NOT_MOVED });
-    await settleBackground();
-    expect(await Promise.all(tables.map(rows))).toEqual(before);
-    expect(queued).toEqual([]);
-    forgetSessions();
-  });
 });

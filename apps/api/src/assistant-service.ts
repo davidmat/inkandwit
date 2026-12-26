@@ -54,7 +54,6 @@ import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
-import { NOT_MOVED } from "./store/door";
 import { libraryOf, memberEnv } from "./store/remote";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -313,14 +312,6 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
    */
   private async library(userId: string): Promise<D1Database> {
     return libraryOf(this.env, userId, await storeFlag(this.env.DB, userId));
-  }
-
-  /**
-   * A tool whose change was not yet measured in a store says "not ready yet" for a member whose
-   * library is there, as the door does for a route that waits (#557).
-   */
-  private async waits(userId: string): Promise<AssistantRefusal | null> {
-    return (await storeFlag(this.env.DB, userId)) === "own" ? { error: NOT_MOVED } : null;
   }
 
   /** The actions of one caller, logged with the client the owner authorised. */
@@ -656,8 +647,6 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { kind: string; settings: Record<string, string>; reason?: string },
   ): Promise<{ sourceId: string; alreadySubscribed: boolean } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const result = await (await this.actions(caller)).subscribe(
       input.kind,
       input.settings,
