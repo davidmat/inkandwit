@@ -27,7 +27,10 @@ export const LEFT_OUT: Record<string, string> = {
 
 export interface Column {
   name: string;
-  /** Kept as hexadecimal in a backup, since JSON has no bytes. */
+  /**
+   * Declared as bytes. JSON has none, so a backup says of each value what it was (`kinds`,
+   * decision 1163); a backup from before holds every such value as hexadecimal.
+   */
   blob: boolean;
   notNull: boolean;
   /**

@@ -151,3 +151,10 @@ The first restore of a library that lives in its member's own store, on staging,
 
 **What it found.** After the restore the test account's passkey was refused. A passkey's public key is kept as text in a column declared as bytes, a backup wrote such a column as hexadecimal, and a restore put bytes back where a text had been. It was so for every kind of restore and every account, moved or not, and no test saw it because the comparison read both sides the same way. Since decision 1163 a value says what it was, and a backup from before is read knowing that this one column held text. No restore had been run on production.
 
+**Again, with the fix deployed**, the same evening:
+
+1. The same restore from the same backup, which was written the old way: 426 rows, and the test account's passkey signed in again.
+2. A new backup, the first written the new way: 19,575 rows. The restore test put 19,572 of them into the trial database and found them the same.
+3. Damage through the app: one item moved to Deleted, one Collection made.
+4. `rehearse` from the new backup: 426 rows written, none skipped, the account opened again. The passkey signed in, and 32 of 34 reads answered byte for byte as before the damage; the two that differed are the feed list's time and search, as the first time. The Collection made after the backup was gone, as **replace** says.
+
