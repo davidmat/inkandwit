@@ -68,6 +68,7 @@ describe("bindings", () => {
       "0069_place_at.sql",
       "0070_periodicals_on_the_phone.sql",
       "0071_member_store.sql",
+      "0072_stat_stores.sql",
     ]);
   });
 

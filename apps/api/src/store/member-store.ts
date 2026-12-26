@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
+import { type Told, tellStatistics, untellStatistics } from "../statistics";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
 import { memberUpkeep, TICK_MS } from "./upkeep";
@@ -48,6 +49,9 @@ export function useStoreBindings(bindings: (() => Partial<Env>) | null): void {
  * Nothing makes a member's library live here yet: `users.store` is `shared` for everybody until
  * the mover (#560).
  */
+/** Where a store notes what it told the statistics, in its own storage. */
+const TOLD = "told";
+
 export class MemberStore extends DurableObject<Env> {
   private awake = false;
 
@@ -177,11 +181,28 @@ export class MemberStore extends DurableObject<Env> {
       console.error("A store's scheduled work failed", error);
       next = await this.afterFailure(at);
     }
+    await this.tell(member, at);
     this.marked = false;
     // A request or a mark that came while this ran set an alarm of its own: the sooner one holds.
     const meanwhile = await this.ctx.storage.getAlarm();
     if (next !== null && (meanwhile === null || next < meanwhile))
       await this.ctx.storage.setAlarm(next);
+  }
+
+  /**
+   * Tells the register what this library adds to the statistics (decision 1152): the register is
+   * written first and the note of what was told after it, since a figure told and not noted is
+   * told again as a difference of nothing only once the note is kept. A failure here costs the
+   * schedule nothing: the next look tells the same difference.
+   */
+  private async tell(member: string, at: number): Promise<void> {
+    try {
+      const told = await this.ctx.storage.get<Told>(TOLD);
+      const next = await tellStatistics(this.memberEnv(member).DB, member, told, at);
+      await this.ctx.storage.put(TOLD, next);
+    } catch (error) {
+      console.error("A store could not tell its statistics", error);
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -274,6 +295,8 @@ export class MemberStore extends DurableObject<Env> {
       .bind(member, Date.now())
       .first<{ due: number }>();
     if (!due || !(await this.isOf(member))) return false;
+    // What it told the statistics it holds is taken back first: its items and pages go now.
+    await untellStatistics(this.env.DB, await this.ctx.storage.get<Told>(TOLD));
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.awake = false;
