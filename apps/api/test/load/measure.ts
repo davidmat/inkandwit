@@ -6,6 +6,9 @@
 import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { runJob } from "../../src/jobs";
+import { hearStatements } from "../../src/store/database";
+import { IN_STORE } from "../../src/store/door";
+import { useStoreBindings } from "../../src/store/member-store";
 import { call, settleBackground, testEnv } from "../helpers";
 import type { Library } from "../isolation-seed";
 import { pathFor } from "../owned";
@@ -78,6 +81,66 @@ export async function measureReads(
     const ms = performance.now() - from;
     await settleBackground();
     costs.push({ name: `GET ${o.path}`, status: response.status, ms, ...counted.take() });
+  }
+  return costs;
+}
+
+/** What a read answered by a member's store cost there, and what it asked of the database. */
+export interface StoreCost extends Cost {
+  /** Rows the database read beside the store: the session, and what is asked of the register. */
+  beside: number;
+}
+
+/**
+ * Every `GET` the store answers (`IN_STORE`), as a member whose library is their own. The
+ * statements are heard inside the store (`hearStatements`), since they run in its object, and
+ * the database is counted beside it.
+ */
+export async function measureStoreReads(
+  member: { cookie: string },
+  library: Library,
+  each?: (read: string, sql: string, rowsRead: number) => void,
+): Promise<StoreCost[]> {
+  const counted = counting(testEnv.DB);
+  const environment = { ...testEnv, DB: counted.db };
+  const costs: StoreCost[] = [];
+  // A store's own bindings cannot be reached where tests run, and its register is counted too.
+  useStoreBindings(() => ({
+    AI: testEnv.AI,
+    VECTORS: testEnv.VECTORS,
+    INGEST: testEnv.INGEST,
+    DB: counted.db,
+  }));
+  try {
+    for (const o of CONTRACT) {
+      const route = `GET ${o.path.replace(/\{(\w+)\}/g, ":$1")}`;
+      if (o.method !== "get" || !IN_STORE.includes(route as never)) continue;
+      const path = pathFor(o, library);
+      if (!path) throw new Error(`${o.path}: no line in OWNED`);
+      const name = `GET ${o.path}`;
+      const tally = { statements: 0, rowsRead: 0, rowsWritten: 0, sqlMs: 0 };
+      hearStatements((sql, rowsRead, rowsWritten, ms) => {
+        each?.(name, sql, rowsRead);
+        tally.statements++;
+        tally.rowsRead += rowsRead;
+        tally.rowsWritten += rowsWritten;
+        tally.sqlMs += ms;
+      });
+      counted.take();
+      const from = performance.now();
+      const response = await call(
+        `${path}${QUERIES[o.path] ?? ""}`,
+        { cookie: member.cookie },
+        environment,
+      );
+      await response.arrayBuffer();
+      const ms = performance.now() - from;
+      await settleBackground();
+      costs.push({ name, status: response.status, ms, ...tally, beside: counted.take().rowsRead });
+    }
+  } finally {
+    hearStatements(null);
+    useStoreBindings(null);
   }
   return costs;
 }

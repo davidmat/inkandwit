@@ -113,6 +113,7 @@ class StoreStatement {
     // `changes()` still holds an earlier statement's count when this one wrote nothing.
     const changes = counted && after.n !== before ? (after.c as number) : 0;
     const lastRowId = after.r as number;
+    ran?.(this.sql, cursor.rowsRead, cursor.rowsWritten, Date.now() - started);
     return {
       rows,
       meta: {
@@ -162,6 +163,17 @@ class StoreStatement {
     const rows = [...cursor.raw()].map((row) => row.map(readable));
     return (options?.columnNames ? [names, ...rows] : rows) as T[];
   }
+}
+
+type Heard = (sql: string, rowsRead: number, rowsWritten: number, ms: number) => void;
+let ran: Heard | null = null;
+
+/**
+ * Lets the load rig hear each statement a store ran, with the rows SQLite says it read and
+ * wrote: a store's statements run inside its object, where no counting binding can be put.
+ */
+export function hearStatements(hear: Heard | null): void {
+  ran = hear;
 }
 
 let refused: ((table: string, sql: string) => void) | null = null;

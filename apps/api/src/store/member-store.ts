@@ -78,11 +78,14 @@ export class MemberStore extends DurableObject<Env> {
     this.wake();
     standInFor(this.ctx.storage, member);
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
+    const given = standIns?.() ?? {};
+    // The register is the Worker's database, or the one a test gave in its place.
+    const register = given.DB ?? this.env.DB;
     const env: Env = {
       ...this.env,
-      ...standIns?.(),
-      DB: storeDatabase(this.ctx.storage, { only: "store", register: this.env.DB }),
-      REGISTER: this.env.DB,
+      ...given,
+      DB: storeDatabase(this.ctx.storage, { only: "store", register }),
+      REGISTER: register,
       MEMBER: member,
     };
     return library(request, env, {

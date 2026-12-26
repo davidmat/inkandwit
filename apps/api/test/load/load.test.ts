@@ -16,9 +16,17 @@ import { describe, expect, it } from "vitest";
 import { rollUp } from "../../src/statistics";
 import { createUser } from "../helpers";
 import { seed } from "../isolation-seed";
+import { moveToStore } from "../store-copy";
 import { counting } from "./counting";
 import { fill } from "./fill";
-import { type Cost, measureReads, measureSteps, NO_FILE, report } from "./measure";
+import {
+  type Cost,
+  measureReads,
+  measureSteps,
+  measureStoreReads,
+  NO_FILE,
+  report,
+} from "./measure";
 
 /** `LOAD=<members>x<items>`, from the vitest config; empty in CI. */
 const LOAD = /^(\d+)x(\d+)$/.exec(env.LOAD ?? "");
@@ -168,6 +176,57 @@ describe.skipIf(LOAD)("growth with the library", () => {
         `${name}:\n${(statements.get(name) ?? []).join("\n")}`,
       ).toBeLessThan(60);
   }, 240_000);
+
+  it("a read from a member's store costs what it cost from the database, and no more as the library grows", async () => {
+    const SMALL = 400;
+    const MORE = 1200;
+    // Two members, since a store is filled by copying a library into it: one with a small
+    // library and one with a large one, each with one of everything.
+    const small = await measured(SMALL);
+    const large = await measured(SMALL + MORE);
+    await measureReads(small.user, small.library);
+    const inDatabase = await measureReads(small.user, small.library);
+    await moveToStore(small.user.id);
+    await moveToStore(large.user.id);
+    await measureStoreReads(small.user, small.library);
+    const inStore = await measureStoreReads(small.user, small.library);
+    const statements = new Map<string, string[]>();
+    await measureStoreReads(large.user, large.library);
+    const grown = await measureStoreReads(large.user, large.library, (read, sql, rowsRead) => {
+      if (rowsRead > 3)
+        statements.set(read, [
+          ...(statements.get(read) ?? []),
+          `${rowsRead}: ${sql.replace(/\s+/g, " ").slice(0, 160)}`,
+        ]);
+    });
+    // In its store a read is answered as it was, by no more rows than the database read for
+    // it: what it asks of the register (the ledger, the account's line) is counted with it.
+    const whole = (costs: Awaited<ReturnType<typeof measureStoreReads>>): Cost[] =>
+      costs.map((cost) => ({ ...cost, rowsRead: cost.rowsRead + cost.beside }));
+    const before = new Map(inDatabase.map((cost) => [cost.name, cost]));
+    const dearer: string[] = [];
+    for (const cost of whole(inStore)) {
+      const was = before.get(cost.name) as Cost;
+      if (cost.status !== was.status)
+        dearer.push(`${cost.name}: answered ${cost.status}, the database ${was.status}`);
+      if (cost.rowsRead > was.rowsRead + 5)
+        dearer.push(`${cost.name}: ${cost.rowsRead} rows, the database ${was.rowsRead}`);
+    }
+    expect(dearer).toEqual([]);
+    expect(inStore.length).toBeGreaterThan(40);
+    // And it grows with the library only where the same read does in the database.
+    const { grew, settled } = compare(whole(inStore), whole(grown), OWN_GROWS);
+    expect(
+      grew.map(
+        (line) => `${line}\n${(statements.get(line.split(":")[0] as string) ?? []).join("\n")}`,
+      ),
+      "these reads read the member's whole library in its store",
+    ).toEqual([]);
+    expect(settled).toEqual([]);
+    // A search reads one member's index there, where the database's holds everyone's (#556).
+    const search = inStore.find((cost) => cost.name === "GET /search") as Cost;
+    expect(search.rowsRead).toBeLessThan((before.get("GET /search") as Cost).rowsRead);
+  }, 600_000);
 
   it("a step of the schedule with nothing due reads the same however large the libraries are", async () => {
     // A database of the rig's own: the steps work on every account there is, and the test
