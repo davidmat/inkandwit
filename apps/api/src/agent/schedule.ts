@@ -11,9 +11,21 @@ import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
 import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../publicist";
+import { registerOf } from "../store/database";
 import { now } from "../util";
 import { SEEN_WITHIN_MS, SLICE_EVERY_MS, seenSql } from "./idle";
 import { type AgentRuntime, agentRuntime } from "./runtime";
+
+/**
+ * SQL: true for an account whose library is in the shared database. A library in its member's
+ * own store does its scheduled work by itself (`memberSchedule`, by the store's alarm), so the
+ * schedule leaves it alone, and a member who is away wakes no store (decision 990). "Run now"
+ * in the portal is asked for by a person, and reaches every account. The picks that look into a
+ * library's tables (what to read, compile and keep up) find only libraries of the shared
+ * database, and say so, since a library's rows may still be there while it is being moved.
+ */
+const notByItself = (alias: string, force: boolean) =>
+  force ? "1 = 1" : `${alias}.store <> 'own'`;
 
 /** Users handled per scheduler call, for each kind of run. */
 const USERS_PER_RUN = 100;
@@ -35,6 +47,7 @@ export async function librarianSchedule(
     env.DB.prepare(
       `SELECT u.id, ${seenSql("u")} AS seen FROM users u
        WHERE u.paused_at IS NULL AND (u.librarian_review_at IS NULL OR u.librarian_review_at <= ?)
+         AND ${notByItself("u", force)}
        ORDER BY u.librarian_review_at LIMIT ?`,
     )
       .bind(seenAfter, force ? Number.MAX_SAFE_INTEGER : at, force ? EVERY_USER : limit)
@@ -44,7 +57,7 @@ export async function librarianSchedule(
     env.DB.prepare(
       // Asked of the accounts, not of the entries: with nobody here it reads no entry at all, and
       // for a member who is here one look in `entries_waiting` answers it (issue #506).
-      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")}
+      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store <> 'own'
          AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
            AND e.deleted_at IS NULL AND e.expires_at > ?)
        LIMIT ?`,
@@ -108,6 +121,7 @@ export async function publicistSchedule(
   const day = new Date(at).toISOString().slice(0, 10);
   const due = await env.DB.prepare(
     `SELECT id FROM users WHERE paused_at IS NULL AND (publicist_pitch_at IS NULL OR publicist_pitch_at <= ?)
+       AND ${notByItself("users", force)}
      ORDER BY publicist_pitch_at LIMIT ?`,
   )
     .bind(force ? Number.MAX_SAFE_INTEGER : at, force ? EVERY_USER : USERS_PER_RUN)
@@ -149,6 +163,7 @@ export async function dueForCompile(
   const { results } = await db
     .prepare(
       `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at, 0) <= ?
+         AND u.store <> 'own'
          AND EXISTS (SELECT 1 FROM encyclopedia_pending p WHERE p.user_id = u.id AND p.taken_at IS NULL)
        ORDER BY u.encyclopedia_activity_at LIMIT ?`,
     )
@@ -187,6 +202,7 @@ export async function encyclopediaSchedule(
       // (decision 990): the filter is in the statement, so an account that waits never takes a
       // place among the hundred of a tick.
       `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at, 0) <= ?1
+         AND u.store <> 'own'
          AND EXISTS (SELECT 1 FROM pages p WHERE p.user_id = u.id AND p.kind <> 'source' AND p.status = 'active' AND p.deleted_at IS NULL)
          AND (?2 = 1
            OR COALESCE(u.encyclopedia_activity_at, 0) > COALESCE(u.encyclopedia_upkeep_at, 0)
@@ -218,3 +234,140 @@ export async function encyclopediaSchedule(
 }
 
 const DAY_MS = 24 * 3600_000;
+
+/** How often a store that has work looks again: the schedule's own step. */
+export const TICK_MS = 15 * 60_000;
+
+/** What a store's look at its schedule answers. */
+export interface Look {
+  /** When to look again, or null when nothing waits and nobody is here. */
+  next: number | null;
+  /**
+   * Set when the only reason to look again is material of a member who is away that a run was
+   * asked to take in: the time of its newest mark. A store that is told the same marks look after
+   * look waits longer each time (`MemberStore.whileStuck`), since a run that keeps failing must
+   * not keep it awake (decision 990).
+   */
+  stuck: number | null;
+}
+
+const ASLEEP: Look = { next: null, stuck: null };
+
+/**
+ * The schedule for one member, whose library is in their own store (decision 998, #557): what
+ * `librarianSchedule`, `publicistSchedule` and `encyclopediaSchedule` do for the accounts they
+ * choose, done here for the one the store belongs to, by the store's alarm. `env.DB` is the
+ * library, and the account's row is asked of the register, by its id.
+ *
+ * Answers when the store should look again, or null to sleep: a member who was not seen lately
+ * and has no new material waiting wakes no store (decision 990). The store wakes again by
+ * itself when something is marked for the Encyclopedia or the member comes back.
+ */
+export async function memberSchedule(
+  env: Env,
+  id: string,
+  at = now(),
+  runtime: AgentRuntime = agentRuntime(env),
+): Promise<Look> {
+  const library = env.DB;
+  const account = await registerOf(library)
+    .prepare(
+      `SELECT paused_at, seen_at, librarian_review_at, publicist_pitch_at, encyclopedia_upkeep_at
+       FROM users WHERE id = ?`,
+    )
+    .bind(id)
+    .first<{
+      paused_at: number | null;
+      seen_at: number | null;
+      librarian_review_at: number | null;
+      publicist_pitch_at: number | null;
+      encyclopedia_upkeep_at: number | null;
+    }>();
+  // A closed account's library is left as it is, and taken up again once it is resumed: the
+  // member's next visit wakes the store.
+  if (!account || account.paused_at !== null) return ASLEEP;
+  const seen = (account.seen_at ?? 0) > at - SEEN_WITHIN_MS;
+  const day = new Date(at).toISOString().slice(0, 10);
+  const run = (task: Parameters<AgentRuntime["run"]>[1], operation: string) =>
+    runtime.run(id, task, operation).catch((error) => {
+      console.error("A store's scheduled run failed", task.kind, error);
+    });
+
+  // The Librarian: the day's review, the week's discovery and the hour's reading.
+  if (account.librarian_review_at === null || account.librarian_review_at <= at) {
+    await run({ kind: "review" }, `review:${day}`);
+    if (seen) await run({ kind: "discover" }, `discover:${isoWeek(at)}`);
+  }
+  if (seen) {
+    const unread = await library
+      .prepare(
+        `SELECT 1 FROM entries WHERE user_id = ? AND state = 'unread' AND deleted_at IS NULL
+           AND expires_at > ? LIMIT 1`,
+      )
+      .bind(id, at)
+      .first();
+    if (unread)
+      await run({ kind: "periodicals" }, `periodicals:${new Date(at).toISOString().slice(0, 13)}`);
+  }
+
+  // The Publicist: the day's pitches, and a check that did not finish.
+  if (account.publicist_pitch_at === null || account.publicist_pitch_at <= at)
+    await run({ kind: "pitches" }, `pitches:${day}`);
+  for (const stalled of await stalledChecks(library, at)) {
+    if (stalled.checks >= MAX_CHECKS) {
+      await withholdUnchecked(library, stalled.userId, stalled.pitchId, at);
+      continue;
+    }
+    const check = await countCheck(library, stalled.userId, stalled.pitchId, at);
+    if (check === null) continue;
+    await env.INGEST.send({
+      stage: "ground",
+      userId: stalled.userId,
+      pitchId: stalled.pitchId,
+      check,
+    } satisfies PipelineMessage).catch(() => {});
+  }
+
+  // The Encyclopedia: source pages that lack a body, new material that has settled, upkeep.
+  await backfillSourcePages(library).catch((error) =>
+    console.error("A store's source page backfill failed", error),
+  );
+  // The time of the newest mark is the mark's own here, since a store has no account's row.
+  const marks = await library
+    .prepare(
+      `SELECT MAX(created_at) AS newest, MAX(CASE WHEN taken_at IS NULL THEN created_at END) AS waiting
+       FROM encyclopedia_pending WHERE user_id = ?`,
+    )
+    .bind(id)
+    .first<{ newest: number | null; waiting: number | null }>();
+  const waiting = marks?.waiting ?? null;
+  if (waiting !== null && waiting <= at - SETTLE_MS)
+    await run({ kind: "compile" }, `compile:${new Date(at).toISOString().slice(0, 16)}`);
+  const upkept = account.encyclopedia_upkeep_at ?? 0;
+  if (
+    upkept <= at - DAY_MS &&
+    // Daily while new material keeps arriving; with none since the last upkeep, once a week and
+    // only for a member who has been here lately (decision 990).
+    ((marks?.newest ?? 0) > upkept || (upkept <= at - SLICE_EVERY_MS && seen))
+  ) {
+    const pages = await library
+      .prepare(
+        `SELECT 1 FROM pages WHERE user_id = ? AND kind <> 'source' AND status = 'active'
+           AND deleted_at IS NULL LIMIT 1`,
+      )
+      .bind(id)
+      .first();
+    if (pages) await run({ kind: "upkeep" }, `upkeep:${day}`);
+  }
+
+  // Awake while the member is around or material waits: as often as the schedule's step, and
+  // sooner when a mark is about to settle.
+  const settles = waiting !== null && waiting > at - SETTLE_MS ? waiting + SETTLE_MS : null;
+  if (seen)
+    return { next: Math.min(at + TICK_MS, settles ?? Number.POSITIVE_INFINITY), stuck: null };
+  if (waiting === null) return ASLEEP;
+  if (settles !== null) return { next: settles, stuck: null };
+  // Material of a member who is away was handed to the Librarian just now. Whether that run
+  // takes it in shows at the next look, so the store is told which marks it is waiting for.
+  return { next: at + TICK_MS, stuck: waiting };
+}

@@ -20,7 +20,7 @@ import {
 } from "@library/schema";
 import { Activities, type ActivityDraft } from "./activity";
 import { CHANGED_ROW, changeRow } from "./changes";
-import { accountOpenSql } from "./members";
+import { accountOpenIn } from "./members";
 import { newId, now } from "./util";
 
 const DAY = 24 * 3600_000;
@@ -851,7 +851,7 @@ export async function stalledChecks(
   const { results } = await db
     .prepare(
       `SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AND updated_at <= ?
-         AND ${accountOpenSql("pitches.user_id")}
+         AND ${accountOpenIn(db, "pitches.user_id")}
        ORDER BY updated_at LIMIT ?`,
     )
     .bind(at - CHECK_RETRY_MS, limit)

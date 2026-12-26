@@ -204,10 +204,11 @@ export function besideRegister(library: D1Database, register: D1Database | undef
 /** The D1 interface over one Durable Object's SQLite. Use it only inside that object. */
 export function storeDatabase(
   storage: DurableObjectStorage,
-  options: { only?: "store"; register?: D1Database } = {},
+  options: { only?: "store"; register?: D1Database; heard?: (sql: string) => void } = {},
 ): D1Database {
   const database = {
     prepare: (sql: string) => {
+      options.heard?.(sql);
       const outside = options.only ? outsideStore(sql) : null;
       if (outside) {
         refused?.(outside, sql);

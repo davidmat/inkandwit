@@ -55,7 +55,7 @@ import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
 import { NOT_MOVED } from "./store/door";
-import { libraryOf } from "./store/remote";
+import { libraryOf, memberEnv } from "./store/remote";
 import { now, randomToken, sha256Hex } from "./util";
 
 /** How long a sign-in ticket lasts: long enough to read the consent page and answer it. */
@@ -316,18 +316,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   }
 
   /**
-   * A tool that changes a library says "not ready yet" for a member whose library is in a
-   * store, as the door does for a route that waits: its change marks new material in the
-   * account's row or hands work to the queue or the Librarian, which still read the database
-   * (#557), and made there it would be made beside the library.
+   * A tool whose change was not yet measured in a store says "not ready yet" for a member whose
+   * library is there, as the door does for a route that waits (#557).
    */
   private async waits(userId: string): Promise<AssistantRefusal | null> {
     return (await storeFlag(this.env.DB, userId)) === "own" ? { error: NOT_MOVED } : null;
   }
 
   /** The actions of one caller, logged with the client the owner authorised. */
-  private actions(caller: AssistantCaller): AssistantActions {
-    return new AssistantActions(this.env, caller.userId, {
+  private async actions(caller: AssistantCaller): Promise<AssistantActions> {
+    // As a stage of the queue is given it: the library is the database, wherever it lives.
+    return new AssistantActions(await memberEnv(this.env, caller.userId), caller.userId, {
       via: "mcp",
       clientId: caller.clientId,
       clientName: caller.clientName,
@@ -338,11 +337,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { url: string; reason?: string },
   ): Promise<{ itemId: string; status: string; alreadySaved: boolean } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
-    const saved = await this.actions(caller).save(input.url, input.reason).catch(dayFull);
+    const saved = await (await this.actions(caller)).save(input.url, input.reason).catch(dayFull);
     if ("error" in saved) return { error: saved.error };
     return { itemId: saved.item.id, status: saved.item.status, alreadySaved: saved.existing };
   }
@@ -351,9 +348,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { itemId: string; tags: string[]; reason?: string },
   ): Promise<{ summary: string } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
-    const result = await this.actions(caller).tag(input.itemId, input.tags, input.reason);
+    const result = await (await this.actions(caller)).tag(input.itemId, input.tags, input.reason);
     return "ok" in result ? { summary: result.summary } : { error: result.error };
   }
 
@@ -368,21 +363,20 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       reason?: string;
     },
   ): Promise<{ highlightId: string; noteId: string | null } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const { itemId, quote, prefix, suffix, note, reason } = input;
     // An item marked "do not process" is not matched against the assistant's text: whether a
     // quote is found would tell, guess by guess, what it says (decision 734).
-    const marked = await this.env.DB.prepare(
-      "SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1 AND deleted_at IS NULL",
-    )
+    const marked = await (await this.library(caller.userId))
+      .prepare(
+        "SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1 AND deleted_at IS NULL",
+      )
       .bind(caller.userId, itemId)
       .first();
     if (marked)
       return {
         error: "the owner marked this item “do not process”; it cannot be highlighted here",
       };
-    const result = await this.actions(caller).highlight(
+    const result = await (await this.actions(caller)).highlight(
       itemId,
       { quote, prefix, suffix, note },
       reason,
@@ -395,9 +389,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { target: "item" | "highlight"; id: string; note: string; reason?: string },
   ): Promise<{ noteId: string } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
-    const result = await this.actions(caller).annotate(
+    const result = await (await this.actions(caller)).annotate(
       { type: input.target, id: input.id },
       input.note,
       input.reason,
@@ -410,9 +402,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { itemId: string; collection: string; reason?: string },
   ): Promise<{ collectionId: string; createdCollection: boolean } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
-    const result = await this.actions(caller).addToCollection(
+    const result = await (await this.actions(caller)).addToCollection(
       input.itemId,
       input.collection,
       input.reason,
@@ -501,10 +491,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       reason?: string;
     },
   ): Promise<{ commentId: string } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const { reason, ...comment } = input;
-    const result = await this.actions(caller).commentOnPage(comment, reason);
+    const result = await (await this.actions(caller)).commentOnPage(comment, reason);
     return "error" in result ? { error: result.error } : { commentId: result.commentId };
   }
 
@@ -528,11 +516,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { acquisitionId: string; reason?: string },
   ): Promise<{ itemId: string } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
-    const result = await this.actions(caller)
+    const result = await (await this.actions(caller))
       .acceptAcquisition(input.acquisitionId, input.reason)
       .catch(dayFull);
     return "error" in result ? { error: result.error } : { itemId: result.itemId };
@@ -672,7 +658,11 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   ): Promise<{ sourceId: string; alreadySubscribed: boolean } | AssistantRefusal> {
     const waits = await this.waits(caller.userId);
     if (waits) return waits;
-    const result = await this.actions(caller).subscribe(input.kind, input.settings, input.reason);
+    const result = await (await this.actions(caller)).subscribe(
+      input.kind,
+      input.settings,
+      input.reason,
+    );
     return "error" in result
       ? { error: result.error }
       : { sourceId: result.sourceId, alreadySubscribed: result.existing };
@@ -682,11 +672,11 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { entryId: string; reason?: string },
   ): Promise<{ itemId: string; alreadySaved: boolean } | AssistantRefusal> {
-    const waits = await this.waits(caller.userId);
-    if (waits) return waits;
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
-    const result = await this.actions(caller).saveEntry(input.entryId, input.reason).catch(dayFull);
+    const result = await (await this.actions(caller))
+      .saveEntry(input.entryId, input.reason)
+      .catch(dayFull);
     return "error" in result
       ? { error: result.error }
       : { itemId: result.itemId, alreadySaved: result.existing };

@@ -1,0 +1,247 @@
+/**
+ * A store's alarm does its member's scheduled work (decision 998, #557): what the schedule's
+ * steps do for the accounts they choose from the shared database is done by the store for the
+ * one member it belongs to, and a member who is away wakes no store (decision 990).
+ */
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
+import { librarianSchedule, publicistSchedule, TICK_MS } from "../src/agent/schedule";
+import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
+import { storeOf } from "../src/store/door";
+import { useStoreBindings } from "../src/store/member-store";
+import { libraryOf } from "../src/store/remote";
+import { faux } from "./agent";
+import { call, createUser, queued, resetModels, settleBackground, testEnv } from "./helpers";
+import { type Library, seed } from "./isolation-seed";
+import { moveToStore } from "./store-copy";
+
+const DAY = 86_400_000;
+
+describe("a store's alarm", () => {
+  let alice: { id: string; cookie: string };
+  let library: Library;
+  const store = () => storeOf(env, alice.id);
+  const alarm = () => runInDurableObject(store(), (_store, state) => state.storage.getAlarm());
+  const noAlarm = () => runInDurableObject(store(), (_store, state) => state.storage.deleteAlarm());
+  const own = () => libraryOf(env, alice.id, "own");
+  /** Marks new material from outside the store, as a stage of the queue or the Librarian does. */
+  const mark = (at: number) => {
+    const db = own();
+    return db.batch(pendingStatements(db, alice.id, "item", library.item, "saved", at));
+  };
+  /** The kinds of run the member's Librarian was asked for, each settled. */
+  const runs = async () => {
+    const stub = librarianOf(env, alice.id, "own");
+    const kinds: string[] = [];
+    for (const run of await stub.runs()) {
+      await stub.settle(run.id);
+      kinds.push(run.kind);
+    }
+    return kinds.sort();
+  };
+  const account = (set: string, ...values: unknown[]) =>
+    env.DB.prepare(`UPDATE users SET ${set} WHERE id = ?`)
+      .bind(...values, alice.id)
+      .run();
+
+  beforeAll(async () => {
+    resetModels();
+    useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST }));
+    alice = await createUser("Alice, whose store keeps time");
+    library = await seed(alice);
+    await settleBackground();
+    await moveToStore(alice.id);
+    await noAlarm();
+  });
+  afterAll(() => useStoreBindings(null));
+
+  it("is set by the member's own request and by new material, and by nothing else", async () => {
+    // Somebody else's look at the library sets none.
+    await own().prepare("SELECT COUNT(*) FROM items WHERE user_id = ?").bind(alice.id).first();
+    await own()
+      .prepare("UPDATE items SET updated_at = updated_at WHERE user_id = ?")
+      .bind(alice.id)
+      .run();
+    expect(await alarm()).toBeNull();
+    // The member is here: what is due for them is looked at once things have settled.
+    const before = Date.now();
+    expect((await call("/shelves", { cookie: alice.cookie })).status).toBe(200);
+    const set = (await alarm()) as number;
+    expect(set).toBeGreaterThanOrEqual(before + SETTLE_MS);
+    expect(set).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
+    // An alarm that is set for sooner stays where it is.
+    await call("/shelves", { cookie: alice.cookie });
+    expect(await alarm()).toBe(set);
+    // New material, marked by whoever works on the library from outside (a stage, the Librarian).
+    await noAlarm();
+    await mark(Date.now());
+    expect(await alarm()).toBeGreaterThanOrEqual(before + SETTLE_MS);
+  });
+
+  it("does what is due for its member, and looks again while there is work", async () => {
+    faux.setResponses(Array.from({ length: 40 }, () => fauxAssistantMessage("Done.")));
+    const at = Date.now();
+    // Everything is due: nothing ran yet, and the mark has settled.
+    await account(
+      "seen_at = ?, librarian_review_at = NULL, publicist_pitch_at = NULL, encyclopedia_upkeep_at = NULL",
+      at,
+    );
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET created_at = ?, taken_at = NULL WHERE user_id = ?")
+      .bind(at - SETTLE_MS - 1000, alice.id)
+      .run();
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    const kinds = await runs();
+    await settleBackground();
+    queued.length = 0;
+    // The day's review (its run is the insights'), the settled material and the Encyclopedia's upkeep.
+    expect(kinds).toEqual(expect.arrayContaining(["compile", "insights", "upkeep"]));
+    // The account's row, in the register, says the review was done.
+    const row = await env.DB.prepare("SELECT librarian_review_at AS review FROM users WHERE id = ?")
+      .bind(alice.id)
+      .first<{ review: number | null }>();
+    expect(row?.review).toBeGreaterThan(at);
+    // The member is around, so the store looks again at the schedule's next step.
+    const next = (await alarm()) as number;
+    expect(next).toBeGreaterThan(at);
+    expect(next).toBeLessThanOrEqual(Date.now() + TICK_MS);
+  }, 120_000);
+
+  it("sleeps when its member is away and nothing waits", async () => {
+    const at = Date.now();
+    await account("seen_at = ?", at - 4 * DAY);
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+      .bind(at, alice.id)
+      .run();
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    await runs();
+    await settleBackground();
+    expect(await alarm()).toBeNull();
+    // Material that waits keeps it awake, member or no member.
+    await mark(at);
+    const set = (await alarm()) as number;
+    expect(set).toBeGreaterThan(at);
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    // Not settled yet: it looks again when the mark has, sooner than the schedule's step.
+    expect(await alarm()).toBe(at + SETTLE_MS);
+    queued.length = 0;
+  }, 120_000);
+
+  it("waits longer each time an away member's material is still not taken in", async () => {
+    const settled = Date.now() - 2 * SETTLE_MS;
+    await account("seen_at = ?", settled - 31 * DAY);
+    const waits: (number | null)[] = [];
+    for (let look = 0; look < 9; look++) {
+      // The run that was asked to take the material in did not: the same marks wait.
+      await own()
+        .prepare(
+          "UPDATE encyclopedia_pending SET taken_at = NULL, created_at = ? WHERE user_id = ?",
+        )
+        .bind(settled, alice.id)
+        .run();
+      await noAlarm();
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      const at = Date.now();
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      const next = await alarm();
+      waits.push(next === null ? null : Math.round((next - at) / TICK_MS));
+      if (next === null) break;
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
+    // New material is another matter, and begins again; so does the member's own return.
+    await runs();
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET taken_at = NULL, created_at = ? WHERE user_id = ?")
+      .bind(settled + 1, alice.id)
+      .run();
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    const at = Date.now();
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    expect(Math.round((((await alarm()) as number) - at) / TICK_MS)).toBe(1);
+    // An alarm that is far off is brought nearer by the member's request.
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now() + DAY));
+    expect((await call("/shelves", { cookie: alice.cookie })).status).toBe(200);
+    expect(await alarm()).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
+    await runs();
+    await own()
+      .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+      .bind(Date.now(), alice.id)
+      .run();
+    await noAlarm();
+    queued.length = 0;
+  }, 120_000);
+
+  it("starts nothing for an account that is closed", async () => {
+    const at = Date.now();
+    await account("paused_at = ?, seen_at = ?, librarian_review_at = NULL", at, at);
+    const before = (await runs()).length;
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    expect((await runs()).length).toBe(before);
+    expect(await alarm()).toBeNull();
+    await account("paused_at = NULL");
+  });
+
+  it("is left alone by the schedule of the shared database, unless a person asks", async () => {
+    const at = Date.now();
+    await account("librarian_review_at = NULL, publicist_pitch_at = NULL, seen_at = ?", at);
+    const asked: string[] = [];
+    const runtime = {
+      run: async (id: string, task: { kind: string }) => {
+        if (id === alice.id) asked.push(task.kind);
+        return { runId: "", status: "skipped" };
+      },
+    } as unknown as AgentRuntime;
+    await librarianSchedule(testEnv, runtime, at, { limit: -1 });
+    await publicistSchedule(testEnv, runtime, at);
+    expect(asked).toEqual([]);
+    // "Run now" in the portal reaches every account.
+    await librarianSchedule(testEnv, runtime, at, { force: true });
+    await publicistSchedule(testEnv, runtime, at, { force: true });
+    expect(asked).toEqual(expect.arrayContaining(["review", "pitches"]));
+    queued.length = 0;
+  });
+
+  it("waits longer after each look that fails, and then stops looking by itself", async () => {
+    // The register is away: the store cannot learn whether its member is here.
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      VECTORS: testEnv.VECTORS,
+      INGEST: testEnv.INGEST,
+      DB: new Proxy(env.DB, {
+        get(db, name) {
+          if (name === "prepare")
+            return () => {
+              throw new Error("the register is away");
+            };
+          const value = Reflect.get(db, name);
+          return typeof value === "function" ? value.bind(db) : value;
+        },
+      }),
+    }));
+    onTestFinished(() =>
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      })),
+    );
+    const waits: (number | null)[] = [];
+    for (let look = 0; look < 9; look++) {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      const at = Date.now();
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      const next = await alarm();
+      waits.push(next === null ? null : Math.round((next - at) / TICK_MS));
+      if (next === null) break;
+    }
+    // A quarter of an hour, doubled up to a day, and then none: a request or a mark wakes it.
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
+  });
+});

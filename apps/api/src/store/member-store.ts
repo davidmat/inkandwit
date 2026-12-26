@@ -1,6 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
+import { memberSchedule, TICK_MS } from "../agent/schedule";
+import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
+
+/** The longest a store waits between looks that fail, before it stops looking by itself. */
+const GIVE_UP_MS = 24 * 3600_000;
 
 /** The header in which the door names the member a request is for. Only the door writes it. */
 export const MEMBER_HEADER = "Library-Member";
@@ -62,13 +67,115 @@ export class MemberStore extends DurableObject<Env> {
    */
   private async isOf(member: string): Promise<boolean> {
     const name = this.ctx.id.name;
-    if (name !== undefined) return name === member;
     const kept = await this.ctx.storage.get<string>("member");
-    if (kept === undefined) {
-      await this.ctx.storage.put("member", member);
-      return true;
+    if (name !== undefined ? name !== member : kept !== undefined && kept !== member) return false;
+    // Kept as well where the name says it: an alarm is not told its object's name.
+    if (kept === undefined) await this.ctx.storage.put("member", member);
+    return true;
+  }
+
+  /** Whether a statement asked of this store since it was last looked at marked new material. */
+  private marked = false;
+
+  /** The store's SQLite as the library's code expects a database, which says when one marks. */
+  private database(register?: D1Database): D1Database {
+    return storeDatabase(this.ctx.storage, {
+      only: "store",
+      ...(register ? { register } : {}),
+      heard: (sql) => {
+        if (/^\s*INSERT INTO encyclopedia_pending\b/i.test(sql)) this.marked = true;
+      },
+    });
+  }
+
+  /**
+   * Sets the alarm, unless one is set for sooner: the store then looks at its own scheduled work
+   * (`memberSchedule`) once what was marked has settled. Two things wake a store that sleeps:
+   * new material marked for the Encyclopedia, by whoever marked it, and the member's own
+   * request. Nothing else does, so a member who is away wakes no store (decision 990).
+   */
+  private async arm(): Promise<void> {
+    this.marked = false;
+    // An alarm further off was set by a look that failed or found nothing new: the member is
+    // here now, or there is new material, so the look comes sooner.
+    const soon = Date.now() + SETTLE_MS;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > soon) await this.ctx.storage.setAlarm(soon);
+  }
+
+  /** The bindings the library's code runs on in this store, for its member. */
+  private memberEnv(member: string): Env {
+    const given = standIns?.() ?? {};
+    // The register is the Worker's database, or the one a test gave in its place.
+    const register = given.DB ?? this.env.DB;
+    return {
+      ...this.env,
+      ...given,
+      DB: this.database(register),
+      REGISTER: register,
+      MEMBER: member,
+    };
+  }
+
+  /**
+   * When to look again after a look that failed: at the schedule's next step, then twice as
+   * long each time, and after a wait of a day not at all. A look that keeps failing (the
+   * register away, a statement that breaks) cannot say whether its member is here, so it must
+   * not keep the store of a member who is away awake for good (decision 990): the member's
+   * next request or the next mark sets the alarm again.
+   */
+  private async afterFailure(at: number): Promise<number | null> {
+    const failed = (await this.ctx.storage.get<number>("failed")) ?? 0;
+    const wait = TICK_MS * 2 ** failed;
+    if (wait > GIVE_UP_MS) {
+      await this.ctx.storage.delete("failed");
+      return null;
     }
-    return kept === member;
+    await this.ctx.storage.put("failed", failed + 1);
+    return at + wait;
+  }
+
+  /**
+   * When to look again while material of a member who is away is not taken in: at the
+   * schedule's next step after the run was first asked for, then twice as long for each look
+   * that finds the same marks still waiting, and after a wait of a day not at all. A run that
+   * keeps failing (a model that is off, an account that rests) then keeps no store awake; a new
+   * mark is another time and begins again, and the member's return is a reason of its own.
+   */
+  private async whileStuck(at: number, mark: number): Promise<number | null> {
+    const kept = await this.ctx.storage.get<{ mark: number; looks: number }>("stuck");
+    const looks = kept?.mark === mark ? kept.looks + 1 : 0;
+    await this.ctx.storage.put("stuck", { mark, looks });
+    const wait = TICK_MS * 2 ** looks;
+    return wait > GIVE_UP_MS ? null : at + wait;
+  }
+
+  /**
+   * The store's own scheduled work (#557): what the schedule's steps do for the accounts they
+   * choose from the shared database, done for this store's member. It sets its next alarm
+   * itself, or none.
+   */
+  async alarm(): Promise<void> {
+    const member = this.ctx.id.name ?? (await this.ctx.storage.get<string>("member"));
+    if (member === undefined) return;
+    this.wake();
+    standInFor(this.ctx.storage, member);
+    const at = Date.now();
+    let next: number | null;
+    try {
+      const look = await memberSchedule(this.memberEnv(member), member, at);
+      next = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
+      if (look.stuck === null) await this.ctx.storage.delete("stuck");
+      await this.ctx.storage.delete("failed");
+    } catch (error) {
+      console.error("A store's scheduled work failed", error);
+      next = await this.afterFailure(at);
+    }
+    this.marked = false;
+    // A request or a mark that came while this ran set an alarm of its own: the sooner one holds.
+    const meanwhile = await this.ctx.storage.getAlarm();
+    if (next !== null && (meanwhile === null || next < meanwhile))
+      await this.ctx.storage.setAlarm(next);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -78,21 +185,14 @@ export class MemberStore extends DurableObject<Env> {
     this.wake();
     standInFor(this.ctx.storage, member);
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
-    const given = standIns?.() ?? {};
-    // The register is the Worker's database, or the one a test gave in its place.
-    const register = given.DB ?? this.env.DB;
-    const env: Env = {
-      ...this.env,
-      ...given,
-      DB: storeDatabase(this.ctx.storage, { only: "store", register }),
-      REGISTER: register,
-      MEMBER: member,
-    };
-    return library(request, env, {
+    const response = await library(request, this.memberEnv(member), {
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       passThroughOnException: () => {},
       props: {},
     } as ExecutionContext);
+    // The member is here: what is due for them is looked at soon.
+    await this.arm();
+    return response;
   }
 
   /**
@@ -112,7 +212,7 @@ export class MemberStore extends DurableObject<Env> {
       if (!(await this.isOf(member))) return { failed: "D1_ERROR: not this member's store" };
       this.wake();
       standInFor(this.ctx.storage, member);
-      const db = storeDatabase(this.ctx.storage, { only: "store" });
+      const db = this.database();
       const prepared = asked.map(({ sql, values }) => db.prepare(sql).bind(...values));
       const only = prepared[0];
       if (how !== "rows") {
@@ -120,9 +220,9 @@ export class MemberStore extends DurableObject<Env> {
           return { failed: "D1_ERROR: raw rows of one statement" };
         return { rows: await (how === "raw-named" ? only.raw({ columnNames: true }) : only.raw()) };
       }
-      return {
-        rows: only && prepared.length === 1 ? [await only.all()] : await db.batch(prepared),
-      };
+      const rows = only && prepared.length === 1 ? [await only.all()] : await db.batch(prepared);
+      if (this.marked) await this.arm();
+      return { rows };
     } catch (error) {
       return { failed: error instanceof Error ? error.message : String(error) };
     }
