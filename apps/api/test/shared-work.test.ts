@@ -349,6 +349,53 @@ describe("what is not public never asks shared work", () => {
     expect(shared.kept.size).toBe(0);
   });
 
+  it("a picture the member captured from a public page, and what they noted on it", async () => {
+    const gateway = resetModels();
+    gateway.description = "Three boxes joined by arrows.";
+    const { cookie } = await createUser();
+    const picture = "https://cdn.example/shared-captured.png";
+    const html = `<!doctype html><html lang="en"><head><title>Stages</title></head><body><article>
+      <h1>Stages</h1><p>Every saved page passes through a queue of stages, and each can be tried again.</p>
+      <figure><img src="${picture}" alt="The stages"><figcaption>The three stages</figcaption></figure>
+      <p>The snapshot is kept, so extraction can run again later with a better extractor.</p>
+      <p>A third paragraph gives the page words enough to be read as an article.</p></article></body></html>`;
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const deps = {
+      ...noFetch,
+      fetchPage: async () => html,
+      fetchFile: async () =>
+        new Response(bytes, {
+          headers: { "Content-Type": "image/png", "Content-Length": String(bytes.byteLength) },
+        }),
+    };
+    // The page itself is public, and its work is shared.
+    const id = await saved(cookie, { url: "https://example.com/shared-captured" });
+    await drainQueue(deps);
+    expect(shared.kept.size).toBeGreaterThan(0);
+    shared.calls.length = 0;
+    const before = JSON.stringify([...shared.kept]);
+    const described = gateway.callsFor("describe").length;
+
+    // The capture is the member's: what they chose, and their words about it.
+    const made = await call(`/items/${id}/captures`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({
+        kind: "image",
+        source: picture,
+        alt: "The stages",
+        image: { mediaType: "image/png", data: btoa(String.fromCharCode(...bytes)) },
+        note: "CAPTURE-NOTE for the architecture page.",
+      }),
+    });
+    expect(made.status).toBe(201);
+    await drainQueue(deps);
+    expect(gateway.callsFor("describe").length).toBeGreaterThan(described);
+    expect(shared.calls).toEqual([]);
+    expect(JSON.stringify([...shared.kept])).toBe(before);
+    expect(before).not.toContain("CAPTURE-NOTE");
+  });
+
   it("a book the member gave, with a figure in it", async () => {
     const gateway = resetModels();
     gateway.description = "A plate of a mill.";
