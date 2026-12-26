@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
-import { type Told, tellStatistics, untellStatistics } from "../statistics";
+import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
@@ -205,7 +205,13 @@ export class MemberStore extends DurableObject<Env> {
   private async tell(member: string, at: number): Promise<void> {
     try {
       const told = await this.ctx.storage.get<Told>(TOLD);
-      const next = await tellStatistics(this.memberEnv(member).DB, member, told, at);
+      const next = await tellStatistics(
+        this.memberEnv(member).DB,
+        member,
+        told,
+        at,
+        storeMeasures(this.ctx.storage.sql.databaseSize),
+      );
       await this.ctx.storage.put(TOLD, next);
     } catch (error) {
       console.error("A store could not tell its statistics", error);

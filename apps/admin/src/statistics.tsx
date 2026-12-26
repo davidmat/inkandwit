@@ -20,6 +20,7 @@ import {
   STAT_CAPACITY,
   STAT_PERIODS,
   STAT_STAGES,
+  STAT_STORES,
   STAT_UPKEEP,
   tableFigures,
 } from "@library/schema";
@@ -310,6 +311,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     };
   }).sort((a, b) => Number(b.on >= 0) - Number(a.on >= 0) || b.bytes - a.bytes);
   const database = latest(stats, STAT_CAPACITY.database);
+  const stores = latest(stats, STAT_STORES.stores);
+  const storesNear = latest(stats, STAT_STORES.near);
 
   return (
     <>
@@ -352,6 +355,14 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               {share(limit.used, limit.limit)}. {limit.near} <a href="#capacity">Capacity</a>
             </p>
           ))}
+          {storesNear > 0 ? (
+            <p class="notice" role="status">
+              <b>Stores near what one holds</b>: {count(storesNear)} of {count(stores)}, each past{" "}
+              {PERCENT.format(CAPACITY_NEAR)} of {size(CAPACITY_LIMITS.storeBytes)}. A store cannot
+              be made larger, so a library that large needs its long text moved out of it.{" "}
+              <a href="#capacity">Capacity</a>
+            </p>
+          ) : null}
           <div class="grid tiles">
             <Tile value={count(latest(stats, "members"))}>
               {plural(latest(stats, "members"), "member", "members")} now,{" "}
@@ -699,6 +710,20 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                 ],
               ]}
             />
+            {stores > 0 ? (
+              <Figures
+                label="Libraries in stores of their own"
+                what="What the stores said of themselves when each last looked"
+                head="Stores"
+                rows={[
+                  ["Libraries in a store of their own", count(stores)],
+                  ["They hold, together", size(latest(stats, STAT_STORES.bytes))],
+                  ["A store holds, on average", size(latest(stats, STAT_STORES.bytes) / stores)],
+                  ["A store holds at most", size(CAPACITY_LIMITS.storeBytes)],
+                  [`Stores past ${PERCENT.format(CAPACITY_NEAR)} of that`, count(storesNear)],
+                ]}
+              />
+            ) : null}
             <p class="muted">
               What the database holds, by the tables that grow, weighed once a day, and once a week
               when the database is over a gigabyte. A table's bytes are what its rows hold: its

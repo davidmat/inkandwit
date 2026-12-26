@@ -17,8 +17,10 @@ import {
   OPEN_EVERY_MS,
   rollUp,
   statistics,
+  storeMeasures,
   type Told,
   tellStatistics,
+  untellStatistics,
 } from "../src/statistics";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
@@ -149,6 +151,8 @@ describe("the daily roll-up", () => {
     expect(items).toBeGreaterThanOrEqual(4);
     delete daily.pages;
     delete daily.bytes;
+    // And so are the stores of members another file moved, once one of them looked at its work.
+    for (const name of ["stores", "stores.bytes", "stores.near"]) delete daily[name];
     expect(daily).toEqual({
       "members.joined": 1,
       "members.active": 2,
@@ -588,6 +592,8 @@ describe("the statistics of a library in a store", () => {
     await item(eve.id, at);
     await moveToStore(eve.id);
     const before = await holds("items");
+    const stores = await holds("stores");
+    const bytes = await holds("stores.bytes");
     await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
       state.storage.setAlarm(Date.now() + 60_000),
     );
@@ -596,12 +602,54 @@ describe("the statistics of a library in a store", () => {
     const told = await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
       state.storage.get<Told>("told"),
     );
-    expect(told?.[0]).toEqual({ items: 1, pages: 0 });
+    // With what only the store can say of itself: that it is there, and the size of its SQLite.
+    const size = told?.[0]?.["stores.bytes"] ?? 0;
+    expect(size).toBeGreaterThan(0);
+    expect(told?.[0]).toEqual({
+      items: 1,
+      pages: 0,
+      stores: 1,
+      "stores.bytes": size,
+      "stores.near": 0,
+    });
+    expect(await holds("stores")).toBe(stores + 1);
+    expect(await holds("stores.bytes")).toBe(bytes + size);
     // The next look has nothing new to tell.
     await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
       state.storage.setAlarm(Date.now() + 60_000),
     );
     expect(await runDurableObjectAlarm(storeOf(testEnv, eve.id))).toBe(true);
     expect(await holds("items")).toBe(before + 1);
+    expect(await holds("stores")).toBe(stores + 1);
+  });
+
+  it("says a store is near what one holds from seven tenths of it, and takes it back", async () => {
+    expect(storeMeasures(6_999_999_999)).toEqual({
+      stores: 1,
+      "stores.bytes": 6_999_999_999,
+      "stores.near": 0,
+    });
+    expect(storeMeasures(7_000_000_000)["stores.near"]).toBe(1);
+    const ida = await createUser("Ida");
+    await moveToStore(ida.id);
+    const library = libraryOf(testEnv, ida.id, "own");
+    const [stores, near, bytes] = [
+      await holds("stores"),
+      await holds("stores.near"),
+      await holds("stores.bytes"),
+    ];
+    const at = Date.now();
+    const told = await tellStatistics(library, ida.id, {}, at, storeMeasures(8_000_000_000));
+    expect(await holds("stores")).toBe(stores + 1);
+    expect(await holds("stores.near")).toBe(near + 1);
+    expect(await holds("stores.bytes")).toBe(bytes + 8_000_000_000);
+    // It shrank: the difference is told, and it is no longer near.
+    const next = await tellStatistics(library, ida.id, told, at, storeMeasures(1_000_000));
+    expect(await holds("stores.near")).toBe(near);
+    expect(await holds("stores.bytes")).toBe(bytes + 1_000_000);
+    // And an emptied store is no store.
+    await untellStatistics(testEnv.DB, next);
+    expect(await holds("stores")).toBe(stores);
+    expect(await holds("stores.bytes")).toBe(bytes);
   });
 });
