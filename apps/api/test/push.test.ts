@@ -291,7 +291,7 @@ describe("the push step", () => {
     expect(mine(device.endpoint)).toHaveLength(1);
     expect(await memberPush(own, id, NOON + PUSH_EVERY_MS)).toBeNull();
     expect(mine(device.endpoint)).toHaveLength(2);
-    // While every device is asleep the store tries again at the schedule's next step.
+    // While every device is asleep the store waits for the hour the first of them wakes.
     await own.DB.prepare(
       "INSERT INTO cards (id, user_id, kind, body, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'A card at night', ?, ?, ?)",
     )
@@ -304,8 +304,15 @@ describe("the push step", () => {
       )
       .run();
     const night = NOON + 2 * PUSH_EVERY_MS + 12 * 3600_000;
-    expect(await memberPush(own, id, night)).toBe(night + 15 * 60_000);
+    const morning = (await memberPush(own, id, night + 20 * 60_000)) as number;
     expect(mine(device.endpoint)).toHaveLength(2);
+    expect(morning).toBeGreaterThan(night + 3600_000);
+    expect(morning % 3600_000).toBe(0);
+    expect(quiet("UTC", morning - 1)).toBe(true);
+    expect(quiet("UTC", morning)).toBe(false);
+    // And then it is told.
+    expect(await memberPush(own, id, morning)).toBeNull();
+    expect(mine(device.endpoint)).toHaveLength(3);
   });
 
   it("sends one push a day for a newer card, with the newest card and how many more", async () => {

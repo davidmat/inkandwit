@@ -122,6 +122,15 @@ export const quiet = (timeZone: string, at: number) => {
   return hour >= QUIET_FROM || hour < QUIET_UNTIL;
 };
 
+/** When the quiet hours of a device in this time zone are over: the first full hour it is awake. */
+export function wakes(timeZone: string, at: number): number {
+  let hour = at - (at % HOUR_MS) + HOUR_MS;
+  for (let ahead = 0; ahead < 24 && quiet(timeZone, hour); ahead++) hour += HOUR_MS;
+  return hour;
+}
+
+const HOUR_MS = 3600_000;
+
 /** A card's first line, without Markdown marks, short enough for a notification. */
 export function cardTitle(body: string): string {
   const line =
@@ -208,13 +217,18 @@ export async function memberPush(env: Env, id: string, at = now()): Promise<numb
   return (await pushFor(env, env.DB, id, keys, at)).again;
 }
 
-/** How soon a push that could not be sent now is tried again: the schedule's step. */
-const PUSH_AGAIN_MS = 15 * 60_000;
+/**
+ * How soon a push no device took is tried again by a store: an hour, not the schedule's step, so
+ * a push service that is down wakes a store a few times and not all night. It ends with the card,
+ * which fades after a week.
+ */
+const PUSH_AGAIN_MS = HOUR_MS;
 
 /**
  * One member's push, when one is due: the cards and the member's wish are read from `library`,
  * the devices and the day's claim from the register. `again` is when a card that was not told of
- * can be (every device asleep, no device reached, a push sent less than a day ago), or null.
+ * can be (when the first device's quiet hours end, an hour after no device was reached, a day
+ * after the last push), or null.
  */
 async function pushFor(
   env: Env,
@@ -259,7 +273,9 @@ async function pushFor(
   // Told of this card already: nothing waits.
   if (before?.last_card_at != null && before.last_card_at >= newest.created_at) return none;
   const awake = reach.filter((d) => !quiet(d.time_zone, at));
-  if (!awake.length) return { ...none, again: at + PUSH_AGAIN_MS };
+  // Every device is asleep: the first of them to wake is told then, and no look before that.
+  if (!awake.length)
+    return { ...none, again: Math.min(...reach.map((d) => wakes(d.time_zone, at))) };
   const claim = await register
     .prepare(
       `UPDATE push_sends SET last_push_at = ?1, last_card_at = ?2
