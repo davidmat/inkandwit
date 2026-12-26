@@ -184,7 +184,12 @@ export class MemberStore extends DurableObject<Env> {
     const at = Date.now();
     let next: number | null;
     try {
-      if (!(await this.lives(member, true))) return;
+      if (!(await this.lives(member, true))) {
+        // Woken while its move was ending (the mover wakes it just before it marks the move
+        // done): it looks again shortly, or it would sleep until its member next came.
+        if (await this.lives(member)) await this.ctx.storage.setAlarm(at + 60_000);
+        return;
+      }
     } catch (error) {
       // The register did not answer: the look is tried again as one that failed is.
       console.error("A store could not ask where its library lives", error);

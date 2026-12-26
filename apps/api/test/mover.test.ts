@@ -355,6 +355,17 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     const turned = await env.DB.prepare("SELECT turned_at FROM store_moves WHERE user_id = ?")
       .bind(jo.id)
       .first<number>("turned_at");
+    // A store that is woken meanwhile tells nothing yet (its rows are still counted here), and
+    // looks again soon instead of sleeping until its member comes.
+    const joStore = storeOf(testEnv, jo.id);
+    await runInDurableObject(joStore, (_, state) => state.storage.setAlarm(Date.now() + 60_000));
+    expect(await runDurableObjectAlarm(joStore)).toBe(true);
+    const woken = await runInDurableObject(joStore, async (_, state) => ({
+      told: await state.storage.get("told"),
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(woken.told).toBeUndefined();
+    expect(woken.alarm).not.toBeNull();
     expect(await moveStep(testEnv, jo.id, (turned as number) + SETTLE_MS - 1000)).toEqual({
       again: 1,
     });

@@ -513,22 +513,20 @@ async function leave(
       return { again: 0 };
     }
   }
+  // The Librarian that worked on the database is ended: the member's is now the one beside the
+  // store (decision 1006).
+  await librarianOf(env, userId, "shared").moved(userId);
+  // The store looks at its scheduled work, and tells the statistics, from now on: only now,
+  // when the database no longer counts the rows. Both are asked before the move is marked done:
+  // one that fails is a failed step, tried again, since nothing looks at a move that has ended
+  // and a store nobody woke would do none of its member's work until they next came.
+  if (!(await storeOf(env, userId).begin(userId))) throw new Error("the store did not begin");
   await env.DB.prepare(
     `UPDATE store_moves SET state = 'done', ended_at = ?2, lease_until = 0
      WHERE user_id = ?1 AND state = 'leaving'`,
   )
     .bind(userId, at)
     .run();
-  // The Librarian that worked on the database is ended: the member's is now the one beside the
-  // store (decision 1006). Neither call can fail the move, which is done.
-  await librarianOf(env, userId, "shared")
-    .moved(userId)
-    .catch(() => {});
-  // The store looks at its scheduled work, and tells the statistics, from now on: only now,
-  // when the database no longer counts the rows.
-  await storeOf(env, userId)
-    .begin(userId)
-    .catch(() => {});
   return { ended: "done" };
 }
 
