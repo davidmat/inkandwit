@@ -74,7 +74,7 @@ final class Browser: NSObject {
         return (found as? [String: Any])?["html"] as? String
     }
 
-    /// Signing out takes what the sites kept as well.
+    /// The end of a session takes what the sites kept as well: whoever signs in next may be another.
     static func forget() {
         WKWebsiteDataStore.default().removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast

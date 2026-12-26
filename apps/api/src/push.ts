@@ -17,7 +17,7 @@ import {
   type PushTest,
 } from "@library/schema";
 import { Hono } from "hono";
-import { type AppleKey, appleKey, GONE, sendToApp } from "./apple-push";
+import { type AppleKey, appleKey, sendToApp } from "./apple-push";
 import type { AppEnv } from "./auth";
 import { accountOpenSql } from "./members";
 import { newId, now } from "./util";
@@ -163,7 +163,7 @@ async function deliver(
       pushService,
     );
   }
-  if (status === 404 || status === GONE) {
+  if (status === 404 || status === 410) {
     // The browser unsubscribed, the subscription expired or the app was deleted: it will not take
     // another.
     await env.DB.prepare("DELETE FROM push_devices WHERE id = ?").bind(row.id).run();

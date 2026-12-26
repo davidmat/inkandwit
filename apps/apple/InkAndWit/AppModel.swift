@@ -217,7 +217,6 @@ final class AppModel {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         library.leave(withChanges: true)
         try? await notifications.leave()
-        if !isDemo { Browser.forget() }
         try? await api.endSession()
         forget()
     }
@@ -225,7 +224,10 @@ final class AppModel {
     /// The session is over. The library leaves the phone with it; what the member changed and was
     /// not sent waits for them to sign in again, unless they signed out.
     private func forget() {
-        if !isDemo { store.delete() }
+        if !isDemo {
+            store.delete()
+            Browser.forget()
+        }
         api.token = nil
         notifications.forget()
         library.leave(withChanges: false)

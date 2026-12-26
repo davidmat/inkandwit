@@ -40,10 +40,11 @@ export function appleToken(key: AppleKey, at = Date.now()): Promise<string> {
   );
 }
 
-/** The app is gone from the phone, or the token was never one of this app's. */
-export const GONE = 410;
-
-/** Sends one push; Apple's status (200 sent), or `GONE` for a device that will take none. */
+/**
+ * Sends one push and answers Apple's status: 200 sent, 410 for an app that is gone from the phone.
+ * A 400 is never read as gone: Apple says `BadDeviceToken` as well for a token of its other service,
+ * so a mistake of ours would delete devices that are there.
+ */
 export async function sendToApp(
   endpoint: string,
   notice: Notice,
@@ -76,7 +77,5 @@ export async function sendToApp(
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     }),
   );
-  if (response.status !== 400) return response.status;
-  const { reason } = (await response.json().catch(() => ({}))) as { reason?: string };
-  return reason === "BadDeviceToken" ? GONE : response.status;
+  return response.status;
 }

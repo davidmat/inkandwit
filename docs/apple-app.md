@@ -38,7 +38,7 @@ What is no article is played and drawn in the app too (decisions 1112 and 1113):
 - **A PDF** shows its original pages, with the words over them to select and the highlights where the web app has them. It opens on the page it was left at. More switches between the pages and the text alone; a PDF whose pages cannot be drawn shows its text and says so.
 - **A capture** is a picture of a text (press it), a part of a PDF's page (the crop button, then a drag over the page) or the moment on screen of a video. Each takes a note, stands in Details with its picture and what a model says it shows, and leads back to where it is from. A moment of a YouTube video has no picture, as on the web (decision 421).
 
-A page that could not be read says why, with **Try again** and **Open the page** (decision 1117). That opens it in a browser inside the app, where the member can sign in or pass a check, and **Keep this page** sends it as it then stands there; the item is read from it. The page is the member's own copy and is never shared work. What the sites keep about their visitor stays on the phone until the member signs out.
+A page that could not be read says why, with **Try again** and **Open the page** (decision 1117). That opens it in a browser inside the app, where the member can sign in or pass a check, and **Keep this page** sends it as it then stands there; the item is read from it. The page is the member's own copy and is never shared work. What the sites keep about their visitor stays on the phone until the member signs out or their session ends.
 
 An item that has no player here, and a PDF whose pages cannot be drawn, still offer the place they came from.
 

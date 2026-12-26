@@ -499,13 +499,17 @@ describe("pushes to the iPhone app", () => {
 
   it.each([
     ["deleted from the phone", () => Response.json({ reason: "Unregistered" }, { status: 410 }), 0],
-    ["unknown to Apple", () => Response.json({ reason: "BadDeviceToken" }, { status: 400 }), 0],
+    [
+      "a token of Apple's other service",
+      () => Response.json({ reason: "BadDeviceToken" }, { status: 400 }),
+      1,
+    ],
     [
       "refused for a reason of ours",
       () => Response.json({ reason: "DeviceTokenNotForTopic" }, { status: 400 }),
       1,
     ],
-  ])("forgets an app that is gone: %s", async (_, answers, left) => {
+  ])("forgets an app only when it is gone: %s", async (_, answers, left) => {
     const { id, cookie, app } = await withApp();
     await card(id, "Gone", NOON - 60_000);
     appleAnswer = answers;
