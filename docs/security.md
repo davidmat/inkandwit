@@ -44,6 +44,8 @@ The tests are named by their file. Those of the API are in `apps/api/test`, the 
 
 Every statement on a member's table names the member, and a thing of somebody else is "not found". `isolation.test.ts` calls every route, every method for assistants and every queue message as a second member who holds the first one's ids; `queries.test.ts` reads the source for a statement that compares nothing; `librarian-isolation.test.ts` gives every tool of the agents another member's ids.
 
+One Worker besides the API can ask a member's store: the keeper, which copies each store at night and writes into one in a restore (decision 1156, [Backups and restores](backups.md#libraries-in-stores-of-their-own)). It has no address that takes a request for a library: `/health` and `/status` say fixed words, and a restore starts only from the repository's workflow, with the member's id in a secret and words of confirmation. It reads no page from the web and runs no agent. What it can do to a library it could already do while every library was in the database it is bound to.
+
 ### The OAuth server and the MCP server
 
 | Attack | What stops it | Shown by |

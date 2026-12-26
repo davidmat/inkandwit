@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
 import {
   type Api,
   BACKUP_DAYS,
+  borrowedClasses,
   copySecrets,
   ensureSecrets,
   GENERATED_SECRETS,
@@ -12,6 +14,7 @@ import {
   withDatabaseId,
   withKvIds,
   withMoreIds,
+  withoutMissingClasses,
 } from "./provision.ts";
 
 const config = readFileSync(new URL("../apps/api/wrangler.jsonc", import.meta.url), "utf8");
@@ -408,6 +411,61 @@ describe("the keeper's resources (docs/backups.md)", () => {
     };
     return { api, writes };
   }
+
+  it.each(["staging", "production"])(
+    "reaches the members' stores in %s, a class of that environment's API",
+    async (env) => {
+      expect(borrowedClasses(keeperConfig, env)).toEqual([resourcesFor(config, env).worker]);
+      const bound = (text: string) =>
+        (parse(text) as { env: Record<string, { durable_objects?: unknown }> }).env[env]
+          ?.durable_objects;
+      expect(bound(keeperConfig)).toEqual({
+        bindings: [
+          { name: "MEMBER_STORE", class_name: "MemberStore", script_name: `library-api-${env}` },
+        ],
+      });
+      const asked: string[] = [];
+      const answering =
+        (status: number): Api =>
+        async (method, path) => {
+          asked.push(`${method} ${path}`);
+          return { status, result: {} };
+        };
+      // The API is there: the configuration is deployed as it is.
+      expect(await withoutMissingClasses(answering(200), keeperConfig, env, () => {})).toBe(
+        keeperConfig,
+      );
+      expect(asked).toEqual([`GET /workers/scripts/library-api-${env}/settings`]);
+      // An environment that is being made has no API yet, and a binding to it refuses the deploy.
+      const said: string[] = [];
+      const first = await withoutMissingClasses(answering(404), keeperConfig, env, (line) =>
+        said.push(line),
+      );
+      expect(bound(first)).toBeUndefined();
+      expect(said).toHaveLength(1);
+      // Nothing else of the configuration changed, and the other environment keeps its binding.
+      expect({
+        ...(parse(first) as { env: Record<string, object> }).env[env],
+        durable_objects: 1,
+      }).toEqual({
+        ...(parse(keeperConfig) as { env: Record<string, object> }).env[env],
+        durable_objects: 1,
+      });
+      const other = env === "staging" ? "production" : "staging";
+      expect(
+        (parse(first) as { env: Record<string, { durable_objects?: unknown }> }).env[other]
+          ?.durable_objects,
+      ).toBeDefined();
+      // An answer that says neither stops the deploy.
+      await expect(
+        withoutMissingClasses(answering(500), keeperConfig, env, () => {}),
+      ).rejects.toThrow();
+    },
+  );
+
+  it("is not bound to the stores on a developer's machine, where no library is in one", () => {
+    expect((parse(keeperConfig) as { durable_objects?: unknown }).durable_objects).toBeUndefined();
+  });
 
   it.each(["staging", "production"])("are the API's own database and bucket in %s", (env) => {
     const keeper = resourcesFor(keeperConfig, env);

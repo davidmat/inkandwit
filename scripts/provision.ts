@@ -415,6 +415,61 @@ export function withKvIds(configText: string, environment: string, ids: Record<s
   return text;
 }
 
+type Borrowed = { name: string; class_name: string; script_name?: string };
+const classesOf = (configText: string, environment: string): Borrowed[] =>
+  (
+    parse(configText) as {
+      env?: Record<string, { durable_objects?: { bindings?: Borrowed[] } }>;
+    }
+  ).env?.[environment]?.durable_objects?.bindings ?? [];
+
+/** The other Workers whose Durable Object classes this one is bound to (the keeper to the API's stores). */
+export function borrowedClasses(configText: string, environment: string): string[] {
+  return [
+    ...new Set(
+      classesOf(configText, environment)
+        .map((binding) => binding.script_name)
+        .filter((script): script is string => script !== undefined),
+    ),
+  ];
+}
+
+/**
+ * Leaves out the bindings to a class of a Worker that was never deployed (decision 1156). The
+ * keeper is deployed before the API, and is bound to the API's class of members' stores: in an
+ * environment that is being made, that Worker is not there yet and the deploy would be refused.
+ * No library is in a store then either, and the next deploy puts the binding in.
+ */
+export async function withoutMissingClasses(
+  api: Api,
+  configText: string,
+  environment: string,
+  log: Log,
+): Promise<string> {
+  const missing = new Set<string>();
+  for (const script of borrowedClasses(configText, environment)) {
+    const live = await api("GET", `/workers/scripts/${script}/settings`);
+    if (live.status === 404) missing.add(script);
+    else if (live.status !== 200) throw new Error(`Cannot read ${script} (${live.status})`);
+  }
+  if (!missing.size) return configText;
+  const kept = classesOf(configText, environment).filter(
+    (binding) => !binding.script_name || !missing.has(binding.script_name),
+  );
+  for (const script of missing)
+    log(`${script} is not deployed yet: its classes are bound from the next deploy on`);
+  const path = ["env", environment, "durable_objects"];
+  return applyEdits(
+    configText,
+    modify(
+      configText,
+      kept.length ? [...path, "bindings"] : path,
+      kept.length ? kept : undefined,
+      {},
+    ),
+  );
+}
+
 /**
  * Secrets a Worker needs that provisioning makes itself, once, by the Worker's name prefix: the
  * API's VAPID key for push notifications (decision 489). An existing secret is never replaced,
@@ -545,7 +600,8 @@ async function main() {
     ? withDatabaseId(configText, environment, databaseId)
     : configText;
   const withDatabases = withMoreIds(withDatabase, environment, moreIds ?? {});
-  writeFileSync(configPath, withKvIds(withDatabases, environment, kvIds));
+  const withIds = withKvIds(withDatabases, environment, kvIds);
+  writeFileSync(configPath, await withoutMissingClasses(api, withIds, environment, console.log));
   if (moved) writeFileSync(MOVE_CHECK, JSON.stringify(moved));
   console.log(`Wrote resource IDs for ${environment} into ${configPath}`);
 }

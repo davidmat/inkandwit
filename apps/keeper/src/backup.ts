@@ -12,8 +12,9 @@
  * the rows overwritten or deleted, by this Worker too.
  */
 import { hashOf, nextRows, pack } from "./rows";
-import { LEFT_OUT, readSchema, type Schema, type Table } from "./schema";
+import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
+import { inStore, ownMembers, reachesStores, storeDatabase } from "./stores";
 
 export interface Chunk {
   key: string;
@@ -34,9 +35,27 @@ export interface Manifest {
   chunks: Record<string, Chunk[]>;
   /** Set when it holds one member's rows only: what a restore was about to replace. */
   member?: string;
+  /** The libraries in stores of their own that night: how many were copied, and how many not. */
+  stores?: { copied: number; failed: number };
 }
 
 export const manifestKey = (id: string) => `db/${id}/manifest.json`;
+
+/**
+ * `db/<backup>/stores/<member>/manifest.json`: the rows of one library that is in its member's
+ * own store (decision 1156), beside the backup of the database it was made with. The tables are
+ * the database's own, so it goes by that backup's `schema`. Written last, like the other.
+ */
+export interface StoreManifest {
+  id: string;
+  member: string;
+  startedAt: number;
+  finishedAt: number;
+  chunks: Record<string, Chunk[]>;
+}
+
+export const storeManifestKey = (id: string, member: string) =>
+  `db/${id}/stores/${member}/manifest.json`;
 
 /** Where members' files are in the library's bucket (`FILE_PREFIXES` in the API). */
 export const FILE_PLACES = ["captures", "media", "renditions", "snapshots"] as const;
@@ -66,7 +85,10 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
   });
   try {
     const written = await writeAllRows(env, steps, begun);
-    const { rows, bytes, tables } = written;
+    const { tables } = written;
+    const stores = await copyStores(env, steps, begun.id, written.manifest.schema);
+    const rows = written.rows + stores.rows;
+    const bytes = written.bytes + stores.bytes;
     const files = { copied: 0, bytes: 0, gone: 0 };
     for (const place of FILE_PLACES) {
       let after: string | null = "";
@@ -80,13 +102,32 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
       }
     }
     // Not before the files are there: a restore takes any day with a manifest for a whole one.
-    await writeManifest(env, steps, written.manifest);
+    await writeManifest(env, steps, {
+      ...written.manifest,
+      ...(stores.copied + stores.failed
+        ? { stores: { copied: stores.copied, failed: stores.failed } }
+        : {}),
+    });
     await steps.do("end", async () => {
+      // The database and every other store are in it, so it is finished and can be put back.
+      // It is not a good backup while somebody's library is not in it: the list says so.
       await env.KEEPER.prepare(
         `UPDATE backups SET finished_at = ?, tables = ?, rows = ?, bytes = ?, files = ?,
-           files_bytes = ?, files_gone = ? WHERE id = ?`,
+           files_bytes = ?, files_gone = ?, error = ? WHERE id = ?`,
       )
-        .bind(Date.now(), tables, rows, bytes, files.copied, files.bytes, files.gone, begun.id)
+        .bind(
+          Date.now(),
+          tables,
+          rows,
+          bytes,
+          files.copied,
+          files.bytes,
+          files.gone,
+          stores.failed
+            ? `${stores.failed} of ${stores.copied + stores.failed} libraries in stores of their own could not be copied`
+            : null,
+          begun.id,
+        )
         .run();
     });
     return { id: begun.id, rows, files: files.copied };
@@ -100,15 +141,154 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
   }
 }
 
-/** The rows of one member, or all of them, as a backup of rows alone. */
+/**
+ * The rows of one member, or all of them, as a backup of rows alone. `from` says where a table's
+ * rows are read: the library's database, unless the member's library is in a store of its own.
+ */
 export async function backUpRows(
   env: Env,
   steps: Steps,
   begun: { id: string; at: number },
   member?: string,
+  from?: (table: string) => D1Database,
 ): Promise<void> {
-  const { manifest } = await writeAllRows(env, steps, begun, member);
+  const { manifest } = await writeAllRows(env, steps, begun, member, from);
   await writeManifest(env, steps, manifest);
+}
+
+/** Text of rows one step copies from a store, about: a large library takes several. */
+const STORE_BYTES_A_STEP = 64 * 1024 * 1024;
+
+interface StoreCursor {
+  /** The table it is at, in the order they are copied, and the last row copied of it. */
+  table: number;
+  after: number;
+}
+
+/**
+ * Copies every library that is in its member's own store, each beside the backup of the
+ * database: `db/<backup>/stores/<member>/`. Every store every night, also one that did not
+ * change: the bucket deletes a day's rows after 28 days whatever became of the library since.
+ *
+ * A store that cannot be copied does not stop the others, nor the backup of the database: it is
+ * counted, and the backup is listed with that as what went wrong.
+ */
+async function copyStores(
+  env: Env,
+  steps: Steps,
+  id: string,
+  schema: Schema,
+): Promise<{ copied: number; failed: number; rows: number; bytes: number }> {
+  const done = { copied: 0, failed: 0, rows: 0, bytes: 0 };
+  if (!reachesStores(env)) {
+    // A keeper that cannot reach the stores says so: a night that copied none is no good one.
+    done.failed = await steps.do(`${id} stores out of reach`, async () => {
+      const row = await env.LIBRARY_DB.prepare(
+        "SELECT COUNT(*) AS n FROM users WHERE store = 'own'",
+      ).first<{ n: number }>();
+      return row?.n ?? 0;
+    });
+    return done;
+  }
+  // A table before the tables its rows point to, as for the database.
+  const tables = schema.tables
+    .filter((t) => inStore(t.name) && isMembers(t) && !(t.name in LEFT_OUT))
+    .reverse();
+  let after: string | null = "";
+  for (let n = 1; after !== null; n++) {
+    const from: string = after;
+    const found = await steps.do(`${id} stores ${n}`, () => ownMembers(env.LIBRARY_DB, from));
+    for (const member of found.ids) {
+      try {
+        const copied = await copyStore(env, steps, id, tables, member);
+        done.copied++;
+        done.rows += copied.rows;
+        done.bytes += copied.bytes;
+      } catch (error) {
+        // Counted, and never with the error's words: a store's may quote a statement.
+        console.error("a store could not be copied", failure(error));
+        done.failed++;
+      }
+    }
+    after = found.after;
+  }
+  return done;
+}
+
+async function copyStore(
+  env: Env,
+  steps: Steps,
+  id: string,
+  tables: Table[],
+  member: string,
+): Promise<{ rows: number; bytes: number }> {
+  const startedAt = Date.now();
+  const chunks: Record<string, Chunk[]> = {};
+  const total = { rows: 0, bytes: 0 };
+  let cursor: StoreCursor | null = { table: 0, after: -Number.MAX_SAFE_INTEGER };
+  for (let n = 1; cursor !== null; n++) {
+    const at: StoreCursor = cursor;
+    const part = await steps.do(`${id} store ${member} ${n}`, () =>
+      copySome(env, id, tables, member, at),
+    );
+    for (const { table, chunk, bytes } of part.written) {
+      chunks[table] = [...(chunks[table] ?? []), chunk];
+      total.rows += chunk.rows;
+      total.bytes += bytes;
+    }
+    cursor = part.next;
+  }
+  const key = storeManifestKey(id, member);
+  await steps.do(`${id} store ${member} manifest`, async () => {
+    if (await env.BACKUPS.head(key)) return;
+    const manifest: StoreManifest = { id, member, startedAt, finishedAt: Date.now(), chunks };
+    await env.BACKUPS.put(key, JSON.stringify(manifest));
+  });
+  return total;
+}
+
+/** Copies a store's rows from where `cursor` says, until a step's worth is written. */
+async function copySome(
+  env: Env,
+  id: string,
+  tables: Table[],
+  member: string,
+  cursor: StoreCursor,
+): Promise<{
+  written: { table: string; chunk: Chunk; bytes: number }[];
+  next: StoreCursor | null;
+}> {
+  const db = storeDatabase(env, member);
+  // One question for every table: most of a library's tables are empty, and each is a call.
+  const counted = (await db.batch(
+    tables.map((t) =>
+      db.prepare(`SELECT COUNT(*) AS n FROM ${quoted(t.name)} WHERE user_id = ?`).bind(member),
+    ),
+  )) as D1Result<{ n: number }>[];
+  const written: { table: string; chunk: Chunk; bytes: number }[] = [];
+  let text = 0;
+  let { table: index, after } = cursor;
+  for (; index < tables.length; index++, after = -Number.MAX_SAFE_INTEGER) {
+    const table = tables[index] as Table;
+    if (!counted[index]?.results[0]?.n) continue;
+    for (;;) {
+      if (text >= STORE_BYTES_A_STEP) return { written, next: { table: index, after } };
+      const done = await writeChunk(
+        db,
+        env.BACKUPS,
+        `db/${id}/stores/${member}/${table.name}`,
+        table,
+        after,
+        member,
+      );
+      if (!done) break;
+      const { bytes, text: read, ...chunk } = done;
+      written.push({ table: table.name, chunk, bytes });
+      text += read;
+      after = chunk.last;
+    }
+  }
+  return { written, next: null };
 }
 
 async function writeManifest(
@@ -130,6 +310,7 @@ async function writeAllRows(
   steps: Steps,
   { id, at }: { id: string; at: number },
   member?: string,
+  from: (table: string) => D1Database = () => env.LIBRARY_DB,
 ): Promise<{
   tables: number;
   rows: number;
@@ -147,12 +328,12 @@ async function writeAllRows(
     const list: Chunk[] = [];
     let after = -Number.MAX_SAFE_INTEGER;
     for (let n = 1; ; n++) {
-      const from = after;
+      const begin = after;
       const done = await steps.do(`${id} ${table.name} ${n}`, () =>
-        writeChunk(env, id, table, from, member),
+        writeChunk(from(table.name), env.BACKUPS, `db/${id}/${table.name}`, table, begin, member),
       );
       if (!done) break;
-      const { bytes: packed, ...chunk } = done;
+      const { bytes: packed, text: _, ...chunk } = done;
       list.push(chunk);
       rows += chunk.rows;
       bytes += packed;
@@ -173,19 +354,20 @@ async function writeAllRows(
 export const isMembers = (table: Table) => table.columns.some((c) => c.name === "user_id");
 
 async function writeChunk(
-  env: Env,
-  id: string,
+  db: D1Database,
+  bucket: R2Bucket,
+  under: string,
   table: Table,
   after: number,
   member?: string,
-): Promise<(Chunk & { bytes: number }) | null> {
-  const rows = await nextRows(env.LIBRARY_DB, table, after, member);
+): Promise<(Chunk & { bytes: number; text: number }) | null> {
+  const rows = await nextRows(db, table, after, member);
   if (!rows) return null;
   const packed = await pack(rows.lines);
   // A name of its own for each try: the bucket refuses to overwrite. What a failed try left is
   // in no manifest and goes with the day.
-  const key = `db/${id}/${table.name}/${crypto.randomUUID()}.jsonl.gz`;
-  await env.BACKUPS.put(key, packed);
+  const key = `${under}/${crypto.randomUUID()}.jsonl.gz`;
+  await bucket.put(key, packed);
   return {
     key,
     after,
@@ -193,6 +375,7 @@ async function writeChunk(
     rows: rows.lines.length,
     hash: await hashOf(rows.lines),
     bytes: packed.byteLength,
+    text: rows.lines.reduce((sum, line) => sum + line.length, 0),
   };
 }
 

@@ -8,20 +8,34 @@ A Worker of its own, the **keeper** (`apps/keeper`), works by its own clock, in 
 
 | When (UTC) | What |
 |---|---|
-| Every night at 02:00 | **A backup.** Every row of the library's database, and every file that is new or changed since the day before |
-| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails |
+| Every night at 02:00 | **A backup.** Every row of the library's database, every row of each library that is in a store of its own, and every file that is new or changed since the day before |
+| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails. Then five of the stores' copies, each by itself |
 
 A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 27 days, also by the keeper, and deletes them after 28.
 
 | In the bucket | What it is | How long |
 |---|---|---|
 | `db/<backup>/` | One day's rows, as packed text in parts of a few megabytes, and `manifest.json`: the database's tables and the hash of each part. It is written last, so a backup without one is not finished | 28 days |
+| `db/<backup>/stores/<member>/` | The same for one library in a store of its own: its rows and a `manifest.json` of its own, written last | 28 days |
 | `files/` | A copy of each file the library holds now | As long as the library holds it |
 | `gone/` | A file the library no longer holds | 28 days after the first backup that missed it |
 
 A backup's name begins with its day and time: `2026-12-22-02-00-04-1f0c93ab`.
 
 The library stays in use while a backup is made, so it is no single moment. A table is read before the tables its rows point to, so that what a row needs is in the backup too. A row whose parent was deleted for good in those minutes cannot be put back; the test allows for 20 such rows, or one in a thousand, and fails above that.
+
+### Libraries in stores of their own
+
+A library that was moved into its member's own store ([A library in its member's own store](member-stores.md)) is in none of the database's tables, so the database's backup does not hold it. The keeper copies it too (decision 1156): after the database's rows it goes through the accounts whose library is in a store, and asks each store for its rows, table by table, as it asks the database. Each library gets a place of its own in the day's backup, with its own manifest.
+
+- **The keeper asks the store.** The keeper is bound to the API Worker's class of stores (`MEMBER_STORE` in `apps/keeper/wrangler.jsonc`), and a store answers statements the way it answers the API's own code. The store, and the API it is part of, get nothing in return: the bucket is still the keeper's alone, and nothing that goes wrong in the API can reach a backup. The design first said that a store writes its copy "through the keeper"; that would have given the API a way to add to the backups, and a restore a reason to let it read them.
+- **Every store, every night.** The bucket deletes a day after 28 days, so a library nobody touched needs a fresh copy as much as a busy one. A night's backup of a few thousand libraries is a few thousand short calls.
+- **A night with a store that could not be copied is not a good one.** The others are copied, the day's manifest is written and says how many failed, and the backup is listed with "2 of 31 libraries in stores of their own could not be copied". [Health](admin-portal.md#health) then counts the hours since the last good one, as for any other failure.
+- **The account is the register's.** A member's own row, their sign-ins, what they used and their devices stay in the database and are in its backup, wherever the library is.
+- **Files** are in the files bucket for every member alike, and are copied as before.
+- **On a developer's machine** the keeper is not bound to the stores, and no library is in one.
+
+A run of the keeper may take 25,000 steps, and a store takes two or more of them. So one run copies about ten thousand stores; before there are that many, the night's work has to be dealt over several runs ([Scaling](scaling.md)).
 
 ### What is not in it
 
@@ -63,6 +77,8 @@ The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflo
 
 No other member's rows are touched. When somebody else has the account's e-mail address by now, the account cannot be put back, and the run says so.
 
+For a member whose library is in a store of its own the steps are the same, and the run finds out by itself where each table goes: the account's own rows into the database, the library's rows into that member's store and no other. What was there before a **replace** is read from the store and set aside as before. A library that was moved since the day of the backup is put into its store from the database's rows of that day; an account that was deleted comes back with its library where it was that day. Nobody else's store is asked anything.
+
 A page of the Encyclopedia that comes back as it was that day can still say what a since deleted item said, until the Librarian next revises it. With **replace**, look at the pages about such an item.
 
 ### Files
@@ -92,6 +108,8 @@ Everything written since is lost, for every member: tell them, with the moment. 
 
 If the files are lost too, the same run puts them back.
 
+The libraries in stores of their own are not in the database and are not lost with it: each store still holds its library, and finds its account again once the database is back. A store that lost its library is put back as [one member](#one-member).
+
 ### The keeper itself
 
 Its own list of backups and restores is in a small database (`library-keeper-<environment>`). If that is lost, nothing else is: a restore finds the backups in the bucket.
@@ -113,6 +131,7 @@ What nothing can know after a loss of the whole database is what was deleted bet
 
 ## How it is tested
 
-- Every Sunday, on real data, by the restore test above.
+- Every Sunday, on real data, by the restore test above. Of the libraries in stores it takes five a week, others each week: a store numbers its own rows, so two cannot be in the trial database together, and each is put there by itself, compared and counted.
 - In `apps/keeper/test`, against the API's own migrations: each kind of restore, a member who is gone, a damaged library, a part that is changed or missing, a run that stopped half way.
-- By hand on staging after a change to the keeper: run the workflow with `backup`, then `test`.
+- A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, and the weekly test.
+- By hand on staging after a change to the keeper: run the workflow with `backup`, then `test`. The restore of a library in its store is rehearsed there once an account has been moved ([#560](https://github.com/davidmat/inkandwit/issues/560)); until then no library on staging is in a store.

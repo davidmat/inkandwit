@@ -1,12 +1,21 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import removal from "../../api/src/account-removal.ts?raw";
-import { backUp, FILE_PLACES, failure, type Manifest, manifestKey } from "../src/backup";
+import {
+  backUp,
+  FILE_PLACES,
+  failure,
+  type Manifest,
+  manifestKey,
+  type StoreManifest,
+  storeManifestKey,
+} from "../src/backup";
 import { goneFromLibrary, REPLACED } from "../src/gone";
-import { empty, type RestoreRequest, restore } from "../src/restore";
+import { empty, type RestoreRequest, restore, STORES_TESTED } from "../src/restore";
 import { nextRows, pack, writeRows } from "../src/rows";
 import { inOrder, LEFT_OUT, readSchema, type Table } from "../src/schema";
 import type { Steps } from "../src/steps";
+import { inStore, useStores } from "../src/stores";
 
 const db = env.LIBRARY_DB;
 const id = () => crypto.randomUUID();
@@ -129,13 +138,13 @@ async function aMember(name: string): Promise<Member> {
 }
 
 /** Everything a member has in the database, by table, without what a restore changes on purpose. */
-async function everythingOf(member: string): Promise<Record<string, unknown[]>> {
+async function everythingOf(member: string, from = db): Promise<Record<string, unknown[]>> {
   const { tables } = await readSchema(db);
   const all: Record<string, unknown[]> = {};
   for (const table of tables) {
     if (!table.columns.some((c) => c.name === "user_id")) continue;
     if (table.name in LEFT_OUT || ["reembeds", "invites"].includes(table.name)) continue;
-    const { results } = await db
+    const { results } = await from
       .prepare(`SELECT * FROM "${table.name}" WHERE user_id = ?`)
       .bind(member)
       .all();
@@ -789,6 +798,256 @@ it("looks for what was deleted for good a page at a time", async () => {
     "SELECT id FROM gone WHERE restore_id = 'paged' ORDER BY id",
   ).all<{ id: string }>();
   expect(results.map((r) => r.id)).toEqual(["a", "c", "e"]);
+});
+
+describe("a library in a store of its own", () => {
+  const stores = env.STORES;
+  const moved: string[] = [];
+  afterEach(async () => {
+    useStores(null);
+    // The tests after this one have no stores to ask.
+    for (const member of moved.splice(0))
+      await db.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(member).run();
+  });
+
+  /** As the mover will: the library's rows go to the store, and the account says where they are. */
+  async function move(member: Member): Promise<void> {
+    const { tables } = await readSchema(db);
+    const library = tables.filter(
+      (t) => inStore(t.name) && t.columns.some((c) => c.name === "user_id"),
+    );
+    await stores
+      .prepare(
+        "INSERT OR IGNORE INTO invites (id, token_hash, created_at, expires_at) VALUES ('store', '', 0, 0)",
+      )
+      .run();
+    await stores
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, '', 'store', 0, 0)",
+      )
+      .bind(member.id)
+      .run();
+    for (const table of library) {
+      const { results } = await db
+        .prepare(`SELECT * FROM "${table.name}" WHERE user_id = ?`)
+        .bind(member.id)
+        .all<Record<string, unknown>>();
+      // A store numbers its own change log. Here every store is one database, so each library's
+      // lines get numbers no other's has.
+      const base = Date.now() * 1000;
+      for (const [n, row] of results.entries())
+        await insert(
+          `"${table.name}"`,
+          table.name === "changes" ? { ...row, cursor: base + n } : row,
+          stores,
+        );
+    }
+    for (const table of [...library].reverse())
+      await db.prepare(`DELETE FROM "${table.name}" WHERE user_id = ?`).bind(member.id).run();
+    await db.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(member.id).run();
+    moved.push(member.id);
+    useStores(() => stores);
+  }
+  const inDatabase = async (member: string) =>
+    Object.keys(await everythingOf(member)).filter((table) => inStore(table));
+  const storeCopy = async (backup: string, member: string) =>
+    (await (await env.BACKUPS.get(storeManifestKey(backup, member)))?.json()) as
+      | StoreManifest
+      | undefined;
+  /** The last backup, however it ended. */
+  async function night() {
+    const instance = id();
+    await backUp(env, atOnce, instance);
+    const row = await env.KEEPER.prepare("SELECT * FROM backups WHERE id LIKE ?")
+      .bind(`%${instance.slice(-8)}`)
+      .first<{ id: string; error: string | null; finished_at: number | null }>();
+    const object = await env.BACKUPS.get(manifestKey(row?.id as string));
+    return { row, manifest: (await object?.json()) as Manifest };
+  }
+
+  it("is copied each night beside the database, and put back into its store alone", async () => {
+    const ann = await aMember("Ann");
+    const ben = await aMember("Ben");
+    const cat = await aMember("Cat");
+    await move(ann);
+    await move(ben);
+    const before = await everythingOf(ann.id, stores);
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(["items", "snapshots", "changes"]));
+    expect(await inDatabase(ann.id)).toEqual([]);
+    const benBefore = await everythingOf(ben.id, stores);
+    const catBefore = await everythingOf(cat.id);
+
+    const manifest = await backup();
+    expect(manifest.stores).toEqual({ copied: 2, failed: 0 });
+    const copy = await storeCopy(manifest.id, ann.id);
+    expect(copy?.member).toBe(ann.id);
+    expect(copy?.chunks.items?.[0]?.rows).toBe(1);
+    // Every part of it is under the store's own name.
+    for (const chunk of Object.values(copy?.chunks ?? {}).flat())
+      expect(chunk.key.startsWith(`db/${manifest.id}/stores/${ann.id}/`)).toBe(true);
+
+    await stores.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+    await stores.prepare("DELETE FROM search_index WHERE user_id = ?").bind(ann.id).run();
+    const done = await put({ kind: "member", member: ann.id, backup: manifest.id });
+    expect(done).toMatchObject({ error: null, skipped: 0 });
+    expect(await everythingOf(ann.id, stores)).toEqual(before);
+    // Nothing of the library went to the database, and nobody else was touched.
+    expect(await inDatabase(ann.id)).toEqual([]);
+    expect(await everythingOf(ben.id, stores)).toEqual(benBefore);
+    expect(await everythingOf(cat.id)).toEqual(catBefore);
+  });
+
+  it("gets that day's library in place of a damaged one, which is kept", async () => {
+    const ann = await aMember("Ann");
+    await move(ann);
+    const before = await everythingOf(ann.id, stores);
+    const manifest = await backup();
+    await stores.prepare("UPDATE items SET title = 'damaged' WHERE user_id = ?").bind(ann.id).run();
+    const done = await put({
+      kind: "member",
+      member: ann.id,
+      backup: manifest.id,
+      replace: true,
+    });
+    expect(done).toMatchObject({ error: null });
+    const now = await everythingOf(ann.id, stores);
+    expect(now.items).toEqual(before.items);
+    expect(now.snapshots).toEqual(before.snapshots);
+    expect(await inDatabase(ann.id)).toEqual([]);
+    // What was there is beside the restore, read from the store.
+    const kept = (await (
+      await env.BACKUPS.get(manifestKey(`${done?.id}-before`))
+    )?.json()) as Manifest;
+    const lines = await Promise.all(
+      (kept.chunks.items ?? []).map(async (chunk) =>
+        new Response(
+          (await env.BACKUPS.get(chunk.key))?.body?.pipeThrough(new DecompressionStream("gzip")),
+        ).text(),
+      ),
+    );
+    expect(lines.join("")).toContain("damaged");
+  });
+
+  it("comes back with an account that was deleted, into its store", async () => {
+    const ann = await aMember("Ann");
+    await move(ann);
+    const before = await everythingOf(ann.id, stores);
+    const manifest = await backup();
+    await forget(ann);
+    for (const table of Object.keys(before).reverse())
+      await stores.prepare(`DELETE FROM "${table}" WHERE user_id = ?`).bind(ann.id).run();
+    moved.splice(0);
+
+    const done = await put({
+      kind: "member",
+      member: ann.id,
+      backup: manifest.id,
+      deleted: true,
+    });
+    expect(done).toMatchObject({ error: null, skipped: 0 });
+    moved.push(ann.id);
+    expect(
+      await db.prepare("SELECT store FROM users WHERE id = ?").bind(ann.id).first("store"),
+    ).toBe("own");
+    expect(await everythingOf(ann.id, stores)).toEqual(before);
+    expect(await inDatabase(ann.id)).toEqual([]);
+  });
+
+  it("leaves out what its member deleted for good since", async () => {
+    const ann = await aMember("Ann");
+    const at = Date.now();
+    const gone = id();
+    await insert("items", {
+      id: gone,
+      user_id: ann.id,
+      url: "https://example.test/private",
+      title: "Private",
+      status: "ready",
+      created_at: at,
+      updated_at: at,
+    });
+    await move(ann);
+    const manifest = await backup();
+    await insert(
+      "changes",
+      {
+        user_id: ann.id,
+        entity: "item",
+        entity_id: gone,
+        op: "delete",
+        fields: "{}",
+        created_at: at,
+      },
+      stores,
+    );
+    await stores.prepare("DELETE FROM items WHERE id = ?").bind(gone).run();
+    await stores.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+
+    const asked = { kind: "member", member: ann.id, backup: manifest.id } as const;
+    const done = await put(asked);
+    expect(done).toMatchObject({ error: null });
+    const now = await everythingOf(ann.id, stores);
+    expect(now.snapshots).toHaveLength(1);
+    expect(now.items).toHaveLength(1);
+    expect(JSON.stringify(now.items)).not.toContain(gone);
+    // Its ids are not kept with the keeper either.
+    expect(
+      await env.KEEPER.prepare("SELECT COUNT(*) AS n FROM gone WHERE restore_id LIKE ?")
+        .bind(`${done?.id}%`)
+        .first(),
+    ).toEqual({ n: 0 });
+  });
+
+  it("is not a good night when a store could not be copied, and the others are still there", async () => {
+    const ann = await aMember("Ann");
+    const ben = await aMember("Ben");
+    await move(ann);
+    await move(ben);
+    useStores((member) => {
+      if (member === ben.id) throw new Error("SELECT title FROM items: the store is away");
+      return stores;
+    });
+    const { row, manifest } = await night();
+    expect(row?.finished_at).toBeGreaterThan(0);
+    expect(row?.error).toBe("1 of 2 libraries in stores of their own could not be copied");
+    expect(manifest.stores).toEqual({ copied: 1, failed: 1 });
+    expect(await storeCopy(manifest.id, ann.id)).toBeDefined();
+    expect(await storeCopy(manifest.id, ben.id)).toBeUndefined();
+
+    // And a keeper that reaches no store says the same of every one.
+    useStores(null);
+    const none = await night();
+    expect(none.row?.error).toBe("2 of 2 libraries in stores of their own could not be copied");
+    const asked = { kind: "member", member: ann.id, backup: manifest.id } as const;
+    expect(await refused(asked)).toContain("cannot reach");
+  });
+
+  it("is in the weekly test, a few stores at a time", async () => {
+    const members = [];
+    for (let n = 0; n <= STORES_TESTED; n++) {
+      const member = await aMember(`Member ${n}`);
+      await move(member);
+      members.push(member);
+    }
+    const manifest = await backup();
+    expect(manifest.stores).toEqual({ copied: members.length, failed: 0 });
+    const ofDatabase = Object.values(manifest.chunks)
+      .flat()
+      .reduce((sum, chunk) => sum + chunk.rows, 0);
+    const done = await put({ kind: "test", backup: manifest.id });
+    expect(done).toMatchObject({ error: null, skipped: 0 });
+    expect(done?.rows).toBeGreaterThan(ofDatabase);
+    expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+
+    // A part of every copy is changed: whichever stores have their turn, the test fails.
+    for (const member of members) {
+      const copy = await storeCopy(manifest.id, member.id);
+      const chunk = copy?.chunks.items?.[0];
+      await spoil(chunk?.key as string, ['["1","x"]']);
+    }
+    expect(await refused({ kind: "test", backup: manifest.id })).toMatch(/store/);
+    expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+  });
 });
 
 describe("the whole database", () => {

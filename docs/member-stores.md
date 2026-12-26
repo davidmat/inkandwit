@@ -22,7 +22,7 @@ One D1 database holds 10 GB, and Cloudflare does not raise that. Slimmed to 40 K
 | Throughput | One object does one thing at a time, about 1,000 requests a second: far more than one member asks |
 | Where it is | Made near the first request, or where a hint says; it does not move afterwards. A namespace can be held to a jurisdiction (`eu`), which is a promise and not a hint |
 | Going back in time | Point-in-time recovery of one object, in place, to any moment of the last 30 days |
-| A copy outside | Cloudflare's export of one object is for debugging (ten a minute for the account), not for backups: a backup is written by the object itself |
+| A copy outside | Cloudflare's export of one object is for debugging (ten a minute for the account), not for backups: a backup is made from the object's own rows, which the keeper asks it for (decision 1156) |
 
 Vectors stay in Vectorize, one namespace a member as today; its limit of 50,000 namespaces is the next wall and is in [Scaling](scaling.md).
 
@@ -40,7 +40,7 @@ The Librarian's own object (its sessions with the model) stays as it is, beside 
 
 Files stay in R2, under the member's prefix, as today.
 
-Which table goes where is settled table by table (decision 1004): the list is `PLACE` in `apps/api/src/store/places.ts`, shown in [the data model](data-model.md#where-each-table-lives) with every statement that reads two places today and how each comes apart. Two placements are worth knowing: the ledger's rows and what an account stores stay in the register although each is about one member, because a limit is counted from them before a cost is made; and a page shared with the admin is in its member's store, with the register keeping only which accounts have one open. The list's third place, shared, is the three tables of posts kept from X, which stay in D1 beside the register; shared work, in the table above, is a Worker of its own and has no table in that list.
+Which table goes where is settled table by table (decision 1004): the list is `PLACE` in `packages/schema/src/table-places.ts`, shown in [the data model](data-model.md#where-each-table-lives) with every statement that reads two places today and how each comes apart. Two placements are worth knowing: the ledger's rows and what an account stores stay in the register although each is about one member, because a limit is counted from them before a cost is made; and a page shared with the admin is in its member's store, with the register keeping only which accounts have one open. The list's third place, shared, is the three tables of posts kept from X, which stay in D1 beside the register; shared work, in the table above, is a Worker of its own and has no table in that list.
 
 ## Work done once
 
@@ -140,7 +140,7 @@ Built with [#555](https://github.com/davidmat/inkandwit/issues/555) (decision 10
 | Search: one shared FTS5 table ([#447](https://github.com/davidmat/inkandwit/issues/447)) | The store's own index. #447 is closed into this |
 | Read replicas for the database ([#444](https://github.com/davidmat/inkandwit/issues/444)) | Not needed: a store is near its member. #444 is closed into this |
 | Statistics counted from the tables | Each store reports the day's counts; the register adds them (built, decision 1152: see "Statistics, as built") |
-| Backups: the keeper copies the database | Each store writes its own copy, through the keeper, into the keeper's bucket; the register is copied as today. Restoring one member no longer touches another |
+| Backups: the keeper copies the database | The keeper asks each store for its rows and writes them beside the day's backup, in its own bucket; the register is copied as today. Restoring one member asks no other member's store ([as built](#backups-as-built)) |
 | Removing an account: rows deleted table by table | The store is emptied whole, then the register's rows (built: see "Export, re-embedding and removal, as built") |
 | Export: read from the shared tables | Written by the store |
 | A page shared with the admin (Reports) | Read through the store, by the same three methods (built, decision 1153: see "Reports, as built") |
@@ -169,7 +169,7 @@ Each line is an issue. The first three are useful by themselves and decide nothi
 5. **The library's reads and writes** ([#556](https://github.com/davidmat/inkandwit/issues/556)) through the store, behind the member's flag.
 6. **Background work** ([#557](https://github.com/davidmat/inkandwit/issues/557)): the pipeline's stages, the Librarian's tools, alarms in place of the member walks.
 7. **What looked across members** ([#558](https://github.com/davidmat/inkandwit/issues/558)): statistics, capacity, storage, retention, re-embedding, export, removal, Reports.
-8. **Backups and restore** ([#559](https://github.com/davidmat/inkandwit/issues/559)) with the keeper.
+8. **Backups and restore** ([#559](https://github.com/davidmat/inkandwit/issues/559)) with the keeper: [built](#backups-as-built).
 9. **The mover** ([#560](https://github.com/davidmat/inkandwit/issues/560)), the rehearsal on staging, and production's move.
 10. **Taking the member tables, by then empty, out of D1** ([#561](https://github.com/davidmat/inkandwit/issues/561)), a release later.
 
@@ -206,3 +206,12 @@ Decision 1154, [#558](https://github.com/davidmat/inkandwit/issues/558).
 - **Re-embedding.** The run and how far it got are the register's (`reembeds`), and the queue's stage already works where the library is. What there is to embed is now counted there too, when the model changes and when a run is named after a restore.
 - **Removal.** A vector is named by the id of its row, and for a library in a store only the store knows those ids. So the store deletes its library's vectors itself before it is emptied (`MemberStore.forget`), a part a call, noting how far it got: it answers "more" until they are gone, and the `removals` step goes on with the account at its next run. Then the store is emptied whole, and the register's rows go as before.
 
+## Backups, as built
+
+Decision 1156, [#559](https://github.com/davidmat/inkandwit/issues/559). How to use it is in [Backups and restores](backups.md#libraries-in-stores-of-their-own).
+
+- **The keeper asks, the store answers.** The keeper Worker is bound to the class `MemberStore` of the API Worker and calls `statements`, the method the API's own code outside a store uses (`apps/keeper/src/stores.ts`). To the keeper a store is then a database like the other, so copying rows, putting them back, and leaving out what was deleted for good are the code that was there, given another database. The API has no binding to the backups and gets none.
+- **What is copied** is every table whose place is the member's store (`PLACE`, which moved to `packages/schema/src/table-places.ts` so that the keeper reads the same list), but those that are left out of every backup. The account's rows are the register's and are in the database's backup.
+- **One member's restore** puts each table where it lives: the register's into the database, the library's into the store. It asks the store which things its member deleted for good, and writes into the store's change log what came back, so the member's devices hear of it.
+- **What a store's size means here.** A step of a run reads at most 64 MB of rows from a store, so a store of several gigabytes takes some dozens of steps and is still one library's work.
+- **Not rehearsed on staging yet.** No account on staging is in a store until the mover exists, so the rehearsal is a criterion of [#560](https://github.com/davidmat/inkandwit/issues/560).

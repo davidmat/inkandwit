@@ -226,6 +226,7 @@ Also in this stage:
 **Every library lives with its member; the shared database is the control plane only.** By now this is forced three times over: size (4 TB of libraries against an account limit of 1 TB for D1), throughput (peak traffic meets the one-query-at-a-time limit of a single database), and namespaces (50,000 an index).
 
 - **Schedules belong to the member.** Each object sets its own alarm for its next review, upkeep or reading; no tick walks 100,000 rows. The cron keeps only what is truly global.
+- **Backups in several runs.** The keeper copies every store each night in one run, which may take 25,000 steps: about ten thousand stores ([Backups and restores](backups.md#libraries-in-stores-of-their-own), decision 1156). Before that many, the night's stores are dealt over several runs, or each store is copied on the days it changed and its last copy kept longer.
 - **Vectors:** about ten indexes chosen by hash, or none: 2,000 vectors of a typical library can be searched inside the member's object in a few milliseconds, which removes a service and a limit. To be measured against full libraries before choosing.
 - **Place and law.** Objects are created near their member, and a jurisdiction (the EU's) becomes a property of an account. Milestone 20's GDPR work has to assume this.
 - **Statistics and the ledger** stop being counted from library tables: objects report counts as they happen (the pattern `AS_IT_HAPPENS` already has), into Analytics Engine or a pipeline.

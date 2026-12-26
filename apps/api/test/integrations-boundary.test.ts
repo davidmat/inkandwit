@@ -170,7 +170,7 @@ describe("the integrations gateway's boundary", () => {
     expect(
       outside(/\bintegration_state\b/, [
         "apps/api/src/retention.ts",
-        "apps/api/src/store/places.ts",
+        "packages/schema/src/table-places.ts",
       ]),
     ).toEqual([]);
     // The switch's row of `portal_settings` is named by `switchKey` alone.
