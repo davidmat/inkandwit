@@ -1,5 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { runRemovals } from "../src/account-removal";
 import { forgetSessions } from "../src/auth";
 import { Library } from "../src/library";
 import { outsideStore, storeDatabase } from "../src/store/database";
@@ -185,6 +186,41 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     await runInDurableObject(storeOf(env, carol.id), (_store, state) => {
       expect(state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n).toBe(0);
     });
+  });
+
+  it("holds up only its own account's removal when it cannot be reached", async () => {
+    const due = async (name: string) => {
+      const user = await createUser(name);
+      await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+        .bind(Date.now() - 1, user.id)
+        .run();
+      return user;
+    };
+    const stuck = await due("Whose store is away");
+    const other = await due("Whose store answers");
+    const there = async (id: string) =>
+      (await env.DB.prepare("SELECT 1 AS n FROM users WHERE id = ?").bind(id).first("n")) === 1;
+    // A namespace whose store for one member cannot be reached.
+    const away = {
+      getByName: (name: string) =>
+        name === stuck.id
+          ? {
+              forget: async () => {
+                throw new Error("the store is away");
+              },
+            }
+          : env.MEMBER_STORE.getByName(name),
+    } as unknown as Env["MEMBER_STORE"];
+    await expect(runRemovals({ ...testEnv, MEMBER_STORE: away })).rejects.toThrow(
+      /could not be deleted and will be tried again: the store is away/,
+    );
+    // The account whose store did not answer keeps everything, so nothing of it is left without
+    // an account to find it by; every other account went.
+    expect(await there(stuck.id)).toBe(true);
+    expect(await there(other.id)).toBe(false);
+    // The next run, with the store back, finishes it.
+    await runRemovals(testEnv);
+    expect(await there(stuck.id)).toBe(false);
   });
 
   it("refuses a statement that reaches the register", async () => {
