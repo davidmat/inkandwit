@@ -228,6 +228,14 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     expect(outsideStore("SELECT i.id FROM items i JOIN users u ON u.id = i.user_id")).toBe("users");
     expect(outsideStore("INSERT INTO usage (id) VALUES (?)")).toBe("usage");
     expect(outsideStore("SELECT 1 FROM x_captures WHERE id = ?")).toBe("x_captures");
+    // A list of tables is read to its end, with or without names for them.
+    expect(outsideStore("SELECT 1 FROM items i, usage u WHERE u.user_id = i.user_id")).toBe(
+      "usage",
+    );
+    expect(outsideStore("SELECT 1 FROM items AS i,notes n , sessions")).toBe("sessions");
+    expect(
+      outsideStore("SELECT i.id, i.title FROM items i, notes n WHERE n.item_id = i.id"),
+    ).toBeNull();
     const user = await createUser("Guarded");
     await runInDurableObject(storeOf(env, user.id), async (_store, state) => {
       upToDate(state.storage);

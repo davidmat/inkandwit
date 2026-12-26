@@ -22,9 +22,15 @@ type Bound = string | number | null | ArrayBuffer;
  * into a store too early, not a wall: the wall is that a store holds one member's rows only.
  */
 export function outsideStore(sql: string): string | null {
-  for (const match of sql.matchAll(/\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)/gi)) {
-    const place = PLACE[match[1] as string];
-    if (place !== undefined && place !== "store") return match[1] as string;
+  // A table after one of these words, and each further one of a list (`FROM items i, usage u`).
+  const named = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)((?:(?:\s+(?:AS\s+)?\w+)?\s*,\s*\w+)*)/gi;
+  for (const match of sql.matchAll(named)) {
+    const tables = [match[1] as string];
+    for (const more of (match[2] ?? "").matchAll(/,\s*(\w+)/g)) tables.push(more[1] as string);
+    for (const table of tables) {
+      const place = PLACE[table];
+      if (place !== undefined && place !== "store") return table;
+    }
   }
   return null;
 }
