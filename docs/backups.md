@@ -15,7 +15,7 @@ A backup goes to a bucket of its own (`library-<environment>-backups`). Only the
 
 | In the bucket | What it is | How long |
 |---|---|---|
-| `db/<backup>/` | One day's rows, as packed text in parts of a few megabytes, and `manifest.json`: the database's tables and the hash of each part. It is written last, so a backup without one is not finished | 28 days |
+| `db/<backup>/` | One day's rows, as packed text in parts of a few megabytes (the value of a column declared as bytes says in front whether it was `blob:`, in hexadecimal, or `text:`, decision 1163), and `manifest.json`: the database's tables and the hash of each part. It is written last, so a backup without one is not finished | 28 days |
 | `db/<backup>/stores/<member>/` | The same for one library in a store of its own: its rows and a `manifest.json` of its own, written last | 28 days |
 | `files/` | A copy of each file the library holds now | As long as the library holds it |
 | `gone/` | A file the library no longer holds | 28 days after the first backup that missed it |
@@ -138,3 +138,16 @@ What nothing can know after a loss of the whole database is what was deleted bet
 - A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, the weekly test, and the whole database coming back from a day before a library moved.
 - By hand on staging after a change to the keeper: run the workflow with `backup`, then `test`.
 - The restore of one member is rehearsed on staging with **what** `rehearse` (decision 1162). It is the restore of a member with **replace** on, of the staging test account ([Testing on staging](staging-testing.md)), whose library is in a store of its own since December 2026. The run looks the account up by its name, so it needs no secret, and GitHub hides the id in its log. When the restore is over the run opens the account again, which the test account could not ask anybody to do: it sets what **Resume** sets, for that one account and only when this restore paused it: an account that was paused before the run stays paused. No audit record is written for it, since no admin acted; the run itself is the record. It runs on staging only, and asks for the words `restore staging`.
+
+### The rehearsal of 26 December 2026
+
+The first restore of a library that lives in its member's own store, on staging, the day the test account's library was moved there ([#560](https://github.com/davidmat/inkandwit/issues/560)).
+
+1. **Backup.** A backup made by hand: 18,167 rows, the store's among them. The restore test on the backup before it had put 18,118 rows into the trial database, the store's too, and found them the same.
+2. **Damage**, through the app as the test account: one item moved to Deleted, a setting of another changed. Eleven of 34 reads of the library then answered otherwise than before.
+3. **Restore**, with `rehearse` from that backup: 426 rows written, none skipped, the account opened again by the run.
+4. **Compared.** 32 of the 34 reads answered byte for byte as before the damage: the shelves, the list, each item with its text and highlights, the Topics, the Encyclopedia's pages, the activity log, Chat and Membership. The feed list differed by the time in its answer alone. Search differed until its vectors were made again, which the page says above.
+5. **Another member.** The run wrote 426 rows, which is the test account's library and account, and the keeper's tests hold that a member's restore names no other member's rows. The one other account on staging is the owner's, which a thread does not read, so it was not compared row by row.
+
+**What it found.** After the restore the test account's passkey was refused. A passkey's public key is kept as text in a column declared as bytes, a backup wrote such a column as hexadecimal, and a restore put bytes back where a text had been. It was so for every kind of restore and every account, moved or not, and no test saw it because the comparison read both sides the same way. Since decision 1163 a value says what it was, and a backup from before is read knowing that this one column held text. No restore had been run on production.
+

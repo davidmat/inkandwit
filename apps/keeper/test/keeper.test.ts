@@ -80,7 +80,8 @@ async function aMember(name: string): Promise<Member> {
   await insert("credentials", {
     id: id(),
     user_id: user,
-    public_key: PICTURE,
+    // As the API keeps it: text, in a column declared as bytes.
+    public_key: "pQECAyYgASFYIGZyb20tYS10ZXN0",
     counter: 7,
     created_at: at,
   });
@@ -503,6 +504,13 @@ describe("one member", () => {
     const { usage, changes: _, ...now } = await everythingOf(ann.id);
     const { usage: usageBefore, changes: __, ...rest } = before;
     expect(now).toEqual(rest);
+    // A passkey's key is the text it was, or the passkey is refused (decision 1163).
+    expect(
+      await db
+        .prepare("SELECT typeof(public_key) AS kind FROM credentials WHERE user_id = ?")
+        .bind(ann.id)
+        .first(),
+    ).toEqual({ kind: "text" });
     // What was spent stays spent.
     expect(usage).toHaveLength((usageBefore?.length ?? 0) + 1);
 
@@ -1172,6 +1180,8 @@ describe("the whole database", () => {
         await db.prepare(count).first(),
       );
     }
+    const keys = "SELECT group_concat(DISTINCT typeof(public_key)) AS kinds FROM credentials";
+    expect(await env.TRIAL.prepare(keys).first()).toEqual({ kinds: "text" });
     const invite = "SELECT user_id FROM invites WHERE used_by = ?";
     expect(await env.TRIAL.prepare(invite).bind(ann.id).first()).toEqual({ user_id: ann.id });
     // The next change gets a number no device has seen.
@@ -1184,7 +1194,7 @@ describe("the whole database", () => {
 describe("rows as text", () => {
   const columns = [
     { name: "id", blob: false, notNull: true },
-    { name: "bytes", blob: true, notNull: false },
+    { name: "bytes", blob: true, notNull: false, kinds: true as const },
     { name: "real", blob: false, notNull: false },
     ...Array.from({ length: 40 }, (_, i) => ({ name: `c${i}`, blob: false, notNull: false })),
   ];
@@ -1210,13 +1220,18 @@ describe("rows as text", () => {
       env.TRIAL,
     );
     await insert("wide", { id: "c", bytes: PICTURE, real: 2, c2: large }, env.TRIAL);
+    // A bytes column holds what was put there: a text stays a text, as a passkey's key is, and so
+    // does one that looks like a backup's own mark, and a number (which D1 binds as a real).
+    await insert("wide", { id: "d", bytes: "pQECAyYgASFYIA", c3: "x" }, env.TRIAL);
+    await insert("wide", { id: "e", bytes: "blob:00ff", c2: large }, env.TRIAL);
+    await insert("wide", { id: "f", bytes: 7 }, env.TRIAL);
     const all = async () =>
       (await env.TRIAL.prepare("SELECT rowid, * FROM wide ORDER BY id").raw()).map((r) =>
         JSON.stringify(r),
       );
     const before = await all();
     const rows = await nextRows(env.TRIAL, table, 0);
-    expect(rows?.lines).toHaveLength(3);
+    expect(rows?.lines).toHaveLength(6);
     expect(
       rows?.lines.every((l) => (JSON.parse(l) as unknown[]).length === columns.length + 1),
     ).toBe(true);
@@ -1225,10 +1240,52 @@ describe("rows as text", () => {
       existing: "keep",
       numbered: true,
     });
-    expect(done).toEqual({ written: 3, skipped: 0 });
+    expect(done).toEqual({ written: 6, skipped: 0 });
     expect(await all()).toEqual(before);
+    const kinds =
+      "SELECT group_concat(typeof(bytes)) AS kinds FROM (SELECT bytes FROM wide ORDER BY id)";
+    expect(await env.TRIAL.prepare(kinds).first()).toEqual({
+      kinds: "blob,blob,blob,text,text,real",
+    });
     expect(await nextRows(env.TRIAL, table, rows?.last ?? 0)).toBeNull();
     await env.TRIAL.prepare("DROP TABLE wide").run();
+  });
+
+  it("reads a backup from before values said what they were: a passkey's key as the text it was", async () => {
+    // "pQEC" as such a backup has it: the hexadecimal of its letters.
+    const hex = "70514543";
+    const of = (name: string): Table => ({
+      name,
+      columns: [
+        { name: "id", blob: false, notNull: true },
+        { name: "public_key", blob: true, notNull: false },
+      ],
+      refs: [],
+    });
+    for (const [name, kind, large] of [
+      ["credentials", "text", false],
+      ["credentials", "text", true],
+      ["other_keys", "blob", false],
+    ] as const) {
+      await env.TRIAL.prepare(`DROP TABLE IF EXISTS ${name}`).run();
+      await env.TRIAL.prepare(`CREATE TABLE ${name} (id TEXT PRIMARY KEY, public_key BLOB)`).run();
+      // A line too large for a statement of many goes in by itself, another way.
+      const key = large ? hex.repeat(250_000) : hex;
+      const done = await writeRows(env.TRIAL, of(name), of(name), [JSON.stringify([1, "a", key])], {
+        existing: "replace",
+        numbered: true,
+      });
+      expect(done).toEqual({ written: 1, skipped: 0 });
+      const row = await env.TRIAL.prepare(
+        `SELECT typeof(public_key) AS kind, length(public_key) AS length, substr(public_key, 1, 4) AS begins FROM ${name}`,
+      ).first<{ kind: string; length: number; begins: unknown }>();
+      expect([name, row?.kind, row?.length]).toEqual([name, kind, key.length / 2]);
+      if (kind === "text") expect(row?.begins).toBe("pQEC");
+      // And it is compared as that backup wrote it: the same line again, whatever kind it holds.
+      const again = await nextRows(env.TRIAL, of(name), 0);
+      expect(again?.lines).toEqual([JSON.stringify([1, "a", key.toUpperCase()])]);
+      await env.TRIAL.prepare(`DROP TABLE ${name}`).run();
+    }
   });
 
   it("go into a table that gained and lost columns since", async () => {

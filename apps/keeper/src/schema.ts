@@ -30,6 +30,12 @@ export interface Column {
   /** Kept as hexadecimal in a backup, since JSON has no bytes. */
   blob: boolean;
   notNull: boolean;
+  /**
+   * Set for a bytes column whose values say in a backup what they were, `blob:` or `text:`
+   * (decision 1163). A backup made before has none: its lines hold hexadecimal alone, and are
+   * read and compared that way.
+   */
+  kinds?: true;
 }
 
 export interface Table {
@@ -80,11 +86,10 @@ export async function readSchema(db: D1Database): Promise<Schema> {
     ];
     tables.push({
       name,
-      columns: columns.results.map((c) => ({
-        name: c.name,
-        blob: c.type.toUpperCase() === "BLOB",
-        notNull: c.notnull === 1,
-      })),
+      columns: columns.results.map((c) => {
+        const blob = c.type.toUpperCase() === "BLOB";
+        return { name: c.name, blob, notNull: c.notnull === 1, ...(blob ? { kinds: true } : {}) };
+      }),
       refs: refs.results.map((r) => ({ column: r.from, table: r.table })),
     });
   }
