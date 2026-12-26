@@ -1,6 +1,7 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
+import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { forgetSessions } from "../src/auth";
 import { Library } from "../src/library";
 import { outsideStore, storeDatabase } from "../src/store/database";
@@ -14,6 +15,7 @@ import {
   TRIAL_HEADER,
 } from "../src/store/door";
 import { MEMBER_HEADER } from "../src/store/member-store";
+import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { call, createUser, testEnv } from "./helpers";
@@ -243,6 +245,161 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
       expect(() => db.prepare("SELECT name FROM users WHERE id = ?")).toThrow(/users is not in/);
       expect(await db.prepare("SELECT COUNT(*) AS n FROM items").first("n")).toBe(0);
     });
+  });
+});
+
+describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", () => {
+  it("is the shared database until the library is the member's own", async () => {
+    const user = await createUser("Still shared");
+    expect(libraryOf(env, user.id, "shared")).toBe(env.DB);
+    expect(libraryOf(env, user.id, "moving")).toBe(env.DB);
+    expect(libraryOf(env, user.id, "own")).not.toBe(env.DB);
+  });
+
+  it("runs the library's own code on a store, a call for each statement", async () => {
+    const alice = await ownMember("Alice's page, from outside");
+    const db = libraryOf(env, alice.id, "own");
+    // The library's code, written for D1, on the store from the Worker.
+    const item = await new Library(db, alice.id).getItem(alice.itemId);
+    expect(item?.title).toBe("Alice's page, from outside");
+    expect(await new Library(env.DB, alice.id).getItem(alice.itemId)).toBeNull();
+    // A change, and what D1 says of one.
+    const changed = await db
+      .prepare("UPDATE items SET title = ? WHERE user_id = ? AND id = ?")
+      .bind("Renamed", alice.id, alice.itemId)
+      .run();
+    expect(changed.meta.changes).toBe(1);
+    expect(
+      await db.prepare("SELECT title FROM items WHERE id = ?").bind(alice.itemId).first("title"),
+    ).toBe("Renamed");
+    expect(
+      await db.prepare("SELECT id, title FROM items WHERE id = ?").bind(alice.itemId).raw(),
+    ).toEqual([[alice.itemId, "Renamed"]]);
+    expect(
+      await db
+        .prepare("SELECT title FROM items WHERE id = ?")
+        .bind(alice.itemId)
+        .raw({ columnNames: true }),
+    ).toEqual([["title"], ["Renamed"]]);
+  });
+
+  it("makes a batch one transaction in the store", async () => {
+    const alice = await ownMember("Alice's batch");
+    const db = libraryOf(env, alice.id, "own");
+    const title = () =>
+      db.prepare("SELECT title FROM items WHERE id = ?").bind(alice.itemId).first("title");
+    const rename = (to: string) =>
+      db.prepare("UPDATE items SET title = ? WHERE id = ?").bind(to, alice.itemId);
+    const [first, second] = await db.batch([rename("One"), rename("Two")]);
+    expect([first?.meta.changes, second?.meta.changes]).toEqual([1, 1]);
+    expect(await title()).toBe("Two");
+    // The second statement fails, so the first is undone.
+    await expect(
+      db.batch([rename("Three"), db.prepare("UPDATE items SET no_such_column = 1")]),
+    ).rejects.toThrow(/D1_ERROR/);
+    expect(await title()).toBe("Two");
+  });
+
+  it("refuses the register's tables, and another member's store", async () => {
+    const alice = await ownMember("Alice's, guarded from outside");
+    const bob = await createUser("Bob outside");
+    const db = libraryOf(env, alice.id, "own");
+    expect(() => db.prepare("SELECT name FROM users WHERE id = ?")).toThrow(/users is not in/);
+    // The store checks for itself too, whatever a caller sends.
+    expect(
+      await storeOf(env, alice.id).statements(alice.id, [
+        { sql: "SELECT name FROM users WHERE id = ?", values: [alice.id] },
+      ]),
+    ).toEqual({ failed: expect.stringMatching(/users is not in/) });
+    // A store runs nothing in another member's name.
+    expect(
+      await storeOf(env, alice.id).statements(bob.id, [
+        { sql: "SELECT id FROM items", values: [] },
+      ]),
+    ).toEqual({ failed: "D1_ERROR: not this member's store" });
+  });
+
+  it("finds the Librarian where the library is", () => {
+    // The local runtime has no jurisdictions, so this is shown on a stand-in for the binding.
+    const asked: string[] = [];
+    const namespace = (place: string) => ({
+      jurisdiction(name: string) {
+        return namespace(name);
+      },
+      idFromName: (name: string) => name,
+      get(id: string) {
+        asked.push(`${place}: ${id}`);
+        return {};
+      },
+    });
+    const LIBRARIAN = namespace("anywhere") as unknown as Env["LIBRARIAN"];
+    for (const ENVIRONMENT of ["staging", "production"] as const) {
+      asked.length = 0;
+      for (const flag of ["shared", "moving", "own"] as const)
+        librarianOf({ LIBRARIAN, ENVIRONMENT }, "m", flag);
+      // While a library is moving it is still in the database, and so is its Librarian.
+      expect(asked).toEqual(["anywhere: m", "anywhere: m", "eu: m"]);
+    }
+    asked.length = 0;
+    librarianOf({ LIBRARIAN, ENVIRONMENT: "local" }, "m", "own");
+    expect(asked).toEqual(["anywhere: m"]);
+  });
+
+  it("empties the Librarian's memory in both places, for an account whose library moved", async () => {
+    const due = async (flag: "shared" | "moving" | "own") => {
+      const user = await createUser(`Removed while ${flag}`);
+      await env.DB.prepare(
+        "UPDATE users SET store = ?1, paused_at = ?2, removal_at = ?2 WHERE id = ?3",
+      )
+        .bind(flag, Date.now() - 1, user.id)
+        .run();
+      return user.id;
+    };
+    const ids = { shared: await due("shared"), moving: await due("moving"), own: await due("own") };
+    // A binding that says where each Librarian was asked to forget: staging has jurisdictions.
+    const asked: string[] = [];
+    const namespace = (place: string, real: Env["LIBRARIAN"]) => ({
+      jurisdiction: (name: string) => namespace(name, real),
+      idFromName: (name: string) => real.idFromName(name),
+      get: (id: DurableObjectId) => ({
+        forget: (userId: string) => {
+          asked.push(`${place}: ${userId}`);
+          return real.get(id).forget(userId);
+        },
+      }),
+    });
+    const LIBRARIAN = namespace(
+      "beside the database",
+      env.LIBRARIAN,
+    ) as unknown as Env["LIBRARIAN"];
+    // The store stays the local one: only the Librarian's place is under test.
+    const local = { getByName: (name: string) => env.MEMBER_STORE.getByName(name) };
+    const MEMBER_STORE = { ...local, jurisdiction: () => local } as unknown as Env["MEMBER_STORE"];
+    await runRemovals({ ...testEnv, LIBRARIAN, MEMBER_STORE, ENVIRONMENT: "staging" });
+    const of = (id: string) => asked.filter((line) => line.endsWith(id));
+    expect(of(ids.shared)).toEqual([`beside the database: ${ids.shared}`]);
+    expect(of(ids.moving)).toEqual([`beside the database: ${ids.moving}`]);
+    expect(of(ids.own)).toEqual([`beside the database: ${ids.own}`, `eu: ${ids.own}`]);
+    for (const id of Object.values(ids))
+      expect(await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first()).toBeNull();
+  });
+
+  it("reads where a library lives from the register", async () => {
+    const alice = await ownMember("Alice, asked for");
+    const bob = await createUser("Bob, asked for");
+    expect(await storeFlag(env.DB, alice.id)).toBe("own");
+    expect(await storeFlag(env.DB, bob.id)).toBe("shared");
+    expect(await storeFlag(env.DB, "nobody")).toBe("shared");
+  });
+
+  it("is reached from the Librarian's object, which cannot read the store itself", async () => {
+    const alice = await ownMember("Alice's page, for the Librarian");
+    const librarian = env.LIBRARIAN.get(env.LIBRARIAN.idFromName(alice.id));
+    const title = await runInDurableObject(librarian, async () => {
+      const db = libraryOf(env, alice.id, "own");
+      return (await new Library(db, alice.id).getItem(alice.itemId))?.title;
+    });
+    expect(title).toBe("Alice's page, for the Librarian");
   });
 });
 

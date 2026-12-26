@@ -21,7 +21,8 @@ import { MEMBER_HEADER } from "./member-store";
 export const STORE_JURISDICTION = "eu";
 
 /**
- * A member's store. Only the door and the tests of the store itself call this.
+ * A member's store. Only the door, `libraryOf` (`remote.ts`), an account's removal and the tests
+ * of the store itself call this.
  *
  * The local runtime has no jurisdictions ("not implemented in workerd"), so a store made on a
  * developer's machine or in a test is made without one. Everywhere else it is asked for, and a

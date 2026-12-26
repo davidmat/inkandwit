@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { storeDatabase } from "./database";
+import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
 
 /** The header in which the door names the member a request is for. Only the door writes it. */
@@ -78,6 +78,39 @@ export class MemberStore extends DurableObject<Env> {
       passThroughOnException: () => {},
       props: {},
     } as ExecutionContext);
+  }
+
+  /**
+   * Runs statements for code that is not in this store: another object (the Librarian's) or the
+   * Worker itself, which reach a library here through `libraryOf` (`remote.ts`, decision 1006).
+   * Several statements are one transaction, as a batch is in D1. The same guard holds as for a
+   * route: a statement that reaches a table of the register is refused.
+   */
+  async statements(
+    member: string,
+    asked: { sql: string; values: Bound[] }[],
+    how: "rows" | "raw" | "raw-named" = "rows",
+  ): Promise<{ rows: unknown[] } | { failed: string }> {
+    // What fails is answered, not thrown: the caller throws it where the statement was written,
+    // and an object that threw would be taken for one that broke.
+    try {
+      if (!(await this.isOf(member))) return { failed: "D1_ERROR: not this member's store" };
+      this.wake();
+      standInFor(this.ctx.storage, member);
+      const db = storeDatabase(this.ctx.storage, { only: "store" });
+      const prepared = asked.map(({ sql, values }) => db.prepare(sql).bind(...values));
+      const only = prepared[0];
+      if (how !== "rows") {
+        if (!only || prepared.length !== 1)
+          return { failed: "D1_ERROR: raw rows of one statement" };
+        return { rows: await (how === "raw-named" ? only.raw({ columnNames: true }) : only.raw()) };
+      }
+      return {
+        rows: only && prepared.length === 1 ? [await only.all()] : await db.batch(prepared),
+      };
+    } catch (error) {
+      return { failed: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   /**

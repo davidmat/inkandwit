@@ -16,6 +16,7 @@
  * The connector Worker keeps its own grants: it refuses a closed account's token at once and
  * revokes the grants of an account that is gone when one is next used (`apps/mcp/src/oauth.ts`).
  */
+import { librarianOf, storeFlag } from "./agent/runtime";
 import { countRemoval, rollUp } from "./statistics";
 import { storeOf } from "./store/door";
 import { now } from "./util";
@@ -212,7 +213,15 @@ async function removeAccount(
 ): Promise<boolean> {
   // The Librarian's memory of its runs and sessions. The object checks for itself that this
   // account's time has passed.
-  if (!(await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).forget(userId)))
+  if (!(await librarianOf(env, userId, "shared").forget(userId)))
+    throw new Error("the Librarian did not forget an account that is being deleted");
+  // A member whose library is their own has a Librarian in the European Union as well (decision
+  // 1006): it begins when the flag turns. An account whose library never moved, or was still
+  // moving, has none there, and none is made only to be emptied.
+  if (
+    (await storeFlag(env.DB, userId)) === "own" &&
+    !(await librarianOf(env, userId, "own").forget(userId))
+  )
     throw new Error("the Librarian did not forget an account that is being deleted");
   // The member's own store, whether a library ever lived in it or not (decision 1005). It checks
   // the account's time for itself too.

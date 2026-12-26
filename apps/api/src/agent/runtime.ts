@@ -4,7 +4,9 @@
  * (./pi.ts) can be replaced without touching them.
  */
 import type { Draft, LibrarianAnswer } from "@library/schema";
+import type { StoreFlag } from "../auth";
 import { accountOpen } from "../members";
+import { STORE_JURISDICTION } from "../store/door";
 
 /** Work handed to a user's Librarian. Events and schedules start it (decision 36). */
 export type AgentTask =
@@ -61,30 +63,55 @@ export interface AgentRuntime {
   draft(userId: string, pitchId: string): Promise<Draft>;
 }
 
+/**
+ * A member's Librarian (decision 1006). Its object keeps its runs and its sessions with the
+ * model, which hold words of the library, so it lives where the library does: beside the shared
+ * database while the library is there, and in the European Union, as the member's store is, once
+ * the library is the member's `own`. The two are different objects of one class: the mover
+ * (#560) ends the first when it turns the flag, and the Librarian begins afresh in the second.
+ *
+ * The local runtime has no jurisdictions, as for the store (`storeOf`).
+ */
+export function librarianOf(
+  env: Pick<Env, "LIBRARIAN" | "ENVIRONMENT">,
+  userId: string,
+  store: StoreFlag,
+) {
+  const objects =
+    store === "own" && env.ENVIRONMENT !== "local"
+      ? env.LIBRARIAN.jurisdiction(STORE_JURISDICTION)
+      : env.LIBRARIAN;
+  return objects.get(objects.idFromName(userId));
+}
+
+/** Where a member's library lives, as the register has it. An unknown member's is `shared`. */
+export async function storeFlag(db: D1Database, userId: string): Promise<StoreFlag> {
+  const flag = await db
+    .prepare("SELECT store FROM users WHERE id = ?")
+    .bind(userId)
+    .first<StoreFlag>("store");
+  return flag ?? "shared";
+}
+
 /** The runtime this Worker uses. */
-export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB">): AgentRuntime {
+export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB" | "ENVIRONMENT">): AgentRuntime {
+  const librarian = async (userId: string) =>
+    librarianOf(env, userId, await storeFlag(env.DB, userId));
   return {
     run: async (userId, task, operationId) => {
       // No run starts for a paused account, or for one that is gone, whatever asked for it: a
       // schedule, a queue stage or an event. A run under way finishes.
       if (!(await accountOpen(env.DB, userId)))
         return { runId: "", status: "skipped", reason: "the account is paused" };
-      return env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).run(userId, task, operationId);
+      return (await librarian(userId)).run(userId, task, operationId);
     },
     ask: async (userId, question, asker) => {
-      const answer = await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).ask(
-        userId,
-        question,
-        asker,
-      );
+      const answer = await (await librarian(userId)).ask(userId, question, asker);
       if ("refused" in answer) throw new AgentBudgetRefused(answer.refused);
       return answer;
     },
     draft: async (userId, pitchId) => {
-      const result = await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).draft(
-        userId,
-        pitchId,
-      );
+      const result = await (await librarian(userId)).draft(userId, pitchId);
       if ("refused" in result) throw new AgentBudgetRefused(result.refused);
       if ("failed" in result) throw new DraftNotWritten(result.failed);
       return result;

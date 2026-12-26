@@ -14,7 +14,7 @@
 
 import { PLACE } from "./places";
 
-type Bound = string | number | null | ArrayBuffer;
+export type Bound = string | number | null | ArrayBuffer;
 
 /**
  * The first table of another place a statement reaches, or null. It reads the statement's own
@@ -35,7 +35,7 @@ export function outsideStore(sql: string): string | null {
   return null;
 }
 
-const bindable = (value: unknown, at: number): Bound => {
+export const bindable = (value: unknown, at: number): Bound => {
   if (value === undefined) throw new Error(`D1_TYPE_ERROR: undefined bound at position ${at}`);
   if (value === null || typeof value === "string" || typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
