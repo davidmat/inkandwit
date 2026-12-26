@@ -216,6 +216,8 @@ final class AppModel {
     func signOut() async {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         library.leave(withChanges: true)
+        // Offline the API keeps its row, and the phone still takes no more pushes: `forget` ends its
+        // registration on the phone itself, and Apple's next answer (410) deletes the row.
         try? await notifications.leave()
         try? await api.endSession()
         forget()

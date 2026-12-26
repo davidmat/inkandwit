@@ -148,3 +148,4 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 9. Under the account button: put an item in a Collection, write in a draft on the Writing desk, restore something from Deleted and change a setting in Membership.
 10. In Membership, Notifications: turn them on and send a test. Pressing it opens the Bulletin.
 11. Open an item whose page could not be read, open the page, and keep it.
+12. Last, with notifications on: turn on flight mode and sign out. Online again, no notification comes for the account that left, also after the Librarian puts a new card on its Bulletin.
