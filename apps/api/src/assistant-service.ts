@@ -54,6 +54,7 @@ import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
+import { isClosed, MOVING } from "./store/moving";
 import { libraryOf, memberEnv } from "./store/remote";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -114,6 +115,23 @@ export async function assistantSignIn(c: Context<AppEnv>): Promise<Response> {
 }
 
 const iso = (at: number) => new Date(at).toISOString();
+
+/**
+ * The actions of an assistant that change the library: every one of them, today. While a library
+ * is being moved each is answered with the moment's wait before it begins (`actions`). A test
+ * fails when `AssistantActions` has a method that is not here, so a new one is a choice.
+ */
+export const ACTIONS_THAT_CHANGE = [
+  "save",
+  "tag",
+  "highlight",
+  "annotate",
+  "addToCollection",
+  "acceptAcquisition",
+  "saveEntry",
+  "subscribe",
+  "commentOnPage",
+] as const satisfies readonly (keyof AssistantActions)[];
 
 export class AssistantService extends WorkerEntrypoint<Env> implements AssistantApi {
   async signIn(
@@ -317,10 +335,22 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /** The actions of one caller, logged with the client the owner authorised. */
   private async actions(caller: AssistantCaller): Promise<AssistantActions> {
     // As a stage of the queue is given it: the library is the database, wherever it lives.
-    return new AssistantActions(await memberEnv(this.env, caller.userId), caller.userId, {
+    const env = await memberEnv(this.env, caller.userId);
+    const actions = new AssistantActions(env, caller.userId, {
       via: "mcp",
       clientId: caller.clientId,
       clientName: caller.clientName,
+    });
+    if (!isClosed(env.DB)) return actions;
+    // The library is being moved into its store (#560): every change is answered at once, as a
+    // refusal the assistant can tell its user, and nothing is begun.
+    // Only what is named as a change: anything else of the actions goes on as it is, and a
+    // change nobody named here is still refused where its statement is made (`closed`).
+    return new Proxy(actions, {
+      get: (target, name) =>
+        (ACTIONS_THAT_CHANGE as readonly PropertyKey[]).includes(name)
+          ? async () => ({ error: MOVING })
+          : target[name as keyof AssistantActions],
     });
   }
 

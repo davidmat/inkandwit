@@ -23,6 +23,7 @@ import {
   WITH_REGISTER,
 } from "../src/store/door";
 import { MEMBER_HEADER, useStoreBindings } from "../src/store/member-store";
+import { isClosed } from "../src/store/moving";
 import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
@@ -1008,7 +1009,12 @@ describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", 
   it("is the shared database until the library is the member's own", async () => {
     const user = await createUser("Still shared");
     expect(libraryOf(env, user.id, "shared")).toBe(env.DB);
-    expect(libraryOf(env, user.id, "moving")).toBe(env.DB);
+    // On its way (#560): still the shared database, closed to a change of the library.
+    const moving = libraryOf(env, user.id, "moving");
+    expect(isClosed(moving)).toBe(true);
+    expect(
+      await moving.prepare("SELECT store FROM users WHERE id = ?").bind(user.id).first("store"),
+    ).toBe("shared");
     expect(libraryOf(env, user.id, "own")).not.toBe(env.DB);
   });
 

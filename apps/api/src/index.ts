@@ -198,6 +198,7 @@ import {
 import { addStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
+import { LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
@@ -212,6 +213,9 @@ const app = new Hono<AppEnv>();
  */
 app.onError((error, c) => {
   if (error instanceof DayFull) return refuseSave(c, dayFull(error));
+  // A change to a library that is being moved into its store (#560).
+  if (error instanceof LibraryMoving)
+    return c.json({ error: MOVING }, 503, { "Retry-After": String(MOVING_RETRY_SECONDS) });
   if (error instanceof HTTPException) return error.getResponse();
   console.error(error);
   return c.text("Internal Server Error", 500);

@@ -27,7 +27,7 @@ import { type AgentRuntime, agentRuntime } from "./runtime";
  * database, and say so, since a library's rows may still be there while it is being moved.
  */
 const notByItself = (alias: string, force: boolean) =>
-  force ? "1 = 1" : `${alias}.store <> 'own'`;
+  force ? "1 = 1" : `${alias}.store = 'shared'`;
 
 /** Users handled per scheduler call, for each kind of run. */
 const USERS_PER_RUN = 100;
@@ -59,7 +59,7 @@ export async function librarianSchedule(
     env.DB.prepare(
       // Asked of the accounts, not of the entries: with nobody here it reads no entry at all, and
       // for a member who is here one look in `entries_waiting` answers it (issue #506).
-      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store <> 'own'
+      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = 'shared'
          AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
            AND e.deleted_at IS NULL AND e.expires_at > ?)
        LIMIT ?`,
@@ -165,7 +165,7 @@ export async function dueForCompile(
   const { results } = await db
     .prepare(
       `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at, 0) <= ?
-         AND u.store <> 'own'
+         AND u.store = 'shared'
          AND EXISTS (SELECT 1 FROM encyclopedia_pending p WHERE p.user_id = u.id AND p.taken_at IS NULL)
        ORDER BY u.encyclopedia_activity_at LIMIT ?`,
     )
@@ -204,7 +204,7 @@ export async function encyclopediaSchedule(
       // (decision 990): the filter is in the statement, so an account that waits never takes a
       // place among the hundred of a tick.
       `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at, 0) <= ?1
-         AND u.store <> 'own'
+         AND u.store = 'shared'
          AND EXISTS (SELECT 1 FROM pages p WHERE p.user_id = u.id AND p.kind <> 'source' AND p.status = 'active' AND p.deleted_at IS NULL)
          AND (?2 = 1
            OR COALESCE(u.encyclopedia_activity_at, 0) > COALESCE(u.encyclopedia_upkeep_at, 0)

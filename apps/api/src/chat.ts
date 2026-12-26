@@ -6,6 +6,7 @@
  * what must outlive them lives in the Librarian's notes (standing instructions) and in answer
  * pages.
  */
+
 import type {
   Card,
   ChatAuthor,
@@ -16,6 +17,7 @@ import type {
 } from "@library/schema";
 import { splitOutside, withCitations } from "./agent/answer";
 import { Cards } from "./cards";
+import { isClosed } from "./store/moving";
 import { newId, now } from "./util";
 
 const DAY = 24 * 3600_000;
@@ -63,13 +65,16 @@ export class Chat {
 
   /** The last 7 days, oldest first, with the cards each exchange shows. */
   async list(at = now()): Promise<ChatHistory> {
-    await pruneChat(this.db, at, this.userId);
-    await this.db
-      .prepare(
-        "UPDATE chat_messages SET status = 'failed', updated_at = ? WHERE user_id = ? AND status IN ('pending', 'answering') AND updated_at < ?",
-      )
-      .bind(at, this.userId, at - ANSWER_TIMEOUT_MS)
-      .run();
+    // The tidying a read does waits while the library is being moved (#560): it is read as it is.
+    if (!isClosed(this.db)) {
+      await pruneChat(this.db, at, this.userId);
+      await this.db
+        .prepare(
+          "UPDATE chat_messages SET status = 'failed', updated_at = ? WHERE user_id = ? AND status IN ('pending', 'answering') AND updated_at < ?",
+        )
+        .bind(at, this.userId, at - ANSWER_TIMEOUT_MS)
+        .run();
+    }
     const { results } = await this.db
       .prepare(
         `SELECT ${COLUMNS} FROM chat_messages WHERE user_id = ? ORDER BY created_at, id LIMIT 500`,
