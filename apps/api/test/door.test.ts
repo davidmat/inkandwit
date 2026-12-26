@@ -531,6 +531,35 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     expect(changed).toBeGreaterThan(inStore.length - 6);
   }, 300_000);
 
+  it("reaches the bucket from a store, where a change keeps or deletes a file", async () => {
+    // A store is given the Worker's own bindings, so what a change does outside the tables it
+    // does from there as well: a capture's picture goes with its highlight.
+    const alice = await createUser("Alice, a capture in a store");
+    const library = await seed(alice);
+    const key = `captures/${alice.id}/${library.item}/${library.highlight}.png`;
+    await env.SNAPSHOTS.put(key, new Uint8Array([1, 2, 3]));
+    await env.DB.prepare(
+      "UPDATE highlights SET kind = 'image', media_key = ?, media_type = 'image/png' WHERE user_id = ? AND id = ?",
+    )
+      .bind(key, alice.id, library.highlight)
+      .run();
+    await moveToStore(alice.id);
+    const shown = await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie });
+    expect(shown.status).toBe(200);
+    expect(new Uint8Array(await shown.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+
+    const removed = await call(`/highlights/${library.highlight}`, {
+      method: "DELETE",
+      cookie: alice.cookie,
+    });
+    expect(removed.status).toBe(204);
+    await settleBackground();
+    expect(await env.SNAPSHOTS.head(key)).toBeNull();
+    expect(
+      (await call(`/highlights/${library.highlight}/media`, { cookie: alice.cookie })).status,
+    ).toBe(404);
+  });
+
   it("leaves a change that waits unanswered, and the register's with the register", async () => {
     const alice = await createUser("Alice, changes that wait");
     const library = await seed(alice);
