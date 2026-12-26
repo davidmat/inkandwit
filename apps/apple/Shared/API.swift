@@ -97,6 +97,13 @@ final class API {
 
     // MARK: Sign-in
 
+    /// The same API for another session, whose end says nothing about this one.
+    func with(token: String) -> API {
+        let other = API(base: base, transport: transport)
+        other.token = token
+        return other
+    }
+
     func session(code: String, verifier: String) async throws -> AppSession {
         try await send("POST", ["app", "sessions"], body: ["code": code, "verifier": verifier])
     }

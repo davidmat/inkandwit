@@ -63,6 +63,7 @@ final class AppModel {
 
     /// Brings the phone and the API in step: when the app opens, and when a connection is back.
     func refresh() async {
+        await endWhatWasLeft()
         guard isSignedIn else { return }
         await loadMe()
         await saveWaiting()
@@ -181,6 +182,9 @@ final class AppModel {
             throw Failure(words: "Signing in did not finish. Try again.", status: 0)
         }
         let session = try await api.session(code: code, verifier: request.verifier)
+        // Before this member turns notifications on: the phone would be the same device.
+        await endWhatWasLeft()
+        store.left.delete()
         guard store.write(session.token) else {
             throw Failure(words: "This iPhone did not keep the sign-in. Try again.", status: 0)
         }
@@ -211,16 +215,43 @@ final class AppModel {
     }
 
     /// Ends this app's session, and deletes what still waits: the account sheet asks first. The phone
-    /// forgets the session even when the API cannot be told: it then runs out by itself, and
-    /// Membership can end it.
+    /// is signed out even when the API cannot be told, and tells it when there is a connection.
     func signOut() async {
         if !isDemo, let waiting, let leaving = waiting.member { waiting.clear(for: leaving) }
         library.leave(withChanges: true)
-        // Offline the API keeps its row, and the phone still takes no more pushes: `forget` ends its
-        // registration on the phone itself, and Apple's next answer (410) deletes the row.
-        try? await notifications.leave()
-        try? await api.endSession()
+        if let token = api.token {
+            let device = notifications.device
+            if await !end(token, device), !isDemo {
+                store.left.write([token, device].compactMap { $0 }.joined(separator: " "))
+            }
+        }
         forget()
+    }
+
+    /// Ends a session, after it took this phone off the member's devices. False when the API did
+    /// not answer; any other answer means there is nothing left to end.
+    private func end(_ token: String, _ device: String?) async -> Bool {
+        let theirs = api.with(token: token)
+        do {
+            if let device { try await theirs.removePush(device) }
+            try await theirs.endSession()
+            return true
+        } catch let failure as Failure {
+            guard let status = failure.status else { return false }
+            return status < 500 && status != 429
+        } catch {
+            return false
+        }
+    }
+
+    /// Tells the API of who signed out while it could not be reached.
+    private func endWhatWasLeft() async {
+        guard !isDemo, let kept = store.left.read() else { return }
+        let parts = kept.split(separator: " ").map(String.init)
+        guard let token = parts.first else { return }
+        if await end(token, parts.count > 1 ? parts[1] : nil), store.left.read() == kept {
+            store.left.delete()
+        }
     }
 
     /// The session is over. The library leaves the phone with it; what the member changed and was

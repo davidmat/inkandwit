@@ -147,6 +147,36 @@ private final class StandInPhone: Phone {
         #expect(model.state == nil)
     }
 
+    @Test func signedOutOfflineTheApiIsToldOnceThereIsAConnection() async throws {
+        await open().turnOn()
+        let session = SessionStore(service: "test.\(UUID())")
+        defer {
+            session.delete()
+            session.left.delete()
+        }
+        #expect(session.write("app.secret"))
+        func app() -> AppModel {
+            AppModel(
+                api: API(base: URL(string: "https://api.example")!, transport: api.server),
+                store: session, waiting: nil, kept: Kept.inMemory(), files: .temporary(),
+                phone: phone, settings: store)
+        }
+        api.server.isAway = true
+        await app().signOut()
+        #expect(session.read() == nil && phone.isStopped && api.devices.count == 1)
+        await app().refresh()
+        #expect(session.left.read() != nil, "still no connection")
+        api.server.isAway = false
+        let answers = api.server.instead
+        api.server.instead = { $0.path == "/app/sessions" ? ("", 204) : answers($0) }
+        await app().refresh()
+        #expect(api.devices.isEmpty && session.left.read() == nil)
+        let last = try #require(api.server.asked.last)
+        #expect(last.method == "DELETE" && last.path == "/app/sessions")
+        #expect(last.headers["Authorization"] == "Bearer app.secret")
+        #expect(session.read() == nil, "nobody is signed in")
+    }
+
     @Test func aSessionThatEndedElsewhereLeavesNothingOnThePhone() async {
         let model = open()
         await model.turnOn()

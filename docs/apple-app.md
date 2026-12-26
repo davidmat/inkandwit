@@ -64,7 +64,7 @@ The app holds no way to sign in of its own (decision 1102). **Sign in** opens th
 3. The link is the app's own scheme (`inkandwit://signed-in`, or `inkandwit-staging://`) with a code that works once, within two minutes, and the `state`.
 4. The app sends the code with its secret to `POST /app/sessions` and gets a session of its own.
 
-A custom scheme can be claimed by any app on a phone, which is why the code alone opens nothing: only the app that made the secret can use it (PKCE, RFC 7636). The session is a bearer token that starts with `app.` and lasts 180 days. It is kept in the Keychain of that phone alone and reaches no backup. Membership lists it under **Extension and assistants** as "iPhone app", with **Disconnect**; the app signs itself out with `DELETE /app/sessions`. Like the extension's session it can change nothing about the account.
+A custom scheme can be claimed by any app on a phone, which is why the code alone opens nothing: only the app that made the secret can use it (PKCE, RFC 7636). The session is a bearer token that starts with `app.` and lasts 180 days. It is kept in the Keychain of that phone alone and reaches no backup. Membership lists it under **Extension and assistants** as "iPhone app", with **Disconnect**; the app signs itself out with `DELETE /app/sessions`, after it took the phone off the member's devices for notifications. Signed out without a connection, it keeps that session apart in the Keychain, opens nothing with it, and does both once there is a connection. Like the extension's session it can change nothing about the account.
 
 The code is `apps/api/src/app-sign-in.ts` and `apps/apple/InkAndWit/AppModel.swift`.
 
@@ -148,4 +148,4 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 9. Under the account button: put an item in a Collection, write in a draft on the Writing desk, restore something from Deleted and change a setting in Membership.
 10. In Membership, Notifications: turn them on and send a test. Pressing it opens the Bulletin.
 11. Open an item whose page could not be read, open the page, and keep it.
-12. Last, with notifications on: turn on flight mode and sign out. Online again, no notification comes for the account that left, also after the Librarian puts a new card on its Bulletin.
+12. Last, with notifications on: turn on flight mode and sign out. Online again, open the app once: no notification comes for the account that left, also after the Librarian puts a new card on its Bulletin.

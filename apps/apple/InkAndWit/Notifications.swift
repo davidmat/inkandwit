@@ -39,7 +39,7 @@ final class Notifications {
     }
 
     /// The API's id of this phone, while it has one.
-    private var device: String? {
+    private(set) var device: String? {
         get { store.string(forKey: "push-device") }
         set { store.set(newValue, forKey: "push-device") }
     }
@@ -134,7 +134,6 @@ final class Notifications {
         if mine == turn { device = made.id }
     }
 
-    /// Before signing out, while the API still answers.
     func leave() async throws {
         guard let device else { return }
         try await api.removePush(device)
