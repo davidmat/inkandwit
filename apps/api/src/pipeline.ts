@@ -50,6 +50,7 @@ import { freshReferences } from "./references";
 import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { registerOf } from "./store/database";
+import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
 import { now, sha256Hex } from "./util";
 
@@ -569,6 +570,9 @@ async function snapshotFile(
   return true;
 }
 
+/** How long a stage waits for a library that is being moved before it looks again. */
+export const MOVING_WAIT_SECONDS = 60;
+
 export async function handleBatch(
   batch: MessageBatch<PipelineMessage>,
   shared: Env,
@@ -580,6 +584,14 @@ export async function handleBatch(
     let env = shared;
     try {
       env = await memberEnv(shared, messageUser(message.body));
+      if (isClosed(env.DB)) {
+        // The library is being moved into its store (#560): the stage waits, and this is no
+        // try. The message is sent anew and this one acknowledged, which is safe because any
+        // message may arrive twice; its job, if it has one, stays as it is.
+        await shared.INGEST.send(message.body, { delaySeconds: MOVING_WAIT_SECONDS });
+        message.ack();
+        continue;
+      }
       await runStage(env, message.body, deps);
       message.ack();
     } catch (error) {

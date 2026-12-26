@@ -1,5 +1,6 @@
 import { type Bound, besideRegister, bindable, outsideStore } from "./database";
 import { storeOf } from "./door";
+import { closed } from "./moving";
 
 /**
  * A member's library, for code that is not in the member's store (decision 1006, #555).
@@ -108,7 +109,8 @@ export function remoteDatabase(ask: Ask, register?: D1Database): D1Database {
 
 /**
  * The database a member's library is in, for code outside the door: the shared database while
- * the library is `shared` or `moving`, and the member's store once it is their `own`. The flag
+ * the library is `shared`, the same one closed to changes while it is `moving`, and the member's
+ * store once it is their `own`. The flag
  * is read from the register by the caller, with whatever else it reads of the account.
  */
 export function libraryOf(
@@ -116,6 +118,8 @@ export function libraryOf(
   member: string,
   store: "shared" | "moving" | "own",
 ): D1Database {
+  // A library on its way into its store is read where it still is, and not changed (#560).
+  if (store === "moving") return closed(env.DB);
   if (store !== "own") return env.DB;
   const stub = storeOf(env, member);
   return remoteDatabase(async (asked, how) => {
@@ -138,6 +142,7 @@ export async function memberEnv<E extends Pick<Env, "DB" | "MEMBER_STORE" | "ENV
   const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
     .bind(member)
     .first<"shared" | "moving" | "own">("store");
+  if (flag === "moving") return { ...env, DB: closed(env.DB) };
   if (flag !== "own") return env;
   return { ...env, DB: libraryOf(env, member, flag), REGISTER: env.DB, MEMBER: member };
 }

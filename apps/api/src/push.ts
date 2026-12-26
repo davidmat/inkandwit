@@ -195,7 +195,7 @@ export async function sendDuePushes(env: Env, at = now()): Promise<Record<string
   const { results: users } = await env.DB.prepare(
     `SELECT DISTINCT d.user_id AS id FROM push_devices d
      WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = d.user_id AND u.paused_at IS NULL
-       AND u.store <> 'own')`,
+       AND u.store = 'shared')`,
   ).all<{ id: string }>();
   let sent = 0;
   let gone = 0;

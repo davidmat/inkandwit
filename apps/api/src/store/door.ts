@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../auth";
 import { MEMBER_HEADER } from "./member-store";
+import { closed, MOVING, MOVING_RETRY_SECONDS } from "./moving";
 
 /**
  * The door to a member's store (decisions 998 and 1005, #555).
@@ -267,6 +268,15 @@ export function placeOf(method: string, path: string): "store" | "register" | nu
 export const door: MiddlewareHandler<AppEnv> = async (c, next) => {
   // Inside a store already: the routes below answer from it.
   if (c.env.MEMBER !== undefined) return next();
+  if (c.var.store === "moving") {
+    // The library is being copied into its store (#560): it is read where it still is, and a
+    // change waits. One the door knows as the library's is answered here, before it does any
+    // work; anything else meets a database that refuses to change a library's table.
+    if (c.req.method !== "GET" && placeOf(c.req.method, c.req.path) === "store")
+      return c.json({ error: MOVING }, 503, { "Retry-After": String(MOVING_RETRY_SECONDS) });
+    c.env = { ...c.env, DB: closed(c.env.DB) };
+    return next();
+  }
   const own = c.var.store === "own";
   const asked =
     !own &&

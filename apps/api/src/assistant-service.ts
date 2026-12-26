@@ -54,6 +54,7 @@ import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
+import { isClosed, MOVING } from "./store/moving";
 import { libraryOf, memberEnv } from "./store/remote";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -317,10 +318,20 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /** The actions of one caller, logged with the client the owner authorised. */
   private async actions(caller: AssistantCaller): Promise<AssistantActions> {
     // As a stage of the queue is given it: the library is the database, wherever it lives.
-    return new AssistantActions(await memberEnv(this.env, caller.userId), caller.userId, {
+    const env = await memberEnv(this.env, caller.userId);
+    const actions = new AssistantActions(env, caller.userId, {
       via: "mcp",
       clientId: caller.clientId,
       clientName: caller.clientName,
+    });
+    if (!isClosed(env.DB)) return actions;
+    // The library is being moved into its store (#560): every change is answered at once, as a
+    // refusal the assistant can tell its user, and nothing is begun.
+    return new Proxy(actions, {
+      get: (target, name) =>
+        typeof target[name as keyof AssistantActions] === "function"
+          ? async () => ({ error: MOVING })
+          : target[name as keyof AssistantActions],
     });
   }
 

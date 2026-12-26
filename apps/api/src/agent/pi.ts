@@ -60,6 +60,7 @@ import { freshReferences } from "../references";
 import { dailyReview } from "../review";
 import { libraryEvidence } from "../specific";
 import { registerOf } from "../store/database";
+import { closed, MOVING } from "../store/moving";
 import { libraryOf } from "../store/remote";
 import { newId, now } from "../util";
 import { OUTSIDE_MARK } from "./answer";
@@ -319,6 +320,9 @@ export class Librarian extends DurableObject<Env> {
    */
   private own: boolean | undefined;
 
+  /** The library is being copied into its store (#560): it is read, and nothing is begun. */
+  private moving = false;
+
   /** The bindings as the Worker has them, or a test's replacements: `DB` is the register. */
   private sharedEnv(): Env {
     return { ...this.env, ...agentHost.env } as Env;
@@ -332,6 +336,7 @@ export class Librarian extends DurableObject<Env> {
   private hostEnv(): Env {
     const env = this.sharedEnv();
     if (this.own === undefined) throw new Error("the Librarian was not told where the library is");
+    if (this.moving) return { ...env, DB: closed(env.DB) } as Env;
     if (!this.own) return env;
     const member = this.userId();
     return { ...env, DB: libraryOf(env, member, "own"), REGISTER: env.DB, MEMBER: member } as Env;
@@ -346,11 +351,14 @@ export class Librarian extends DurableObject<Env> {
   private async place(userId: string): Promise<void> {
     const flag = await storeFlag(this.sharedEnv().DB, userId);
     this.own = flag === "own";
+    this.moving = flag === "moving";
   }
 
   /** The place, asked now if this object woke by itself and has not heard it yet. */
   private async placed(): Promise<void> {
-    if (this.own !== undefined) return;
+    // A library that has moved stays where it is. One in the database may be on its way (#560),
+    // so that is asked each time.
+    if (this.own === true) return;
     // An object nobody has asked anything of has no member, and nothing to do for one.
     const known = this.ctx.storage.kv.get<string>("userId");
     if (known) await this.place(known);
@@ -1037,6 +1045,8 @@ export class Librarian extends DurableObject<Env> {
   async run(userId: string, task: AgentTask, operationId?: string): Promise<RunReceipt> {
     this.remember(userId);
     await this.place(userId);
+    // Nothing is begun for a library that is being moved (#560): what asked comes again.
+    if (this.moving) return { runId: "", status: "skipped", reason: "the library is being moved" };
     // A run whose end was not seen (the object was evicted while waiting) is scored now.
     this.ctx.waitUntil(this.scoreFinished().catch(() => {}));
     const opId = operationId ?? `${task.kind}:${newId()}`;
@@ -1664,6 +1674,7 @@ export class Librarian extends DurableObject<Env> {
   ): Promise<Draft | { refused: string } | { failed: string }> {
     this.remember(userId);
     await this.place(userId);
+    if (this.moving) return { refused: MOVING };
     // One draft at a time per pitch: a second request waits and gets the first one's draft
     // instead of paying for another run (issue #257).
     return this.serially(`draft:${pitchId}`, () => this.draftOnce(userId, pitchId));
@@ -1722,6 +1733,7 @@ export class Librarian extends DurableObject<Env> {
   ): Promise<LibrarianAnswer | { refused: string }> {
     this.remember(userId);
     await this.place(userId);
+    if (this.moving) return { refused: MOVING };
     if (!(await this.admits("chat"))) return { refused: restingNow() };
     const chat = new Chat(this.hostEnv().DB, userId);
     const { answer } = await chat.send("assistant", question, { authorName: asker.name });
