@@ -1,6 +1,6 @@
 /**
  * A store's housekeeping (#557, decision 1009): what the schedule's steps `stalled`,
- * `periodicals`, `bulletin` and `summaries` do for every library in the database, done by a store
+ * `periodicals`, `bulletin`, `summaries` and `retention` do for every library in the database, done by a store
  * for its own. Each is the step's own function, given the member's bindings: its statement reads
  * the library `env.DB` holds, which here is one member's. None of it asks a model but the
  * rewriting of old summaries, which is left to a member who has been here lately (decision 990).
@@ -15,6 +15,8 @@ import { backfillPending } from "../encyclopedia/pending";
 import { rewriteOldSummaries } from "../enrichment";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
+import { memberPush } from "../push";
+import { retentionDue, runRetention } from "../retention";
 import { retryUnrendered } from "../unrendered";
 import { now } from "../util";
 import { registerOf } from "./database";
@@ -31,7 +33,8 @@ export const FEEDS_WITHIN_MS = 30 * DAY_MS;
 /**
  * Does the housekeeping of the library in `env.DB` for its member, and answers when the store
  * has to look again for it, or null when nothing of it waits: a stage that is on its way or is to
- * be tried again, a card that will fade, a subscription that will be due. One part that fails
+ * be tried again, a card that will fade, a subscription that will be due, a row whose period
+ * will be over. One part that fails
  * keeps no other waiting.
  */
 export async function memberUpkeep(env: Env, id: string, at = now()): Promise<number | null> {
@@ -40,7 +43,7 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
     .prepare("SELECT paused_at, seen_at FROM users WHERE id = ?")
     .bind(id)
     .first<{ paused_at: number | null; seen_at: number | null }>();
-  if (!account || account.paused_at !== null) return null;
+  if (!account) return null;
   const seen = (account.seen_at ?? 0) > at - SEEN_WITHIN_MS;
   const reads = (account.seen_at ?? 0) > at - FEEDS_WITHIN_MS;
   const part = async (name: string, work: () => Promise<unknown>) => {
@@ -51,6 +54,21 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
     }
   };
 
+  // What is past its period goes (docs/retention.md), whoever is away and whether the account is
+  // open or not: a thing a member deleted leaves after its thirty days (decision 1150).
+  let leaves: number | null = null;
+  await part("retention", async () => {
+    const gone = await runRetention(env, at);
+    const due = await retentionDue(library);
+    if (due === null) return;
+    // More may wait when this look took something. Otherwise at its time, and not before
+    // tomorrow: the time can lie before a row is really due.
+    const took = Object.values(gone).some((count) => count > 0);
+    leaves = took ? at + TICK_MS : Math.max(due, at + DAY_MS);
+  });
+  // A closed account's library is otherwise left as it is.
+  if (account.paused_at !== null) return leaves;
+
   await part("stalled", () => stalledStages(env, at));
   await part("again", () => stagesAgain(env, at));
   await part("unrendered", () => retryUnrendered(env));
@@ -59,6 +77,11 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
     await fadeCards(library, at);
     for (const userId of await usersWithUnreported(library)) await reportChanges(library, userId);
     await pruneChat(library, at);
+  });
+  // After the cards are made and faded: the member is told of a new one, once a day at most.
+  let tells: number | null = null;
+  await part("push", async () => {
+    tells = await memberPush(env, id, at);
   });
   if (seen) {
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
@@ -95,6 +118,8 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
     waits?.again ?? null,
     waits?.fades ?? null,
     reads ? (waits?.due ?? null) : null,
+    leaves,
+    tells,
   ].filter((time): time is number => time !== null);
   // Never sooner than the schedule's step: what was due and is still there is tried then.
   return times.length ? Math.max(Math.min(...times), at + TICK_MS) : null;

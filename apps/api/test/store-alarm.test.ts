@@ -12,6 +12,7 @@ import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
 import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
 import { runSchedule } from "../src/periodicals";
 import { stalledStages } from "../src/pipeline";
+import { ageColumn, ERASABLE } from "../src/retention";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
 import { libraryOf } from "../src/store/remote";
@@ -22,6 +23,11 @@ import { type Library, seed } from "./isolation-seed";
 import { moveToStore } from "./store-copy";
 
 const DAY = 86_400_000;
+/**
+ * A store that has nothing to do before its library's history is past its period (half a year
+ * for what was opened and read, a year for the rest) sleeps, for these tests' purposes.
+ */
+const asleep = (next: number | null, at = Date.now()) => next === null || next > at + 100 * DAY;
 
 describe("a store's alarm", () => {
   let alice: { id: string; cookie: string };
@@ -221,7 +227,7 @@ describe("a store's alarm", () => {
     expect(await alarm()).toBeLessThanOrEqual(Date.now() + SETTLE_MS);
     // Away for more than the month an entry lives: nothing is read for nobody.
     await account("seen_at = ?", at - 31 * DAY);
-    expect(await look()).toBeNull();
+    expect(asleep(await look(), at)).toBe(true);
     // A stage that will never be tried again keeps nobody awake: its item is in Deleted, or its
     // page waits for rendering to be switched on.
     const deleted = crypto.randomUUID();
@@ -247,7 +253,8 @@ describe("a store's alarm", () => {
         )
         .bind(crypto.randomUUID(), alice.id, library.item, at - DAY, at - DAY, at - 1, at - DAY),
     ]);
-    expect(await look()).toBeNull();
+    // Nothing but the deleted item's own thirty days, which retention wakes for.
+    expect(await look()).toBeGreaterThan(at + 28 * DAY);
     // A stage on its way that waits for something of everyone's (an account that rests) is
     // looked at once a day while its member is away.
     await db
@@ -259,7 +266,11 @@ describe("a store's alarm", () => {
       .run();
     const day = (await look()) as number;
     expect(Math.round((day - Date.now()) / DAY)).toBe(1);
-    await db.prepare("UPDATE jobs SET status = 'done' WHERE user_id = ?").bind(alice.id).run();
+    await db.batch([
+      db.prepare("UPDATE jobs SET status = 'done' WHERE user_id = ?").bind(alice.id),
+      db.prepare("DELETE FROM jobs WHERE user_id = ? AND item_id = ?").bind(alice.id, deleted),
+      db.prepare("DELETE FROM items WHERE user_id = ? AND id = ?").bind(alice.id, deleted),
+    ]);
     // A card that will fade wakes it for that, whoever is away.
     await db
       .prepare("UPDATE cards SET state = 'seen', fades_at = ? WHERE user_id = ? AND id = ?")
@@ -269,6 +280,54 @@ describe("a store's alarm", () => {
     await db.prepare("UPDATE cards SET state = 'dismissed' WHERE user_id = ?").bind(alice.id).run();
     await noAlarm();
   }, 120_000);
+
+  it("lets go of what is past its period, and wakes for what will be, whoever is away", async () => {
+    const at = Date.now();
+    const db = own();
+    await account("seen_at = ?", at - 31 * DAY);
+    // A note deleted five weeks ago, and one deleted ten days ago.
+    const note = (id: string, deleted: number) =>
+      db
+        .prepare(
+          `INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at,
+             updated_at, deleted_at)
+           VALUES (?, ?, ?, 'item', ?, 'a note that was deleted', ?, ?, ?)`,
+        )
+        .bind(id, alice.id, library.item, library.item, deleted, deleted, deleted);
+    const [old, recent] = [crypto.randomUUID(), crypto.randomUUID()];
+    await db.batch([note(old, at - 35 * DAY), note(recent, at - 10 * DAY)]);
+    const copy = await env.DB.prepare("SELECT COUNT(*) AS n FROM notes WHERE user_id = ?")
+      .bind(alice.id)
+      .first<{ n: number }>();
+    const look = async () => {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      await runs();
+      queued.length = 0;
+      return (await alarm()) as number;
+    };
+    // The look that takes something looks again soon, in case more waits.
+    expect(await look()).toBeLessThanOrEqual(Date.now() + TICK_MS);
+    const kept = await db
+      .prepare("SELECT id FROM notes WHERE user_id = ? AND id IN (?, ?)")
+      .bind(alice.id, old, recent)
+      .all<{ id: string }>();
+    expect(kept.results.map((row) => row.id)).toEqual([recent]);
+    // Then it sleeps until the other note's thirty days are over, with nobody there.
+    expect(await look()).toBe(at + 20 * DAY);
+    // The database's copy of this library is not this step's to delete from.
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notes WHERE user_id = ?")
+        .bind(alice.id)
+        .first<{ n: number }>(),
+    ).toEqual(copy);
+    await db.prepare("DELETE FROM notes WHERE user_id = ? AND id = ?").bind(alice.id, recent).run();
+    await noAlarm();
+  }, 120_000);
+
+  it("knows of every kind of thing retention erases when its time is counted from", () => {
+    expect(ERASABLE.filter((kind) => !ageColumn(kind)).map((kind) => kind.table)).toEqual([]);
+  });
 
   it("sleeps when its member is away and nothing waits", async () => {
     const at = Date.now();
@@ -281,7 +340,7 @@ describe("a store's alarm", () => {
     expect(await runDurableObjectAlarm(store())).toBe(true);
     await runs();
     await settleBackground();
-    expect(await alarm()).toBeNull();
+    expect(asleep(await alarm(), at)).toBe(true);
     // Material that waits keeps it awake, member or no member.
     await mark(at);
     const set = (await alarm()) as number;
@@ -310,8 +369,8 @@ describe("a store's alarm", () => {
       const at = Date.now();
       expect(await runDurableObjectAlarm(store())).toBe(true);
       const next = await alarm();
-      waits.push(next === null ? null : Math.round((next - at) / TICK_MS));
-      if (next === null) break;
+      waits.push(asleep(next, at) ? null : Math.round(((next as number) - at) / TICK_MS));
+      if (asleep(next, at)) break;
     }
     expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
     // New material is another matter, and begins again; so does the member's own return.
@@ -344,7 +403,8 @@ describe("a store's alarm", () => {
     await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
     expect(await runDurableObjectAlarm(store())).toBe(true);
     expect((await runs()).length).toBe(before);
-    expect(await alarm()).toBeNull();
+    // It wakes for nothing but what will be past its period, which goes whoever's it is.
+    expect(asleep(await alarm(), at)).toBe(true);
     await account("paused_at = NULL");
   });
 

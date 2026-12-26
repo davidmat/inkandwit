@@ -23,6 +23,8 @@ import type { SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { erased, wordsAbout } from "./forget";
 import { addStored } from "./storage";
+import { registerOf } from "./store/database";
+import { PLACE } from "./store/places";
 import { errorText, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -554,7 +556,11 @@ export async function runRetention(
 ): Promise<Counts> {
   const counts: Counts = { leftovers: 0, history: 0, erased: 0, files: 0, posts: 0 };
   const budget = { left: calls };
+  // A member's store runs this for its one library (decision 1150): it holds the library's
+  // tables alone, and the posts kept from X are everybody's.
+  const inStore = registerOf(env.DB) !== env.DB;
   for (const { table, column, days, count } of BY_AGE) {
+    if (inStore && PLACE[table] !== "store") continue;
     for (;;) {
       if (budget.left <= 0) return counts;
       const gone = await env.DB.prepare(
@@ -577,7 +583,7 @@ export async function runRetention(
       failures.push(error);
     }
   }
-  if (budget.left > 0) {
+  if (budget.left > 0 && !inStore) {
     // Whether a post is held takes a reading of every library's addresses, so it is asked once a day.
     try {
       const looked = await env.DB.prepare("SELECT 1 FROM x_captures WHERE looked_at > ? LIMIT 1")
@@ -590,6 +596,55 @@ export async function runRetention(
   }
   if (failures.length) throw new AggregateError(failures, failures.map(errorText).join("; "));
   return counts;
+}
+
+/** No time is after this one: what is due "before" it is all that will ever be due as it stands. */
+const EVER = Number.MAX_SAFE_INTEGER;
+
+/** The column of a kind's row that its time is counted from, read from its `due`. */
+export const ageColumn = (kind: Pick<Erasable, "due">) => /t\.(\w+) <= \?1/.exec(kind.due)?.[1];
+
+/**
+ * When the library in `db` next has something past its period, as it stands now, or null when
+ * it holds nothing that will be: the oldest row of each kind that nothing holds back, and its
+ * days. A store sets its alarm by this (`memberUpkeep`), so that what a member deleted leaves
+ * after its thirty days although nobody is there. A row held back by another (a card nobody
+ * answered, a page's newest version) is not counted until that changes, which is a change
+ * somebody makes; the time can still lie before the row is really due (a version of a page waits
+ * for the one after it to be a year old), so whoever asks must not ask again at once.
+ */
+export async function retentionDue(db: D1Database): Promise<number | null> {
+  const inStore = registerOf(db) !== db;
+  const statements: { days: number; statement: D1PreparedStatement }[] = [];
+  for (const { table, column, days } of BY_AGE) {
+    if (inStore && PLACE[table] !== "store") continue;
+    statements.push({
+      days,
+      statement: db.prepare(`SELECT ${column} AS at FROM ${table} ORDER BY ${column} LIMIT 1`),
+    });
+  }
+  for (const kind of ERASABLE) {
+    const column = ageColumn(kind);
+    if (!column) throw new Error(`${kind.table} has no time its rows are due by`);
+    statements.push({
+      days: kind.days,
+      statement: db
+        .prepare(
+          `SELECT t.${column} AS at FROM ${kind.table} t WHERE ${kind.due}
+           ORDER BY t.${column} LIMIT 1`,
+        )
+        .bind(EVER),
+    });
+  }
+  const answers = await db.batch<{ at: number | null }>(statements.map((each) => each.statement));
+  let next: number | null = null;
+  answers.forEach((answer, index) => {
+    const at = answer.results[0]?.at;
+    if (at === null || at === undefined) return;
+    const due = at + (statements[index]?.days ?? 0) * DAY_MS;
+    if (next === null || due < next) next = due;
+  });
+  return next;
 }
 
 /** Erases some things of one kind. False when none was due. */
