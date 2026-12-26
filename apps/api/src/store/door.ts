@@ -40,9 +40,9 @@ export const storeOf = (env: Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">, member: 
  * table of another place. It holds each read to the answer the database gave for the same
  * library, and each change to what the database kept after the same change.
  *
- * A change is here only when it was measured doing its work, and when no branch of its handler
- * hands anything to the queue or the Librarian, whose work still reads D1 (#557), or calls a
- * model, which is booked in the register's ledger. The test reads each handler for that too.
+ * A change is here only when it was measured doing its work. What it hands to the queue or asks
+ * of the Librarian is done where the library is (#557), and the test reads each handler: one
+ * that is given the whole environment is named there with what it does with it.
  */
 export const IN_STORE = [
   "GET /shelves",
@@ -94,6 +94,8 @@ export const IN_STORE = [
   "GET /search",
   "GET /membership",
   "GET /membership/card",
+  // An answer as the Librarian writes it, read from the library's own table.
+  "GET /chat/:id/stream",
   // Changes.
   "PATCH /items/:id",
   "POST /items/:id/report",
@@ -136,6 +138,10 @@ export const IN_STORE = [
   "POST /items/:id/enrich",
   "DELETE /notes/:id",
   "POST /sources/:id/check",
+  // Changes that ask the Librarian, whose runs and tools work where the library is (#557).
+  "POST /chat",
+  "POST /webmcp/ask",
+  "POST /pitches/:id/draft",
 ] as const;
 
 /**
@@ -156,6 +162,9 @@ export const WITH_REGISTER: Record<string, string> = {
     "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /webmcp/items":
     "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /chat": "the ledger, and where the member's Librarian is",
+  "POST /webmcp/ask": "where the member's Librarian is, whose run asks the ledger",
+  "POST /pitches/:id/draft": "where the member's Librarian is, whose run asks the ledger",
 };
 
 /** Routes that reach nothing of a library, and so stay with the register for every member. */

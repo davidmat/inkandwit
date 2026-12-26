@@ -1,4 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
@@ -25,6 +26,7 @@ import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { vectorId } from "../src/vectors";
+import { faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
 import {
   call,
@@ -329,7 +331,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  */
 const NOT_YET: Record<string, string> = {
   "GET /membership/export/archive": "the archive is written from every table of the account",
-  "GET /chat/{id}/stream": "an answer is read from the Librarian as it is written (#557)",
   "PUT /items/{id}/shelf": MARKS,
   "POST /items/{id}/highlights": MARKS,
   "POST /notes": MARKS,
@@ -339,9 +340,6 @@ const NOT_YET: Record<string, string> = {
   "POST /webmcp/items/{id}/highlights": MARKS,
   "POST /webmcp/items/{id}/notes": MARKS,
   "POST /webmcp/pages/{id}/comments": MARKS,
-  "POST /chat": "the message goes to the Librarian, which still reads the database (#557)",
-  "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
-  "POST /pitches/{id}/draft": "a pitch with no draft yet asks the Librarian for one (#557)",
   "POST /uploads": "its body is a file, which the test does not send: not measured at work",
   "DELETE /items/{id}": UNMEASURED,
   "POST /items/{id}/restore": UNMEASURED,
@@ -607,14 +605,24 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /sources/discover",
       // Its body sets what the source has already.
       "PATCH /sources/{id}",
+      // The seeded pitch has its draft, which is the answer: one that has none is asked for in
+      // `librarian-store.test.ts`.
+      "POST /pitches/{id}/draft",
     ]);
   }, 300_000);
 
-  it("hands nothing to the Librarian in any branch of a store's change", () => {
+  it("gives the whole environment only to what is named, in any branch of a store's change", () => {
     // The comparison above takes one branch of each handler, the one the test's library leads
     // to. So each handler is read as well: it may use the store, the bucket, the vectors and the
     // queue (whose stages work where the library is), and give the whole environment only to
     // what is named here, with what that does with it.
+    // The member's Librarian is found from the register (`agentRuntime`), and its runs and tools
+    // work where the library is (`librarian-store.test.ts`).
+    const ASKS: Record<string, string> = {
+      "POST /chat": "the message goes to the member's Librarian",
+      "POST /webmcp/ask": "the question goes to the member's Librarian",
+      "POST /pitches/:id/draft": "a pitch with no draft yet asks the member's Librarian for one",
+    };
     const SAVING =
       "savingRefused asks the minute's limit, a binding, and the save hands its item to the queue";
     const WHOLE: Record<string, string> = {
@@ -627,6 +635,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
       "POST /activity/:id/undo":
         "an undo that brings a page back embeds it again: the vectors, and a model whose ledger finds the register (registerOf)",
+      ...ASKS,
     };
     const source = SOURCES["../src/index.ts"] ?? "";
     const problems: string[] = [];
@@ -646,7 +655,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       const handler = file.slice(from, next < 0 ? undefined : next);
       const env = [...handler.matchAll(/c\.env\b(?:\.(\w+))?/g)].map((m) => m[1] ?? "whole");
       const beyond = env.filter((name) => !["DB", "SNAPSHOTS", "VECTORS", "INGEST"].includes(name));
-      if (/agentRuntime|librarianOf|modelsWith/.test(handler))
+      if (/agentRuntime|librarianOf|modelsWith/.test(handler) && !(route in ASKS))
         problems.push(`${route}: names the Librarian or a model`);
       // A helper given the request's context has the environment with it.
       if (/[(,]\s*c\s*[,)]/.test(handler.replace(/\(c\) =>/g, ""))) beyond.push("its context");
@@ -1158,7 +1167,6 @@ describe("the assistant's tools, for a library in a store", () => {
     commentOnPage: (c, a) =>
       service.commentOnPage(c, { pageId: a.page, kind: "question", body: "Why?" }),
     acceptAcquisition: (c, a) => service.acceptAcquisition(c, { acquisitionId: a.acquisition }),
-    ask: (c) => service.ask(c, { question: "What did I save?" }),
     subscribe: (c) =>
       service.subscribe(c, { kind: "rss", settings: { address: "https://example.com/a.xml" } }),
     saveEntry: (c, a) => service.saveEntry(c, { entryId: a.entry }),
@@ -1171,7 +1179,9 @@ describe("the assistant's tools, for a library in a store", () => {
     const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
       (name) => !NOT_LIBRARY.includes(name) && !HELPERS.includes(name),
     );
-    expect(methods.sort()).toEqual([...Object.keys(READS), ...Object.keys(CHANGES_WAIT)].sort());
+    expect(methods.sort()).toEqual(
+      [...Object.keys(READS), ...Object.keys(CHANGES_WAIT), "ask"].sort(),
+    );
   });
 
   it("reads a library in a store as it read it in the database", async () => {
@@ -1206,6 +1216,28 @@ describe("the assistant's tools, for a library in a store", () => {
     expect(differs).toEqual([]);
     forgetSessions();
   }, 120_000);
+
+  it("asks the Librarian of a member whose library is in a store", async () => {
+    const alice = await createUser("Alice, whose assistant asks");
+    await seed(alice);
+    await settleBackground();
+    const messages = (db: D1Database) =>
+      db
+        .prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ?")
+        .bind(alice.id)
+        .first<number>("n");
+    const before = await messages(env.DB);
+    await moveToStore(alice.id);
+    faux.setResponses([fauxAssistantMessage("One page, about keeping things.")]);
+    const caller = { userId: alice.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+    const answer = await service.ask(caller, { question: "What did I save?" });
+    expect(answer).toMatchObject({ answer: "One page, about keeping things." });
+    // The question and its answer are in the member's Chat, which is in the store.
+    expect(await messages(libraryOf(env, alice.id, "own"))).toBe((before ?? 0) + 2);
+    expect(await messages(env.DB)).toBe(before);
+    await settleBackground();
+    forgetSessions();
+  }, 60_000);
 
   it("changes nothing for a member whose library is in a store, and says why", async () => {
     const alice = await createUser("Alice, whose assistant waits");

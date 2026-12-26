@@ -59,6 +59,8 @@ import { dueForRecall, recallPrompt } from "../recall";
 import { freshReferences } from "../references";
 import { dailyReview } from "../review";
 import { libraryEvidence } from "../specific";
+import { registerOf } from "../store/database";
+import { libraryOf } from "../store/remote";
 import { newId, now } from "../util";
 import { OUTSIDE_MARK } from "./answer";
 import { cardTools, instructionOf } from "./cards";
@@ -77,7 +79,7 @@ import {
   publicistTools,
 } from "./publicist";
 import { migrateRunNotes, storedRunNotes } from "./run-notes";
-import type { AgentTask, RunReceipt } from "./runtime";
+import { type AgentTask, type RunReceipt, storeFlag } from "./runtime";
 import { GAP_SEARCHES_PER_RUN, librarianTools, SEARCHES_PER_RUN } from "./tools";
 
 /** How often an answer being generated is written into its Chat message, at most. */
@@ -275,6 +277,8 @@ export class Librarian extends DurableObject<Env> {
     harness: async ({ storage, context, instrument }) => {
       const models = createModels();
       models.setProvider(withOutputLimit((await this.models()).provider));
+      // A run that goes on after this object woke by itself uses its tools at once.
+      await this.placed();
       this.installExtension();
       return Harness.open(storage, instrument({ models, registry: this.registry }), context);
     },
@@ -297,13 +301,59 @@ export class Librarian extends DurableObject<Env> {
       migrateRuns(ctx.storage.sql);
       migrateRunNotes(ctx.storage.sql);
     });
+    // An object that wakes by itself (an alarm, a run whose end it watches) asks its member's
+    // place before anything else runs. If the register does not answer, the place stays unknown:
+    // what needs it asks again (`placed`), and fails rather than work in the wrong place.
+    const known = ctx.storage.kv.get<string>("userId");
+    if (known) ctx.blockConcurrencyWhile(() => this.place(known).catch(() => {}));
     // After the constructor, when the harness can be asked.
     ctx.waitUntil(Promise.resolve().then(() => this.watchUnfinished()));
   }
 
-  /** The bindings to use: the object's own, or a test's replacements. */
-  private hostEnv(): Env {
+  /**
+   * Whether the member's library is in their own store (decision 998), as the register said when
+   * this object was last asked for something. Not known until the register has answered: work
+   * done on a guess would read an empty library, or write into the wrong place. The mover (#560)
+   * ends this object when it turns the flag, so it changes under a living object only where a
+   * test turns it.
+   */
+  private own: boolean | undefined;
+
+  /** The bindings as the Worker has them, or a test's replacements: `DB` is the register. */
+  private sharedEnv(): Env {
     return { ...this.env, ...agentHost.env } as Env;
+  }
+
+  /**
+   * The bindings a run and its tools use, as a stage of the queue is given them (`memberEnv`):
+   * `DB` is the member's library wherever it lives, and code that needs the register asks
+   * `registerOf(env.DB)`.
+   */
+  private hostEnv(): Env {
+    const env = this.sharedEnv();
+    if (this.own === undefined) throw new Error("the Librarian was not told where the library is");
+    if (!this.own) return env;
+    const member = this.userId();
+    return { ...env, DB: libraryOf(env, member, "own"), REGISTER: env.DB, MEMBER: member } as Env;
+  }
+
+  /**
+   * Asks the register where the member's library lives, before anything is done for them. A
+   * question that fails fails the work that asked, and changes nothing: a run already under way
+   * keeps the place it was started with, and an object that has not heard yet still does not
+   * know.
+   */
+  private async place(userId: string): Promise<void> {
+    const flag = await storeFlag(this.sharedEnv().DB, userId);
+    this.own = flag === "own";
+  }
+
+  /** The place, asked now if this object woke by itself and has not heard it yet. */
+  private async placed(): Promise<void> {
+    if (this.own !== undefined) return;
+    // An object nobody has asked anything of has no member, and nothing to do for one.
+    const known = this.ctx.storage.kv.get<string>("userId");
+    if (known) await this.place(known);
   }
 
   /** The user this object belongs to (objects are named by user id). */
@@ -326,7 +376,7 @@ export class Librarian extends DurableObject<Env> {
    * has not, and nothing was deleted.
    */
   async forget(userId: string): Promise<boolean> {
-    const due = await this.hostEnv()
+    const due = await this.sharedEnv()
       .DB.prepare(
         "SELECT 1 AS due FROM users WHERE id = ? AND removal_at IS NOT NULL AND removal_at <= ?",
       )
@@ -537,6 +587,7 @@ export class Librarian extends DurableObject<Env> {
   }
 
   private async meter(message: AssistantMessage, run: RunRow | null): Promise<void> {
+    await this.placed();
     const env = this.hostEnv();
     const usage = {
       input: message.usage.input + message.usage.cacheRead + message.usage.cacheWrite,
@@ -708,6 +759,7 @@ export class Librarian extends DurableObject<Env> {
    * a run as it ends was lost to an eviction or a deploy. Called whenever a run starts.
    */
   async scoreFinished(): Promise<number> {
+    await this.placed();
     this.pruneRuns();
     // Runs this object started since it woke are watched by their own wait (`submit`), and one
     // may not have reached its session yet: only runs from before it woke need the fallback.
@@ -755,6 +807,7 @@ export class Librarian extends DurableObject<Env> {
    * then (decision 1083).
    */
   private async watchUnfinished(): Promise<void> {
+    await this.placed();
     const rows = this.ctx.storage.sql
       .exec<{ id: string; session: string; operation_id: string }>(
         "SELECT id, session, operation_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
@@ -806,10 +859,11 @@ export class Librarian extends DurableObject<Env> {
       },
       row.items,
     );
-    await env.DB.prepare(
-      `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
+    await registerOf(env.DB)
+      .prepare(
+        `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
+      )
       .bind(
         runId,
         userId,
@@ -982,6 +1036,7 @@ export class Librarian extends DurableObject<Env> {
   /** Runs a task (the `AgentRuntime.run` of this implementation). */
   async run(userId: string, task: AgentTask, operationId?: string): Promise<RunReceipt> {
     this.remember(userId);
+    await this.place(userId);
     // A run whose end was not seen (the object was evicted while waiting) is scored now.
     this.ctx.waitUntil(this.scoreFinished().catch(() => {}));
     const opId = operationId ?? `${task.kind}:${newId()}`;
@@ -1074,13 +1129,17 @@ export class Librarian extends DurableObject<Env> {
     if (already) return already;
     if (!(await this.admits("upkeep")))
       return { runId: "", status: "skipped", reason: "fair use: upkeep waits" };
-    const user = await env.DB.prepare("SELECT encyclopedia_upkeep_at FROM users WHERE id = ?")
+    // The account's row is the register's, wherever the library is.
+    const register = registerOf(env.DB);
+    const user = await register
+      .prepare("SELECT encyclopedia_upkeep_at FROM users WHERE id = ?")
       .bind(userId)
       .first<{ encyclopedia_upkeep_at: number | null }>();
     const at = now();
     const plan = await planUpkeep(env.DB, userId, user?.encyclopedia_upkeep_at ?? 0, at);
     const upkept = () =>
-      env.DB.prepare("UPDATE users SET encyclopedia_upkeep_at = ? WHERE id = ?")
+      register
+        .prepare("UPDATE users SET encyclopedia_upkeep_at = ? WHERE id = ?")
         .bind(at, userId)
         .run();
     if (!plan.pages.length) {
@@ -1485,7 +1544,8 @@ export class Librarian extends DurableObject<Env> {
     const env = this.hostEnv();
     const userId = this.userId();
     const at = now();
-    await env.DB.prepare("UPDATE users SET publicist_pitch_at = ? WHERE id = ?")
+    await registerOf(env.DB)
+      .prepare("UPDATE users SET publicist_pitch_at = ? WHERE id = ?")
       .bind(at + DAY, userId)
       .run();
     const membership = await new Members(env.DB, userId).get();
@@ -1603,6 +1663,7 @@ export class Librarian extends DurableObject<Env> {
     pitchId: string,
   ): Promise<Draft | { refused: string } | { failed: string }> {
     this.remember(userId);
+    await this.place(userId);
     // One draft at a time per pitch: a second request waits and gets the first one's draft
     // instead of paying for another run (issue #257).
     return this.serially(`draft:${pitchId}`, () => this.draftOnce(userId, pitchId));
@@ -1660,6 +1721,7 @@ export class Librarian extends DurableObject<Env> {
     asker: { name: string },
   ): Promise<LibrarianAnswer | { refused: string }> {
     this.remember(userId);
+    await this.place(userId);
     if (!(await this.admits("chat"))) return { refused: restingNow() };
     const chat = new Chat(this.hostEnv().DB, userId);
     const { answer } = await chat.send("assistant", question, { authorName: asker.name });
@@ -1694,6 +1756,7 @@ export class Librarian extends DurableObject<Env> {
 
   /** Waits until a run has settled (tests use it). */
   async settle(runId: string): Promise<{ status: string; reason?: string; text?: string }> {
+    await this.placed();
     const row = this.ctx.storage.sql
       .exec<{ operation_id: string; session: string }>(
         "SELECT operation_id, session FROM librarian_runs WHERE id = ?",
