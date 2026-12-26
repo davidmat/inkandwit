@@ -55,6 +55,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Check Cloudflare tokens | By hand, from `main` | Says whether staging and production each have a Cloudflare token of their own that opens what a deploy uses; it only reads ([Security](security.md#a-cloudflare-token-for-each-environment)) |
 | Watch | Up to four times an hour, by hand | Asks whether the app answers and is well, and keeps one issue open while something is wrong ([Alerts](#alerts)) |
 | Create first invite | By hand | The first account of an environment, a passkey for an existing account ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |
+| Move libraries | By hand, from `main` | On staging, asks for libraries to be moved into their members' own stores; in either environment, counts the accounts in each place and the moves in each state ([A library in its member's own store](member-stores.md#the-mover-as-built)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | iPhone app | Pull requests that touch the app | Builds it and runs its tests in a simulator on a Mac ([The iPhone app](apple-app.md#building-and-testing)) |
 | TestFlight | By hand, from `main` | Builds, signs and uploads the iPhone app ([below](#testflight)) |
