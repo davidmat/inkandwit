@@ -15,20 +15,32 @@ import { now } from "./util";
 
 type Place = keyof PortalStores["places"];
 
+/**
+ * Where an account's library is, as the page says it: on its way from the moment its move is
+ * asked for, though the account says `moving` only once the queue has taken the move up. So a
+ * press is seen at once, and the button it came from is not offered a second time.
+ */
+const PLACE_SQL = `CASE WHEN u.store = 'shared' AND EXISTS
+  (SELECT 1 FROM store_moves m WHERE m.user_id = u.id AND m.ended_at IS NULL)
+  THEN 'moving' ELSE u.store END`;
+
 export async function portalStores(db: D1Database, admin: string): Promise<PortalStores> {
   const [places, open, failed, mine] = await db.batch<{
     store: Place;
     reason: MoveFailure;
     n: number;
   }>([
-    db.prepare("SELECT store, COUNT(*) AS n FROM users WHERE removal_at IS NULL GROUP BY store"),
+    db.prepare(
+      `SELECT ${PLACE_SQL} AS store, COUNT(*) AS n FROM users u WHERE u.removal_at IS NULL
+       GROUP BY 1`,
+    ),
     db.prepare("SELECT COUNT(*) AS n FROM store_moves WHERE ended_at IS NULL"),
     db.prepare(
       `SELECT m.reason, COUNT(*) AS n FROM store_moves m JOIN users u ON u.id = m.user_id
        WHERE m.state = 'failed' AND u.store = 'shared' AND u.removal_at IS NULL
        GROUP BY m.reason`,
     ),
-    db.prepare("SELECT store FROM users WHERE id = ?").bind(admin),
+    db.prepare(`SELECT ${PLACE_SQL} AS store FROM users u WHERE u.id = ?`).bind(admin),
   ]);
   const counted = { shared: 0, moving: 0, own: 0 };
   for (const row of places?.results ?? []) if (row.store in counted) counted[row.store] = row.n;

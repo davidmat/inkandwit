@@ -747,13 +747,16 @@ export type MoveFailure = (typeof MOVE_FAILURES)[number];
 
 /** Where the libraries live (decision 998) and how their moves go. Counts only. */
 export interface PortalStores {
-  /** Accounts that are not on their way out, by where their library lives. */
+  /**
+   * Accounts that are not on their way out, by where their library lives. One is `moving` from
+   * the moment its move is asked for until its library lives in its store.
+   */
   places: { shared: number; moving: number; own: number };
   /** Moves that were asked for and have not ended. */
   open: number;
   /** Libraries still in the database whose last move failed, by why. */
   failed: { reason: MoveFailure; libraries: number }[];
-  /** Where the admin's own library lives. */
+  /** Where the admin's own library lives, said as in `places`. */
   mine: "shared" | "moving" | "own";
 }
 

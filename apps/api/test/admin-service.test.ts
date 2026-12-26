@@ -805,7 +805,36 @@ describe("the audit log", () => {
     expect(queued.filter((message) => message.stage === "move")).toEqual([
       { stage: "move", userId: admin.id },
     ]);
-    expect(await api.stores(token)).toMatchObject({ open: before.open + 1, mine: "shared" });
+    // On its way from the asking on, before the queue has taken the move up and the account
+    // says so: the page offers the button once.
+    expect(await api.stores(token)).toMatchObject({
+      open: before.open + 1,
+      mine: "moving",
+      places: {
+        shared: before.places.shared - 1,
+        moving: before.places.moving + 1,
+        own: before.places.own,
+      },
+    });
+    // And once the account itself says so, with its move still open.
+    await env.DB.prepare("UPDATE users SET store = 'moving' WHERE id = ?").bind(admin.id).run();
+    expect(await api.stores(token)).toMatchObject({
+      mine: "moving",
+      places: { moving: before.places.moving + 1 },
+    });
+    // Turned, with its rows still leaving the database: the library lives in its store.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(admin.id),
+      env.DB.prepare("UPDATE store_moves SET state = 'leaving' WHERE user_id = ?").bind(admin.id),
+    ]);
+    expect(await api.stores(token)).toMatchObject({
+      mine: "own",
+      places: { moving: before.places.moving, own: before.places.own + 1 },
+    });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(admin.id),
+      env.DB.prepare("UPDATE store_moves SET state = 'asked' WHERE user_id = ?").bind(admin.id),
+    ]);
     // Pressed twice: the move under way is not asked for again, and nothing more is recorded.
     expect(await api.askMoves(token, "mine")).toEqual({ asked: 0 });
     expect((await moves()).map((r) => [r.subject, r.before, r.after])).toEqual([
