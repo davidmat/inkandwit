@@ -126,6 +126,42 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 
 The model test bench keeps its runs in its own D1 database (runs, results, reservations, spend, sessions); `docs/test-bench.md` describes them.
 
+## Where each table lives
+
+Today every table is in one D1 database. Once a library is in its member's own store (decisions 998 and 1004, [A library in its member's own store](member-stores.md)), each table is in one of three places. The list is `PLACE` in `apps/api/src/store/places.ts`, and `apps/api/test/places.test.ts` fails when a table has no place in it, so a new table needs one. Nothing has moved yet: this is what the move goes by.
+
+| Place | Rule | Tables |
+|---|---|---|
+| **The member's store** | The member's library. Every row names its member, except the catalogue every account starts with (`SEEDED`), and nothing of another member is in it | `acquisitions`, `activities`, `bulletin_entries`, `cards`, `changes`, `chat_messages`, `collection_items`, `collections`, `concept_page_highlights`, `concept_page_versions`, `concept_pages`, `contents`, `drafts`, `encyclopedia_pending`, `entries`, `entry_contents`, `events`, `highlights`, `idempotency_keys`, `interests`, `item_tags`, `item_topics`, `items`, `jobs`, `links`, `memberships`, `notes`, `owner_memories`, `page_citations`, `page_comment_messages`, `page_comments`, `page_kinds`, `page_links`, `page_revisions`, `pages`, `pitches`, `recall`, `relation_types`, `renditions`, `reports`, `search_index`, `snapshots`, `sources`, `tags`, `topics` |
+| **The register** | What the app must know about every account at once, or without opening a library: who may come in, what was spent, what the schedule did, what an admin sees | `admin_audit`, `admin_sessions`, `admin_sign_ins`, `ai_settings`, `ai_settings_changes`, `assistant_sign_ins`, `auth_challenges`, `bench_sign_ins`, `credentials`, `data_requests`, `dead_letters`, `email_confirmations`, `extension_sign_ins`, `identities`, `integration_state`, `invite_requests`, `invites`, `job_runs`, `member_storage`, `portal_settings`, `push_devices`, `push_sends`, `reembeds`, `run_scores`, `sessions`, `sign_in_flows`, `spend_months`, `stat_days`, `stat_rolls`, `usage`, `users`, `x_compliance_jobs`, `x_edits`, `x_reads` |
+| **Shared** | Kept once for everybody, and names no member | `x_capture_claims`, `x_capture_posts`, `x_captures` |
+
+Shared work and the made feeds are shared too, in Workers and databases of their own, so they are not in this list.
+
+Some tables could have gone either way (decision 1004):
+
+- `memberships` is the member's: it holds the member's own settings and what they wrote for the Librarian. One read of it is over every account today, the push step's, which is the one that has to come apart ([#557](https://github.com/davidmat/inkandwit/issues/557)): see `push_devices` below.
+- `idempotency_keys` is the member's: a key is looked up only by its member's own request, with the change it stands for.
+- `reports` is the member's, because a share lives and ends with its page. The register keeps which accounts have an open share, so the portal's list opens only those stores.
+- `usage` and `member_storage` are the register's, although each row is about one member: a limit is counted from them before a cost is made, for every door at once, and the admin's Fair use page reads them for every account.
+- `push_devices` and `push_sends` are the register's: the step that sends pushes looks at every device in one statement. Which kinds of push a member wants is in `memberships`, so the store tells the register when that changes.
+- `dead_letters`, `reembeds` and `data_requests` are the register's: each is a list an admin or the schedule reads over every account, and a letter can be about no account at all.
+- `relation_types` and `page_kinds` are the member's, although the kinds every account starts with are rows that name nobody (`SEEDED` in the same file). Each store gets those rows with its schema ([#555](https://github.com/davidmat/inkandwit/issues/555)), so a statement that reads the catalogue and the member's own kinds together stays as it is, and the mover copies only the rows that name its member. A test fails when another table of a store may hold a row without its member.
+- `jobs` is the member's, with the items its rows are about. The schedule's looks over every account's jobs become each store's own alarm.
+
+A statement cannot read two places, and a batch cannot change two. The same test lists every statement and batch that does so today (21 statements and 3 batches on 26/12/2026), each with how it comes apart:
+
+| Today | After the move | Issue |
+|---|---|---|
+| A step of the schedule chooses accounts by what their library holds (jobs that stalled or may be tried again, pages not rendered, sources due, summaries of an older prompt, the Encyclopedia's backlog, pitches waiting for checks, cards for what the Librarian did) and asks in the same statement whether the account is open | The store wakes itself for this work, and asks the register only whether its account is open | [#557](https://github.com/davidmat/inkandwit/issues/557) |
+| The day's statistics count every account's rows through `users` | Each store counts its own day, and the register adds what the stores hand it | [#558](https://github.com/davidmat/inkandwit/issues/558) |
+| The portal's Reports page joins shares, accounts and items | The register keeps which accounts have an open share, and each of those stores answers for its own. The audit record is written in the register first, and the store then marks the share as opened | [#558](https://github.com/davidmat/inkandwit/issues/558) |
+| The member's card reads the account and the library's counts in one statement | The account's line from the register and the counts from the store, put together in code | [#556](https://github.com/davidmat/inkandwit/issues/556) |
+| The push step joins devices to the member's settings | The devices stay in the register, and the store tells it when its member turns a kind of push on or off | [#557](https://github.com/davidmat/inkandwit/issues/557) |
+| A save books its line in the ledger in the batch that makes the item | The register counts the day and books the save in one statement, before the store makes the item, and takes the line back when no item was made | [#556](https://github.com/davidmat/inkandwit/issues/556) |
+
+The test reads the source as text. It sees a statement written in one piece and a batch written in one place. Work that reads one place and then the other in two statements (an account's removal, export, the measurement of storage, retention, what the phone reads through `GET /sync`) is not in its list, because it already is in two steps: it changes where it asks, in the issues above.
+
 ## Rules
 
 - **Scoping:** every read and write is scoped to the user. AI settings are an exception: they belong to the deployment and only admins change them (decision 179). X captures are the other: they hold only public posts, read with the deployment's own X key, and each member's item keeps its own snapshot and content made from one (decision 667). The isolation tests show it by running every route, connector method, queue stage and agent tool as a second member holding the first one's ids, who reaches nothing (decision 760). Queries are not run one by one: a check of the API's source (`apps/api/test/queries.test.ts`) fails on a statement that reaches a table with a `user_id` column and compares `user_id` to nothing, unless it is listed there with its reason. A statement that compares it once passes that check, so a join that filters one table and reaches another by a wrong key is caught only by the tests that run the route.
