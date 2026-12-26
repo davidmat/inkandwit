@@ -277,7 +277,8 @@ const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
 const SAVES = "the day's saves are counted and booked in the register's ledger";
 const QUEUE = "it hands work to the queue, which still reads the database (#557)";
-const SEEN = "it reads the account in the statement that makes the change";
+const MARKS =
+  "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
 const LEDGER = "a model's call is admitted and booked in the register's ledger";
 const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
 const WAY = "it asks for a passkey check, so it was not measured at work";
@@ -300,15 +301,15 @@ const NOT_YET: Record<string, string> = {
   "POST /items/{id}/enrich": QUEUE,
   "DELETE /notes/{id}": QUEUE,
   "POST /sources/{id}/check": QUEUE,
-  "PUT /items/{id}/shelf": SEEN,
-  "POST /items/{id}/highlights": SEEN,
-  "POST /notes": SEEN,
-  "PATCH /notes/{id}": SEEN,
-  "POST /pages/{id}/comments": SEEN,
-  "POST /comments/{id}/replies": SEEN,
-  "POST /webmcp/items/{id}/highlights": SEEN,
-  "POST /webmcp/items/{id}/notes": SEEN,
-  "POST /webmcp/pages/{id}/comments": SEEN,
+  "PUT /items/{id}/shelf": MARKS,
+  "POST /items/{id}/highlights": MARKS,
+  "POST /notes": MARKS,
+  "PATCH /notes/{id}": MARKS,
+  "POST /pages/{id}/comments": MARKS,
+  "POST /comments/{id}/replies": MARKS,
+  "POST /webmcp/items/{id}/highlights": MARKS,
+  "POST /webmcp/items/{id}/notes": MARKS,
+  "POST /webmcp/pages/{id}/comments": MARKS,
   "POST /chat": LEDGER,
   "PATCH /membership": LEDGER,
   "POST /webmcp/ask": "the question goes to the Librarian, which still reads the database (#557)",
