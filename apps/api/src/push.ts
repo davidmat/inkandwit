@@ -227,7 +227,7 @@ const PUSH_AGAIN_MS = HOUR_MS;
 /**
  * One member's push, when one is due: the cards and the member's wish are read from `library`,
  * the devices and the day's claim from the register. `again` is when a card that was not told of
- * can be (when the first device's quiet hours end, an hour after no device was reached, a day
+ * can be (tomorrow while no device can be reached, when the first device's quiet hours end, an hour after no device was reached, a day
  * after the last push), or null.
  */
 async function pushFor(
@@ -262,7 +262,10 @@ async function pushFor(
     .bind(id)
     .all<DeviceRow>();
   const reach = devices.filter((d) => reachable(keys, d));
-  if (!reach.length) return none;
+  // No device yet, or none that can be reached: one may be added while the card is still new.
+  // Adding it is the register's and wakes no store, so a store looks once a day while the card
+  // stands (a week at most).
+  if (!reach.length) return { ...none, again: at + PUSH_EVERY_MS };
   // The claim is one conditional write, so a second run (or the cron beside "Run now") finds
   // the day's push taken and sends nothing.
   await register.prepare("INSERT OR IGNORE INTO push_sends (user_id) VALUES (?)").bind(id).run();

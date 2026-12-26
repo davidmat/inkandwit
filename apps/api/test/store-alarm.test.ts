@@ -315,6 +315,36 @@ describe("a store's alarm", () => {
     expect(kept.results.map((row) => row.id)).toEqual([recent]);
     // Then it sleeps until the other note's thirty days are over, with nobody there.
     expect(await look()).toBe(at + 20 * DAY);
+    // A look that cannot let go (the vectors are away) is made again tomorrow, and keeps the row.
+    const stuck = crypto.randomUUID();
+    await note(stuck, at - 40 * DAY).run();
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      INGEST: testEnv.INGEST,
+      VECTORS: new Proxy(testEnv.VECTORS, {
+        get(vectors, name) {
+          if (name === "deleteByIds")
+            return () => {
+              throw new Error("the vectors are away");
+            };
+          const value = Reflect.get(vectors, name);
+          return typeof value === "function" ? value.bind(vectors) : value;
+        },
+      }),
+    }));
+    const tomorrow = await look();
+    useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST }));
+    expect(Math.round((tomorrow - Date.now()) / DAY)).toBe(1);
+    expect(tomorrow).toBeLessThan(at + 20 * DAY);
+    expect(
+      await db
+        .prepare("SELECT 1 AS kept FROM notes WHERE user_id = ? AND id = ?")
+        .bind(alice.id, stuck)
+        .first(),
+    ).toEqual({ kept: 1 });
+    // With the vectors back it goes.
+    expect(await look()).toBeLessThanOrEqual(Date.now() + TICK_MS);
+    expect(await look()).toBe(at + 20 * DAY);
     // The database's copy of this library is not this step's to delete from.
     expect(
       await env.DB.prepare("SELECT COUNT(*) AS n FROM notes WHERE user_id = ?")

@@ -313,6 +313,15 @@ describe("the push step", () => {
     // And then it is told.
     expect(await memberPush(own, id, morning)).toBeNull();
     expect(mine(device.endpoint)).toHaveLength(3);
+    // With a new card and no device to reach, it looks again a day later: one may be added by then.
+    await own.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'A card for no device', ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), id, morning + 9 * 86_400_000, morning + 1, morning + 1)
+      .run();
+    await env.DB.prepare("DELETE FROM push_devices WHERE user_id = ?").bind(id).run();
+    const later = morning + 2 * PUSH_EVERY_MS;
+    expect(await memberPush(own, id, later)).toBe(later + PUSH_EVERY_MS);
   });
 
   it("sends one push a day for a newer card, with the newest card and how many more", async () => {

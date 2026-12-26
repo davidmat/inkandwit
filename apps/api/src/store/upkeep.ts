@@ -58,8 +58,12 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
   // open or not: a thing a member deleted leaves after its thirty days (decision 1150).
   let leaves: number | null = null;
   await part("retention", async () => {
+    // A look that fails (a file that would not go, a kind that broke) is made again tomorrow:
+    // set first, so that nothing thrown below leaves what is past its period with no alarm.
+    leaves = at + DAY_MS;
     const gone = await runRetention(env, at);
     const due = await retentionDue(library);
+    leaves = null;
     if (due === null) return;
     // More may wait when this look took something. Otherwise at its time, and not before
     // tomorrow: the time can lie before a row is really due.
