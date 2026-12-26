@@ -50,6 +50,14 @@ export async function accountKept(db: D1Database, userId: string): Promise<boole
 export const accountOpenSql = (column: string) =>
   `EXISTS (SELECT 1 FROM users WHERE users.id = ${column} AND users.paused_at IS NULL)`;
 
+/**
+ * `accountOpenSql` for a statement on a library's database, wherever the library is. A member's
+ * store has no accounts: what works there for its member (the store's alarm) has asked the
+ * register whether the account is open before it starts, so the statement asks nothing.
+ */
+export const accountOpenIn = (db: D1Database, column: string) =>
+  registerOf(db) === db ? accountOpenSql(column) : "1 = 1";
+
 interface AccountRow {
   admin: number;
   paused_at: number | null;

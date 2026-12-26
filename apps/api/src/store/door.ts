@@ -138,6 +138,16 @@ export const IN_STORE = [
   "POST /items/:id/enrich",
   "DELETE /notes/:id",
   "POST /sources/:id/check",
+  // Changes that mark new material for the Encyclopedia, which the store's alarm takes up (#557).
+  "PUT /items/:id/shelf",
+  "POST /items/:id/highlights",
+  "POST /notes",
+  "PATCH /notes/:id",
+  "POST /pages/:id/comments",
+  "POST /comments/:id/replies",
+  "POST /webmcp/items/:id/highlights",
+  "POST /webmcp/items/:id/notes",
+  "POST /webmcp/pages/:id/comments",
   // Changes that ask the Librarian, whose runs and tools work where the library is (#557).
   "POST /chat",
   "POST /webmcp/ask",
@@ -149,6 +159,9 @@ export const IN_STORE = [
  * finds the register from the library's database (`registerOf`, decision 1007), so inside a
  * store the question goes to D1 and the store refuses nothing.
  */
+const MARKED =
+  "in the shared database the time of a mark is written in the account's row; a store hears the mark itself and sets its alarm";
+
 export const WITH_REGISTER: Record<string, string> = {
   "GET /search": "the month's fair-use level, the AI settings and whether vectors are rewritten",
   "GET /membership": "the month's fair-use level",
@@ -162,6 +175,15 @@ export const WITH_REGISTER: Record<string, string> = {
     "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /webmcp/items":
     "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "PUT /items/:id/shelf": MARKED,
+  "POST /items/:id/highlights": MARKED,
+  "POST /notes": MARKED,
+  "PATCH /notes/:id": MARKED,
+  "POST /pages/:id/comments": MARKED,
+  "POST /comments/:id/replies": MARKED,
+  "POST /webmcp/items/:id/highlights": MARKED,
+  "POST /webmcp/items/:id/notes": MARKED,
+  "POST /webmcp/pages/:id/comments": MARKED,
   "POST /chat": "the ledger, and where the member's Librarian is",
   "POST /webmcp/ask": "where the member's Librarian is, whose run asks the ledger",
   "POST /pitches/:id/draft": "where the member's Librarian is, whose run asks the ledger",

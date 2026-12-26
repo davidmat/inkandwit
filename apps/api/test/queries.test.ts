@@ -242,7 +242,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "encyclopedia/pages.ts: (EXISTS (SELECT 1 FROM page_citations c0 WHERE c0.page_id = ${alias}.id AND c0.revision =  #f9f83346":
     "part",
   "encyclopedia/pending.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?) #b29ba3bf": "part",
-  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p INDEXED BY pages_unwritten JOIN items i ON i.id = #b8f829fd":
+  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p INDEXED BY pages_unwritten JOIN items i ON i.id = #7bc0a072":
     "everyone",
   "review.ts: (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topi #9cdeb1f8":
     "part",
@@ -289,7 +289,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "part",
   "publicist.ts: p.id, p.angle, p.why_now, p.format, p.topic, p.claims, p.support, p.state, p.verdicts, p.c #dccf7c66":
     "part",
-  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #203a51ca":
+  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #ffc34b45":
     "everyone",
   "push.ts: DELETE FROM push_devices WHERE id = ? #78ab3378": "parent",
   "push.ts: UPDATE push_devices SET last_push_at = ? WHERE id = ? #d2fa8729": "parent",

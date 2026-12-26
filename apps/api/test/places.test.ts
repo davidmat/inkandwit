@@ -55,25 +55,21 @@ function across(): string[] {
 const ACROSS: Record<string, keyof typeof SPLITS> = {
   "again.ts: SELECT j.user_id, j.item_id, j.stage, j.target_id, j.again FROM jobs j JOIN items i ON i.i #d7121b43":
     "alarm",
-  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND EXISTS (SELECT  #cf80454d':
+  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store <> \'own #b9126440':
     "alarm",
-  "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at #3b9963f8":
+  "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at #edd7485f":
     "alarm",
-  "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at,  #a68a0164":
+  "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at,  #da7c8f13":
     "alarm",
   "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #5d69fe81":
     "alarm",
   "encyclopedia/pending.ts: SELECT i.user_id, i.id FROM items i WHERE i.deleted_at IS NULL AND i.status = 'ready' AND  #c82b7738":
-    "alarm",
-  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p INDEXED BY pages_unwritten JOIN items i ON i.id = #b8f829fd":
     "alarm",
   "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #d9603980":
     "alarm",
   'periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenSql("sources.use #4c7baf9d':
     "alarm",
   "pipeline.ts: SELECT user_id, item_id, stage, target_id, attempts FROM jobs j WHERE status IN ('queued', #121dfc15":
-    "alarm",
-  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #203a51ca":
     "alarm",
   "push.ts: SELECT DISTINCT d.user_id AS id FROM push_devices d JOIN memberships m ON m.user_id = d.us #f0076956":
     "push",

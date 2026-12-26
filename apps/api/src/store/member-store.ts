@@ -1,4 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import { memberSchedule, TICK_MS } from "../agent/schedule";
+import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
 
@@ -62,13 +64,71 @@ export class MemberStore extends DurableObject<Env> {
    */
   private async isOf(member: string): Promise<boolean> {
     const name = this.ctx.id.name;
-    if (name !== undefined) return name === member;
     const kept = await this.ctx.storage.get<string>("member");
-    if (kept === undefined) {
-      await this.ctx.storage.put("member", member);
-      return true;
-    }
-    return kept === member;
+    if (name !== undefined ? name !== member : kept !== undefined && kept !== member) return false;
+    // Kept as well where the name says it: an alarm is not told its object's name.
+    if (kept === undefined) await this.ctx.storage.put("member", member);
+    return true;
+  }
+
+  /** Whether a statement asked of this store since it was last looked at marked new material. */
+  private marked = false;
+
+  /** The store's SQLite as the library's code expects a database, which says when one marks. */
+  private database(register?: D1Database): D1Database {
+    return storeDatabase(this.ctx.storage, {
+      only: "store",
+      ...(register ? { register } : {}),
+      heard: (sql) => {
+        if (/^\s*INSERT INTO encyclopedia_pending\b/i.test(sql)) this.marked = true;
+      },
+    });
+  }
+
+  /**
+   * Sets the alarm, unless one is set already: the store then looks at its own scheduled work
+   * (`memberSchedule`) once what was marked has settled. Two things wake a store that sleeps:
+   * new material marked for the Encyclopedia, by whoever marked it, and the member's own
+   * request. Nothing else does, so a member who is away wakes no store (decision 990).
+   */
+  private async arm(): Promise<void> {
+    this.marked = false;
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(Date.now() + SETTLE_MS);
+  }
+
+  /** The bindings the library's code runs on in this store, for its member. */
+  private memberEnv(member: string): Env {
+    const given = standIns?.() ?? {};
+    // The register is the Worker's database, or the one a test gave in its place.
+    const register = given.DB ?? this.env.DB;
+    return {
+      ...this.env,
+      ...given,
+      DB: this.database(register),
+      REGISTER: register,
+      MEMBER: member,
+    };
+  }
+
+  /**
+   * The store's own scheduled work (#557): what the schedule's steps do for the accounts they
+   * choose from the shared database, done for this store's member. It sets its next alarm
+   * itself, or none.
+   */
+  async alarm(): Promise<void> {
+    const member = this.ctx.id.name ?? (await this.ctx.storage.get<string>("member"));
+    if (member === undefined) return;
+    this.wake();
+    standInFor(this.ctx.storage, member);
+    const at = Date.now();
+    // A look that fails is tried again at the schedule's next step, not at once.
+    const next = await memberSchedule(this.memberEnv(member), member, at).catch((error) => {
+      console.error("A store's scheduled work failed", error);
+      return at + TICK_MS;
+    });
+    this.marked = false;
+    if (next !== null) await this.ctx.storage.setAlarm(next);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -78,21 +138,14 @@ export class MemberStore extends DurableObject<Env> {
     this.wake();
     standInFor(this.ctx.storage, member);
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
-    const given = standIns?.() ?? {};
-    // The register is the Worker's database, or the one a test gave in its place.
-    const register = given.DB ?? this.env.DB;
-    const env: Env = {
-      ...this.env,
-      ...given,
-      DB: storeDatabase(this.ctx.storage, { only: "store", register }),
-      REGISTER: register,
-      MEMBER: member,
-    };
-    return library(request, env, {
+    const response = await library(request, this.memberEnv(member), {
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       passThroughOnException: () => {},
       props: {},
     } as ExecutionContext);
+    // The member is here: what is due for them is looked at soon.
+    await this.arm();
+    return response;
   }
 
   /**
@@ -112,7 +165,7 @@ export class MemberStore extends DurableObject<Env> {
       if (!(await this.isOf(member))) return { failed: "D1_ERROR: not this member's store" };
       this.wake();
       standInFor(this.ctx.storage, member);
-      const db = storeDatabase(this.ctx.storage, { only: "store" });
+      const db = this.database();
       const prepared = asked.map(({ sql, values }) => db.prepare(sql).bind(...values));
       const only = prepared[0];
       if (how !== "rows") {
@@ -120,9 +173,9 @@ export class MemberStore extends DurableObject<Env> {
           return { failed: "D1_ERROR: raw rows of one statement" };
         return { rows: await (how === "raw-named" ? only.raw({ columnNames: true }) : only.raw()) };
       }
-      return {
-        rows: only && prepared.length === 1 ? [await only.all()] : await db.batch(prepared),
-      };
+      const rows = only && prepared.length === 1 ? [await only.all()] : await db.batch(prepared);
+      if (this.marked) await this.arm();
+      return { rows };
     } catch (error) {
       return { failed: error instanceof Error ? error.message : String(error) };
     }

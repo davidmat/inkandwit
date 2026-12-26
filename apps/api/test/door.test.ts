@@ -320,8 +320,6 @@ const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
 const READS = ROUTES.filter((route) => route.o.method === "get");
 const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
-const MARKS =
-  "it marks new material for the Encyclopedia in the account's row, where the schedule looks (#557)";
 const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
 const WAY = "it asks for a passkey check, so it was not measured at work";
 
@@ -331,15 +329,6 @@ const WAY = "it asks for a passkey check, so it was not measured at work";
  */
 const NOT_YET: Record<string, string> = {
   "GET /membership/export/archive": "the archive is written from every table of the account",
-  "PUT /items/{id}/shelf": MARKS,
-  "POST /items/{id}/highlights": MARKS,
-  "POST /notes": MARKS,
-  "PATCH /notes/{id}": MARKS,
-  "POST /pages/{id}/comments": MARKS,
-  "POST /comments/{id}/replies": MARKS,
-  "POST /webmcp/items/{id}/highlights": MARKS,
-  "POST /webmcp/items/{id}/notes": MARKS,
-  "POST /webmcp/pages/{id}/comments": MARKS,
   "POST /uploads": "its body is a file, which the test does not send: not measured at work",
   "DELETE /items/{id}": UNMEASURED,
   "POST /items/{id}/restore": UNMEASURED,
@@ -589,11 +578,17 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
     expect(handed).toEqual([
       `POST /items: ${SAVED}`,
       "POST /items/{id}/enrich: enrich ack",
+      // A highlight is linked to the rest of the library, a note indexed.
+      "POST /items/{id}/highlights: connect ack",
+      "POST /notes: index ack",
+      "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
       "POST /sources/{id}/check: check ack",
       `POST /entries/{id}/save: ${SAVED}`,
       `POST /acquisitions/{id}/accept: ${SAVED}`,
       `POST /webmcp/items: ${SAVED}`,
+      "POST /webmcp/items/{id}/highlights: connect ack",
+      "POST /webmcp/items/{id}/notes: index ack",
     ]);
     // The comparison is of something: every change left the store other than it was, but these.
     expect(unchanged).toEqual([
@@ -636,6 +631,17 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /activity/:id/undo":
         "an undo that brings a page back embeds it again: the vectors, and a model whose ledger finds the register (registerOf)",
       ...ASKS,
+      "PUT /items/:id/shelf":
+        "queueVisualPass and queueBodyWork hand the item to the queue, for what plays and shows in it",
+      "POST /items/:id/highlights":
+        "the highlight is handed to the queue, to be indexed and linked",
+      "POST /notes": "indexNoteLater hands the note to the queue",
+      "PATCH /notes/:id": "indexNoteLater hands the note to the queue",
+      "POST /pages/:id/comments": "askAboutComment asks the member's Librarian to answer",
+      "POST /comments/:id/replies": "askAboutComment asks the member's Librarian to answer",
+      "POST /webmcp/items/:id/highlights": "AssistantActions hands the highlight to the queue",
+      "POST /webmcp/items/:id/notes": "AssistantActions hands the note to the queue",
+      "POST /webmcp/pages/:id/comments": "AssistantActions asks the member's Librarian to answer",
     };
     const source = SOURCES["../src/index.ts"] ?? "";
     const problems: string[] = [];
@@ -1094,7 +1100,7 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       const [method, path] = route.split(" ") as [string, string];
       expect(placeOf(method, path), route).toBe("register");
     }
-    expect(placeOf("POST", "/notes")).toBeNull();
+    expect(placeOf("POST", "/uploads")).toBeNull();
     expect(placeOf("GET", "/items/x/content/more")).toBeNull();
     expect(placeOf("DELETE", "/items/x")).toBeNull();
   });
@@ -1155,10 +1161,10 @@ describe("the assistant's tools, for a library in a store", () => {
     listEntries: (c, a) => service.listEntries(c.userId, { sourceId: a.source }),
   };
   /**
-   * What an assistant changes. Each marks new material in the account's row, or hands work to
-   * the queue or the Librarian, so each waits for #557 as the routes that do the same.
+   * What an assistant changes, made where the library is: through the member's environment
+   * (`memberEnv`), as a stage of the queue is, logged in the library's own activity log.
    */
-  const CHANGES_WAIT: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
+  const CHANGES_MADE: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     save: (c) => service.save(c, { url: "https://example.com/from-an-assistant" }),
     tag: (c, a) => service.tag(c, { itemId: a.item, tags: ["assistant"] }),
     highlight: (c, a) => service.highlight(c, { itemId: a.item, quote: "Paragraph 1" }),
@@ -1167,9 +1173,12 @@ describe("the assistant's tools, for a library in a store", () => {
     commentOnPage: (c, a) =>
       service.commentOnPage(c, { pageId: a.page, kind: "question", body: "Why?" }),
     acceptAcquisition: (c, a) => service.acceptAcquisition(c, { acquisitionId: a.acquisition }),
+    saveEntry: (c, a) => service.saveEntry(c, { entryId: a.entry }),
+  };
+  /** A subscription is made by a route the store does not answer yet (`NOT_YET`). */
+  const CHANGES_WAIT: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     subscribe: (c) =>
       service.subscribe(c, { kind: "rss", settings: { address: "https://example.com/a.xml" } }),
-    saveEntry: (c, a) => service.saveEntry(c, { entryId: a.entry }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
   const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
@@ -1180,7 +1189,12 @@ describe("the assistant's tools, for a library in a store", () => {
       (name) => !NOT_LIBRARY.includes(name) && !HELPERS.includes(name),
     );
     expect(methods.sort()).toEqual(
-      [...Object.keys(READS), ...Object.keys(CHANGES_WAIT), "ask"].sort(),
+      [
+        ...Object.keys(READS),
+        ...Object.keys(CHANGES_MADE),
+        ...Object.keys(CHANGES_WAIT),
+        "ask",
+      ].sort(),
     );
   });
 
@@ -1239,7 +1253,47 @@ describe("the assistant's tools, for a library in a store", () => {
     forgetSessions();
   }, 60_000);
 
-  it("changes nothing for a member whose library is in a store, and says why", async () => {
+  it("changes a library in its store, and nothing of the copy the database has", async () => {
+    const tables = ["items", "highlights", "notes", "activities", "page_comments", "collections"];
+    const problems: string[] = [];
+    for (const [name, change] of Object.entries(CHANGES_MADE)) {
+      // A library for each: a change may use up what the next one names.
+      const alice = await createUser(`Alice, whose assistant does ${name}`);
+      const library = await seed(alice);
+      await settleBackground();
+      const caller = {
+        userId: alice.id,
+        clientId: "https://claude.ai/client",
+        clientName: "Claude",
+      };
+      const rows = (db: D1Database) =>
+        Promise.all(
+          tables.map((table) =>
+            db
+              .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`)
+              .bind(alice.id)
+              .first<number>("n"),
+          ),
+        );
+      await moveToStore(alice.id);
+      const own = libraryOf(env, alice.id, "own");
+      const [here, there] = [await rows(env.DB), await rows(own)];
+      queued.length = 0;
+      const answer = JSON.stringify(await change(caller, library));
+      await settleBackground();
+      await drainQueue(PAGES);
+      await settleBackground();
+      if (answer.includes('"error"')) problems.push(`${name}: ${answer}`);
+      if (JSON.stringify(await rows(own)) === JSON.stringify(there))
+        problems.push(`${name}: changed nothing in the store`);
+      if (JSON.stringify(await rows(env.DB)) !== JSON.stringify(here))
+        problems.push(`${name}: changed the database's copy`);
+    }
+    expect(problems).toEqual([]);
+    forgetSessions();
+  }, 240_000);
+
+  it("changes nothing where a tool still waits, and says why", async () => {
     const alice = await createUser("Alice, whose assistant waits");
     const library = await seed(alice);
     await settleBackground();

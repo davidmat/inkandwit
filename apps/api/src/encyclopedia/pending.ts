@@ -26,8 +26,8 @@ export function pendingStatements(
   // run has it: the run's end clears it once the page passes (`giveBackUnfinishedStyle`).
   // The time of the activity is in the account's row, where the schedule looks for it. A
   // library in its member's store has no such row to write in the same batch: its mark is the
-  // row of `encyclopedia_pending` alone, until the store's alarm takes the schedule's place
-  // (#557).
+  // row of `encyclopedia_pending` alone, which the store hears and sets its alarm for
+  // (`MemberStore.arm`), and the time is the mark's own (`memberSchedule`).
   const inDatabase = registerOf(db) === db;
   return [
     db
