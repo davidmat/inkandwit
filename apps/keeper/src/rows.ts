@@ -24,7 +24,32 @@ export interface Rows {
 
 const size = (table: Table) =>
   table.columns.map((c) => `COALESCE(LENGTH(CAST(${quoted(c.name)} AS BLOB)), 4)`).join(" + ");
-const value = (c: Table["columns"][number]) => (c.blob ? `HEX(${quoted(c.name)})` : quoted(c.name));
+
+/**
+ * A column declared as bytes holds whatever was put there: SQLite keeps a text as a text. So its
+ * value goes into a backup with what it was in front, bytes as hexadecimal since JSON has none,
+ * and comes back as that (decision 1163). Without it a passkey's public key, which the API keeps
+ * as text in such a column, came back as bytes, and its passkey was refused.
+ */
+const value = (c: Table["columns"][number]) => {
+  if (!c.blob) return quoted(c.name);
+  const name = quoted(c.name);
+  return `CASE typeof(${name}) WHEN 'blob' THEN 'blob:' || HEX(${name}) WHEN 'text' THEN 'text:' || ${name} ELSE ${name} END`;
+};
+
+/**
+ * Bytes columns whose values were text in the backups made before values said what they were:
+ * those hold hexadecimal alone. A new bytes column never goes here.
+ */
+export const TEXT_BEFORE = new Set(["credentials.public_key"]);
+
+/** The value a bytes column held, from what a backup's line has for it (`v`, an expression). */
+const held = (table: string, c: Table["columns"][number], v: string) => {
+  const before = TEXT_BEFORE.has(`${table}.${c.name}`)
+    ? `CAST(UNHEX(${v}) AS TEXT)`
+    : `UNHEX(${v})`;
+  return `CASE WHEN typeof(${v}) <> 'text' THEN ${v} WHEN substr(${v}, 1, 5) = 'blob:' THEN UNHEX(substr(${v}, 6)) WHEN substr(${v}, 1, 5) = 'text:' THEN substr(${v}, 6) ELSE ${before} END`;
+};
 
 /** Arguments a function takes on D1 is 32 at most. */
 const ARGUMENTS = 30;
@@ -144,7 +169,10 @@ export async function writeRows(
           const set = fixed(c.name);
           return set ? set.value : (row[has.get(c.name) as number] ?? null);
         });
-        const marks = columns.map((c) => (c.blob ? "UNHEX(?)" : "?"));
+        // One mark for each value: a bytes column's is named, to be looked at more than once.
+        const marks = columns.map((c) =>
+          c.blob ? `(SELECT ${held(from.name, c, "v")} FROM (SELECT ? AS v))` : "?",
+        );
         const done = await db
           .prepare(`${insert} VALUES (${[...(write.numbered ? ["?"] : []), ...marks].join(", ")})`)
           .bind(...(write.numbered ? [row[0] ?? null] : []), ...binds)
@@ -159,7 +187,7 @@ export async function writeRows(
           return `?${sets.length + 1}`;
         }
         const pick = `value ->> ${has.get(c.name)}`;
-        return c.blob ? `UNHEX(${pick})` : pick;
+        return c.blob ? held(from.name, c, `(${pick})`) : pick;
       });
       const done = await db
         .prepare(
