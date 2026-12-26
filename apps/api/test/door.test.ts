@@ -238,6 +238,78 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     });
   });
 
+  it("deletes a large library's vectors a part a call, and empties the store only after the last", async () => {
+    const alice = await ownMember("Leaving with much");
+    // 10,100 notes: the hundred calls of one go take 10,000 of them, a hundred to a call. And
+    // exactly a hundred highlights, a full page with nothing after it.
+    await runInDurableObject(storeOf(env, alice.id), (_store, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 10099)
+         INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at, updated_at)
+         SELECT printf('n%05d', i), ?1, ?2, 'item', ?2, 'a note', 1, 1 FROM n`,
+        alice.id,
+        alice.itemId,
+      );
+      sql.exec(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 99)
+         INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+         SELECT printf('h%03d', i), ?1, ?2, 'a quote', '', '', 1, 1 FROM n`,
+        alice.id,
+        alice.itemId,
+      );
+    });
+    const kept = [
+      ["note", "n00000"],
+      ["note", "n09999"],
+      ["note", "n10000"],
+      ["note", "n10099"],
+      ["highlight", "h000"],
+      ["highlight", "h099"],
+      ["item", alice.itemId],
+    ] as const;
+    for (const [kind, id] of kept)
+      await upsertVector(testEnv.VECTORS, alice.id, kind, id, [0.1, 0.2]);
+    const hers = () =>
+      [...vectors.vectors.keys()]
+        .filter((key) => key.startsWith(`${alice.id}|`))
+        .map((key) => key.slice(alice.id.length + 1))
+        .sort();
+    const notes = () =>
+      runInDurableObject(
+        storeOf(env, alice.id),
+        (_store, state) =>
+          state.storage.sql.exec("SELECT COUNT(*) AS n FROM notes").one().n as number,
+      );
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() - 1, alice.id)
+      .run();
+    // The first go ends at its hundredth call: the first 10,000 notes' vectors are gone, the
+    // rest are still there, and so is every row, which the next go finds its way by.
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe("more");
+    expect(hers()).toEqual(
+      [
+        "highlight:h000",
+        "highlight:h099",
+        `item:${alice.itemId}`,
+        "note:n10000",
+        "note:n10099",
+      ].sort(),
+    );
+    expect(await notes()).toBe(10_100);
+    // The next go begins where the note says: the last hundred notes (a full page, then an
+    // empty one), the hundred highlights likewise, and the rest. Then the store is emptied.
+    expect(await storeOf(env, alice.id).forget(alice.id)).toBe(true);
+    expect(hers()).toEqual([]);
+    expect(
+      await runInDurableObject(
+        storeOf(env, alice.id),
+        (_store, state) =>
+          state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master").one().n as number,
+      ),
+    ).toBe(0);
+  });
+
   it("holds up only its own account's removal when it cannot be reached", async () => {
     const due = async (name: string) => {
       const user = await createUser(name);
@@ -248,6 +320,7 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     };
     const stuck = await due("Whose store is away");
     const other = await due("Whose store answers");
+    const large = await due("Whose store has vectors left to delete");
     const there = async (id: string) =>
       (await env.DB.prepare("SELECT 1 AS n FROM users WHERE id = ?").bind(id).first("n")) === 1;
     // A namespace whose store for one member cannot be reached.
@@ -259,7 +332,9 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
                 throw new Error("the store is away");
               },
             }
-          : env.MEMBER_STORE.getByName(name),
+          : name === large.id
+            ? { forget: async () => "more" }
+            : env.MEMBER_STORE.getByName(name),
     } as unknown as Env["MEMBER_STORE"];
     await expect(runRemovals({ ...testEnv, MEMBER_STORE: away })).rejects.toThrow(
       /could not be deleted and will be tried again: the store is away/,
@@ -268,9 +343,12 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
     // an account to find it by; every other account went.
     expect(await there(stuck.id)).toBe(true);
     expect(await there(other.id)).toBe(false);
+    // One whose store is not done with its vectors waits too, and that is no failure.
+    expect(await there(large.id)).toBe(true);
     // The next run, with the store back, finishes it.
     await runRemovals(testEnv);
     expect(await there(stuck.id)).toBe(false);
+    expect(await there(large.id)).toBe(false);
   });
 
   it("refuses a statement that reaches the register", async () => {
