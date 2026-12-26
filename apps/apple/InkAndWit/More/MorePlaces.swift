@@ -50,6 +50,7 @@ enum MorePlace: Hashable {
             case "librarian": path.append(MorePlace.part(.librarian))
             case "about": path.append(MorePlace.part(.about))
             case "publicist": path.append(MorePlace.part(.publicist))
+            case "notifications": path.append(MorePlace.part(.notifications))
             default: return nil
             }
             return path

@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct InkAndWitApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = InkAndWitApp.start()
 
     init() { Theme.apply() }
@@ -36,7 +37,8 @@ struct InkAndWitApp: App {
             if let demo = DemoTransport.asked() {
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true, kept: Kept.inMemory(), files: Files.temporary())
+                    demo: true, kept: Kept.inMemory(), files: Files.temporary(),
+                    phone: DemoPhone(), settings: DemoPhone.settings())
             }
         #endif
         return AppModel()
@@ -97,8 +99,22 @@ struct Tabs: View {
             if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
-            // Its number of new cards stands on the tab, which reads the board itself once opened.
-            if place != .librarian { await librarian.bulletin.load() }
+            // Its number of new cards stands on the tab and on the app's icon.
+            await librarian.bulletin.load()
+            if librarian.bulletin.failure == nil {
+                app.notifications.show(badge: librarian.bulletin.fresh)
+            }
+        }
+        .onChange(of: librarian.bulletin.fresh) { _, fresh in
+            app.notifications.show(badge: fresh)
+        }
+        .onChange(of: Doorbell.shared.path, initial: true) { _, path in
+            guard path != nil else { return }
+            Doorbell.shared.path = nil
+            app.isAdding = false
+            app.showsAccount = false
+            librarian.place = .bulletin
+            place = .librarian
         }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear { librarian.chat.leave() }

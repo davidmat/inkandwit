@@ -125,7 +125,7 @@ export function emptyApi(): Api {
     addMemory: fail("addMemory"),
     updateMemory: fail("updateMemory"),
     deleteMemory: fail("deleteMemory"),
-    pushKey: vi.fn(async () => ({ publicKey: null })),
+    pushKey: vi.fn(async () => ({ publicKey: null, apps: false })),
     pushDevices: vi.fn(async () => ({ devices: [] })),
     addPushDevice: fail("addPushDevice"),
     removePushDevice: fail("removePushDevice"),

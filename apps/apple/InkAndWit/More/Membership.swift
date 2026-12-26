@@ -3,7 +3,7 @@ import SwiftUI
 /// The parts of Membership the app has itself; the account's own affairs are the web app's
 /// (docs/accounts.md).
 enum MembershipPart: String, CaseIterable, Identifiable {
-    case librarian, about, publicist
+    case librarian, about, publicist, notifications
 
     var id: Self { self }
 
@@ -12,6 +12,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: "The Librarian"
         case .about: "About you"
         case .publicist: "The Publicist"
+        case .notifications: "Notifications"
         }
     }
 
@@ -20,6 +21,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: "What it looks for, how often it writes to you, and your notes to it."
         case .about: "What the Librarian knows about you."
         case .publicist: "What it may pitch, how often, and your notes to it."
+        case .notifications: "Whether this iPhone says that the Bulletin has something new."
         }
     }
 
@@ -28,6 +30,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .librarian: SettingsScreen(part: .librarian)
         case .publicist: SettingsScreen(part: .publicist)
         case .about: AboutScreen()
+        case .notifications: NotificationsScreen()
         }
     }
 }
@@ -74,11 +77,10 @@ private struct MembershipPage: View {
         ("runs", "The Librarian's runs"),
     ]
 
+    // Not a list: a list clips a row to its section's corners, and the card has corners of its own.
     var body: some View {
-        List {
-            // Not a row: a row is clipped to its section's corners, and the card has its own.
-            Section {
-            } header: {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
                 Group {
                     if let card = model.card {
                         PrintedCard(card: card)
@@ -89,39 +91,60 @@ private struct MembershipPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 200)
-                .textCase(nil)
-                .listRowInsets(EdgeInsets())
-            }
-            Section {
-                ForEach(MembershipPart.allCases) { part in
-                    NavigationLink(value: MorePlace.part(part)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(part.words).font(.rowTitle).foregroundStyle(Ink.ink)
-                            Text(part.about).font(.meta).foregroundStyle(Ink.inkMuted)
+                box {
+                    ForEach(MembershipPart.allCases) { part in
+                        if part != MembershipPart.allCases.first { line }
+                        NavigationLink(value: MorePlace.part(part)) { row(part) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("In the web app").font(.meta).foregroundStyle(Ink.inkMuted)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.leading, 16)
+                    box {
+                        ForEach(Self.onTheWeb, id: \.0) { id, words in
+                            if id != Self.onTheWeb.first?.0 { line }
+                            Link(destination: Self.address(id)) {
+                                Label(words, systemImage: "safari")
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
-            .raisedRows()
-            Section {
-                ForEach(Self.onTheWeb, id: \.0) { id, words in
-                    Link(destination: Self.address(id)) {
-                        Label(words, systemImage: "safari")
-                    }
-                }
-            } header: {
-                Text("In the web app").font(.meta)
-            }
-            .raisedRows()
+            .padding(Theme.margin)
         }
         .font(.label)
         .foregroundStyle(Ink.ink)
-        .onPaper()
+        .background(Ink.paper.color.ignoresSafeArea())
         .navigationTitle("Membership")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
         .task { await model.load() }
+    }
+
+    private func row(_ part: MembershipPart) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(part.words).font(.rowTitle).foregroundStyle(Ink.ink)
+                Text(part.about).font(.meta).foregroundStyle(Ink.inkMuted)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.meta).foregroundStyle(Ink.inkMuted)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    private var line: some View { Ink.hairline.color.frame(height: 1) }
+
+    private func box<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 0) { rows() }
+            .padding(.horizontal, 16)
+            .background(Ink.paperRaised, in: RoundedRectangle(cornerRadius: 26))
     }
 
     static func address(_ part: String) -> URL {
@@ -308,6 +331,7 @@ private struct SettingsPage: View {
             }
             .font(.label)
             .foregroundStyle(Ink.ink)
+            .tint(Ink.action.color)
             .onPaper()
             .disabled(model.isSaving)
         }
@@ -639,6 +663,7 @@ private struct MemorySheet: View {
             }
             .font(.label)
             .foregroundStyle(Ink.ink)
+            .tint(Ink.action.color)
             .onPaper()
             .navigationTitle(memory == nil ? "Tell the Librarian" : "Correct")
             .navigationBarTitleDisplayMode(.inline)

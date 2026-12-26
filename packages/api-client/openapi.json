@@ -5743,6 +5743,36 @@
         ],
         "additionalProperties": false
       },
+      "NewPushApp": {
+        "type": "object",
+        "properties": {
+          "token": {},
+          "service": {
+            "type": "string",
+            "enum": [
+              "production",
+              "sandbox"
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "token",
+          "service",
+          "timeZone",
+          "name"
+        ],
+        "additionalProperties": false
+      },
       "NewPushDevice": {
         "type": "object",
         "properties": {
@@ -7103,10 +7133,14 @@
               "string",
               "null"
             ]
+          },
+          "apps": {
+            "type": "boolean"
           }
         },
         "required": [
-          "publicKey"
+          "publicKey",
+          "apps"
         ],
         "additionalProperties": false
       },
@@ -16578,7 +16612,7 @@
     "/push/key": {
       "get": {
         "operationId": "pushKey",
-        "summary": "The key a browser subscribes to pushes with",
+        "summary": "The key a browser subscribes to pushes with, and whether the iPhone app has pushes",
         "security": [
           {
             "session": []
@@ -16692,6 +16726,78 @@
                 "required": [
                   "endpoint",
                   "keys",
+                  "timeZone",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/push/apps": {
+      "post": {
+        "operationId": "addPushApp",
+        "summary": "Stores the iPhone app on this phone as a device that receives pushes",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{32,200}$"
+                  },
+                  "service": {
+                    "type": "string",
+                    "enum": [
+                      "production",
+                      "sandbox"
+                    ]
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "token",
+                  "service",
                   "timeZone",
                   "name"
                 ]

@@ -11,14 +11,40 @@ const PUSH_HOSTS =
 export function isPushService(endpoint: string): boolean {
   try {
     const url = new URL(endpoint);
-    return url.protocol === "https:" && !url.port && PUSH_HOSTS.test(url.hostname);
+    return (
+      url.protocol === "https:" &&
+      !url.port &&
+      PUSH_HOSTS.test(url.hostname) &&
+      // Apple's service for apps takes no browser's push.
+      !/^api\./.test(url.hostname)
+    );
   } catch {
     return false;
   }
 }
 
-/** The VAPID public key a browser subscribes with; null where pushes are not set up. */
-export const PushKey = z.object({ publicKey: z.string().nullable() });
+/**
+ * An iPhone app's device at Apple's own service (decision 1116): `api.sandbox.push.apple.com` for
+ * an app put on a phone from Xcode, `api.push.apple.com` for one from TestFlight or the App Store.
+ */
+const APP_SERVICES = {
+  production: "https://api.push.apple.com/3/device/",
+  sandbox: "https://api.sandbox.push.apple.com/3/device/",
+} as const;
+
+export function isAppDevice(endpoint: string): boolean {
+  return Object.values(APP_SERVICES).some((service) => endpoint.startsWith(service));
+}
+
+export function appEndpoint({ token, service }: Pick<NewPushApp, "token" | "service">): string {
+  return `${APP_SERVICES[service]}${token}`;
+}
+
+/**
+ * The VAPID public key a browser subscribes with, null where pushes to browsers are not set up;
+ * and whether pushes to the iPhone app are.
+ */
+export const PushKey = z.object({ publicKey: z.string().nullable(), apps: z.boolean() });
 export type PushKey = z.infer<typeof PushKey>;
 
 /** Body of `POST /push/devices`: the browser's subscription, its time zone and a name. */
@@ -31,6 +57,19 @@ export const NewPushDevice = z.object({
   name: z.string().trim().min(1).max(80),
 });
 export type NewPushDevice = z.infer<typeof NewPushDevice>;
+
+/** Body of `POST /push/apps`: the token Apple gave the app on this phone, and which service. */
+export const NewPushApp = z.object({
+  token: z
+    .string()
+    .regex(/^[0-9a-fA-F]{32,200}$/, "the token must be hexadecimal")
+    .transform((token) => token.toLowerCase()),
+  service: z.enum(["production", "sandbox"]),
+  timeZone: z.string().min(1).max(64),
+  /** What the device is called in "This device", such as "The app on iPhone". */
+  name: z.string().trim().min(1).max(80),
+});
+export type NewPushApp = z.infer<typeof NewPushApp>;
 
 export const PushDevice = z.object({
   id: z.string(),

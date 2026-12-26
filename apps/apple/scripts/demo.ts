@@ -19,6 +19,8 @@ import type {
   PageList,
   PdfLayout,
   PitchList,
+  PushDeviceList,
+  PushKey,
   SyncPage,
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
@@ -27,7 +29,7 @@ import * as F from "../../web/screens/fixtures";
 /** A recording, which the web's fixtures have only within a text. `DemoTransport` makes its file. */
 const RECORDING: Item = {
   ...(F.ITEMS[0] as Item),
-  id: "r1",
+  id: "rec1",
   type: "audio",
   title: "An afternoon in the print shop",
   author: "Ines Prado",
@@ -44,6 +46,9 @@ const ITEMS = [
   ),
   RECORDING,
 ];
+if (new Set(ITEMS.map((item) => item.id)).size < ITEMS.length) {
+  throw new Error("Two items of the demo library have one id.");
+}
 
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
@@ -203,9 +208,9 @@ export const DEMO = {
     "/items/*/content": content("demo", F.ARTICLE),
     "/items/p1/content": content("p1", PAPER),
     "/items/p1/layout": layout,
-    "/items/r1/content": content("r1", TRANSCRIPT),
+    "/items/rec1/content": content("rec1", TRANSCRIPT),
     "/items/v1/media": media("v1", { kind: "youtube", videoId: "aqz-KE-bpKQ" }),
-    "/items/r1/media": media("r1", { kind: "audio", src: "demo:recording" }),
+    "/items/rec1/media": media("rec1", { kind: "audio", src: "demo:recording" }),
     "/items/*/enrichment": F.ENRICHMENT,
     "/entries/*/content": F.entryContent("en1", "feed"),
     ...entryTexts,
@@ -224,6 +229,8 @@ export const DEMO = {
     "/pitches": { pitches: F.PITCHES } satisfies PitchList,
     "/drafts": { drafts: F.DRAFTS } satisfies DraftList,
     "/membership": F.MEMBERSHIP,
+    "/push/key": { publicKey: null, apps: true } satisfies PushKey,
+    "/push/devices": { devices: [] } satisfies PushDeviceList,
     "/membership/card": F.MEMBERSHIP_CARD,
     "/memories": { memories: F.OWNER_MEMORIES } satisfies OwnerMemoryList,
   },

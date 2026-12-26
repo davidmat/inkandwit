@@ -61,7 +61,7 @@ final class ScreensTests: XCTestCase {
         app.terminate()
 
         for (item, name, words) in [
-            ("p1", "pdf", "A demo page in place"), ("r1", "recording", "We print on Thursdays"),
+            ("p1", "pdf", "A demo page in place"), ("rec1", "recording", "We print on Thursdays"),
             ("v1", "video", "general methods"),
         ] {
             let media = open(["-item", item], dark: dark)
@@ -128,12 +128,18 @@ final class ScreensTests: XCTestCase {
             librarian.terminate()
         }
 
+        // A page that could not be read. The browser itself would ask its site.
+        let failed = open(["-item", "f1"], dark: dark)
+        XCTAssert(failed.buttons["Open the page"].waitForExistence(timeout: 60))
+        picture("failed", dark: dark)
+        failed.terminate()
+
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
             ("desk", "Why now"), ("draft", " characters"),
             ("deleted", "Crypto is the future"), ("membership", "Member since"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
-            ("publicist", "Most pitches a week"),
+            ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
         ] {
             let more = open(["-more", place], dark: dark)
             XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
@@ -304,7 +310,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testARecordingPlaysFromALineOfItsTranscript() {
-        let app = open(["-item", "r1"])
+        let app = open(["-item", "rec1"])
         let play = app.buttons["Play"]
         XCTAssert(play.waitForExistence(timeout: 60))
         let line = text(app, "When the second colour")

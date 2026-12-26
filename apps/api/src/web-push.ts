@@ -29,6 +29,22 @@ function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** A signed token of the kind both push services ask for (ES256). */
+export async function signToken(
+  key: CryptoKey,
+  header: Record<string, unknown>,
+  claims: Record<string, unknown>,
+): Promise<string> {
+  const part = (value: unknown) => base64url(encoder.encode(JSON.stringify(value)));
+  const signed = `${part(header)}.${part(claims)}`;
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    encoder.encode(signed),
+  );
+  return `${signed}.${base64url(new Uint8Array(signature))}`;
+}
+
 async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: number) {
   const key = await crypto.subtle.importKey("raw", ikm as BufferSource, "HKDF", false, [
     "deriveBits",
@@ -172,25 +188,16 @@ export async function vapidAuthorization(
   contact: string,
   at = Date.now(),
 ): Promise<string> {
-  const header = base64url(encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-  const claims = base64url(
-    encoder.encode(
-      JSON.stringify({
-        aud: new URL(endpoint).origin,
-        exp: Math.floor(at / 1000) + 12 * 3600,
-        sub: contact,
-      }),
-    ),
+  const token = await signToken(
+    key.privateKey,
+    { typ: "JWT", alg: "ES256" },
+    {
+      aud: new URL(endpoint).origin,
+      exp: Math.floor(at / 1000) + 12 * 3600,
+      sub: contact,
+    },
   );
-  const signed = `${header}.${claims}`;
-  const signature = new Uint8Array(
-    await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      key.privateKey,
-      encoder.encode(signed),
-    ),
-  );
-  return `vapid t=${signed}.${base64url(signature)}, k=${key.publicKey}`;
+  return `vapid t=${token}, k=${key.publicKey}`;
 }
 
 /**
