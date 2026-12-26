@@ -612,7 +612,8 @@ describe("a share of a page in a member's own store", () => {
     await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
       .bind(Date.now() + 86_400_000, cy.id)
       .run();
-    expect(await openReports(testEnv)).toBe(count - 1);
+    // The first page's count is of the marks: it still held the share of the page in Deleted.
+    expect(await openReports(testEnv)).toBe(count - 2);
     expect(await readReport(testEnv, admin, first.id)).toEqual(gone);
     expect(await readReportCopy(testEnv, admin, first.id)).toEqual(gone);
     // Nothing was written to the audit log for what was not shown.

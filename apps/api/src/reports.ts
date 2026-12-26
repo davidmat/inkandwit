@@ -324,12 +324,18 @@ async function sharedInStores(env: Reach, at: number): Promise<SharedRow[]> {
   return found.flatMap((share) => (share ? [share.row] : []));
 }
 
-/** How many pages are shared with the admin now. */
-export async function openReports(env: Reach, at = now()): Promise<number> {
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS n ${SHARED}`)
-    .bind(at)
-    .first<{ n: number }>();
-  return (row?.n ?? 0) + (await sharedInStores(env, at)).length;
+/**
+ * How many pages are shared with the admin now. The shares in stores are counted by their marks,
+ * and no store is asked: this is on the portal's first page, which must not wake a store for
+ * every share, nor wait for one that is away. So it can say one more than the list shows, for a
+ * share whose page went to Deleted, until the share runs out.
+ */
+export async function openReports(env: Pick<Env, "DB">, at = now()): Promise<number> {
+  const [here, marked] = await env.DB.batch<{ n: number }>([
+    env.DB.prepare(`SELECT COUNT(*) AS n ${SHARED}`).bind(at),
+    env.DB.prepare(`SELECT COUNT(*) AS n ${MARKED}`).bind(at),
+  ]);
+  return (here?.results[0]?.n ?? 0) + (marked?.results[0]?.n ?? 0);
 }
 
 /** The pages shared with the admin now, newest first. */
