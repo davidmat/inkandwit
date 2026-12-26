@@ -70,10 +70,18 @@ export function useStepCalls(calls: number = STEP_CALLS): void {
 const pageCalls = (page: Page | null) => (page === null ? 2 : 3);
 /** A step that died holds the move for this long. */
 const LEASE_MS = 5 * 60_000;
-/** Work that began before the library closed is waited for, and no longer than a stage's lease. */
+/**
+ * Work that began before the library closed is waited for, and no longer than a stage's lease:
+ * that is longer than an invocation of the queue or of the schedule lives (15 minutes), so
+ * whatever still says it is running then has no writer behind it.
+ */
 const WAIT_MS = STAGE_LEASE_MS;
-/** A request that was being answered when the library closed has ended by then. */
-const SETTLE_MS = SESSION_CHECK_MS;
+/**
+ * An instance of the Worker trusts a session, and with it what the account's flag said, for
+ * `SESSION_CHECK_MS`; a request it then answers may go on working for half a minute after its
+ * answer (`waitUntil`). So this long after the flag changed, no request acts on the old one.
+ */
+export const SETTLE_MS = SESSION_CHECK_MS + 30_000;
 const WAIT_SECONDS = 20;
 /** Steps that may fail one after another, and copies that may be begun again. */
 export const MOVE_TRIES = 5;
@@ -312,7 +320,15 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
         .bind(userId, at - STAGE_LEASE_MS)
         .first<{ busy: number }>();
       const settled = await librarianOf(env, userId, "shared").quiet(userId);
-      if (busy || !settled) return { again: WAIT_SECONDS };
+      // And so does a step of the schedule that chose its accounts before the library closed:
+      // it works through them with the database open, and a job's row does not show it.
+      const step = await env.DB.prepare(
+        `SELECT 1 AS busy FROM job_runs WHERE status = 'running' AND started_at <= ?1
+           AND started_at > ?2 LIMIT 1`,
+      )
+        .bind(began + SETTLE_MS, at - STAGE_LEASE_MS)
+        .first<{ busy: number }>();
+      if (busy || step || !settled) return { again: WAIT_SECONDS };
     }
     await save(env, userId, "state = 'copying', table_at = 0, row_at = 0, rows = 0");
     state = "copying";

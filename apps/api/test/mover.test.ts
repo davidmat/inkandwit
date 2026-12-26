@@ -4,7 +4,14 @@ import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
 import { runJob } from "../src/jobs";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
-import { askMove, MOVE_RESTARTS, moveOrder, moveStep, useStepCalls } from "../src/store/moves";
+import {
+  askMove,
+  MOVE_RESTARTS,
+  moveOrder,
+  moveStep,
+  SETTLE_MS,
+  useStepCalls,
+} from "../src/store/moves";
 import { tablesOf } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { addRows, NO_ROWS } from "../src/store/sums";
@@ -348,17 +355,53 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     const turned = await env.DB.prepare("SELECT turned_at FROM store_moves WHERE user_id = ?")
       .bind(jo.id)
       .first<number>("turned_at");
-    expect(await moveStep(testEnv, jo.id, (turned as number) + SESSION_CHECK_MS - 1000)).toEqual({
+    expect(await moveStep(testEnv, jo.id, (turned as number) + SETTLE_MS - 1000)).toEqual({
       again: 1,
     });
     expect(await kept(jo.id, env.DB)).toEqual(before);
-    expect(await moveStep(testEnv, jo.id, (turned as number) + SESSION_CHECK_MS)).toEqual({
+    expect(SETTLE_MS).toBeGreaterThan(SESSION_CHECK_MS);
+    expect(await moveStep(testEnv, jo.id, (turned as number) + SETTLE_MS)).toEqual({
       ended: "done",
     });
     queued.length = 0;
     forgetSessions();
     expect(count(await kept(jo.id, env.DB))).toBe(0);
     expect(await kept(jo.id, store(jo.id))).toEqual(before);
+  }, 120_000);
+
+  it("waits for a step of the schedule that began before the library closed", async () => {
+    const kim = await member("Kim, while a step runs");
+    const before = await kept(kim.id, env.DB);
+    const began = Date.now();
+    // A step that chose its accounts a moment ago, and is still working through them.
+    const run = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at)
+       VALUES (?1, 'encyclopedia', 'cron', 'running', ?2, ?2)`,
+    )
+      .bind(run, began - 1000)
+      .run();
+    try {
+      await askMove(testEnv, kim.id, began);
+      expect(await moveStep(testEnv, kim.id, began)).toEqual({ again: SETTLE_MS / 1000 });
+      // Minutes later it still runs: nothing is copied.
+      for (const minutes of [2, 5, 10]) {
+        expect(await moveStep(testEnv, kim.id, began + minutes * 60_000)).toEqual({ again: 20 });
+        expect(await move(kim.id)).toMatchObject({ state: "waiting", rows: 0 });
+      }
+      // It ended: the copy begins.
+      await env.DB.prepare("UPDATE job_runs SET status = 'ok', finished_at = ?2 WHERE id = ?1")
+        .bind(run, began + 11 * 60_000)
+        .run();
+      await moveStep(testEnv, kim.id, began + 11 * 60_000);
+      expect((await move(kim.id))?.rows).toBe(count(before));
+    } finally {
+      await env.DB.prepare("DELETE FROM job_runs WHERE id = ?").bind(run).run();
+    }
+    queued.length = 0;
+    // The move is not gone on with here: the library is the database's again.
+    await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(kim.id).run();
+    await putBack(kim.id);
   }, 120_000);
 
   it("gives back a library that says it is on its way when no move holds it", async () => {
