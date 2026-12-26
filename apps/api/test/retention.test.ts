@@ -589,6 +589,8 @@ describe("what is over by its age", () => {
       "history",
       "leftovers",
       "posts",
+      // How many libraries in a store of their own were asked to look now (decision 1151).
+      "stores",
     ]);
     expect(await old()).toBe(0);
   });

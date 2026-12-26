@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Bound, storeDatabase } from "./database";
@@ -230,6 +231,33 @@ export class MemberStore extends DurableObject<Env> {
       return { rows };
     } catch (error) {
       return { failed: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * The admin's "Run now" of a step (decision 370), for this store's library: the look the alarm
+   * makes, made now, with the step's own meaning of "now" (material is compiled before it has
+   * settled, a subscription is checked before it is due, a member who is away is read for). The
+   * alarm is set by what the look found, as after any other. False for another member's store,
+   * or when the look failed.
+   */
+  async lookNow(member: string, job: JobName): Promise<boolean> {
+    if (!(await this.isOf(member))) return false;
+    this.wake();
+    standInFor(this.ctx.storage, member);
+    const at = Date.now();
+    try {
+      const env = this.memberEnv(member);
+      const look = await memberSchedule(env, member, at, undefined, job);
+      const upkeep = await memberUpkeep(env, member, at, job);
+      const next =
+        look.next === null ? upkeep : upkeep === null ? look.next : Math.min(look.next, upkeep);
+      const set = await this.ctx.storage.getAlarm();
+      if (next !== null && (set === null || next < set)) await this.ctx.storage.setAlarm(next);
+      return true;
+    } catch (error) {
+      console.error('A store\'s look for "Run now" failed', job, error);
+      return false;
     }
   }
 
