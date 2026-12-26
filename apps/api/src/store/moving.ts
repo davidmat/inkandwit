@@ -27,12 +27,26 @@ export class LibraryMoving extends Error {
   }
 }
 
+/** A statement's keyword that changes a table, and what follows it where the table's name is. */
 const CHANGED =
-  /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`]?(\w+)/gi;
+  /\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+([^\s(,;]+)/gi;
 
-/** Whether a statement changes a table of a member's library. */
+/**
+ * Whether a statement changes a table of a member's library. A table this cannot place (a name
+ * no list of ours has) counts as one: the guard is all that holds a library still, so what it
+ * does not know it refuses.
+ */
 export function changesLibrary(sql: string): boolean {
-  for (const match of sql.matchAll(CHANGED)) if (PLACE[match[1] as string] === "store") return true;
+  for (const [, keyword, named] of sql.matchAll(CHANGED)) {
+    // `ON CONFLICT ... DO UPDATE SET` names no table: its statement's `INSERT INTO` did.
+    if (/^UPDATE$/i.test(keyword as string) && /^SET$/i.test(named as string)) continue;
+    // `main.items`, `"items"`, `[items]` and `` `items` `` are all the table `items`.
+    const table = (named as string)
+      .split(".")
+      .at(-1)
+      ?.replace(/["`[\]]/g, "");
+    if (PLACE[table ?? ""] !== "register" && PLACE[table ?? ""] !== "shared") return true;
+  }
   return false;
 }
 

@@ -3,7 +3,8 @@ import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type AgentTask, agentRuntime } from "../src/agent/runtime";
-import { AssistantService } from "../src/assistant-service";
+import { AssistantActions } from "../src/assistant";
+import { ACTIONS_THAT_CHANGE, AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
@@ -153,6 +154,14 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
         }),
       ask: () => service.ask(c, { question: "What is new?" }),
     };
+    // Every method of an assistant's actions is one of these changes, or one of its own helpers,
+    // which change nothing by themselves: a new one is put on either list by choice.
+    const helpers = ["itemOrigin", "log", "reasonOf"];
+    const methods = Object.getOwnPropertyNames(AssistantActions.prototype).filter(
+      (name) => name !== "constructor",
+    );
+    expect(methods.sort()).toEqual([...ACTIONS_THAT_CHANGE, ...helpers].sort());
+    expect(Object.keys(changes).sort()).toEqual([...ACTIONS_THAT_CHANGE, "ask"].sort());
     const wrong: string[] = [];
     for (const [name, change] of Object.entries(changes)) {
       const answer = JSON.stringify(await change());
@@ -254,11 +263,12 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
       LibraryMoving,
     );
     expect(() => moving.DB.exec("DELETE FROM items")).toThrow(LibraryMoving);
-    const read = await session
-      .prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
-      .bind(alice.id)
-      .first<number>("n");
-    expect(read).toBeGreaterThan(0);
+    // A read is prepared as ever. It is not run here: a session that ran leaves a table of the
+    // runtime's own in the test database, which the tests that read every table's columns
+    // are refused.
+    expect(() =>
+      session.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?"),
+    ).not.toThrow();
     await untouched();
   });
 
@@ -333,6 +343,17 @@ describe("a statement that changes a library", () => {
       "SELECT updated_at FROM items",
     ];
     for (const sql of leaves) expect(changesLibrary(sql), sql).toBe(false);
+    // However the table is written, and a table no list of ours has is refused too.
+    const written = [
+      "INSERT INTO main.items (id) VALUES (?)",
+      'UPDATE "items" SET title = ?',
+      "UPDATE [items] SET title = ?",
+      "DELETE FROM `items` WHERE user_id = ?",
+      'DELETE FROM main."items" WHERE user_id = ?',
+      "INSERT INTO nowhere (id) VALUES (?)",
+      "INSERT INTO usage (id) VALUES (?); DELETE FROM items",
+    ];
+    for (const sql of written) expect(changesLibrary(sql), sql).toBe(true);
   });
 
   it("is found in every statement of the source that names a library's table to change", () => {

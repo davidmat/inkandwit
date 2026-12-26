@@ -116,6 +116,23 @@ export async function assistantSignIn(c: Context<AppEnv>): Promise<Response> {
 
 const iso = (at: number) => new Date(at).toISOString();
 
+/**
+ * The actions of an assistant that change the library: every one of them, today. While a library
+ * is being moved each is answered with the moment's wait before it begins (`actions`). A test
+ * fails when `AssistantActions` has a method that is not here, so a new one is a choice.
+ */
+export const ACTIONS_THAT_CHANGE = [
+  "save",
+  "tag",
+  "highlight",
+  "annotate",
+  "addToCollection",
+  "acceptAcquisition",
+  "saveEntry",
+  "subscribe",
+  "commentOnPage",
+] as const satisfies readonly (keyof AssistantActions)[];
+
 export class AssistantService extends WorkerEntrypoint<Env> implements AssistantApi {
   async signIn(
     ticket: string,
@@ -327,9 +344,11 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     if (!isClosed(env.DB)) return actions;
     // The library is being moved into its store (#560): every change is answered at once, as a
     // refusal the assistant can tell its user, and nothing is begun.
+    // Only what is named as a change: anything else of the actions goes on as it is, and a
+    // change nobody named here is still refused where its statement is made (`closed`).
     return new Proxy(actions, {
       get: (target, name) =>
-        typeof target[name as keyof AssistantActions] === "function"
+        (ACTIONS_THAT_CHANGE as readonly PropertyKey[]).includes(name)
           ? async () => ({ error: MOVING })
           : target[name as keyof AssistantActions],
     });

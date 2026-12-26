@@ -588,8 +588,14 @@ export async function handleBatch(
         // The library is being moved into its store (#560): the stage waits, and this is no
         // try. The message is sent anew and this one acknowledged, which is safe because any
         // message may arrive twice; its job, if it has one, stays as it is.
-        await shared.INGEST.send(message.body, { delaySeconds: MOVING_WAIT_SECONDS });
-        message.ack();
+        // Should the queue not take it, this delivery stays and comes again: that is one of
+        // its tries, and still better than a stage run on a closed library.
+        try {
+          await shared.INGEST.send(message.body, { delaySeconds: MOVING_WAIT_SECONDS });
+          message.ack();
+        } catch {
+          message.retry({ delaySeconds: MOVING_WAIT_SECONDS });
+        }
         continue;
       }
       await runStage(env, message.body, deps);
