@@ -253,7 +253,10 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     // Through the queue, as it comes: the rows that were copied twice are there once.
     for (let turn = 0; turn < 50 && queued.length; turn++) await drainQueue();
     forgetSessions();
-    expect(await move(fay.id)).toMatchObject({ state: "done" });
+    // Also in the search index, which has no key of its own: the comparison found the two places
+    // alike at once.
+    expect(before.search_index?.length).toBeGreaterThan(0);
+    expect(await move(fay.id)).toMatchObject({ state: "done", restarts: 0 });
     expect(await flagOf(fay.id)).toBe("own");
     expect(await kept(fay.id, store(fay.id))).toEqual(before);
     expect(count(await kept(fay.id, env.DB))).toBe(0);

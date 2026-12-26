@@ -331,7 +331,7 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
         tableAt++;
         rowAt = 0;
       } else {
-        calls += await give(store, userId, table, page.rows);
+        calls += await give(store, userId, table, page);
         rowAt = page.last;
         rows += page.rows.length;
       }
@@ -518,6 +518,8 @@ async function leave(
 
 interface Page {
   rows: Record<string, unknown>[];
+  /** Each row's number in its table. */
+  numbers: number[];
   last: number;
 }
 
@@ -557,30 +559,35 @@ async function nextPage(
     )
     .bind(userId, after, last)
     .all<Record<string, unknown>>();
-  return { rows: results, last };
+  return { rows: results, numbers: sizes.slice(0, count).map((row) => row.r), last };
 }
 
 /**
- * Writes rows into the member's store, and answers how many times it asked the store. A row that
- * is there already is written over.
+ * Writes rows into the member's store, and answers how many times it asked the store. Each row
+ * is written under the number it has in the database, so a row that is there already is written
+ * over, also in a table with no key of its own (the search index): a page that is copied twice,
+ * after a step that died before it noted how far it got, is there once.
  */
 async function give(
   store: ReturnType<typeof storeOf>,
   userId: string,
   table: string,
-  rows: Record<string, unknown>[],
+  { rows, numbers }: Page,
 ): Promise<number> {
   let asks = 0;
   for (let from = 0; from < rows.length; from += ROWS_A_CALL) {
-    const asked = rows.slice(from, from + ROWS_A_CALL).map((row) => {
+    const asked = rows.slice(from, from + ROWS_A_CALL).map((row, at) => {
       const columns = Object.keys(row);
       return {
-        sql: `INSERT OR REPLACE INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-        // D1 reads a blob as an array of numbers.
-        values: columns.map((column) => {
-          const value = row[column];
-          return (Array.isArray(value) ? new Uint8Array(value).buffer : value) as Bound;
-        }),
+        sql: `INSERT OR REPLACE INTO ${table} (rowid, ${columns.join(", ")}) VALUES (?, ${columns.map(() => "?").join(", ")})`,
+        values: [
+          numbers[from + at] as number,
+          // D1 reads a blob as an array of numbers.
+          ...columns.map((column) => {
+            const value = row[column];
+            return (Array.isArray(value) ? new Uint8Array(value).buffer : value) as Bound;
+          }),
+        ],
       };
     });
     const answer: { failed?: string } = await store.statements(userId, asked);
