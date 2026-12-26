@@ -4,6 +4,9 @@ import { SETTLE_MS } from "../encyclopedia/pending";
 import { type Bound, storeDatabase } from "./database";
 import { schemaOf, standInFor, upToDate } from "./schema";
 
+/** The longest a store waits between looks that fail, before it stops looking by itself. */
+const GIVE_UP_MS = 24 * 3600_000;
+
 /** The header in which the door names the member a request is for. Only the door writes it. */
 export const MEMBER_HEADER = "Library-Member";
 
@@ -112,6 +115,24 @@ export class MemberStore extends DurableObject<Env> {
   }
 
   /**
+   * When to look again after a look that failed: at the schedule's next step, then twice as
+   * long each time, and after a wait of a day not at all. A look that keeps failing (the
+   * register away, a statement that breaks) cannot say whether its member is here, so it must
+   * not keep the store of a member who is away awake for good (decision 990): the member's
+   * next request or the next mark sets the alarm again.
+   */
+  private async afterFailure(at: number): Promise<number | null> {
+    const failed = (await this.ctx.storage.get<number>("failed")) ?? 0;
+    const wait = TICK_MS * 2 ** failed;
+    if (wait > GIVE_UP_MS) {
+      await this.ctx.storage.delete("failed");
+      return null;
+    }
+    await this.ctx.storage.put("failed", failed + 1);
+    return at + wait;
+  }
+
+  /**
    * The store's own scheduled work (#557): what the schedule's steps do for the accounts they
    * choose from the shared database, done for this store's member. It sets its next alarm
    * itself, or none.
@@ -122,11 +143,14 @@ export class MemberStore extends DurableObject<Env> {
     this.wake();
     standInFor(this.ctx.storage, member);
     const at = Date.now();
-    // A look that fails is tried again at the schedule's next step, not at once.
-    const next = await memberSchedule(this.memberEnv(member), member, at).catch((error) => {
+    let next: number | null;
+    try {
+      next = await memberSchedule(this.memberEnv(member), member, at);
+      await this.ctx.storage.delete("failed");
+    } catch (error) {
       console.error("A store's scheduled work failed", error);
-      return at + TICK_MS;
-    });
+      next = await this.afterFailure(at);
+    }
     this.marked = false;
     if (next !== null) await this.ctx.storage.setAlarm(next);
   }

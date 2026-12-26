@@ -5,7 +5,7 @@
  */
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
 import { librarianSchedule, publicistSchedule, TICK_MS } from "../src/agent/schedule";
 import { pendingStatements, SETTLE_MS } from "../src/encyclopedia/pending";
@@ -162,5 +162,42 @@ describe("a store's alarm", () => {
     await publicistSchedule(testEnv, runtime, at, { force: true });
     expect(asked).toEqual(expect.arrayContaining(["review", "pitches"]));
     queued.length = 0;
+  });
+
+  it("waits longer after each look that fails, and then stops looking by itself", async () => {
+    // The register is away: the store cannot learn whether its member is here.
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      VECTORS: testEnv.VECTORS,
+      INGEST: testEnv.INGEST,
+      DB: new Proxy(env.DB, {
+        get(db, name) {
+          if (name === "prepare")
+            return () => {
+              throw new Error("the register is away");
+            };
+          const value = Reflect.get(db, name);
+          return typeof value === "function" ? value.bind(db) : value;
+        },
+      }),
+    }));
+    onTestFinished(() =>
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      })),
+    );
+    const waits: (number | null)[] = [];
+    for (let look = 0; look < 9; look++) {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      const at = Date.now();
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      const next = await alarm();
+      waits.push(next === null ? null : Math.round((next - at) / TICK_MS));
+      if (next === null) break;
+    }
+    // A quarter of an hour, doubled up to a day, and then none: a request or a mark wakes it.
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
   });
 });
