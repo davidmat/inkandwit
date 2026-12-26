@@ -183,7 +183,7 @@ private struct PitchCard: View {
                 .accessibilityAddTraits(.isHeader)
             Text(pitch.angle).font(.prose).foregroundStyle(Ink.inkReading)
             Text("Why now: \(pitch.whyNow)").font(.label).foregroundStyle(Ink.ink)
-            DisclosureGroup("Claims, checked by the Librarian") {
+            DisclosureGroup {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(pitch.claims.enumerated()), id: \.offset) { _, claim in
                         VStack(alignment: .leading, spacing: 6) {
@@ -194,6 +194,8 @@ private struct PitchCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 8)
+            } label: {
+                Text("Claims, checked by the Librarian").foregroundStyle(Ink.ink)
             }
             .font(.label)
             .tint(Ink.link.color)

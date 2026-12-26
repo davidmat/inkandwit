@@ -106,6 +106,7 @@ extension View {
     /// A row of a list on the paper, as the Library's rows are set.
     func paperRow() -> some View {
         listRowBackground(Color.clear)
+            .listRowSeparator(.hidden, edges: .top)
             .listRowSeparatorTint(Ink.hairline.color)
             .listRowInsets(
                 EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))

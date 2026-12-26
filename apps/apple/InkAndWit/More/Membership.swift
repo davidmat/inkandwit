@@ -76,7 +76,9 @@ private struct MembershipPage: View {
 
     var body: some View {
         List {
+            // Not a row: a row is clipped to its section's corners, and the card has its own.
             Section {
+            } header: {
                 Group {
                     if let card = model.card {
                         PrintedCard(card: card)
@@ -87,8 +89,8 @@ private struct MembershipPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 200)
+                .textCase(nil)
                 .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
             }
             Section {
                 ForEach(MembershipPart.allCases) { part in
@@ -101,6 +103,7 @@ private struct MembershipPage: View {
                     }
                 }
             }
+            .raisedRows()
             Section {
                 ForEach(Self.onTheWeb, id: \.0) { id, words in
                     Link(destination: Self.address(id)) {
@@ -110,8 +113,10 @@ private struct MembershipPage: View {
             } header: {
                 Text("In the web app").font(.meta)
             }
+            .raisedRows()
         }
         .font(.label)
+        .foregroundStyle(Ink.ink)
         .onPaper()
         .navigationTitle("Membership")
         .navigationBarTitleDisplayMode(.inline)
@@ -293,10 +298,13 @@ private struct SettingsPage: View {
     var body: some View {
         Loaded(thing: model.isRead, failure: model.failure, load: model.load) { _ in
             Form {
-                if let refusal = model.refusal {
-                    Text(refusal).foregroundStyle(Ink.danger)
+                Group {
+                    if let refusal = model.refusal {
+                        Text(refusal).foregroundStyle(Ink.danger)
+                    }
+                    if part == .librarian { librarian } else { publicist }
                 }
-                if part == .librarian { librarian } else { publicist }
+                .raisedRows()
             }
             .font(.label)
             .foregroundStyle(Ink.ink)
@@ -477,6 +485,7 @@ private struct AboutPage: View {
                     Label("Your interest profile is in the web app", systemImage: "safari")
                 }
                 .font(.label)
+                .foregroundStyle(Ink.ink)
                 .paperRow()
             }
             .listStyle(.plain)
@@ -608,22 +617,25 @@ private struct MemorySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if memory == nil {
-                    Picker("Kind", selection: $kind) {
-                        ForEach(OwnerMemoryKind.all, id: \.self) { Text($0.words).tag($0) }
+                Group {
+                    if memory == nil {
+                        Picker("Kind", selection: $kind) {
+                            ForEach(OwnerMemoryKind.all, id: \.self) { Text($0.words).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
-                }
-                TextField("What the Librarian should know", text: $words, axis: .vertical)
-                    .font(.prose)
-                    .lineLimit(3...8)
-                if kind != .fact {
-                    Toggle(kind == .task ? "Due on a day" : "On a day", isOn: $hasDay)
-                    if hasDay {
-                        DatePicker("Day", selection: $day, displayedComponents: .date)
+                    TextField("What the Librarian should know", text: $words, axis: .vertical)
+                        .font(.prose)
+                        .lineLimit(3...8)
+                    if kind != .fact {
+                        Toggle(kind == .task ? "Due on a day" : "On a day", isOn: $hasDay)
+                        if hasDay {
+                            DatePicker("Day", selection: $day, displayedComponents: .date)
+                        }
                     }
+                    if let error { Text(error).foregroundStyle(Ink.danger) }
                 }
-                if let error { Text(error).foregroundStyle(Ink.danger) }
+                .raisedRows()
             }
             .font(.label)
             .foregroundStyle(Ink.ink)

@@ -120,55 +120,59 @@ struct AccountSheet: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(app.me?.name ?? "Your library").font(.heading)
-                        Text(AppEnvironment.web.host() ?? "").font(.meta)
-                            .foregroundStyle(Ink.inkMuted)
+                Group {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(app.me?.name ?? "Your library").font(.heading)
+                            Text(AppEnvironment.web.host() ?? "").font(.meta)
+                                .foregroundStyle(Ink.inkMuted)
+                        }
+                        .foregroundStyle(Ink.ink)
                     }
-                    .foregroundStyle(Ink.ink)
-                }
-                Section {
-                    ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
-                        place in
-                        NavigationLink(value: place) {
-                            Label(place.words, systemImage: place.symbol)
+                    Section {
+                        ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
+                            place in
+                            NavigationLink(value: place) {
+                                Label(place.words, systemImage: place.symbol)
+                            }
                         }
                     }
-                }
-                Section {
-                    Link(destination: AppEnvironment.web) {
-                        Label("Open the web app", systemImage: "safari")
-                    }
-                }
-                Section {
-                    Button("Sign out", role: .destructive) {
-                        isLeaving = true
-                        Task {
-                            unsaved = await app.stillWaiting()
-                            if unsaved == 0 { await app.signOut() }
+                    Section {
+                        Link(destination: AppEnvironment.web) {
+                            Label("Open the web app", systemImage: "safari")
                         }
                     }
-                    .alert(
-                        unsaved == 1
-                            ? "Something you did offline is not saved yet."
-                            : "\(unsaved) things you did offline are not saved yet.",
-                        isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
-                    ) {
-                        Button("Sign out and delete", role: .destructive) {
-                            Task { await app.signOut() }
+                    Section {
+                        Button("Sign out", role: .destructive) {
+                            isLeaving = true
+                            Task {
+                                unsaved = await app.stillWaiting()
+                                if unsaved == 0 { await app.signOut() }
+                            }
                         }
-                        Button("Stay signed in", role: .cancel) { isLeaving = false }
-                    } message: {
-                        Text("Ink & Wit saves them when you open it with a connection.")
+                        .alert(
+                            unsaved == 1
+                                ? "Something you did offline is not saved yet."
+                                : "\(unsaved) things you did offline are not saved yet.",
+                            isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
+                        ) {
+                            Button("Sign out and delete", role: .destructive) {
+                                Task { await app.signOut() }
+                            }
+                            Button("Stay signed in", role: .cancel) { isLeaving = false }
+                        } message: {
+                            Text("Ink & Wit saves them when you open it with a connection.")
+                        }
+                        .foregroundStyle(Ink.danger)
+                        .disabled(isLeaving)
+                    } footer: {
+                        Text(version).font(.meta)
                     }
-                    .foregroundStyle(Ink.danger)
-                    .disabled(isLeaving)
-                } footer: {
-                    Text(version).font(.meta)
                 }
+                .raisedRows()
             }
             .font(.label)
+            .foregroundStyle(Ink.ink)
             .onPaper()
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
