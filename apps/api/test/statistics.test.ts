@@ -546,6 +546,33 @@ describe("the statistics of a library in a store", () => {
     expect((await sums()).results).toEqual(sum.results);
   });
 
+  it("adds nothing to a day that closed before a library was moved into its store", async () => {
+    const day = Date.UTC(2011, 8, 5);
+    const gus = await memberAt("Gus", day - 40 * DAY);
+    const kept = await item(gus.id, day + HOUR);
+    // The day is counted from the database, where the library is, and closes.
+    const next = day + DAY + CLOSES_AFTER_MS + HOUR;
+    await settle(next);
+    const closed = await figuresOn(day, day + HOUR);
+    expect(closed).toMatchObject({ "items.saved": 1, "members.active": 1 });
+
+    // The library moves. What its store tells first is no difference for a day counted already.
+    await moveToStore(gus.id);
+    const library = libraryOf(testEnv, gus.id, "own");
+    const told = await tellStatistics(library, gus.id, {}, next);
+    expect(told[day]).toMatchObject({ "items.saved": 1 });
+    expect(await figuresOn(day, day + HOUR)).toEqual(closed);
+    // What it tells of that day afterwards is one, and is added.
+    await staged(library, gus.id, kept, "extract", day + 23 * HOUR);
+    await tellStatistics(library, gus.id, told, next);
+    expect(await figuresOn(day, day + HOUR)).toEqual({
+      ...closed,
+      "pipeline.extract.done": 1,
+      "pipeline.extract.ms": 1000,
+      "pipeline.extract.timed": 1,
+    });
+  });
+
   it("is told by the store itself when it looks at its work", async () => {
     const eve = await createUser("Eve");
     const at = Date.now();

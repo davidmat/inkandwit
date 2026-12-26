@@ -367,6 +367,10 @@ export async function tellStatistics(
   });
 
   const register = registerOf(library);
+  // A store that never told holds a library that was just moved in, or is new. A day that closed
+  // before it told was counted from the database's tables while the library was there, so its
+  // first telling adds nothing to one: only what it tells afterwards is a difference.
+  const first = Object.keys(told).length === 0;
   const statements: D1PreparedStatement[] = [];
   for (const [day, figures] of Object.entries(next)) {
     const before = told[day] ?? {};
@@ -374,7 +378,7 @@ export async function tellStatistics(
       const difference = (figures[metric] ?? 0) - (before[metric] ?? 0);
       if (difference === 0) continue;
       statements.push(register.prepare(STORE_ADD_SQL).bind(Number(day), metric, difference));
-      if (Number(day) !== NOW)
+      if (Number(day) !== NOW && !first)
         statements.push(register.prepare(CLOSED_ADD_SQL).bind(Number(day), metric, difference));
     }
   }
