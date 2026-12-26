@@ -11,8 +11,8 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   // The admin portal's.
   ...(
     "allowance answer app-health audit copy delete embed fair-use feeds integrations jobs shared-work " +
-    "letters limits members models open outside pause preview reembed remove repair reports " +
-    "requests reset revoke run signed-out statistics try websearch"
+    "letters limits members models move open outside pause preview reembed remove repair reports " +
+    "requests reset revoke run signed-out statistics stores try websearch"
   ).split(" "),
   // The test bench's.
   ..."c default new stop w workloads".split(" "),

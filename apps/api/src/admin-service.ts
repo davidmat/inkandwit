@@ -34,6 +34,7 @@ import type {
   ManagedFeedDetail,
   MemberChange,
   MemberLimits,
+  MovesAsked,
   OutsideReason,
   OutsideStore,
   PortalAdmin,
@@ -47,6 +48,7 @@ import type {
   PortalSession,
   PortalSharedWork,
   PortalStatistics,
+  PortalStores,
   PortalWays,
   Refused,
   ReportCopy,
@@ -80,6 +82,7 @@ import {
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { portalSharedWork, setSharedRemoved } from "./admin-shared";
+import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
@@ -649,6 +652,19 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const started = await runJobNow(this.env, actor, String(job));
     return "error" in started ? failed(started) : started;
+  }
+
+  async stores(token: string): Promise<Answer<PortalStores>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return portalStores(this.env.DB, actor.id);
+  }
+
+  async askMoves(token: string, who: MovesAsked): Promise<Answer<{ asked: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const asked = await askMoves(this.env, actor, String(who));
+    return "error" in asked ? failed(asked) : asked;
   }
 
   async audit(token: string, before?: string): Promise<Answer<AuditPage>> {

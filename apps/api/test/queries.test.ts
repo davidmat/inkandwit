@@ -116,6 +116,8 @@ const REASONS = {
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
   asked: "what a member asked of the admin, read through the admin's own door",
   held: "whether any library still holds a kept X post: it answers about posts, and names no member",
+  moves:
+    "how many moves into stores are under way, for the portal's Stores page: a number, through the admin's own door",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
@@ -150,6 +152,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   // A page shared with the admin, once its member stopped the share or its thirty days are over.
   "reports.ts: DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ? #a0d9f567": "over",
   "reports.ts: DELETE FROM report_marks WHERE expires_at <= ? #eeb7fc24": "over",
+  "admin-stores.ts: SELECT COUNT(*) AS n FROM store_moves WHERE ended_at IS NULL #7950c5c3":
+    "moves",
   // The moves under way, whoever's library: the step sends each its message again.
   "store/moves.ts: SELECT user_id, state, touched_at FROM store_moves WHERE ended_at IS NULL ORDER BY touched #936684da":
     "over",

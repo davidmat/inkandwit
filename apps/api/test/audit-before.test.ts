@@ -5,7 +5,7 @@
  * ahead of its batch, the moment a value read by a statement of its own would already be old.
  */
 import { env } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { type Actor, actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
@@ -17,7 +17,8 @@ import { setRequestsOpen } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
-import { createUser, testEnv } from "./helpers";
+import { askMove } from "../src/store/moves";
+import { createUser, queued, testEnv } from "./helpers";
 
 /** The database, running `first` once just ahead of the first batch. */
 function overtakenBy(first: () => Promise<unknown>): D1Database {
@@ -176,6 +177,32 @@ describe("the value before a change, in the audit log", () => {
     expect(await setInvitesLeft(env.DB, actor, member.id, 9)).toEqual({ error: "no such member" });
     expect(await records("member.allowance")).toHaveLength(2);
     expect(await records("member.invites")).toHaveLength(2);
+  });
+
+  it("holds for a library's move: how its last one ended, and no record of one under way", async () => {
+    const member = await createUser("Moved by the log");
+    onTestFinished(async () => {
+      await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(member.id).run();
+      // The move is not gone on with: its message is taken away.
+      queued.splice(0, queued.length, ...queued.filter((message) => message.stage !== "move"));
+    });
+    const ask = (db: D1Database) => askMove({ ...testEnv, DB: db }, member.id, Date.now(), actor);
+    // Its first move failed just ahead of the asking: the record says so.
+    const fails = () =>
+      env.DB.prepare(
+        `INSERT INTO store_moves (user_id, state, asked_at, ended_at, reason)
+         VALUES (?, 'failed', 1, 2, 'tries')`,
+      )
+        .bind(member.id)
+        .run();
+    expect(await ask(overtakenBy(fails))).toBe(true);
+    expect(await records("store.move")).toEqual([
+      { before: { store: "shared", move: "failed" }, after: { move: "asked" } },
+    ]);
+    // Asked for by somebody else just ahead: nothing is asked, and nothing recorded.
+    await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(member.id).run();
+    expect(await ask(overtakenBy(() => askMove(testEnv, member.id)))).toBe(false);
+    expect(await records("store.move")).toHaveLength(1);
   });
 
   it("holds for an account paused just before it is removed", async () => {

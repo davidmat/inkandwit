@@ -483,6 +483,7 @@ describe("what every answer carries", () => {
       "/reports/rep-2",
       "/data-requests",
       "/jobs",
+      "/stores",
       "/audit",
       "/signed-out",
     ];
@@ -1869,6 +1870,55 @@ describe("the pages", () => {
 
     const unknown = await post("/jobs/no-such-job/run", cookie);
     expect(unknown.status).toBe(404);
+  });
+
+  it("shows where the libraries live and asks for moves, the admin's own library first", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/stores", cookie)).text();
+    expect(html).toContain('<th scope="row">In the shared database</th><td class="num">14</td>');
+    expect(html).toContain("A step failed five times in a row");
+    expect(html).toContain("Move my own library");
+    expect(html).not.toContain('value="next"');
+    expect(html).not.toContain('http-equiv="refresh"');
+
+    // A value the form does not have asks for nothing, and neither does the next group while
+    // the admin's own library is the database's.
+    expect((await post("/stores/move", cookie, { who: "everyone" })).status).toBe(303);
+    expect(called("askMoves")).toEqual([]);
+    const early = await post("/stores/move", cookie, { who: "next" });
+    expect(early.status).toBe(409);
+    expect(await early.text()).toContain("Your own library moves first");
+
+    const mine = await post("/stores/move", cookie, { who: "mine" });
+    expect(mine.status).toBe(303);
+    expect(mine.headers.get("Location")).toBe("/stores");
+    const moving = await (await get("/stores", cookie)).text();
+    expect(moving).toContain("1 move under way");
+    expect(moving).toContain("Your own library is on its way");
+    expect(moving).not.toContain('action="/stores/move"');
+    expect(moving).toContain('<meta http-equiv="refresh" content="10"');
+    // Pressed twice, from a page that was still open: nothing is asked, and the page says so.
+    const twice = await post("/stores/move", cookie, { who: "mine" });
+    expect(twice.status).toBe(200);
+    expect(await twice.text()).toContain("Nothing was asked for");
+
+    // It arrived: the others go a group at a press.
+    library.storeState = {
+      places: { shared: 13, moving: 0, own: 1 },
+      open: 0,
+      failed: [],
+      mine: "own",
+    };
+    const arrived = await (await get("/stores", cookie)).text();
+    expect(arrived).toContain("Move the next 10 libraries");
+    expect((await post("/stores/move", cookie, { who: "next" })).status).toBe(303);
+    expect(await (await get("/stores", cookie)).text()).toContain("10 moves under way");
+    expect(called("askMoves")).toEqual([
+      ["askMoves", "next"],
+      ["askMoves", "mine"],
+      ["askMoves", "mine"],
+      ["askMoves", "next"],
+    ]);
   });
 
   it("pages through the audit log", async () => {

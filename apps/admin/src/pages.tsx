@@ -54,6 +54,7 @@ export type Section =
   | "integrations"
   | "feeds"
   | "shared"
+  | "stores"
   | "models"
   | "jobs"
   | "audit";
@@ -120,6 +121,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/integrations", "Integrations", "integrations")}
             {nav("/feeds", "Feeds", "feeds")}
             {nav("/shared-work", "Shared work", "shared")}
+            {nav("/stores", "Stores", "stores")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
             <div class="who">
@@ -171,6 +173,7 @@ const ACTIONS: Record<string, string> = {
   "requests.set": "Opened or closed the request form",
   "ways.google": "Turned signing in with Google on or off",
   "job.run": "Ran a background job",
+  "store.move": "Asked for a library to be moved into its store",
   "letters.resend": "Sent failed work again",
   "letters.drop": "Deleted failed work",
   "member.pause": "Paused a member",

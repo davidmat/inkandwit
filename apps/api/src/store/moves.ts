@@ -20,7 +20,9 @@
  *
  * Nothing here reads a library's words into a log or the row: the row holds numbers.
  */
+import { MOVE_FAILURES, type MoveFailure } from "@library/schema";
 import { MEMBER_TABLES } from "../account-removal";
+import { type Actor, auditRecord } from "../admin-audit";
 import { librarianOf } from "../agent/runtime";
 import { SESSION_CHECK_MS } from "../auth";
 import { STAGE_LEASE_MS } from "../library";
@@ -32,9 +34,9 @@ import { addRows, NO_ROWS, type Sum } from "./sums";
 
 export type MoveMessage = { stage: "move"; userId: string };
 
+export type { MoveFailure };
 /** Why a move ended without the library in its store. */
-export const MOVE_FAILURES = ["differs", "tries", "account"] as const;
-export type MoveFailure = (typeof MOVE_FAILURES)[number];
+export { MOVE_FAILURES };
 
 type State = "asked" | "waiting" | "copying" | "checking" | "leaving" | "done" | "failed";
 
@@ -110,18 +112,54 @@ type MoveEnv = Pick<Env, "DB" | "MEMBER_STORE" | "LIBRARIAN" | "ENVIRONMENT" | "
 /**
  * Asks for a member's library to be moved. False when it is in its store already, on its way, or
  * the account is not one that can be moved. A move that failed before is asked for anew.
+ *
+ * Asked by an admin (`by`, decision 1164), the audit log gets its record in the batch of the
+ * asking, and only when the asking takes: with the account's id, and how its last move ended.
  */
-export async function askMove(env: MoveEnv, userId: string, at = now()): Promise<boolean> {
-  const asked = await env.DB.prepare(
+export async function askMove(
+  env: MoveEnv,
+  userId: string,
+  at = now(),
+  by?: Actor,
+): Promise<boolean> {
+  const ask = env.DB.prepare(
     `INSERT INTO store_moves (user_id, state, asked_at, touched_at)
      SELECT id, 'asked', ?2, ?2 FROM users WHERE id = ?1 AND store = 'shared' AND removal_at IS NULL
      ON CONFLICT (user_id) DO UPDATE SET state = 'asked', table_at = 0, row_at = 0, counts = '{}',
        sums = '', rows = 0, tries = 0, restarts = 0, lease_until = 0, asked_at = ?2, began_at = NULL,
        touched_at = ?2, turned_at = NULL, ended_at = NULL, reason = NULL
      WHERE store_moves.ended_at IS NOT NULL`,
-  )
-    .bind(userId, at)
-    .run();
+  ).bind(userId, at);
+  let asked: D1Result;
+  if (by) {
+    // The record goes ahead of the asking and reads what was there itself (decision 1030). Its
+    // condition is the asking's own: a library of the database's, an account that stays, and no
+    // move under way.
+    const record = auditRecord(
+      env.DB,
+      by,
+      "store.move",
+      userId,
+      {
+        beforeSql: {
+          sql: `(SELECT json_object('store', u.store, 'move',
+                   (SELECT m.state FROM store_moves m WHERE m.user_id = u.id))
+                 FROM users u WHERE u.id = ?)`,
+          binds: [userId],
+        },
+        after: { move: "asked" },
+      },
+      at,
+      {
+        sql: `EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.store = 'shared'
+                AND u.removal_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM store_moves m WHERE m.user_id = ?
+                AND m.ended_at IS NULL)`,
+        binds: [userId, userId],
+      },
+    );
+    asked = (await env.DB.batch([record, ask]))[1] as D1Result;
+  } else asked = await ask.run();
   if (!asked.meta.changes) return false;
   await env.INGEST.send({ stage: "move", userId } satisfies MoveMessage);
   return true;

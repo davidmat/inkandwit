@@ -15,6 +15,7 @@ import {
   integrationFigures,
   isRefused,
   MEMBERS_PAGE,
+  MOVES_AT_ONCE,
   type PortalIntegration,
   type PortalReport,
   type PortalStatistics,
@@ -87,12 +88,14 @@ afterEach(async () => {
     env.DB.prepare("DELETE FROM ai_settings_changes"),
     env.DB.prepare("DELETE FROM reembeds"),
     env.DB.prepare("DELETE FROM job_runs"),
+    // A move that was asked for here is not gone on with: its message is taken away below.
+    env.DB.prepare("DELETE FROM store_moves WHERE state = 'asked' AND ended_at IS NULL"),
   ]);
   forgetSettings();
   queued.splice(
     0,
     queued.length,
-    ...queued.filter((message) => (message as { stage: string }).stage !== "job"),
+    ...queued.filter((message) => !["job", "move"].includes((message as { stage: string }).stage)),
   );
 });
 
@@ -509,6 +512,9 @@ const CALLS: Record<
   setGoogle: (api, token) => api.setGoogle(token, false),
   jobs: (api, token) => api.jobs(token),
   runJob: (api, token) => api.runJob(token, "bulletin"),
+  stores: (api, token) => api.stores(token),
+  // The admin's own library: the next group would be other tests' members.
+  askMoves: (api, token) => api.askMoves(token, "mine"),
   reports: (api, token) => api.reports(token),
   report: (api, token) => api.report(token, "no-such-report"),
   reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
@@ -721,6 +727,7 @@ describe("the audit log", () => {
       "requests",
       "ways",
       "jobs",
+      "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
       "reports",
@@ -774,6 +781,105 @@ describe("the audit log", () => {
       if (READS.includes(name)) expect(added, name).toBe(0);
       else expect(added, name).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("asks for moves into stores, the admin's own library first, and records each", async () => {
+    const { admin, token } = await signedIn("Moves first");
+    const api = service();
+    const moves = async () =>
+      (await auditOf(admin.id)).filter((record) => record.action === "store.move");
+    const before = await api.stores(token);
+    if (isRefused(before)) throw new Error("refused");
+    expect(before.mine).toBe("shared");
+    expect(before.places.shared).toBeGreaterThan(0);
+
+    // Nobody else's is asked for while the admin's own library is the database's.
+    expect(await api.askMoves(token, "next")).toEqual({
+      error: "Your own library moves first: the others wait for it.",
+    });
+    expect(await api.askMoves(token, "everyone" as never)).toEqual({ error: "no such group" });
+    expect(await moves()).toEqual([]);
+    expect(queued.filter((message) => message.stage === "move")).toEqual([]);
+
+    expect(await api.askMoves(token, "mine")).toEqual({ asked: 1 });
+    expect(queued.filter((message) => message.stage === "move")).toEqual([
+      { stage: "move", userId: admin.id },
+    ]);
+    // On its way from the asking on, before the queue has taken the move up and the account
+    // says so: the page offers the button once.
+    expect(await api.stores(token)).toMatchObject({
+      open: before.open + 1,
+      mine: "moving",
+      places: {
+        shared: before.places.shared - 1,
+        moving: before.places.moving + 1,
+        own: before.places.own,
+      },
+    });
+    // And once the account itself says so, with its move still open.
+    await env.DB.prepare("UPDATE users SET store = 'moving' WHERE id = ?").bind(admin.id).run();
+    expect(await api.stores(token)).toMatchObject({
+      mine: "moving",
+      places: { moving: before.places.moving + 1 },
+    });
+    // Turned, with its rows still leaving the database: the library lives in its store.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(admin.id),
+      env.DB.prepare("UPDATE store_moves SET state = 'leaving' WHERE user_id = ?").bind(admin.id),
+    ]);
+    expect(await api.stores(token)).toMatchObject({
+      mine: "own",
+      places: { moving: before.places.moving, own: before.places.own + 1 },
+    });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(admin.id),
+      env.DB.prepare("UPDATE store_moves SET state = 'asked' WHERE user_id = ?").bind(admin.id),
+    ]);
+    // Pressed twice: the move under way is not asked for again, and nothing more is recorded.
+    expect(await api.askMoves(token, "mine")).toEqual({ asked: 0 });
+    expect((await moves()).map((r) => [r.subject, r.before, r.after])).toEqual([
+      [admin.id, { store: "shared", move: null }, { move: "asked" }],
+    ]);
+
+    // Its library lives in its store, as after the move: the next group is the oldest accounts
+    // still in the database, those never asked before one whose move failed.
+    const failed = await createUser("Failed before");
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(admin.id),
+      env.DB.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(admin.id),
+      env.DB.prepare(
+        `INSERT INTO store_moves (user_id, state, asked_at, ended_at, reason)
+         VALUES (?, 'failed', 1, 2, 'differs')`,
+      ).bind(failed.id),
+    ]);
+    onTestFinished(async () => {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(admin.id),
+        env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(failed.id),
+      ]);
+    });
+    queued.length = 0;
+    const waiting = await api.stores(token);
+    if (isRefused(waiting)) throw new Error("refused");
+    expect(waiting.mine).toBe("own");
+    expect(waiting.places.own).toBe(before.places.own + 1);
+    expect(waiting.failed.find((row) => row.reason === "differs")?.libraries).toBeGreaterThan(0);
+    const { results: oldest } = await env.DB.prepare(
+      `SELECT u.id FROM users u WHERE u.store = 'shared' AND u.removal_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM store_moves m WHERE m.user_id = u.id)
+       ORDER BY u.created_at, u.id LIMIT ?`,
+    )
+      .bind(MOVES_AT_ONCE)
+      .all<{ id: string }>();
+    expect(oldest).toHaveLength(MOVES_AT_ONCE);
+
+    expect(await api.askMoves(token, "next")).toEqual({ asked: MOVES_AT_ONCE });
+    const asked = queued.flatMap((message) => (message.stage === "move" ? [message.userId] : []));
+    expect(asked).toEqual(oldest.map((row) => row.id));
+    expect(asked).not.toContain(failed.id);
+    expect((await moves()).slice(1).map((r) => r.subject)).toEqual(asked);
+    // The log has the accounts' ids and no name.
+    expect(JSON.stringify(await moves())).not.toContain("Failed before");
   });
 
   it("removes all shared work made from an address, under its hash and never the address", async () => {

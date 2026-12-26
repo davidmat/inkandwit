@@ -22,6 +22,7 @@ import type {
   MemberChange,
   MemberLimits,
   MemberState,
+  MovesAsked,
   OutsideReason,
   OutsideStore,
   PortalAdmin,
@@ -33,9 +34,16 @@ import type {
   PortalReportDetail,
   PortalSharedWork,
   PortalStatistics,
+  PortalStores,
   PortalWays,
 } from "@library/schema";
-import { FairUse, OUTSIDE_REASONS, OUTSIDE_STORES, REMOVAL_GRACE_DAYS } from "@library/schema";
+import {
+  FairUse,
+  MOVES_AT_ONCE,
+  OUTSIDE_REASONS,
+  OUTSIDE_STORES,
+  REMOVAL_GRACE_DAYS,
+} from "@library/schema";
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
@@ -340,6 +348,13 @@ export class Library implements AdminApi {
     ],
     embedDimensions: 1024,
     reembed: null,
+  };
+  /** Where the libraries live: one move failed before. */
+  storeState: PortalStores = {
+    places: { shared: 14, moving: 0, own: 0 },
+    open: 0,
+    failed: [{ reason: "tries", libraries: 1 }],
+    mine: "shared",
   };
   jobList: JobState[] = [
     {
@@ -979,6 +994,30 @@ export class Library implements AdminApi {
   }
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async stores(token: string) {
+    return this.#call(token, "stores", [], () => structuredClone(this.storeState));
+  }
+  /** As the service does: the admin's own library first, then a group of the others. */
+  async askMoves(token: string, who: MovesAsked) {
+    return this.#call(token, "askMoves", [who], () => {
+      const state = this.storeState;
+      if (who === "mine") {
+        if (state.mine !== "shared") return { asked: 0 };
+        state.mine = "moving";
+        state.places.shared -= 1;
+        state.places.moving += 1;
+        state.open += 1;
+        return { asked: 1 };
+      }
+      if (state.mine !== "own")
+        return { error: "Your own library moves first: the others wait for it." };
+      const asked = Math.min(MOVES_AT_ONCE, state.places.shared);
+      state.places.shared -= asked;
+      state.places.moving += asked;
+      state.open += asked;
+      return { asked };
+    });
   }
   async dataRequests(token: string) {
     return this.#call(token, "dataRequests", [], () => this.dataRequestList);

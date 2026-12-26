@@ -323,6 +323,7 @@ describe("the portal in a browser", () => {
         "/data-requests",
         "/models",
         "/jobs",
+        "/stores",
         "/audit",
       ]) {
         await page.goto(`${PORTAL}${path}`);
