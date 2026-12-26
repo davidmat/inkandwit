@@ -132,6 +132,11 @@ export const KEPT: Record<string, Kept> = {
     what: "A page shared with the admin with Report a problem",
   },
 
+  store_moves: {
+    how: WITH_ACCOUNT,
+    what: "How the move of a library into its member's own store went: how far, and how it ended",
+  },
+
   report_marks: {
     how: "As long as the share it points to",
     what: "Where a page shared with the admin is: whose, and until when",

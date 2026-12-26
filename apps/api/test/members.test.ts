@@ -539,6 +539,7 @@ async function everyTable(userId: string, library: { page: string; highlight: st
       { id: newId(), challenge: "challenge", purpose: "sign-in", expires_at: at },
     ],
     ["report_marks", { id: newId(), expires_at: at }],
+    ["store_moves", { asked_at: at }],
     [
       "dead_letters",
       { id: newId(), kind: "enrich", message: '{"stage":"enrich"}', created_at: at },

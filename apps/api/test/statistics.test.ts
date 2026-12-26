@@ -24,9 +24,10 @@ import {
 } from "../src/statistics";
 import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
+import { askMove, moveStep } from "../src/store/moves";
 import { libraryOf } from "../src/store/remote";
 import { newId } from "../src/util";
-import { createUser, testEnv } from "./helpers";
+import { createUser, queued, testEnv } from "./helpers";
 import { moveToStore } from "./store-copy";
 
 const DAY = 86_400_000;
@@ -584,6 +585,38 @@ describe("the statistics of a library in a store", () => {
       "pipeline.extract.ms": 1000,
       "pipeline.extract.timed": 1,
     });
+  });
+
+  it("counts a day once when a library moves into its store while the day is open", async () => {
+    const day = Date.UTC(2012, 4, 7);
+    const noon = day + 12 * HOUR;
+    const ida = await memberAt("Ida", day - 40 * DAY);
+    await item(ida.id, day + HOUR);
+    await item(ida.id, day + 2 * HOUR);
+    await settle(noon);
+    const open = await figuresOn(day, noon);
+    expect(open).toMatchObject({ "items.saved": 2, "members.active": 1 });
+
+    // The mover (#560) takes the rows out of the database in the step that turns the flag, and
+    // only then is the store asked to look: what it tells first is what the database lost.
+    expect(await askMove(testEnv, ida.id)).toBe(true);
+    for (let at = Date.now(), step = 0; step < 50; step++) {
+      at += 60_000;
+      if ("ended" in (await moveStep(testEnv, ida.id, at))) break;
+    }
+    for (let i = queued.length - 1; i >= 0; i--)
+      if (queued[i]?.stage === "move") queued.splice(i, 1);
+    expect(
+      await env.DB.prepare("SELECT store FROM users WHERE id = ?").bind(ida.id).first("store"),
+    ).toBe("own");
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+        .bind(ida.id)
+        .first("n"),
+    ).toBe(0);
+    await tellStatistics(libraryOf(testEnv, ida.id, "own"), ida.id, undefined, noon);
+    await settle(noon + OPEN_EVERY_MS);
+    expect(await figuresOn(day, noon + OPEN_EVERY_MS)).toEqual(open);
   });
 
   it("is told by the store itself when it looks at its work", async () => {

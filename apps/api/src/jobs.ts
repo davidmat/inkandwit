@@ -6,6 +6,7 @@
  * a pipeline stage being worked on is held by its lease, and the agents' runs carry operation ids
  * that make a second call in the same day (week, hour) the same run.
  */
+
 import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
 import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
@@ -32,6 +33,7 @@ import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
 import { storeOf } from "./store/door";
+import { sendMoves } from "./store/moves";
 import { retryUnrendered } from "./unrendered";
 import { errorText, newId, now } from "./util";
 
@@ -198,6 +200,10 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
       await forgetReportMarks(env.DB, at);
       return { ...(await runRemovals(env, at)), requests, invites, links, trips, reports };
     }
+    case "moves":
+      // Sends the message of a move that a row alone asked for, or that got nowhere for a
+      // while. "Run now" sends nothing sooner: a move that is at work holds itself.
+      return sendMoves(env, at);
   }
 }
 

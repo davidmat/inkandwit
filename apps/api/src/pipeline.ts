@@ -50,6 +50,7 @@ import { freshReferences } from "./references";
 import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { registerOf } from "./store/database";
+import { type MoveMessage, moveStep } from "./store/moves";
 import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
 import { now, sha256Hex } from "./util";
@@ -76,6 +77,8 @@ type Work =
   | { stage: "ground"; userId: string; pitchId: string; check: number }
   /** One batch of re-embedding an account after the embedding model changed (decision 179). */
   | ReembedMessage
+  /** A part of the move of a library into its member's store (`store/moves.ts`, #560). */
+  | MoveMessage
   | CheckMessage;
 
 /** The job of a message about an item (`Stage` in library.ts). */
@@ -190,6 +193,8 @@ export const BUSY_RETRY_SECONDS = STAGE_LEASE_MS / 1000 + 60;
 export class StageBusy extends Error {}
 
 export async function runStage(env: Env, message: PipelineMessage, deps: StageDeps): Promise<void> {
+  // A move is no stage of a library: `handleBatch` gives it to the mover before it comes here.
+  if (message.stage === "move") return;
   if (message.stage === "reembed") {
     // The admin's change of embedding model reaches a paused library too, or its search would
     // find nothing once it is resumed. An account that is being deleted is left out, and its
@@ -583,6 +588,13 @@ export async function handleBatch(
     // database, or the member's store once the library is their own.
     let env = shared;
     try {
+      if (message.body.stage === "move") {
+        // The mover works on the database and the store both, whatever the member's flag says,
+        // and keeps how far it got in its own row: it sends itself again.
+        await moveStep(shared, message.body.userId);
+        message.ack();
+        continue;
+      }
       env = await memberEnv(shared, messageUser(message.body));
       if (isClosed(env.DB)) {
         // The library is being moved into its store (#560): the stage waits, and this is no
@@ -618,7 +630,8 @@ export async function handleBatch(
         body.stage === "index" ||
         body.stage === "check" ||
         body.stage === "ground" ||
-        body.stage === "reembed"
+        body.stage === "reembed" ||
+        body.stage === "move"
       ) {
         // One sent again after an outage has fewer tries than the queue gives: it is kept here.
         if (final && body.again) await keepDeadLetters(shared.DB, [message]);

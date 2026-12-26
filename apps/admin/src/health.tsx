@@ -60,6 +60,7 @@ const LETTERS: Record<string, string> = {
   ground: "Checking a pitch",
   check: "Reading a source of Periodicals",
   reembed: "Making the search index again",
+  move: "Moving a library into its own store",
   job: "A background job you asked for",
 };
 

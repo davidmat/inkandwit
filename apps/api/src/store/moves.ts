@@ -1,0 +1,442 @@
+/**
+ * The mover: a member's library goes from the shared database into the member's own store
+ * (decisions 998 and 1158, `docs/member-stores.md`, "The mover, as built").
+ *
+ * A move is a row of `store_moves` in the register and a message of the queue, `move`, that does
+ * a part and sends itself again:
+ *
+ * 1. `asked`: the account's `store` becomes `moving`, which closes its library to every change
+ *    (decision 1157), and the store is emptied of whatever an earlier try left.
+ * 2. `waiting`: until the work that began before the library closed has ended.
+ * 3. `copying`: the rows, table by table, each after the tables it points to.
+ * 4. `checking`: each table is read again in both places and the count of its rows and a sum
+ *    over every value are compared. A difference begins the copy again.
+ * 5. One batch of the database then turns `store` to `own` and deletes the member's rows here.
+ *    The statement that turns it counts every table once more, so rows that came or went since
+ *    the comparison leave the flag as it was, and the copy begins again.
+ *
+ * Nothing here reads a library's words into a log or the row: the row holds numbers.
+ */
+import { MEMBER_TABLES } from "../account-removal";
+import { librarianOf } from "../agent/runtime";
+import { STAGE_LEASE_MS } from "../library";
+import { now } from "../util";
+import type { Bound } from "./database";
+import { storeOf } from "./door";
+import { PLACE, tablesOf } from "./places";
+import { addRows, NO_ROWS } from "./sums";
+
+export type MoveMessage = { stage: "move"; userId: string };
+
+/** Why a move ended without the library in its store. */
+export const MOVE_FAILURES = ["differs", "tries", "account"] as const;
+export type MoveFailure = (typeof MOVE_FAILURES)[number];
+
+type State = "asked" | "waiting" | "copying" | "checking" | "done" | "failed";
+
+interface Move {
+  user_id: string;
+  state: State;
+  table_at: number;
+  row_at: number;
+  counts: string;
+  rows: number;
+  tries: number;
+  restarts: number;
+  began_at: number | null;
+}
+
+/** How long one delivery works before it sends the next. */
+export const STEP_MS = 20_000;
+/** A step that died holds the move for this long. */
+const LEASE_MS = 5 * 60_000;
+/** Work that began before the library closed is waited for, and no longer than a stage's lease. */
+const WAIT_MS = STAGE_LEASE_MS;
+/** A request that was being answered when the library closed has ended by then. */
+const SETTLE_MS = 30_000;
+const WAIT_SECONDS = 20;
+/** Steps that may fail one after another, and copies that may be begun again. */
+export const MOVE_TRIES = 5;
+export const MOVE_RESTARTS = 2;
+/** Rows whose sizes are looked at for one page, and the text of one page, about. */
+const LOOK_AT = 500;
+const PAGE_BYTES = 1_000_000;
+/** Rows one statement of a store's batch writes are one: a row's values are its arguments. */
+const ROWS_A_CALL = 50;
+
+/**
+ * The library's tables in the order they are filled: an account's removal deletes a table before
+ * every table it points to, so the other way round fills each after what it points to. A table
+ * removal does not name goes last.
+ */
+export function moveOrder(): string[] {
+  const ordered = [...MEMBER_TABLES].reverse().filter((table) => PLACE[table] === "store");
+  const rest = tablesOf("store").filter((table) => !ordered.includes(table as never));
+  return [...ordered, ...rest];
+}
+
+type MoveEnv = Pick<Env, "DB" | "MEMBER_STORE" | "LIBRARIAN" | "ENVIRONMENT" | "INGEST">;
+
+/**
+ * Asks for a member's library to be moved. False when it is in its store already, on its way, or
+ * the account is not one that can be moved. A move that failed before is asked for anew.
+ */
+export async function askMove(env: MoveEnv, userId: string, at = now()): Promise<boolean> {
+  const asked = await env.DB.prepare(
+    `INSERT INTO store_moves (user_id, state, asked_at, touched_at)
+     SELECT id, 'asked', ?2, ?2 FROM users WHERE id = ?1 AND store = 'shared' AND removal_at IS NULL
+     ON CONFLICT (user_id) DO UPDATE SET state = 'asked', table_at = 0, row_at = 0, counts = '{}',
+       rows = 0, tries = 0, restarts = 0, lease_until = 0, asked_at = ?2, began_at = NULL,
+       touched_at = ?2, ended_at = NULL, reason = NULL
+     WHERE store_moves.ended_at IS NOT NULL`,
+  )
+    .bind(userId, at)
+    .run();
+  if (!asked.meta.changes) return false;
+  await env.INGEST.send({ stage: "move", userId } satisfies MoveMessage);
+  return true;
+}
+
+/**
+ * The schedule's step `moves`: sends the message of a move that was asked for by a row alone, or
+ * that has not got anywhere for a while (its message was lost, or its step died). Safe to run
+ * twice: a step that is at work holds the move, and a second message finds it held.
+ */
+export async function sendMoves(
+  env: MoveEnv,
+  at = now(),
+): Promise<{ sent: number; moving: number; freed: number }> {
+  const { results } = await env.DB.prepare(
+    `SELECT user_id, state, touched_at FROM store_moves WHERE ended_at IS NULL
+     ORDER BY touched_at LIMIT 100`,
+  ).all<{ user_id: string; state: State; touched_at: number }>();
+  let sent = 0;
+  for (const move of results) {
+    if (move.touched_at > at - 2 * LEASE_MS) continue;
+    await env.INGEST.send({ stage: "move", userId: move.user_id } satisfies MoveMessage);
+    sent++;
+  }
+  // An account that says `moving` and has no move under way would stay closed for good (a row
+  // that was written by hand, a register put back from a backup): its library is the
+  // database's, so the store is emptied and the account says so again.
+  const { results: stranded } = await env.DB.prepare(
+    `SELECT u.id FROM users u INDEXED BY users_moving
+     WHERE u.store = 'moving' AND NOT EXISTS
+       (SELECT 1 FROM store_moves m WHERE m.user_id = u.id AND m.ended_at IS NULL)
+     LIMIT 20`,
+  ).all<{ id: string }>();
+  let freed = 0;
+  for (const { id } of stranded) {
+    if (!(await storeOf(env, id).clear(id))) continue;
+    const back = await env.DB.prepare(
+      `UPDATE users SET store = 'shared' WHERE id = ?1 AND store = 'moving' AND NOT EXISTS
+         (SELECT 1 FROM store_moves m WHERE m.user_id = ?1 AND m.ended_at IS NULL)`,
+    )
+      .bind(id)
+      .run();
+    freed += back.meta.changes;
+  }
+  return { sent, moving: results.length, freed };
+}
+
+/** What a step asks of the queue next: nothing more, or itself again after a wait. */
+type Next = { again: number } | { ended: State };
+
+/**
+ * One delivery of a move's message. It never throws for what the move itself can answer: a step
+ * that failed is counted, and after `MOVE_TRIES` the library is the database's again.
+ */
+export async function moveStep(env: MoveEnv, userId: string, at = now()): Promise<Next> {
+  // One step at a time: a second message, sent by the schedule or delivered twice, finds it held.
+  const held = await env.DB.prepare(
+    `UPDATE store_moves SET lease_until = ?2 WHERE user_id = ?1 AND ended_at IS NULL
+       AND lease_until <= ?3 RETURNING *`,
+  )
+    .bind(userId, at + LEASE_MS, at)
+    .first<Move>();
+  if (!held) {
+    const state = await env.DB.prepare("SELECT state, ended_at FROM store_moves WHERE user_id = ?")
+      .bind(userId)
+      .first<{ state: State; ended_at: number | null }>();
+    // No move, or one that ended: nothing is sent again. One that is held is gone on with by
+    // its holder, or by the schedule when the holder died.
+    return { ended: state?.state ?? "failed" };
+  }
+  let next: Next;
+  try {
+    next = await part(env, held, at);
+    if ("again" in next)
+      await env.DB.prepare(
+        "UPDATE store_moves SET lease_until = 0, tries = 0, touched_at = ?2 WHERE user_id = ?1",
+      )
+        .bind(userId, now())
+        .run();
+  } catch (error) {
+    // The error's words may be a statement's, with a row's values: only that it failed is kept.
+    console.error("A step of a library's move failed", error instanceof Error ? error.name : "");
+    if (held.tries + 1 >= MOVE_TRIES) return fail(env, userId, "tries");
+    await env.DB.prepare(
+      "UPDATE store_moves SET lease_until = 0, tries = tries + 1 WHERE user_id = ?",
+    )
+      .bind(userId)
+      .run();
+    next = { again: 30 * (held.tries + 1) };
+  }
+  if ("again" in next)
+    await env.INGEST.send({ stage: "move", userId } satisfies MoveMessage, {
+      delaySeconds: next.again,
+    });
+  return next;
+}
+
+/** The library is the database's again, and the store is emptied of the copy. */
+async function fail(env: MoveEnv, userId: string, reason: MoveFailure): Promise<Next> {
+  // The store first: once the flag says `shared`, a store that still held rows would be a second
+  // copy that nothing deletes from.
+  await storeOf(env, userId).clear(userId);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ? AND store = 'moving'").bind(
+      userId,
+    ),
+    env.DB.prepare(
+      `UPDATE store_moves SET state = 'failed', reason = ?2, ended_at = ?3, lease_until = 0
+       WHERE user_id = ?1`,
+    ).bind(userId, reason, now()),
+  ]);
+  return { ended: "failed" };
+}
+
+const save = (env: MoveEnv, userId: string, set: string, ...values: (string | number)[]) =>
+  env.DB.prepare(`UPDATE store_moves SET ${set} WHERE user_id = ?1`)
+    .bind(userId, ...values)
+    .run();
+
+async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
+  const userId = move.user_id;
+  const account = await env.DB.prepare("SELECT store, removal_at FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ store: string; removal_at: number | null }>();
+  // An account that is gone, or whose time to undo its deletion has passed, is not moved: the
+  // removal takes its rows where they are.
+  if (!account || account.store === "own") return fail(env, userId, "account");
+  if (account.removal_at !== null && account.removal_at <= at) return fail(env, userId, "account");
+  const store = storeOf(env, userId);
+  let state = move.state;
+
+  if (state === "asked") {
+    await env.DB.prepare("UPDATE users SET store = 'moving' WHERE id = ? AND store = 'shared'")
+      .bind(userId)
+      .run();
+    if (!(await store.clear(userId))) throw new Error("the store was not emptied");
+    await save(env, userId, "state = 'waiting', began_at = ?2", at);
+    return { again: SETTLE_MS / 1000 };
+  }
+
+  if (state === "waiting") {
+    const began = move.began_at ?? at;
+    if (at < began + SETTLE_MS) return { again: WAIT_SECONDS };
+    if (at < began + WAIT_MS) {
+      // A stage that took its job before the library closed still holds the database open, and
+      // so does a run of the Librarian's. Both end by themselves.
+      const busy = await env.DB.prepare(
+        "SELECT 1 AS busy FROM jobs WHERE user_id = ? AND status = 'running' AND updated_at > ? LIMIT 1",
+      )
+        .bind(userId, at - STAGE_LEASE_MS)
+        .first<{ busy: number }>();
+      const settled = await librarianOf(env, userId, "shared").quiet(userId);
+      if (busy || !settled) return { again: WAIT_SECONDS };
+    }
+    await save(env, userId, "state = 'copying', table_at = 0, row_at = 0, rows = 0");
+    state = "copying";
+    move = { ...move, table_at: 0, row_at: 0, rows: 0 };
+  }
+
+  const tables = moveOrder();
+  const until = Date.now() + STEP_MS;
+
+  if (state === "copying") {
+    let { table_at: tableAt, row_at: rowAt, rows } = move;
+    while (tableAt < tables.length) {
+      const table = tables[tableAt] as string;
+      const page = await nextPage(env.DB, table, userId, rowAt);
+      if (page === null) {
+        tableAt++;
+        rowAt = 0;
+      } else {
+        await give(store, userId, table, page.rows);
+        rowAt = page.last;
+        rows += page.rows.length;
+      }
+      await save(env, userId, "table_at = ?2, row_at = ?3, rows = ?4", tableAt, rowAt, rows);
+      if (Date.now() >= until && tableAt < tables.length) return { again: 0 };
+    }
+    await save(env, userId, "state = 'checking', table_at = 0, row_at = 0, counts = '{}'");
+    // The comparison is a step of its own, with a step's whole time.
+    return { again: 0 };
+  }
+
+  // Checking: a table at a time, read whole in both places.
+  const counts = JSON.parse(move.counts) as Record<string, number>;
+  for (let tableAt = move.table_at; tableAt < tables.length; tableAt++) {
+    const table = tables[tableAt] as string;
+    let here = NO_ROWS;
+    for (let after = 0; ; ) {
+      const page = await nextPage(env.DB, table, userId, after);
+      if (page === null) break;
+      here = addRows(here, page.rows);
+      after = page.last;
+    }
+    let there = NO_ROWS;
+    for (let after = 0; ; ) {
+      const answer = await store.sum(userId, table, after, there);
+      if (answer === null) throw new Error("the store did not answer for a table");
+      there = answer.sum;
+      if (answer.last === null) break;
+      after = answer.last;
+    }
+    if (here.count !== there.count || here.sum !== there.sum) return again(env, move, at);
+    counts[table] = here.count;
+    await save(env, userId, "table_at = ?2, counts = ?3", tableAt + 1, JSON.stringify(counts));
+    if (Date.now() >= until && tableAt + 1 < tables.length) return { again: 0 };
+  }
+
+  return turn(env, move, tables, counts, at);
+}
+
+/** The two places differed: the copy is begun again, a few times. */
+async function again(env: MoveEnv, move: Move, at: number): Promise<Next> {
+  if (move.restarts >= MOVE_RESTARTS) return fail(env, move.user_id, "differs");
+  if (!(await storeOf(env, move.user_id).clear(move.user_id)))
+    throw new Error("the store was not emptied");
+  // It waits again first: what differed was written by work that had not ended.
+  await save(
+    env,
+    move.user_id,
+    "state = 'waiting', began_at = ?2, restarts = restarts + 1, table_at = 0, row_at = 0, counts = '{}'",
+    at - SETTLE_MS,
+  );
+  return { again: WAIT_SECONDS };
+}
+
+/**
+ * Turns the flag and deletes the member's rows from the database, in one batch. The statement
+ * that turns it holds each table to the count that was compared, and every other statement of
+ * the batch does its work only once the flag says `own`: so either the library is in its store
+ * and nowhere else, or nothing changed.
+ */
+async function turn(
+  env: MoveEnv,
+  move: Move,
+  tables: string[],
+  counts: Record<string, number>,
+  at: number,
+): Promise<Next> {
+  const userId = move.user_id;
+  const same = tables
+    .map((table) => `(SELECT COUNT(*) FROM ${table} WHERE user_id = ?1) = ${Number(counts[table])}`)
+    .join(" AND ");
+  const moved = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND store = 'own')";
+  // Deleted as an account's removal deletes: a table before every table it points to.
+  const leaving = [...tables].reverse();
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users SET store = 'own' WHERE id = ?1 AND store = 'moving' AND ${same}`,
+    ).bind(userId),
+    // The portal finds a page shared with the admin by its mark (decision 1153).
+    env.DB.prepare(
+      `INSERT OR REPLACE INTO report_marks (id, user_id, expires_at)
+       SELECT id, user_id, expires_at FROM reports
+       WHERE user_id = ?1 AND ended_at IS NULL AND expires_at > ?2 AND ${moved}`,
+    ).bind(userId, at),
+    ...leaving.map((table) =>
+      env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?1 AND ${moved}`).bind(userId),
+    ),
+    env.DB.prepare(
+      `UPDATE store_moves SET state = 'done', ended_at = ?2, lease_until = 0
+       WHERE user_id = ?1 AND ${moved}`,
+    ).bind(userId, at),
+  ]);
+  const flag = await env.DB.prepare("SELECT store FROM users WHERE id = ?")
+    .bind(userId)
+    .first<string>("store");
+  // A row came or went after its table was compared.
+  if (flag !== "own") return again(env, move, at);
+  // The Librarian that worked on the database is ended: the member's is now the one beside the
+  // store (decision 1006). Neither call can fail the move, which is done.
+  await librarianOf(env, userId, "shared")
+    .moved(userId)
+    .catch(() => {});
+  // The store looks at its scheduled work, and tells the statistics, from now on.
+  await storeOf(env, userId)
+    .begin(userId)
+    .catch(() => {});
+  return { ended: "done" };
+}
+
+interface Page {
+  rows: Record<string, unknown>[];
+  last: number;
+}
+
+/** The member's next rows of a table after the row numbered `after`: about a megabyte of them. */
+async function nextPage(
+  db: D1Database,
+  table: string,
+  userId: string,
+  after: number,
+): Promise<Page | null> {
+  const { results: columns } = await db
+    .prepare("SELECT name FROM pragma_table_info(?)")
+    .bind(table)
+    .all<{ name: string }>();
+  const size = columns
+    .map((column) => `COALESCE(LENGTH(CAST("${column.name}" AS BLOB)), 4)`)
+    .join(" + ");
+  const { results: sizes } = await db
+    .prepare(
+      `SELECT rowid AS r, ${size} AS n FROM ${table}
+       WHERE user_id = ?1 AND rowid > ?2 ORDER BY rowid LIMIT ${LOOK_AT}`,
+    )
+    .bind(userId, after)
+    .all<{ r: number; n: number }>();
+  if (!sizes.length) return null;
+  let bytes = 0;
+  let count = 0;
+  for (const row of sizes) {
+    if (count && bytes + row.n > PAGE_BYTES) break;
+    bytes += row.n;
+    count++;
+  }
+  const last = (sizes[count - 1] as { r: number }).r;
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM ${table} WHERE user_id = ?1 AND rowid > ?2 AND rowid <= ?3 ORDER BY rowid`,
+    )
+    .bind(userId, after, last)
+    .all<Record<string, unknown>>();
+  return { rows: results, last };
+}
+
+/** Writes rows into the member's store. A row that is there already is written over. */
+async function give(
+  store: ReturnType<typeof storeOf>,
+  userId: string,
+  table: string,
+  rows: Record<string, unknown>[],
+): Promise<void> {
+  for (let from = 0; from < rows.length; from += ROWS_A_CALL) {
+    const asked = rows.slice(from, from + ROWS_A_CALL).map((row) => {
+      const columns = Object.keys(row);
+      return {
+        sql: `INSERT OR REPLACE INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+        // D1 reads a blob as an array of numbers.
+        values: columns.map((column) => {
+          const value = row[column];
+          return (Array.isArray(value) ? new Uint8Array(value).buffer : value) as Bound;
+        }),
+      };
+    });
+    const answer: { failed?: string } = await store.statements(userId, asked);
+    if (answer.failed !== undefined) throw new Error("the store did not take a table's rows");
+  }
+}

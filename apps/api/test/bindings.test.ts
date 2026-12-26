@@ -70,6 +70,7 @@ describe("bindings", () => {
       "0071_member_store.sql",
       "0072_stat_stores.sql",
       "0073_report_marks.sql",
+      "0074_store_moves.sql",
     ]);
   });
 

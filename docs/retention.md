@@ -76,6 +76,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `search_index` | Search by keyword | As long as what it finds |
 | `data_requests` | What a member asked about the data kept about them, and the answer | Until a year after its answer; at most as long as the account |
 | `reports` | A page shared with the admin with Report a problem | 30 days, or until its member stops sharing |
+| `store_moves` | How the move of a library into its member's own store went: how far, and how it ended | As long as the account |
 | `report_marks` | Where a page shared with the admin is: whose, and until when | As long as the share it points to |
 | `pages` | Encyclopedia pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `page_revisions` | Versions of a page | The current one as long as the page; an earlier one a year after it was replaced |

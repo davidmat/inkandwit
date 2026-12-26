@@ -143,7 +143,8 @@ async function everythingOf(member: string, from = db): Promise<Record<string, u
   const all: Record<string, unknown[]> = {};
   for (const table of tables) {
     if (!table.columns.some((c) => c.name === "user_id")) continue;
-    if (table.name in LEFT_OUT || ["reembeds", "invites"].includes(table.name)) continue;
+    if (table.name in LEFT_OUT || ["reembeds", "invites", "store_moves"].includes(table.name))
+      continue;
     const { results } = await from
       .prepare(`SELECT * FROM "${table.name}" WHERE user_id = ?`)
       .bind(member)
