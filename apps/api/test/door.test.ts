@@ -719,6 +719,15 @@ describe.skipIf(Boolean(env.STORE))("a library reached from outside its store", 
       }),
     ).rejects.toThrow(/D1_ERROR/);
     expect([await booked(), await items(db)]).toEqual([1, 2]);
+    // So does one whose statements could not even be made.
+    await expect(
+      new Library(db, alice.id).createItem("https://example.com/not-made-either", {
+        extra: () => {
+          throw new Error("no statement");
+        },
+      }),
+    ).rejects.toThrow("no statement");
+    expect([await booked(), await items(db)]).toEqual([1, 2]);
 
     // The day is the register's: full there, nothing is made in the store.
     await withPortalSetting("daily_saves", "1", async () => {

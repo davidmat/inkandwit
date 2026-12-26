@@ -383,46 +383,46 @@ export class Library {
       createdAt: at,
       updatedAt: at,
     };
-    const made = this.db.batch([
-      this.db
-        .prepare(
-          "INSERT INTO items (id, user_id, type, url, title, site, status, shelf, shelf_changed_at, shelf_changed_by, touched_at, type_settled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?, ?)",
-        )
-        .bind(
-          item.id,
-          this.userId,
-          item.type,
-          url,
-          item.title,
-          item.site,
-          item.status,
-          item.shelf,
-          at,
-          at,
-          type === "article" ? 0 : 1,
-          at,
-          at,
-        ),
-      ...indexStatements(this.db, this.userId, "item", item.id, item.id, item.title ?? "", url),
-      // Every item has its source page from the moment it is saved (decision 214).
-      ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
-      changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
-      this.jobRow(item.id, "snapshot", "queued", at),
-      this.db
-        .prepare(
-          "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",
-        )
-        .bind(
-          newId(),
-          this.userId,
-          item.id,
-          options.origin ? JSON.stringify(options.origin) : null,
-          at,
-        ),
-      ...(options.extra?.(item) ?? []),
-    ]);
+    // The statements are made inside as well: one that throws while it is made gives the hold back.
     try {
-      await made;
+      await this.db.batch([
+        this.db
+          .prepare(
+            "INSERT INTO items (id, user_id, type, url, title, site, status, shelf, shelf_changed_at, shelf_changed_by, touched_at, type_settled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?, ?)",
+          )
+          .bind(
+            item.id,
+            this.userId,
+            item.type,
+            url,
+            item.title,
+            item.site,
+            item.status,
+            item.shelf,
+            at,
+            at,
+            type === "article" ? 0 : 1,
+            at,
+            at,
+          ),
+        ...indexStatements(this.db, this.userId, "item", item.id, item.id, item.title ?? "", url),
+        // Every item has its source page from the moment it is saved (decision 214).
+        ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
+        changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
+        this.jobRow(item.id, "snapshot", "queued", at),
+        this.db
+          .prepare(
+            "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",
+          )
+          .bind(
+            newId(),
+            this.userId,
+            item.id,
+            options.origin ? JSON.stringify(options.origin) : null,
+            at,
+          ),
+        ...(options.extra?.(item) ?? []),
+      ]);
     } catch (error) {
       await releaseSave(register, this.userId, held).catch(() => {});
       throw error;
