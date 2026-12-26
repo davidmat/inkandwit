@@ -16,7 +16,7 @@ import { PLACE, tablesOf } from "../src/store/places";
 import { libraryOf, memberEnv } from "../src/store/remote";
 import { faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
-import { call, createUser, queued, settleBackground, testEnv } from "./helpers";
+import { call, createUser, passkeyChecked, queued, settleBackground, testEnv } from "./helpers";
 import { CANARY, type Library as Seeded, seed } from "./isolation-seed";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
@@ -123,6 +123,22 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
     }
     expect(wrong).toEqual([]);
     expect(queued).toEqual([]);
+    await untouched();
+  });
+
+  it("still changes the account itself, which is no part of the library", async () => {
+    await passkeyChecked(alice.id);
+    const options = await call("/membership/passkeys/options", {
+      method: "POST",
+      cookie: alice.cookie,
+    });
+    expect(options.status).toBe(200);
+    const address = await call("/membership/email", {
+      method: "POST",
+      cookie: alice.cookie,
+      body: JSON.stringify({ email: `on-her-way-${alice.id}@example.com` }),
+    });
+    expect(address.status).toBe(202);
     await untouched();
   });
 

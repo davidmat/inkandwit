@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { matchedRoutes } from "hono/route";
 import type { AppEnv } from "../auth";
 import { MEMBER_HEADER } from "./member-store";
 import { closed, MOVING, MOVING_RETRY_SECONDS } from "./moving";
@@ -238,6 +239,14 @@ export const AT_REGISTER = [
   "POST /push/apps",
   "DELETE /push/devices/:id",
   "POST /push/devices/:id/test",
+  // The account itself: its address, the ways into it, and leaving. An account whose library is
+  // in a store is closed like any other; the store is emptied when its time has come.
+  "POST /membership/email",
+  "POST /membership/passkeys/options",
+  "POST /membership/passkeys/verify",
+  "DELETE /membership/passkeys/:id",
+  "DELETE /membership/google",
+  "POST /membership/leave",
 ] as const;
 
 /** What a member whose library has moved is told about a route that has not. */
@@ -287,7 +296,12 @@ export const door: MiddlewareHandler<AppEnv> = async (c, next) => {
   const place = placeOf(c.req.method, c.req.path);
   // The trial's header opens nothing but a route the store answers.
   if (place === "register" || (asked && place !== "store")) return next();
-  if (place !== "store") return c.json({ error: NOT_MOVED }, 503, { "Retry-After": "3600" });
+  if (place !== "store") {
+    // An address no route answers is not a part of a library: it is "not found", as for anybody.
+    // Whatever does have a route and no place here stays shut.
+    if (!matchedRoutes(c).some((route) => !route.path.endsWith("*"))) return next();
+    return c.json({ error: NOT_MOVED }, 503, { "Retry-After": "3600" });
+  }
   const headers = new Headers(c.req.raw.headers);
   // Set, never added to: a header of this name sent by the caller is gone.
   headers.set(MEMBER_HEADER, c.var.userId);

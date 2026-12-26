@@ -2,12 +2,13 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
+import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
-import { forgetSessions } from "../src/auth";
+import { type AppEnv, forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
@@ -16,6 +17,7 @@ import type { StageDeps } from "../src/pipeline";
 import { hearRefusals, outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
+  door,
   IN_STORE,
   NOT_MOVED,
   placeOf,
@@ -39,6 +41,7 @@ import {
   createUser,
   drainQueue,
   noFetch,
+  passkeyChecked,
   queued,
   resetModels,
   settleBackground,
@@ -491,20 +494,13 @@ const READS = ROUTES.filter((route) => route.o.method === "get");
 const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
 const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
-const WAY = "it asks for a passkey check, so it was not measured at work";
 
 /**
  * Routes the door does not hand to a store yet, each with why. An `own` member is told "not ready
  * yet" for these until #556 splits them.
  */
-const NOT_YET: Record<string, string> = {
-  "POST /membership/leave": "an account with a store is closed by the mover's work (#560)",
-  "POST /membership/email": WAY,
-  "POST /membership/passkeys/options": WAY,
-  "POST /membership/passkeys/verify": WAY,
-  "DELETE /membership/passkeys/{id}": WAY,
-  "DELETE /membership/google": WAY,
-};
+/** Nothing waits any more: a route that must, for a member whose library moved, is named here. */
+const NOT_YET: Record<string, string> = {};
 
 const YOUTUBE = "https://www.youtube.com/watch?v=q1Talk";
 const RECORDING = "https://cdn.example/a-walk.mp3";
@@ -1066,6 +1062,9 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       expect(await status(change), change.name).toBe("not ready");
     for (const change of CHANGES.filter((c) => c.place === "register"))
       expect(await status(change), change.name).toBe("answered");
+    // An address with no route is not found, as for a member whose library is in the database.
+    const nowhere = await call("/no/such/place", { cookie: alice.cookie });
+    expect(nowhere.status).toBe(404);
     await settleBackground();
     queued.length = 0;
   });
@@ -1409,10 +1408,20 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
 
   it("answers nothing of a library from the database once it has moved", async () => {
     const alice = await ownMember("Moved");
-    // A route that has not been brought over says so, and shows no empty library.
-    const leave = await call("/membership/leave", { method: "POST", cookie: alice.cookie });
-    expect(leave.status).toBe(503);
-    expect(await leave.json()).toEqual({ error: NOT_MOVED });
+    // A route that was given no place says so, and shows no empty library: every route has one
+    // today, so this is a route of a later day, behind the same door.
+    const later = new Hono<AppEnv>();
+    later.use("*", async (c, next) => {
+      c.set("userId", alice.id);
+      c.set("store", "own");
+      await next();
+    });
+    later.use("*", door);
+    later.get("/shelves/of/a/later/day", (c) => c.json({ all: 0 }));
+    const unplaced = await later.request("/shelves/of/a/later/day", {}, env);
+    expect(unplaced.status).toBe(503);
+    expect(await unplaced.json()).toEqual({ error: NOT_MOVED });
+    expect((await later.request("/no/such/place", {}, env)).status).toBe(404);
     // A save is made in the store, and the database holds nothing of it.
     const save = await call("/items", {
       method: "POST",
@@ -1434,6 +1443,55 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
     expect(((await me.json()) as { id: string }).id).toBe(alice.id);
   });
 
+  it("changes the ways into an account, and closes it, for a member whose library is in a store", async () => {
+    const alice = await ownMember("Stays herself");
+    await passkeyChecked(alice.id);
+    const said = async (path: string, method: string, body?: unknown) => {
+      const response = await call(path, {
+        method,
+        cookie: alice.cookie,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return [response.status, await response.text()] as const;
+    };
+    // Each is answered by its own route: none with the door's words.
+    const [options, challenge] = await said("/membership/passkeys/options", "POST");
+    expect(options, challenge).toBe(200);
+    const [address] = await said("/membership/email", "POST", {
+      email: `stays-${alice.id}@example.com`,
+    });
+    expect(address).toBe(202);
+    for (const [path, method] of [
+      ["/membership/passkeys/verify", "POST"],
+      ["/membership/passkeys/none", "DELETE"],
+      ["/membership/google", "DELETE"],
+    ] as const) {
+      const [status, words] = await said(path, method, {});
+      expect(status, path).toBeLessThan(500);
+      expect(words, path).not.toContain(NOT_MOVED);
+    }
+    // Leaving closes the account in the register; the store is emptied when its time has come.
+    const me = await env.DB.prepare("SELECT name FROM users WHERE id = ?")
+      .bind(alice.id)
+      .first<{ name: string }>();
+    const [left, leaving] = await said("/membership/leave", "POST", { name: me?.name });
+    expect(left, leaving).toBe(200);
+    const account = await env.DB.prepare(
+      "SELECT store, paused_by, removal_at FROM users WHERE id = ?",
+    )
+      .bind(alice.id)
+      .first<{ store: string; paused_by: string; removal_at: number }>();
+    expect(account).toMatchObject({ store: "own", paused_by: "member" });
+    expect(account?.removal_at).toBe(JSON.parse(leaving).removalAt);
+    // Its library is where it was, until then.
+    const kept = await libraryOf(env, alice.id, "own")
+      .prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+      .bind(alice.id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(1);
+    await settleBackground();
+  });
+
   it("gives every route it names one place", () => {
     for (const route of IN_STORE) {
       const [method, path] = route.split(" ") as [string, string];
@@ -1444,7 +1502,7 @@ describe.skipIf(Boolean(env.STORE))("the door to a member's store", () => {
       expect(placeOf(method, path), route).toBe("register");
     }
     expect(placeOf("GET", "/items/x/content/more")).toBeNull();
-    expect(placeOf("POST", "/membership/leave")).toBeNull();
+    expect(placeOf("POST", "/membership/leaving")).toBeNull();
   });
 
   it("leaves a member whose library is in the database where they are", async () => {

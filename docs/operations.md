@@ -51,7 +51,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Deploy one environment | Called by Deploy | The steps for one environment |
 | Roll back | By hand | One environment back one version (above) |
 | Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
-| Back up or restore | By hand, from `main` | Starts a backup, the restore test or a restore, and waits for it ([Backups and restores](backups.md)) |
+| Back up or restore | By hand, from `main` | Starts a backup, the restore test or a restore, and waits for it; on staging, rehearses a member's restore on the test account ([Backups and restores](backups.md)) |
 | Check Cloudflare tokens | By hand, from `main` | Says whether staging and production each have a Cloudflare token of their own that opens what a deploy uses; it only reads ([Security](security.md#a-cloudflare-token-for-each-environment)) |
 | Watch | Up to four times an hour, by hand | Asks whether the app answers and is well, and keeps one issue open while something is wrong ([Alerts](#alerts)) |
 | Create first invite | By hand | The first account of an environment, a passkey for an existing account ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |

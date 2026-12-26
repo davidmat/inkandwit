@@ -16,9 +16,9 @@ on:
         description: >-
           backup: make one now. test: restore into the empty trial database and compare. member: one
           member's library. files: the files that are missing. database: everything, into an empty
-          database
+          database. rehearse: on staging, put the test account's library back as it was in a backup
         type: choice
-        options: [test, backup, member, files, database]
+        options: [test, backup, member, files, database, rehearse]
         default: test
       backup:
         description: The backup's day or name, such as 2026-12-22 (the newest when empty)
@@ -32,7 +32,7 @@ on:
         type: boolean
         default: false
       confirm:
-        description: For files and database, type "restore staging" or "restore production". For member, with the last four characters of the account's id behind it
+        description: For files, database and rehearse, type "restore staging" or "restore production". For member, with the last four characters of the account's id behind it
         type: string
 
 # The job token reads the repository and nothing else (#253).
@@ -61,6 +61,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A rehearsal looks the test account up in the database the live API uses: this writes that
+      # database's ID into the workspace config and creates nothing.
+      - name: Find the environment's database
+        if: inputs.what == 'rehearse' && inputs.environment == 'staging'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc --live
       # Whose library is a secret of the environment and no input: GitHub shows the inputs of a run to
       # everybody who can read the repository, and hides a secret, in the log too.
       - name: Start it and wait
@@ -68,4 +76,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           RESTORE_MEMBER: ${{ inputs.what == 'member' && secrets.RESTORE_MEMBER || '' }}
-        run: node scripts/backup-run.ts
+        run: node scripts/backup-run.ts apps/api/wrangler.jsonc
