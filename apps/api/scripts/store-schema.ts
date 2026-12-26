@@ -2,7 +2,7 @@
  * Writes `src/store/schema.gen.ts`: the migrations of `migrations/`, as text the Worker carries,
  * so a member's store can bring its own tables up to date when it wakes (decision 1005).
  * Run it after adding a migration: `pnpm --filter @library/api store-schema`. A test fails while
- * the file and the directory differ (`test/store-schema.test.ts`).
+ * the file and the directory differ (`test/door.test.ts`).
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

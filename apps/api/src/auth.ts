@@ -563,7 +563,11 @@ const SESSION_CHECKS_KEPT = 1000;
 /** Valid sessions this instance checked, by the token's hash. Rights are never kept here. */
 const knownSessions = new Map<string, { user: SessionUser; until: number }>();
 
-/** Who a session belongs to, and where their library lives. */
+/**
+ * Who a session belongs to, and where their library lives. The flag is kept as long as the
+ * session is, in this instance alone: so the mover waits `SESSION_CHECK_MS` after each change of
+ * it before it goes on (docs/member-stores.md, "The store and its door, as built").
+ */
 export interface SessionUser {
   id: string;
   name: string;
