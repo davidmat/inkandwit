@@ -40,7 +40,7 @@ The Librarian's own object (its sessions with the model) stays as it is, beside 
 
 Files stay in R2, under the member's prefix, as today.
 
-Which table goes where is settled table by table (decision 1004): the list is `PLACE` in `apps/api/src/store/places.ts`, shown in [the data model](data-model.md#where-each-table-lives) with every statement that reads two places today and how each comes apart. Two placements are worth knowing: the ledger's rows and what an account stores stay in the register although each is about one member, because a limit is counted from them before a cost is made; and a page shared with the admin is in its member's store, with the register keeping only which accounts have one open.
+Which table goes where is settled table by table (decision 1004): the list is `PLACE` in `apps/api/src/store/places.ts`, shown in [the data model](data-model.md#where-each-table-lives) with every statement that reads two places today and how each comes apart. Two placements are worth knowing: the ledger's rows and what an account stores stay in the register although each is about one member, because a limit is counted from them before a cost is made; and a page shared with the admin is in its member's store, with the register keeping only which accounts have one open. The list's third place, shared, is the three tables of posts kept from X, which stay in D1 beside the register; shared work, in the table above, is a Worker of its own and has no table in that list.
 
 ## Work done once
 
@@ -108,6 +108,21 @@ The trial ([#552](https://github.com/davidmat/inkandwit/issues/552), 25/12/2026)
 - **The limits could not be tried locally.** The local D1 is the same engine as a local store, so both take a row up to 8 MB and both take a function of 120 arguments there; what Cloudflare documents is what counts. Today's statements are inside both sets of limits: a row that fits D1's 2 MB fits a store's 8 MB, and the widest function call takes 28 arguments of 32.
 - **Timing, locally only.** The median of 60 calls through the app, on a clock that counts whole milliseconds: a save took 6 ms on D1 and 3 ms in a store, a search 21 to 25 ms on D1 and 4 ms in a store, and a single read 1 ms or less on both. The store is faster because a statement there is a function call, where each statement to D1 is a trip. These are a laptop's figures and say nothing of the trip from the API Worker to an object in the `eu` jurisdiction, which is what a member will wait for. That is measured on staging once the class is deployed there (#555), since a class is only deployed by a merge to `main`.
 
+## The store and its door, as built
+
+Built with [#555](https://github.com/davidmat/inkandwit/issues/555) (decision 1005). Nobody's library lives in a store yet: every account's `store` is `shared`, and only the mover ([#560](https://github.com/davidmat/inkandwit/issues/560)) will change that.
+
+- **The class** is `MemberStore` (`apps/api/src/store/member-store.ts`), a SQLite Durable Object of the API Worker, one a member, found by the member's id. On staging and production it is made in the `eu` jurisdiction and nowhere else (`storeOf` in `door.ts`). The local runtime has no jurisdictions, so a developer's machine and the tests make it without one.
+- **Its tables are the database's own.** The Worker carries the migrations of `apps/api/migrations` as text (`schema.gen.ts`, written by `pnpm --filter @library/api store-schema`; a test fails while the two differ). A store keeps the list of what it applied and applies the rest when it wakes, each migration whole or not at all, before it answers anything. A store that a newer release brought forward is left as it is by older code, which is what a rollback meets; decision 1088 (add first, take away later) is what makes that safe, and a test shows both directions.
+- **It holds every table, and uses its own.** A store has the register's tables too, empty, because the migrations are applied as they are. A statement in a store that reaches a table of another place is refused before it runs (`storeDatabase`'s `only`, by the list of decision 1004). The one exception is a single row of `users` with the member's id and nothing else, which the library's tables point at.
+- **The door** (`door.ts`) is one middleware of the API, after the session check. It finds the store by the session's own member, so no parameter, body or header chooses one, and the header in which it names the member is written over whatever the caller sent. The store answers only its member, with the API's own routes, given its SQLite where they expect the database.
+- **Route by route.** For a member whose library is their `own`, a route is answered by the store once it is in `IN_STORE` (so far reading the shelves, the list, an item and its text), by the register when it reads nothing of a library (`AT_REGISTER`), and otherwise with "not ready yet": answering from the database would show an empty library as if it were theirs. [#556](https://github.com/davidmat/inkandwit/issues/556) brings the routes over.
+- **The flag** is `users.store`: `shared`, `moving` or `own`. The session check reads it with the session and keeps it as long as it keeps the session (30 seconds), so the mover has to wait that long between closing a library for writing and turning the flag.
+- **An account's removal** empties the store. The store asks the register for itself whether the account's time to undo has passed, as the Librarian's object does.
+- **Timing on staging.** There a signed-in member can ask for one answer from their own, empty store with the header `Library-Store-Trial: 1`, on the routes the store answers and no others. Production ignores the header.
+
+Still open in #555: how the Librarian's tools reach a library in a store, and whether the Librarian's own object gets a class in `eu`.
+
 ## What changes around it
 
 | Today | With stores |
@@ -140,7 +155,7 @@ Each line is an issue. The first three are useful by themselves and decide nothi
 1. **A trial** ([#552](https://github.com/davidmat/inkandwit/issues/552)): the D1 interface over a store, `Library`'s own tests run against it, and the time a read and a save take. Done on 25/12/2026, except the timing on staging, which waits for the class to be deployed there: see "What the trial found".
 2. **The inventory** ([#553](https://github.com/davidmat/inkandwit/issues/553)): every table named as the member's, the register's or shared; every statement that reads across; a test that holds the list. Done on 26/12/2026: see "What lives where".
 3. **Shared work** ([#554](https://github.com/davidmat/inkandwit/issues/554)): the Worker, its contract, and the save pipeline asking it first. It pays from the day it is merged, with the database as it is.
-4. **The store** ([#555](https://github.com/davidmat/inkandwit/issues/555)): the class, the door that hands requests to it, the schema's roll-out.
+4. **The store** ([#555](https://github.com/davidmat/inkandwit/issues/555)): the class, the door that hands requests to it, the schema's roll-out. The class, the door, the schema and the flag are built (26/12/2026): see "The store and its door, as built".
 5. **The library's reads and writes** ([#556](https://github.com/davidmat/inkandwit/issues/556)) through the store, behind the member's flag.
 6. **Background work** ([#557](https://github.com/davidmat/inkandwit/issues/557)): the pipeline's stages, the Librarian's tools, alarms in place of the member walks.
 7. **What looked across members** ([#558](https://github.com/davidmat/inkandwit/issues/558)): statistics, capacity, storage, retention, re-embedding, export, removal, Reports.

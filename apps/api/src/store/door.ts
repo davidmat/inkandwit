@@ -1,0 +1,85 @@
+import type { MiddlewareHandler } from "hono";
+import type { AppEnv } from "../auth";
+import { MEMBER_HEADER } from "./member-store";
+
+/**
+ * The door to a member's store (decisions 998 and 1005, #555).
+ *
+ * A library's request is handed to its member's store here and nowhere else, after the session
+ * check, and the store is found by the session's own member: no parameter, body or header of the
+ * request chooses it. So another member's id can never reach a store, whatever a route does with
+ * it afterwards.
+ *
+ * A member whose library is in D1 (`shared`, everybody today) passes through. For a member whose
+ * library is their `own`, a route is answered by the store once it is in `IN_STORE`, by the
+ * register's database when it reads nothing of a library (`AT_REGISTER`), and otherwise not at
+ * all: answering from D1 would show an empty library as if it were theirs. #556 brings the routes
+ * over, a few at a time.
+ */
+
+/** Where every store is made: its contents stay in the European Union (decision 1005). */
+export const STORE_JURISDICTION = "eu";
+
+/**
+ * A member's store. Only the door and the tests of the store itself call this.
+ *
+ * The local runtime has no jurisdictions ("not implemented in workerd"), so a store made on a
+ * developer's machine or in a test is made without one. Everywhere else it is asked for, and a
+ * store is never made outside it: there is no way back for one that was.
+ */
+export const storeOf = (env: Pick<Env, "MEMBER_STORE" | "ENVIRONMENT">, member: string) =>
+  (env.ENVIRONMENT === "local"
+    ? env.MEMBER_STORE
+    : env.MEMBER_STORE.jurisdiction(STORE_JURISDICTION)
+  ).getByName(member);
+
+/** Routes a store answers: each reads and writes the member's own tables only. */
+export const IN_STORE = [
+  "GET /shelves",
+  "GET /items",
+  "GET /items/:id",
+  "GET /items/:id/content",
+] as const;
+
+/** Routes that read nothing of a library, and so stay with the register for every member. */
+export const AT_REGISTER = ["GET /me", "GET /setup"] as const;
+
+/** What a member whose library has moved is told about a route that has not. */
+export const NOT_MOVED = "This part of your library is not ready yet. Try again later.";
+
+/**
+ * On staging and locally, a signed-in member may ask for one answer from their store while their
+ * library is still in D1, to time the way there (`docs/member-stores.md`). Never on production.
+ */
+export const TRIAL_HEADER = "Library-Store-Trial";
+
+const pattern = (route: string): RegExp => {
+  const [method, path] = route.split(" ") as [string, string];
+  return new RegExp(`^${method} ${path.replace(/:\w+/g, "[^/]+")}/?$`);
+};
+const STORE_ROUTES = IN_STORE.map(pattern);
+const REGISTER_ROUTES = AT_REGISTER.map(pattern);
+
+/** Where a request is answered for a member whose library is their own. */
+export function placeOf(method: string, path: string): "store" | "register" | null {
+  const asked = `${method} ${path}`;
+  if (STORE_ROUTES.some((route) => route.test(asked))) return "store";
+  if (REGISTER_ROUTES.some((route) => route.test(asked))) return "register";
+  return null;
+}
+
+export const door: MiddlewareHandler<AppEnv> = async (c, next) => {
+  // Inside a store already: the routes below answer from it.
+  if (c.env.MEMBER !== undefined) return next();
+  const own = c.var.store === "own";
+  const asked = !own && c.env.ENVIRONMENT !== "production" && c.req.header(TRIAL_HEADER) === "1";
+  if (!own && !asked) return next();
+  const place = placeOf(c.req.method, c.req.path);
+  // The trial's header opens nothing but a route the store answers.
+  if (place === "register" || (asked && place !== "store")) return next();
+  if (place !== "store") return c.json({ error: NOT_MOVED }, 503, { "Retry-After": "3600" });
+  const headers = new Headers(c.req.raw.headers);
+  // Set, never added to: a header of this name sent by the caller is gone.
+  headers.set(MEMBER_HEADER, c.var.userId);
+  return storeOf(c.env, c.var.userId).fetch(new Request(c.req.raw, { headers }));
+};

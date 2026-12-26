@@ -98,8 +98,17 @@
     }
   },
   // One Librarian per user (decision 36): Pi Durable on PiHarness in a SQLite-backed object.
-  "durable_objects": { "bindings": [{ "name": "LIBRARIAN", "class_name": "Librarian" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Librarian"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "LIBRARIAN", "class_name": "Librarian" },
+      // One member's library (decisions 998 and 1005). Nobody's lives there yet.
+      { "name": "MEMBER_STORE", "class_name": "MemberStore" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Librarian"] },
+    { "tag": "v2", "new_sqlite_classes": ["MemberStore"] }
+  ],
   // Makes and keeps feeds for pages that have none (decision 1012): the feeds Worker, deployed first.
   "services": [
     { "binding": "FEEDS", "service": "library-feeds", "entrypoint": "FeedsService" },
@@ -230,7 +239,12 @@
           }
         }
       },
-      "durable_objects": { "bindings": [{ "name": "LIBRARIAN", "class_name": "Librarian" }] },
+      "durable_objects": {
+        "bindings": [
+          { "name": "LIBRARIAN", "class_name": "Librarian" },
+          { "name": "MEMBER_STORE", "class_name": "MemberStore" }
+        ]
+      },
       "services": [
         { "binding": "FEEDS", "service": "library-feeds-staging", "entrypoint": "FeedsService" },
         // Work on public content, done once for everybody (decision 999): deployed first too.
@@ -374,7 +388,12 @@
           }
         }
       },
-      "durable_objects": { "bindings": [{ "name": "LIBRARIAN", "class_name": "Librarian" }] },
+      "durable_objects": {
+        "bindings": [
+          { "name": "LIBRARIAN", "class_name": "Librarian" },
+          { "name": "MEMBER_STORE", "class_name": "MemberStore" }
+        ]
+      },
       "services": [
         { "binding": "FEEDS", "service": "library-feeds-production", "entrypoint": "FeedsService" },
         // Work on public content, done once for everybody (decision 999): deployed first too.

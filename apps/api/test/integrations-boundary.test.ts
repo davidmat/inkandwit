@@ -13,7 +13,12 @@ import { describe, expect, it } from "vitest";
 /** Every source of the Workers, the apps and the packages, by its path from the repository. */
 const SOURCES: Record<string, string> = Object.fromEntries(
   Object.entries({
-    ...import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }),
+    // The migrations as text (`schema.gen.ts`) are no source of the app.
+    ...import.meta.glob(["../src/**/*.ts", "!../src/store/schema.gen.ts"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
     ...import.meta.glob("../../{admin,bench,mcp,web,extension}/src/**/*.{ts,tsx}", {
       query: "?raw",
       import: "default",

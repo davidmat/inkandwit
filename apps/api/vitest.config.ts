@@ -26,7 +26,6 @@ export default defineConfig(async () => {
             KEEPER: () => new Response("no keeper", { status: 503 }),
           },
           // The trial's store (#552): bound in tests only, so no deploy makes the class.
-          durableObjects: { MEMBER_STORE: { className: "MemberStore", useSQLite: true } },
           // Empty databases the data-migration tests build up one migration at a time.
           d1Databases: {
             MIGRATION_DB: "migration-test",

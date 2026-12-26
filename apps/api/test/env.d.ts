@@ -11,7 +11,6 @@ declare namespace Cloudflare {
     LOAD_DB: D1Database;
     LOAD: string;
     STORE: string;
-    MEMBER_STORE: DurableObjectNamespace<import("../src/store/member-store").MemberStore>;
   }
 }
 

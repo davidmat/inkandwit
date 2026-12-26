@@ -128,6 +128,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | Files (R2) | Saved copies, uploads, recordings, captures and a book's pictures | As long as the item or the highlight; at most as long as the account |
 | Search by meaning (Vectorize) | Numbers made from the text of items, highlights, notes and pages | As long as what it finds |
 | The Librarian's own memory (Durable Object) | What the Librarian needs to go on where it stopped | Notes on a run 90 days; its conversations as long as the account |
+| A member's own store (Durable Object, in the European Union) | The library of a member whose library has moved there. Nobody's has yet: it holds no row of a library | As long as the account |
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |
 | History of the database (D1 Time Travel) | Cloudflare's copy of every change, to undo a mistake. A deleted row is in it until it ages out | 30 days |
 | Backups (R2, a bucket of its own) | A copy of the database made every night, without sign-ins and kept X posts, and of every file. Read only to put back what was lost | A day's rows 28 days; a file as long as the library holds it, then 28 days |

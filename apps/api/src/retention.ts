@@ -242,6 +242,10 @@ export const STORES: Record<string, Kept> = {
     how: "Notes on a run 90 days; its conversations as long as the account",
     what: "What the Librarian needs to go on where it stopped",
   },
+  "A member's own store (Durable Object, in the European Union)": {
+    how: "As long as the account",
+    what: "The library of a member whose library has moved there. Nobody's has yet: it holds no row of a library",
+  },
   "The connector's grants (Workers KV)": {
     how: "Until the assistant is disconnected, or 30 days without use",
     what: "Which assistant may read the library",

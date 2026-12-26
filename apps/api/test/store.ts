@@ -1,4 +1,4 @@
-import { applyD1Migrations, env, runInDurableObject } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { storeDatabase } from "../src/store/database";
 import { testEnv } from "./helpers";
 
@@ -25,6 +25,3 @@ export async function inStore(name: string, during: (db: D1Database) => Promise<
     }
   });
 }
-
-/** The library's own tables, made in a store by the migrations D1 has. */
-export const migrated = (db: D1Database) => applyD1Migrations(db, env.TEST_MIGRATIONS);

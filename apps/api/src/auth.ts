@@ -42,7 +42,10 @@ export const SESSION_COOKIE = "__Host-session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
-export type AppEnv = { Bindings: Env; Variables: { userId: string } };
+/** Where a member's library lives (decision 1005): this database, on its way, or their own store. */
+export type StoreFlag = "shared" | "moving" | "own";
+
+export type AppEnv = { Bindings: Env; Variables: { userId: string; store: StoreFlag } };
 
 export function relyingParty(env: Pick<Env, "WEB_ORIGIN">) {
   const origin = new URL(env.WEB_ORIGIN);
@@ -558,7 +561,14 @@ auth.post("/sign-out", async (c) => {
 export const SESSION_CHECK_MS = 30_000;
 const SESSION_CHECKS_KEPT = 1000;
 /** Valid sessions this instance checked, by the token's hash. Rights are never kept here. */
-const knownSessions = new Map<string, { user: { id: string; name: string }; until: number }>();
+const knownSessions = new Map<string, { user: SessionUser; until: number }>();
+
+/** Who a session belongs to, and where their library lives. */
+export interface SessionUser {
+  id: string;
+  name: string;
+  store: StoreFlag;
+}
 
 /** Who holds a session: the web app (the cookie), the Chrome extension or the iPhone app (tokens). */
 export type SessionClient = "web" | "extension" | "app";
@@ -579,7 +589,7 @@ export async function sessionUser(
   db: D1Database,
   token: string | undefined,
   client: SessionClient = "web",
-): Promise<{ id: string; name: string } | null> {
+): Promise<SessionUser | null> {
   if (!token) return null;
   const hash = await sha256Hex(token);
   const at = now();
@@ -589,17 +599,23 @@ export async function sessionUser(
   knownSessions.delete(key);
   const row = await db
     .prepare(
-      `SELECT u.id, u.name, u.seen_at, s.expires_at FROM sessions s
+      `SELECT u.id, u.name, u.store, u.seen_at, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
        WHERE s.token_hash = ? AND s.client = ? AND s.expires_at > ?`,
     )
     .bind(hash, client, at)
-    .first<{ id: string; name: string; seen_at: number | null; expires_at: number }>();
+    .first<{
+      id: string;
+      name: string;
+      store: StoreFlag;
+      seen_at: number | null;
+      expires_at: number;
+    }>();
   if (!row) return null;
   // The Librarian's own runs wait while a member stays away (decision 990). A note that cannot
   // be written never refuses a session.
   await noteSeen(db, row.id, row.seen_at, at).catch(() => {});
-  const user = { id: row.id, name: row.name };
+  const user = { id: row.id, name: row.name, store: row.store };
   if (knownSessions.size >= SESSION_CHECKS_KEPT) knownSessions.clear();
   knownSessions.set(key, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
   return user;
@@ -630,6 +646,13 @@ export function forgetSession(hash: string, client: SessionClient): void {
  * (decision 1102).
  */
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  // Inside a member's store (decision 1005): the door checked the session and named the member,
+  // and nothing but a store can put `MEMBER` into the environment.
+  if (c.env.MEMBER !== undefined) {
+    c.set("userId", c.env.MEMBER);
+    c.set("store", "own");
+    return next();
+  }
   const token = bearer(c.req.header("Authorization"));
   const user = token
     ? await sessionUser(c.env.DB, token, sessionClient(token))
@@ -641,6 +664,7 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (expected !== undefined && expected !== user.id)
     return c.json({ error: "signed in as someone else" }, 401);
   c.set("userId", user.id);
+  c.set("store", user.store);
   await next();
 };
 

@@ -196,6 +196,8 @@ import {
   wayCheck,
 } from "./sign-in-ways";
 import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { door } from "./store/door";
+import { serveLibraryWith } from "./store/member-store";
 import { madeAt, syncPage } from "./sync";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
@@ -314,6 +316,8 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+// A member whose library is in a store of their own is answered there (decision 1005).
+api.use("*", door);
 for (const [method, path] of COSTLY) api.on(method, path, limitByMember);
 api.use("*", idempotency);
 
@@ -1996,6 +2000,8 @@ api.get("/sync", async (c) =>
 api.route("/push", push);
 api.route("/webmcp", webmcp);
 app.route("/", api);
+// A member's store answers with the same routes, on its own tables (decision 1005).
+serveLibraryWith((request, env, ctx) => api.fetch(request, env, ctx));
 
 /** A request's body as text, or null when it is longer than `limit` bytes. */
 async function cappedText(request: Request, limit: number): Promise<string | null> {
