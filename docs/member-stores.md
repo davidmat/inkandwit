@@ -139,7 +139,7 @@ Built with [#555](https://github.com/davidmat/inkandwit/issues/555) (decision 10
 |---|---|
 | Search: one shared FTS5 table ([#447](https://github.com/davidmat/inkandwit/issues/447)) | The store's own index. #447 is closed into this |
 | Read replicas for the database ([#444](https://github.com/davidmat/inkandwit/issues/444)) | Not needed: a store is near its member. #444 is closed into this |
-| Statistics counted from the tables | Each store reports the day's counts; the register adds them |
+| Statistics counted from the tables | Each store reports the day's counts; the register adds them (built, decision 1152: see "Statistics, as built") |
 | Backups: the keeper copies the database | Each store writes its own copy, through the keeper, into the keeper's bucket; the register is copied as today. Restoring one member no longer touches another |
 | Removing an account: rows deleted table by table | The store is emptied whole, then the register's rows |
 | Export: read from the shared tables | Written by the store |
@@ -174,3 +174,14 @@ Each line is an issue. The first three are useful by themselves and decide nothi
 10. **Taking the member tables, by then empty, out of D1** ([#561](https://github.com/davidmat/inkandwit/issues/561)), a release later.
 
 It has to be finished before the database passes 70% of its 10 GB, which is about 175 typical members. On 20/12/2026 it held 12 MB, so nothing presses; but every milestone adds statements that must later be moved, so the trial and the inventory come now.
+
+## Statistics, as built
+
+Decision 1152, [#558](https://github.com/davidmat/inkandwit/issues/558). The step `statistics` counts a day from the database's tables, and a library in its member's store is in none of them. So a store counts its own library and tells the register:
+
+- **What it tells.** What happened in a day (whether the member was active, items saved, highlights, notes, page revisions, cards, questions in Chat, the pipeline's stages that ended and the kinds of the ones that failed) for every day since it last told (and the day before that one, 31 days at most), and what the library holds now (items, pages). So work that ended in a store which then slept for days is counted when the store next looks. What is counted from the register's own tables (who joined, runs, spend, the schedule's runs, what is stored) needs no telling.
+- **As a difference.** The store notes in its own storage what it told, and tells only the difference from that (`tellStatistics` in `apps/api/src/statistics.ts`, called at the end of every look of the store's alarm). The register adds each difference to a sum in `stat_stores`, a row for a day and a figure, so it never holds a row about one member, and a store that tells the same twice adds nothing. What the libraries hold now is one running sum, under day 0: a store that sleeps for a year still counts, and tells nothing.
+- **Into the day.** The step adds the stores' sums of a day, and what they hold now, to what it counted from the tables. It reads them in the batch that may close the day, so a store that tells at that moment is either in the sum or finds the day closed. A day that is closed is never counted again: what a store tells of one after it closed is added to that day's figures directly. A store's first telling is the exception: a day that closed before it was counted from the database while the library was there (the store holds a library that was just moved in), so the first telling adds nothing to a closed day, and only what the store tells afterwards is a difference.
+- **When a store is emptied.** An account's removal takes what the store told it holds back out of the running sum (`untellStatistics`, in `MemberStore.forget`). What it told of a day stays, so a closed day keeps its totals.
+
+The register is written before the store's note. Should the note fail to be kept after the register took the difference, the next look tells that difference again: a figure may then be counted twice for one store and one look, which was preferred to a figure that is lost.

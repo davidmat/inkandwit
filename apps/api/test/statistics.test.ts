@@ -6,15 +6,25 @@
  * The test files share one database, so each test counts days of a year of its own, long before
  * anything another file writes.
  */
-import { env } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { runJob } from "../src/jobs";
 import { bookUpkeep } from "../src/ledger";
 import { REMOVAL_GRACE_MS } from "../src/members";
-import { CLOSES_AFTER_MS, OPEN_EVERY_MS, rollUp, statistics } from "../src/statistics";
+import {
+  CLOSES_AFTER_MS,
+  OPEN_EVERY_MS,
+  rollUp,
+  statistics,
+  type Told,
+  tellStatistics,
+} from "../src/statistics";
+import { storeOf } from "../src/store/door";
+import { libraryOf } from "../src/store/remote";
 import { newId } from "../src/util";
 import { createUser, testEnv } from "./helpers";
+import { moveToStore } from "./store-copy";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -400,5 +410,189 @@ describe("the daily roll-up", () => {
       .bind(today)
       .first<{ closed: number }>();
     expect(roll).toEqual({ closed: 0 });
+  });
+});
+
+/**
+ * A library in its member's store is in none of the database's tables, so its store tells what
+ * it counted (decision 1152, #558).
+ */
+describe("the statistics of a library in a store", () => {
+  /** An item made at `at` in the library `db`, with the member's "saved" beside it. */
+  async function itemIn(db: D1Database, userId: string, at: number): Promise<string> {
+    const id = newId();
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO items (id, user_id, url, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?)",
+        )
+        .bind(id, userId, `https://${CANARY}.example/${id}`, `${CANARY} in a store`, at, at),
+      db
+        .prepare(
+          "INSERT INTO events (id, user_id, kind, target_type, target_id, created_at) VALUES (?, ?, 'saved', 'item', ?, ?)",
+        )
+        .bind(newId(), userId, id, at),
+    ]);
+    return id;
+  }
+  const staged = (db: D1Database, userId: string, itemId: string, stage: string, at: number) =>
+    db
+      .prepare(
+        "INSERT INTO jobs (id, user_id, item_id, stage, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'done', ?, ?)",
+      )
+      .bind(newId(), userId, itemId, stage, at - 1000, at)
+      .run();
+  /** What the stores told of what there is now, under one name. */
+  const holds = async (metric: string) =>
+    (
+      await env.DB.prepare("SELECT value FROM stat_stores WHERE day = 0 AND metric = ?")
+        .bind(metric)
+        .first<{ value: number }>()
+    )?.value ?? 0;
+  const sums = () =>
+    env.DB.prepare("SELECT day, metric, value FROM stat_stores ORDER BY day, metric").all();
+
+  it("counts a member in a store beside one in the database, and keeps a closed day", async () => {
+    const day = Date.UTC(2009, 2, 10);
+    const noon = day + 12 * HOUR;
+    // Cy's library is in a store, and the database holds none of it. Dee's is in the database.
+    const cy = await memberAt("Cy", day - 40 * DAY);
+    await moveToStore(cy.id);
+    const dee = await memberAt("Dee", day - 40 * DAY);
+    const library = libraryOf(testEnv, cy.id, "own");
+    const first = await itemIn(library, cy.id, day + 2 * HOUR);
+    await itemIn(library, cy.id, day + 3 * HOUR);
+    await staged(library, cy.id, first, "extract", day + 4 * HOUR);
+    await item(dee.id, day + 5 * HOUR);
+
+    await settle(noon);
+    expect(await figuresOn(day, noon)).toMatchObject({ "items.saved": 1, "members.active": 1 });
+
+    const before = await holds("items");
+    const told = await tellStatistics(library, cy.id, {}, noon);
+    expect(told[0]).toEqual({ items: 2, pages: 0 });
+    expect(await holds("items")).toBe(before + 2);
+    await settle(noon + OPEN_EVERY_MS);
+    const open = await figuresOn(day, noon + OPEN_EVERY_MS);
+    expect(open).toMatchObject({
+      "items.saved": 3,
+      "members.active": 2,
+      "pipeline.extract.done": 1,
+      "pipeline.extract.ms": 1000,
+    });
+
+    // Told again, it adds nothing: a store tells the difference from what it told.
+    const once = await sums();
+    expect(await tellStatistics(library, cy.id, told, noon)).toEqual(told);
+    expect((await sums()).results).toEqual(once.results);
+    // The register holds sums, and no row of one member.
+    expect(JSON.stringify(once.results)).not.toContain(cy.id);
+
+    // The day closes. A stage that ended in it and is told only afterwards still counts.
+    const later = day + DAY + CLOSES_AFTER_MS + HOUR;
+    await settle(later);
+    await staged(library, cy.id, first, "enrich", day + 23 * HOUR);
+    const late = await tellStatistics(library, cy.id, told, later);
+    const closed = await figuresOn(day, day + 23 * HOUR);
+    expect(closed).toMatchObject({
+      "items.saved": 3,
+      "pipeline.extract.done": 1,
+      "pipeline.enrich.done": 1,
+    });
+
+    // The account goes and its store is emptied: what it holds leaves the sums, the day stays.
+    await runInDurableObject(storeOf(testEnv, cy.id), (_, state) =>
+      state.storage.put("told", late satisfies Told),
+    );
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(Date.now() - 1000, cy.id)
+      .run();
+    expect(await storeOf(testEnv, cy.id).forget(cy.id)).toBe(true);
+    expect(await holds("items")).toBe(before);
+    await settle(later + DAY);
+    expect(await figuresOn(day, day + 23 * HOUR)).toEqual(closed);
+  });
+
+  it("tells of every day since it last told, however long it slept", async () => {
+    const day = Date.UTC(2010, 5, 1);
+    const fay = await memberAt("Fay", day - 40 * DAY);
+    await moveToStore(fay.id);
+    const library = libraryOf(testEnv, fay.id, "own");
+    const first = await itemIn(library, fay.id, day + HOUR);
+    const told = await tellStatistics(library, fay.id, {}, day + 2 * HOUR);
+    // A stage ends late that day and nothing looks; the store sleeps for four days.
+    await staged(library, fay.id, first, "extract", day + 23 * HOUR);
+    await itemIn(library, fay.id, day + 2 * DAY + HOUR);
+    const woke = day + 4 * DAY + HOUR;
+    await settle(woke);
+    const again = await tellStatistics(library, fay.id, told, woke);
+    expect(
+      Object.keys(again)
+        .map(Number)
+        .sort((a, b) => a - b),
+    ).toEqual([0, day - DAY, day, day + DAY, day + 2 * DAY, day + 3 * DAY, day + 4 * DAY]);
+    // The first two days closed while it slept: what it tells now goes into their figures.
+    expect(await figuresOn(day, day + HOUR)).toMatchObject({
+      "items.saved": 1,
+      "pipeline.extract.done": 1,
+    });
+    expect(await figuresOn(day + 2 * DAY, day + 2 * DAY + HOUR)).toMatchObject({
+      "items.saved": 1,
+      "members.active": 1,
+    });
+    // And told once more, nothing is added.
+    const sum = await sums();
+    await tellStatistics(library, fay.id, again, woke);
+    expect((await sums()).results).toEqual(sum.results);
+  });
+
+  it("adds nothing to a day that closed before a library was moved into its store", async () => {
+    const day = Date.UTC(2011, 8, 5);
+    const gus = await memberAt("Gus", day - 40 * DAY);
+    const kept = await item(gus.id, day + HOUR);
+    // The day is counted from the database, where the library is, and closes.
+    const next = day + DAY + CLOSES_AFTER_MS + HOUR;
+    await settle(next);
+    const closed = await figuresOn(day, day + HOUR);
+    expect(closed).toMatchObject({ "items.saved": 1, "members.active": 1 });
+
+    // The library moves. What its store tells first is no difference for a day counted already.
+    await moveToStore(gus.id);
+    const library = libraryOf(testEnv, gus.id, "own");
+    const told = await tellStatistics(library, gus.id, {}, next);
+    expect(told[day]).toMatchObject({ "items.saved": 1 });
+    expect(await figuresOn(day, day + HOUR)).toEqual(closed);
+    // What it tells of that day afterwards is one, and is added.
+    await staged(library, gus.id, kept, "extract", day + 23 * HOUR);
+    await tellStatistics(library, gus.id, told, next);
+    expect(await figuresOn(day, day + HOUR)).toEqual({
+      ...closed,
+      "pipeline.extract.done": 1,
+      "pipeline.extract.ms": 1000,
+      "pipeline.extract.timed": 1,
+    });
+  });
+
+  it("is told by the store itself when it looks at its work", async () => {
+    const eve = await createUser("Eve");
+    const at = Date.now();
+    await item(eve.id, at);
+    await moveToStore(eve.id);
+    const before = await holds("items");
+    await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
+      state.storage.setAlarm(Date.now() + 60_000),
+    );
+    expect(await runDurableObjectAlarm(storeOf(testEnv, eve.id))).toBe(true);
+    expect(await holds("items")).toBe(before + 1);
+    const told = await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
+      state.storage.get<Told>("told"),
+    );
+    expect(told?.[0]).toEqual({ items: 1, pages: 0 });
+    // The next look has nothing new to tell.
+    await runInDurableObject(storeOf(testEnv, eve.id), (_, state) =>
+      state.storage.setAlarm(Date.now() + 60_000),
+    );
+    expect(await runDurableObjectAlarm(storeOf(testEnv, eve.id))).toBe(true);
+    expect(await holds("items")).toBe(before + 1);
   });
 });

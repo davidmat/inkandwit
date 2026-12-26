@@ -119,6 +119,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `dead_letters` | Work that failed and is tried again: the item's number, or the address of a recording in it | 30 days |
 | `stat_days` | Sums over every account together | As long as the service runs |
 | `stat_rolls` | Which days were counted | As long as the service runs |
+| `stat_stores` | Sums of what the libraries in stores of their own counted | As long as the service runs |
 | `spend_months` | What everyone spent in a month, in sum | As long as the service runs |
 
 ### Outside the database

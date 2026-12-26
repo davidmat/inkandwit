@@ -680,6 +680,7 @@ describe("the removals step", () => {
       // The statistics' daily figures: sums over every account, which name nobody either.
       "stat_days",
       "stat_rolls",
+      "stat_stores",
       "users",
       "x_capture_claims",
       "x_capture_posts",

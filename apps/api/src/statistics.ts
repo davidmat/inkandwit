@@ -32,6 +32,7 @@ import {
   STAT_UPKEEP,
 } from "@library/schema";
 import { CEILING_KEY, ceilingMicroEur, dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
+import { registerOf } from "./store/database";
 import { now } from "./util";
 
 const DAY_MS = 86_400_000;
@@ -57,6 +58,12 @@ const AS_IT_HAPPENS = [
 /** What is measured and not counted is written by its own step, `capacity.ts` (decision 991). */
 const MEASURED = "capacity.%";
 const ADD_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)
+  ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
+const STORE_ADD_SQL = `INSERT INTO stat_stores (day, metric, value) VALUES (?, ?, ?)
+  ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
+/** Adds to a day's figure only when the day is closed: an open one is counted from the sums. */
+const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
+  SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM stat_rolls WHERE day = ?1 AND closed = 1)
   ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
 
 /** What a member does that shows they used their library that day. */
@@ -183,21 +190,15 @@ const known = <T extends string>(list: readonly T[], name: string): name is T =>
 /** A kind of run is a word of the code's own; anything else is counted as `other`. */
 const runKind = (kind: string) => (/^[a-z][a-z0-9-]{0,39}$/.test(kind) ? kind : "other");
 
-/** The figures of the day from `from` to `to`, counted from the tables as they are now. */
-async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<string, number>> {
-  const [flows, stocks, stages, failures, runs, spend, jobs] = await db.batch<
-    Record<string, number | string>
-  >(
-    [FLOWS_SQL, STOCKS_SQL, STAGES_SQL, FAILURES_SQL, RUNS_SQL, SPEND_SQL, JOBS_SQL].map((sql) =>
-      db.prepare(sql).bind(from, to),
-    ),
-  );
-  const figures = new Map<string, number>();
-  const add = (name: string, value: unknown) =>
+type Row = Record<string, number | string>;
+type Add = (name: string, value: unknown) => void;
+const adder =
+  (figures: Map<string, number>): Add =>
+  (name, value) =>
     figures.set(name, (figures.get(name) ?? 0) + (Number(value) || 0));
 
-  const flow = flows?.results[0] ?? {};
-  add("members.joined", flow.joined);
+/** What happened in libraries in the day, by the names the figures have. */
+function libraryFlows(add: Add, flow: Row): void {
   add("members.active", flow.active);
   add("items.saved", flow.saved);
   add("highlights.made", flow.highlights);
@@ -205,14 +206,11 @@ async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<
   add("pages.revised", flow.revisions);
   add("cards.posted", flow.cards);
   add("chat.asked", flow.asked);
+}
 
-  const stock = stocks?.results[0] ?? {};
-  add("members", stock.members);
-  add("items", stock.items);
-  add("pages", stock.pages);
-  add("bytes", stock.bytes);
-
-  for (const row of stages?.results ?? []) {
+/** The pipeline's stages that ended, and the kinds of the ones that failed. */
+function stageFigures(add: Add, stages: Row[], failures: Row[]): void {
+  for (const row of stages) {
     const stage = String(row.stage);
     if (!known(STAT_STAGES, stage)) continue;
     if (row.status === "done") {
@@ -221,10 +219,33 @@ async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<
       add(`pipeline.${stage}.ms`, row.ms);
     } else add(`pipeline.${stage}.failed`, row.n);
   }
-  for (const row of failures?.results ?? []) {
+  for (const row of failures) {
     const kind = String(row.kind);
     add(`failures.${known(FAILURE_KINDS, kind) ? kind : "other"}`, row.n);
   }
+}
+
+/** The figures of the day from `from` to `to`, counted from the tables as they are now. */
+async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<string, number>> {
+  const [flows, stocks, stages, failures, runs, spend, jobs] = await db.batch<Row>(
+    [FLOWS_SQL, STOCKS_SQL, STAGES_SQL, FAILURES_SQL, RUNS_SQL, SPEND_SQL, JOBS_SQL].map((sql) =>
+      db.prepare(sql).bind(from, to),
+    ),
+  );
+  const figures = new Map<string, number>();
+  const add = adder(figures);
+
+  const flow = flows?.results[0] ?? {};
+  add("members.joined", flow.joined);
+  libraryFlows(add, flow);
+
+  const stock = stocks?.results[0] ?? {};
+  add("members", stock.members);
+  add("items", stock.items);
+  add("pages", stock.pages);
+  add("bytes", stock.bytes);
+
+  stageFigures(add, stages?.results ?? [], failures?.results ?? []);
   for (const row of runs?.results ?? []) {
     add(`runs.${runKind(String(row.kind))}`, row.n);
     // Three parts, so that no kind of run can ever share a name with a sum over all of them.
@@ -252,6 +273,129 @@ async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<
     add(`jobs.${job}.ms`, row.ms);
   }
   return figures;
+}
+
+/**
+ * A library in its member's store (decision 998) is in none of the tables the statements above
+ * read, so its store counts it and tells the register (decision 1152). These are the same counts
+ * for one library, asked of the store: what happened in the day, what there is now, the stages
+ * that ended and the kinds of the ones that failed. What is counted from the register's own
+ * tables (who joined, runs, spend, the schedule's runs, what is stored) needs no telling.
+ */
+const STORE_FLOWS_SQL = `SELECT
+  (SELECT COUNT(*) FROM (SELECT 1 FROM events e WHERE e.user_id = ?3
+     AND e.kind IN (${USED.map((kind) => `'${kind}'`).join(", ")})
+     AND ${IN_DAY("e.created_at")} LIMIT 1)) AS active,
+  (SELECT COUNT(*) FROM items i WHERE i.user_id = ?3 AND ${IN_DAY("i.created_at")}) AS saved,
+  (SELECT COUNT(*) FROM highlights h WHERE h.user_id = ?3 AND ${IN_DAY("h.created_at")}) AS highlights,
+  (SELECT COUNT(*) FROM notes n WHERE n.user_id = ?3 AND ${IN_DAY("n.created_at")}) AS notes,
+  (SELECT COUNT(*) FROM page_revisions r WHERE r.user_id = ?3 AND ${IN_DAY("r.created_at")}) AS revisions,
+  (SELECT COUNT(*) FROM cards c WHERE c.user_id = ?3 AND ${IN_DAY("c.created_at")}) AS cards,
+  (SELECT COUNT(*) FROM chat_messages m WHERE m.user_id = ?3 AND m.author = 'owner'
+     AND ${IN_DAY("m.created_at")}) AS asked`;
+const STORE_STAGES_SQL = `SELECT j.stage AS stage, j.status AS status, COUNT(*) AS n,
+    COALESCE(SUM(CASE WHEN ${TIMED} THEN 1 ELSE 0 END), 0) AS timed,
+    COALESCE(SUM(CASE WHEN ${TIMED} THEN j.updated_at - j.created_at ELSE 0 END), 0) AS ms
+  FROM jobs j
+  WHERE j.user_id = ?3 AND j.status IN ('done', 'failed') AND ${IN_DAY("j.updated_at")}
+  GROUP BY j.stage, j.status`;
+const STORE_FAILURES_SQL = `SELECT ${FAILURE_KIND_SQL} AS kind, COUNT(*) AS n
+  FROM jobs j
+  WHERE j.user_id = ?3 AND j.status = 'failed' AND ${IN_DAY("j.updated_at")}
+  GROUP BY 1`;
+/** What a library holds now. A store tells no day's end: it may be asleep when a day ends. */
+const STORE_STOCKS_SQL = `SELECT
+  (SELECT COUNT(*) FROM items i WHERE i.user_id = ?1 AND i.deleted_at IS NULL) AS items,
+  (SELECT COUNT(*) FROM pages p WHERE p.user_id = ?1 AND p.deleted_at IS NULL) AS pages`;
+
+/** The day of `stat_stores` that holds what there is now, as one running sum. */
+const NOW = 0;
+/**
+ * The most days a store tells at once: every day since it last told, and the day before that.
+ * Work can end in a store that does not look at once (a stage the queue ran, late in a day), and
+ * a store may sleep for days after it; what happened longer ago than this without one look in
+ * between is not counted.
+ */
+const DAYS_TOLD_MAX = 31;
+
+/** What a store has told the register so far: by day (and `0` for what there is now), by figure. */
+export type Told = Record<string, Record<string, number>>;
+
+/**
+ * Tells the register what the library in this store adds to the statistics, as the difference
+ * from what it told before: `told` is the store's own note of that, and the answer is the note
+ * to keep. It tells of every day since it last told (`DAYS_TOLD_MAX` at most), so a store that
+ * slept over a day that work ended in still counts it. The register keeps sums only (`stat_stores`), so it never holds a row about one
+ * member, and a store that tells the same twice adds nothing.
+ *
+ * A day that is closed is never counted again, so what a store tells of one after it closed (a
+ * stage that ended a minute before midnight, told by an alarm an hour later) is added to the
+ * day's figures directly. What is told of a day still open waits in `stat_stores` for the count.
+ * `library` is the store's database: the register is found from it.
+ */
+export async function tellStatistics(
+  library: D1Database,
+  member: string,
+  told: Told = {},
+  at = now(),
+): Promise<Told> {
+  const today = dayStart(at);
+  // From the day before the last day it told of: a day it told as "today" may have gone on.
+  const last = Math.max(0, ...Object.keys(told).map(Number));
+  const since = last === NOW ? today - DAY_MS : Math.min(last, today) - DAY_MS;
+  const length = Math.min(DAYS_TOLD_MAX, Math.round((today - since) / DAY_MS) + 1);
+  const days = Array.from({ length }, (_, back) => today - back * DAY_MS);
+  const counted = await library.batch<Row>([
+    library.prepare(STORE_STOCKS_SQL).bind(member),
+    ...days.flatMap((day) =>
+      [STORE_FLOWS_SQL, STORE_STAGES_SQL, STORE_FAILURES_SQL].map((sql) =>
+        library.prepare(sql).bind(day, day + DAY_MS, member),
+      ),
+    ),
+  ]);
+  const holds = new Map<string, number>();
+  const stock = counted[0]?.results[0] ?? {};
+  adder(holds)("items", stock.items);
+  adder(holds)("pages", stock.pages);
+  const next: Told = { [NOW]: Object.fromEntries(holds) };
+  days.forEach((day, index) => {
+    const figures = new Map<string, number>();
+    const add = adder(figures);
+    libraryFlows(add, counted[1 + index * 3]?.results[0] ?? {});
+    stageFigures(add, counted[2 + index * 3]?.results ?? [], counted[3 + index * 3]?.results ?? []);
+    next[day] = Object.fromEntries(figures);
+  });
+
+  const register = registerOf(library);
+  // A store that never told holds a library that was just moved in, or is new. A day that closed
+  // before it told was counted from the database's tables while the library was there, so its
+  // first telling adds nothing to one: only what it tells afterwards is a difference.
+  const first = Object.keys(told).length === 0;
+  const statements: D1PreparedStatement[] = [];
+  for (const [day, figures] of Object.entries(next)) {
+    const before = told[day] ?? {};
+    for (const metric of new Set([...Object.keys(figures), ...Object.keys(before)])) {
+      const difference = (figures[metric] ?? 0) - (before[metric] ?? 0);
+      if (difference === 0) continue;
+      statements.push(register.prepare(STORE_ADD_SQL).bind(Number(day), metric, difference));
+      if (Number(day) !== NOW && !first)
+        statements.push(register.prepare(CLOSED_ADD_SQL).bind(Number(day), metric, difference));
+    }
+  }
+  if (statements.length > 0) await register.batch(statements);
+  return next;
+}
+
+/**
+ * Takes back what a store that is being emptied told of what there is now (an account's
+ * removal, decision 805): its items and pages are gone. What it told of a day stays: a closed
+ * day keeps its totals, and an account waits thirty days, closed, before it is emptied.
+ */
+export async function untellStatistics(register: D1Database, told: Told = {}): Promise<void> {
+  const statements = Object.entries(told[NOW] ?? {})
+    .filter(([, value]) => value !== 0)
+    .map(([metric, value]) => register.prepare(STORE_ADD_SQL).bind(NOW, metric, -value));
+  if (statements.length > 0) await register.batch(statements);
 }
 
 /**
@@ -295,6 +439,17 @@ export async function rollUp(
             .prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)")
             .bind(day, metric, value),
         ),
+      // And what the libraries in stores of their own told: of this day, and of what there is
+      // now. Read in the batch that may close the day, so a store that tells meanwhile is either
+      // in this sum or finds the day closed and adds to its figures itself: never neither.
+      db
+        .prepare(
+          `INSERT INTO stat_days (day, metric, value)
+             SELECT ?1, metric, SUM(value) FROM stat_stores WHERE day IN (?1, ?2)
+             GROUP BY metric HAVING SUM(value) <> 0
+           ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`,
+        )
+        .bind(day, NOW),
       db
         .prepare(
           `INSERT INTO stat_rolls (day, rolled_at, closed) VALUES (?, ?, ?)
