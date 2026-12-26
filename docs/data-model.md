@@ -140,7 +140,8 @@ Shared work and the made feeds are shared too, in Workers and databases of their
 
 Some tables could have gone either way (decision 1004):
 
-- `memberships` and `idempotency_keys` are the member's: both are read only with the library, by its member.
+- `memberships` is the member's: it holds the member's own settings and what they wrote for the Librarian. One read of it is over every account today, the push step's, which is the one that has to come apart ([#557](https://github.com/davidmat/inkandwit/issues/557)): see `push_devices` below.
+- `idempotency_keys` is the member's: a key is looked up only by its member's own request, with the change it stands for.
 - `reports` is the member's, because a share lives and ends with its page. The register keeps which accounts have an open share, so the portal's list opens only those stores.
 - `usage` and `member_storage` are the register's, although each row is about one member: a limit is counted from them before a cost is made, for every door at once, and the admin's Fair use page reads them for every account.
 - `push_devices` and `push_sends` are the register's: the step that sends pushes looks at every device in one statement. Which kinds of push a member wants is in `memberships`, so the store tells the register when that changes.

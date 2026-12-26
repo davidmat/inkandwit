@@ -36,8 +36,9 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // What happened in the library: the change log the phone reads from, the activity log that
   // undoes, what was opened and read.
   ...store("changes", "activities", "events"),
-  // A member's own settings and notes for the Librarian, and the requests of theirs that must not
-  // be done twice: both are read with the library and by nobody else.
+  // A member's own settings and notes for the Librarian (the push step reads which pushes a member
+  // wants over every account today, which #557 takes apart), and the requests of theirs that must
+  // not be done twice.
   ...store("memberships", "idempotency_keys"),
   // A page a member shared with the admin lives with the page. The register keeps who has an
   // open share (#558), so the portal's list opens no store that has none.
