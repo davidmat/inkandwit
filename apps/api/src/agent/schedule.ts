@@ -236,8 +236,6 @@ export async function encyclopediaSchedule(
 
 const DAY_MS = 24 * 3600_000;
 
-/** How often a store that has work looks again: the schedule's own step. */
-
 /** What a store's look at its schedule answers. */
 export interface Look {
   /** When to look again, or null when nothing waits and nobody is here. */

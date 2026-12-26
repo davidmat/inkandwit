@@ -222,6 +222,44 @@ describe("a store's alarm", () => {
     // Away for more than the month an entry lives: nothing is read for nobody.
     await account("seen_at = ?", at - 31 * DAY);
     expect(await look()).toBeNull();
+    // A stage that will never be tried again keeps nobody awake: its item is in Deleted, or its
+    // page waits for rendering to be switched on.
+    const deleted = crypto.randomUUID();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO items (id, user_id, url, title, status, shelf, created_at, updated_at, deleted_at)
+           SELECT ?, user_id, url || '#gone', title, status, shelf, created_at, updated_at, ?
+           FROM items WHERE user_id = ? AND id = ?`,
+        )
+        .bind(deleted, at - DAY, alice.id, library.item),
+      db
+        .prepare(
+          `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at,
+             updated_at, again_at, again) VALUES (?, ?, ?, 'connect', 'of-a-deleted-item', 'failed', 1, ?, ?, ?, 1)`,
+        )
+        .bind(crypto.randomUUID(), alice.id, deleted, at - DAY, at - DAY, at - 1),
+      db
+        .prepare(
+          `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at,
+             updated_at, again_at, again, unrendered_at)
+           VALUES (?, ?, ?, 'connect', 'waits-for-rendering', 'failed', 1, ?, ?, ?, 1, ?)`,
+        )
+        .bind(crypto.randomUUID(), alice.id, library.item, at - DAY, at - DAY, at - 1, at - DAY),
+    ]);
+    expect(await look()).toBeNull();
+    // A stage on its way that waits for something of everyone's (an account that rests) is
+    // looked at once a day while its member is away.
+    await db
+      .prepare(
+        `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at, updated_at)
+         VALUES (?, ?, ?, 'connect', 'on-its-way', 'running', 0, ?, ?)`,
+      )
+      .bind(crypto.randomUUID(), alice.id, library.item, Date.now(), Date.now())
+      .run();
+    const day = (await look()) as number;
+    expect(Math.round((day - Date.now()) / DAY)).toBe(1);
+    await db.prepare("UPDATE jobs SET status = 'done' WHERE user_id = ?").bind(alice.id).run();
     // A card that will fade wakes it for that, whoever is away.
     await db
       .prepare("UPDATE cards SET state = 'seen', fades_at = ? WHERE user_id = ? AND id = ?")

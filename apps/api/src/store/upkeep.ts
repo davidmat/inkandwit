@@ -66,12 +66,16 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
     await part("backfill", () => backfillPending(library, at));
   }
 
+  // The stages `stagesAgain` takes, and no other: one it leaves (its item is in Deleted, its page
+  // waits for rendering) has a time that stays in the past, and would wake the store for good.
   const waits = await library
     .prepare(
       `SELECT
          (SELECT 1 FROM jobs WHERE user_id = ?1 AND status IN ('queued', 'running') LIMIT 1) AS working,
-         (SELECT MIN(again_at) FROM jobs WHERE user_id = ?1 AND again_at IS NOT NULL
-            AND status = 'failed') AS again,
+         (SELECT MIN(j.again_at) FROM jobs j
+            JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+            WHERE j.user_id = ?1 AND j.again_at IS NOT NULL AND j.status = 'failed'
+              AND j.unrendered_at IS NULL) AS again,
          (SELECT MIN(fades_at) FROM cards WHERE user_id = ?1 AND state IN ('new', 'seen')
             AND deleted_at IS NULL) AS fades,
          (SELECT MIN(next_check_at) FROM sources WHERE user_id = ?1 AND deleted_at IS NULL) AS due`,
@@ -84,7 +88,10 @@ export async function memberUpkeep(env: Env, id: string, at = now()): Promise<nu
       due: number | null;
     }>();
   const times = [
-    waits?.working ? at + TICK_MS : null,
+    // A stage on its way is looked at again at the schedule's step while the member is around.
+    // What still waits for a member who is away waits for something that is everyone's (the
+    // account rests, a service is switched off), and is looked at once a day.
+    waits?.working ? at + (seen ? TICK_MS : DAY_MS) : null,
     waits?.again ?? null,
     waits?.fades ?? null,
     reads ? (waits?.due ?? null) : null,
