@@ -465,7 +465,6 @@ describe("the assistant's library", () => {
         "listCards",
         // Private helpers: where a member's library is, and whether a change must wait (#556).
         "library",
-        "waits",
       ].sort(),
     );
   });

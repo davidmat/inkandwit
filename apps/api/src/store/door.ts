@@ -138,6 +138,22 @@ export const IN_STORE = [
   "POST /items/:id/enrich",
   "DELETE /notes/:id",
   "POST /sources/:id/check",
+  // Changes measured on a library made ready for them: an item in Deleted, a recording in a
+  // body, a video, a card with something to do, an answer that cites the library.
+  "POST /uploads",
+  "DELETE /items/:id",
+  "POST /items/:id/restore",
+  "PUT /items/:id/media/place",
+  "POST /items/:id/media/transcript",
+  "POST /items/:id/transcript",
+  "POST /items/:id/visual-pass",
+  "POST /items/:id/captures",
+  "POST /cards/:id/act",
+  "POST /chat/:id/page",
+  "POST /links/check",
+  "POST /sources",
+  "POST /sources/make",
+  "POST /sources/import",
   // Changes that mark new material for the Encyclopedia, which the store's alarm takes up (#557).
   "PUT /items/:id/shelf",
   "POST /items/:id/highlights",
@@ -169,12 +185,19 @@ export const WITH_REGISTER: Record<string, string> = {
   "PATCH /membership": "the month's fair-use level",
   "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
   "POST /items": "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /uploads":
+    "room for the file and the day's saves, both held before the item is made (decisions 870 and 1007)",
   "POST /entries/:id/save":
     "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /acquisitions/:id/accept":
     "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /webmcp/items":
     "the day's saves, held in the ledger before the item is made (decision 1007)",
+  "POST /items/:id/restore": MARKED,
+  "POST /items/:id/captures":
+    "room for the picture, held before it is kept, and the mark of new material as above",
+  "POST /sources/make":
+    "the day's count of feeds made and the ledger, when a model writes the page's recipe",
   "PUT /items/:id/shelf": MARKED,
   "POST /items/:id/highlights": MARKED,
   "POST /notes": MARKED,

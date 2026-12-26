@@ -477,7 +477,6 @@ describe("every library stays private", () => {
       "actions",
       // Private helpers, which every tool above goes through.
       "library",
-      "waits",
     ];
     /** Asked of the Librarian, whose tools are tried in librarian-isolation.test.ts. */
     const LIBRARIAN = ["ask"];
