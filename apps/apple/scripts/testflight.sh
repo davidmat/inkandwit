@@ -30,11 +30,27 @@ run() {
   fi
 }
 
+# Not signed here: signing while it archives is signing for development, which Apple does only for a
+# team with a device. The upload signs it for TestFlight.
 run "The app was not archived" xcodebuild archive \
   -project "$root/InkAndWit.xcodeproj" -scheme InkAndWit -configuration "$CONFIGURATION" \
-  -destination generic/platform=iOS -archivePath "$work/app.xcarchive" "${signing[@]}" \
-  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
-  INK_ENTITLEMENTS=Config/Push.entitlements INK_PUSH=production
+  -destination generic/platform=iOS -archivePath "$work/app.xcarchive" \
+  CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD" INK_PUSH=production
+
+# What the app may ask of the system is read from its signature, so it gets one by nobody that says it.
+app="$work/app.xcarchive/Products/Applications/InkAndWit.app"
+app_id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+say() {
+  local bundle="$1" from="$2" asks="$work/asks.plist" id
+  id="$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")"
+  sed -e "s/\$(INK_ID)/$app_id/g" -e "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" \
+    -e 's/>development</>production</' "$root/Config/$from" >"$asks"
+  plutil -insert application-identifier -string "$APPLE_TEAM_ID.$id" "$asks"
+  plutil -insert 'com\.apple\.developer\.team-identifier' -string "$APPLE_TEAM_ID" "$asks"
+  run "The app was not prepared for signing" codesign --force --sign - --entitlements "$asks" "$bundle"
+}
+say "$app/PlugIns/InkAndWitShare.appex" InkAndWit.entitlements
+say "$app" Push.entitlements
 
 cat >"$work/options.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

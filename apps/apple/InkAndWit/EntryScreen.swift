@@ -159,11 +159,11 @@ private struct EntryReader: View {
         .task {
             page.onLink = { openURL($0) }
             page.on.playing = { player?.pause() }
-            page.on.video = { src, id, second in
+            page.on.video = { [weak page = page] src, id, second in
                 player?.stop()
                 player = Player(
                     .youtube(id), src: src, title: model.entry?.name ?? "", artist: "",
-                    from: second, starts: true, onStart: { [weak page] in page?.pause() })
+                    from: second, starts: true, onStart: { page?.pause() })
             }
             // An entry is not in the library yet, so nothing in it can be marked (decision 441).
             page.view.offer = .nothing
