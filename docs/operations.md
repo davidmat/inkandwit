@@ -122,10 +122,11 @@ The key does not run out. To replace it, make a new one, change the first two se
 
 The workflow **TestFlight** builds the iPhone app on GitHub's Mac, signs it and uploads it, so a phone gets a new version without a Mac (decision 1118). It needs the paid membership of the Apple Developer Program and this, once:
 
-1. Connect the iPhone to a Mac with Xcode, or add it on [developer.apple.com](https://developer.apple.com/account/resources/devices/list) under Devices: Apple signs nothing for a team without a device.
-2. In [App Store Connect](https://appstoreconnect.apple.com), under Users and Access, Integrations, make a **team key** with the role **Admin** (cloud signing asks for that role) and download the `.p8` file, which Apple gives once.
-3. In the repository's settings, under Secrets and variables, Actions, add `APP_STORE_KEY` (the whole text of that file), `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` (both on the page of the keys) and `APPLE_TEAM_ID` (the team's ten characters).
-4. In App Store Connect, under Apps, add an app for `app.inkandwit`, and one for `app.inkandwit.staging` if the staging app is wanted too. Under TestFlight, make an internal group with yourself in it.
-5. Run the workflow from the Actions tab and choose the app. Some minutes after it is done, TestFlight on the phone offers the version.
+1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under Users and Access, Integrations, make a **team key** with the role **Admin** (cloud signing asks for that role) and download the `.p8` file, which Apple gives once.
+2. In the repository's settings, under Secrets and variables, Actions, add `APP_STORE_KEY` (the whole text of that file), `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` (both on the page of the keys) and `APPLE_TEAM_ID` (the team's ten characters).
+3. In App Store Connect, under Apps, add an app for `app.inkandwit`, and one for `app.inkandwit.staging` if the staging app is wanted too. Under TestFlight, make an internal group with yourself in it.
+4. Run the workflow from the Actions tab and choose the app. Some minutes after it is done, TestFlight on the phone offers the version.
+
+No phone has to be registered with Apple, and none has to be connected to a Mac (decision 1119).
 
 A version in TestFlight works for 90 days; running the workflow again gives the next. The key does not run out. To replace it, make a new one, change the two secrets, and revoke the old one. What fails is written on the run's page: a missing secret by its name, and otherwise Xcode's own words.
