@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1118). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight once Apple's keys are set up.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1119). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight for the owner's own testers.
 
 ## What it does
 
@@ -15,7 +15,7 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 | 4, second half ([#591](https://github.com/davidmat/inkandwit/issues/591)) | Collections, the Writing desk, Membership and Deleted | Built |
 | 5, first piece ([#593](https://github.com/davidmat/inkandwit/issues/593)) | Notifications and the number on the app's icon | Built, waits for Apple's key |
 | 5, second piece ([#594](https://github.com/davidmat/inkandwit/issues/594)) | A browser in the app for pages that could not be read | Built |
-| 5, third piece ([#595](https://github.com/davidmat/inkandwit/issues/595)) | TestFlight from GitHub Actions | Built, waits for Apple's key |
+| 5, third piece ([#595](https://github.com/davidmat/inkandwit/issues/595)) | TestFlight from GitHub Actions | Built; the first version went up on 30 December 2026, and the walk below is still to do |
 | 5, the rest | The owner's walk through the app, then the Mac | Planned |
 
 What is planned is in the epic, which each part's own issue details.
