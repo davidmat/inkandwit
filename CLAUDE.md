@@ -34,7 +34,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 - Reference models only through workload aliases defined in gateway configuration. Model identifiers live in configuration, never in application code.
 - Tests run offline: extraction tests use saved pages from the corpus, and model-dependent tests use recorded responses.
 - Every action an agent role takes on the library is written to the activity log with its reason and enough data to undo it.
-- Test in the real app on staging only, signed in as the staging test account; never insert, change or delete anything on production (`docs/staging-testing.md`, decision 940).
+- Test in the real app on staging only, signed in as the staging test account; never insert, change or delete anything on production (`docs/staging-testing.md`, decision 940). The one exception is the owner's own library's move into its store, which he asked a thread to start (decision 1166): it is no leave for anything else there.
 - Configuration comes from environment bindings and variables. Merging to `main` deploys staging, then production once the staging smoke check passes; the owner's merge is the approval (decision 69).
 
 ## Commands

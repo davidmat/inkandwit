@@ -1,7 +1,8 @@
 /**
  * Asks for libraries to be moved into their members' own stores, on staging (decision 1160) or,
- * for the admin's own library alone, on production (decision 1166), and says how the moves stand. A move is a row of `store_moves` that says `asked`: the schedule's
- * step `moves` finds it within a quarter of an hour and the mover does the rest
+ * for the admin's own library alone, on production (decision 1166), and says how the moves
+ * stand. A move is a row of `store_moves` that says `asked`: the schedule's step `moves` finds it
+ * within a quarter of an hour and the mover does the rest
  * (`apps/api/src/store/moves.ts`, decision 1158). Run by the "Move libraries" workflow:
  *
  *   node scripts/move-library.ts ask staging <wrangler.jsonc> <an account's name | all>
