@@ -159,7 +159,7 @@ private struct EntryReader: View {
         .task {
             page.onLink = { openURL($0) }
             page.on.playing = { player?.pause() }
-            page.on.video = { [weak page] src, id, second in
+            page.on.video = { [weak page = page] src, id, second in
                 player?.stop()
                 player = Player(
                     .youtube(id), src: src, title: model.entry?.name ?? "", artist: "",
