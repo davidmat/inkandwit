@@ -25,7 +25,17 @@ export function inlineScripts(html: string): string[] {
   );
 }
 
-export function contentPolicy(api: string, html: string): string {
+/** The service worker's file, which is served with a policy of its own. */
+export const WORKER_PATH = "/sw.js";
+
+/**
+ * The policy of a page, or of the service worker. The worker asks for the pictures of other sites
+ * itself, to hand them to the page and to keep them for reading offline (`picture` in
+ * `src/sw.ts`), and what a worker asks for is held to `connect-src` whatever it is for. So under
+ * the page's policy no picture of another site reached a page the worker serves (decision 1181).
+ * The worker runs the app's own file and nothing a page holds, so it may ask any site.
+ */
+export function contentPolicy(api: string, html: string, worker = false): string {
   const origin = new URL(api).origin;
   return [
     "default-src 'self'",
@@ -35,7 +45,7 @@ export function contentPolicy(api: string, html: string): string {
     "font-src 'self' data:",
     `img-src 'self' data: blob: https: http: ${origin}`,
     `media-src 'self' blob: https: http: ${origin}`,
-    `connect-src 'self' ${origin}`,
+    `connect-src 'self' ${worker ? "https: http: " : ""}${origin}`,
     `frame-src ${FRAMES.join(" ")}`,
     "worker-src 'self'",
     "object-src 'none'",
@@ -48,11 +58,35 @@ export function contentPolicy(api: string, html: string): string {
 export const securityHeaders = (api: string, html: string): Record<string, string> => ({
   "Content-Security-Policy": contentPolicy(api, html),
   "X-Content-Type-Options": "nosniff",
-  // YouTube refuses to play for a page that does not say which site it is.
-  "Referrer-Policy": "strict-origin-when-cross-origin",
+  // The app names itself to no other site (decision 1180): X's video host refuses a recording
+  // asked for from a page it does not know, and a recording has no attribute to say otherwise.
+  // YouTube is the opposite, so each player's frame carries a policy of its own (`FRAME_REFERRER`
+  // in `packages/reader/src/players.ts`).
+  "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "Strict-Transport-Security": "max-age=31536000",
 });
+
+/**
+ * The `_headers` file. Every rule that matches a path is applied, in the order of the patterns'
+ * bytes (so `/*` first), and a header named twice is joined, which for a content policy means
+ * both hold: the worker's rule takes the page's policy off (`! `) before it gives its own.
+ */
+export function headersFile(api: string, html: string): string {
+  const lines = Object.entries(securityHeaders(api, html)).map(
+    ([name, value]) => `  ${name}: ${value}`,
+  );
+  const policy = "Content-Security-Policy";
+  return [
+    "/*",
+    ...lines,
+    "",
+    WORKER_PATH,
+    `  ! ${policy}`,
+    `  ${policy}: ${contentPolicy(api, html, true)}`,
+    "",
+  ].join("\n");
+}
 
 export function headersPlugin(): Plugin {
   let api = "http://localhost:8787";
@@ -68,13 +102,10 @@ export function headersPlugin(): Plugin {
       if (this.environment && this.environment.name !== "client") return;
       const page = bundle["index.html"];
       if (page?.type !== "asset") throw new Error("No index.html to write the headers for");
-      const lines = Object.entries(securityHeaders(api, String(page.source))).map(
-        ([name, value]) => `  ${name}: ${value}`,
-      );
       this.emitFile({
         type: "asset",
         fileName: "_headers",
-        source: `/*\n${lines.join("\n")}\n`,
+        source: headersFile(api, String(page.source)),
       });
     },
   };

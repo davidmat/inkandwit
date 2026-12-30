@@ -134,6 +134,11 @@ describe("players", () => {
       "https://player.vimeo.com/video/123456?autoplay=1",
       "https://player.vimeo.com/video/99?autoplay=1&h=abc123",
     ]);
+    // The app's pages name themselves to no site (decision 1180), and YouTube plays only for a
+    // page that names its site: each frame says so for itself.
+    expect(
+      [...root.querySelectorAll("iframe")].map((frame) => frame.getAttribute("referrerpolicy")),
+    ).toEqual(Array(3).fill("strict-origin-when-cross-origin"));
     expect(document.activeElement).toBe(root.querySelectorAll("iframe")[2]);
   });
 

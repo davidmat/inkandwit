@@ -109,19 +109,31 @@ async function buildApp(env: Record<string, string>) {
   return dir;
 }
 
-/** What the build's `_headers` file puts on every answer. */
-export function headersOf(dir: string): Record<string, string> {
-  const lines = readFileSync(join(dir, "_headers"), "utf8").split("\n").slice(1);
-  return Object.fromEntries(
-    lines
-      .filter((line) => line.trim())
-      .map((line) =>
-        line
-          .trim()
-          .split(/: (.*)/s)
-          .slice(0, 2),
-      ),
-  );
+/**
+ * What the build's `_headers` file puts on the answer for a path, as Workers static assets read
+ * it: every rule that matches, in the order of the patterns' bytes, a `! ` line taking a header
+ * of an earlier rule off, and a header named twice joined with a comma.
+ */
+export function headersOf(dir: string, path = "/"): Record<string, string> {
+  const rules: Record<string, string[]> = {};
+  let pattern = "";
+  for (const line of readFileSync(join(dir, "_headers"), "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    if (/^\s/.test(line)) rules[pattern] = [...(rules[pattern] ?? []), line.trim()];
+    else pattern = line.trim();
+  }
+  const matches = (rule: string) =>
+    rule.endsWith("*") ? path.startsWith(rule.slice(0, -1)) : path === rule;
+  const headers: Record<string, string> = {};
+  for (const rule of Object.keys(rules).filter(matches).sort()) {
+    const lines = rules[rule] ?? [];
+    for (const line of lines) if (line.startsWith("! ")) delete headers[line.slice(2)];
+    for (const line of lines.filter((line) => !line.startsWith("! "))) {
+      const [name = "", value = ""] = line.split(/: (.*)/s);
+      headers[name] = name in headers ? `${headers[name]}, ${value}` : value;
+    }
+  }
+  return headers;
 }
 
 /**
@@ -154,7 +166,7 @@ export async function startBuiltApp(
     if (!exists) return void response.writeHead(404).end();
     response.writeHead(200, {
       // The headers the build wrote, so every browser test runs under the app's own policy.
-      ...headersOf(dir),
+      ...headersOf(dir, path),
       "content-type": TYPES[extname(file)] ?? "application/octet-stream",
       "cache-control": "max-age=0, must-revalidate",
     });
