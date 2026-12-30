@@ -3,15 +3,16 @@ name: Move libraries
 # Asks for libraries on staging to be moved into their members' own stores, or says how the moves
 # stand in either environment (decision 1160, docs/member-stores.md). A move that is asked for is
 # found by the schedule within a quarter of an hour and done by the API: this job writes the
-# asking and reads counts, and sees nothing of a library. Production's libraries are not moved
-# from here.
+# asking and reads counts, and sees nothing of a library. On production it asks for the admin's
+# own library alone, with the confirmation typed out (decision 1166); the others are asked for in
+# the admin portal.
 on:
   workflow_dispatch:
     inputs:
       what:
         description: >-
-          look: how many accounts are where, and the moves in each state. ask: ask for moves, on
-          staging only
+          look: how many accounts are where, and the moves in each state. ask: ask for moves (on
+          production the admin's own library only)
         type: choice
         options: [look, ask]
         default: look
@@ -21,7 +22,10 @@ on:
         options: [staging, production]
         default: staging
       who:
-        description: For ask, a name that one account alone carries, or "all" for every library still in the database
+        description: For ask, a name that one account alone carries, or "all" for every library still in the database; on production "admin"
+        type: string
+      confirm:
+        description: For ask on production, type "move production"
         type: string
 
 # The job token reads the repository and nothing else (#253).
@@ -44,6 +48,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WHAT: ${{ inputs.what }}
       WHO: ${{ inputs.who }}
+      CONFIRM: ${{ inputs.confirm }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -57,4 +62,4 @@ jobs:
         run: node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc --live
       - name: Ask or look
         working-directory: apps/api
-        run: node ../../scripts/move-library.ts "$WHAT" ${{ inputs.environment }} wrangler.jsonc "$WHO"
+        run: node ../../scripts/move-library.ts "$WHAT" ${{ inputs.environment }} wrangler.jsonc "$WHO" "$CONFIRM"

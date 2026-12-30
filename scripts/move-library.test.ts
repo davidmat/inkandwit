@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { ASKED_ANEW, askSql, LOOK_SQL } from "./move-library.ts";
+import { ASKED_ANEW, askSql, LOOK_SQL, PRODUCTION_CONFIRM } from "./move-library.ts";
 
 const MIGRATIONS = new URL("../apps/api/migrations/", import.meta.url);
 
@@ -24,9 +24,29 @@ const moves = (db: DatabaseSync) =>
   db.prepare("SELECT user_id, state, touched_at FROM store_moves ORDER BY user_id").all();
 
 describe("asking for a move", () => {
-  it("is for staging only, and names somebody", () => {
-    expect(() => askSql("production", "all", 1)).toThrow("staging only");
+  it("names somebody, and an environment there is", () => {
     expect(() => askSql("staging", "  ", 1)).toThrow();
+    expect(() => askSql("elsewhere", "all", 1)).toThrow();
+  });
+
+  it("asks on production for the admin's own library alone, with the confirmation typed", () => {
+    expect(() => askSql("production", "all", 1, PRODUCTION_CONFIRM)).toThrow("say admin");
+    expect(() => askSql("production", "Ann", 1, PRODUCTION_CONFIRM)).toThrow("say admin");
+    expect(() => askSql("production", "admin", 1)).toThrow("to confirm");
+    expect(() => askSql("production", "admin", 1, "move staging")).toThrow("to confirm");
+    const db = database();
+    // An account that carries the name "admin" is not what is meant.
+    db.exec("UPDATE users SET name = 'admin' WHERE id = 'c'");
+    db.exec("UPDATE users SET admin = 1 WHERE id = 'b'");
+    db.exec(askSql("production", "admin", 5, PRODUCTION_CONFIRM));
+    expect(moves(db)).toEqual([{ user_id: "b", state: "asked", touched_at: 0 }]);
+  });
+
+  it("asks for nobody on production when two accounts are an admin's", () => {
+    const db = database();
+    db.exec("UPDATE users SET admin = 1 WHERE id IN ('a', 'b')");
+    db.exec(askSql("production", "admin", 5, PRODUCTION_CONFIRM));
+    expect(moves(db)).toEqual([]);
   });
 
   it("asks for one account by its name, as a row the schedule's step sends", () => {
