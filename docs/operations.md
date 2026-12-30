@@ -124,8 +124,11 @@ The workflow **TestFlight** builds the iPhone app on GitHub's Mac, signs it and 
 
 1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under Users and Access, Integrations, make a **team key** with the role **Admin** (cloud signing asks for that role) and download the `.p8` file, which Apple gives once.
 2. In the repository's settings, under Secrets and variables, Actions, add `APP_STORE_KEY` (the whole text of that file), `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` (both on the page of the keys) and `APPLE_TEAM_ID` (the team's ten characters).
-3. In App Store Connect, under Apps, add an app for `app.inkandwit`, and one for `app.inkandwit.staging` if the staging app is wanted too. Under TestFlight, make an internal group with yourself in it.
-4. Run the workflow from the Actions tab and choose the app. Some minutes after it is done, TestFlight on the phone offers the version.
+3. On [Apple's developer site](https://developer.apple.com/account/resources/identifiers/list), under Identifiers, register the App IDs `app.inkandwit` (with App Groups and Push Notifications) and `app.inkandwit.share` (with App Groups), and the App Group `group.app.inkandwit` (the page puts `group.` in front itself). Then open each App ID, choose Configure beside App Groups and tick that group. The upload cannot do this: Apple refuses a key the list of App Groups, and the run then says only "Authentication failed" and "No profiles for 'app.inkandwit' were found".
+4. In App Store Connect, under Apps, add an app for `app.inkandwit`. Under TestFlight, make an internal group that gets every build, with yourself in it.
+5. Run the workflow from the Actions tab and choose the app. It takes about five minutes, and some minutes later TestFlight on the phone offers the version. The first time, accept Apple's invitation, which comes by e-mail.
+
+The staging app is another app to Apple: for it, steps 3 and 4 are done again with `app.inkandwit.staging`, `app.inkandwit.staging.share` and `group.app.inkandwit.staging`.
 
 No phone has to be registered with Apple, and none has to be connected to a Mac (decision 1119).
 
