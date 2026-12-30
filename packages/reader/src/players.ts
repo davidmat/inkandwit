@@ -102,6 +102,13 @@ function startAtPlace(media: HTMLMediaElement): void {
 }
 
 /**
+ * What a platform's frame is told of the page around it: its site and nothing more. YouTube
+ * refuses to play for a page that does not say which site it is, and the app's own pages name
+ * themselves to nobody (decision 1180), so every frame of a player carries this.
+ */
+export const FRAME_REFERRER = "strict-origin-when-cross-origin";
+
+/**
  * The platform's player, from its start or from a second in it. `enablejsapi` lets the
  * page pause it when something else starts.
  */
@@ -110,8 +117,8 @@ function platformFrame(doc: Document, video: PlatformVideo, from = 0): HTMLIFram
   frame.title = `${PLATFORMS[video.platform]} video player`;
   frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
   frame.allowFullscreen = true;
-  // YouTube refuses to play for a page that does not say which site it is.
-  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  // As an attribute: it is what a browser reads, and jsdom keeps no property of that name.
+  frame.setAttribute("referrerpolicy", FRAME_REFERRER);
   frame.src =
     video.platform === "youtube"
       ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&enablejsapi=1${from >= 1 ? `&start=${Math.floor(from)}` : ""}`

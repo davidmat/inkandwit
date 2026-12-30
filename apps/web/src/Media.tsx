@@ -1,4 +1,4 @@
-import { formatTime, type LongRecording } from "@library/reader";
+import { FRAME_REFERRER, formatTime, type LongRecording } from "@library/reader";
 import type { Item, ItemMedia, MediaPlayer } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 import {
@@ -52,6 +52,7 @@ export function YouTubePlayer({
         title="Video player"
         src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?enablejsapi=1&origin=${encodeURIComponent(origin)}${startAt !== null ? `&start=${Math.floor(startAt)}` : ""}`}
         allow="autoplay; encrypted-media; picture-in-picture"
+        referrerPolicy={FRAME_REFERRER}
         allowFullScreen
       />
     </div>

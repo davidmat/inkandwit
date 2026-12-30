@@ -322,6 +322,8 @@ describe("video item page", () => {
     await screen.findByTitle("Video player");
     const frame = screen.getByTitle("Video player") as HTMLIFrameElement;
     expect(frame.src).toContain("youtube-nocookie.com/embed/q1Talk?enablejsapi=1");
+    // YouTube plays only for a page that names its site, which the app's pages do for nobody else.
+    expect(frame.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin");
     await waitFor(() => expect(document.querySelectorAll("p.reader-timed")).toHaveLength(2));
     const sent = playerCommands();
     playerAnswers();

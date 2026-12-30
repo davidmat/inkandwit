@@ -3,9 +3,11 @@
  * The built app under its own headers (milestone 21, decision 1085): the pages a member opens ask
  * for nothing the policy refuses, and a script that got into a page does not run.
  */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contentPolicy, inlineScripts } from "../headers";
+import { contentPolicy, headersFile, inlineScripts } from "../headers";
 import { type BuiltApp, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -18,6 +20,19 @@ describe("the policy", () => {
     expect(policy).toContain("connect-src 'self' https://api.example;");
     expect(policy).toMatch(/script-src 'self' 'sha256-[^;' ]+';/);
     expect(policy).toContain("frame-ancestors 'none'");
+  });
+
+  // What a worker asks for is held to `connect-src`, and the worker asks for a page's pictures.
+  it("lets the service worker alone ask other sites, under a policy that replaces the page's", () => {
+    const html = "<script>a()</script>";
+    expect(contentPolicy("https://api.example/", html, true)).toContain(
+      "connect-src 'self' https: http: https://api.example;",
+    );
+    const [everything = "", worker = ""] = headersFile("https://api.example/", html).split("\n\n");
+    expect(everything.split("\n")[0]).toBe("/*");
+    expect(everything).toContain("connect-src 'self' https://api.example;");
+    expect(worker.split("\n").slice(0, 2)).toEqual(["/sw.js", "  ! Content-Security-Policy"]);
+    expect(worker.match(/Content-Security-Policy/g)).toHaveLength(2);
   });
 });
 
@@ -92,5 +107,41 @@ describe("the built app under its headers", () => {
       /script-src-elem[\s\S]*connect-src https:\/\/evil/,
     );
     await close();
+  });
+
+  // X's video host answers 403 to a recording asked for from a page it does not know, and a
+  // recording, unlike a frame, has no attribute to hold the page's name back (decision 1180).
+  // The picture is asked for by the service worker, which its own policy lets (decision 1181).
+  it("asks another site for a recording and a picture, and names itself to none", async () => {
+    const asked: Record<string, string | null> = {};
+    const host = createServer((request, response) => {
+      asked[request.url ?? ""] = request.headers.referer ?? null;
+      response.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => host.listen(0, "127.0.0.1", resolve));
+    const there = `http://127.0.0.1:${(host.address() as AddressInfo).port}`;
+    const { page, answer, close } = await open("/", (page) => page.locator("main").waitFor());
+    expect(answer?.headers()["referrer-policy"]).toBe("no-referrer");
+    // Under the worker, which is where a picture of another site was refused.
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await page.evaluate(async (there) => {
+      const settled = (element: HTMLElement) =>
+        new Promise((resolve) => {
+          element.addEventListener("error", resolve);
+          element.addEventListener("load", resolve);
+        });
+      const video = document.createElement("video");
+      const audio = document.createElement("audio");
+      const picture = document.createElement("img");
+      const all = [settled(video), settled(audio), settled(picture)];
+      video.src = `${there}/video.mp4`;
+      audio.src = `${there}/audio.mp3`;
+      picture.src = `${there}/picture.png`;
+      document.body.append(video, audio, picture);
+      await Promise.all(all);
+    }, there);
+    await close();
+    await new Promise((resolve) => host.close(resolve));
+    expect(asked).toEqual({ "/video.mp4": null, "/audio.mp3": null, "/picture.png": null });
   });
 });
