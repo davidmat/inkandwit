@@ -241,6 +241,44 @@ final class ScreensTests: XCTestCase {
         picture("reader-scrolled", dark: false)
     }
 
+    /// The text can be there for VoiceOver and not be painted, which only a picture tells.
+    func testTheTextIsPaintedEachTimeItIsOpened() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        var blank: [String] = []
+        for time in 1...20 {
+            openArticle(app)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            if !isPainted {
+                sleep(3)
+                let waited = isPainted
+                app.webViews.firstMatch.swipeUp()
+                sleep(1)
+                blank.append("\(time) (after 3 s: \(waited), after a scroll: \(isPainted))")
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
+        }
+        XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
+    }
+
+    /// Whether the middle of the screen shows anything but one colour.
+    private var isPainted: Bool {
+        guard let screen = XCUIScreen.main.screenshot().image.cgImage else { return false }
+        let (width, height) = (screen.width, screen.height)
+        let middle = CGRect(x: width / 10, y: height / 3, width: width * 8 / 10, height: height / 3)
+        guard let part = screen.cropping(to: middle),
+            let context = CGContext(
+                data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 100,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return false }
+        context.draw(part, in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        guard let data = context.data else { return false }
+        let pixels = UnsafeRawBufferPointer(start: data, count: 100 * 100)
+        return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > 12
+    }
+
     func testACardIsDiscussedAndTheAnswerKept() {
         let app = open(["-place", "librarian"])
         XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
