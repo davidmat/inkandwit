@@ -53,10 +53,10 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
   archive:
     /\b(archive|stacks?)\b|\b(drop|retire|shelve) (the|this|that) (repo|repository|item|article|video|pdf|paper|book)(?=\s*([.,;:!?)]|$))/i,
   // The item may be named between the two ("mark the evaluation report as read"), in the same
-  // sentence: a full stop ends it unless it is inside a word or a quoted title. "I read it
+  // clause: a comma, a "then", another "as" or a full stop ends it, unless inside a quoted title. "I read it
   // elsewhere" asks for nothing, "mark it as unread" is the opposite, and "don't mark"
   // and "not marked" are caught by NEGATED.
-  done: /\b(done|finished)\b|\bmarked as read\b(?!-)|\bmark\b(?:(?:[^.!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b(?!-)| (?:it|this|that|them|these|those|both|all) read\b)/i,
+  done: /\b(done|finished)\b|\bmarked as read\b(?!-)|\bmark\b(?:(?:(?!\b(?:as|then)\b)[^.,;!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b(?!-)| (?:it|this|that|them|these|those|both|all) read\b(?!-))/i,
   delete: /\b(delete|remove|trash|bin|get rid of)\b/i,
   collection: /\bcollections?\b/i,
 };

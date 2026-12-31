@@ -407,6 +407,9 @@ describe("moves the owner asks for in Chat", () => {
       "don't mark the retries article as read",
       "mark that passage as key. I took the rest as read",
       "mark this page as read-only",
+      "mark this read-only",
+      "mark that passage as key and treat the rest as read",
+      "mark the key passages in the article, then I will take it as read",
       "I have not marked it as read",
       "I marked the retries article as read",
     ]) {
