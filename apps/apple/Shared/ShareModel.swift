@@ -47,7 +47,7 @@ final class ShareModel {
             case .otherFile: throw Failure.otherFile
             case .nothing: throw Failure(words: "There is nothing in this that Ink & Wit can save.", status: 0)
             }
-            state = .saved("Saved to \((saved.shelf ?? .reading).words).")
+            state = .saved("Saved to \((saved.shelf ?? .reading).place).")
         } catch let failure as Failure {
             if case .page(let url, let html) = shared, failure.isOffline,
                 waiting?.keep(url, html: html) == true

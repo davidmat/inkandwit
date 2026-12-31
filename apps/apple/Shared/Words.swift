@@ -42,6 +42,9 @@ extension Shelf {
         }
     }
 
+    /// Where a thing went: the place is Reading, and Unread is one of its views.
+    var place: String { self == .reading ? "Reading" : words }
+
     /// Where an item can go from here, its primary move first.
     var moves: [Move] {
         switch self {
