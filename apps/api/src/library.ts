@@ -2,6 +2,7 @@
  * Data access for one user's library. Every query filters on the user, so a caller holding one
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
+
 import { anchor, contentText, describe, describedText } from "@library/reader/text";
 import {
   type Block,
@@ -38,6 +39,7 @@ import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
+import { plainReason, shown } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
@@ -99,7 +101,16 @@ export function progressColumn(progress: Progress): ItemRow["progress"] {
   return progress === "finished" ? "done" : progress;
 }
 
+/**
+ * An item as a member is answered it. A row from before a fault of ours was kept as a sentence
+ * (decision 1167) still holds the error's words, and the answer says the sentence.
+ */
 export function toItem(row: ItemRow): Item {
+  return shown(rowItem(row));
+}
+
+/** An item as its row holds it: what a change's record and an undo keep. */
+export function rowItem(row: ItemRow): Item {
   return {
     id: row.id,
     type: row.type,
@@ -1202,6 +1213,11 @@ export class Library {
   ): Promise<void> {
     // A stage that finished is not failed by an error that came after it (issue #260).
     if ((await this.jobStatus(itemId, stage, target)) === "done") return;
+    // Every caller's failure is kept as a sentence of the app's (decision 1167). The error's own
+    // words are logged here, once, since this is a stage's last try.
+    const words = error;
+    error = plainReason(words);
+    if (error !== words) console.error(`Stage ${stage} failed: ${words}`);
     const at = now();
     const item =
       stage === "snapshot" || stage === "extract"
@@ -1310,11 +1326,14 @@ export class Library {
    * would pay for its model calls twice.
    */
   async releaseAfterError(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
+    // The words of a try that is made again are logged too: no row holds them.
+    if (plainReason(error) !== error)
+      console.error(`Stage ${stage} failed, to try again: ${error}`);
     await this.db
       .prepare(
         "UPDATE jobs SET status = 'queued', error = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status <> 'done'",
       )
-      .bind(error, now(), this.userId, itemId, stage, target)
+      .bind(plainReason(error), now(), this.userId, itemId, stage, target)
       .run();
   }
 

@@ -512,13 +512,12 @@ api.get("/items", async (c) => {
       next: null,
     } satisfies ItemList);
   try {
-    return c.json(
-      await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
-        shelf,
-        type,
-        collection,
-      }),
-    );
+    const list = await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
+      shelf,
+      type,
+      collection,
+    });
+    return c.json(list);
   } catch (error) {
     if (error instanceof RangeError) return c.json({ error: error.message }, 400);
     throw error;

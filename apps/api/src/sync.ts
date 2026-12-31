@@ -5,6 +5,7 @@
  * changes nothing. The cursor is the API's own: a client keeps it and gives it back as it came, and
  * one the API does not know starts from the beginning.
  */
+
 import type { SyncGone, SyncPage, SyncText } from "@library/schema";
 import type { HighlightRow, NoteRow } from "./highlights";
 import { HIGHLIGHT_COLUMNS, NOTE_COLUMNS, toHighlight, toNote } from "./highlights";

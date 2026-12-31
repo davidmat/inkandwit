@@ -16,7 +16,7 @@ import {
   type SyncedEntity,
 } from "@library/schema";
 import { changeRow } from "./changes";
-import { type ItemRow, toItem } from "./library";
+import { type ItemRow, rowItem } from "./library";
 import { reindexPageStatements, unindexStatement } from "./search";
 import { newId, now } from "./util";
 
@@ -528,7 +528,7 @@ export class Activities {
       }
       const fields =
         table === "items"
-          ? (({ id: _id, ...rest }) => rest)(toItem(current as unknown as ItemRow))
+          ? (({ id: _id, ...rest }) => rest)(rowItem(current as unknown as ItemRow))
           : Object.fromEntries(
               Object.entries(current)
                 .filter(([c]) => c !== "user_id" && c !== "id" && c !== "deleted_at")
