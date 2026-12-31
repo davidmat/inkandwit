@@ -68,7 +68,7 @@
             case ("POST", "sources", "discover"): return try read(parts, url)
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
-            case ("POST", "cards", "seen"): return (Data(), 204)
+            case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
             case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])

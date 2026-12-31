@@ -34,6 +34,13 @@ final class PageModel {
         } catch {}
     }
 
+    /// Says that the page is on the screen, which one that was only read ahead is not. It is a count
+    /// of the app's use, so one that cannot be sent is let go.
+    func opened() async {
+        guard page != nil else { return }
+        try? await library.api.opened(page: id)
+    }
+
     private func read() async throws {
         asked += 1
         let mine = asked

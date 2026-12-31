@@ -245,6 +245,22 @@ struct LibrarianTests {
         #expect(library.kept.last("page:p", as: Page.self) == nil)
     }
 
+    @Test func onlyAPageThatIsThereIsOpened() async throws {
+        let server = Server()
+        let found = try text(page("One.", []))
+        server.instead = {
+            $0.path == "/pages/p" ? (found, 200) : $0.path == "/pages/p/opened" ? ("", 204) : nil
+        }
+        let model = PageModel(id: "p", library: try await signedIn(server))
+        var times: Int { server.asked.count { $0.path == "/pages/p/opened" } }
+        await model.opened()
+        #expect(times == 0)
+        await model.load()
+        #expect(times == 0, "reading it is not opening it")
+        await model.opened()
+        #expect(times == 1)
+    }
+
     @Test func aCommentCarriesItsPassage() async throws {
         let server = Server()
         let found = try text(page("One.", []))

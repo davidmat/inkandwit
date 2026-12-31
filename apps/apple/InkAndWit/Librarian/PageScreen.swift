@@ -48,6 +48,7 @@ private struct PageReader: View {
                 guard phase == .active else { return }
                 listen()
                 await model.load()
+                await model.opened()
             }
             // The clock starts again with each comment and each reply.
             .task(id: Waiting(comments: model.waiting, isActive: phase == .active)) {
