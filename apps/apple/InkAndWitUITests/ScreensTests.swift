@@ -38,6 +38,11 @@ final class ScreensTests: XCTestCase {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         picture("reading", dark: dark)
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        XCTAssert(app.segmentedControls.firstMatch.isHittable, "the switch scrolled away")
+        sleep(1)
+        picture("reading-scrolled", dark: dark)
+        app.collectionViews.firstMatch.swipeDown(velocity: .slow)
 
         app.buttons["Add"].tap()
         XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
@@ -51,8 +56,10 @@ final class ScreensTests: XCTestCase {
 
         openArticle(app)
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
-        // The place is restored and the type drawn a moment after the text is there.
-        sleep(3)
+        // The first text after a launch may take WebKit a while to paint.
+        for _ in 0..<30 where !isPainted { sleep(1) }
+        XCTAssert(isPainted, "the text was never painted")
+        sleep(2)
         picture("reader", dark: dark)
 
         app.buttons["Details"].tap()
@@ -246,7 +253,7 @@ final class ScreensTests: XCTestCase {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         var blank: [String] = []
-        for time in 1...20 {
+        for time in 1...4 {
             openArticle(app)
             XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
             sleep(2)

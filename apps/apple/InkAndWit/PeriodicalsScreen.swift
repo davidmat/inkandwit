@@ -120,12 +120,9 @@ struct PeriodicalsScreen: View {
     private var list: some View {
         List {
             if !model.sources.isEmpty {
-                Group {
-                    which
-                    unreadOrAll
-                }
-                .paperRow()
-                .listRowSeparator(.hidden)
+                which
+                    .paperRow()
+                    .listRowSeparator(.hidden)
             }
             ForEach(model.entries) { entry in row(entry) }
             if model.hasMore {
@@ -138,6 +135,14 @@ struct PeriodicalsScreen: View {
             }
         }
         .listStyle(.plain)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if !model.sources.isEmpty {
+                unreadOrAll
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.vertical, 8)
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable {
             await app.library.refresh()

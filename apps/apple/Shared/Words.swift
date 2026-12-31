@@ -53,13 +53,8 @@ extension Item {
     var isUpload: Bool { url.hasPrefix("upload:") }
     var isProcessing: Bool { status == .queued || status == .extracting }
 
-    /// Its title; before the page gave one, its address.
-    var name: String {
-        if let title { return title }
-        guard status == .failed, let parts = URLComponents(string: url), let host = parts.host
-        else { return url }
-        return bareHost(host) + (parts.path == "/" ? "" : parts.path)
-    }
+    /// Its title; before the page gave one, what its address says.
+    var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
 
     var place: String {
         if isUpload { return "Uploaded file" }
@@ -75,15 +70,21 @@ extension Item {
 
     /// The line under the title: where it is from, what it is, its shelf and its age.
     func meta(showsShelf: Bool, now: Date = .now) -> String {
-        if status == .failed {
-            let said = isUpload ? "Couldn't read this file." : "Couldn't read this page."
-            return [said, error].compactMap { $0 }.joined(separator: " ")
-        }
+        if status == .failed { return "Couldn't read this \(isUpload ? "file" : "page")" }
         var parts = [place]
         if type != .article { parts.append(type.words) }
         if showsShelf { parts.append(shelf.words) }
         parts.append(isProcessing ? "Saving…" : age(of: createdAt, now: now))
         return parts.joined(separator: " · ")
+    }
+
+    /// Why it could not be read. A fault of ours says nothing to the member, so its words are left
+    /// out (decision 906).
+    var whyFailed: String {
+        let said = "Couldn't read this \(isUpload ? "file" : "page")."
+        guard let error, !error.contains(/[A-Z0-9]_[A-Z]|[a-z]_[a-z]|Error\b|Exception|decision \d/)
+        else { return said }
+        return "\(said) \(error)"
     }
 
     /// The line under the title in the reader.
@@ -98,6 +99,18 @@ extension Item {
 
 extension String {
     nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// An address as a member reads it: whose post it is, else the site and the path alone.
+func addressInWords(_ address: String) -> String {
+    guard let parts = URLComponents(string: address), let host = parts.host.map(bareHost)
+    else { return address }
+    if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host),
+        let post = parts.path.firstMatch(of: /^\/(\w+)\/status\/\d+/), post.output.1 != "i"
+    {
+        return "Post by @\(post.output.1)"
+    }
+    return host + (parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path)
 }
 
 func bareHost(_ host: String) -> String {
@@ -137,7 +150,7 @@ extension SyncSource {
 }
 
 extension Entry {
-    var name: String { title ?? url }
+    var name: String { title ?? addressInWords(url) }
     var isRead: Bool { readAt != nil }
     var isSaved: Bool { state == .saved }
 

@@ -57,6 +57,27 @@ struct LibraryTests {
         #expect(shelf.items.count == ShelfModel.page + 10)
     }
 
+    @Test func anItemWithoutATitleIsNamedInWords() {
+        #expect(addressInWords("https://x.com/mira_writes/status/2117866?s=12") == "Post by @mira_writes")
+        #expect(addressInWords("https://x.com/i/status/2117866") == "x.com/i/status/2117866")
+        #expect(
+            addressInWords("https://www.example.org/essays/slow/?utm_source=a")
+                == "example.org/essays/slow")
+        #expect(addressInWords("https://example.org/") == "example.org")
+    }
+
+    @Test func aFailedItemGivesItsReasonAndNoErrorOfOurs() throws {
+        let server = Server()
+        server.save("i1")
+        var item = try #require(server.items["i1"])
+        item.status = .failed
+        item.error = "The page answered 403 and the extension sent no copy."
+        #expect(item.meta(showsShelf: false) == "Couldn't read this page")
+        #expect(item.whyFailed.hasSuffix("sent no copy."))
+        item.error = "D1_ERROR: x_capture_posts is not in a member's store (decision 1004)"
+        #expect(item.whyFailed == "Couldn't read this page.")
+    }
+
     @Test func aHighlightAndItsNoteAreRemovedTogether() async throws {
         let library = demo()
         await library.sync()

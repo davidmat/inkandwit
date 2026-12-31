@@ -291,7 +291,7 @@ private struct ItemReader: View {
             ContentUnavailableView {
                 Label("Not read", systemImage: "exclamationmark.triangle")
             } description: {
-                Text(item.meta(showsShelf: false))
+                Text(item.whyFailed)
                 if let address, Browser.isPage(address) {
                     Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
                 }
