@@ -97,14 +97,16 @@ struct PeriodicalsScreen: View {
         NavigationStack {
             list
                 .navigationTitle("Feeds")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if !model.sources.isEmpty {
+                        ToolbarItem(placement: .principal) { unreadOrAll }
                         ToolbarItem(placement: .topBarTrailing) { readAll }
                     }
                     LibraryToolbar()
                 }
                 .navigationDestination(for: EntryPlace.self) { place in
-                    EntryScreen(id: place.id)
+                    EntryScreen(id: place.id, order: model)
                 }
                 .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
@@ -120,12 +122,9 @@ struct PeriodicalsScreen: View {
     private var list: some View {
         List {
             if !model.sources.isEmpty {
-                Group {
-                    which
-                    unreadOrAll
-                }
-                .paperRow()
-                .listRowSeparator(.hidden)
+                which
+                    .paperRow()
+                    .listRowSeparator(.hidden)
             }
             ForEach(model.entries) { entry in row(entry) }
             if model.hasMore {
@@ -138,6 +137,7 @@ struct PeriodicalsScreen: View {
             }
         }
         .listStyle(.plain)
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable {
             await app.library.refresh()

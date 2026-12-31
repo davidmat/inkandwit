@@ -45,6 +45,20 @@ const ITEMS = [
     item.id === "v1" ? { ...item, url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" } : item,
   ),
   RECORDING,
+  // Links as they stand while they are read, and one a fault of ours stopped.
+  ...["mira_writes", "tessel_lab"].map((name, n) => ({
+    ...(F.ITEMS[0] as Item),
+    id: `x${n + 1}`,
+    type: "tweet" as const,
+    title: null,
+    author: null,
+    site: "x.com",
+    url: `https://x.com/${name}/status/211786666897429300${n}?s=12`,
+    status: n ? ("failed" as const) : ("extracting" as const),
+    error: n ? "Something went wrong on our side. It is tried again by itself." : null,
+    readingFraction: 0,
+    createdAt: F.NOW - (26 + n) * 3_600_000,
+  })),
 ];
 if (new Set(ITEMS.map((item) => item.id)).size < ITEMS.length) {
   throw new Error("Two items of the demo library have one id.");
