@@ -12,7 +12,6 @@ struct PermissionView: View {
                     Text(
                         "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies."
                     )
-                    .font(.prose)
                     .listRowBackground(Color.clear)
                 }
                 CompanyRows()
@@ -25,6 +24,8 @@ struct PermissionView: View {
             }
             .foregroundStyle(Ink.ink)
             .onPaper()
+            // Rows never show through around the buttons.
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
             .navigationTitle("AI and your library")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .bottom) {
@@ -52,7 +53,6 @@ struct PermissionScreen: View {
         Form {
             Section {
                 Text("You allowed Ink & Wit to send parts of your library to these companies.")
-                    .font(.prose)
                     .listRowBackground(Color.clear)
             }
             CompanyRows()

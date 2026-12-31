@@ -375,7 +375,6 @@ private struct SettingsPage: View {
     private func field(_ name: String, _ words: Binding<String>) -> some View {
         Section(named: name) {
             TextField(name, text: words, prompt: Text("Nothing yet"), axis: .vertical)
-                .font(.prose)
                 .lineLimit(3...12)
         }
     }
@@ -668,7 +667,6 @@ private struct MemorySheet: View {
                         .pickerStyle(.segmented)
                     }
                     TextField("What the Librarian should know", text: $words, axis: .vertical)
-                        .font(.prose)
                         .lineLimit(3...8)
                     if kind != .fact {
                         Toggle(kind == .task ? "Due on a day" : "On a day", isOn: $hasDay)

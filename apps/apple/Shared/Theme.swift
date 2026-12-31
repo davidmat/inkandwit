@@ -27,8 +27,9 @@ nonisolated struct InkColor: ShapeStyle, Sendable {
     }
 }
 
-/// The two typefaces, Bricolage for titles and names and Spectral for what is read, and the system's
-/// own for the rest (decision 1121). Every size follows the reader's own text size (Dynamic Type).
+/// Bricolage for titles and names, and the system's own for the rest (decision 1121): New York for
+/// what is read, as the texts themselves are set, and San Francisco for the app's own words and for
+/// what is typed (decision 1131). Every size follows the reader's own text size (Dynamic Type).
 extension Font {
     static func display(_ size: CGFloat, _ weight: DisplayWeight, relativeTo style: TextStyle)
         -> Font
@@ -39,8 +40,8 @@ extension Font {
     static let meta: Font = .footnote
     static let label: Font = .subheadline
     static let heading = display(20, .extraBold, relativeTo: .title3)
-    static let prose = custom("Spectral-Regular", size: 18, relativeTo: .body)
-    static let quote = custom("Spectral-Italic", size: 18, relativeTo: .body)
+    static let prose = system(.body, design: .serif)
+    static let quote = prose.italic()
 }
 
 nonisolated enum DisplayWeight: String {

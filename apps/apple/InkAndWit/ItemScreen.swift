@@ -669,7 +669,6 @@ struct HighlightSheet: View {
                     }
                     Section(named: "Your note") {
                         TextField("Your note", text: $note, prompt: Text("Nothing yet"), axis: .vertical)
-                            .font(.prose)
                             .lineLimit(3...10)
                     }
                     if let error { Text(error).foregroundStyle(Ink.danger) }

@@ -59,6 +59,17 @@ enum DraftText {
         }
     }
 
+    /// An article's text without the title over it, and what stands between the two; nil where it
+    /// does not open with its own title. The title has a field of its own.
+    static func underTitle(_ body: String, _ title: String) -> (gap: String, text: String)? {
+        let head = "# \(title)"
+        guard !title.isEmpty, body.hasPrefix(head) else { return nil }
+        let rest = body.dropFirst(head.count)
+        let gap = rest.prefix { $0.isNewline }
+        guard rest.isEmpty || !gap.isEmpty else { return nil }
+        return (String(gap), String(rest.dropFirst(gap.count)))
+    }
+
     // MARK: What leaves
 
     /// A text without its marks, with the spaces they leave tidied.

@@ -591,7 +591,7 @@ final class Kept {
             result(.note, note.id, note.itemId ?? "", note.body)
         }
         let items = matching(Item.self, "items", asked, limit).compactMap { item in
-            result(.item, item.id, item.id, item.meta(showsShelf: true))
+            result(.item, item.id, item.id, item.meta(showsShelf: item.shelf != .reading))
         }
         return items + highlights + notes
     }

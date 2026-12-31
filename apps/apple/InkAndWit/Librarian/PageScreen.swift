@@ -379,7 +379,6 @@ private struct CommentForm: View {
                 TextField(
                     "What should the Librarian know or change?", text: $words, axis: .vertical
                 )
-                .font(.prose)
                 .lineLimit(4...12)
             } footer: {
                 if let error {
@@ -548,7 +547,6 @@ private struct NoteForm: View {
     var body: some View {
         PageSheet(title: "Your note") {
             TextField("Your note", text: $words, axis: .vertical)
-                .font(.prose)
                 .lineLimit(4...12)
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
         }

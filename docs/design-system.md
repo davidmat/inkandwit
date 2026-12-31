@@ -43,7 +43,7 @@ The one printed object in the app (decision 390), in `apps/web/src/MembershipCar
 ## Type
 
 - Bricolage Grotesque (`display`): titles and item titles, and on the web buttons, chips and navigation too.
-- Spectral (`reading`): article bodies, transcripts, excerpts. In the iPhone app an article is in New York unless the member chooses Spectral (decision 1122).
+- Spectral (`reading`): article bodies, transcripts, excerpts. The iPhone app sets what is read in New York (decision 1131), and an article in Spectral when the member chooses it (decision 1122).
 - System font: every control, setting and small line of the iPhone app (decision 1121), so Dynamic Type works. Large titles and item titles stay in Bricolage.
 
 The web app has thirteen sizes (decisions 796 and 834), custom properties at the top of `apps/web/src/riso.css`. Every font size in that file is one of them, or an `em` of the text it sits in, and `apps/web/test/design.test.ts` fails on any other, so a size that fits none is a decision, not a number. The membership card is the exception: it is drawn in units of its own width.

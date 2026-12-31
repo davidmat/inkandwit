@@ -184,7 +184,9 @@ private struct PitchRows: View {
                 }
             }
         }
+        .tint(Ink.inkMuted.color)
         DisclosureGroup("From your reading") { PitchSources(sources: pitch.support) }
+            .tint(Ink.inkMuted.color)
         Button(
             isWriting ? "Writing a starter draft…" : "Write a starter draft",
             systemImage: "square.and.pencil", action: write

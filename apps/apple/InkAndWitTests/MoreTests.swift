@@ -163,6 +163,25 @@ struct MoreTests {
         #expect(DraftModel.line(model.title) == "One line")
     }
 
+    @Test func anArticlesTitleIsShownOnceAndKeptInItsText() async throws {
+        let (server, desk) = (Server(), Desk())
+        desk.drafts["d"] = draft("d", "# Calm\n\nIt asks little.", at: 1)
+        desk.drafts["d"]?.title = "Calm"
+        desk.drafts["d"]?.format = .article
+        let library = try await signedIn(server, desk)
+        let model = DraftModel(id: "d", library: library)
+        await model.load()
+        #expect(model.text == "It asks little.")
+        #expect(!model.isChanged)
+        model.title = "Calmer"
+        try model.save()
+        await library.sync()
+        #expect(desk.drafts["d"]?.body == "# Calmer\n\nIt asks little.")
+        model.format = .linkedin
+        #expect(model.body == "It asks little.")
+        #expect(DraftText.underTitle("# Calmer still\n\nText", "Calmer") == nil)
+    }
+
     // MARK: A draft's text
 
     @Test func aMarkIsANumberInTheEditor() {

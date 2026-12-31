@@ -182,7 +182,7 @@ private struct CollectionPage: View {
                 Section {
                     ForEach(model.items) { item in
                         NavigationLink(value: LibraryPlace.item(item.id)) {
-                            ItemRow(item: item, showsShelf: true)
+                            ItemRow(item: item, showsShelf: item.shelf != .reading)
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Take out", systemImage: "minus.circle") {
