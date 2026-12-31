@@ -17,7 +17,7 @@ const STYLE = `
 @media (prefers-color-scheme: dark) {
   :host {
     --paper: #121212; --raised: #1c1c1c; --ink: #f2f2f2; --muted: #a6a6a6; --line: #f2f2f2; --control: #808080;
-    --on-pink: #141414; --action: #8fa2ff; --on-action: #141414;
+    --on-pink: #141414; --action: #5b8dff; --on-action: #141414;
     --success: #6fdcab; --danger: #ff8a7a; --focus: #ff9cc8;
   }
 }

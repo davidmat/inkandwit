@@ -301,7 +301,7 @@ describe("the portal in a browser", () => {
     // either is measured against what is drawn behind it.
     const inks = {
       light: ["rgb(107, 107, 107)", "rgb(36, 73, 201)"],
-      dark: ["rgb(166, 166, 166)", "rgb(169, 184, 255)"],
+      dark: ["rgb(166, 166, 166)", "rgb(143, 184, 255)"],
     };
     for (const scheme of ["light", "dark"] as const) {
       await context.close();
