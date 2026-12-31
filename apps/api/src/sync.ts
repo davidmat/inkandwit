@@ -18,7 +18,6 @@ import {
   toEntry,
   toSource,
 } from "./periodicals";
-import { shown } from "./reasons";
 import { now } from "./util";
 
 /** Things in a page of the first reading, and rows of the change log looked at for a later one. */
@@ -89,7 +88,7 @@ async function things(
   texts: string[],
 ): Promise<Things> {
   return {
-    items: ((rows.item ?? []) as ItemRow[]).map(toItem).map(shown),
+    items: ((rows.item ?? []) as ItemRow[]).map(toItem),
     texts: await textsOf(db, userId, texts),
     highlights: ((rows.highlight ?? []) as HighlightRow[]).map((row) => toHighlight(row)),
     notes: ((rows.note ?? []) as NoteRow[]).map((row) => toNote(row)),

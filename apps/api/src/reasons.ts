@@ -25,11 +25,7 @@ export function plainOrNone(reason: string | null): string | null {
   return reason === null ? null : plainReason(reason);
 }
 
-/**
- * An item as a member is answered it. A row from before a fault of ours was kept as a sentence
- * still holds the error's words: the answer says the sentence, and the row, which the activity
- * log's undo reads through `toItem`, is left as it is.
- */
+/** A thing with a failure's reason, as a member is answered it. */
 export function shown<T extends { error: string | null }>(item: T): T {
   return { ...item, error: plainOrNone(item.error) };
 }

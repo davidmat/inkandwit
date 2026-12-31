@@ -182,7 +182,6 @@ import {
   tooMany,
   withinLimit,
 } from "./rate-limits";
-import { shown } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -509,7 +508,7 @@ api.get("/items", async (c) => {
   const { limit = 100, before, shelf, type, collection, view } = query.data;
   if (view === "deleted")
     return c.json({
-      items: (await new Deletion(c.env.DB, c.var.userId).listDeleted(limit)).map(shown),
+      items: await new Deletion(c.env.DB, c.var.userId).listDeleted(limit),
       next: null,
     } satisfies ItemList);
   try {
@@ -518,7 +517,7 @@ api.get("/items", async (c) => {
       type,
       collection,
     });
-    return c.json({ ...list, items: list.items.map(shown) });
+    return c.json(list);
   } catch (error) {
     if (error instanceof RangeError) return c.json({ error: error.message }, 400);
     throw error;
@@ -571,7 +570,7 @@ api.put("/items/:id/shelf", async (c) => {
 
 api.get("/items/:id", async (c) => {
   const item = await new Library(c.env.DB, c.var.userId).getItem(c.req.param("id"));
-  return item ? c.json(shown(item)) : c.json({ error: "not found" }, 404);
+  return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
 /**

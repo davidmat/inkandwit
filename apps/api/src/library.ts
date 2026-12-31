@@ -39,7 +39,7 @@ import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
-import { plainReason } from "./reasons";
+import { plainReason, shown } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
@@ -101,7 +101,16 @@ export function progressColumn(progress: Progress): ItemRow["progress"] {
   return progress === "finished" ? "done" : progress;
 }
 
+/**
+ * An item as a member is answered it. A row from before a fault of ours was kept as a sentence
+ * (decision 1167) still holds the error's words, and the answer says the sentence.
+ */
 export function toItem(row: ItemRow): Item {
+  return shown(rowItem(row));
+}
+
+/** An item as its row holds it: what a change's record and an undo keep. */
+export function rowItem(row: ItemRow): Item {
   return {
     id: row.id,
     type: row.type,

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { Library } from "../src/library";
+import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "../src/library";
 import { MAX_ATTEMPTS } from "../src/pipeline";
 import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
 import { call, createUser, drainQueue, noFetch } from "./helpers";
@@ -95,7 +95,15 @@ describe("why a stage failed, as a member is told", () => {
       items: { id: string; error: string | null }[];
     };
     expect(list.items.find((item) => item.id === id)?.error).toBe(OUR_FAULT);
-    // The library's own reading of the row, which the activity log's undo keeps, is the row's.
-    expect((await new Library(env.DB, ada.id).getItem(id))?.error).toContain("D1_ERROR");
+    const sync = (await (await call("/sync", { cookie: ada.cookie })).json()) as {
+      items: { id: string; error: string | null }[];
+    };
+    expect(sync.items.find((item) => item.id === id)?.error).toBe(OUR_FAULT);
+    // What a change's record and an undo keep is the row's.
+    const row = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`)
+      .bind(id)
+      .first<ItemRow>();
+    expect(rowItem(row as ItemRow).error).toContain("D1_ERROR");
+    expect(toItem(row as ItemRow).error).toBe(OUR_FAULT);
   });
 });
