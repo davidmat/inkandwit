@@ -99,14 +99,16 @@ struct ChatView: View {
                 Button {
                     Task { await chat.send() }
                 } label: {
-                    Label("Send", systemImage: "arrow.up").fontWeight(.semibold).onFill()
+                    // The system's grey while there is nothing to send.
+                    Label("Send", systemImage: "arrow.up").fontWeight(.semibold)
+                        .foregroundStyle(waits ? AnyShapeStyle(.secondary) : AnyShapeStyle(Ink.onAction))
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.circle)
                 .tint(Ink.action.color)
                 .frame(minWidth: 44, minHeight: 44)
-                .disabled(chat.isSending || isBlank)
+                .disabled(waits)
             }
         }
         .padding(.leading, 18)
@@ -117,8 +119,8 @@ struct ChatView: View {
         .padding(.vertical, 8)
     }
 
-    private var isBlank: Bool {
-        chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var waits: Bool {
+        chat.isSending || chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
