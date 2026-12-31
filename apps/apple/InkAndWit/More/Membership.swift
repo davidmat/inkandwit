@@ -113,19 +113,19 @@ private struct MembershipPage: View {
                 }
             }
             .raisedRows()
-            Section("Your account") {
+            Section(named: "Your account") {
                 Link(destination: Self.address("account")) {
                     Label("Delete your account", systemImage: "trash")
                 }
             }
             .raisedRows()
-            Section("In the web app") {
+            Section(named: "In the web app") {
                 ForEach(Self.onTheWeb, id: \.0) { id, words in
                     Link(destination: Self.address(id)) { Label(words, systemImage: "safari") }
                 }
             }
             .raisedRows()
-            Section("About Ink & Wit") {
+            Section(named: "About Ink & Wit") {
                 ForEach(SitePage.allCases) { page in
                     Link(destination: page.address) { Label(page.words, systemImage: "safari") }
                 }
@@ -160,6 +160,7 @@ private struct MembershipPage: View {
 @Observable
 final class SettingsModel {
     struct Form: Equatable {
+        /// A line for each, and what is being typed after the last of them (`LineRows`).
         var interests = ""
         var exclusions = ""
         var boldness = Boldness.balanced
@@ -200,8 +201,8 @@ final class SettingsModel {
     private func show(_ membership: Membership) {
         let settings = membership.settings
         form = Form(
-            interests: settings.interests.joined(separator: "\n"),
-            exclusions: settings.exclusions.joined(separator: "\n"),
+            interests: LineRows.text(settings.interests),
+            exclusions: LineRows.text(settings.exclusions),
             boldness: settings.boldness, frequency: settings.bulletinFrequency,
             recall: settings.recall, notes: membership.notes,
             formats: settings.publicist.formats, pitches: settings.publicist.pitchesPerWeek,
@@ -326,12 +327,12 @@ private struct SettingsPage: View {
             }
         } footer: {
             Text("The Librarian reads these on every run, and follows a change from its next one.")
-                .font(.meta)
+                .groupWords()
         }
-        field("Interests, one per line", $model.form.interests)
-        field(
-            "Exclusions, one per line", $model.form.exclusions,
-            help: "Subjects, sites or authors never to suggest.")
+        LineRows(name: "Interests", asked: "Add an interest", text: $model.form.interests)
+        LineRows(
+            name: "Never suggest", asked: "Add a subject, a site or an author",
+            text: $model.form.exclusions)
         field("Notes to the Librarian", $model.form.notes)
     }
 
@@ -344,7 +345,7 @@ private struct SettingsPage: View {
                     .disabled(model.form.formats == [format])
             }
         } header: {
-            Text("What it may pitch")
+            GroupName("What it may pitch")
         }
         Section {
             Stepper(
@@ -353,7 +354,7 @@ private struct SettingsPage: View {
             Text(
                 "Pitches follow how much you read and highlight: none in a quiet week, up to this number in a busy one."
             )
-            .font(.meta)
+            .groupWords()
         }
         field("Notes to the Publicist", $model.form.publicistNotes)
     }
@@ -371,15 +372,56 @@ private struct SettingsPage: View {
         }
     }
 
-    private func field(_ name: String, _ words: Binding<String>, help: String? = nil) -> some View {
-        Section {
+    private func field(_ name: String, _ words: Binding<String>) -> some View {
+        Section(named: name) {
             TextField(name, text: words, prompt: Text("Nothing yet"), axis: .vertical)
                 .font(.prose)
                 .lineLimit(3...12)
-        } header: {
-            Text(name)
-        } footer: {
-            if let help { Text(help).font(.meta) }
+        }
+    }
+}
+
+/// Words of the member's, a row for each, with a field under them for one more. A row is swiped away.
+struct LineRows: View {
+    let name: String
+    let asked: String
+    /// Every row ends its line, and what is being typed comes after the last of them. So a word that
+    /// was typed and not yet entered is saved with the rest.
+    @Binding var text: String
+    @FocusState private var isTyping: Bool
+
+    static func text(_ rows: [String]) -> String { rows.map { $0 + "\n" }.joined() }
+
+    static func rows(_ text: String) -> [String] {
+        text.components(separatedBy: "\n").dropLast().map { $0 }
+    }
+
+    static func typed(_ text: String) -> String { text.components(separatedBy: "\n").last ?? "" }
+
+    var body: some View {
+        Section(named: name) {
+            ForEach(Array(Self.rows(text).enumerated()), id: \.offset) { _, row in Text(row) }
+                .onDelete { gone in
+                    var rows = Self.rows(text)
+                    rows.remove(atOffsets: gone)
+                    text = Self.text(rows) + Self.typed(text)
+                }
+            TextField(
+                asked,
+                text: Binding(
+                    get: { Self.typed(text) },
+                    set: {
+                        text = Self.text(Self.rows(text)) + $0.replacing("\n", with: " ")
+                    })
+            )
+            .focused($isTyping)
+            .submitLabel(.done)
+            .onSubmit {
+                let typed = Self.typed(text).trimmed
+                guard !typed.isEmpty else { return }
+                text = Self.text(Self.rows(text) + [typed])
+                isTyping = true
+            }
         }
     }
 }
@@ -446,23 +488,26 @@ private struct AboutPage: View {
     var body: some View {
         Loaded(thing: model.memories, failure: model.failure, load: model.load) { memories in
             List {
-                Text(
-                    "Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian reads the current ones when it answers you."
-                )
-                .foregroundStyle(Ink.inkMuted)
-                .paperRow()
-                .listRowSeparator(.hidden)
-                if memories.isEmpty {
-                    Text("Nothing kept yet.").foregroundStyle(Ink.ink).paperRow()
+                Section {
+                    if memories.isEmpty {
+                        Text("Nothing kept yet.").foregroundStyle(Ink.inkMuted)
+                    }
+                    ForEach(memories) { row($0) }
+                } footer: {
+                    Text(
+                        "Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian reads the current ones when it answers you."
+                    )
+                    .groupWords()
                 }
-                ForEach(memories) { row($0) }
-                Link(destination: MembershipPage.address("about-you")) {
-                    Label("Your interest profile is in the web app", systemImage: "safari")
+                .raisedRows()
+                Section {
+                    Link(destination: MembershipPage.address("about-you")) {
+                        Label("Your interest profile is in the web app", systemImage: "safari")
+                    }
+                    .foregroundStyle(Ink.ink)
                 }
-                .foregroundStyle(Ink.ink)
-                .paperRow()
+                .raisedRows()
             }
-            .listStyle(.plain)
             .onPaper()
             .refreshable { await model.load() }
         }
@@ -471,6 +516,7 @@ private struct AboutPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Tell the Librarian", systemImage: "plus") { written = .new }
+                    .barSign()
             }
         }
         .sheet(item: $written) { written in
@@ -487,25 +533,48 @@ private struct AboutPage: View {
         .task { await model.load() }
     }
 
+    /// A press corrects it; done and forgotten are swipes, and all three are in its menu.
     private func row(_ memory: OwnerMemory) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(memory.spoken).font(.rowTitle).foregroundStyle(Ink.ink)
-            Text(memory.meta()).font(.meta).foregroundStyle(Ink.inkMuted)
-            HStack(spacing: 20) {
-                if memory.kind == .task, memory.state != .superseded {
-                    let isDone = memory.state == .done
-                    Button(isDone ? "Not done" : "Done") {
-                        act { try await $0.mark(memory.id, isDone ? .current : .done) }
-                    }
-                }
-                if memory.state != .superseded {
-                    Button("Correct") { written = .correct(memory) }
-                }
-                Button("Forget") { act { try await $0.forget(memory.id) } }
+        Button {
+            written = .correct(memory)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(memory.spoken).foregroundStyle(Ink.ink)
+                Text(memory.meta()).font(.meta).foregroundStyle(Ink.inkMuted)
             }
-            .buttonStyle(QuietButton())
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
-        .paperRow()
+        // One that was replaced can only be forgotten.
+        .disabled(memory.state == .superseded)
+        .swipeActions(edge: .leading) { done(memory).tint(Ink.action.color) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { forget(memory) }
+        .contextMenu {
+            done(memory)
+            if memory.state != .superseded {
+                Button("Correct", systemImage: "pencil") { written = .correct(memory) }
+            }
+            forget(memory)
+        }
+    }
+
+    @ViewBuilder private func done(_ memory: OwnerMemory) -> some View {
+        if memory.kind == .task, memory.state != .superseded {
+            let isDone = memory.state == .done
+            Button(
+                isDone ? "Not done" : "Done",
+                systemImage: isDone ? "arrow.uturn.backward" : "checkmark"
+            ) {
+                act { try await $0.mark(memory.id, isDone ? .current : .done) }
+            }
+        }
+    }
+
+    private func forget(_ memory: OwnerMemory) -> some View {
+        Button("Forget", systemImage: "trash", role: .destructive) {
+            act { try await $0.forget(memory.id) }
+        }
     }
 
     private func act(_ change: @escaping (API) async throws -> Void) {

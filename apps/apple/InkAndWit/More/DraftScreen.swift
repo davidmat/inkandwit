@@ -228,6 +228,7 @@ private struct DraftPage: View {
                     Text(problem).foregroundStyle(Ink.danger)
                 }
             }
+            .groupWords()
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if model.format == .x { Text("Separate posts with a line holding only ---.") }
@@ -239,11 +240,12 @@ private struct DraftPage: View {
                     )
                 }
             }
+            .groupWords()
         }
     }
 
     private var sources: some View {
-        Section("Sources") {
+        Section(named: "Sources") {
             if model.citations.isEmpty {
                 Text("This draft cites nothing from your library.").foregroundStyle(Ink.inkMuted)
             }
@@ -279,7 +281,7 @@ private struct DraftPage: View {
     }
 
     private func published(_ draft: Draft) -> some View {
-        Section("Published") {
+        Section(named: "Published") {
             if let at = draft.publishedAt {
                 Text("Published \(age(of: at))").foregroundStyle(Ink.ink)
                 if let words = draft.publishedUrl, let url = webAddress(words) {

@@ -153,7 +153,7 @@ struct AccountSheet: View {
                     Section {
                         SignOutButton()
                     } footer: {
-                        Text(version)
+                        Text(version).groupWords()
                     }
                 }
                 .raisedRows()

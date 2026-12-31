@@ -27,6 +27,7 @@ struct SourcesSheet: View {
                     Section {
                     } footer: {
                         Text("Names, folders and lists from another reader are in the web app.")
+                            .groupWords()
                     }
                 }
                 .raisedRows()
@@ -150,11 +151,12 @@ struct SubscribeView: View {
                     Section {
                         ForEach(found.sources, id: \.settings) { row($0) }
                     } header: {
-                        if !found.sources.isEmpty { Text("Found there") }
+                        if !found.sources.isEmpty { GroupName("Found there") }
                     } footer: {
                         if found.sources.isEmpty {
                             Text(["Nothing to subscribe to was found there.", found.problem]
                                 .compactMap { $0 }.joined(separator: " "))
+                                .groupWords()
                         }
                     }
                 }

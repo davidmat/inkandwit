@@ -19,7 +19,7 @@ struct PermissionView: View {
                 Section {
                     Link("Privacy policy", destination: SitePage.privacy.address).rowAction()
                 } footer: {
-                    Text("You can take this back at any time, under Membership.").font(.meta)
+                    Text("You can take this back at any time, under Membership.").groupWords()
                 }
                 .raisedRows()
             }
@@ -62,7 +62,7 @@ struct PermissionScreen: View {
                 Text(
                     "Ink & Wit does not work without them, so taking it back signs this iPhone out. What you saved stays in your library. To have it deleted, delete your account under Membership."
                 )
-                .font(.meta)
+                .groupWords()
             }
             .raisedRows()
         }

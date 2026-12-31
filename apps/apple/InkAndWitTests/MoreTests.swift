@@ -281,6 +281,16 @@ struct MoreTests {
         #expect(!model.isChanged)
     }
 
+    /// What is typed and not entered yet is saved with the rest.
+    @Test func aRowOfTheMembersWordsEndsItsLine() {
+        #expect(LineRows.text([]) == "")
+        #expect(LineRows.text(["trees", "type"]) == "trees\ntype\n")
+        #expect(LineRows.rows("trees\ntype\nin") == ["trees", "type"])
+        #expect(LineRows.typed("trees\ntype\nin") == "in")
+        #expect(LineRows.rows("").isEmpty)
+        #expect(LineRows.typed("trees\n") == "")
+    }
+
     @Test func aMemoryIsSaidToTheMember() {
         var memory = OwnerMemory(
             id: "m", kind: .task, body: "The owner has to send the owner's slides.",

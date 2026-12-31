@@ -229,19 +229,19 @@ private struct PageDetails: View {
         PageSheet(title: "Details") {
             if let page = model.page {
                 if let item = page.item {
-                    Section("The item") { row(item) }
+                    Section(named: "The item") { row(item) }
                 }
-                if !page.related.isEmpty { Section("Related") { related(page) } }
+                if !page.related.isEmpty { Section(named: "Related") { related(page) } }
                 Section {
                     notes(page)
                 } header: {
-                    Text("Your notes")
+                    GroupName("Your notes")
                 } footer: {
-                    Text("Yours alone: the Librarian never reads or changes them.")
+                    Text("Yours alone: the Librarian never reads or changes them.").groupWords()
                 }
-                if !page.sourceGroups.isEmpty { Section("Sources") { sources(page) } }
+                if !page.sourceGroups.isEmpty { Section(named: "Sources") { sources(page) } }
                 if !page.topicItems.isEmpty {
-                    Section("In this Topic") { ForEach(page.topicItems) { row($0) } }
+                    Section(named: "In this Topic") { ForEach(page.topicItems) { row($0) } }
                 }
             }
         }
@@ -386,6 +386,7 @@ private struct CommentForm: View {
                     Text(error).foregroundStyle(Ink.danger)
                 } else if passage == nil || isWhole {
                     Text("On the whole page. Select a passage in the text to comment on it.")
+                        .groupWords()
                 }
             }
         }
@@ -472,7 +473,7 @@ private struct CommentThread: View {
                 .accessibilityLabel("Send the reply")
             }
         } header: {
-            Text(said)
+            GroupName(said)
         }
         .disabled(isBusy)
     }

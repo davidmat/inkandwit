@@ -447,6 +447,29 @@ final class ScreensTests: XCTestCase {
         picture("chat-answer", dark: false)
     }
 
+    func testWhatTheLibrarianKnowsIsCorrectedAndForgotten() {
+        let app = open(["-more", "about"])
+        let fact = app.buttons.matching(NSPredicate(format: "label CONTAINS 'a book on urban trees'"))
+            .firstMatch
+        XCTAssert(fact.waitForExistence(timeout: 60))
+        fact.swipeLeft()
+        XCTAssert(app.buttons["Forget"].waitForExistence(timeout: 15))
+        fact.swipeRight()
+        fact.tap()
+        XCTAssert(app.navigationBars["Correct"].waitForExistence(timeout: 15))
+    }
+
+    func testAnInterestIsAddedAsARow() {
+        let app = open(["-more", "librarian"])
+        let field = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "placeholderValue == 'Add an interest'")).firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        field.tap()
+        field.typeText("Letterpress\n")
+        XCTAssert(app.staticTexts["Letterpress"].waitForExistence(timeout: 15))
+        XCTAssert(app.buttons["Save"].exists)
+    }
+
     func testAPageIsFoundByItsName() {
         let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
         let field = app.textFields["Find a page by its name"]
