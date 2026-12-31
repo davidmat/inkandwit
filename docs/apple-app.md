@@ -119,7 +119,7 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - **Failures are the app's sentences** (decision 906), as on the web.
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
 - Navigation, lists, menus, search and the tab bar are the system's, with the Riso inks, Bricolage Grotesque and Spectral ([Design system](design-system.md)). Text follows the size set on the phone.
-- The content is paper, and what floats over it is the system's Liquid Glass (decision 1120). `Shared/Theme.swift` has the few pieces: `risoCard` for a card of content, `field` for a field, `FilledButton` and `OutlinedButton` for buttons in the content, `prominentGlass` for the one filled button of a bar, `barSign` for the others, `floating` for a panel over a page, and `partSheet` for a sheet, which is glass until it is pulled up to a whole page. A bar or a sheet gets no background of its own.
+- The content is paper, and what floats over it is the system's Liquid Glass (decision 1120). `Shared/Theme.swift` has the few pieces: `risoCard` for a card of content, `field` for a field, `FilledButton` and `OutlinedButton` for buttons in the content, `prominentGlass` for the one filled button of a bar, `barSign` for the others, `floating` for a panel over a page, and `partSheet` for a sheet, which is glass under thin paper (`onPaper`) until it is pulled up to a whole page. A bar gets no background of its own.
 - With Increase Contrast on, the quiet ink becomes the ink for reading, dividers are solid and fields have a line (`STRONG` in `scripts/swift.ts`).
 
 ## Building and testing

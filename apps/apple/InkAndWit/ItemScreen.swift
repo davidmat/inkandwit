@@ -356,7 +356,8 @@ private struct ItemReader: View {
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         // What plays has its own line, which says the same.
         if model.content != nil, model.fraction > 0, model.item?.isMedia == false {
-            ToolbarItem(placement: .principal) { ProgressLine(fraction: model.fraction) }
+            // Short enough to stay in the middle beside a PDF's three signs.
+            ToolbarItem(placement: .principal) { ProgressLine(fraction: model.fraction, width: 30) }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.pdf != nil, showsPages {
@@ -393,10 +394,13 @@ private struct ItemReader: View {
         }
         // The primary move says what it does, under the thumb; the others are the shelves' own signs.
         if let item = model.item, let first = item.shelf.moves.first {
-            ToolbarItemGroup(placement: .bottomBar) {
-                ForEach(item.shelf.moves.dropFirst()) { move in
-                    Button(move.words, systemImage: move.symbol) { go(item, move) }.barSign()
-                }
+            // Items of their own: a `ForEach` that holds one button is left out of the bar.
+            let others = Array(item.shelf.moves.dropFirst())
+            if let move = others.first {
+                ToolbarItem(placement: .bottomBar) { sign(item, move) }
+            }
+            if others.count > 1 {
+                ToolbarItem(placement: .bottomBar) { sign(item, others[1]) }
             }
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
@@ -408,6 +412,10 @@ private struct ItemReader: View {
                 .prominentGlass()
             }
         }
+    }
+
+    private func sign(_ item: Item, _ move: Move) -> some View {
+        Button(move.words, systemImage: move.symbol) { go(item, move) }.barSign()
     }
 
     /// Done and Archive end the reading; any other move leaves the text open.

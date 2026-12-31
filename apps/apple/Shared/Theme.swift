@@ -180,13 +180,14 @@ private struct FieldBox: ViewModifier {
     }
 }
 
-/// The paper of a page. A sheet of part of the screen's height has none: it is the system's glass.
+/// The paper of a page. On a sheet of part of the screen's height, which is the system's glass, it is
+/// a thin sheet: what lies behind is a hint, and never runs through the words.
 private struct OnPaper: ViewModifier {
     @Environment(\.isOnGlass) private var isOnGlass
 
     func body(content: Content) -> some View {
         content.scrollContentBackground(.hidden)
-            .background(Ink.paper.color.opacity(isOnGlass ? 0 : 1).ignoresSafeArea())
+            .background(Ink.paper.color.opacity(isOnGlass ? 0.8 : 1).ignoresSafeArea())
     }
 }
 

@@ -67,6 +67,7 @@ final class ScreensTests: XCTestCase {
             let media = open(["-item", item], dark: dark)
             XCTAssert(media.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
             XCTAssert(text(media, words).waitForExistence(timeout: 30), "\(name) shows no text")
+            XCTAssert(media.buttons["Archive"].exists, "\(name) cannot be archived")
             sleep(3)
             picture(name, dark: dark)
             media.terminate()
