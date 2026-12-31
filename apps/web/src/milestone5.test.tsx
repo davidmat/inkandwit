@@ -385,7 +385,7 @@ describe("Collections", () => {
     const row = within(screen.getByRole("list", { name: "Items in Collection" })).getByRole(
       "listitem",
     );
-    expect(row.querySelector(".meta")?.textContent).toMatch(/^example\.com · Reading · /);
+    expect(row.querySelector(".meta")?.textContent).toMatch(/^example\.com · Unread · /);
     expect(row.querySelector(".meta time")).toBeTruthy();
     expect(screen.getByText("Errors are values")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "More for Errors are values" }));

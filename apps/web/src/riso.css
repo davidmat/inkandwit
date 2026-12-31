@@ -3965,10 +3965,16 @@ textarea.title-input {
     top: calc(56px + var(--safe-top));
   }
 
-  /* On a phone the bar's gap alone is between its controls, so five of them fit in 360 pixels;
-     under that, `ItemPage` keeps the first move and puts the others under More (#385). */
+  /* On a phone the bar's gap alone is between its controls and their words take one line, so
+     five of them fit in 390 pixels, "Mark as read" included (decision 1183); under that,
+     `ItemPage` keeps the first move and puts the others under More (#385). */
   .reader-bar > button {
     margin: 0;
+    white-space: nowrap;
+  }
+
+  .reader-bar > button.small {
+    padding-inline: 8px;
   }
 
   /* While a page for reading scrolls down, the phone's bars step away, and the first scroll up

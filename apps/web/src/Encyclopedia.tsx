@@ -881,7 +881,7 @@ function CommentForm({
           rows={3}
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder="What should the Librarian know or change? To archive, mark Done or delete an item, say so."
+          placeholder="What should the Librarian know or change? To archive, mark as read or delete an item, say so."
         />
       </label>
       <button type="submit" disabled={busy || !body.trim()}>
@@ -893,7 +893,7 @@ function CommentForm({
 
 const MOVED: Record<CommentMove["action"], string> = {
   archive_item: "Archived",
-  mark_done: "Marked Done",
+  mark_done: "Marked as read",
   move_to_deleted: "Moved to Deleted",
 };
 
@@ -932,7 +932,7 @@ function CommentMoves({
             </span>
             {move.undone ? null : (
               <span className="page-actions">
-                {/* An archive or Done whose item was deleted since cannot be undone here. */}
+                {/* A move of an item that was deleted since cannot be undone here. */}
                 {move.shelf === null && move.action !== "move_to_deleted" ? null : (
                   <button
                     type="button"
@@ -1051,7 +1051,7 @@ function CommentThread({
 const SHELF_DONE: Record<Shelf, string> = {
   reading: "Moved back to Reading.",
   reference: "Kept as reference.",
-  done: "Marked Done.",
+  done: "Marked as read.",
   stacks: "Archived.",
 };
 
@@ -1082,7 +1082,12 @@ function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: (
             key={move.to}
             type="button"
             onClick={() =>
-              void change(() => api.moveToShelf(item.id, move.to), SHELF_DONE[move.to])
+              void change(
+                () => api.moveToShelf(item.id, move.to),
+                move.to === "reading" && item.shelf === "done"
+                  ? "Marked as unread."
+                  : SHELF_DONE[move.to],
+              )
             }
           >
             {move.label}

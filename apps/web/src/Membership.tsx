@@ -550,7 +550,7 @@ const SHORTCUTS: [string, string][] = [
   ["n", "Add"],
   ["j / k", "Next and previous row in the Library"],
   ["Enter", "Open the focused row"],
-  ["e", "Mark the focused Reading row Done"],
+  ["e", "Mark the focused Reading row as read"],
   ["a", "Archive the focused row"],
   ["z", "Undo a move or a delete, while its notice shows"],
   ["Escape", "Close a menu or dialog"],

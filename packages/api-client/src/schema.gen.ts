@@ -545,7 +545,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Done, Archive, Keep as reference or Back to Reading */
+        /** Mark as read, Archive, Keep as reference or Back to Reading */
         put: operations["moveToShelf"];
         post?: never;
         delete?: never;

@@ -114,14 +114,14 @@ describe("time-aware claims", () => {
       ],
     };
     const prompt = compilePrompt(plan);
-    expect(prompt).toContain("[item:i1] “Raft in 2021” (Done: full weight; published 2021-05-04)");
+    expect(prompt).toContain("[item:i1] “Raft in 2021” (read: full weight; published 2021-05-04)");
     expect(prompt).toContain('"As of March 2025, ...".');
     // A saved day is only when the owner kept the source, so compile runs are not shown it.
     const [first] = plan.items;
     if (!first) throw new Error("no item");
     const saved = { ...first, asOf: { day: "2026-01-02", basis: "saved" as const } };
     expect(compilePrompt({ ...plan, items: [saved] })).toContain(
-      "[item:i1] “Raft in 2021” (Done: full weight)",
+      "[item:i1] “Raft in 2021” (read: full weight)",
     );
   });
 

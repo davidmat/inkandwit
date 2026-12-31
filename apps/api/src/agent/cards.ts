@@ -4,7 +4,7 @@
  * and must clear the notability threshold; a card posted while answering the owner in Chat is the
  * same record, shown in that answer too. Discovery and insight cards stop at 80% of the budget.
  *
- * The moves that change the owner's library (archive, Done, Delete, Collections), keeping a
+ * The moves that change the owner's library (archive, mark as read, Delete, Collections), keeping a
  * standing instruction and keeping what the owner says about themselves (decision 325) run only for the owner's own message in Chat or comment on a page, and
  * only when the owner's words ask for them: never in a background run, never for an outside
  * assistant (`instructionOf`).
@@ -467,7 +467,7 @@ async function checkRecommendation(
     .bind(userId, itemId)
     .first<{ shelf: string }>();
   if (!item) return "no such item";
-  if (item.shelf === "done") return "the owner has finished it";
+  if (item.shelf === "done") return "the owner has read it";
   const at = now();
   const since = at - Math.min(CARD_FADE_MS, 7 * DAY);
   let fresh = false;

@@ -10317,7 +10317,7 @@
     "/items/{id}/shelf": {
       "put": {
         "operationId": "moveToShelf",
-        "summary": "Done, Archive, Keep as reference or Back to Reading",
+        "summary": "Mark as read, Archive, Keep as reference or Back to Reading",
         "security": [
           {
             "session": []

@@ -56,12 +56,12 @@ const FLOWS: Step[][] = [
       act: select("general methods that leverage computation"),
     },
     {
-      what: "Press Done in the toolbar",
+      what: "Press Mark as read in the toolbar",
       path: "/items/a1",
       act: async (page) => {
         await page
           .getByRole("navigation", { name: "Item" })
-          .getByRole("button", { name: "Done" })
+          .getByRole("button", { name: "Mark as read" })
           .click();
       },
     },
@@ -100,7 +100,7 @@ const FLOWS: Step[][] = [
   [
     { what: "Save the repo", path: "/", act: addLink("https://github.com/cloudflare/agents") },
     { what: "It goes to Reference", path: "/reference" },
-    { what: "The README in the reader, no Done", path: "/items/r1" },
+    { what: "The README in the reader, no Mark as read", path: "/items/r1" },
   ],
   // 4. A repo that turns out to be deprecated.
   [

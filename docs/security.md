@@ -99,7 +99,7 @@ Behind that stands the web app's own policy (decision 1085): a script that got i
 An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
 
 - **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
-- **Nothing is archived, marked Done or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
+- **Nothing is archived, marked as read or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
 - **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
 - **Every change is in the activity log**, with its reason, and can be undone.
 

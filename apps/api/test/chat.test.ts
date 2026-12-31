@@ -333,7 +333,7 @@ describe("Chat", () => {
 describe("moves the owner asks for in Chat", () => {
   const item = (cookie: string, id: string) => json(`/items/${id}`, cookie, Item);
 
-  it("archives, marks Done and changes Collections on the owner's words, logged with undo", async () => {
+  it("archives, marks as read and changes Collections on the owner's words, logged with undo", async () => {
     const { id: userId, cookie } = await createUser();
     const itemId = await saveAndProcess(cookie, "https://blog.example/archive-me", RETRIES);
     const collection = await json("/collections", cookie, Collection, {
@@ -389,6 +389,43 @@ describe("moves the owner asks for in Chat", () => {
       true,
     );
     expect((await item(cookie, itemId)).shelf).toBe("reading");
+  });
+
+  it("marks an item as read when the owner says so with its name in between (decision 1183)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://blog.example/mark-me", RETRIES);
+    await settleAll(userId);
+    const mark = (instruction: string) => [
+      { tools: [{ name: "mark_done", arguments: { itemId, instruction } }] },
+      { text: "Yes." },
+    ];
+    // That they read something is not an instruction, nor is asking for the opposite.
+    // Neither is a no, or the two halves of it in two sentences.
+    for (const words of [
+      "I read the retries article",
+      "mark the retries article as unread",
+      "don't mark the retries article as read",
+      "mark that passage as key. I took the rest as read",
+      "mark this page as read-only",
+      "mark this read-only",
+      "mark that passage as key and treat the rest as read",
+      "mark the key passages in the article, then I will take it as read",
+      "I have not marked it as read",
+      "I marked the retries article as read",
+    ]) {
+      const asked = recorded(mark(words));
+      await say(userId, cookie, `${words}.`);
+      expect(asked[1]).toMatch(/do not ask for this|ask not to do this/);
+      expect((await item(cookie, itemId)).shelf).toBe("reading");
+    }
+    const asks = "mark “Retries. What are they? v2.0” as read";
+    recorded(mark(asks));
+    await say(userId, cookie, `Please ${asks}.`);
+    expect((await item(cookie, itemId)).shelf).toBe("done");
+    const { activities } = await json("/activity", cookie, ActivityList);
+    expect(activities.find((a) => a.action === "mark_done")?.summary).toMatch(
+      /^Marked “.+” as read$/,
+    );
   });
 
   it("refuses moves nobody asked for, in background runs and for outside assistants", async () => {

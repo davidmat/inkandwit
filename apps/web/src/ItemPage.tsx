@@ -68,10 +68,10 @@ const AT_THE_BOTTOM = () => null;
 /** How often an item that is still being processed is checked again. */
 export const PROCESSING_POLL_MS = 3000;
 
-const PROGRESS_LABEL: Record<Item["progress"], string> = {
-  unread: "Unread",
+/** How far the owner got, in other words than Read and Unread, which say where it is kept. */
+const PROGRESS_LABEL: Record<Exclude<Item["progress"], "unread">, string> = {
   in_progress: "In progress",
-  finished: "Read to the end",
+  finished: "Reached the end",
 };
 
 /** How often captures still being described are checked again, and for how long. */
@@ -186,7 +186,7 @@ export function ItemPage({
   // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
   // and a PDF's bar 50 past it on any phone.
   const phone = useMedia("(max-width: 800px)");
-  const tight = useMedia("(max-width: 359px)");
+  const tight = useMedia("(max-width: 389px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
   const showDetails = useCallback((open: boolean) => {
@@ -961,7 +961,7 @@ export function ItemPage({
     shelf === "reading" || shelf === "reference";
 
   /**
-   * Done, Archive, Keep as reference or Back to Reading. The notice's Undo moves it back, also
+   * Mark as read, Archive, Keep as reference or Back to Reading. The notice's Undo moves it back, also
    * when it is pressed after this page was left (decision 827).
    */
   async function moveTo(shelf: Item["shelf"]) {
@@ -1278,7 +1278,7 @@ export function ItemPage({
 
   const heading = item.title ?? item.site ?? hostOf(item.url);
   const canOpenOriginal = !item.url.startsWith("upload:");
-  // A page that could not be read is not marked Done or archived from here: what it offers is
+  // A page that could not be read is not marked as read or archived from here: what it offers is
   // to read it again, or to delete it (#375). Its row in the Library keeps the moves.
   const failed = item.status === "failed";
   const bar = failed
@@ -1493,8 +1493,11 @@ export function ItemPage({
                 {item.author ? <span className="meta-author">{item.author}</span> : null}{" "}
                 <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>{" "}
                 {/* Reference is looked up, not read through: no progress (acceptance round 1).
-                    Neither has a page that could not be read. */}
-                {item.shelf === "reference" || failed ? null : (
+                    Neither has a page that could not be read, and Read and
+                    Unread say it already (decision 1183). */}
+                {["reference", "done"].includes(item.shelf) ||
+                item.progress === "unread" ||
+                failed ? null : (
                   <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                 )}
               </p>
@@ -1575,9 +1578,9 @@ export function ItemPage({
             />
             {item.progress === "finished" && item.shelf !== "done" && item.shelf !== "reference" ? (
               <p className="undo-notice end-of-item" role="status">
-                <span>You reached the end. Finished with it?</span>
+                <span>You reached the end.</span>
                 <button type="button" className="primary" onClick={() => void moveTo("done")}>
-                  Done
+                  Mark as read
                 </button>
               </p>
             ) : null}

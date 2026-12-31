@@ -38,14 +38,18 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
   tool: "Tool",
 };
 
+/**
+ * What an item is, by its shelf (decision 1183): the section Reading holds what is unread, so an
+ * item there says so. The stored names are older: `done` is Read and `stacks` is the Archive.
+ */
 export const SHELF_LABEL: Record<Shelf, string> = {
-  reading: "Reading",
+  reading: "Unread",
   reference: "Reference",
-  done: "Done",
+  done: "Read",
   stacks: "Archive",
 };
 
-/** The Library's views, as tabs: a shelf each except Done, and All, which includes Done. */
+/** The Library's views, as tabs: a shelf each except Read, and All, which includes it. */
 export type LibraryView = "reading" | "reference" | "stacks" | "all";
 /**
  * `emptyTouch` is the empty shelf's line on a device that cannot do what `empty` names: no file
@@ -54,7 +58,7 @@ export type LibraryView = "reading" | "reference" | "stacks" | "all";
 const VIEWS: { view: LibraryView; label: string; empty: string; emptyTouch?: string }[] = [
   {
     view: "reading",
-    label: "Reading",
+    label: "Unread",
     empty:
       "Nothing to read. What you mean to read, watch or listen to lands here: add a link or a file, drop one on this page, or save from the browser extension.",
     emptyTouch: "Nothing to read. What you mean to read, watch or listen to lands here.",
@@ -94,7 +98,7 @@ export function viewFrom(search: string): LibraryView {
 export const viewHref = (view: LibraryView) =>
   view === "reading" ? "/" : view === "reference" ? "/reference" : `/?shelf=${view}`;
 
-/** The All view's filters (issue #91): one shelf, Done included, and one type. */
+/** The All view's filters (issue #91): one shelf, Read included, and one type. */
 export interface AllFilter {
   shelf?: Shelf;
   type?: ItemType;
@@ -257,7 +261,7 @@ export function movesFor(shelf: Shelf): { to: Shelf; label: string }[] {
   switch (shelf) {
     case "reading":
       return [
-        { to: "done", label: "Done" },
+        { to: "done", label: "Mark as read" },
         { to: "stacks", label: "Archive" },
         { to: "reference", label: "Keep as reference" },
       ];
@@ -267,13 +271,14 @@ export function movesFor(shelf: Shelf): { to: Shelf; label: string }[] {
         { to: "stacks", label: "Archive" },
       ];
     case "stacks":
-    case "done":
       return [{ to: "reading", label: "Move to Reading" }];
+    case "done":
+      return [{ to: "reading", label: "Mark as unread" }];
   }
 }
 
 const MOVED: Record<Shelf, string> = {
-  done: "Marked “%” Done.",
+  done: "Marked “%” as read.",
   stacks: "Archived “%”.",
   reference: "Kept “%” as reference.",
   reading: "Moved “%” to Reading.",
@@ -281,15 +286,16 @@ const MOVED: Record<Shelf, string> = {
 
 /**
  * What a notice says after a move. It names the item: the notice is still there on the next
- * page, where nothing else says which item it was (decision 827).
+ * page, where nothing else says which item it was (decision 827). `item` is as it was before.
  */
-export function movedNotice(to: Shelf, item: Pick<Item, "title" | "url">): string {
-  return MOVED[to].replace("%", item.title ?? item.url);
+export function movedNotice(to: Shelf, item: Pick<Item, "title" | "url" | "shelf">): string {
+  const said = to === "reading" && item.shelf === "done" ? "Marked “%” as unread." : MOVED[to];
+  return said.replace("%", () => item.title ?? item.url);
 }
 
 /**
  * How far through an item a list says the owner is, from 0 to 1, or null where a bar would say
- * nothing (decision 820): Reference is looked up, not read through; Done says it already; and
+ * nothing (decision 820): Reference is looked up, not read through; Read says it already; and
  * under a tenth the item is not started. Once the end was reached the answer is the end, wherever
  * the owner scrolled back to since, so the bar and "Finished?" agree.
  */
@@ -421,7 +427,7 @@ export function addressTitle(url: string): string {
   }
 }
 
-/** The one move a row shows: Done on Reading, Move to Reading elsewhere. The rest are in More. */
+/** The one move a row shows: Mark as read on Reading, the way back elsewhere. The rest are in More. */
 export function primaryMove(shelf: Shelf) {
   return movesFor(shelf)[0];
 }
@@ -440,10 +446,10 @@ function typing(event: KeyboardEvent) {
 
 /**
  * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
- * (Reading, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
+ * (Unread, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
  * save first. Rows are quiet (decision 300): title, source,
  * age and progress, with the primary move on hover or focus and the rest under More. `j` and `k`
- * move along the rows, `e` marks the focused row Done and `a` archives it.
+ * move along the rows, `e` marks the focused row as read and `a` archives it.
  */
 export function Library({
   api,
@@ -635,7 +641,7 @@ export function Library({
       });
     });
 
-  // Row shortcuts: j and k move along the rows; e (Done) and a (Archive) act on the focused one.
+  // Row shortcuts: j and k move along the rows; e (Mark as read) and a (Archive) act on the focused one.
   // The focused row is the one holding focus anywhere inside it (title, button or menu); after a
   // move takes it off the list, focus goes to the row that took its place.
   const lastRow = useRef(-1);

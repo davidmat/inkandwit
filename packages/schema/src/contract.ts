@@ -535,7 +535,7 @@ export const CONTRACT: Operation[] = [
     id: "moveToShelf",
     method: "put",
     path: "/items/{id}/shelf",
-    summary: "Done, Archive, Keep as reference or Back to Reading",
+    summary: "Mark as read, Archive, Keep as reference or Back to Reading",
     body: ShelfMove,
     response: Item,
   }),

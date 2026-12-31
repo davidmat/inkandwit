@@ -499,7 +499,7 @@ api.post("/uploads", async (c) => {
 });
 
 /**
- * The Library, newest save first: one shelf (`shelf`), every shelf with Done included (the All
+ * The Library, newest save first: one shelf (`shelf`), every shelf with Read included (the All
  * view, without `shelf`), or Deleted (`view=deleted`).
  */
 api.get("/items", async (c) => {
@@ -535,8 +535,8 @@ api.get("/up-next", async (c) =>
 );
 
 /**
- * The owner moves an item to a shelf: Done, Archive, Keep as reference, or Back to
- * Reading. Moving it back undoes the move. After Done, the Librarian may bring related archived
+ * The owner moves an item to a shelf: Read, Archive, Keep as reference, or Back to
+ * Reading. Moving it back undoes the move. After Mark as read, the Librarian may bring related archived
  * items back to Up next.
  */
 api.put("/items/:id/shelf", async (c) => {

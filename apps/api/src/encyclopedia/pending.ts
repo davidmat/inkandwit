@@ -1,6 +1,6 @@
 /**
  * New material the Encyclopedia has not taken in yet (decision 214). Saving, highlighting, adding
- * a note or marking an item Done marks the item; the compile run starts once marks stop arriving
+ * a note or marking an item as read marks the item; the compile run starts once marks stop arriving
  * for a while (`SETTLE_MS`), so a burst of activity is one run, not one per item. Kept to plain
  * statements so any module that changes the library can add a mark in its own transaction.
  */
