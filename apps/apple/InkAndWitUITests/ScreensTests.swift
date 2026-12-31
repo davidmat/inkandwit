@@ -196,6 +196,7 @@ final class ScreensTests: XCTestCase {
         let sent = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'covers the plane without ever repeating'"))
         XCTAssert(sent.firstMatch.waitForExistence(timeout: 15), "the entry has no text")
+        XCTAssert(text(app, "Open the page").exists, "the way to the page is not offered")
         sleep(2)
         picture("entry", dark: false)
         app.buttons["Save"].tap()
@@ -209,6 +210,73 @@ final class ScreensTests: XCTestCase {
         picture("mark-all", dark: false)
         app.buttons["Mark as read"].tap()
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
+    }
+
+    func testTheTextIsSetAsTheMemberReads() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        openArticle(app)
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["Text size and typeface"].tap()
+        let size = app.steppers.firstMatch
+        XCTAssert(size.waitForExistence(timeout: 15))
+        size.buttons.element(boundBy: 1).tap()
+        XCTAssert(text(app, "115").waitForExistence(timeout: 15))
+        app.buttons["San Francisco"].tap()
+        sleep(2)
+        picture("reader-look", dark: false)
+        // It is kept for every text: the other tests' pictures are drawn with what is usual.
+        size.buttons.element(boundBy: 0).tap()
+        app.buttons["New York"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        XCTAssert(size.waitForNonExistence(timeout: 15))
+
+        // The title that scrolled away is said by the bar.
+        app.webViews.firstMatch.swipeUp()
+        app.webViews.firstMatch.swipeUp()
+        XCTAssert(
+            app.navigationBars.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@", article)
+            ).firstMatch.waitForExistence(timeout: 15), "the bar does not say the title")
+        picture("reader-scrolled", dark: false)
+    }
+
+    /// The text can be there for VoiceOver and not be painted, which only a picture tells.
+    func testTheTextIsPaintedEachTimeItIsOpened() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        var blank: [String] = []
+        for time in 1...20 {
+            openArticle(app)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            if !isPainted {
+                sleep(3)
+                let waited = isPainted
+                app.webViews.firstMatch.swipeUp()
+                sleep(1)
+                blank.append("\(time) (after 3 s: \(waited), after a scroll: \(isPainted))")
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
+        }
+        XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
+    }
+
+    /// Whether the middle of the screen shows anything but one colour.
+    private var isPainted: Bool {
+        guard let screen = XCUIScreen.main.screenshot().image.cgImage else { return false }
+        let (width, height) = (screen.width, screen.height)
+        let middle = CGRect(x: width / 10, y: height / 3, width: width * 8 / 10, height: height / 3)
+        guard let part = screen.cropping(to: middle),
+            let context = CGContext(
+                data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 100,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return false }
+        context.draw(part, in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        guard let data = context.data else { return false }
+        let pixels = UnsafeRawBufferPointer(start: data, count: 100 * 100)
+        return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > 12
     }
 
     func testACardIsDiscussedAndTheAnswerKept() {

@@ -18,7 +18,8 @@ private struct PageReader: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
-    @AppStorage("reading-size") private var size = TextSize.medium
+    /// The title is out of sight, so the bar says it.
+    @State private var isTitleAway = false
     @State private var model: PageModel
     @State private var page: ReaderPage
     @State private var sheet: Sheet?
@@ -34,7 +35,7 @@ private struct PageReader: View {
         text
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onPaper()
-            .navigationTitle("")
+            .navigationTitle(isTitleAway ? model.page?.title ?? "" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bars }
             .toolbarVisibility(.hidden, for: .tabBar)
@@ -53,7 +54,6 @@ private struct PageReader: View {
                 if phase == .active { await model.watch() }
             }
             .onChange(of: model.page, initial: true) { draw() }
-            .onChange(of: size) { page.resize(size) }
             .onDisappear { page.quiet() }
     }
 
@@ -91,14 +91,11 @@ private struct PageReader: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if model.page != nil { LookButton(page: page) }
             Button("Details", systemImage: "info") { sheet = .details }
                 .barSign()
                 .disabled(model.page == nil)
             Menu("More", systemImage: "ellipsis") {
-                Picker("Text size", selection: $size) {
-                    ForEach(TextSize.allCases) { Text($0.words).tag($0) }
-                }
-                .pickerStyle(.menu)
                 Button("Open on the web", systemImage: "safari") {
                     openURL(
                         AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
@@ -128,7 +125,8 @@ private struct PageReader: View {
 
     private func listen() {
         page.view.offer = .comment
-        page.onLink = { openURL($0) }
+        page.onTitle = { isTitleAway = $0 }
+        page.onLink = { openURL($0, prefersInApp: true) }
         page.onCite = { sheet = .source($0) }
         page.view.onComment = {
             Task {
@@ -144,7 +142,6 @@ private struct PageReader: View {
             PageBody(body: found.body, citations: found.citations),
             head: PageHead(
                 title: found.title, byline: found.byline, highlights: [], offset: nil,
-                size: size.rawValue,
                 note: found.standing
                     ?? (found.body.isEmpty ? "The Librarian has not written this page yet." : nil),
                 lede: found.summary.isEmpty ? nil : found.summary))
