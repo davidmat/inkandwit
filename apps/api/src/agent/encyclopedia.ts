@@ -3,7 +3,7 @@
  * body, citations and links but never the owner's notes on it, which no model sees. Every write
  * goes through `EncyclopediaActions`, which refuses a body with an uncited sentence, a citation of
  * something outside the library, a quote that is not word for word, a page not in English, or a
- * page past the size limit, and logs the change with its undo. The moves on items (Archive, Done,
+ * page past the size limit, and logs the change with its undo. The moves on items (Archive, Mark as read,
  * Delete) exist only in a run answering the owner's own comment, and only when the comment asks
  * for them.
  */
@@ -387,7 +387,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     ),
     instructed(
       "mark_done",
-      "Mark an item Done, only when the owner's comment or Chat message tells you to.",
+      "Mark an item as read (the shelf named done), only when the owner's comment or Chat message tells you to.",
       (a, id, words) => a.moveToShelf(id, "done", words),
     ),
     instructed(

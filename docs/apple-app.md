@@ -148,7 +148,7 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 2. Turn on flight mode, close the app and open it again: the library is there, an article opens, and a highlight and a note can be made. Turn flight mode off: both are in the web app.
 3. In flight mode, share a page from Safari to Ink & Wit; online again, open the app: the page is saved.
 4. Read a long article to the middle, and open it in the web app: it opens there. While scrolling and selecting, look for where the web view starts: it should not be seen.
-5. Swipe an item to Done, and undo it. Swipe one to the Archive.
+5. Swipe an item to the right to mark it as read, and undo it. Swipe one to the left to archive it. Press **Select** and archive two at once.
 6. Play a recording, lock the phone, and use the controls on the lock screen. Open a PDF and capture a part of a page.
 7. In Feeds, read an entry, pull it up for the next one, save one and subscribe to a site.
 8. On the Bulletin, act on a card. Ask something in Chat. Open a page of the Encyclopedia, press a source's number and comment on a passage.

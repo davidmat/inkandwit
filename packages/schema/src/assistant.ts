@@ -6,7 +6,7 @@
  * The MCP Worker speaks MCP and OAuth to outside assistants and holds no library data. The API
  * Worker owns the data and its rules: every method is scoped to the user named, and every change
  * is logged with its origin and undo steps (decision 172). There is no method that archives,
- * marks Done, unsubscribes, dismisses or deletes (decision 44), and a comment an assistant leaves
+ * marks as read, unsubscribes, dismisses or deletes (decision 44), and a comment an assistant leaves
  * on an Encyclopedia page is a question or a suggestion only (decision 227).
  */
 import type { ItemType } from "./library";

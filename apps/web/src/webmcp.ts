@@ -7,7 +7,7 @@
  * highlights, highlight or note on it, read and comment on the open Encyclopedia page, ask the
  * Librarian and read the Bulletin. Each calls the generated API client; the ones that change
  * something go through the API's WebMCP routes, which only add and log every change with WebMCP
- * as its origin. No tool archives, marks Done, unsubscribes, dismisses or deletes (decision 172).
+ * as its origin. No tool archives, marks as read, unsubscribes, dismisses or deletes (decision 172).
  */
 import { contentText } from "@library/reader/text";
 import { type Api, ApiError } from "./api";

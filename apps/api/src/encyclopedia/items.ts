@@ -1,7 +1,7 @@
 /**
  * Item actions that reach into the Encyclopedia: moving an item to Deleted and back (decision
  * 224), and the moves the Librarian makes only when the owner's own words tell it to, in a comment
- * or in Chat: Archive, Done, Delete and changing a Collection (decision 227), and keeping a
+ * or in Chat: Archive, Mark as read, Delete and changing a Collection (decision 227), and keeping a
  * standing instruction in the Notes to the Librarian (decision 228). Each is logged as asked by
  * the owner, with the owner's words, and is undone with one tap. Nothing here deletes permanently.
  */
@@ -52,7 +52,11 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
   // "it", "this" or "that" (see PRONOUN_ARCHIVE): "drop the second paragraph" is about the page.
   archive:
     /\b(archive|stacks?)\b|\b(drop|retire|shelve) (the|this|that) (repo|repository|item|article|video|pdf|paper|book)(?=\s*([.,;:!?)]|$))/i,
-  done: /\b(done|finished|mark(ed)? (it |this )?as read)\b/i,
+  // The item may be named between the two ("mark the evaluation report as read"), in the same
+  // clause: a comma, a "then", another "as" or a full stop ends it, unless inside a quoted title. "I read it
+  // elsewhere" asks for nothing, "mark it as unread" is the opposite, and "don't mark"
+  // and "not marked" are caught by NEGATED.
+  done: /\b(done|finished)\b|\bmarked as read\b(?!-)|\bmark\b(?:(?:(?!\b(?:as|then)\b)[^.,;!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b(?!-)| (?:it|this|that|them|these|those|both|all) read\b(?!-))/i,
   delete: /\b(delete|remove|trash|bin|get rid of)\b/i,
   collection: /\bcollections?\b/i,
 };
@@ -65,7 +69,7 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
 const PRONOUN_ARCHIVE = /\b(drop|retire|shelve) (it|this|that)(?=\s*([.,;:!?)]|$))/i;
 /** The verb of a move: a negation counts only right before it ("don't drop it", "never delete"). */
 const MOVE_VERB =
-  /\b(drop|retire|shelve|archive|stack|delete|remove|trash|bin|get rid of|mark|finish|move|add|put|file)\b/i;
+  /\b(drop|retire|shelve|archive|stack|delete|remove|trash|bin|get rid of|mark(?:ed)?|finish|move|add|put|file)\b/i;
 /** A negation that ends right before the verb, with at most one word between ("do not ever drop"). */
 const NEGATED = /(\bnot|\bnever|n['’]t|\bdont|\bno need to|\bcannot)\s+([\w'’]+\s+)?$/i;
 
@@ -191,7 +195,7 @@ export class InstructedActions {
     );
   }
 
-  /** Archive or Done: the item moves shelf as if the owner had moved it. */
+  /** Archive or Mark as read: the item moves shelf as if the owner had moved it. */
   async moveToShelf(
     itemId: string,
     shelf: "stacks" | "done",
@@ -202,10 +206,12 @@ export class InstructedActions {
     const item = await this.item(itemId);
     if (!item) return { error: "no such item" };
     if (item.shelf === shelf)
-      return { error: `the item is already ${shelf === "done" ? "Done" : "in the Archive"}` };
+      return {
+        error: `the item is already ${shelf === "done" ? "marked as read" : "in the Archive"}`,
+      };
     const at = now();
     const summary =
-      shelf === "done" ? `Marked “${itemLabel(item)}” Done` : `Archived “${itemLabel(item)}”`;
+      shelf === "done" ? `Marked “${itemLabel(item)}” as read` : `Archived “${itemLabel(item)}”`;
     const { id, statements } = this.record(
       shelf === "done" ? "mark_done" : "archive_item",
       itemId,
@@ -242,7 +248,7 @@ export class InstructedActions {
           at,
         ),
       ...(shelf === "done"
-        ? pendingStatements(this.db, this.userId, "item", itemId, "marked Done", at)
+        ? pendingStatements(this.db, this.userId, "item", itemId, "marked as read", at)
         : []),
       ...statements,
     ]);

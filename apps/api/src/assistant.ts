@@ -365,7 +365,7 @@ export class AssistantActions {
 
   /**
    * Comments on an Encyclopedia page. The Librarian answers it like the owner's, but treats it as
-   * a question or a suggestion only: it never archives, marks Done or deletes for it (decision 227).
+   * a question or a suggestion only: it never archives, marks as read or deletes for it (decision 227).
    */
   async commentOnPage(
     input: {

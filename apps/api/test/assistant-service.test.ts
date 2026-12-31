@@ -430,7 +430,7 @@ describe("the assistant's library", () => {
     expect(rows?.n).toBe(0);
   });
 
-  it("offers no method that archives, marks Done, unsubscribes, dismisses or deletes", () => {
+  it("offers no method that archives, marks as read, unsubscribes, dismisses or deletes", () => {
     const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
       (name) => name !== "constructor",
     );

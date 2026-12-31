@@ -178,7 +178,7 @@ export interface Api {
   shelves(): Promise<ShelfCounts>;
   /** The five highest-ranked Reading items, each with a reason. */
   upNext(): Promise<UpNext>;
-  /** Done, Archive, Keep as reference or Back to Reading. */
+  /** Mark as read, Archive, Keep as reference or Back to Reading. */
   moveToShelf(id: string, shelf: Shelf): Promise<Item>;
   /** Moves an item to Deleted, where it can be restored. */
   deleteItem(id: string): Promise<void>;
