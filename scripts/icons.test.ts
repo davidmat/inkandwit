@@ -1,12 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { FAVICON } from "./icons.ts";
+import { APP_ICON, FAVICON } from "./icons.ts";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 describe("app icons", () => {
   it("are drawn from the current mark (run `pnpm --filter @library/scripts icons`)", async () => {
     expect(await read("apps/web/public/favicon.svg")).toBe(FAVICON);
+    for (const [path, words] of Object.entries(APP_ICON)) {
+      expect(await read(`apps/apple/InkAndWit/AppIcon.icon/${path}`)).toBe(words);
+    }
   });
 
   it("are linked from the web app", async () => {

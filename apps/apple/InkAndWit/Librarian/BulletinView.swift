@@ -55,7 +55,7 @@ private struct Board: View {
             // Room for the first card's offset.
             .padding(.trailing, 4)
         }
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .overlay { state }
         .refreshable { await model.load() }
         .task(id: phase) { if phase == .active { await model.load() } }

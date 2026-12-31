@@ -4,6 +4,9 @@
  *   apps/web/public/      favicon.svg, favicon.ico, apple-touch-icon.png, icon-192.png,
  *                         icon-512.png, icon-maskable-512.png
  *   apps/extension/icons/ 16, 32, 48 and 128 pixel PNGs for the toolbar and the extensions page
+ *   apps/apple/InkAndWit/AppIcon.icon
+ *                         the iPhone app's, in layers: iOS draws its glass and its dark, clear and
+ *                         tinted looks from them (decision 1120)
  *
  * The mark is three book spines, the last one leaning, printed in white on the blue `plate` with
  * the pink second ink misregistered behind them. It has no letters, so it does not depend on the
@@ -17,8 +20,9 @@ import { chromium } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Riso tokens (docs/design/riso-tokens.json): plate (light), pink, on-plate. */
+/** Riso tokens (docs/design/riso-tokens.json): plate (light and dark), pink, on-plate. */
 const PLATE = "#2f5ae0";
+const PLATE_DARK = "#1a2466";
 const PINK = "#ff7fb6";
 const ON_PLATE = "#ffffff";
 
@@ -63,6 +67,48 @@ export function markSvg({ rounded, halftone, scale }: Tile): string {
 }
 
 export const FAVICON = markSvg({ rounded: true, halftone: false, scale: 1 });
+
+/**
+ * One layer of the iPhone app's icon, which iOS lights and shades itself: a drawing on nothing, with
+ * room around it for the corners the system cuts.
+ */
+export function layerSvg(fill: string, offset: number): string {
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><title>Book spines</title>',
+    '<g transform="translate(32 31) scale(0.95) translate(-32 -31)">',
+    `<g fill="${fill}" transform="translate(${offset} ${offset})">${SPINES}</g>`,
+    "</g></svg>\n",
+  ].join("");
+}
+
+/** "#2f5ae0" as Icon Composer writes a colour. */
+function srgb(hex: string): string {
+  const parts = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+  return `srgb:${[...parts, 1].map((part) => part.toFixed(5)).join(",")}`;
+}
+
+/** The files of the iPhone app's layered icon, by their path in `AppIcon.icon`. */
+export const APP_ICON: Record<string, string> = {
+  "Assets/spines.svg": layerSvg(ON_PLATE, 0),
+  "Assets/overprint.svg": layerSvg(PINK, 3),
+  "icon.json": `${JSON.stringify(
+    {
+      "fill-specializations": [
+        { value: { solid: srgb(PLATE) } },
+        { appearance: "dark", value: { solid: srgb(PLATE_DARK) } },
+      ],
+      // The first is on top: the spines, and the second ink behind them.
+      groups: ["spines", "overprint"].map((name) => ({
+        layers: [{ "image-name": `${name}.svg`, name }],
+        shadow: { kind: "neutral", opacity: 0.5 },
+        translucency: { enabled: false, value: 0.5 },
+      })),
+      "supported-platforms": { squares: "shared" },
+    },
+    null,
+    2,
+  )}\n`,
+};
 
 /** An .ico that wraps PNG images, which every browser since Internet Explorer 9 reads. */
 function ico(images: { size: number; png: Buffer }[]): Buffer {
@@ -130,12 +176,9 @@ async function main(): Promise<void> {
   for (const size of [16, 32, 48, 128]) {
     await writeFile(join(extension, `${size}.png`), await png(size >= 128 ? large : small, size));
   }
-  // The App Store's icon is square too, and holds no transparency at all.
-  const app = join(root, "apps/apple/InkAndWit/Assets.xcassets/AppIcon.appiconset");
-  await writeFile(
-    join(app, "icon-1024.png"),
-    await png({ rounded: false, halftone: true, scale: 0.8 }, 1024, false),
-  );
+  const app = join(root, "apps/apple/InkAndWit/AppIcon.icon");
+  await mkdir(join(app, "Assets"), { recursive: true });
+  for (const [path, words] of Object.entries(APP_ICON)) await writeFile(join(app, path), words);
   await browser.close();
   console.log("Wrote the icons to apps/web/public, apps/extension/icons and apps/apple");
 }

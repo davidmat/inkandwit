@@ -28,10 +28,13 @@ struct ChatView: View {
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .overlay { state }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .onChange(of: chat.messages?.count) { withAnimation { position.scrollTo(edge: .bottom) } }
+        .safeAreaBar(edge: .bottom, spacing: 0) { composer }
+        .onChange(of: chat.messages?.count) { before, _ in
+            // The conversation opens at its end; only a new message is scrolled to.
+            withAnimation(before == nil ? nil : .default) { position.scrollTo(edge: .bottom) }
+        }
         .onChange(of: chat.subject?.id, initial: true) { if chat.subject != nil { isTyping = true } }
         .onDisappear { chat.keepDraft() }
         .task(id: phase) {
@@ -73,11 +76,12 @@ struct ChatView: View {
 
     private var composer: some View {
         @Bindable var chat = librarian.chat
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 0) {
             // With no conversation to show, the failure stands in its place.
             if let failure = chat.failure, chat.messages != nil {
                 Text(failure.words).font(.meta)
                     .foregroundStyle(failure.isOffline ? Ink.inkMuted : Ink.danger)
+                    .padding(.top, 12)
             }
             if let subject = chat.subject {
                 HStack(spacing: 8) {
@@ -105,13 +109,13 @@ struct ChatView: View {
                     .disabled(chat.isSending || isBlank)
                     .opacity(chat.isSending || isBlank ? 0.4 : 1)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 2)
-            .risoCard()
         }
+        .padding(.leading, 18)
+        .padding(.trailing, 4)
+        .padding(.vertical, 2)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
         .padding(.horizontal, Theme.margin)
         .padding(.vertical, 8)
-        .background(Ink.paper)
     }
 
     private var isBlank: Bool {
@@ -149,7 +153,7 @@ private struct MessageView: View {
         }
         .foregroundStyle(Ink.onAction)
         .padding(14)
-        .background(Ink.action, in: RoundedRectangle(cornerRadius: 14))
+        .background(Ink.action, in: RoundedRectangle(cornerRadius: 20))
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 40)
         .accessibilityElement(children: .combine)

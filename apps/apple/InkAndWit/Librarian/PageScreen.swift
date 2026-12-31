@@ -33,7 +33,7 @@ private struct PageReader: View {
     var body: some View {
         text
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bars }
@@ -41,7 +41,7 @@ private struct PageReader: View {
             .navigationDestination(item: $led) { $0.screen }
             .sheet(item: $sheet) { sheet in
                 NavigationStack { content(of: sheet) }
-                    .presentationDetents([.medium, .large])
+                    .partSheet()
             }
             .task(id: phase) {
                 guard phase == .active else { return }
@@ -91,7 +91,8 @@ private struct PageReader: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button("Details", systemImage: "info.circle") { sheet = .details }
+            Button("Details", systemImage: "info") { sheet = .details }
+                .barSign()
                 .disabled(model.page == nil)
             Menu("More", systemImage: "ellipsis") {
                 Picker("Text size", selection: $size) {
@@ -103,15 +104,24 @@ private struct PageReader: View {
                         AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
                 }
             }
+            .barSign()
         }
-        ToolbarItemGroup(placement: .bottomBar) {
-            if let found = model.page {
-                Button("Comment") { sheet = .comment(nil) }
-                Spacer()
-                if !found.comments.isEmpty {
+        if let found = model.page {
+            if !found.comments.isEmpty {
+                ToolbarItem(placement: .bottomBar) {
                     let count = found.comments.count
                     Button("\(count) \(count == 1 ? "comment" : "comments")") { sheet = .comments }
+                        .barSign()
                 }
+            }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                Button {
+                    sheet = .comment(nil)
+                } label: {
+                    Text("Comment").onFill()
+                }
+                .prominentGlass()
             }
         }
     }
@@ -156,12 +166,12 @@ private struct PageSheet<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close", systemImage: "xmark") { dismiss() }
+                Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
             }
         }
     }
@@ -239,8 +249,8 @@ private struct PageDetails: View {
                 }
             }
         }
-        .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) } }
-        .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) } }
+        .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) }.partSheet() }
+        .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) }.partSheet() }
     }
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -397,7 +407,7 @@ private struct CommentForm: View {
             .font(.prose)
             .lineLimit(4...12)
             .padding(14)
-            .risoCard()
+            .field()
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
             Button(isSending ? "Sending…" : "Send to the Librarian") { send() }
                 .buttonStyle(FilledButton())
@@ -558,17 +568,18 @@ private struct NoteForm: View {
                 .font(.prose)
                 .lineLimit(4...12)
                 .padding(14)
-                .risoCard()
+                .field()
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
         }
         .toolbar {
             if note != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Remove note", systemImage: "trash", role: .destructive) { save("") }
+                        .barSign()
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save(trimmed) }.disabled(trimmed == note?.body || trimmed.isEmpty)
+                SaveButton(isSaving: isSaving) { save(trimmed) }.disabled(trimmed == note?.body || trimmed.isEmpty)
             }
         }
         .disabled(isSaving)

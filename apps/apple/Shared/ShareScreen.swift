@@ -31,7 +31,7 @@ struct ShareScreen: View {
         }
         .padding(Theme.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .onChange(of: model.state) { AccessibilityNotification.Announcement(words).post() }
     }
 

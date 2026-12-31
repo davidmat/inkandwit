@@ -87,6 +87,7 @@ struct Tabs: View {
                 SearchScreen()
             }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .environment(librarian)
         // The account's sheet has its own, over what it covers.
         .overlay(alignment: .bottom) {

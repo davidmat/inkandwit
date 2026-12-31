@@ -84,6 +84,7 @@ private struct CollectionsPage: View {
                     name = ""
                     isNaming = true
                 }
+                .barSign()
             }
         }
         .alert("New Collection", isPresented: $isNaming) {
@@ -213,7 +214,7 @@ private struct CollectionPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let collection = model.detail?.collection {
-                ToolbarItem(placement: .topBarTrailing) { menu(collection) }
+                ToolbarItem(placement: .topBarTrailing) { menu(collection).barSign() }
             }
         }
         .alert("Rename Collection", isPresented: $isRenaming) {
@@ -399,11 +400,11 @@ struct CollectionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         .task { await model.load() }
     }
 

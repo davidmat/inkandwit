@@ -39,10 +39,11 @@ struct SourcesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Subscribe", systemImage: "plus") { isSubscribing = true }
+                        .barSign()
                 }
             }
             .navigationDestination(isPresented: $isSubscribing) { SubscribeView { dismiss() } }
@@ -154,7 +155,7 @@ struct SubscribeView: View {
                     Section {
                         ForEach(found.sources, id: \.settings) { row($0) }
                     } header: {
-                        if !found.sources.isEmpty { Text("Found there").font(.meta) }
+                        if !found.sources.isEmpty { Text("Found there").font(.label) }
                     } footer: {
                         if found.sources.isEmpty {
                             Text(["Nothing to subscribe to was found there.", found.problem]
@@ -193,9 +194,7 @@ struct SubscribeView: View {
                 Text("Subscribed").font(.meta).foregroundStyle(Ink.success)
             } else {
                 Button("Subscribe") { subscribe(source) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Ink.action.color)
-                    .foregroundStyle(Ink.onAction)
+                    .buttonStyle(FilledButton(size: .regular))
                     .disabled(isBusy)
                     .accessibilityLabel("Subscribe to \(source.title ?? address(source))")
             }

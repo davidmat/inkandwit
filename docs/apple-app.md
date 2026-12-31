@@ -46,7 +46,7 @@ The account sheet, behind the button at the top left of every tab, holds what th
 
 - **Collections** lists them, makes one, and opens one to rename it, keep it from publication, take an item out or remove it. An item is put in its Collections from the reader's More or a long press in a list, with those the Librarian suggests first.
 - **Writing desk** has the Publicist's pitches, each with its claims and what they rest on, **Write a starter draft** and **Not interested**, and the member's drafts. A draft saves itself while it is written; a source's mark shows as its number, as on the web (decision 838), and Copy and Share leave the marks out. **Mark published** records a link and posts nothing.
-- **Deleted** has what can still come back, with Restore and, after a question, Delete permanently.
+- **Deleted** has what can still come back, with Restore on each row and, after a question, Delete permanently: a swipe to the left, a long press, or Empty for all of it.
 - **Membership** has the card, the Librarian's and the Publicist's settings and what the Librarian knows about the member. A settings screen sends only what was changed, when Save is pressed. The interest profile, the runs and everything about the account itself (its address, ways to sign in, invitations, export, leaving) open in the web app.
 
 ## Notifications
@@ -119,6 +119,8 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - **Failures are the app's sentences** (decision 906), as on the web.
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
 - Navigation, lists, menus, search and the tab bar are the system's, with the Riso inks, Bricolage Grotesque and Spectral ([Design system](design-system.md)). Text follows the size set on the phone.
+- The content is paper, and what floats over it is the system's Liquid Glass (decision 1120). `Shared/Theme.swift` has the few pieces: `risoCard` for a card of content, `field` for a field, `FilledButton` and `OutlinedButton` for buttons in the content, `prominentGlass` for the one filled button of a bar, `barSign` for the others, `floating` for a panel over a page, and `partSheet` for a sheet, which is glass under thin paper (`onPaper`) until it is pulled up to a whole page. A bar gets no background of its own.
+- With Increase Contrast on, the quiet ink becomes the ink for reading, dividers are solid and fields have a line (`STRONG` in `scripts/swift.ts`).
 
 ## Building and testing
 

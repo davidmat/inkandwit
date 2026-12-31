@@ -178,7 +178,7 @@ private struct DraftPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
         }
         .navigationTitle("Draft")
         .navigationBarTitleDisplayMode(.inline)
@@ -186,8 +186,9 @@ private struct DraftPage: View {
             if model.draft != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Copy", systemImage: "doc.on.doc") { copy() }
+                        .barSign()
                         .disabled(model.isBlocked)
-                    ShareLink(item: model.leaving).disabled(model.isBlocked)
+                    ShareLink(item: model.leaving).barSign().disabled(model.isBlocked)
                 }
             }
         }
@@ -218,7 +219,7 @@ private struct DraftPage: View {
             .foregroundStyle(Ink.inkReading)
             .lineLimit(10...)
             .padding(14)
-            .risoCard()
+            .field()
             .accessibilityLabel("Draft")
         VStack(alignment: .leading, spacing: 4) {
             Text("\(DraftText.length(model.body)) characters")
@@ -295,7 +296,7 @@ private struct DraftPage: View {
                 .autocorrectionDisabled()
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
-                .risoCard()
+                .field()
             Button("Mark published") { publish(at: link(in: address)) }
                 .buttonStyle(OutlinedButton())
                 .disabled(isPublishing || model.isBlocked || link(in: address) == nil)

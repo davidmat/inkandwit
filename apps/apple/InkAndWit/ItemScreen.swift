@@ -247,7 +247,7 @@ private struct ItemReader: View {
             if let player { panel(player) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
@@ -284,7 +284,6 @@ private struct ItemReader: View {
         if model.content != nil {
             ReaderWebView(page: page)
                 .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
-                .overlay(alignment: .top) { progress }
                 .safeAreaInset(edge: .bottom) {
                     if isCapturing { capturing } else { original }
                 }
@@ -329,22 +328,19 @@ private struct ItemReader: View {
         return model.item?.type == .pdf ? "Loading the pages…" : "Loading…"
     }
 
-    private var progress: some View {
-        GeometryReader { room in
-            Ink.inkLine.color.frame(width: room.size.width * model.fraction, height: 3)
-        }
-        .frame(height: 3)
-        .accessibilityElement()
-        .accessibilityLabel("Read so far")
-        .accessibilityValue("\(Int(model.fraction * 100)) percent")
-    }
-
     /// What cannot be played or drawn here opens where it came from.
     @ViewBuilder private var original: some View {
         if let item = model.item, let url = URL(string: item.url), !item.isUpload,
             let words = words(for: item)
         {
-            Button(words) { openURL(url) }.buttonStyle(FilledButton()).padding(.bottom, 8)
+            Button {
+                openURL(url)
+            } label: {
+                Text(words).font(.label).onFill()
+            }
+            .prominentGlass()
+            .controlSize(.large)
+            .padding(.bottom, 8)
         }
     }
 
@@ -358,11 +354,18 @@ private struct ItemReader: View {
     }
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
+        // What plays has its own line, which says the same.
+        if model.content != nil, model.fraction > 0, model.item?.isMedia == false {
+            // Short enough to stay in the middle beside a PDF's three signs.
+            ToolbarItem(placement: .principal) { ProgressLine(fraction: model.fraction, width: 30) }
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.pdf != nil, showsPages {
                 Button("Capture a region", systemImage: "crop") { capture(region: !isCapturing) }
+                    .barSign()
             }
-            Button("Details", systemImage: "info.circle") { showsDetails = true }
+            Button("Details", systemImage: "info") { showsDetails = true }
+                .barSign()
                 .disabled(model.item == nil)
             Menu("More", systemImage: "ellipsis") {
                 Picker("Text size", selection: $size) {
@@ -387,18 +390,23 @@ private struct ItemReader: View {
                     }
                 }
             }
+            .barSign()
         }
-        ToolbarItemGroup(placement: .bottomBar) {
-            if let item = model.item {
-                ForEach(item.shelf.moves) { move in
-                    // The primary move says what it does; the others are the shelves' own signs.
-                    if move == item.shelf.moves.first {
-                        Button(move.words) { go(item, move) }
-                    } else {
-                        Button(move.words, systemImage: move.symbol) { go(item, move) }
-                    }
-                    if move != item.shelf.moves.last { Spacer() }
+        // The primary move says what it does, under the thumb; the others are the shelves' own signs.
+        if let item = model.item, let first = item.shelf.moves.first {
+            ToolbarItemGroup(placement: .bottomBar) {
+                ForEach(item.shelf.moves.dropFirst()) { move in
+                    Button(move.words, systemImage: move.symbol) { go(item, move) }.barSign()
                 }
+            }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                Button {
+                    go(item, first)
+                } label: {
+                    Text(first.words).onFill()
+                }
+                .prominentGlass()
             }
         }
     }
@@ -541,8 +549,9 @@ private struct ItemReader: View {
             Spacer()
             Button("Cancel") { capture(region: false) }.buttonStyle(QuietButton())
         }
-        .padding(.horizontal, Theme.margin)
-        .risoCard()
+        .padding(.horizontal, 20)
+        .padding(.vertical, 4)
+        .floating()
         .padding(Theme.margin)
     }
 
@@ -661,17 +670,17 @@ struct HighlightSheet: View {
                         .font(.prose)
                         .lineLimit(3...10)
                         .padding(14)
-                        .risoCard()
+                        .field()
                     if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
                 }
                 .padding(20)
             }
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
             .navigationTitle(highlight.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(
@@ -680,14 +689,15 @@ struct HighlightSheet: View {
                     ) {
                         act { try model.remove(highlight) }
                     }
+                    .barSign()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { act { try model.write(note, on: highlight) } }
+                    SaveButton { act { try model.write(note, on: highlight) } }
                         .disabled(note == saved)
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         // Words typed and not saved are not lost to a swipe.
         .interactiveDismissDisabled(note != saved)
         .onAppear { note = saved }
@@ -746,16 +756,16 @@ struct DetailsSheet: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         .task {
             enrichment = await app.library.enrichment(model.id)
         }

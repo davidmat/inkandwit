@@ -112,7 +112,8 @@ struct LibraryToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Account", systemImage: "person.crop.circle") { app.showsAccount = true }
+            Button("Account", systemImage: "person") { app.showsAccount = true }
+                .barSign()
         }
         ToolbarItem(placement: .topBarTrailing) {
             // The one pink button of the app (decision 794).
@@ -253,14 +254,15 @@ struct ItemRow: View {
 
 struct ProgressLine: View {
     let fraction: Double
+    var width: CGFloat = 48
 
     var body: some View {
         Capsule()
             .strokeBorder(Ink.inkLine, lineWidth: 1)
             .background(alignment: .leading) {
-                Capsule().fill(Ink.inkLine).frame(width: 48 * fraction)
+                Capsule().fill(Ink.inkLine).frame(width: width * fraction)
             }
-            .frame(width: 48, height: 7)
+            .frame(width: width, height: 7)
             .clipShape(Capsule())
             .accessibilityLabel("Read \(Int(fraction * 100)) percent")
     }

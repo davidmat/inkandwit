@@ -151,7 +151,7 @@ private struct EntryReader: View {
             if let player { PlayerPanel(player: player, close: close) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
@@ -228,19 +228,32 @@ private struct EntryReader: View {
                     Button("Open the original", systemImage: "safari") { openURL(url) }
                 }
             }
+            .barSign()
         }
-        ToolbarItemGroup(placement: .bottomBar) {
-            if let entry = model.entry {
-                if let item = entry.itemId, entry.isSaved {
-                    NavigationLink("Open in the library", value: item)
-                } else if entry.isSaved {
-                    Text("Saved").foregroundStyle(Ink.success).padding(.horizontal, 8)
-                } else {
-                    Button("Save") { app.save(entry) }
-                }
-                Spacer()
+        if let entry = model.entry {
+            ToolbarItem(placement: .bottomBar) {
                 Button(entry.isRead ? "Mark as unread" : "Mark as read") {
                     app.mark(entry, read: !entry.isRead)
+                }
+                .barSign()
+            }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            if let item = entry.itemId, entry.isSaved {
+                ToolbarItem(placement: .bottomBar) {
+                    NavigationLink("Open in the library", value: item).barSign()
+                }
+            } else if entry.isSaved {
+                ToolbarItem(placement: .bottomBar) {
+                    Text("Saved").foregroundStyle(Ink.success).padding(.horizontal, 8)
+                }
+            } else {
+                ToolbarItem(placement: .bottomBar) {
+                    Button {
+                        app.save(entry)
+                    } label: {
+                        Text("Save").onFill()
+                    }
+                    .prominentGlass()
                 }
             }
         }

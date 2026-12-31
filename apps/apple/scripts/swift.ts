@@ -217,10 +217,18 @@ function rgba(value: string): string {
   return `0x${code.join("").toUpperCase()}, ${parts[3]}`;
 }
 
+/** What a quiet colour becomes on a phone that is set to Increase Contrast: another token's. */
+const STRONG: Record<string, string> = { "ink-muted": "ink-reading", hairline: "ink-line" };
+
 export function swiftTokens(tokens: Tokens): string {
-  const lines = tokens.color.tokens.map(({ name, value }) => {
+  const pair = ({ value }: Tokens["color"]["tokens"][number]): string => {
     const { light, dark } = typeof value === "string" ? { light: value, dark: value } : value;
-    return `    static let ${camel(name)} = InkColor(light: (${rgba(light)}), dark: (${rgba(dark)}))`;
+    return `light: (${rgba(light)}), dark: (${rgba(dark)})`;
+  };
+  const lines = tokens.color.tokens.map((token) => {
+    const strong = tokens.color.tokens.find(({ name }) => name === STRONG[token.name]);
+    const more = strong ? `,\n        strong: (${pair(strong)})` : "";
+    return `    static let ${camel(token.name)} = InkColor(${pair(token)}${more})`;
   });
   return `${HEADER("docs/design/riso-tokens.json")}import SwiftUI\n\nnonisolated enum Ink {\n${lines.join("\n")}\n}\n`;
 }
