@@ -1,7 +1,7 @@
 /**
  * Milestone 17 (decision 323): the WebMCP module registers its tools when the browser has the API
  * and has no effect when it does not; every tool calls the generated API client, and none of them
- * archives, marks Done, unsubscribes, dismisses or deletes.
+ * archives, marks as read, unsubscribes, dismisses or deletes.
  */
 import { describe, expect, it, vi } from "vitest";
 import { type Api, ApiError } from "./api";

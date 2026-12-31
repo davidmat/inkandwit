@@ -1,6 +1,6 @@
 # Design review and redesign (milestones 15 and 18)
 
-Written in December 2026, before two names changed (decision 1182): Periodicals is Feeds now, and the Stacks are the Archive.
+Written in December 2026, before three names changed (decisions 1182 and 1183): Periodicals is Feeds now, the Stacks are the Archive, and Done is Read.
 
 Milestone 15 rethought every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
 

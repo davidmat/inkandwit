@@ -36,7 +36,7 @@ describe("the one place for notices (decision 827, #374)", () => {
     act(
       () =>
         void notify({
-          text: "Marked “Read me” Done.",
+          text: "Marked “Read me” as read.",
           action: { label: "Undo", run: async () => {} },
         }),
     );
@@ -138,11 +138,11 @@ describe("the one place for notices (decision 827, #374)", () => {
       if (!online) throw new Error("You are offline.");
     });
     render(<Notices />);
-    act(() => void notify({ text: "Marked “Read me” Done.", action: { label: "Undo", run } }));
+    act(() => void notify({ text: "Marked “Read me” as read.", action: { label: "Undo", run } }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     });
-    expect(texts()).toEqual(["Marked “Read me” Done. Undo did not work: You are offline."]);
+    expect(texts()).toEqual(["Marked “Read me” as read. Undo did not work: You are offline."]);
     // What went wrong is not taken away after eight seconds.
     await pass(NOTICE_MS * 2);
     expect(screen.getByRole("status")).toBeTruthy();
@@ -165,7 +165,7 @@ describe("the one place for notices (decision 827, #374)", () => {
     render(<Notices />);
     let id = 0;
     act(() => {
-      id = notify({ text: "Marked “Read me” Done.", action: { label: "Undo", run } });
+      id = notify({ text: "Marked “Read me” as read.", action: { label: "Undo", run } });
     });
     act(() => void runNotice(id));
     act(() => void runNotice(id));
@@ -182,11 +182,11 @@ describe("the one place for notices (decision 827, #374)", () => {
   it("puts a notice of the same name in the other's place, and shows three at most", async () => {
     render(<Notices />);
     act(() => void notify({ name: "drop", text: "Saving…", stays: true }));
-    act(() => void notify({ text: "Marked “Read me” Done." }));
+    act(() => void notify({ text: "Marked “Read me” as read." }));
     // "Saving…" stays for as long as the saving does.
     await pass(NOTICE_MS - 100);
     act(() => void notify({ name: "drop", text: "Saved 2 items." }));
-    expect(texts()).toEqual(["Saved 2 items.", "Marked “Read me” Done."]);
+    expect(texts()).toEqual(["Saved 2 items.", "Marked “Read me” as read."]);
     await pass(100);
     expect(texts()).toEqual(["Saved 2 items."]);
     act(() => {

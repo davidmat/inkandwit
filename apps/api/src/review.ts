@@ -218,7 +218,7 @@ function score(
 }
 
 /**
- * After the owner marks an item Done or highlights in it, the Librarian may bring back closely
+ * After the owner marks an item as read or highlights in it, the Librarian may bring back closely
  * related archived items: those linked to it with confidence. Each is logged with undo.
  */
 export async function resurfaceRelated(

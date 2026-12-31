@@ -504,7 +504,10 @@ describe("changes made offline", () => {
     try {
       app.calls.length = 0;
       await context.setOffline(true);
-      await page.getByRole("button", { name: /^Done/ }).first().click();
+      await page
+        .getByRole("button", { name: /^Mark as read/ })
+        .first()
+        .click();
       await expect.poll(() => waitingChanges(page)).toBe(1);
       // The try made while offline has ended before the network returns.
       await page.waitForTimeout(300);

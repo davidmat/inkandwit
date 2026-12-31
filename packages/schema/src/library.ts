@@ -9,7 +9,7 @@ export type ItemStatus = z.infer<typeof ItemStatus>;
 
 /**
  * How far the owner is through an item: a measure only, which never changes its shelf (decision
- * 206). "finished" means the end was reached; the owner still decides whether it is Done.
+ * 206). "finished" means the end was reached; the owner still decides whether to mark it as read.
  */
 export const Progress = z.enum(["unread", "in_progress", "finished"]);
 export type Progress = z.infer<typeof Progress>;
@@ -278,7 +278,7 @@ export const PlaceUpdate = MediaPlace.omit({ setAt: true }).extend({
 export type PlaceUpdate = z.infer<typeof PlaceUpdate>;
 
 /**
- * Body of `PUT /items/:id/shelf`: the owner moves an item. Done, Archive, Keep as
+ * Body of `PUT /items/:id/shelf`: the owner moves an item. Mark as read, Archive, Keep as
  * reference and Back to Reading are all this one move; moving back undoes it.
  */
 export const ShelfMove = z.object({ shelf: Shelf });
@@ -330,7 +330,7 @@ export const ItemQuery = z.object({
 export type ItemQuery = z.infer<typeof ItemQuery>;
 
 /**
- * Body of `GET /shelves`: how many items each Library view holds. All includes Done. `deleted` is
+ * Body of `GET /shelves`: how many items each Library view holds. All includes Read. `deleted` is
  * how many wait in Deleted: they are in no view, and a library is new only while this is 0 too.
  * An answer a device kept from before the field existed reads as 0, so the Library still opens
  * from it offline.

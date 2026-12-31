@@ -111,7 +111,7 @@ Ink & Wit speaks like a good librarian at a small independent library: well read
 
 ### Principles
 
-- **Plain first.** Core actions use plain words: Save, Add, Done, Archive, Delete. The library analogy is for places and for what the agent roles do.
+- **Plain first.** Core actions use plain words: Save, Add, Mark as read, Archive, Delete. The library analogy is for places and for what the agent roles do.
 - **Say what happened and what can be done.** One sentence each. An error names the cause when it is known and offers the next move.
 - **The reader does the thinking.** Copy never claims the app understands, knows or decides for the member. It reports, cites and suggests.
 - **Dry, not cute.** A little wit is welcome in an empty state or on the membership card. It is never in an error, a confirmation or anything destructive.
@@ -193,7 +193,7 @@ Brand vocabulary is the app's vocabulary. The names in [product-spec.md](product
 | Tools and repos kept for use | the Reference shelf | "favourites", "pinned" |
 | Archive, as a place | the Archive | "the Stacks" (retired), "trash" |
 | To archive | Archive | "dismiss", "hide" |
-| Finished | Done | "completed", "read" as a status |
+| Finished | Read, and Mark as read; not yet: Unread | "Done" (retired), "completed", "watched" or "listened" |
 | Recommended next reads | Up next | "For you", "smart queue" |
 | Personal wiki, knowledge base | the Encyclopedia | "wiki", "second brain", "knowledge graph", "notes" |
 | A wiki article | page | "concept page" (retired), "note", "doc" |

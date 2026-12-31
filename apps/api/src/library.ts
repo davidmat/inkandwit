@@ -194,7 +194,7 @@ export class Library {
   ) {}
 
   /**
-   * Newest save first, on one shelf or on all of them (the All view, Done included). `before` is
+   * Newest save first, on one shelf or on all of them (the All view, Read included). `before` is
    * the `next` cursor of the previous page.
    */
   async listItems(
@@ -261,7 +261,7 @@ export class Library {
   }
 
   /**
-   * The owner moves an item to a shelf: Done, Archive, Keep as reference or Back to
+   * The owner moves an item to a shelf: Read, Archive, Keep as reference or Back to
    * Reading. It counts as touching the item, and is recorded as a behaviour event for the
    * interest profile. Moving it back undoes it. `made` is when the owner did it: one sent late
    * leaves a move the owner made since then, and not one the app made (decision 1106).
@@ -276,7 +276,7 @@ export class Library {
     await this.db.batch([
       ...this.shelfStatements(itemId, shelf, "owner", at, movedAt),
       this.event(SHELF_EVENT[shelf], itemId, at, { from: item.shelf }),
-      // Done and Reference raise an item's weight as evidence: its pages take it in again.
+      // Read and Reference raise an item's weight as evidence: its pages take it in again.
       ...(shelf === "done" || shelf === "reference"
         ? pendingStatements(this.db, this.userId, "item", itemId, `moved to ${shelf}`, at)
         : []),

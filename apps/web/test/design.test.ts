@@ -1368,7 +1368,7 @@ describe("the reader says where the reader is, and a failed page is no dead end 
       const time = await left.boundingBox();
       const done = await page
         .locator(".reader-bar")
-        .getByRole("button", { name: "Done" })
+        .getByRole("button", { name: "Mark as read" })
         .boundingBox();
       expect((time?.x ?? 0) + (time?.width ?? 0)).toBeLessThanOrEqual(done?.x ?? 0);
       expect(top.bar.bottom - top.bar.top).toBeLessThan(60);
@@ -1453,7 +1453,7 @@ describe("the reader says where the reader is, and a failed page is no dead end 
           true,
         );
         // Nothing was read: no shelf moves, no details, no progress, no highlights to make.
-        for (const name of ["Done", "Archive", "Details"])
+        for (const name of ["Mark as read", "Archive", "Details"])
           expect(await bar.getByRole("button", { name, exact: true }).count(), name).toBe(0);
         for (const name of ["Retry", "Delete"])
           expect(await offered.getByRole("button", { name }).isVisible(), name).toBe(true);
@@ -1678,7 +1678,7 @@ describe("the Library's states keep their place (#382)", () => {
         });
         const ready = await drawn();
         expect(unsettled.upNext?.[3], size).toBe((ready.upNext?.[3] ?? 0) + 37);
-        expect(ready.tabs, size).toEqual(["Reading 9", "Archive 2", "All 15"]);
+        expect(ready.tabs, size).toEqual(["Unread 9", "Archive 2", "All 15"]);
         expect(ready.place, size).toBe(false);
         expect(ready.cards, size).toBe(5);
 
@@ -3213,9 +3213,9 @@ describe("the Library's small things (#391)", () => {
       );
       expect(bars.length).toBeGreaterThan(8);
       expect(bars.filter((row) => row.bar !== null && Number(row.bar) < 10)).toEqual([]);
-      expect(bars.filter((row) => row.bar !== null && /Done|Reference/.test(row.shelf))).toEqual(
-        [],
-      );
+      expect(
+        bars.filter((row) => row.bar !== null && /\bRead\b|Reference/.test(row.shelf)),
+      ).toEqual([]);
       expect(bars.some((row) => row.bar !== null)).toBe(true);
     } finally {
       await page.close();
@@ -4212,17 +4212,23 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     expect(await sideways("/items/a1", 320)).toEqual({
       page: 0,
       past: 0,
-      buttons: ["Done", "Details"],
+      buttons: ["Mark as read", "Details"],
     });
-    expect(await sideways("/items/a1", 360)).toEqual({
+    expect(await sideways("/items/a1", 375)).toEqual({
       page: 0,
       past: 0,
-      buttons: ["Done", "Archive", "Details"],
+      buttons: ["Mark as read", "Details"],
+    });
+    // From 390 pixels both moves are in the bar, each on one line.
+    expect(await sideways("/items/a1", 390)).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Mark as read", "Archive", "Details"],
     });
     expect(await sideways("/items/p1")).toEqual({
       page: 0,
       past: 0,
-      buttons: ["Done", "Archive", "Details"],
+      buttons: ["Mark as read", "Archive", "Details"],
     });
   });
 

@@ -5,7 +5,16 @@ import { Account } from "./account";
 import type { Api } from "./api";
 import { ADD, libraryChanged } from "./events";
 import { Home } from "./Home";
-import { filterFrom, Library, libraryPlace, PAGE_SIZE, POLL_MS, viewFrom } from "./Library";
+import {
+  filterFrom,
+  Library,
+  libraryPlace,
+  movedNotice,
+  movesFor,
+  PAGE_SIZE,
+  POLL_MS,
+  viewFrom,
+} from "./Library";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
 import { inviteToken } from "./Register";
@@ -139,7 +148,7 @@ describe("Library", () => {
     );
     // Retry is the failed row's one button; a row that is fine has none.
     expect(within(other).queryByRole("button", { name: /^Retry/ })).toBeNull();
-    expect(within(row).queryByRole("button", { name: /^Done: / })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^Mark as read: / })).toBeNull();
     fireEvent.click(
       within(row).getByRole("button", { name: "Retry: example.com/2026/a-long-read" }),
     );
@@ -252,7 +261,7 @@ describe("Library views", () => {
     const tabs = screen.getByRole("navigation", { name: "Reading views" });
     await within(tabs).findByText("1");
     const links = within(tabs).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual(["Reading 3", "Archive 1", "All 10"]);
+    expect(links.map((a) => a.textContent)).toEqual(["Unread 3", "Archive 1", "All 10"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/",
       "/?shelf=stacks",
@@ -281,7 +290,7 @@ describe("Library views", () => {
     }));
     render(<Library api={fakeApi({ listItems })} me={me} view="all" />);
     const row = await screen.findByRole("listitem");
-    expect(within(row).getByTestId("shelf").textContent).toBe("Done");
+    expect(within(row).getByTestId("shelf").textContent).toBe("Read");
     expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE });
   });
 
@@ -456,11 +465,11 @@ describe("Library views", () => {
       [...container.querySelectorAll(".view-tabs a")].map((a) => a.textContent);
     // The first time nothing is known, so nothing is guessed: no count, and no place for Up next.
     const first = render(<Library api={api} me={me} view="reading" />);
-    expect(tabs(first.container)).toEqual(["Reading", "Archive", "All"]);
+    expect(tabs(first.container)).toEqual(["Unread", "Archive", "All"]);
     expect(first.container.querySelector(".up-next")).toBeNull();
     await screen.findByRole("region", { name: "Up next" });
     const counted = tabs(first.container);
-    expect(counted).toEqual(["Reading 3", "Archive 1", "All 6"]);
+    expect(counted).toEqual(["Unread 3", "Archive 1", "All 6"]);
     cleanup();
 
     // Opened again, with its data on the way: the counts are there, and bars where Up next was.
@@ -495,7 +504,7 @@ describe("Library views", () => {
     // Another member in the same tab is shown nothing of it (decision 760).
     api.listItems = vi.fn(() => new Promise<never>(() => {}));
     const other = render(<Library api={api} me={{ ...me, id: "another" }} view="reading" />);
-    expect(tabs(other.container)).toEqual(["Reading", "Archive", "All"]);
+    expect(tabs(other.container)).toEqual(["Unread", "Archive", "All"]);
     expect(other.container.querySelector(".up-next")).toBeNull();
   });
 
@@ -619,7 +628,7 @@ describe("Library views", () => {
     expect(listItems).toHaveBeenCalledTimes(2);
     // Its own move is followed by one reading of the list, not two.
     await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Done: Read me" }));
+      fireEvent.click(within(row).getByRole("button", { name: "Mark as read: Read me" }));
     });
     expect(listItems).toHaveBeenCalledTimes(3);
   });
@@ -661,14 +670,14 @@ describe("Library views", () => {
       within(row)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Done", "", "Archive", "Keep as reference", "Add to Collection…", "Delete"]);
+    ).toEqual(["Mark as read", "", "Archive", "Keep as reference", "Add to Collection…", "Delete"]);
     fireEvent.keyDown(document, { key: "Escape" });
     const before = upNext.mock.calls.length;
     await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Done: Read me" }));
+      fireEvent.click(within(row).getByRole("button", { name: "Mark as read: Read me" }));
     });
     expect(moveToShelf).toHaveBeenCalledWith("1", "done");
-    expect(screen.getByRole("status").textContent).toContain("Marked “Read me” Done.");
+    expect(screen.getByRole("status").textContent).toContain("Marked “Read me” as read.");
     expect(screen.queryByRole("listitem")).toBeNull();
     expect(upNext.mock.calls.length).toBeGreaterThan(before);
     await act(async () => {
@@ -705,9 +714,9 @@ describe("Library views", () => {
           .getAllByRole("button")
           .map((b) => b.textContent),
       ).toEqual([
-        "Done",
+        "Mark as read",
         "",
-        "Done",
+        "Mark as read",
         "Archive",
         "Keep as reference",
         "Add to Collection…",
@@ -843,6 +852,14 @@ describe("Library views", () => {
     expect(libraryPlace()).toBe("/?shelf=all&in=stacks&type=repo");
     window.sessionStorage.clear();
     window.history.replaceState(null, "", "/");
+  });
+
+  it("says as read and as unread by where the item was (decision 1183)", () => {
+    const at = (shelf: Item["shelf"]) => item({ id: "1", title: "One", shelf });
+    expect(movedNotice("done", at("reading"))).toBe("Marked “One” as read.");
+    expect(movedNotice("reading", at("done"))).toBe("Marked “One” as unread.");
+    expect(movedNotice("reading", at("stacks"))).toBe("Moved “One” to Reading.");
+    expect(movesFor("done")).toEqual([{ to: "reading", label: "Mark as unread" }]);
   });
 
   it("shows progress on rows and asks whether a finished item is Done", async () => {

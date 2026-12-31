@@ -278,7 +278,7 @@ describe("Shell", () => {
     const first = vi.fn(async () => {});
     const second = vi.fn(async () => {});
     act(() => {
-      notify({ text: "Marked “One” Done.", action: { label: "Undo", run: first } });
+      notify({ text: "Marked “One” as read.", action: { label: "Undo", run: first } });
       notify({ text: "Archived “Two”.", action: { label: "Undo", run: second } });
     });
     // The notices are in the page's content, where the shell draws them.

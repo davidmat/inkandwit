@@ -27,7 +27,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 - One milestone per branch and pull request, unless its issue says otherwise. A milestone is done when every acceptance criterion in its issue passes in CI.
 - Keep the roadmap issues current as `docs/roadmap.md` describes: label `in progress` when starting, `Closes #<number>` in the pull request that completes a milestone, criteria ticked.
 - A pull request updates every file in `docs/` and the `README.md` that it makes untrue, in the same pull request. Docs describe the app as it is on `main`, or say plainly that something is planned.
-- Build to the vocabulary in `docs/product-spec.md`. Use those names in code, API and UI. Two old names stay in code, addresses and stored values only: `periodicals` is Feeds and `stacks` is the Archive (decision 1182).
+- Build to the vocabulary in `docs/product-spec.md`. Use those names in code, API and UI. Three old names stay in code, addresses and stored values only: `periodicals` is Feeds, `stacks` is the Archive (decision 1182) and an item's shelf `done` is Read (decision 1183).
 - When the docs are ambiguous or contradict each other, stop and ask the owner. Record the answer in `docs/decisions.md`.
 - Each new dependency or external service gets an entry in `docs/decisions.md` in the same pull request, with the reason and the alternative considered.
 - Several dependencies here are young and change fast (Pi Durable, PiHarness, decision models, Defuddle, AI Gateway features). Read their current documentation before using them; prefer what the docs say today over what you remember.
