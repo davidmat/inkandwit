@@ -1,25 +1,20 @@
 import SwiftUI
 import WebKit
 
-enum TextSize: String, CaseIterable, Identifiable {
-    case small, medium, large
-    var id: Self { self }
-    var words: String { rawValue.capitalized }
-}
-
 /// What the reader's page is given to draw, beside the content (`Drawn` in reader/reader.ts).
 struct PageHead: Encodable {
     var title: String?
     var byline: String
     var highlights: [ShownHighlight]
     var offset: Int?
-    var size: String
     /// Of an entry of Feeds: its address. What its feed attaches is then shown with it.
     var entry: String?
     /// Of an item: what the reader has to know of it beside its text.
     var item: About?
     /// A line between the head and the text.
     var note: String?
+    /// The address of a page that could not be read, offered with that line.
+    var noteUrl: String?
     /// Of an Encyclopedia page: what it is about, in a sentence.
     var lede: String?
 
@@ -88,6 +83,8 @@ final class ReaderPage: NSObject {
 
     var onPlace: (Spot) -> Void = { _ in }
     var onHighlight: (String) -> Void = { _ in }
+    /// The title went out of sight, or came back.
+    var onTitle: (_ isAway: Bool) -> Void = { _ in }
     var onLink: (URL) -> Void = { _ in }
     /// The number of a source was pressed: `highlight:<id>` and the like.
     var onCite: (String) -> Void = { _ in }
@@ -138,6 +135,7 @@ final class ReaderPage: NSObject {
     func quiet() {
         swipesBack(true)
         onHighlight = { _ in }
+        onTitle = { _ in }
         onLink = { _ in }
         onCite = { _ in }
         on = ReaderAsk()
@@ -183,17 +181,19 @@ final class ReaderPage: NSObject {
         call("inkAndWit.show(JSON.parse(highlights))", ["highlights": json(highlights)])
     }
 
-    func note(_ words: String?) {
+    func note(_ words: String?, page: String?) {
         guard drawn != nil else { return }
         drawn?.head.note = words
+        drawn?.head.noteUrl = page
         guard isReady else { return }
-        call("inkAndWit.note(words)", ["words": words ?? ""])
+        call("inkAndWit.note(words, page || null)", ["words": words ?? "", "page": page ?? ""])
     }
 
-    func resize(_ size: TextSize) {
-        drawn?.head.size = size.rawValue
+    /// Sets the text as the member chose to read.
+    func dress() {
         guard isReady else { return }
-        call("inkAndWit.size(size)", ["size": size.rawValue])
+        let look = ReadingLook.kept
+        call("inkAndWit.look(step, face)", ["step": look.scale, "face": look.face.rawValue])
     }
 
     func reveal(_ highlight: String) { call("inkAndWit.reveal(id)", ["id": highlight]) }
@@ -263,6 +263,7 @@ final class ReaderPage: NSObject {
         switch said["type"] as? String {
         case "ready":
             isReady = true
+            dress()
             drawNow()
         case "place":
             guard let offset = said["offset"] as? Int, let fraction = said["fraction"] as? Double
@@ -272,6 +273,8 @@ final class ReaderPage: NSObject {
                 Spot(
                     offset: offset, fraction: fraction, page: said["page"] as? Int,
                     isSettled: said["settled"] as? Bool ?? false))
+        case "title":
+            if let isAway = said["isAway"] as? Bool { onTitle(isAway) }
         case "highlight":
             if let id = said["id"] as? String { onHighlight(id) }
         case "cite":

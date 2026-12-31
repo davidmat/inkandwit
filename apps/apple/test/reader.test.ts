@@ -23,7 +23,8 @@ type Bridge = {
     show(highlights: Drawn["highlights"]): void;
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
-    note(words: string): void;
+    note(words: string, url?: string): void;
+    look(step: number, face: string): void;
     region(on: boolean): void;
     play(id: string, at: number, src: string | null): boolean;
   };
@@ -73,12 +74,17 @@ beforeAll(async () => {
     blocks: demo.answers["/items/*/content"].blocks,
     highlights: [{ id: "h1", position: { start: 51, end: 144 }, hasNote: true }],
     offset: null,
-    size: "medium",
   };
   await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
 });
 
 afterAll(() => browser?.close());
+
+/** The demo item drawn again from its top. */
+async function fresh(): Promise<void> {
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 
 const said = () => page.evaluate(() => (window as unknown as Bridge).said);
 
@@ -161,7 +167,6 @@ it("draws the text of an entry from the API's whole answer, whatever became of i
           title: path,
           byline: "",
           highlights: [],
-          size: "medium",
           entry: "https://a.test/",
         }),
       ] as const,
@@ -219,7 +224,6 @@ it("draws an Encyclopedia page with numbers that lead to its sources", async () 
     byline: "Concept · revision 3",
     highlights: [],
     offset: null,
-    size: "medium",
     page: { body: `${body}\n\n[figure:h9]`, citations: [...citations, capture] },
   } satisfies Drawn);
   expect(await page.locator("#text h2").allTextContents()).toEqual(["What it is", "Will it last"]);
@@ -314,4 +318,59 @@ it("hands a video of YouTube, a line of a transcript and a picture to Swift", as
     await page.evaluate((src) => (window as unknown as Bridge).inkAndWit.play("h", 30, src), src),
   ).toBe(true);
   expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
+});
+
+it("follows the phone's text size, a step of the member's and a typeface", async () => {
+  await fresh();
+  const read = () =>
+    page.evaluate(() => {
+      const { fontSize, fontFamily } = getComputedStyle(
+        document.querySelector("#text p") as Element,
+      );
+      return { size: Number.parseFloat(fontSize), face: fontFamily };
+    });
+  const look = (step: number, face: string) =>
+    page.evaluate(([step, face]) => (window as unknown as Bridge).inkAndWit.look(step, face), [
+      step,
+      face,
+    ] as const);
+  await look(1, "newYork");
+  const usual = await read();
+  expect(usual.face).toMatch(/^ui-serif/);
+  await look(1.5, "sanFrancisco");
+  const large = await read();
+  expect(large.size / usual.size).toBeCloseTo(1.5, 1);
+  expect(large.face).toMatch(/^system-ui/);
+  // Size and typeface change the text, never the width of the page.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // What the phone is set to is the size everything counts from.
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+  });
+  expect((await read()).size).toBeCloseTo(32 * 1.1 * 1.5, 0);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await look(1, "newYork");
+});
+
+it("tells when the title scrolls out of sight and comes back", async () => {
+  await fresh();
+  const titles = async () => (await said()).filter((it) => it.type === "title");
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect.poll(async () => (await titles()).at(-1)).toEqual({ type: "title", isAway: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(async () => (await titles()).at(-1)).toEqual({ type: "title", isAway: false });
+});
+
+it("offers the page that could not be read under the reason", async () => {
+  await fresh();
+  await page.evaluate(() =>
+    (window as unknown as Bridge).inkAndWit.note(
+      "The page answered 403.",
+      "https://news.example/a",
+    ),
+  );
+  await page.getByRole("link", { name: "Open the page" }).click();
+  expect(await said()).toContainEqual({ type: "link", url: "https://news.example/a" });
 });

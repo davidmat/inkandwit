@@ -111,6 +111,13 @@ final class EntryModel {
         read()
     }
 
+    /// The address of the page, when it could not be read here and the note says so.
+    var unread: String? {
+        guard !isReadingPage, said?.origin == .feed, failure != nil || said?.pageError != nil
+        else { return nil }
+        return entry?.url
+    }
+
     /// What stands between the title and the text, when there is something to say.
     var note: String? {
         if isReadingPage { return "Reading the full page…" }
@@ -135,7 +142,8 @@ struct EntryScreen: View {
 private struct EntryReader: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
-    @AppStorage("reading-size") private var size = TextSize.medium
+    /// The title is out of sight, so the bar says it.
+    @State private var isTitleAway = false
     @State private var model: EntryModel
     @State private var page: ReaderPage
     /// A video of YouTube in the text, which plays above it.
@@ -152,12 +160,13 @@ private struct EntryReader: View {
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onPaper()
-        .navigationTitle("")
+        .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
         .task {
-            page.onLink = { openURL($0) }
+            page.onTitle = { isTitleAway = $0 }
+            page.onLink = { openURL($0, prefersInApp: true) }
             page.on.playing = { player?.pause() }
             page.on.video = { [weak page = page] src, id, second in
                 player?.stop()
@@ -171,8 +180,7 @@ private struct EntryReader: View {
         }
         .onChange(of: app.changes) { model.read() }
         .onChange(of: model.text) { draw() }
-        .onChange(of: model.note) { page.note(model.note) }
-        .onChange(of: size) { page.resize(size) }
+        .onChange(of: model.note) { page.note(model.note, page: model.unread) }
         .onDisappear {
             page.quiet()
             close()
@@ -186,7 +194,7 @@ private struct EntryReader: View {
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
-                if let url { Button("Open the original") { openURL(url) }.padding(.bottom, 24) }
+                if let url { Button("Open the original") { openURL(url, prefersInApp: true) }.padding(.bottom, 24) }
             }
         } else {
             ProgressView("Loading…")
@@ -202,6 +210,7 @@ private struct EntryReader: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if model.text != nil { LookButton(page: page) }
             Menu("More", systemImage: "ellipsis") {
                 if let said = model.said {
                     Picker(
@@ -219,13 +228,11 @@ private struct EntryReader: View {
                     }
                     .pickerStyle(.inline)
                 }
-                Picker("Text size", selection: $size) {
-                    ForEach(TextSize.allCases) { Text($0.words).tag($0) }
-                }
-                .pickerStyle(.menu)
                 if let url {
                     ShareLink(item: url)
-                    Button("Open the original", systemImage: "safari") { openURL(url) }
+                    Button("Open the original", systemImage: "safari") {
+                        openURL(url, prefersInApp: true)
+                    }
                 }
             }
             .barSign()
@@ -265,6 +272,6 @@ private struct EntryReader: View {
             content: text,
             head: PageHead(
                 title: entry.name, byline: entry.byline(source: model.source?.name), highlights: [],
-                offset: nil, size: size.rawValue, entry: entry.url, note: model.note))
+                offset: nil, entry: entry.url, note: model.note, noteUrl: model.unread))
     }
 }

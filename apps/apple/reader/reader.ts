@@ -47,8 +47,7 @@ export interface Drawn {
   highlights: Mark[];
   /** Where the member was, in the text model. */
   offset: number | null;
-  size: "small" | "medium" | "large";
-  /** Of an entry of Feeds: its address, and the files its feed attaches to it. */
+  /** Of an entry of Periodicals: its address, and the files its feed attaches to it. */
   entry?: string;
   /** Of an item: what it is, and where the member stopped in the players of its text. */
   item?: Pick<Item, "type" | "url"> & { places: MediaPlace[] };
@@ -57,6 +56,8 @@ export interface Drawn {
   enclosures?: Enclosure[];
   /** A line between the head and the text: why a page could not be read, or that it is being read. */
   note?: string | null;
+  /** The address of a page that could not be read, offered under that line. */
+  noteUrl?: string | null;
   /** Of an Encyclopedia page: what it is about in a sentence, and its body in place of blocks. */
   lede?: string | null;
   page?: PageBody;
@@ -65,6 +66,8 @@ export interface Drawn {
 export type Said =
   | { type: "ready" }
   | { type: "place"; offset: number; fraction: number; settled: boolean; page?: number }
+  /** The title went out of sight under the bar, or came back. */
+  | { type: "title"; isAway: boolean }
   | { type: "highlight"; id: string }
   | { type: "link"; url: string }
   | { type: "cite"; source: string }
@@ -199,7 +202,7 @@ const bridge = {
   },
 
   draw(drawn: Drawn): void {
-    const { title, byline, highlights, offset, size, entry, enclosures = [], note, lede } = drawn;
+    const { title, byline, highlights, offset, entry, enclosures = [], note, lede } = drawn;
     const given = drawn.blocks ?? [];
     const blocks = entry === undefined ? given : entryBlocks(entry, given, enclosures);
     view?.destroy();
@@ -207,7 +210,6 @@ const bridge = {
     shown = drawn;
     text.classList.remove("reader", "pdf-document");
     page = drawn.page ?? null;
-    document.documentElement.dataset.size = size;
     const heading = document.createElement("h1");
     heading.textContent = title ?? "";
     const line = document.createElement("p");
@@ -216,7 +218,8 @@ const bridge = {
     about.className = "lede";
     about.textContent = lede ?? "";
     head.replaceChildren(...(title ? [heading] : []), ...(lede ? [about] : []), line);
-    bridge.note(note ?? null);
+    bridge.note(note ?? null, drawn.noteUrl ?? null);
+    tellTitle();
     if (page) {
       // Drawn again after the Librarian revised it, the page stays where it was scrolled to.
       const at = window.scrollY;
@@ -241,13 +244,21 @@ const bridge = {
     if (offset) view.scrollToOffset(offset);
   },
 
-  note(words: string | null): void {
+  note(words: string | null, url: string | null = null): void {
     head.querySelector(".note")?.remove();
     if (!words) return;
-    const note = document.createElement("p");
+    const note = document.createElement("div");
     note.className = "note";
     note.setAttribute("role", "status");
-    note.textContent = words;
+    const line = document.createElement("p");
+    line.textContent = words;
+    note.append(line);
+    if (url) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.textContent = "Open the page";
+      note.append(link);
+    }
     head.append(note);
   },
 
@@ -317,14 +328,27 @@ const bridge = {
     else view.cancelRegion();
   },
 
-  size(size: Drawn["size"]): void {
+  /** The size of the text, beside the one set on the phone, and its typeface. */
+  look(step: number, face: string): void {
+    const { style, dataset } = document.documentElement;
     // The words at the top stay there, whatever room they take now.
-    const at = view?.offsetAtTop();
-    document.documentElement.dataset.size = size;
+    const at = window.scrollY > 0 ? view?.offsetAtTop() : 0;
+    style.setProperty("--step", String(step));
+    dataset.face = face;
     if (at) view?.scrollToOffset(at);
   },
 };
 window.inkAndWit = bridge;
+
+let isAway = false;
+/** Tells when the title is out of sight, so the bar can say it. */
+function tellTitle(): void {
+  const title = head.querySelector("h1");
+  const now = title !== null && title.getBoundingClientRect().bottom <= 0;
+  if (now === isAway) return;
+  isAway = now;
+  say({ type: "title", isAway });
+}
 
 let settle: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
@@ -339,6 +363,7 @@ window.addEventListener(
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
+        tellTitle();
         place(false);
       });
     clearTimeout(settle);
