@@ -123,31 +123,52 @@ final class AppModel {
 
     @discardableResult
     func move(_ item: Item, to shelf: Shelf) -> Item? {
-        do {
-            try library.make(.move(item: item.id, shelf: shelf))
-        } catch {
-            say(error)
-            return nil
-        }
-        let from = item.shelf
-        notice = Notice(words: movedWords(item, to: shelf)) { [library] in
-            try library.make(.move(item: item.id, shelf: from))
-        }
-        return library.kept.item(item.id)
+        move([item], to: shelf) ? library.kept.item(item.id) : nil
+    }
+
+    /// Moves one or several items, with one Undo that puts each back where it was.
+    @discardableResult
+    func move(_ items: [Item], to shelf: Shelf) -> Bool {
+        change(
+            items.filter { $0.shelf != shelf }, words: { movedWords($0, to: shelf) },
+            { .move(item: $0.id, shelf: shelf) }, back: { .move(item: $0.id, shelf: $0.shelf) })
     }
 
     @discardableResult
-    func delete(_ item: Item) -> Bool {
-        do {
-            try library.make(.delete(item: item.id))
-        } catch {
-            say(error)
+    func delete(_ item: Item) -> Bool { delete([item]) }
+
+    @discardableResult
+    func delete(_ items: [Item]) -> Bool {
+        change(
+            items, words: { "Deleted \(named($0))." }, { .delete(item: $0.id) },
+            back: { .restore(item: $0.id) })
+    }
+
+    /// Makes the same change to each item. When the phone takes no more, what was changed until
+    /// then can still be undone.
+    private func change(
+        _ items: [Item], words: ([Item]) -> String, _ edit: (Item) -> Edit,
+        back: @escaping (Item) -> Edit
+    ) -> Bool {
+        var changed: [Item] = []
+        var failure: Error?
+        for item in items {
+            do { try library.make(edit(item)) } catch {
+                failure = error
+                break
+            }
+            changed.append(item)
+        }
+        if let failure, changed.isEmpty {
+            say(failure)
             return false
         }
-        notice = Notice(words: "Deleted “\(item.name)”.") { [library] in
-            try library.make(.restore(item: item.id))
+        guard !changed.isEmpty else { return true }
+        let said = [words(changed), failure?.localizedDescription].compactMap { $0 }
+        notice = Notice(words: said.joined(separator: " ")) { [library, changed] in
+            for item in changed { try library.make(back(item)) }
         }
-        return true
+        return failure == nil
     }
 
     func undo(_ notice: Notice) {
@@ -155,12 +176,18 @@ final class AppModel {
         do { try notice.undo?() } catch { say(error) }
     }
 
-    private func movedWords(_ item: Item, to shelf: Shelf) -> String {
+    private func named(_ items: [Item]) -> String {
+        items.count == 1 ? "“\(items[0].name)”" : "\(items.count) items"
+    }
+
+    private func movedWords(_ items: [Item], to shelf: Shelf) -> String {
         switch shelf {
-        case .done: "Marked “\(item.name)” Done."
-        case .stacks: "Archived “\(item.name)”."
-        case .reference: "Kept “\(item.name)” as reference."
-        default: "Moved “\(item.name)” to Reading."
+        case .done: "Marked \(named(items)) as read."
+        case .stacks: "Archived \(named(items))."
+        case .reference: "Kept \(named(items)) as reference."
+        default:
+            items.allSatisfy { $0.shelf == .done }
+                ? "Marked \(named(items)) as unread." : "Moved \(named(items)) to Reading."
         }
     }
 

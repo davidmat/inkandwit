@@ -25,7 +25,7 @@ extension ShelfModel: ReadingOrder {
     var texts: [Neighbour] { items.map { Neighbour(id: $0.id, name: $0.name) } }
 }
 
-/// The list as it was when a text of it was opened. An item that is Done meanwhile leaves its
+/// The list as it was when a text of it was opened. An item that is read meanwhile leaves its
 /// shelf and not the order it is read in; what the list reads further on is added.
 struct Order {
     private(set) var texts: [Neighbour] = []

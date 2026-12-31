@@ -129,7 +129,7 @@ struct WordsTests {
     @Test func offersEachShelfItsMoves() {
         #expect(Shelf.reading.moves == [.done, .archive, .keep])
         #expect(Shelf.reference.moves == [.back, .archive])
-        #expect(Shelf.done.moves == [.back])
+        #expect(Shelf.done.moves == [.unread, .archive])
     }
 
     @Test func tellsAPictureByItsBytes() {

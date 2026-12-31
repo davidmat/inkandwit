@@ -71,7 +71,7 @@ struct Tabs: View {
         @Bindable var app = app
         TabView(selection: $place) {
             Tab("Reading", systemImage: "book", value: Place.reading) {
-                LibraryScreen(shelves: [.reading, .stacks, .all])
+                LibraryScreen(shelves: [.reading, .done, .stacks, .all])
             }
             Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
                 LibraryScreen(shelves: [.reference])
