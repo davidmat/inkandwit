@@ -46,7 +46,7 @@ import {
   PageList,
   PageListQuery,
 } from "./encyclopedia";
-import { Health } from "./health";
+import { ClientError, Health } from "./health";
 import {
   ItemEnrichment,
   ItemsOfTopic,
@@ -1487,6 +1487,14 @@ export const CONTRACT: Operation[] = [
     path: "/push/devices",
     summary: "The devices that receive pushes",
     response: PushDeviceList,
+  }),
+  op({
+    id: "reportClientError",
+    method: "post",
+    path: "/client-errors",
+    summary: "Counts an error the web app did not expect, by its class and place",
+    body: ClientError,
+    response: null,
   }),
   op({
     id: "addPushDevice",

@@ -4,7 +4,7 @@
  * or a restore failed is an error's text, so that goes the way of every such text in the portal.
  */
 import type { Failed, KeeperApi, KeeperHealth } from "@library/schema";
-import { withoutLibraryWords } from "./admin-jobs";
+import { withoutLibraryWords } from "@library/schema/logs";
 
 let stand: KeeperApi | null = null;
 /** Tests answer for the keeper. */

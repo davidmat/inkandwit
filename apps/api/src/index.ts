@@ -15,6 +15,7 @@ import {
   type ChatSaved,
   ChatSend,
   type ChatSent,
+  ClientError,
   type CollectionDetail,
   type CollectionList,
   CollectionUpdate,
@@ -82,6 +83,7 @@ import {
   type UpNext,
 } from "@library/schema";
 import { RETIRED_PATHS } from "@library/schema/contract";
+import { cleanLogs, logEvent } from "@library/schema/logs";
 import { openApiDocument } from "@library/schema/openapi";
 import { connectorList } from "@library/sources";
 import { type Context, Hono } from "hono";
@@ -182,6 +184,7 @@ import {
   tooMany,
   withinLimit,
 } from "./rate-limits";
+import { stageFault } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -203,6 +206,9 @@ import { madeAt, syncPage } from "./sync";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
+
+// Before anything is written: no line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 const app = new Hono<AppEnv>();
 
@@ -478,6 +484,7 @@ api.post("/uploads", async (c) => {
   } catch (error) {
     await giveBack();
     const reason = `could not store the upload: ${(error as Error).message}`;
+    stageFault("snapshot");
     await library.recordFailure(item.id, "snapshot", reason);
     return c.json({ error: reason, id: item.id }, 503);
   }
@@ -489,6 +496,7 @@ api.post("/uploads", async (c) => {
     } satisfies PipelineMessage);
   } catch (error) {
     const reason = `could not store the upload: ${(error as Error).message}`;
+    stageFault("snapshot");
     await library.recordFailure(item.id, "snapshot", reason);
     return c.json({ error: reason, id: item.id }, 503);
   }
@@ -1468,6 +1476,25 @@ api.post("/cards/:id/act", async (c) => {
   if ("error" in result)
     return result.status === 429 ? tooMany(c) : c.json({ error: result.error }, result.status);
   return c.json(result);
+});
+
+/**
+ * An error the web app did not expect (decision 1273): its class, the route and the line of the
+ * built program it came from. It goes to the log, where the keeper counts it, and nowhere else:
+ * not whose it was, and none of its words.
+ */
+api.post("/client-errors", async (c) => {
+  const body = ClientError.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const { kind, place, frame } = body.data;
+  logEvent({
+    message: `The web app: ${kind} at ${place}`,
+    "event.name": "web.error",
+    kind,
+    place,
+    frame,
+  });
+  return c.body(null, 204);
 });
 
 /**

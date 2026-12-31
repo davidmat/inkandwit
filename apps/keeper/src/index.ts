@@ -15,11 +15,15 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 import type { KeeperApi, KeeperHealth } from "@library/schema";
+import { cleanLogs } from "@library/schema/logs";
 import { type BackedUp, backUp } from "./backup";
 import { countFaults, faultsIn, forgetFaults } from "./faults";
 import { health, troubles } from "./health";
 import { type Outcome, type RestoreRequest, restore } from "./restore";
 import { workflowSteps } from "./steps";
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 export class BackupRun extends WorkflowEntrypoint<Env> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep): Promise<BackedUp> {

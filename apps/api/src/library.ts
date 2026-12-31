@@ -39,7 +39,7 @@ import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
-import { plainReason, shown } from "./reasons";
+import { plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
@@ -1217,7 +1217,10 @@ export class Library {
     // words are logged here, once, since this is a stage's last try.
     const words = error;
     error = plainReason(words);
-    if (error !== words) console.error(`Stage ${stage} failed: ${words}`);
+    if (error !== words) {
+      console.error(`Stage ${stage} failed: ${words}`);
+      stageFault(stage);
+    }
     const at = now();
     const item =
       stage === "snapshot" || stage === "extract"

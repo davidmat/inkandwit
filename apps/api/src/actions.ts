@@ -16,6 +16,7 @@ import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
 import { incomingKey, type PipelineMessage } from "./pipeline";
+import { stageFault } from "./reasons";
 
 /**
  * Hands a new item to the pipeline: stores the client's page (if any) and queues the snapshot.
@@ -40,6 +41,7 @@ export async function startProcessing(
     return null;
   } catch (error) {
     const reason = `could not start processing: ${(error as Error).message}`;
+    stageFault("snapshot");
     await library.recordFailure(itemId, "snapshot", reason);
     await env.SNAPSHOTS.delete(incomingKey(library.userId, itemId)).catch(() => {});
     return reason;

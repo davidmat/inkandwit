@@ -5,6 +5,14 @@ import { MAX_ATTEMPTS } from "../src/pipeline";
 import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
 import { call, createUser, drainQueue, noFetch } from "./helpers";
 
+/** The stages the keeper is told of. */
+const faults = (lines: unknown[][]) =>
+  lines
+    .flat()
+    .map((line) => line as { "event.name"?: string; stage?: string })
+    .filter((line) => line?.["event.name"] === "stage.failed")
+    .map((line) => line.stage);
+
 describe("why a stage failed, as a member is told", () => {
   it("keeps a reason written for the member", () => {
     for (const reason of [
@@ -61,6 +69,8 @@ describe("why a stage failed, as a member is told", () => {
         MAX_ATTEMPTS,
       );
       expect(logged.mock.calls.flat().join(" ")).toContain("no such table: nowhere");
+      // And the keeper hears of it (decision 1272).
+      expect(faults(logged.mock.calls)).toEqual(["snapshot"]);
     } finally {
       logged.mockRestore();
     }
@@ -69,6 +79,53 @@ describe("why a stage failed, as a member is told", () => {
       .first<{ status: string; error: string }>();
     expect(kept).toEqual({ status: "failed", error: OUR_FAULT });
     expect(await answered(ada.cookie, id)).toMatchObject({ status: "failed", error: OUR_FAULT });
+  });
+
+  it("tells the keeper of a mistake in the program, and never of a page's own failure", async () => {
+    const ada = await createUser();
+    const failing = async (error: unknown) => {
+      await save(ada.cookie, `https://example.com/told-${crypto.randomUUID()}`);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const fetchPage = async () => {
+          throw error;
+        };
+        await drainQueue({ ...noFetch, fetchPage }, MAX_ATTEMPTS);
+        return faults(logged.mock.calls);
+      } finally {
+        logged.mockRestore();
+      }
+    };
+    expect(
+      await failing(new TypeError("Cannot read properties of undefined (reading 'x')")),
+    ).toEqual(["snapshot"]);
+    expect(await failing(new Error("the page answered 404"))).toEqual([]);
+    expect(await failing(new TypeError("Invalid URL"))).toEqual([]);
+    expect(await failing(new Error("Network connection lost."))).toEqual([]);
+  });
+
+  it("counts an error of the web app by its names, and takes no words for it", async () => {
+    const ada = await createUser();
+    const seen = { kind: "TypeError", place: "/items/$itemId", frame: "index-Ab_1.js:1:7" };
+    const say = (body: unknown) =>
+      call("/client-errors", { method: "POST", cookie: ada.cookie, body: JSON.stringify(body) });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await say(seen)).status).toBe(204);
+      for (const part of [{ kind: "My diary" }, { place: "/items/My diary" }, { frame: "x y" }])
+        expect((await say({ ...seen, ...part })).status).toBe(400);
+      expect(logged.mock.calls).toEqual([
+        [
+          {
+            message: "The web app: TypeError at /items/$itemId",
+            "event.name": "web.error",
+            ...seen,
+          },
+        ],
+      ]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("logs the words of a try that is made again, which no row holds", async () => {

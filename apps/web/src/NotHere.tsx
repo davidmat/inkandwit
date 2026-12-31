@@ -5,6 +5,7 @@
  */
 import { useEffect } from "react";
 import { Empty, PageHeader } from "./Layout";
+import { reportError } from "./report";
 import { usePageTitle } from "./title";
 
 const TO_LIBRARY = (
@@ -34,6 +35,7 @@ export function Crashed({ error }: { error: unknown }) {
   usePageTitle("This page could not be shown");
   useEffect(() => {
     console.error(error);
+    reportError(error, true);
   }, [error]);
   return (
     <div>

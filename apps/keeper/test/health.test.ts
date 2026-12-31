@@ -1,6 +1,14 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { countFaults, FAULT_DAYS, faultsIn, forgetFaults, frameOf, routeOf } from "../src/faults";
+import {
+  countFaults,
+  FAULT_DAYS,
+  faultsIn,
+  forgetFaults,
+  frameOf,
+  routeOf,
+  WEB_ROWS,
+} from "../src/faults";
 import { health, troubles } from "../src/health";
 import worker from "../src/index";
 
@@ -68,6 +76,61 @@ describe("counting errors", () => {
     ]);
     const all = JSON.stringify((await env.KEEPER.prepare("SELECT * FROM faults").all()).results);
     for (const word of ["diary", "Ann", "ann@", "secret", "01HZX"]) expect(all).not.toContain(word);
+  });
+
+  it("counts what the API tells it: a save that failed through our fault, and the web app's errors", async () => {
+    const said = (...events: unknown[]) =>
+      run({
+        event: { queue: "library-production-ingest", batchSize: 1 },
+        logs: events.map((event) => ({ level: "error", message: [event], errorInfo: [] })),
+      });
+    const seen = { kind: "TypeError", place: "/items/$itemId", frame: "index-Ab_1.js:1:7" };
+    const items = [
+      said(
+        { message: SECRET, "event.name": "stage.failed", stage: "snapshot" },
+        { message: SECRET, "event.name": "web.error", ...seen },
+        // None of these is a name of the program's.
+        { "event.name": "stage.failed", stage: "diary" },
+        { "event.name": "web.error", ...seen, place: "/items/my diary" },
+        { "event.name": "web.error", ...seen, kind: SECRET },
+        { "event.name": "diary" },
+        SECRET,
+        null,
+      ),
+      // Only the API says these things.
+      { ...said({ "event.name": "stage.failed", stage: "extract" }), scriptName: "library-mcp" },
+    ] as TraceItem[];
+    expect(await troubles(env, now)).toEqual([]);
+    await countFaults(env.KEEPER, faultsIn(items, now));
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker",
+    ).all();
+    expect(results).toEqual([
+      { worker: "api", place: "stage snapshot", kind: "failed", frame: "", count: 1 },
+      { worker: "web", ...seen, count: 1 },
+    ]);
+    // One such save is enough for an alert, for a day.
+    expect(await troubles(env, now)).toEqual([{ what: "saves" }]);
+    expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
+  it("keeps a few rows of the web app's errors at most, however many differ", async () => {
+    const at = Math.floor(now / 600_000) * 600_000;
+    const many = (from: number) =>
+      Array.from({ length: 30 }, (_, n) => ({
+        worker: "web",
+        place: "/",
+        kind: "TypeError",
+        frame: `a.js:1:${from + n}`,
+        at,
+        release: "",
+      }));
+    await countFaults(env.KEEPER, many(1));
+    await countFaults(env.KEEPER, many(100));
+    const rows = await env.KEEPER.prepare(
+      "SELECT COUNT(*) AS n, SUM(count) AS all_of_them FROM faults",
+    ).first();
+    expect(rows).toEqual({ n: WEB_ROWS + 1, all_of_them: 60 });
   });
 
   it("counts nothing that is no fault", () => {
@@ -184,6 +247,13 @@ describe("whether all is well", () => {
     const fault = { worker: "api", place: "queue", kind: "Error", frame: "", release: "a" };
     const early = Array.from({ length: 24 }, () => ({ ...fault, at: at - 1.4 * HOUR }));
     await countFaults(env.KEEPER, [...early, { ...fault, at: at - HOUR / 2 }]);
+    expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
+    // Nor what a browser said, however often, or a save, which has an alert of its own.
+    const said = Array.from({ length: 30 }, () => ({ ...fault, at: at - HOUR / 3 }));
+    await countFaults(env.KEEPER, [
+      ...said.map((one) => ({ ...one, worker: "web", place: "/" })),
+      ...said.map((one) => ({ ...one, place: "stage extract" })),
+    ]);
     expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
     await countFaults(
       env.KEEPER,

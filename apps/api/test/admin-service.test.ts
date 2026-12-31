@@ -23,10 +23,11 @@ import {
   sharedKey,
 } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
+import { withoutLibraryWords } from "@library/schema/logs";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf, auditRecord } from "../src/admin-audit";
-import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
+import { runJobNow } from "../src/admin-jobs";
 import {
   ADMIN_SESSION_TTL_MS,
   ADMIN_TICKET_TTL_MS,

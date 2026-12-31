@@ -2,6 +2,7 @@
  * The feeds Worker (docs/generated-feeds.md; issue #154): feeds for pages that have none. The
  * public side serves them and nothing else; making and managing them goes through `FeedsService`.
  */
+import { cleanLogs } from "@library/schema/logs";
 import { writeAtom, writeJsonFeed } from "@library/sources/recipe";
 import { Hono } from "hono";
 import { runDue } from "./run";
@@ -11,6 +12,9 @@ export { FeedsService } from "./service";
 
 /** A read is noted this often at most: what matters is whether a feed is read at all. */
 const NOTE_READ_MS = 3600_000;
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 const app = new Hono<{ Bindings: Env }>();
 
