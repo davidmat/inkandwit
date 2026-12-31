@@ -66,7 +66,28 @@ struct LibraryTests {
         #expect(addressInWords("https://example.org/") == "example.org")
     }
 
-    @Test func aFailedItemGivesItsReasonAndNoErrorOfOurs() throws {
+    @Test func anItemThatIsDoneKeepsItsPlaceInTheOrderItIsReadIn() async throws {
+        let server = Server()
+        for number in 0..<(ShelfModel.page + 2) { server.save("i\(number)", created: Double(number)) }
+        let library = server.library()
+        await library.sync()
+        let shelf = ShelfModel(.reading)
+        shelf.read(library.kept)
+        var order = Order()
+        order.take(shelf.texts)
+        let (second, third) = (shelf.items[1].id, shelf.items[2].id)
+        try library.make(.move(item: second, shelf: .done))
+        shelf.read(library.kept)
+        #expect(!shelf.items.contains { $0.id == second })
+        order.take(shelf.texts)
+        #expect(order.neighbours(of: second).after?.id == third)
+        #expect(order.neighbours(of: third).before?.id == second)
+        shelf.more(library.kept)
+        order.take(shelf.texts)
+        #expect(order.texts.map(\.id) == (0..<(ShelfModel.page + 2)).reversed().map { "i\($0)" })
+    }
+
+    @Test func aFailedItemGivesItsReason() throws {
         let server = Server()
         server.save("i1")
         var item = try #require(server.items["i1"])
@@ -74,7 +95,7 @@ struct LibraryTests {
         item.error = "The page answered 403 and the extension sent no copy."
         #expect(item.meta(showsShelf: false) == "Couldn't read this page")
         #expect(item.whyFailed.hasSuffix("sent no copy."))
-        item.error = "D1_ERROR: x_capture_posts is not in a member's store (decision 1004)"
+        item.error = nil
         #expect(item.whyFailed == "Couldn't read this page.")
     }
 

@@ -12,37 +12,37 @@ struct Neighbour: Equatable {
 
 /// A list whose texts are read one after the other.
 protocol ReadingOrder: AnyObject {
-    func neighbours(of id: String) -> (before: Neighbour?, after: Neighbour?)
-    /// Reads more of the list when this one is near the end of what was read of it.
-    func reach(_ id: String, _ kept: Kept)
-}
-
-private func around<Kind>(
-    _ id: String, in list: [Kind], _ neighbour: (Kind) -> Neighbour
-) -> (before: Neighbour?, after: Neighbour?) {
-    let names = list.map(neighbour)
-    guard let at = names.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
-    return (at > 0 ? names[at - 1] : nil, at + 1 < names.count ? names[at + 1] : nil)
+    var texts: [Neighbour] { get }
+    var hasMore: Bool { get }
+    func more(_ kept: Kept)
 }
 
 extension PeriodicalsModel: ReadingOrder {
-    func neighbours(of id: String) -> (before: Neighbour?, after: Neighbour?) {
-        around(id, in: entries) { Neighbour(id: $0.id, name: $0.name) }
-    }
-
-    func reach(_ id: String, _ kept: Kept) {
-        if hasMore, entries.suffix(3).contains(where: { $0.id == id }) { more(kept) }
-    }
+    var texts: [Neighbour] { entries.map { Neighbour(id: $0.id, name: $0.name) } }
 }
 
 extension ShelfModel: ReadingOrder {
-    func neighbours(of id: String) -> (before: Neighbour?, after: Neighbour?) {
-        around(id, in: items) { Neighbour(id: $0.id, name: $0.name) }
+    var texts: [Neighbour] { items.map { Neighbour(id: $0.id, name: $0.name) } }
+}
+
+/// The list as it was when a text of it was opened. An item that is Done meanwhile leaves its
+/// shelf and not the order it is read in; what the list reads further on is added.
+struct Order {
+    private(set) var texts: [Neighbour] = []
+
+    mutating func take(_ list: [Neighbour]) {
+        guard !texts.isEmpty else { return texts = list }
+        let known = Set(texts.map(\.id))
+        guard let last = list.lastIndex(where: { known.contains($0.id) }) else { return }
+        texts += list[(last + 1)...]
     }
 
-    func reach(_ id: String, _ kept: Kept) {
-        if hasMore, items.suffix(3).contains(where: { $0.id == id }) { more(kept) }
+    func neighbours(of id: String) -> (before: Neighbour?, after: Neighbour?) {
+        guard let at = texts.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+        return (at > 0 ? texts[at - 1] : nil, at + 1 < texts.count ? texts[at + 1] : nil)
     }
+
+    func isNearEnd(_ id: String) -> Bool { texts.suffix(3).contains { $0.id == id } }
 }
 
 /// What a reader knows of the texts beside its own, and the step to one of them.
@@ -65,22 +65,25 @@ struct Stepping<Reader: View>: View {
 
     @Environment(AppModel.self) private var app
     @State private var stepped: (id: String, way: Way)?
+    @State private var texts = Order()
 
     private var id: String { stepped?.id ?? first }
 
     var body: some View {
-        let beside = order?.neighbours(of: id)
+        let beside = texts.neighbours(of: id)
         reader(
-            id, Steps(before: beside?.before, after: beside?.after, came: stepped?.way, go: go)
+            id, Steps(before: beside.before, after: beside.after, came: stepped?.way, go: go)
         )
         .id(id)
-        .task(id: id) { order?.reach(id, app.library.kept) }
+        .onChange(of: order?.texts ?? [], initial: true) { _, list in texts.take(list) }
+        .task(id: id) {
+            if let order, order.hasMore, texts.isNearEnd(id) { order.more(app.library.kept) }
+        }
     }
 
     private func go(_ way: Way) {
-        guard let beside = order?.neighbours(of: id),
-            let next = way == .before ? beside.before : beside.after
-        else { return }
+        let beside = texts.neighbours(of: id)
+        guard let next = way == .before ? beside.before : beside.after else { return }
         stepped = (next.id, way)
     }
 }

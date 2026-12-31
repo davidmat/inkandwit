@@ -55,7 +55,7 @@ const ITEMS = [
     site: "x.com",
     url: `https://x.com/${name}/status/211786666897429300${n}?s=12`,
     status: n ? ("failed" as const) : ("extracting" as const),
-    error: n ? "D1_ERROR: x_capture_posts is not in a member's store" : null,
+    error: n ? "Something went wrong on our side. It is tried again by itself." : null,
     readingFraction: 0,
     createdAt: F.NOW - (26 + n) * 3_600_000,
   })),

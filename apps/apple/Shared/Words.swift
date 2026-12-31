@@ -78,13 +78,10 @@ extension Item {
         return parts.joined(separator: " · ")
     }
 
-    /// Why it could not be read. A fault of ours says nothing to the member, so its words are left
-    /// out (decision 906).
+    /// Why it could not be read, in the API's sentence (decisions 906 and 1167).
     var whyFailed: String {
-        let said = "Couldn't read this \(isUpload ? "file" : "page")."
-        guard let error, !error.contains(/[A-Z0-9]_[A-Z]|[a-z]_[a-z]|Error\b|Exception|decision \d/)
-        else { return said }
-        return "\(said) \(error)"
+        ["Couldn't read this \(isUpload ? "file" : "page").", error].compactMap { $0 }
+            .joined(separator: " ")
     }
 
     /// The line under the title in the reader.

@@ -294,7 +294,9 @@ final class ScreensTests: XCTestCase {
         picture("reader-scrolled", dark: false)
     }
 
-    /// The text can be there for VoiceOver and not be painted, which only a picture tells.
+    /// The text can be there for VoiceOver and not be painted, which only a picture tells. Twenty
+    /// openings in one launch were all painted; the two blank ones were the first after a launch,
+    /// which the walk's `isPainted` holds. So a few are enough here.
     func testTheTextIsPaintedEachTimeItIsOpened() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
