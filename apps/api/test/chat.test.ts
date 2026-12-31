@@ -400,14 +400,21 @@ describe("moves the owner asks for in Chat", () => {
       { text: "Yes." },
     ];
     // That they read something is not an instruction, nor is asking for the opposite.
-    for (const words of ["I read the retries article", "mark the retries article as unread"]) {
+    // Neither is a no, or the two halves of it in two sentences.
+    for (const words of [
+      "I read the retries article",
+      "mark the retries article as unread",
+      "don't mark the retries article as read",
+      "mark that passage as key. I took the rest as read",
+    ]) {
       const asked = recorded(mark(words));
       await say(userId, cookie, `${words}.`);
-      expect(asked[1]).toMatch(/do not ask for this/);
+      expect(asked[1]).toMatch(/do not ask for this|ask not to do this/);
       expect((await item(cookie, itemId)).shelf).toBe("reading");
     }
-    recorded(mark("mark the retries article as read"));
-    await say(userId, cookie, "Please mark the retries article as read.");
+    const asks = "mark “Retries. What are they? v2.0” as read";
+    recorded(mark(asks));
+    await say(userId, cookie, `Please ${asks}.`);
     expect((await item(cookie, itemId)).shelf).toBe("done");
     const { activities } = await json("/activity", cookie, ActivityList);
     expect(activities.find((a) => a.action === "mark_done")?.summary).toMatch(

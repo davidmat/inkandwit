@@ -52,9 +52,11 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
   // "it", "this" or "that" (see PRONOUN_ARCHIVE): "drop the second paragraph" is about the page.
   archive:
     /\b(archive|stacks?)\b|\b(drop|retire|shelve) (the|this|that) (repo|repository|item|article|video|pdf|paper|book)(?=\s*([.,;:!?)]|$))/i,
-  // The item may be named between the two ("mark the evaluation report as read"); "I read it
-  // elsewhere" asks for nothing, and "mark it as unread" is the opposite.
-  done: /\b(done|finished)\b|\bmark(ed|ing)?\b.{0,200}\bas read\b|\bmark (it|this|that|them|these|those|both|all) read\b/i,
+  // The item may be named between the two ("mark the evaluation report as read"), in the same
+  // sentence: a full stop ends it unless it is inside a word or a quoted title. "I read it
+  // elsewhere" asks for nothing, "mark it as unread" is the opposite, and "don't mark" is
+  // caught by NEGATED.
+  done: /\b(done|finished)\b|\bmark(?:ed|ing)?\b(?:(?:[^.!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b| (?:it|this|that|them|these|those|both|all) read\b)/i,
   delete: /\b(delete|remove|trash|bin|get rid of)\b/i,
   collection: /\bcollections?\b/i,
 };
