@@ -1,6 +1,14 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { countFaults, FAULT_DAYS, faultsIn, forgetFaults, frameOf, routeOf } from "../src/faults";
+import {
+  countFaults,
+  FAULT_DAYS,
+  faultsIn,
+  forgetFaults,
+  frameOf,
+  routeOf,
+  WEB_ROWS,
+} from "../src/faults";
 import { health, troubles } from "../src/health";
 import worker from "../src/index";
 
@@ -104,6 +112,25 @@ describe("counting errors", () => {
     // One such save is enough for an alert, for a day.
     expect(await troubles(env, now)).toEqual([{ what: "saves" }]);
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
+  it("keeps a few rows of the web app's errors at most, however many differ", async () => {
+    const at = Math.floor(now / 600_000) * 600_000;
+    const many = (from: number) =>
+      Array.from({ length: 30 }, (_, n) => ({
+        worker: "web",
+        place: "/",
+        kind: "TypeError",
+        frame: `a.js:1:${from + n}`,
+        at,
+        release: "",
+      }));
+    await countFaults(env.KEEPER, many(1));
+    await countFaults(env.KEEPER, many(100));
+    const rows = await env.KEEPER.prepare(
+      "SELECT COUNT(*) AS n, SUM(count) AS all_of_them FROM faults",
+    ).first();
+    expect(rows).toEqual({ n: WEB_ROWS + 1, all_of_them: 60 });
   });
 
   it("counts nothing that is no fault", () => {

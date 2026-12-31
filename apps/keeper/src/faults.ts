@@ -143,8 +143,29 @@ export function faultsIn(items: TraceItem[], now: number): Fault[] {
   return faults;
 }
 
-export async function countFaults(db: D1Database, faults: Fault[]): Promise<void> {
-  if (!faults.length) return;
+/** The most rows of the web app's errors in one slot: a browser can send as many as it likes. */
+export const WEB_ROWS = 20;
+
+/** Beyond that many, an error of the web app is counted in one row without its place. */
+async function foldWeb(db: D1Database, faults: Fault[]): Promise<Fault[]> {
+  const first = faults.find((fault) => fault.worker === "web");
+  if (!first) return faults;
+  const slot = Math.floor(first.at / SLOT_MS) * SLOT_MS;
+  const kept = await db
+    .prepare("SELECT COUNT(*) AS n FROM faults WHERE worker = 'web' AND slot >= ?")
+    .bind(slot)
+    .first<{ n: number }>();
+  let room = WEB_ROWS - (kept?.n ?? 0);
+  return faults.map((fault) =>
+    fault.worker !== "web" || room-- > 0
+      ? fault
+      : { ...fault, place: "other", kind: "Error", frame: "" },
+  );
+}
+
+export async function countFaults(db: D1Database, found: Fault[]): Promise<void> {
+  if (!found.length) return;
+  const faults = await foldWeb(db, found);
   const same = new Map<string, Fault & { count: number; first: number }>();
   for (const fault of faults) {
     const slot = Math.floor(fault.at / SLOT_MS);
