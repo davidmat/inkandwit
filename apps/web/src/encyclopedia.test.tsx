@@ -611,7 +611,7 @@ describe("a page", () => {
     ]);
     const raft = groups[0] as HTMLElement;
     expect(raft.querySelector(".source-head .meta")?.textContent).toMatch(
-      /^Done · published .*2021/,
+      /^Read · published .*2021/,
     );
     expect(raft.querySelector("summary")?.textContent).toBe("3 highlights and 1 note");
     // Folded away, each passage keeps its own number, its words and a way to it.

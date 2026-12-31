@@ -240,7 +240,7 @@ async function itemEvidence(
 }
 
 function weightLabel(item: { shelf: Shelf; progress: string }): string {
-  if (item.shelf === "done") return "Done: full weight";
+  if (item.shelf === "done") return "read: full weight";
   if (item.shelf === "reference") return "Reference: middle weight";
   if (item.shelf === "stacks") return "in the Archive: low weight";
   return item.progress === "unread" ? "unread: low weight" : "being read: low weight";
@@ -397,7 +397,7 @@ export function outline(page: PageRow, extra = ""): string {
 export const PAGE_STYLE = `House style for every page, its title and its summary:
 - Write like a good encyclopedia entry: about the subject, never about the library. State each point directly, once, in plain words. Short sentences; no filler, hedging, throat-clearing or recaps.
 - The summary is one line that says what the subject is or claims, not what the sources are. The lead (the text before the first heading) does the same in one to three sentences.
-- Never mention the owner, "you", highlights, notes, captures, key points, summaries, items, saving, the library, or a source's reading state (unread, being read, Done, Reference, Archive). Not "the owner highlighted", "a saved post covers", "known only from key points", "the library holds". Citations already say where each claim comes from.
+- Never mention the owner, "you", highlights, notes, captures, key points, summaries, items, saving, the library, or a source's reading state (unread, being read, read, Reference, Archive). Not "the owner highlighted", "a saved post covers", "known only from key points", "the library holds". Citations already say where each claim comes from.
 - Headings name the subject matter, never a source or its state: "Careers and teams", not "Careers (owner's highlights)" or "Harness engineering (unread)". A section is never repeated under a second heading.
 - Attribute an opinion to its author ("Huntley argues that ..."), a fact to no one. Quote only when the wording itself matters.
 - Prefer a short list to a long paragraph when listing things. A page is as long as its material needs and no longer.`;
@@ -442,7 +442,7 @@ ${pageLines || "(none yet)"}
 Work like this:
 - Fold the material into the pages it bears on, rewriting only the sections it changes, with write_section. Leave every other page and section as it is.
 - Create a page (create_page) only when the material supports it: a concept, technology, organisation or person needs several sources about it, not one mention or an author's byline. File a new page under its Topic or parent pages (parents; several are fine) with part_of, and link makers with made_by.
-- Every sentence ends with the citation it rests on: [highlight:<id>], [note:<id>] or [item:<id>] from the material above or from pages you read. Write only what those sources say: nothing from your own knowledge and nothing from the web. Prefer highlights and notes, then Done items, then Reference, then unread items, but never say which is which on the page: the page already shows its sources and whether they are read.
+- Every sentence ends with the citation it rests on: [highlight:<id>], [note:<id>] or [item:<id>] from the material above or from pages you read. Write only what those sources say: nothing from your own knowledge and nothing from the web. Prefer highlights and notes, then items the owner has read, then Reference, then unread items, but never say which is which on the page: the page already shows its sources and whether they are read.
 - Write in English whatever the sources' language; quote word for word, in the original language.
 - Date a claim that can change (a version, price, count, what is "latest") from its source's day, if shown: "As of March 2025, ...". If sources from different times disagree, keep both with their days.
 - A capture (an image, a PDF region, a video moment) can be shown as a figure: put [figure:<highlight id>] alone on its own line, next to the sentences that cite it. Show one only where it helps the reader.

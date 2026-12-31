@@ -50,7 +50,9 @@ describe("touch sizes are for touch (decision 788)", () => {
   it("keeps Done and Archive a thumb's edge apart in the reader", async () => {
     const page = await harness.open(named("reader-article"), "phone", "light", "ready");
     try {
-      const done = await page.getByRole("button", { name: "Done", exact: true }).boundingBox();
+      const done = await page
+        .getByRole("button", { name: "Mark as read", exact: true })
+        .boundingBox();
       const archive = await page
         .getByRole("button", { name: "Archive", exact: true })
         .boundingBox();

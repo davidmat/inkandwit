@@ -40,6 +40,6 @@ describe("the Library skill", () => {
 
   it("tells the assistant it can only read and add", () => {
     expect(skill).toMatch(/reads and adds only/);
-    expect(skill).toMatch(/never archive, mark Done, unsubscribe, dismiss or delete/);
+    expect(skill).toMatch(/never archive, mark as read, unsubscribe, dismiss or delete/);
   });
 });

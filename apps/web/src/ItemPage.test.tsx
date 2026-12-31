@@ -768,7 +768,7 @@ describe("shelf moves in the reader", () => {
   it("marks the item Done and undoes it", async () => {
     const moveToShelf = vi.fn(async (_id: string, shelf: Item["shelf"]) => ({ ...ITEM, shelf }));
     await open(fakeApi({ moveToShelf }));
-    expect(screen.getByTestId("shelf").textContent).toBe("Reading");
+    expect(screen.getByTestId("shelf").textContent).toBe("Unread");
     // The toolbar shows the moves; Keep as reference, Open original and Delete are under More,
     // with the text's size and its lines before Delete (decision 834).
     const actions = screen.getByRole("navigation", { name: "Item" });
@@ -778,7 +778,7 @@ describe("shelf moves in the reader", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([
-      "Done",
+      "Mark as read",
       "Archive",
       "Details",
       "",
@@ -795,17 +795,17 @@ describe("shelf moves in the reader", () => {
     expect(within(actions).getByRole("link", { name: "Open original" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
     });
     expect(moveToShelf).toHaveBeenCalledWith("item1", "done");
-    expect(screen.getByTestId("shelf").textContent).toBe("Done");
+    expect(screen.getByTestId("shelf").textContent).toBe("Read");
     // The notice names the item: it is still there on the next page (decision 827).
-    expect(screen.getByText(`Marked “${ITEM.title}” Done.`)).toBeTruthy();
+    expect(screen.getByText(`Marked “${ITEM.title}” as read.`)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     });
     expect(moveToShelf).toHaveBeenLastCalledWith("item1", "reading");
-    expect(screen.getByTestId("shelf").textContent).toBe("Reading");
+    expect(screen.getByTestId("shelf").textContent).toBe("Unread");
     expect(screen.queryByText(/^Marked /)).toBeNull();
   });
 
@@ -883,8 +883,8 @@ describe("shelf moves in the reader", () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(await screen.findByText("You reached the end. Finished with it?")).toBeTruthy();
-    expect(screen.getByTestId("shelf").textContent).toBe("Reading");
+    expect(await screen.findByText("You reached the end.")).toBeTruthy();
+    expect(screen.getByTestId("shelf").textContent).toBe("Unread");
     expect(moveToShelf).not.toHaveBeenCalled();
   });
 
@@ -906,7 +906,7 @@ describe("shelf moves in the reader", () => {
       await vi.waitFor(() => expect(screen.getByTestId("shelf").textContent).toBe("Reference"));
       expect(screen.queryByTestId("progress")).toBeNull();
       expect(screen.queryByRole("progressbar")).toBeNull();
-      expect(screen.queryByText("You reached the end. Finished with it?")).toBeNull();
+      expect(screen.queryByText("You reached the end.")).toBeNull();
       expect(screen.getByRole("link", { name: "Back to the Library" }).getAttribute("href")).toBe(
         "/?shelf=reference",
       );
@@ -922,7 +922,7 @@ describe("shelf moves in the reader", () => {
         opened: vi.fn(async () => ({ ...ITEM, shelf: "reading" as const })),
       }),
     );
-    await vi.waitFor(() => expect(screen.getByTestId("shelf").textContent).toBe("Reading"));
+    await vi.waitFor(() => expect(screen.getByTestId("shelf").textContent).toBe("Unread"));
   });
 });
 
@@ -950,7 +950,7 @@ describe("reader states (milestone 15)", () => {
     // Not a page to mark Done or to archive: the bar keeps the way back and the menu.
     const bar = screen.getByRole("navigation", { name: "Item" });
     expect(within(bar).getByRole("link", { name: "Back to the Library" })).toBeTruthy();
-    for (const name of ["Done", "Archive", "Details"])
+    for (const name of ["Mark as read", "Archive", "Details"])
       expect(within(bar).queryByRole("button", { name }), name).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
     expect(within(bar).queryByRole("button", { name: "Keep as reference" })).toBeNull();
@@ -965,7 +965,7 @@ describe("reader states (milestone 15)", () => {
       expect(screen.getByTestId("reader").textContent).toContain("Adding numbers is the oldest"),
     );
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
   });
 
   it("offers no Retry for a file that could not be read, only to delete it", async () => {
@@ -1181,7 +1181,8 @@ describe("reader states (milestone 15)", () => {
     expect(within(bar).getByText("5 min left")).toBeTruthy();
     expect(line.getAttribute("aria-valuetext")).toBe("0%, about 5 min left");
     // The line under the title names the state; the bar's line is the one bar there is.
-    expect(screen.getByTestId("progress").textContent).toBe("Unread");
+    expect(screen.getByTestId("shelf").textContent).toBe("Unread");
+    expect(screen.queryByTestId("progress")).toBeNull();
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
   });
 
@@ -1293,7 +1294,6 @@ describe("reader states (milestone 15)", () => {
     expect(Array.from(line.children).map((piece) => piece.textContent)).toEqual([
       "example.com",
       "Ada",
-      "Reading",
       "Unread",
     ]);
     expect(line.textContent).not.toContain("·");
@@ -1306,11 +1306,11 @@ describe("reader states (milestone 15)", () => {
         matches: matching.some((part) => query.includes(part)),
       }));
     try {
-      // 320 pixels: Done stays in the bar, and Archive is the menu's first item.
-      queries(["800px", "359px", "1279px"]);
+      // 320 pixels: Mark as read stays in the bar, and Archive is the menu's first item.
+      queries(["800px", "389px", "1279px"]);
       await open(fakeApi());
       let bar = screen.getByRole("navigation", { name: "Item" });
-      expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+      expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
       expect(within(bar).queryByRole("button", { name: "Archive" })).toBeNull();
       fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
       const items = Array.from(bar.querySelectorAll(".menu-items > button, .menu-items > a"));
@@ -1323,7 +1323,7 @@ describe("reader states (milestone 15)", () => {
       queries(["800px", "1279px"]);
       await open(fakeApi());
       bar = screen.getByRole("navigation", { name: "Item" });
-      expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+      expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
       expect(within(bar).getByRole("button", { name: "Archive" })).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
@@ -1375,7 +1375,7 @@ describe("reader states (milestone 15)", () => {
     await act(async () => {
       fireEvent.click(within(bar).getByRole("button", { name: "Delete" }));
     });
-    expect(within(bar).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Mark as read" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "More for this item" })).toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });

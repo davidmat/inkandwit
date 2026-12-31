@@ -4,8 +4,15 @@ import type { Api } from "./api";
 import { libraryChanged } from "./events";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
-import { SHELF_LABEL } from "./Library";
 import { notify } from "./notify";
+
+/** Where a restored item is again. */
+const BACK_TO: Record<Item["shelf"], string> = {
+  reading: "to Reading",
+  reference: "to Reference",
+  done: "as read",
+  stacks: "to the Archive",
+};
 
 /**
  * Deleted items (decision 197): restore one, or delete it permanently, which also removes its
@@ -39,7 +46,7 @@ export function DeletedPage({ api }: { api: Api }) {
       const back = await api.restoreItem(item.id);
       drop([item.id]);
       notify({
-        text: `Restored “${back.title ?? back.url}” to ${SHELF_LABEL[back.shelf]}.`,
+        text: `Restored “${back.title ?? back.url}” ${BACK_TO[back.shelf]}.`,
         link: { label: "Open it", href: `/items/${encodeURIComponent(back.id)}` },
       });
       // Shelf counts and the sidebar read the library again (#275).

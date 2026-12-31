@@ -2,7 +2,7 @@
  * The phone's bars step away while a page for reading scrolls down (decision 789): the top bar,
  * the page's own toolbar and the tab bar took a fifth of the screen while reading an item, and a
  * quarter on an entry of Feeds (#360). They come back on the first scroll up, at the page's
- * top, at its end (where Done is the next move), and when focus enters one of them.
+ * top, at its end (where Mark as read is the next move), and when focus enters one of them.
  *
  * This module only marks the document (`data-bars="away"`); riso.css moves the bars, and only
  * where the phone's bars exist. A page for reading calls `useBarsAway`.

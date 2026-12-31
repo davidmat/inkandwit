@@ -154,7 +154,7 @@ export const CommentMessage = z.object({
 export type CommentMessage = z.infer<typeof CommentMessage>;
 
 /**
- * A move the Librarian made on an item because of a comment (archive, Done or Deleted), shown in
+ * A move the Librarian made on an item because of a comment (archive, mark as read or Deleted), shown in
  * the comment's thread with the item as it is now, so the owner can undo it or take the next step.
  */
 export const CommentMove = z.object({
