@@ -48,7 +48,7 @@ export interface Drawn {
   /** Where the member was, in the text model. */
   offset: number | null;
   size: "small" | "medium" | "large";
-  /** Of an entry of Periodicals: its address, and the files its feed attaches to it. */
+  /** Of an entry of Feeds: its address, and the files its feed attaches to it. */
   entry?: string;
   /** Of an item: what it is, and where the member stopped in the players of its text. */
   item?: Pick<Item, "type" | "url"> & { places: MediaPlace[] };

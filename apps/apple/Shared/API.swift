@@ -183,7 +183,7 @@ final class API {
 
     func media(_ id: String) async throws -> ItemMedia { try await send("GET", ["items", id, "media"]) }
 
-    // MARK: Periodicals
+    // MARK: Feeds
 
     /// An entry's text as it was sent. `origin` is the feed's, the page's, or as the source has it
     /// (`auto`): a page nobody asked for yet is read by the API meanwhile.

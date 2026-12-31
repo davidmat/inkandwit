@@ -25,7 +25,7 @@ final class Kept {
     /// How many texts are kept: the newest of Reading are read ahead, and the last opened stay.
     static let textsAhead = 100
     static let texts = 500
-    /// The same for the entries of Periodicals, of which the newest unread ones are read ahead.
+    /// The same for the entries of Feeds, of which the newest unread ones are read ahead.
     static let entryTexts = 300
     /// The pages of the Encyclopedia that were opened last.
     static let pages = 100
@@ -275,7 +275,7 @@ final class Kept {
     /// Takes one that was just subscribed to, before the change log says so.
     func add(_ source: SyncSource) throws { try put(source, round) }
 
-    /// Entries leave Periodicals by themselves, which the API does not say again.
+    /// Entries leave Feeds by themselves, which the API does not say again.
     private func sweepEntries() throws {
         try database.run("DELETE FROM entries WHERE expires <= ?", .number(milliseconds()))
         try database.script(Self.sweepTexts)
@@ -620,7 +620,7 @@ final class Kept {
             matchedBy: [], score: 0, withheld: nil)
     }
 
-    // MARK: Reading Periodicals
+    // MARK: Reading Feeds
 
     /// Which entries a list holds.
     nonisolated enum Scope: Hashable, Sendable {

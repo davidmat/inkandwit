@@ -53,7 +53,7 @@ struct SourcesSheet: View {
                 Button("Unsubscribe", role: .destructive) { unsubscribe(source) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("Its entries leave Periodicals. What you saved from it stays in your library.")
+                Text("Its entries leave Feeds. What you saved from it stays in your library.")
             }
         }
     }
