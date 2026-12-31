@@ -88,6 +88,9 @@ final class ReaderPage: NSObject {
     var onLink: (URL) -> Void = { _ in }
     /// The number of a source was pressed: `highlight:<id>` and the like.
     var onCite: (String) -> Void = { _ in }
+    /// The text was pulled past its end, or down at its top, and let go.
+    var onStep: (Way) -> Void = { _ in }
+    let pull = Pull()
     var on = ReaderAsk()
 
     let view: SelectableWebView
@@ -126,6 +129,9 @@ final class ReaderPage: NSObject {
         view.backgroundColor = Ink.paper.ui
         view.scrollView.backgroundColor = Ink.paper.ui
         view.accessibilityIdentifier = "reader"
+        // A text shorter than the screen is pulled too.
+        view.scrollView.alwaysBounceVertical = true
+        view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(dragged))
         #if DEBUG
             view.isInspectable = true
         #endif
@@ -138,9 +144,22 @@ final class ReaderPage: NSObject {
         onTitle = { _ in }
         onLink = { _ in }
         onCite = { _ in }
+        onStep = { _ in }
         on = ReaderAsk()
         view.onHighlight = { _ in }
         view.onComment = {}
+    }
+
+    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .changed: pull.moved(view.scrollView)
+        case .ended:
+            let way = pull.isReady ? pull.way : nil
+            pull.letGo()
+            if let way { onStep(way) }
+        case .cancelled, .failed: pull.letGo()
+        default: break
+        }
     }
 
     // MARK: Swift to the page

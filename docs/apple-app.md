@@ -116,7 +116,9 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - **A file the library keeps** is played piece by piece through `Media/OwnFile.swift`, which adds the session to the request. The session goes to the item's own file at the API and to no other address.
 - **YouTube's player** is made when the video is first played; until then its still picture stands there, so Google hears of nothing but that (decision 1043). It is in a page of its own (`Media/Tube.swift`) whose address is the app's identifier, because YouTube refuses to play for a page that does not say who it is, and the reader's page has no web address to say. It is at least 200 points high and nothing covers it, which YouTube's terms ask.
 - **What a model wrote is shown as words** (decision 1111). A link in an answer, a comment or a page leads nowhere; what can be pressed is what the API names: an item, a page, a source.
-- **Failures are the app's sentences** (decision 906), as on the web.
+- **Failures are the app's sentences** (decision 906), as on the web. A list says of a failed item only that it could not be read; the item says why (`whyFailed`), in the API's sentence (decision 1167).
+- **From one text to the next** (decision 1124, `Steps.swift`): pulled past its end a text gives way to the next one of the list it was opened from, and pulled down at its top to the one before, in the feed reader and in the Library. The name of the text that comes stands in the room the pull makes. The order is the list as it was when the first text was opened, so an item that is Done meanwhile keeps its place in it. The way back leads to the list, and a reader's menu has the same two steps.
+- **The switch of a list** (Reading's views, unread or all) stands in the bar, in the place of a title, so it is there while the list scrolls (decision 1123).
 - **The project file lists no source files:** its folders are read from disk, so a new file needs no change there.
 - Navigation, lists, menus, search and the tab bar are the system's, with the Riso inks, Bricolage Grotesque and Spectral ([Design system](design-system.md)). Text follows the size set on the phone.
 - Every part of a screen is Apple's own where Apple has one (decision 1121): `List` and `Form` with their rows, chevrons and section headers, `.searchable`, `Picker`, `GroupBox` for a card, `ProgressView`, `ContentUnavailableView` for what is empty or not loaded, and the system's button styles. A new screen begins from those, in the system's type; `Font.rowTitle` and `heading` (Bricolage) are for names and titles, `prose` and `quote` (Spectral) for the Librarian's words and for quotes. The app draws only what the system has no element for: the reader, the notice with Undo, Chat's bubbles and its field, the panel of a player, a quoted passage and the printed cards.
@@ -147,7 +149,7 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 4. Read a long article to the middle, and open it in the web app: it opens there. While scrolling and selecting, look for where the web view starts: it should not be seen.
 5. Swipe an item to Done, and undo it. Swipe one to the Archive.
 6. Play a recording, lock the phone, and use the controls on the lock screen. Open a PDF and capture a part of a page.
-7. In Feeds, read an entry, save one and subscribe to a site.
+7. In Feeds, read an entry, pull it up for the next one, save one and subscribe to a site.
 8. On the Bulletin, act on a card. Ask something in Chat. Open a page of the Encyclopedia, press a source's number and comment on a passage.
 9. Under the account button: put an item in a Collection, write in a draft on the Writing desk, restore something from Deleted and change a setting in Membership.
 10. In Membership, Notifications: turn them on and send a test. Pressing it opens the Bulletin.

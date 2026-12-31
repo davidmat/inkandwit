@@ -81,10 +81,15 @@ struct LibraryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ShelfList(model: model, header: picker)
+            ShelfList(model: model)
                 .navigationTitle(shelves[0].words)
-                .toolbar { LibraryToolbar() }
-                .navigationDestination(for: String.self) { ItemScreen(id: $0) }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    // In the bar the switch says where the member is, and no row goes by behind it.
+                    if shelves.count > 1 { ToolbarItem(placement: .principal) { picker } }
+                    LibraryToolbar()
+                }
+                .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
         }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
@@ -97,13 +102,11 @@ struct LibraryScreen: View {
         var changes: Int
     }
 
-    @ViewBuilder private var picker: some View {
-        if shelves.count > 1 {
-            Picker("Shelf", selection: $view) {
-                ForEach(shelves) { Text($0.words).tag($0) }
-            }
-            .pickerStyle(.segmented)
+    private var picker: some View {
+        Picker("Shelf", selection: $view) {
+            ForEach(shelves) { Text($0.words).tag($0) }
         }
+        .pickerStyle(.segmented)
     }
 }
 
@@ -132,9 +135,8 @@ struct LibraryToolbar: ToolbarContent {
 /// How often a list with an item that is still being read is read again.
 private let processingPoll = Duration.seconds(3)
 
-struct ShelfList<Header: View>: View {
+struct ShelfList: View {
     let model: ShelfModel
-    let header: Header
 
     @Environment(AppModel.self) private var app
     /// The item whose Collections are chosen.
@@ -142,34 +144,35 @@ struct ShelfList<Header: View>: View {
 
     var body: some View {
         List {
-            header
+            if !model.upNext.isEmpty {
+                // One row and no section: a plain list keeps a wide gap around a section's header.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Up next")
+                        .font(.heading)
+                        .foregroundStyle(Ink.ink)
+                        .padding(.horizontal, Theme.margin)
+                        .accessibilityAddTraits(.isHeader)
+                    UpNextStrip(entries: model.upNext)
+                }
                 .paperRow()
                 .listRowSeparator(.hidden)
-            if !model.upNext.isEmpty {
-                Section("Up next") {
-                    UpNextStrip(entries: model.upNext)
-                        .paperRow()
-                        .listRowSeparator(.hidden)
-                        // It scrolls from one edge of the screen to the other.
-                        .listRowInsets(.horizontal, 0)
-                }
+                // It scrolls from one edge of the screen to the other.
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
-            Section {
-                ForEach(model.items) { item in
-                    row(item)
-                }
-                if model.hasMore {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .paperRow()
-                        .listRowSeparator(.hidden)
-                        .id(model.items.count)
-                        .onAppear { model.more(app.library.kept) }
-                }
+            ForEach(model.items) { item in
+                row(item)
+            }
+            if model.hasMore {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .paperRow()
+                    .listRowSeparator(.hidden)
+                    .id(model.items.count)
+                    .onAppear { model.more(app.library.kept) }
             }
         }
         .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable { await app.library.refresh() }
         .overlay { state }
@@ -239,7 +242,7 @@ struct ItemRow: View {
             Text(item.name)
                 .font(.rowTitle)
                 .foregroundStyle(Ink.ink)
-                .lineLimit(3)
+                .lineLimit(item.title == nil ? 1 : 3)
             HStack(spacing: 10) {
                 Text(item.meta(showsShelf: showsShelf))
                     .font(.meta)
