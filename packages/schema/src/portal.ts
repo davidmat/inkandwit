@@ -363,8 +363,8 @@ export interface PortalStatistics {
    * millionths of a euro, for everyone together.
    */
   month: { spentMicroEur: number; ceilingMicroEur: number };
-  /** Who comes back, whatever the period shown. */
-  groups: PortalGroups;
+  /** Who comes back, whatever the period shown. Null when it could not be read. */
+  groups: PortalGroups | null;
 }
 
 /** Weeks since they joined that a group is followed for (decision 1280). */
@@ -402,6 +402,8 @@ export interface PortalGroups {
   months: PortalGroup[];
   /** Months with too few members to show. */
   hidden: number;
+  /** Members of these months in no figure, because their library is not in a store of its own. */
+  elsewhere: number;
   /** This month so far, without the admin: who used the app, and what their calls cost. */
   cost: { members: number; microEur: number };
 }

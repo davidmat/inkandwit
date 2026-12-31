@@ -9,7 +9,7 @@
  *   and a deleted account stays in its group (`countGone`): a group that forgot who left would
  *   look better with each one who did.
  * - The admin's own account is in none of it, nor is the App Store reviewer's (decision 1252), nor
- *   a library that is not in a store.
+ *   a library that is not in a store: how many of those there are is said beside the figures.
  */
 import { monthStart } from "@library/ai";
 import {
@@ -57,13 +57,16 @@ const FIRSTS_SQL = `SELECT
   EXISTS (SELECT 1 FROM pages WHERE user_id = ?1) AS page,
   EXISTS (SELECT 1 FROM chat_messages WHERE user_id = ?1 AND author = 'owner') AS question`;
 
-/** What a store said of its member, as it keeps it: names of figures and nothing else. */
-export type GroupTold = string[];
+/** What a store said of its member, as it keeps it: names of figures, and when it last looked. */
+export interface GroupTold {
+  names: string[];
+  looked: number;
+}
 
 /**
- * Says what is new about one member since the store said it last. A store looks soon after its
- * member did something, so it has to look at this week and the one before; the first time, and
- * after a look was missed for longer, at every week since the member joined.
+ * Says what is new about one member since the store said it last: from the week of the last look
+ * that ended well, so weeks in which none did are not lost, and the first time from the week the
+ * member joined.
  */
 export async function tellGroup(
   library: D1Database,
@@ -71,21 +74,22 @@ export async function tellGroup(
   told: GroupTold | undefined,
   at = now(),
 ): Promise<GroupTold> {
-  const known = new Set(told);
+  const known = new Set(told?.names);
+  const done = (found: string[] = []): GroupTold => ({ names: [...known, ...found], looked: at });
   const register = registerOf(library);
   const account = await register
     .prepare(`SELECT created_at FROM users WHERE id = ? AND ${A_MEMBER}`)
     .bind(member)
     .first<{ created_at: number }>();
-  if (!account) return [...known];
+  if (!account) return done();
   const joined = account.created_at;
   const week = Math.floor((at - joined) / WEEK_MS);
-  const from = told === undefined ? 0 : Math.max(0, week - 1);
+  const from = told ? Math.max(0, Math.floor((told.looked - joined) / WEEK_MS)) : 0;
   const weeks: number[] = [];
   for (let k = from; k <= Math.min(week, GROUP_WEEKS - 1); k++)
     if (GROUP_USES.some((use) => !known.has(`week.${k}.${use}`))) weeks.push(k);
   const firsts = GROUP_FIRSTS.some((first) => !known.has(`first.${first}`));
-  if (weeks.length === 0 && !firsts) return [...known];
+  if (weeks.length === 0 && !firsts) return done();
 
   const answers = await library.batch<Record<string, number>>([
     ...(firsts ? [library.prepare(FIRSTS_SQL).bind(member)] : []),
@@ -106,7 +110,7 @@ export async function tellGroup(
     await register.batch(
       found.map((metric) => register.prepare(ADD_SQL).bind(monthStart(joined), metric, 1)),
     );
-  return [...known, ...found];
+  return done(found);
 }
 
 /** An account whose library was in a store was deleted: it stays in its group as one who left. */
@@ -123,7 +127,7 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
   const monthAt = (back: number) =>
     Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth() - back, 1);
   const since = monthAt(MONTHS - 1);
-  const [accounts, sums, cost] = await db.batch<{
+  const [accounts, sums, cost, others] = await db.batch<{
     joined?: number;
     month?: number;
     metric?: string;
@@ -146,6 +150,12 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
          FROM users u WHERE ${A_MEMBER} AND u.seen_at >= ?1`,
       )
       .bind(monthStart(at)),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS members FROM users
+         WHERE ${A_MEMBER} AND store <> 'own' AND created_at >= ?`,
+      )
+      .bind(since),
   ]);
 
   const kept = new Map<number, Record<string, number>>();
@@ -166,12 +176,15 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
     const end = monthAt(back - 1) - 1;
     const joined = [...(joinedIn.get(month) ?? []), ...new Array<number>(gone).fill(end)];
     if (joined.length === 0) continue;
+    // A store that said a thing and could not note it says it again, so a sum can come out one
+    // too high (as in `stat_days`): never above how many there are.
+    const upTo = (most: number, metric: string) => Math.min(most, sum[metric] ?? 0);
     const weeks = [];
     for (let k = 0; k < GROUP_WEEKS; k++) {
       const members = joined.filter((day) => day + k * WEEK_MS <= at).length;
       if (members === 0) break;
       const uses = Object.fromEntries(
-        GROUP_USES.map((use) => [use, sum[`week.${k}.${use}`] ?? 0]),
+        GROUP_USES.map((use) => [use, upTo(members, `week.${k}.${use}`)]),
       ) as Record<GroupUse, number>;
       weeks.push({
         members,
@@ -180,7 +193,7 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
       });
     }
     const firsts = Object.fromEntries(
-      GROUP_FIRSTS.map((first) => [first, sum[`first.${first}`] ?? 0]),
+      GROUP_FIRSTS.map((first) => [first, upTo(joined.length, `first.${first}`)]),
     ) as Record<GroupFirst, number>;
     all.push({ month, members: joined.length, gone, weeks, firsts });
   }
@@ -191,6 +204,7 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
     everyone: everyone && big(everyone) ? everyone : null,
     months: all.filter(big),
     hidden: all.filter((group) => !big(group)).length,
+    elsewhere: Number(others?.results[0]?.members) || 0,
     cost: {
       members: Number(cost?.results[0]?.members) || 0,
       microEur: Number(cost?.results[0]?.spent) || 0,

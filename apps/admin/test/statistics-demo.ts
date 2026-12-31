@@ -229,6 +229,7 @@ export function demoGroups(at: number): PortalGroups {
     everyone: group(0, 22, [20, 15, 12, 10, 9, 8, 8], 2),
     months: [group(month(0), 8, [7, 5], 2), group(month(1), 14, [13, 10, 8, 7, 7, 6, 6], 1)],
     hidden: 1,
+    elsewhere: 0,
     cost: { members: 17, microEur: 9_860_000 },
   };
 }

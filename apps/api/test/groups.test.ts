@@ -81,6 +81,49 @@ describe("who comes back", () => {
     });
   });
 
+  it("tells the weeks it missed once it looks again", async () => {
+    const month = Date.UTC(2017, 0, 1);
+    const joined = month + DAY;
+    const gil = await memberAt(joined);
+    await did(gil, "saved", joined + DAY);
+    const told = await tellGroup(gil.library, gil.id, undefined, joined + 2 * DAY);
+    // No look ended well for five weeks, in which the member came three times.
+    await did(gil, "opened", joined + 6 * DAY);
+    await did(gil, "opened", joined + WEEK + DAY);
+    await did(gil, "opened", joined + 2 * WEEK + DAY);
+    await tellGroup(gil.library, gil.id, told, joined + 5 * WEEK);
+    expect(await sums(month)).toEqual({
+      "week.0.active": 1,
+      "week.1.active": 1,
+      "week.2.active": 1,
+    });
+  });
+
+  it("shows no more than there are when a store said a thing twice", async () => {
+    const month = Date.UTC(2016, 0, 1);
+    for (let n = 0; n < 5; n++) {
+      const member = await memberAt(month + DAY);
+      await did(member, "saved", month + 2 * DAY);
+      // Said, and not noted: the next look says it again.
+      await tellGroup(member.library, member.id, undefined, month + 3 * DAY);
+      await tellGroup(member.library, member.id, undefined, month + 3 * DAY);
+    }
+    expect(await sums(month)).toEqual({ "week.0.active": 10 });
+    const { months } = await groups(env.DB, month + 3 * DAY);
+    expect(months[0]?.weeks[0]).toMatchObject({ members: 5, active: 5 });
+  });
+
+  it("says how many are not counted, their library being in no store of its own", async () => {
+    const month = Date.UTC(2015, 0, 1);
+    const user = await createUser("Ivy");
+    await env.DB.prepare("UPDATE users SET created_at = ? WHERE id = ?")
+      .bind(month + DAY, user.id)
+      .run();
+    const before = (await groups(env.DB, month + 2 * DAY)).elsewhere;
+    await env.DB.prepare("UPDATE users SET created_at = ? WHERE id = ?").bind(1, user.id).run();
+    expect(before - (await groups(env.DB, month + 2 * DAY)).elsewhere).toBe(1);
+  });
+
   it("leaves the admin out", async () => {
     const month = Date.UTC(2019, 1, 1);
     const admin = await memberAt(month + DAY);

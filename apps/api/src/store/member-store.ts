@@ -246,8 +246,10 @@ export class MemberStore extends DurableObject<Env> {
     }
     try {
       const told = await this.ctx.storage.get<GroupTold>(GROUP_TOLD);
-      const next = await tellGroup(this.memberEnv(member).DB, member, told, at);
-      if (next.length !== told?.length) await this.ctx.storage.put(GROUP_TOLD, next);
+      await this.ctx.storage.put(
+        GROUP_TOLD,
+        await tellGroup(this.memberEnv(member).DB, member, told, at),
+      );
     } catch (error) {
       console.error("A store could not tell who comes back", error);
     }

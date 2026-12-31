@@ -335,7 +335,7 @@ const Weeks: FC<{
 
 /** Who comes back (decision 1280): the members who joined in a month, followed week by week. */
 const ComesBack: FC<{ groups: PortalGroups }> = ({
-  groups: { everyone, months, hidden, cost },
+  groups: { everyone, months, hidden, elsewhere, cost },
 }) => {
   const named = [
     ...(everyone ? [{ name: "Everyone", group: everyone }] : []),
@@ -353,6 +353,9 @@ const ComesBack: FC<{ groups: PortalGroups }> = ({
         {GROUP_SMALLEST} members is not shown.
         {hidden > 0
           ? ` ${count(hidden)} ${plural(hidden, "month is", "months are")} left out for that.`
+          : ""}
+        {elsewhere > 0
+          ? ` ${count(elsewhere)} ${plural(elsewhere, "member is", "members are")} not counted here, because their library has not moved to a store of its own yet.`
           : ""}
       </p>
       {everyone ? (
@@ -402,7 +405,7 @@ const ComesBack: FC<{ groups: PortalGroups }> = ({
           </section>
         </>
       ) : (
-        <p class="muted">Nothing to show yet: fewer than {GROUP_SMALLEST} members have joined.</p>
+        <p class="muted">Nothing to show yet: fewer than {GROUP_SMALLEST} members to count.</p>
       )}
       <p>
         {cost.members > 0 ? (
@@ -561,7 +564,16 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             </Tile>
           </div>
 
-          <ComesBack groups={stats.groups} />
+          {stats.groups ? (
+            <ComesBack groups={stats.groups} />
+          ) : (
+            <section aria-labelledby="comes-back">
+              <h2 id="comes-back">Who comes back</h2>
+              <p class="muted">
+                This part could not be read just now. The rest of the page is right.
+              </p>
+            </section>
+          )}
 
           <section aria-labelledby="members">
             <h2 id="members">Members</h2>

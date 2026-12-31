@@ -516,7 +516,11 @@ export async function statistics(
   const span = Math.min(STAT_DAYS_MAX, Math.max(1, Math.trunc(Number(days)) || 1));
   const today = dayStart(at);
   const first = today - (span - 1) * DAY_MS;
-  const followed = groups(db, at);
+  // A failure there costs the page that one part.
+  const followed = groups(db, at).catch((error) => {
+    console.error("Statistics: who comes back", error);
+    return null;
+  });
   const [values, rolls, month] = await db.batch<{
     day: number;
     metric?: string;
