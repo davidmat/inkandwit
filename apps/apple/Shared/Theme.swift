@@ -132,6 +132,7 @@ struct FilledButton: PrimitiveButtonStyle {
     var fill = Ink.action
     var words = Ink.onAction
     var size = ControlSize.large
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         Button(role: configuration.role, action: configuration.trigger) {
@@ -141,6 +142,19 @@ struct FilledButton: PrimitiveButtonStyle {
         .buttonBorderShape(.capsule)
         .controlSize(size)
         .tint(fill.color)
+        // One that waits is a lighter print of itself. The system's is black on a dark sheet, and on a
+        // light one it is hardly there.
+        .overlay {
+            if !isEnabled {
+                ZStack {
+                    Capsule().fill(Ink.paper.color)
+                    Capsule().fill(fill.color.opacity(0.4))
+                    configuration.label.font(.label).foregroundStyle(words.color)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 }
 
