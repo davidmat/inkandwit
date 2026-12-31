@@ -235,6 +235,7 @@ export const AT_REGISTER = [
   "POST /invites",
   "DELETE /invites/:id",
   "POST /membership/data-requests",
+  "POST /client-errors",
   "POST /push/devices",
   "POST /push/apps",
   "DELETE /push/devices/:id",

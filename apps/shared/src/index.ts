@@ -3,9 +3,13 @@
  * content that is done once for everybody. It has no address: the work is found and kept through
  * `SharedWorkService`, and its own clock takes away what ran out.
  */
+import { cleanLogs } from "@library/schema/logs";
 import { runOut } from "./store";
 
 export { SharedWorkService } from "./service";
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 export default {
   // No route leads here; a Worker still answers something to whoever finds a way.

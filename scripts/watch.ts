@@ -64,6 +64,10 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
     title: "Work was given up on",
     body: "Messages failed for a whole day and are no longer tried again. The portal's Health page counts them by kind, and sends them again once what was wrong is over.",
   },
+  saves: {
+    title: "Saves failed through a fault of ours",
+    body: `At least one save failed for good in the last ${KEEPER_LATE.saves} hours, and not because of its page. The portal's Health page says at which stage; the API's log has the reason for seven days.`,
+  },
   errors: {
     title: "Many errors at once",
     body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour. The portal's Health page says where they come from.`,

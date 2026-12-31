@@ -277,7 +277,11 @@ export const STORES: Record<string, Kept> = {
   },
   "The Workers' logs": {
     how: "7 days",
-    what: "One line a request, with the internet address and without what follows the question mark; the words of an error",
+    what: "One line a request, with the internet address and without what follows the question mark; the words of an error, without the addresses and the quoted words in them where the app wrote the line",
+  },
+  "Cloudflare's Issues": {
+    how: "What led to each error 7 days; the title until Cloudflare drops it, for which it names no time",
+    what: "Errors that are alike, grouped by Cloudflare: a title made of the error's words as the log has them, the Worker, how often and when",
   },
   "The AI Gateway's log": {
     how: "Until the owner deletes it, or its room is full",

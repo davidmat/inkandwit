@@ -45,6 +45,7 @@ import {
 import { describeCapture } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
+import { isMistake, stageFault } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
@@ -659,6 +660,7 @@ export async function handleBatch(
         continue;
       }
       if (final) {
+        if (isMistake(error)) stageFault(stage);
         await library.recordFailure(body.itemId, stage, reason, target, !lasting);
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
@@ -775,6 +777,8 @@ export async function stalledStages(
     // (`releaseWaiting`), so the tries such a job holds are runs that died or failed for another
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
+      // Its runs died: out of time, out of memory, or cut off.
+      stageFault(stage);
       await library.recordFailure(
         itemId,
         stage,

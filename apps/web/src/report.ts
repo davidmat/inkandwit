@@ -1,0 +1,63 @@
+/**
+ * Errors the web app did not expect (decision 1273). What reaches the API is the error's class,
+ * the route it happened on and the line of the built program it came from, so that a fault shows
+ * on the portal's Health page before a member writes about it. The error's words stay in the
+ * browser: they can quote what a member reads.
+ */
+import type { ClientError } from "@library/schema";
+
+/** At most this many in one visit, and each of them once: a loop says no more than its first. */
+const MOST = 5;
+
+let send: ((error: ClientError) => Promise<void>) | null = null;
+let place = () => "/";
+const told = new Set<string>();
+
+/** The first line of the stack that is of the app's own files; what an extension threw has none. */
+export function frameOf(error: Error): string {
+  const stack = error.stack ?? "";
+  const from = error.message ? stack.indexOf(error.message) : -1;
+  const lines = from < 0 ? stack : stack.slice(from + error.message.length);
+  return lines.match(/\/assets\/([\w-]{1,60}\.js:\d{1,7}:\d{1,7})/)?.[1] ?? "";
+}
+
+/**
+ * Whether it is a fault at all. An answer that failed is counted where it was made, and a network
+ * that is away, or a page left while it loaded, is nobody's fault.
+ */
+function expected(error: Error): boolean {
+  if (error.name === "ApiError" || error.name === "AbortError") return true;
+  return (
+    error instanceof TypeError &&
+    /^(Failed to fetch|Load failed|NetworkError|network error)/i.test(error.message)
+  );
+}
+
+/** Counts an error. One the app did not draw a page for has to come from the app's own files. */
+export function reportError(error: unknown, drawn = false): void {
+  if (!send || !(error instanceof Error) || expected(error)) return;
+  const frame = frameOf(error);
+  if (!frame && !drawn) return;
+  const seen: ClientError = {
+    kind: /^[A-Z][A-Za-z0-9]{1,40}$/.test(error.name) ? error.name : "Error",
+    place: place(),
+    frame,
+  };
+  const key = JSON.stringify(seen);
+  if (told.has(key) || told.size >= MOST) return;
+  told.add(key);
+  // Whether it arrived is of no use to anyone here.
+  void send(seen).catch(() => {});
+}
+
+export function watchErrors(
+  to: (error: ClientError) => Promise<void>,
+  where: () => string,
+  page: Pick<Window, "addEventListener"> = window,
+): void {
+  send = to;
+  place = where;
+  told.clear();
+  page.addEventListener("error", (event) => reportError(event.error));
+  page.addEventListener("unhandledrejection", (event) => reportError(event.reason));
+}

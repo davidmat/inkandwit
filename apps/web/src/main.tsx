@@ -7,6 +7,7 @@ import { watchLaunchQueue } from "./launch";
 import { handleAppLinks } from "./links";
 import { WHEN_NOT_HERE } from "./NotHere";
 import { applyReadingText, readReadingText } from "./Reading";
+import { watchErrors } from "./report";
 import { routeTree } from "./routeTree.gen";
 import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
 import { nameApp } from "./title";
@@ -39,6 +40,12 @@ declare module "@tanstack/react-router" {
 
 // The tab's title ends in this environment's name (decision 785).
 nameApp(config.appName);
+
+// An error nobody expected is counted, without its words (decision 1273).
+watchErrors(
+  (error) => api.reportClientError(error),
+  () => router.state.matches.at(-1)?.fullPath ?? "/",
+);
 
 // The size and the lines of text for reading are as this browser's reader left them (decision 834).
 applyReadingText(readReadingText(), { store: false });
