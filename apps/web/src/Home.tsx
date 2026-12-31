@@ -351,7 +351,7 @@ function PasswordForm({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me) => v
             onChange={(event) => setPassword(event.target.value)}
           />
         </label>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="large" disabled={busy}>
           Sign in
         </button>
         {error && <p role="alert">{error}</p>}
