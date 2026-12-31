@@ -8,6 +8,8 @@ import {
   type Integration,
   integrationFigures,
   JOB_NAMES,
+  type PortalGroup,
+  type PortalGroups,
   type PortalStatistics,
   STAT_CAPACITY,
   STAT_DAYS_MAX,
@@ -197,5 +199,37 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     rolledAt: at - 12 * 60_000,
     figures,
     month: { spentMicroEur: 41_300_000, ceilingMicroEur: 150_000_000 },
+    groups: demoGroups(at),
+  };
+}
+
+/** Two months of members: one that went on for seven weeks and one that has just begun. */
+export function demoGroups(at: number): PortalGroups {
+  const day = new Date(at);
+  const month = (back: number) => Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - back, 1);
+  const group = (month: number, members: number, active: number[], open: number): PortalGroup => ({
+    month,
+    members,
+    gone: month === 0 || members > 10 ? 1 : 0,
+    weeks: active.map((n, k) => ({
+      members,
+      ended: k < active.length - open,
+      active: n,
+      librarian: Math.round(n * 0.6),
+      encyclopedia: Math.round(n * 0.4),
+    })),
+    firsts: {
+      save: members - 1,
+      highlight: Math.round(members * 0.7),
+      page: Math.round(members * 0.6),
+      question: Math.round(members * 0.5),
+    },
+  });
+  return {
+    everyone: group(0, 22, [20, 15, 12, 10, 9, 8, 8], 2),
+    months: [group(month(0), 8, [7, 5], 2), group(month(1), 14, [13, 10, 8, 7, 7, 6, 6], 1)],
+    hidden: 1,
+    elsewhere: 0,
+    cost: { members: 17, microEur: 9_860_000 },
   };
 }

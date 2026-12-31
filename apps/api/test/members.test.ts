@@ -681,6 +681,7 @@ describe("the removals step", () => {
       "spend_months",
       // The statistics' daily figures: sums over every account, which name nobody either.
       "stat_days",
+      "stat_groups",
       "stat_rolls",
       "stat_stores",
       "users",

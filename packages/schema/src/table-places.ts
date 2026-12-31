@@ -58,6 +58,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
     "job_runs",
     "stat_days",
     "stat_rolls",
+    "stat_groups",
     "stat_stores",
     "report_marks",
     "store_moves",

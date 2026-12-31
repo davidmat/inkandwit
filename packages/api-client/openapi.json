@@ -12605,6 +12605,42 @@
         }
       }
     },
+    "/pages/{id}/opened": {
+      "post": {
+        "operationId": "openedPage",
+        "summary": "Records that the owner opened a page of the Encyclopedia",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pages/{id}/comments": {
       "post": {
         "operationId": "commentOnPage",

@@ -35,6 +35,7 @@ import {
   STAT_UPKEEP,
 } from "@library/schema";
 import { CEILING_KEY, ceilingMicroEur, dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
+import { groups, USED } from "./groups";
 import { registerOf } from "./store/database";
 import { now } from "./util";
 
@@ -70,7 +71,6 @@ const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
   ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
 
 /** What a member does that shows they used their library that day. */
-const USED = ["saved", "opened", "progress", "highlighted", "done", "archived"];
 
 /**
  * The kind of a stage's failure, from the words its error was stored with. The first that fits
@@ -516,6 +516,11 @@ export async function statistics(
   const span = Math.min(STAT_DAYS_MAX, Math.max(1, Math.trunc(Number(days)) || 1));
   const today = dayStart(at);
   const first = today - (span - 1) * DAY_MS;
+  // A failure there costs the page that one part.
+  const followed = groups(db, at).catch((error) => {
+    console.error("Statistics: who comes back", error);
+    return null;
+  });
   const [values, rolls, month] = await db.batch<{
     day: number;
     metric?: string;
@@ -561,5 +566,6 @@ export async function statistics(
       spentMicroEur: Number(spend?.spent) || 0,
       ceilingMicroEur: ceilingMicroEur(spend?.ceiling ?? null),
     },
+    groups: await followed,
   };
 }

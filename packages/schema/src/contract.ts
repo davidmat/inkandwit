@@ -855,6 +855,13 @@ export const CONTRACT: Operation[] = [
     response: Page,
   }),
   op({
+    id: "openedPage",
+    method: "post",
+    path: "/pages/{id}/opened",
+    summary: "Records that the owner opened a page of the Encyclopedia",
+    response: null,
+  }),
+  op({
     id: "commentOnPage",
     method: "post",
     path: "/pages/{id}/comments",
