@@ -149,7 +149,7 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 4. Read a long article to the middle, and open it in the web app: it opens there. While scrolling and selecting, look for where the web view starts: it should not be seen.
 5. Swipe an item to Done, and undo it. Swipe one to the Archive.
 6. Play a recording, lock the phone, and use the controls on the lock screen. Open a PDF and capture a part of a page.
-7. In Feeds, read an entry, save one and subscribe to a site.
+7. In Feeds, read an entry, pull it up for the next one, save one and subscribe to a site.
 8. On the Bulletin, act on a card. Ask something in Chat. Open a page of the Encyclopedia, press a source's number and comment on a passage.
 9. Under the account button: put an item in a Collection, write in a draft on the Writing desk, restore something from Deleted and change a setting in Membership.
 10. In Membership, Notifications: turn them on and send a test. Pressing it opens the Bulletin.
