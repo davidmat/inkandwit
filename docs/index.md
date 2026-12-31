@@ -70,6 +70,7 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
+| [App Store](app-store.md) | What is left before the iPhone app is published, and the listing, privacy answers, age rating and review notes |
 | [Backups and restores](backups.md) | What is backed up and what is not, and the way back for each kind of loss |
 | [Security](security.md) | Who could attack the app, what stops them and the test that shows it, every tool an agent has, and what only the owner can do |
 | [What is kept, and for how long](retention.md) | The period of every kind of data, how a deleted thing goes for good, and the copies outside the database |

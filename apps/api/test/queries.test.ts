@@ -168,6 +168,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "invites.ts: NOT EXISTS (SELECT 1 FROM invites WHERE created_by = ? AND email = ? AND ${OPEN_INVITE} AN #969d7a57":
     "sender",
   "invites.ts: UPDATE invites SET sent_at = ? WHERE id = ? #9dcd7918": "parent",
+  "review-access.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? #68c8524a": "parent",
   "invites.ts: SELECT id, email, created_at, expires_at, used_at, revoked_at FROM invites WHERE created_b #3356a2c9":
     "sender",
   "invites.ts: SELECT u.invites_granted AS granted, (SELECT COUNT(*) FROM invites WHERE created_by = ? AN #6baff35d":

@@ -232,8 +232,20 @@ export const SignInWays = z.object({
 export type SignInWays = z.infer<typeof SignInWays>;
 
 /** Answer of `GET /auth/ways`: what the sign-in card offers beside a passkey. */
-export const SignInOffer = z.object({ google: z.boolean() });
+export const SignInOffer = z.object({
+  google: z.boolean(),
+  /** Whether Apple's reviewer can sign in with a password now (decision 1252). */
+  password: z.boolean(),
+});
 export type SignInOffer = z.infer<typeof SignInOffer>;
+
+/** The one user name there is: the demo account's, for whoever reviews the iPhone app. */
+export const REVIEW_USERNAME = "app-review";
+export const ReviewSignIn = z.object({
+  username: z.string().min(1).max(100),
+  password: z.string().min(1).max(200),
+});
+export type ReviewSignIn = z.infer<typeof ReviewSignIn>;
 
 /** What a round trip to Google is for (decision 816). */
 export const GOOGLE_PURPOSES = ["sign-in", "register", "add", "check"] as const;

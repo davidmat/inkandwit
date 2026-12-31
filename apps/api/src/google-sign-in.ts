@@ -50,6 +50,7 @@ import {
 import { memberLimits } from "./limits";
 import { closedState, stay, tellWays } from "./members";
 import { callerAddress, tooMany, withinLimit } from "./rate-limits";
+import { reviewOpen } from "./review-sign-in";
 import { fresh, GOOGLE_AGAIN, heldBack, PASSKEY_AGAIN, wayCheck } from "./sign-in-ways";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
@@ -64,7 +65,8 @@ const redirectUri = (c: Context<AppEnv>) =>
 
 /** `GET /auth/ways`: what the sign-in card offers beside a passkey. */
 export async function signInOffer(c: Context<AppEnv>): Promise<Response> {
-  return c.json({ google: (await googleSignIn(c.env)) === "on" });
+  const [google, password] = await Promise.all([googleSignIn(c.env), reviewOpen(c.env.DB)]);
+  return c.json({ google: google === "on", password });
 }
 
 interface Flow {
