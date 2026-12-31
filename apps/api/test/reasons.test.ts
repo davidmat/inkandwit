@@ -71,6 +71,31 @@ describe("why a stage failed, as a member is told", () => {
     expect(await answered(ada.cookie, id)).toMatchObject({ status: "failed", error: OUR_FAULT });
   });
 
+  it("logs the words of a try that is made again, which no row holds", async () => {
+    const ada = await createUser();
+    const id = await save(ada.cookie, `https://example.com/again-${crypto.randomUUID()}`);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await drainQueue({
+        ...noFetch,
+        fetchPage: async () => {
+          throw new Error("D1_ERROR: no such table: elsewhere: SQLITE_ERROR");
+        },
+      });
+      const lines = logged.mock.calls.flat().filter((line) => /elsewhere/.test(String(line)));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("to try again");
+    } finally {
+      logged.mockRestore();
+    }
+    const job = await env.DB.prepare(
+      "SELECT status, error FROM jobs WHERE item_id = ? AND error IS NOT NULL",
+    )
+      .bind(id)
+      .first<{ status: string; error: string }>();
+    expect(job).toEqual({ status: "queued", error: OUR_FAULT });
+  });
+
   it("answers the sentence for a row that still holds an error's words, and keeps a reason for the member", async () => {
     const ada = await createUser();
     const id = await save(ada.cookie, `https://example.com/kept-${crypto.randomUUID()}`);

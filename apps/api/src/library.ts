@@ -1326,6 +1326,9 @@ export class Library {
    * would pay for its model calls twice.
    */
   async releaseAfterError(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
+    // The words of a try that is made again are logged too: no row holds them.
+    if (plainReason(error) !== error)
+      console.error(`Stage ${stage} failed, to try again: ${error}`);
     await this.db
       .prepare(
         "UPDATE jobs SET status = 'queued', error = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status <> 'done'",
