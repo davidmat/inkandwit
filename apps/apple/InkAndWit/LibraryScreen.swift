@@ -89,7 +89,7 @@ struct LibraryScreen: View {
                     if shelves.count > 1 { ToolbarItem(placement: .principal) { picker } }
                     LibraryToolbar()
                 }
-                .navigationDestination(for: String.self) { ItemScreen(id: $0) }
+                .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
         }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {

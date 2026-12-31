@@ -134,12 +134,19 @@ final class EntryModel {
 
 struct EntryScreen: View {
     let id: String
+    /// The list it was opened from, whose entries are read one after the other.
+    var order: (any ReadingOrder)?
     @Environment(AppModel.self) private var app
 
-    var body: some View { EntryReader(id: id, library: app.library) }
+    var body: some View {
+        Stepping(first: id, order: order) { id, steps in
+            EntryReader(id: id, steps: steps, library: app.library)
+        }
+    }
 }
 
 private struct EntryReader: View {
+    let steps: Steps
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     /// The title is out of sight, so the bar says it.
@@ -149,7 +156,8 @@ private struct EntryReader: View {
     /// A video of YouTube in the text, which plays above it.
     @State private var player: Player?
 
-    init(id: String, library: Library) {
+    init(id: String, steps: Steps, library: Library) {
+        self.steps = steps
         _model = State(wrappedValue: EntryModel(id: id, library: library))
         _page = State(wrappedValue: ReaderPage.make(api: library.api))
     }
@@ -158,6 +166,7 @@ private struct EntryReader: View {
         VStack(spacing: 0) {
             if let player { PlayerPanel(player: player, close: close) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .steps(steps, pull: page.pull)
         }
         .onPaper()
         .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
@@ -165,6 +174,7 @@ private struct EntryReader: View {
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
         .task {
+            page.onStep = steps.go
             page.onTitle = { isTitleAway = $0 }
             page.onLink = { openURL($0, prefersInApp: true) }
             page.on.playing = { player?.pause() }
@@ -212,6 +222,7 @@ private struct EntryReader: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.text != nil { LookButton(page: page) }
             Menu("More", systemImage: "ellipsis") {
+                StepButtons(steps: steps)
                 if let said = model.said {
                     Picker(
                         "Version",

@@ -106,7 +106,7 @@ struct PeriodicalsScreen: View {
                     LibraryToolbar()
                 }
                 .navigationDestination(for: EntryPlace.self) { place in
-                    EntryScreen(id: place.id)
+                    EntryScreen(id: place.id, order: model)
                 }
                 .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
