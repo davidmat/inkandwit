@@ -54,9 +54,9 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
     /\b(archive|stacks?)\b|\b(drop|retire|shelve) (the|this|that) (repo|repository|item|article|video|pdf|paper|book)(?=\s*([.,;:!?)]|$))/i,
   // The item may be named between the two ("mark the evaluation report as read"), in the same
   // sentence: a full stop ends it unless it is inside a word or a quoted title. "I read it
-  // elsewhere" asks for nothing, "mark it as unread" is the opposite, and "don't mark" is
-  // caught by NEGATED.
-  done: /\b(done|finished)\b|\bmark(?:ed|ing)?\b(?:(?:[^.!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b| (?:it|this|that|them|these|those|both|all) read\b)/i,
+  // elsewhere" asks for nothing, "mark it as unread" is the opposite, and "don't mark"
+  // and "not marked" are caught by NEGATED.
+  done: /\b(done|finished)\b|\bmarked as read\b(?!-)|\bmark\b(?:(?:[^.!?\n“”"]|[.!?](?=\w)|“[^”\n]*”|"[^"\n]*"){0,200}?\bas read\b(?!-)| (?:it|this|that|them|these|those|both|all) read\b)/i,
   delete: /\b(delete|remove|trash|bin|get rid of)\b/i,
   collection: /\bcollections?\b/i,
 };
@@ -69,7 +69,7 @@ const ASKS: Record<"archive" | "done" | "delete" | "collection", RegExp> = {
 const PRONOUN_ARCHIVE = /\b(drop|retire|shelve) (it|this|that)(?=\s*([.,;:!?)]|$))/i;
 /** The verb of a move: a negation counts only right before it ("don't drop it", "never delete"). */
 const MOVE_VERB =
-  /\b(drop|retire|shelve|archive|stack|delete|remove|trash|bin|get rid of|mark|finish|move|add|put|file)\b/i;
+  /\b(drop|retire|shelve|archive|stack|delete|remove|trash|bin|get rid of|mark(?:ed)?|finish|move|add|put|file)\b/i;
 /** A negation that ends right before the verb, with at most one word between ("do not ever drop"). */
 const NEGATED = /(\bnot|\bnever|n['’]t|\bdont|\bno need to|\bcannot)\s+([\w'’]+\s+)?$/i;
 

@@ -406,6 +406,9 @@ describe("moves the owner asks for in Chat", () => {
       "mark the retries article as unread",
       "don't mark the retries article as read",
       "mark that passage as key. I took the rest as read",
+      "mark this page as read-only",
+      "I have not marked it as read",
+      "I marked the retries article as read",
     ]) {
       const asked = recorded(mark(words));
       await say(userId, cookie, `${words}.`);
