@@ -31,7 +31,7 @@ The tests are named by their file. Those of the API are in `apps/api/test`, the 
 
 | Attack | What stops it | Shown by |
 |---|---|---|
-| Guess or steal a password | There is none: a passkey is bound to the app's own address, and Google is asked for an id, never matched by address | `auth.test.ts`, `google.test.ts` |
+| Guess or steal a password | No member has one: a passkey is bound to the app's own address, and Google is asked for an id, never matched by address. The one password there can be opens a demo account for the App Store's reviewer, off until an admin opens it (decision 1252). It is made by the app, 32 random bytes, kept as a hash, and its session can add no way in | `auth.test.ts`, `google.test.ts`, `review-access.test.ts` |
 | Use an answer or an invite twice, or in another browser | Each challenge, invite and round trip works once, for minutes, and the last one only in the browser that began it | `auth.test.ts`, `google.test.ts` |
 | Read a stolen database for sessions | Only a token's hash is stored | `extension-sign-in.test.ts`, `admin-service.test.ts` |
 | Send a member's browser to do something from another site | Changes are taken only from the app's own origin; cookies have the `__Host-` prefix | `auth.test.ts` |

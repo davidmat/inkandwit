@@ -390,6 +390,8 @@ export interface Api {
   recover(email: string): Promise<void>;
   /** What the sign-in card offers beside a passkey. Needs no session. */
   signInOffer(): Promise<SignInOffer>;
+  /** Signs in to the demo account of the App Store's reviewer (decision 1252). */
+  reviewSignIn(username: string, password: string): Promise<Me>;
   /**
    * Begins a round trip to Google (decision 816) and answers the address at Google to send the
    * browser to. Google sends it back to the API, which sends it on to this app with what came of
@@ -1059,6 +1061,11 @@ export function createApi(
     },
     async signInOffer() {
       return SignInOffer.parse(await unwrap(client.GET("/auth/ways")));
+    },
+    async reviewSignIn(username, password) {
+      return Me.parse(
+        await unwrap(client.POST("/auth/review/sign-in", { body: { username, password } })),
+      );
     },
     async googleStart(start) {
       const started = await unwrap(client.POST("/auth/google/start", { body: json(start) }));

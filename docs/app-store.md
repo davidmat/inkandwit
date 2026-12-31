@@ -11,7 +11,7 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 | Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Planned, #657 |
 | Notifications work, or are not shown | 2.1 | Planned, #657; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
 | Version 1.0, looked at on an iPad too | 2.1 | Planned, #657 |
-| A user name and a password with which a reviewer gets in | 2.1(a) | Planned, [#659](https://github.com/davidmat/inkandwit/issues/659) |
+| A user name and a password with which a reviewer gets in | 2.1(a) | Built ([#659](https://github.com/davidmat/inkandwit/issues/659)). The owner opens it just before sending a version in ([The way in for the reviewer](#the-way-in-for-the-reviewer)) |
 | A public name and an address to write to | 1.5 | The owner's ([Privacy records](privacy-records.md#to-be-confirmed)) |
 | The walk through the app on a phone | 2.1(a) | The owner's ([The acceptance walk](apple-app.md#the-acceptance-walk)) |
 | The answer on being a trader in the European Union | | The owner's, in App Store Connect under Business. Selling anything makes a yes likely, and Apple then shows an address, a phone number and an e-mail address beside the app |
@@ -21,7 +21,20 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 1. Run the workflow [TestFlight](operations.md#testflight) from `main` for production's app, and try that version on a phone.
 2. In [App Store Connect](https://appstoreconnect.apple.com/apps/6854380433/distribution), on the version's page, choose that same build (decision 1251), and check the listing against this page.
 3. Set **Version Release** to manual, so that an approved version waits for the owner.
-4. The owner presses **Add for Review** and then **Submit**. No workflow and no Claude session does.
+4. Open the way in for the reviewer, if it is not open, and put the user name and the password under **App Review Information**.
+5. The owner presses **Add for Review** and then **Submit**. No workflow and no Claude session does.
+
+## The way in for the reviewer
+
+Apple asks for a user name and a password that work whenever it looks at the app, and members have neither. So the [admin portal](admin-portal.md) has a page **App review** (decision 1252):
+
+1. Press **Open it**. That makes one demo account, "App Review", with five pages of this docs site in it, and shows its user name and its password, once.
+2. Copy both into App Store Connect, under **App Review Information**.
+3. Open the app's sign-in card, press **Sign in with a password**, and fill the library a little more: highlight something, follow a feed, ask the Librarian a question. A reviewer should find something in every place.
+
+It stays open while the app is in the store, because Apple looks at every new version. A reviewer who tries deleting the account closes it; open it again before the next version. **Make a new password** ends the old one and its sessions. **Close it and remove the demo account** takes the line off the sign-in card and deletes the account as any removed one.
+
+It is an ordinary member under the ceiling on members, with the same limits, never an admin and never somebody's library.
 
 ## Listing
 
@@ -96,7 +109,7 @@ The terms ask for 18 or older, so under **Additional Information** choose **Over
 
 ## Review notes
 
-The user name and the password go in their own fields, never on this page. The text for **Notes**, to be used once #657 and #659 are built:
+The user name and the password go in their own fields, never on this page. The text for **Notes**, to be used once #657 is built:
 
 > Ink & Wit is a personal reading library. Accounts are by invitation, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
 >

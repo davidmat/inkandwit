@@ -7407,6 +7407,26 @@
         ],
         "additionalProperties": false
       },
+      "ReviewSignIn": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false
+      },
       "SaveRequest": {
         "type": "object",
         "properties": {
@@ -7684,10 +7704,14 @@
         "properties": {
           "google": {
             "type": "boolean"
+          },
+          "password": {
+            "type": "boolean"
           }
         },
         "required": [
-          "google"
+          "google",
+          "password"
         ],
         "additionalProperties": false
       },
@@ -9256,7 +9280,7 @@
     "/auth/ways": {
       "get": {
         "operationId": "signInOffer",
-        "summary": "What the sign-in card offers beside a passkey: whether signing in with Google is on",
+        "summary": "What the sign-in card offers beside a passkey: Google, and a password for the demo account",
         "security": [],
         "responses": {
           "200": {
@@ -9265,6 +9289,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignInOffer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/review/sign-in": {
+      "post": {
+        "operationId": "reviewSignIn",
+        "summary": "Signs in to the demo account for the App Store's reviewer, while it is open",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
                 }
               }
             }

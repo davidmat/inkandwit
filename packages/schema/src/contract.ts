@@ -17,6 +17,7 @@ import {
   MyInvites,
   RecoverAnswer,
   RecoverRequest,
+  ReviewSignIn,
   SendInvite,
   SignInOffer,
   SignInWays,
@@ -363,9 +364,19 @@ export const CONTRACT: Operation[] = [
     id: "signInOffer",
     method: "get",
     path: "/auth/ways",
-    summary: "What the sign-in card offers beside a passkey: whether signing in with Google is on",
+    summary:
+      "What the sign-in card offers beside a passkey: Google, and a password for the demo account",
     auth: false,
     response: SignInOffer,
+  }),
+  op({
+    id: "reviewSignIn",
+    method: "post",
+    path: "/auth/review/sign-in",
+    summary: "Signs in to the demo account for the App Store's reviewer, while it is open",
+    auth: false,
+    body: ReviewSignIn,
+    response: Me,
   }),
   op({
     id: "googleStart",
