@@ -57,8 +57,8 @@ struct EncyclopediaView: View {
             }
         }
         .padding(.leading, 14)
-        .frame(minHeight: 48)
-        .risoCard()
+        .frame(minHeight: 44)
+        .field()
         .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 4, trailing: Theme.margin))
     }
 
@@ -86,8 +86,7 @@ struct EncyclopediaView: View {
                 .foregroundStyle(isChosen ? Ink.onAction : Ink.ink)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
-                .background(isChosen ? Ink.action.color : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(Ink.inkLine, lineWidth: 1.5))
+                .background(isChosen ? Ink.action : Ink.paperRaised, in: Capsule())
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

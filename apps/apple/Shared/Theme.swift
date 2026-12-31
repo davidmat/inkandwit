@@ -5,11 +5,15 @@ import UIKit
 nonisolated struct InkColor: ShapeStyle, Sendable {
     let light: (UInt32, Double)
     let dark: (UInt32, Double)
+    /// By day and by night on a phone that is set to Increase Contrast, where it differs.
+    var strong: (light: (UInt32, Double), dark: (UInt32, Double))?
 
     var ui: UIColor {
-        let (light, dark) = (light, dark)
+        let usual = (light: light, dark: dark)
+        let strong = self.strong ?? usual
         return UIColor { traits in
-            let (code, alpha) = traits.userInterfaceStyle == .dark ? dark : light
+            let pair = traits.accessibilityContrast == .high ? strong : usual
+            let (code, alpha) = traits.userInterfaceStyle == .dark ? pair.dark : pair.light
             return UIColor(
                 red: CGFloat(code >> 16 & 0xFF) / 255, green: CGFloat(code >> 8 & 0xFF) / 255,
                 blue: CGFloat(code & 0xFF) / 255, alpha: alpha)
@@ -72,13 +76,13 @@ enum Theme {
     }
 }
 
-/// A standalone card: paper with a line around it. The one a screen is about also has the hard
+/// A standalone card of content: paper with a line around it. The one a screen is about also has the hard
 /// offset (docs/design-system.md): no blur, no soft shadow.
 struct RisoCard: ViewModifier {
     var focal = false
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
+        let shape = RoundedRectangle(cornerRadius: 20)
         content
             .background(Ink.paperRaised, in: shape)
             .overlay(shape.strokeBorder(Ink.inkLine, lineWidth: 2))
@@ -96,44 +100,111 @@ extension View {
     func raisedRows() -> some View { listRowBackground(Ink.paperRaised.color) }
 
     /// The paper every page is printed on.
-    func onPaper() -> some View {
-        scrollContentBackground(.hidden).background(Ink.paper.color.ignoresSafeArea())
+    func onPaper() -> some View { modifier(OnPaper()) }
+
+    /// A sheet over part of the page: glass, and paper once it is pulled up.
+    func partSheet(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
+        modifier(PartSheet(detents: detents))
     }
+
+    /// A field to write in.
+    func field() -> some View { modifier(FieldBox()) }
+
+    /// The words on a fill of the ink, or of the pink.
+    func onFill(_ words: InkColor = Ink.onAction) -> some View { modifier(OnFill(words: words)) }
+
+    /// A sign in a bar: in the system's one quiet colour, since colour there is for the one button
+    /// that matters.
+    func barSign() -> some View { tint(Color.primary) }
+
+    /// The one filled button of a bar, or of what floats over a page.
+    func prominentGlass() -> some View {
+        buttonStyle(.glassProminent).tint(Ink.action.color)
+    }
+
+    /// A panel of glass that floats over a page, for what is done there.
+    func floating() -> some View { glassEffect(.regular, in: .rect(cornerRadius: 26)) }
 }
 
-/// The button a page is about: filled with the ink. Pink is for Add, and for signing in.
-struct FilledButton: ButtonStyle {
+/// The button a page is about: the system's own, filled with the ink. Pink is for Add, and for
+/// signing in.
+struct FilledButton: PrimitiveButtonStyle {
     var fill = Ink.action
     var words = Ink.onAction
-
-    @Environment(\.isEnabled) private var isEnabled
+    var size = ControlSize.large
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.label)
-            .foregroundStyle(words)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 48)
-            .background(fill, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.inkLine, lineWidth: 2))
-            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.font(.label).onFill(words)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(size)
+        .tint(fill.color)
     }
 }
 
-/// A button beside the filled one: the line alone.
-struct OutlinedButton: ButtonStyle {
+/// A button beside the filled one.
+struct OutlinedButton: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.font(.label)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Ink.ink.color)
+    }
+}
+
+/// Words on a filled button. One that cannot be pressed is drawn grey by the system, words too.
+private struct OnFill: ViewModifier {
+    let words: InkColor
     @Environment(\.isEnabled) private var isEnabled
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.label)
-            .foregroundStyle(Ink.ink)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 48)
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.inkLine, lineWidth: 2))
-            .contentShape(Rectangle())
-            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? AnyShapeStyle(words) : AnyShapeStyle(.secondary))
     }
+}
+
+/// A field to write in: filled, as the system's own rows are. The line is for who asks the phone
+/// for more contrast.
+private struct FieldBox: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20)
+        content
+            .background(Ink.paperRaised, in: shape)
+            .overlay { if contrast == .increased { shape.strokeBorder(Ink.inkLine, lineWidth: 1) } }
+    }
+}
+
+/// The paper of a page. A sheet of part of the screen's height has none: it is the system's glass.
+private struct OnPaper: ViewModifier {
+    @Environment(\.isOnGlass) private var isOnGlass
+
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden)
+            .background(Ink.paper.color.opacity(isOnGlass ? 0 : 1).ignoresSafeArea())
+    }
+}
+
+/// A sheet that opens at part of the screen's height. Pulled up all the way it is a page, on paper.
+private struct PartSheet: ViewModifier {
+    let detents: Set<PresentationDetent>
+    @State private var detent = PresentationDetent.medium
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.isOnGlass, detent != .large)
+            .presentationDetents(detents, selection: $detent)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether what is drawn lies on a sheet of glass.
+    @Entry var isOnGlass = false
 }
 
 /// A button that is words alone, with a finger's room around them.

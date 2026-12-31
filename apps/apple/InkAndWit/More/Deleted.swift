@@ -75,18 +75,28 @@ private struct DeletedPage: View {
     var body: some View {
         Loaded(thing: model.items, failure: model.failure, load: model.load) { items in
             List(items) { item in
-                VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 12) {
                     ItemRow(item: item)
-                    HStack(spacing: 20) {
-                        Button("Restore") { restore(item) }
-                            .accessibilityLabel("Restore \(item.name)")
-                        Button("Delete permanently") { ask([item]) }
-                            .accessibilityLabel("Delete \(item.name) permanently")
-                    }
-                    .buttonStyle(QuietButton())
-                    .disabled(model.isErasing)
+                    Spacer(minLength: 0)
+                    Button("Restore") { restore(item) }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .font(.label)
+                        .accessibilityLabel("Restore \(item.name)")
                 }
+                .disabled(model.isErasing)
                 .paperRow()
+                // Not a destructive role: that takes the row away before the question is answered.
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Delete permanently", systemImage: "trash") { ask([item]) }
+                        .tint(Ink.danger.color)
+                }
+                .contextMenu {
+                    Button("Restore", systemImage: "arrow.uturn.backward") { restore(item) }
+                    Button("Delete permanently", systemImage: "trash", role: .destructive) {
+                        ask([item])
+                    }
+                }
             }
             .listStyle(.plain)
             .onPaper()
@@ -104,9 +114,11 @@ private struct DeletedPage: View {
         .navigationTitle("Deleted")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let items = model.items, items.count > 1 {
+            if let items = model.items, !items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Empty Deleted") { ask(items) }.disabled(model.isErasing)
+                    Button("Empty") { ask(items) }.barSign()
+                        .accessibilityLabel("Empty Deleted")
+                        .disabled(model.isErasing)
                 }
             }
         }

@@ -120,6 +120,7 @@ private struct DeskPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New draft", systemImage: "square.and.pencil") { isStarting = true }
+                    .barSign()
             }
         }
         .sheet(isPresented: $isStarting) {
@@ -280,8 +281,8 @@ private struct NewDraftSheet: View {
                     .lineLimit(1...4)
                     .focused($isTyping)
                     .padding(14)
-                    .frame(minHeight: 56)
-                    .risoCard()
+                    .frame(minHeight: 52)
+                    .field()
                 FormatPicker(format: $format)
                 if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
                 Button {
@@ -294,16 +295,16 @@ private struct NewDraftSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(20)
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
             .navigationTitle("New draft")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
             }
         }
-        .presentationDetents([.medium])
+        .partSheet([.medium])
         .onAppear { isTyping = true }
     }
 

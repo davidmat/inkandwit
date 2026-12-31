@@ -31,8 +31,8 @@ struct AddSheet: View {
                     .tint(Ink.action.color)
                 }
                 .padding(.horizontal, 14)
-                .frame(minHeight: 56)
-                .risoCard()
+                .frame(minHeight: 52)
+                .field()
                 if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
                 Button {
                     Task { await save() }
@@ -48,16 +48,16 @@ struct AddSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(20)
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
             }
         }
-        .presentationDetents([.medium])
+        .partSheet([.medium])
         .onAppear { isTyping = true }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type)) {
             chosen in
@@ -178,7 +178,7 @@ struct AccountSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
             }
             .navigationDestination(for: MorePlace.self) { $0.screen }

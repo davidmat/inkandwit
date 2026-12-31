@@ -83,7 +83,7 @@ struct Loaded<Thing, Shown: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Ink.paper.color.ignoresSafeArea())
+            .onPaper()
         }
     }
 }

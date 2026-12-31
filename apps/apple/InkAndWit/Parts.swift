@@ -31,13 +31,15 @@ struct NoticeBar: View {
                     if notice.undo != nil {
                         Button("Undo") { app.undo(notice) }
                             .font(.display(15, .bold, relativeTo: .subheadline))
+                            .foregroundStyle(Ink.link)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                 }
-                .foregroundStyle(Ink.onAction)
-                .padding(.horizontal, 16)
+                .foregroundStyle(Ink.ink)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
                 .frame(minHeight: 52)
-                .background(Ink.action, in: RoundedRectangle(cornerRadius: 14))
+                .floating()
                 .padding(.horizontal, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: notice.id) {
@@ -48,5 +50,18 @@ struct NoticeBar: View {
             }
         }
         .animation(.snappy, value: app.notice?.id)
+    }
+}
+
+/// Saves what a sheet or a page holds: the check mark at the end of its bar.
+struct SaveButton: View {
+    var isSaving = false
+    let save: () -> Void
+
+    var body: some View {
+        Button(role: .confirm, action: save) {
+            Label(isSaving ? "Saving…" : "Save", systemImage: "checkmark").onFill()
+        }
+        .prominentGlass()
     }
 }

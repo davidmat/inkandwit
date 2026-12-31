@@ -20,7 +20,7 @@ struct PlayerPanel: View {
         }
         .frame(maxWidth: .infinity)
         .background(Ink.paper)
-        .overlay(alignment: .bottom) { Ink.inkLine.color.frame(height: 2) }
+        .overlay(alignment: .bottom) { Ink.hairline.color.frame(height: 1) }
     }
 
     @ViewBuilder private var screen: some View {

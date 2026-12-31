@@ -98,7 +98,7 @@ private struct MembershipPage: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("In the web app").font(.meta).foregroundStyle(Ink.inkMuted)
+                    Text("In the web app").font(.label).foregroundStyle(Ink.inkMuted)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.leading, 16)
                     box {
@@ -117,7 +117,7 @@ private struct MembershipPage: View {
         }
         .font(.label)
         .foregroundStyle(Ink.ink)
-        .background(Ink.paper.color.ignoresSafeArea())
+        .onPaper()
         .navigationTitle("Membership")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
@@ -346,7 +346,7 @@ private struct SettingsPage: View {
                     Button("Cancel") { model.undo() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.isSaving ? "Saving…" : "Save") {
+                    SaveButton(isSaving: model.isSaving) {
                         Task { if await model.save() { app.notice = Notice(words: "Saved.") } }
                     }
                     .disabled(model.isSaving)
@@ -392,7 +392,7 @@ private struct SettingsPage: View {
                     .disabled(model.form.formats == [format])
             }
         } header: {
-            Text("What it may pitch").font(.meta)
+            Text("What it may pitch").font(.label)
         }
         Section {
             Stepper(
@@ -425,7 +425,7 @@ private struct SettingsPage: View {
                 .font(.prose)
                 .lineLimit(3...12)
         } header: {
-            Text(name).font(.meta)
+            Text(name).font(.label)
         } footer: {
             if let help { Text(help).font(.meta) }
         }
@@ -669,15 +669,15 @@ private struct MemorySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isKeeping ? "Saving…" : "Save") { save() }
+                    SaveButton(isSaving: isKeeping) { save() }
                         .disabled(isKeeping || words.trimmed.count < 3)
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         .interactiveDismissDisabled(words != memory?.body ?? "")
     }
 

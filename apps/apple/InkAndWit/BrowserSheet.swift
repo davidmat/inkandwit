@@ -164,21 +164,24 @@ struct BrowserSheet: View {
         NavigationStack {
             Page(view: browser.view)
                 .ignoresSafeArea(edges: .bottom)
-                .safeAreaInset(edge: .bottom) { bar }
+                .safeAreaBar(edge: .bottom) { bar }
                 .navigationTitle(browser.host ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if browser.canGoBack {
                             Button("Back", systemImage: "chevron.backward") { browser.view.goBack() }
+                                .barSign()
                         }
                         Button("Reload", systemImage: "arrow.clockwise") { browser.reload() }
+                            .barSign()
                         Button("Open in Safari", systemImage: "safari") {
                             if let url = browser.view.url ?? URL(string: item.url) { openURL(url) }
                         }
+                        .barSign()
                     }
                 }
         }
@@ -212,8 +215,9 @@ struct BrowserSheet: View {
         }
         .padding(Theme.margin)
         .frame(maxWidth: .infinity)
-        .background(Ink.paper)
-        .overlay(alignment: .top) { Ink.inkLine.color.frame(height: 2) }
+        .floating()
+        .padding(.horizontal, Theme.margin)
+        .padding(.bottom, 8)
     }
 
     private func keep() {

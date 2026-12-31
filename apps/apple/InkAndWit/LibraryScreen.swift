@@ -112,7 +112,8 @@ struct LibraryToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Account", systemImage: "person.crop.circle") { app.showsAccount = true }
+            Button("Account", systemImage: "person") { app.showsAccount = true }
+                .barSign()
         }
         ToolbarItem(placement: .topBarTrailing) {
             // The one pink button of the app (decision 794).

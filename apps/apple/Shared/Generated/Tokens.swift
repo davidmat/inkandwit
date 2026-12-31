@@ -7,9 +7,11 @@ nonisolated enum Ink {
     static let paperRaised = InkColor(light: (0xFFFFFF, 1), dark: (0x18205A, 1))
     static let ink = InkColor(light: (0x1F3FB0, 1), dark: (0xF7F3EA, 1))
     static let inkReading = InkColor(light: (0x1A2F80, 1), dark: (0xECE8F6, 1))
-    static let inkMuted = InkColor(light: (0x4D66C2, 1), dark: (0xAAB0E0, 1))
+    static let inkMuted = InkColor(light: (0x4D66C2, 1), dark: (0xAAB0E0, 1),
+        strong: (light: (0x1A2F80, 1), dark: (0xECE8F6, 1)))
     static let inkLine = InkColor(light: (0x1F3FB0, 1), dark: (0x8FA2FF, 1))
-    static let hairline = InkColor(light: (0x1F3FB0, 0.28), dark: (0x8FA2FF, 0.32))
+    static let hairline = InkColor(light: (0x1F3FB0, 0.28), dark: (0x8FA2FF, 0.32),
+        strong: (light: (0x1F3FB0, 1), dark: (0x8FA2FF, 1)))
     static let skeleton = InkColor(light: (0x1F3FB0, 0.1), dark: (0x8FA2FF, 0.14))
     static let pink = InkColor(light: (0xFF7FB6, 1), dark: (0xFF7FB6, 1))
     static let onPink = InkColor(light: (0x10163A, 1), dark: (0x10163A, 1))
