@@ -3,6 +3,7 @@
  * has to, and asks no other site for anything. The app's own tests draw it in WebKit on a Mac.
  */
 import { readFile } from "node:fs/promises";
+import type { Block } from "@library/schema";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Drawn, Said } from "../reader/reader.ts";
@@ -167,6 +168,26 @@ it("draws the text of an entry from the API's whole answer, whatever became of i
     );
     expect(await page.locator("#text > *").count(), path).toBeGreaterThan(0);
   }
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
+});
+
+it("shows a picture the feed attaches above a text that has none, and never as a file", async () => {
+  const picture = { url: "https://pictures.test/lead.jpg", type: null, length: null };
+  const images = async (blocks: Block[]) => {
+    await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+      ...drawn,
+      blocks,
+      enclosures: [picture],
+      highlights: [],
+      entry: "https://a.test/",
+    });
+    expect(await page.locator("#text a").count()).toBe(0);
+    return page.locator("#text img").evaluateAll((all) => all.map((it) => it.getAttribute("src")));
+  };
+  const words = { type: "paragraph" as const, content: [{ text: "An excerpt." }] };
+  expect(await images([words])).toEqual([picture.url]);
+  const own = { type: "image" as const, src: "https://pictures.test/own.jpg", alt: "" };
+  expect(await images([words, own])).toEqual([own.src]);
   await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
 });
 
