@@ -123,6 +123,22 @@ describe("who comes back", () => {
     expect(months[0]?.weeks[0]?.members).toBe(5);
   });
 
+  it("lets nobody work out a small month from the total", async () => {
+    const month = Date.UTC(2013, 0, 1);
+    const next = Date.UTC(2013, 1, 1);
+    const at = next + 20 * DAY;
+    for (let n = 0; n < 5; n++) await memberAt(month + DAY);
+    for (let n = 0; n < 3; n++) await memberAt(next + DAY);
+    const few = await groups(env.DB, at);
+    expect(few.hidden).toBe(1);
+    expect(few.everyone).toEqual({ ...few.months[0], month: 0 });
+    // Two small months that hold six together say nothing about either.
+    for (let n = 0; n < 3; n++) await memberAt(Date.UTC(2012, 11, 2));
+    const more = await groups(env.DB, at);
+    expect(more).toMatchObject({ hidden: 2, everyone: { members: 11 } });
+    expect(more.months).toHaveLength(1);
+  });
+
   it("says how many are not counted, their library being in no store of its own", async () => {
     const month = Date.UTC(2015, 0, 1);
     const user = await createUser("Ivy");

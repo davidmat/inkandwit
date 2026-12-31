@@ -201,12 +201,15 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
     all.push({ month, members: joined.length, gone, weeks, firsts });
   }
 
-  const everyone = add(all);
   const big = (group: PortalGroup) => group.members >= GROUP_SMALLEST;
+  const months = all.filter(big);
+  const small = add(all.filter((group) => !big(group)));
   return {
-    everyone: everyone && big(everyone) ? everyone : null,
-    months: all.filter(big),
-    hidden: all.filter((group) => !big(group)).length,
+    // The small months are in it only when they hold enough members together: otherwise what is
+    // left of everyone without the months shown would be the figures of those few.
+    everyone: add(small && big(small) ? all : months),
+    months,
+    hidden: all.length - months.length,
     elsewhere: Number(others?.results[0]?.members) || 0,
     cost: {
       members: Number(cost?.results[0]?.members) || 0,

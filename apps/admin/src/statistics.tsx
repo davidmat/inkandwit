@@ -341,6 +341,8 @@ const ComesBack: FC<{ groups: PortalGroups }> = ({
     ...(everyone ? [{ name: "Everyone", group: everyone }] : []),
     ...months.map((group) => ({ name: MONTH.format(group.month), group })),
   ];
+  const shown = months.reduce((sum, group) => sum + group.members, 0);
+  const inTotal = everyone !== null && everyone.members > shown;
   const size = (group: PortalGroup) =>
     `${count(group.members)} members${group.gone ? `, ${count(group.gone)} left` : ""}`;
   return (
@@ -352,7 +354,7 @@ const ComesBack: FC<{ groups: PortalGroups }> = ({
         group. Your own account and the App Store reviewer's are not in it. A group of fewer than{" "}
         {GROUP_SMALLEST} members is not shown.
         {hidden > 0
-          ? ` ${count(hidden)} ${plural(hidden, "month is", "months are")} left out for that.`
+          ? ` ${count(hidden)} ${plural(hidden, "month is", "months are")} left out for that${inTotal ? ", and counted only in Everyone" : ", of Everyone too"}.`
           : ""}
         {elsewhere > 0
           ? ` ${count(elsewhere)} ${plural(elsewhere, "member is", "members are")} not counted here, because their library has not moved to a store of its own yet.`

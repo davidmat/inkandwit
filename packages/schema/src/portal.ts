@@ -397,6 +397,7 @@ export interface PortalGroup {
 }
 
 export interface PortalGroups {
+  /** With the months too small to show, when those hold enough members together. */
   everyone: PortalGroup | null;
   /** The newest first. */
   months: PortalGroup[];

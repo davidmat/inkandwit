@@ -1355,7 +1355,7 @@ describe("the pages", () => {
     expect(html).toContain('<h2 id="comes-back">Who comes back</h2>');
     expect(html).toContain('91%<div class="muted">20 of 22</div>');
     expect(html).toContain('36%<div class="muted">8 of 22 so far</div>');
-    expect(html).toContain("1 month is left out for that.");
+    expect(html).toContain("1 month is left out for that, of Everyone too.");
     expect(html).toContain("€0.58");
     // The headline figures, each with its line a day and what the line says in words.
     expect(html).toContain("<b>4</b>members now, 1 joined in these 7 days");
