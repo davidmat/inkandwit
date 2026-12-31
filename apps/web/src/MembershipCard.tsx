@@ -9,6 +9,7 @@
 import type { MembershipCard as Card } from "@library/schema";
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
+import { MARK } from "./mark-path";
 import "./membership-card.css";
 import { Wordmark } from "./Wordmark";
 import { monthOf } from "./when";
@@ -70,13 +71,11 @@ function Barcode({ digits }: { digits: string }) {
   );
 }
 
-/** The app's mark (decision 350): three book spines, the last one leaning. */
-function Spines({ className }: { className?: string }) {
+/** The app's mark (decision 1300): the wordmark's ampersand. */
+function Mark({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 64 64" aria-hidden="true">
-      <rect x="12" y="17" width="10" height="33" rx="1.5" />
-      <rect x="24.5" y="12" width="10" height="38" rx="1.5" />
-      <rect x="37" y="18" width="10" height="33" rx="1.5" transform="rotate(-16 42 50)" />
+      <path d={MARK} />
     </svg>
   );
 }
@@ -95,7 +94,7 @@ function Seal({ year }: { year: number }) {
           </textPath>
         </text>
       </svg>
-      <Spines className="mc-seal-mark" />
+      <Mark className="mc-seal-mark" />
     </div>
   );
 }
@@ -202,14 +201,10 @@ function Front({ card }: { card: Card }) {
   return (
     <div className="mc-face mc-front">
       <div className="mc-ink" aria-hidden="true">
-        <Spines className="mc-ghost" />
+        <Mark className="mc-ghost" />
       </div>
       <div className="mc-content">
         <header className="mc-head">
-          <span className="mc-mark">
-            <Spines className="mc-mark-pink" />
-            <Spines className="mc-mark-white" />
-          </span>
           <Wordmark misregistered className="mc-brand" />
           <span className="mc-kind">Membership card</span>
         </header>
@@ -264,7 +259,7 @@ function Back({ card }: { card: Card }) {
           <li>Understanding is not transferable.</li>
         </ul>
         <div className="mc-sticker" aria-hidden="true">
-          <Spines />
+          <Mark />
         </div>
         <div className="mc-code">
           <Barcode digits={digits} />

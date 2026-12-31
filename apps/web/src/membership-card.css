@@ -128,33 +128,12 @@
   opacity: 0.4;
 }
 
-/* Head: the mark, the word Library, and what this is. */
+/* Head: the wordmark, and what this is. */
 
 .mc-head {
   align-items: center;
   display: flex;
   gap: 2.2cqw;
-}
-
-.mc-mark {
-  display: block;
-  height: 9cqw;
-  position: relative;
-  width: 9cqw;
-}
-
-.mc-mark svg {
-  inset: 0;
-  position: absolute;
-}
-
-.mc-mark-pink {
-  fill: var(--pink);
-  transform: translate(calc(0.6cqw + var(--mx) * 0.4cqw), calc(0.4cqw + var(--my) * 0.4cqw));
-}
-
-.mc-mark-white {
-  fill: var(--on-plate);
 }
 
 .mc-head .mc-brand {
