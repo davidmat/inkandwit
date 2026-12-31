@@ -54,13 +54,13 @@ function handOffPage(name: string, link: string, nonce: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open the app · Ink &amp; Wit</title>
 <style nonce="${nonce}">
-  :root { color-scheme: light dark; --paper: #f7f3ea; --ink: #1f3fb0; --line: #1f3fb0; }
+  :root { color-scheme: light dark; --paper: #fafafa; --ink: #141414; --line: #141414; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px/1.5 "Bricolage Grotesque", system-ui, -apple-system, sans-serif; background: var(--paper); color: var(--ink); }
   main { max-width: 22rem; padding: 2rem; }
   h1 { font-size: 28px; line-height: 1.15; margin: 0 0 8px; }
   p { margin: 0 0 24px; overflow-wrap: anywhere; }
-  a { display: block; padding: 14px 20px; text-align: center; font-weight: 700; text-decoration: none; background: #ff7fb6; color: #10163a; border: 2px solid var(--line); border-radius: 14px; }
-  @media (prefers-color-scheme: dark) { :root { --paper: #10163a; --ink: #f7f3ea; --line: #8fa2ff; } }
+  a { display: block; padding: 14px 20px; text-align: center; font-weight: 700; text-decoration: none; background: #ff7fb6; color: #141414; border: 2px solid #ff7fb6; border-radius: 14px; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #121212; --ink: #f2f2f2; --line: #f2f2f2; } }
 </style>
 </head>
 <body>

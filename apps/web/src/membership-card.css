@@ -367,7 +367,7 @@
 }
 
 .mc-signature {
-  background-color: #f7f3ea;
+  background-color: #fafafa;
   background-image: repeating-linear-gradient(
     -45deg,
     rgba(31, 63, 176, 0.12) 0 2px,
@@ -433,7 +433,7 @@
 
 .mc-code {
   align-items: center;
-  background: #f7f3ea;
+  background: #fafafa;
   border-radius: 1cqw;
   color: #10163a;
   display: flex;

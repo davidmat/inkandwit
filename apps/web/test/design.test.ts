@@ -336,13 +336,14 @@ describe("the focus ring and placeholders (#373)", () => {
       };
     });
 
-  it("is 3:1 or more against the plate, its halftone dots, paper and raised paper", async () => {
+  it("is 3:1 or more against paper, raised paper and a tinted row", async () => {
     for (const theme of THEMES) {
       const page = await harness.open(named("library-reading"), "desktop", theme, "ready");
       try {
-        const plate = await token(page, "--plate");
-        const dot = over(await token(page, "--halftone"), plate);
-        // Tab from the top: the skip link, then the sidebar's controls, all on the plate.
+        // Tab from the top: the skip link, then the sidebar's controls. The sidebar is paper, and a
+        // row under the pointer or an open menu is tinted (decision 1200).
+        const paper = await token(page, "--paper");
+        const tint = await token(page, "--tint");
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         for (let i = 0; i < 6; i++) {
           await page.keyboard.press("Tab");
@@ -354,8 +355,8 @@ describe("the focus ring and placeholders (#373)", () => {
           expect(stop.style, `${theme}: ${stop.label}`).toBe("solid");
           expect(stop.width, `${theme}: ${stop.label}`).toBeGreaterThanOrEqual(3);
           for (const [surface, colour] of [
-            ["the plate", plate],
-            ["a halftone dot", dot],
+            ["paper", paper],
+            ["a tinted row", tint],
           ] as const) {
             expect(
               contrast(parse(stop.colour), colour),
@@ -1143,12 +1144,12 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
       const contents = page.getByRole("navigation", { name: "Membership sections" });
       const current = contents.locator('[aria-current="page"]');
       expect(await current.textContent()).toBe("About you");
-      // The part that is shown is marked as the open source is in Feeds: raised, with a line.
+      // The part that is shown is marked as the open source is in Feeds: tinted, with a line.
       const drawn = await current.evaluate((link) => {
         const style = getComputedStyle(link);
         return { fill: style.backgroundColor, line: style.boxShadow };
       });
-      expect(parse(drawn.fill)).toEqual(await token(page, "--paper-raised"));
+      expect(parse(drawn.fill)).toEqual(await token(page, "--tint"));
       expect(drawn.line).toContain("inset");
       // The page keeps its name, and the part starts level with the list.
       expect(await page.locator(".page-header h1").textContent()).toBe("Membership");
@@ -1728,11 +1729,11 @@ describe("the Library's states keep their place (#382)", () => {
       try {
         const notice = offline.locator(".failure");
         await notice.waitFor();
-        // Nothing went wrong: a status, in the frame's own ink, not an alert in red.
+        // Nothing went wrong: a status, in a card's own quiet frame, not an alert in red.
         expect(await notice.locator('[role="status"]').count(), theme).toBe(1);
         expect(await offline.locator('[role="alert"]').count(), theme).toBe(0);
         const frame = parse(await notice.evaluate((el) => getComputedStyle(el).borderTopColor));
-        expect(frame, theme).toEqual(await token(offline, "--ink-line"));
+        expect(frame, theme).toEqual(await token(offline, "--hairline"));
         expect(frame, theme).not.toEqual(await token(offline, "--danger"));
         await expect(notice.getByRole("button", { name: "Try again" }).count()).resolves.toBe(1);
       } finally {
@@ -1960,7 +1961,7 @@ describe("what opens from the account menu is in sight (#469)", () => {
         try {
           const dialog = page.getByRole("dialog", { name: "2 changes have not been sent" });
           const drawn = await dialog.evaluate((el) => ({
-            // Inside the sidebar it took the plate's white for its words, on its own card.
+            // It is a card of the page's, whatever the sidebar is printed on.
             inSidebar: el.closest(".sidebar") !== null,
             card: getComputedStyle(el).backgroundColor,
             title: getComputedStyle(el.querySelector("h2") as Element).color,
@@ -1975,7 +1976,7 @@ describe("what opens from the account menu is in sight (#469)", () => {
           expect(parse(drawn.title), where).toEqual(ink);
           expect(parse(drawn.words), where).toEqual(ink);
           expect(parse(drawn.close), where).not.toEqual(parse(drawn.card));
-          // The focus ring is the page's, not the white one of the plate.
+          // The focus ring is the page's.
           expect(drawn.ring, where).toBe(drawn.page);
           // The dimmed page is under it, a notice at its foot too.
           const covered = await page.evaluate(() => {
@@ -3700,7 +3701,7 @@ describe("pink is Add and what is the member's own (#363)", () => {
     }
   });
 
-  it("draws what is chosen one way: filled with the ink", async () => {
+  it("draws what is chosen one way: filled with the blue", async () => {
     const chosen: [screen: string, selector: string][] = [
       ["encyclopedia", ".chips.kinds .chip.filled"],
       ["periodicals-entry", '.segmented button[aria-pressed="true"]'],
@@ -3750,7 +3751,7 @@ describe("pink is Add and what is the member's own (#363)", () => {
     }
   });
 
-  it("prints links in the ink in both themes, never in pink", async () => {
+  it("prints links in the blue in both themes, never in pink", async () => {
     for (const theme of THEMES) {
       // The Archive ends on a link in a sentence: "Deleted items wait in Deleted…".
       const page = await harness.open(named("library-stacks"), "desktop", theme, "ready");
