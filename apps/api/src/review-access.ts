@@ -50,6 +50,23 @@ const keep = (db: D1Database, value: Access, at: number) =>
     )
     .bind(REVIEW_SETTING, JSON.stringify(value), at);
 
+/**
+ * As `keep`, for a new account: while the setting names one that is open, the value is null, which
+ * the column refuses, so the whole batch is undone and no second account is made.
+ */
+const keepFirst = (db: D1Database, value: Access, at: number) =>
+  db
+    .prepare(
+      `INSERT INTO portal_settings (key, value, updated_at)
+       SELECT ?1, CASE WHEN EXISTS (
+         SELECT 1 FROM portal_settings s
+         JOIN users u ON u.id = json_extract(s.value, '$.userId')
+         WHERE s.key = ?1 AND u.admin = 0 AND u.paused_at IS NULL
+       ) THEN NULL ELSE ?2 END, ?3 WHERE true
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(REVIEW_SETTING, JSON.stringify(value), at);
+
 const endSessions = (db: D1Database, userId: string) =>
   db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId);
 
@@ -98,18 +115,24 @@ export async function openReview(
   );
   if ((await invite.run()).meta.changes !== 1)
     return { error: "The ceiling on members is reached. Raise it under Invites.", status: 409 };
-  await db.batch([
-    ...newAccount(
-      db,
-      { id: userId, name: REVIEW_NAME, inviteId, invites: 0 },
-      keep(db, { userId, passwordHash, openedAt: at }, at),
-      at,
-    ),
-    db
-      .prepare("UPDATE invites SET used_at = ?, used_by = ? WHERE id = ?")
-      .bind(at, userId, inviteId),
-    auditRecord(db, actor, "review.open", userId, {}, at),
-  ]);
+  try {
+    await db.batch([
+      ...newAccount(
+        db,
+        { id: userId, name: REVIEW_NAME, inviteId, invites: 0 },
+        keepFirst(db, { userId, passwordHash, openedAt: at }, at),
+        at,
+      ),
+      db
+        .prepare("UPDATE invites SET used_at = ?, used_by = ? WHERE id = ?")
+        .bind(at, userId, inviteId),
+      auditRecord(db, actor, "review.open", userId, {}, at),
+    ]);
+  } catch (error) {
+    // Pressed twice: the other press made the account and showed its password.
+    if (!(await portalReview(db)).open) throw error;
+    return { error: "It was opened a moment ago. Make a new password to see one.", status: 409 };
+  }
   await fill(env, userId);
   return { username: REVIEW_USERNAME, password };
 }
@@ -132,12 +155,15 @@ async function fill(env: Env, userId: string): Promise<void> {
 export async function closeReview(env: Env, actor: Actor): Promise<{ ok: true } | Problem> {
   const held = await access(env.DB);
   if (!held || held.closed) return { error: "There is no way in to close.", status: 404 };
+  // The account first: from then on the password opens nothing, whatever becomes of the rest, and
+  // a removal that is refused leaves the way in as it was, to be closed again.
+  const removed = await changeMember(env.DB, actor, "remove", held.userId);
+  if ("error" in removed) return removed;
   await env.DB.batch([
     auditRecord(env.DB, actor, "review.close", held.userId),
     env.DB.prepare("DELETE FROM portal_settings WHERE key = ?").bind(REVIEW_SETTING),
     endSessions(env.DB, held.userId),
   ]);
   forgetSessions();
-  const removed = await changeMember(env.DB, actor, "remove", held.userId);
-  return "error" in removed ? removed : { ok: true };
+  return { ok: true };
 }

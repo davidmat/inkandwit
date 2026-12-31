@@ -145,6 +145,52 @@ describe("the way in for the App Store's reviewer", () => {
     expect(row?.removal_at).toBeGreaterThan(Date.now());
   });
 
+  it("stays open, to be closed again, when the account could not be removed", async () => {
+    const { username, password } = await open();
+    const failing = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "batch") return () => Promise.reject(new Error("no answer"));
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(closeReview({ ...testEnv, DB: failing }, actor)).rejects.toThrow("no answer");
+    expect((await portalReview(env.DB)).open).toBe(true);
+    expect((await signIn(username, password)).status).toBe(200);
+    expect(await closeReview(testEnv, actor)).toEqual({ ok: true });
+  });
+
+  it("makes one account when it is opened twice at once", async () => {
+    const accounts = async () =>
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE name = ?")
+          .bind(REVIEW_NAME)
+          .first<{ n: number }>()
+      )?.n ?? 0;
+    const before = await accounts();
+    // The second press looks before the first one has written, and writes after it.
+    let ran = false;
+    let first: Awaited<ReturnType<typeof open>> | undefined;
+    const overtaken = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "batch")
+          return async (statements: D1PreparedStatement[]) => {
+            if (!ran) {
+              ran = true;
+              first = await open();
+            }
+            return target.batch(statements);
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    expect(await openReview({ ...testEnv, DB: overtaken }, actor)).toMatchObject({ status: 409 });
+    expect(await accounts()).toBe(before + 1);
+    expect((await signIn(first?.username ?? "", first?.password ?? "")).status).toBe(200);
+    await closeReview(testEnv, actor);
+  });
+
   it("never opens an admin's account, whatever the setting names", async () => {
     const { username, password } = await open();
     const account = await holder();
