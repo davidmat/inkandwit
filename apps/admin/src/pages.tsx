@@ -55,6 +55,7 @@ export type Section =
   | "feeds"
   | "shared"
   | "stores"
+  | "app-review"
   | "models"
   | "jobs"
   | "audit";
@@ -112,6 +113,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/members", "Members", "members")}
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
+            {nav("/app-review", "App review", "app-review")}
             {nav("/reports", "Reports", "reports")}
             {nav("/data-requests", "Data requests", "data-requests")}
             {nav("/fair-use", "Fair use", "fair-use")}
@@ -172,6 +174,9 @@ const ACTIONS: Record<string, string> = {
   "request.decline": "Declined a request",
   "requests.set": "Opened or closed the request form",
   "ways.google": "Turned signing in with Google on or off",
+  "review.open": "Opened the way in for Apple's reviewer",
+  "review.password": "Gave Apple's reviewer a new password",
+  "review.close": "Closed the way in for Apple's reviewer",
   "job.run": "Ran a background job",
   "store.move": "Asked for a library to be moved into its store",
   "letters.resend": "Sent failed work again",

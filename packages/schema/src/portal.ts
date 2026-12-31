@@ -512,6 +512,13 @@ export interface ReportCopy {
   bytes: ArrayBuffer;
 }
 
+/** The demo account with a password, for whoever reviews the iPhone app at Apple. */
+export type PortalReview = { open: false } | { open: true; username: string; openedAt: number };
+export interface ReviewOpened {
+  username: string;
+  password: string;
+}
+
 /** How members sign in beside a passkey, which is always on (decision 818). */
 export interface PortalWays {
   /**
@@ -695,6 +702,13 @@ export interface AdminApi {
    */
   setGoogle(token: string, on: boolean): Promise<Answer<PortalWays | Failed>>;
 
+  /** Whether the App Store's reviewer has a way in (decision 1252). */
+  review(token: string): Promise<Answer<PortalReview>>;
+  /** Opens it, or gives it a new password while it is open. The answer has the password, once. */
+  openReview(token: string): Promise<Answer<ReviewOpened | Failed>>;
+  /** Closes it and removes its demo account. */
+  closeReview(token: string): Promise<Answer<{ ok: true } | Failed>>;
+
   /** Every background job with its latest run. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
@@ -805,6 +819,9 @@ export const ADMIN_API_METHODS = [
   "setRequestsOpen",
   "ways",
   "setGoogle",
+  "review",
+  "openReview",
+  "closeReview",
   "jobs",
   "runJob",
   "stores",

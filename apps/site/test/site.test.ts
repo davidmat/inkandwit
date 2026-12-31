@@ -22,6 +22,7 @@ const PAGES = [
   "index.html",
   "privacy.html",
   "terms.html",
+  "support.html",
   "404.html",
   ...ANSWERS.map((name) => `${name}.html`),
 ];
@@ -41,11 +42,11 @@ describe("who answers for the data (decision 967)", () => {
   };
 
   it("is named by the deploy, escaped, with an address to write to", () => {
-    for (const page of ["privacy.html", "terms.html"]) {
+    for (const page of ["privacy.html", "terms.html", "support.html"]) {
       const text = withController(repo(`apps/site/${page}`), controllerOf(named));
       expect(text, page).toContain('<a href="mailto:ada@example.test">ada@example.test</a>');
       expect(text, page).not.toContain("<!-- controller");
-      expect(text, page).not.toContain("no public contact address");
+      expect(text, page).not.toMatch(/no public (contact )?address/);
     }
     expect(withController("<!-- controller: who -->", controllerOf(named))).toContain(
       "is Ada &lt;A.&gt; Byron &amp; Lovelace, a private person and not a company, called the owner",
@@ -72,8 +73,8 @@ describe("who answers for the data (decision 967)", () => {
     expect(warned).toHaveBeenCalledTimes(2);
     warned.mockRestore();
     // The pages as built here, where nothing is set.
-    for (const page of ["privacy.html", "terms.html"]) {
-      expect(html(page), page).toContain("no public contact address yet");
+    for (const page of ["privacy.html", "terms.html", "support.html"]) {
+      expect(html(page), page).toMatch(/no public (contact )?address yet/);
       expect(html(page), page).not.toMatch(/<!-- controller|mailto:/);
     }
     expect(html("privacy.html")).toContain("the one person who runs inkandwit.app");
@@ -230,10 +231,11 @@ describe("built pages", () => {
   it("links to the privacy page, the terms and the docs", () => {
     const text = html("index.html");
     expect(text).toContain('href="/privacy"');
-    // Every page's foot leads to both, and each of the two to the other.
+    // Every page's foot leads to them and to the support page, which the App Store names.
     for (const page of PAGES) {
       expect(html(page), page).toContain('href="/privacy"');
       expect(html(page), page).toContain('href="/terms"');
+      expect(html(page), page).toContain('href="/support"');
     }
     expect(text).toContain("https://docs.inkandwit.app/");
     expect(text).not.toContain("davidmat.github.io");
@@ -315,7 +317,14 @@ describe("accessibility", () => {
     server?.close();
   });
 
-  const ROUTES = ["/", "/privacy", "/terms", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
+  const ROUTES = [
+    "/",
+    "/privacy",
+    "/terms",
+    "/support",
+    "/not-a-page",
+    ...ANSWERS.map((name) => `/${name}`),
+  ];
 
   it.each(ROUTES)("%s loads under its content security policy", async (path) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

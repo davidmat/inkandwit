@@ -5677,6 +5677,32 @@ button.large.with-google {
   text-align: center;
 }
 
+/* The demo account's form, closed up under the ways in for members (decision 1252). */
+.sign-in-password {
+  margin: 4px 0 0;
+}
+
+.sign-in-password > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  text-align: center;
+}
+
+.sign-in-password form {
+  margin-top: 14px;
+}
+
+/* Outlined, as Google's: the card's pink stays with the passkey, which is the members' way in. */
+.welcome .sign-in-password button[type="submit"]:enabled {
+  background: transparent;
+  border-color: var(--line-control);
+  color: var(--ink);
+}
+
+.welcome .sign-in-password button[type="submit"]:enabled:hover {
+  background: var(--tint);
+}
+
 /* An address keeps its line: on a narrow screen the state and the action go under it. */
 .invitation-row .grow {
   flex: 1 1 12rem;

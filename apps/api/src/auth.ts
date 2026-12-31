@@ -35,6 +35,7 @@ import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
 import { sendRecovery } from "./recovery";
+import { reviewSignIn } from "./review-sign-in";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -221,13 +222,13 @@ export async function takeChallenge(db: D1Database, id: string, purpose: "regist
  * (decision 807). A passkey that proved presence alone signs in, and leaves it empty. A session
  * that a round trip to Google began records that instead (`google_at`, decision 817). The session
  * this browser held before, if any, ends, so confirming with a passkey leaves one session, not
- * two.
+ * two. One that the reviewer's password began (`review-sign-in.ts`) records neither check.
  */
 export async function startSession(
   c: Context<AppEnv>,
   userId: string,
   verified: boolean,
-  by: "google" | { passkey: string },
+  by: "google" | "password" | { passkey: string },
 ) {
   const token = randomToken();
   const at = now();
@@ -249,9 +250,9 @@ export async function startSession(
       userId,
       at,
       at + SESSION_TTL_MS,
-      by !== "google" && verified ? at : null,
+      typeof by === "object" && verified ? at : null,
       by === "google" ? at : null,
-      by === "google" ? null : by.passkey,
+      typeof by === "object" ? by.passkey : null,
     ),
   ]);
   setCookie(c, SESSION_COOKIE, token, {
@@ -269,6 +270,7 @@ export const auth = new Hono<AppEnv>();
 // 811). Each sign-in and each registration is two calls, so the limits allow half as many.
 auth.use("/register/*", limitByAddress("REGISTER_LIMIT"));
 auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/review/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
 // What the sign-in card offers, and the start of a round trip to Google (decision 816). The
@@ -278,6 +280,7 @@ auth.use("/google/start", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/sign-out", limitByAddress("DOOR_LIMIT"));
 auth.get("/ways", signInOffer);
 auth.post("/google/start", startGoogle);
+auth.post("/review/sign-in", reviewSignIn);
 auth.get("/google/callback", finishGoogle);
 
 // What a link to `/register` is for, so the page asks for a name only when it makes an account.

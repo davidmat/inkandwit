@@ -59,6 +59,7 @@ const sections = [
     text: "Operations",
     items: [
       { text: "Deploys and workflows", link: "/operations" },
+      { text: "App Store", link: "/app-store" },
       { text: "Backups and restores", link: "/backups" },
       { text: "Security", link: "/security" },
       { text: "What is kept, and for how long", link: "/retention" },
