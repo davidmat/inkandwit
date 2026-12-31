@@ -38,7 +38,6 @@ import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
-import { plainOrNone } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
@@ -111,8 +110,7 @@ export function toItem(row: ItemRow): Item {
     site: row.site,
     language: row.language,
     status: row.status,
-    // A row from before a fault of ours was kept as a sentence still holds the error's words.
-    error: plainOrNone(row.error),
+    error: row.error,
     shelf: row.shelf,
     shelfChangedAt: row.shelf_changed_at,
     shelfChangedBy: row.shelf_changed_by,

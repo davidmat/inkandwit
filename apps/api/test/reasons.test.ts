@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { Library } from "../src/library";
 import { MAX_ATTEMPTS } from "../src/pipeline";
 import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
 import { call, createUser, drainQueue, noFetch } from "./helpers";
@@ -90,5 +91,11 @@ describe("why a stage failed, as a member is told", () => {
       .bind("D1_ERROR: x_capture_posts is not in a member's store (decision 1004)", id)
       .run();
     expect(await answered(ada.cookie, id)).toMatchObject({ status: "failed", error: OUR_FAULT });
+    const list = (await (await call("/items", { cookie: ada.cookie })).json()) as {
+      items: { id: string; error: string | null }[];
+    };
+    expect(list.items.find((item) => item.id === id)?.error).toBe(OUR_FAULT);
+    // The library's own reading of the row, which the activity log's undo keeps, is the row's.
+    expect((await new Library(env.DB, ada.id).getItem(id))?.error).toContain("D1_ERROR");
   });
 });
