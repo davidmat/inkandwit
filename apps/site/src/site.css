@@ -16,20 +16,20 @@
 @import "@fontsource/spectral/800-italic.css";
 
 :root {
-  --paper: #f7f3ea;
+  --paper: #fafafa;
   --paper-raised: #ffffff;
-  --ink: #1f3fb0;
-  --ink-reading: #1a2f80;
-  --ink-muted: #4d66c2;
-  --ink-line: #1f3fb0;
+  --ink: #141414;
+  --ink-reading: #1f1f1f;
+  --ink-muted: #6b6b6b;
+  --ink-line: #141414;
   --pink: #ff7fb6;
-  --on-pink: #10163a;
-  --mark: #ff9cc8;
-  --mark-ink: #1a2f80;
+  --on-pink: #141414;
+  --mark: #ffc4de;
+  --mark-ink: #141414;
   --plate: #2f5ae0;
   --on-plate: #ffffff;
   --focus: #d6337a;
-  --hairline: rgba(31, 63, 176, 0.28);
+  --hairline: #e2e2e2;
   --halftone: rgba(255, 255, 255, 0.22);
   /* The blue that is printed over pink where the two inks are shown side by side. */
   --overprint-blue: #2f5ae0;
@@ -59,19 +59,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #10163a;
-    --paper-raised: #18205a;
-    --ink: #f7f3ea;
-    --ink-reading: #ece8f6;
-    --ink-muted: #aab0e0;
-    --ink-line: #8fa2ff;
-    --mark: #5a2a5c;
+    --paper: #121212;
+    --paper-raised: #1c1c1c;
+    --ink: #f2f2f2;
+    --ink-reading: #e4e4e4;
+    --ink-muted: #a6a6a6;
+    --ink-line: #f2f2f2;
+    --mark: #7a2450;
     --mark-ink: #ffffff;
-    --plate: #1a2466;
+    --plate: #2348c4;
     --focus: #ff9cc8;
-    --hairline: rgba(143, 162, 255, 0.32);
-    --halftone: rgba(255, 255, 255, 0.12);
-    --overprint-blue: #8fa2ff;
+    --hairline: #2e2e2e;
+    --halftone: rgba(255, 255, 255, 0.16);
+    --overprint-blue: #5b8dff;
     color-scheme: dark;
   }
 }
@@ -428,7 +428,7 @@ mark {
   }
 }
 
-/* The stamp: a pink disc with a blue edge, struck a little askew across the frame. */
+/* The stamp: a pink disc with an inked edge, struck a little askew across the frame. */
 
 .stamp {
   height: auto;
@@ -484,13 +484,14 @@ mark {
   text-wrap: balance;
 }
 
-/* The running band: the places in the building, on a pink strip with a blue edge. */
+/* The running band: the places in the building, in ink on paper with a pink dot between
+   them (decision 1200). */
 
 .ticker {
   align-items: center;
-  background: var(--pink);
+  background: var(--paper);
   border-block: 2px solid var(--ink-line);
-  color: var(--on-pink);
+  color: var(--ink);
   display: flex;
   font-size: clamp(22px, 2.9vw, 40px);
   font-variation-settings: "opsz" 96;
@@ -514,7 +515,7 @@ mark {
 }
 
 .ticker-run span::after {
-  background: var(--on-pink);
+  background: var(--pink);
   border-radius: 50%;
   content: "";
   height: 0.26em;
@@ -523,7 +524,7 @@ mark {
 }
 
 /* Bands. A band is paper unless it is a plate (flooded blue, with its halftone dot) or a field
-   (flooded pink). Text on a field is on-pink, and a blue edge lies between pink and plate. */
+   (flooded pink). Text on a field is on-pink, and an inked edge lies between pink and plate. */
 
 .band {
   overflow-x: clip;
@@ -574,7 +575,7 @@ mark {
   color: inherit;
 }
 
-/* Section headlines: poster size, each with the pink plate a little right of and below the blue. */
+/* Section headlines: poster size, each with the pink plate a little right of and below the ink. */
 
 .headline {
   font-size: clamp(48px, 8.4vw, 124px);
@@ -853,18 +854,6 @@ mark {
   width: clamp(46px, 5.2vw, 74px);
 }
 
-.field .step-no {
-  background: var(--plate);
-  border-color: var(--on-pink);
-  box-shadow: 3px 3px 0 var(--on-pink);
-  color: var(--on-plate);
-}
-
-.plate .step-no {
-  border-color: var(--on-pink);
-  box-shadow: 3px 3px 0 var(--on-pink);
-}
-
 .step-lead {
   font-size: clamp(23px, 2.5vw, 34px);
   font-variation-settings: "opsz" 48;
@@ -985,26 +974,6 @@ mark {
   margin-right: 0.4em;
 }
 
-.field .shot img {
-  border-color: var(--on-pink);
-  box-shadow: calc(var(--print) + 2px) calc(var(--print) + 2px) 0 var(--on-pink);
-}
-
-/* On the plate the second print is pink, with its dark edge between the pink and the blue. */
-.plate .shot img {
-  border-color: var(--on-pink);
-  box-shadow:
-    calc(var(--print) + 2px) calc(var(--print) + 2px) 0 -2px var(--pink),
-    calc(var(--print) + 2px) calc(var(--print) + 2px) 0 0 var(--on-pink);
-}
-
-.field .shot figcaption,
-.field .shot figcaption b,
-.plate .shot figcaption,
-.plate .shot figcaption b {
-  color: inherit;
-}
-
 /* On a phone the picture is the phone's screen, at about its own size. */
 @media (max-width: 640px) {
   .shot {
@@ -1100,7 +1069,7 @@ mark {
   }
 }
 
-/* Asking for an invitation: a request slip on the plate, with the pink of the invitation printed
+/* Asking for an invitation: a request slip on the paper, with the pink of the invitation printed
    behind it. The slip's button is blue: the cover's Sign in stays the page's one pink action. */
 
 .ask-grid {
@@ -1121,17 +1090,13 @@ mark {
 
 .request-slip {
   background: var(--paper-raised);
-  border: 2px solid var(--on-pink);
+  border: 2px solid var(--ink-line);
   border-radius: var(--radius-card);
   box-shadow: var(--print) var(--print) 0 var(--pink);
   color: var(--ink);
   display: grid;
   gap: 20px;
   padding: clamp(20px, 2.6vw, 32px);
-}
-
-.plate .request-slip :focus-visible {
-  outline-color: var(--focus);
 }
 
 .request-slip-head {
@@ -1387,7 +1352,7 @@ mark {
   line-height: 0.98;
   margin-bottom: 16px;
   margin-left: var(--hang);
-  /* The one misregistration on the page: the pink plate, a little right of and below the blue. */
+  /* The one misregistration on the page: the pink plate, a little right of and below the ink. */
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
 }
 
@@ -1486,7 +1451,7 @@ mark {
       transform 80ms ease-out;
   }
 
-  /* The pink plate first, out of register; then the blue; then the pink slides home. */
+  /* The pink plate first, out of register; then the ink; then the pink slides home. */
   .wordmark-pink {
     animation: plate-pink 1250ms linear backwards;
   }

@@ -17,8 +17,8 @@ import { clickSave, drawnHighlights, launch, serve } from "../test/browser.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Riso tokens (docs/design/riso-tokens.json). */
-const PAPER = "#f7f3ea";
-const INK = "#1f3fb0";
+const PAPER = "#fafafa";
+const INK = "#141414";
 const PLATE = "#2f5ae0";
 
 /** The drawn "ink & wit" wordmark (docs/brand.md, decision 581). */
