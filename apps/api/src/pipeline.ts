@@ -45,6 +45,7 @@ import {
 import { describeCapture } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
+import { plainReason } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
@@ -624,7 +625,10 @@ export async function handleBatch(
       const lasting = error instanceof StageSkipped || error instanceof NoRoom;
       const final =
         lasting || message.attempts >= (message.body.again ? ATTEMPTS_AGAIN : MAX_ATTEMPTS);
-      const reason = error instanceof Error ? error.message : String(error);
+      const words = error instanceof Error ? error.message : String(error);
+      // A fault of ours is kept as the app's sentence, and its own words go to the log.
+      const reason = plainReason(words);
+      if (reason !== words) console.error(`Stage ${message.body.stage} failed: ${words}`);
       const body = message.body;
       if (
         body.stage === "index" ||
