@@ -17,7 +17,9 @@ import {
   XApiError,
   XReadInProgress,
   xApiFor,
+  xArticleLacksText,
   xCapture,
+  xPostsToday,
 } from "../src/integrations/x-api";
 import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
@@ -25,6 +27,8 @@ import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh
 import { Ledger } from "../src/ledger";
 import { Library } from "../src/library";
 import { X_POST_UNAVAILABLE } from "../src/pipeline";
+import { useStoreBindings } from "../src/store/member-store";
+import { libraryOf } from "../src/store/remote";
 import {
   call,
   createUser,
@@ -35,6 +39,7 @@ import {
   testEnv,
   withPortalSetting,
 } from "./helpers";
+import { moveToStore } from "./store-copy";
 
 beforeEach(() => {
   resetModels();
@@ -371,6 +376,53 @@ describe("saving a link to an X post", () => {
       expect(await read(newPostId())).not.toBeNull();
       expect(await booked(ada.id)).toMatchObject({ rows: 2, posts: 4 });
     });
+  });
+
+  it("saves a post for a member whose library is in a store of their own", async () => {
+    // The kept posts, the claims and the day's count are beside the register (decision 1004). A
+    // save hands the capture its member's library, which for this member is a store: on
+    // production the first such save failed with the store's refusal (31 December 2026).
+    const id = newPostId();
+    const x = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "A post for a library in its store.")] }
+        : null,
+    );
+    const ada = await createUser();
+    await moveToStore(ada.id);
+    const flag = (store: string) =>
+      env.DB.prepare("UPDATE users SET store = ? WHERE id = ?").bind(store, ada.id).run();
+    useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST }));
+    await flag("own");
+    try {
+      const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+      await drainQueue({ ...noFetch, xApi: x.api });
+      const item = (await (await call(`/items/${saved.id}`, { cookie: ada.cookie })).json()) as {
+        status: string;
+        error: string | null;
+      };
+      expect(item).toMatchObject({ status: "ready", error: null });
+      // Kept once, beside the register, and nothing of it in the database's library tables.
+      const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_captures WHERE post_id = ?")
+        .bind(id)
+        .first<{ n: number }>();
+      expect(kept?.n).toBe(1);
+      const here = await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+        .bind(ada.id)
+        .first<{ n: number }>();
+      expect(here?.n).toBe(0);
+      // The route's own question about an Article is asked of the register too.
+      expect(
+        await xArticleLacksText(
+          libraryOf(testEnv, ada.id, "own"),
+          `https://x.com/adalovelace/status/${id}`,
+        ),
+      ).toBe(false);
+      expect(await xPostsToday(libraryOf(testEnv, ada.id, "own"))).toBeGreaterThan(0);
+    } finally {
+      await flag("shared");
+      useStoreBindings(null);
+    }
   });
 
   it("gives a member's hold back when the deployment has read its posts for the day", async () => {

@@ -16,6 +16,7 @@ import {
 } from "@library/extractor/server";
 import type { IntegrationFailure } from "@library/schema";
 import { xPost } from "@library/schema/urls";
+import { registerOf } from "../store/database";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
 const API = "https://api.x.com/2";
@@ -875,11 +876,14 @@ export interface XCaptureOptions {
  * read its posts for the day, or X has nothing to give (the caller then fetches the page).
  */
 export async function xCapture(
-  db: D1Database,
+  library: D1Database,
   api: XApi | null,
   url: string,
   { now = Date.now(), waitMs = WAIT_MS, reader, edited = false }: XCaptureOptions = {},
 ): Promise<string | null> {
+  // A save hands in its member's library, which may be a store of the member's own: the kept
+  // posts, the claims and the day's count are beside the register, never in a store.
+  const db = registerOf(library);
   const target = xPost(new URL(url));
   // X is not asked for an id no post can have: it would answer that the request is wrong.
   if (!target || !api || !POST_ID.test(target.id)) return null;
@@ -1010,7 +1014,9 @@ function videoNotAsked(thread: XPostData[]): boolean {
  * A link to it saved again is then read again into the item the owner has (decision 752), since
  * X may have the text by now.
  */
-export async function xArticleLacksText(db: D1Database, url: string): Promise<boolean> {
+export async function xArticleLacksText(library: D1Database, url: string): Promise<boolean> {
+  // Asked by a save's route, which may be answered in its member's own store.
+  const db = registerOf(library);
   let target: ReturnType<typeof xPost>;
   try {
     target = xPost(new URL(url));
@@ -1169,7 +1175,8 @@ export function xApiFor(
 }
 
 /** Posts read from X today (UTC), every member and the app's own upkeep together. */
-export async function xPostsToday(db: D1Database, at = Date.now()): Promise<number> {
+export async function xPostsToday(library: D1Database, at = Date.now()): Promise<number> {
+  const db = registerOf(library);
   const row = await db
     .prepare("SELECT posts FROM x_reads WHERE day = ?")
     .bind(today(at))

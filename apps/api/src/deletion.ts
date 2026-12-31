@@ -8,7 +8,7 @@ import type { Item, SyncedEntity } from "@library/schema";
 import { passingPrefix } from "./account-removal";
 import { changeRow } from "./changes";
 import { wordsAbout } from "./forget";
-import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
+import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "./library";
 import { addStored } from "./storage";
 import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
@@ -186,7 +186,7 @@ export class Deletion {
       .first<ItemRow>();
     if (!row) return "missing";
     const item = toItem(row);
-    const { id: _id, ...itemFields } = item;
+    const { id: _id, ...itemFields } = rowItem(row);
     const changes = [changeRow(this.db, this.userId, "item", itemId, itemFields)];
     for (const { entity, table, id } of restored) {
       const current = await this.db
