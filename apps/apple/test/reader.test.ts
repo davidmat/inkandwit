@@ -18,6 +18,7 @@ const TYPES: Record<string, string> = {
 type Bridge = {
   inkAndWit: {
     draw(drawn: Drawn): void;
+    open(content: string, head: string, layout: string): void;
     show(highlights: Drawn["highlights"]): void;
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
@@ -141,6 +142,31 @@ it("draws an entry with what its feed attaches, and says why its page is not the
   ]);
   await page.evaluate(() => (window as unknown as Bridge).inkAndWit.note(""));
   expect(await page.locator("#head .note").count()).toBe(0);
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
+});
+
+it("draws the text of an entry from the API's whole answer, whatever became of its page", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const answers = Object.entries<{ page: string; blocks: unknown[] }>(demo.answers).filter(
+    ([path]) => /^\/entries\/.+\/content/.test(path),
+  );
+  expect(answers.map(([, { page }]) => page)).toContain("failed");
+  for (const [path, answer] of answers) {
+    await page.evaluate(
+      ([content, head]) => (window as unknown as Bridge).inkAndWit.open(content, head, "null"),
+      [
+        JSON.stringify(answer),
+        JSON.stringify({
+          title: path,
+          byline: "",
+          highlights: [],
+          size: "medium",
+          entry: "https://a.test/",
+        }),
+      ] as const,
+    );
+    expect(await page.locator("#text > *").count(), path).toBeGreaterThan(0);
+  }
   await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), drawn);
 });
 

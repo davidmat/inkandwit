@@ -179,6 +179,16 @@ function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
 }
 
 const bridge = {
+  /**
+   * Draws what Swift hands over as it came: the API's answer for an item or an entry, whose `page`
+   * says whether its full page was read, or an Encyclopedia page as `{ written }`.
+   */
+  open(content: string, head: string, layout: string): void {
+    const { blocks, enclosures, written } = JSON.parse(content);
+    const about = JSON.parse(head);
+    bridge.draw({ ...about, blocks, enclosures, page: written, layout: JSON.parse(layout) });
+  },
+
   draw(drawn: Drawn): void {
     const { title, byline, highlights, offset, size, entry, enclosures = [], note, lede } = drawn;
     const given = drawn.blocks ?? [];

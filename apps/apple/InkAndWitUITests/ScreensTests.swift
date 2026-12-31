@@ -193,6 +193,9 @@ final class ScreensTests: XCTestCase {
         row.tap()
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
         XCTAssert(text(app, "The full page could not be read").waitForExistence(timeout: 30))
+        let sent = app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'covers the plane without ever repeating'"))
+        XCTAssert(sent.firstMatch.waitForExistence(timeout: 15), "the entry has no text")
         sleep(2)
         picture("entry", dark: false)
         app.buttons["Save"].tap()
