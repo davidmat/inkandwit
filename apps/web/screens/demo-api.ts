@@ -339,6 +339,7 @@ export const demoApi: Api = {
   deleteMemory: () => fail(),
   pushKey: () => ok({ publicKey: "BDemoKeyForTheScreensHarnessOnly", apps: true }),
   pushDevices: () => data({ devices: F.PUSH_DEVICES }, { devices: [] }),
+  openedPage: async () => {},
   reportClientError: async () => {},
   addPushDevice: () => fail(),
   removePushDevice: () => fail(),

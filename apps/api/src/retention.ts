@@ -237,6 +237,10 @@ export const KEPT: Record<string, Kept> = {
   },
   stat_days: { how: SERVICE, what: "Sums over every account together" },
   stat_rolls: { how: SERVICE, what: "Which days were counted" },
+  stat_groups: {
+    how: SERVICE,
+    what: "Of those who joined in a month, how many came back each week and reached a first save, highlight, page and question; sums that name nobody",
+  },
   stat_stores: { how: SERVICE, what: "Sums of what the libraries in stores of their own counted" },
   spend_months: { how: SERVICE, what: "What everyone spent in a month, in sum" },
 };

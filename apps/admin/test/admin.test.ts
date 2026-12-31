@@ -14,6 +14,7 @@ import { copyName } from "../src/reports";
 import { SECURITY_HEADERS } from "../src/security";
 import { duration } from "../src/statistics";
 import { Library, T0 } from "./library";
+import { demoGroups } from "./statistics-demo";
 
 const ORIGIN = new URL(env.ADMIN_ORIGIN).origin;
 const WEB = new URL(env.WEB_ORIGIN).origin;
@@ -1300,6 +1301,7 @@ describe("the pages", () => {
           ...figures,
         },
         month,
+        groups: demoGroups(T0),
       };
     };
 
@@ -1349,6 +1351,12 @@ describe("the pages", () => {
     );
     const html = await (await get("/statistics?days=7", cookie)).text();
     expect(called("statistics")).toEqual([["statistics", 7]]);
+    // Who comes back: a share with the numbers it is made of, and a week that is not over.
+    expect(html).toContain('<h2 id="comes-back">Who comes back</h2>');
+    expect(html).toContain('91%<div class="muted">20 of 22</div>');
+    expect(html).toContain('36%<div class="muted">8 of 22 so far</div>');
+    expect(html).toContain("1 month is left out for that, of Everyone too.");
+    expect(html).toContain("€0.58");
     // The headline figures, each with its line a day and what the line says in words.
     expect(html).toContain("<b>4</b>members now, 1 joined in these 7 days");
     expect(html).toContain("<b>14</b>items saved, of 101 kept in every library together");

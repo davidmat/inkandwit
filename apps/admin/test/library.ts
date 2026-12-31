@@ -754,6 +754,13 @@ export class Library implements AdminApi {
           rolledAt: null,
           figures: {},
           month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+          groups: {
+            everyone: null,
+            months: [],
+            hidden: 0,
+            elsewhere: 0,
+            cost: { members: 0, microEur: 0 },
+          },
         },
     );
   }

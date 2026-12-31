@@ -98,8 +98,10 @@ Nothing is used for tracking. Everything below is linked to the member. The answ
 | User ID | The account's number | App Functionality |
 | Device ID | The address Apple gives a phone for notifications, once they are on | App Functionality |
 | Other User Content | What is saved, highlighted and written, and what is asked in Chat | App Functionality, Product Personalization |
-| Product Interaction | Where the member stopped, what was opened, read and turned down | App Functionality, Product Personalization |
+| Product Interaction | Where the member stopped, what was opened, read and turned down | App Functionality, Product Personalization, Analytics |
 | Other Diagnostic Data | The log of requests, for up to seven days | App Functionality |
+
+Analytics is the owner's totals of how many members come back each week and what they reach ([Admin portal](admin-portal.md)). Other User Content has no such purpose, because those totals count that something was saved, highlighted or asked and never read what: a figure that reads the content itself needs Analytics in that row too.
 
 Not collected, and why: **Browsing History**, because the app sees no page but those the member saves or opens in it, and those are answered under Other User Content and Product Interaction. **Search History**, because no search is kept. **Sensitive Info**, because nobody is asked for it.
 
