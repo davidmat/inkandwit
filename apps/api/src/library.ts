@@ -2,6 +2,7 @@
  * Data access for one user's library. Every query filters on the user, so a caller holding one
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
+
 import { anchor, contentText, describe, describedText } from "@library/reader/text";
 import {
   type Block,
@@ -38,6 +39,7 @@ import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
+import { plainReason } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { touchStatements } from "./touch";
@@ -1202,6 +1204,11 @@ export class Library {
   ): Promise<void> {
     // A stage that finished is not failed by an error that came after it (issue #260).
     if ((await this.jobStatus(itemId, stage, target)) === "done") return;
+    // Every caller's failure is kept as a sentence of the app's (decision 1167). The error's own
+    // words are logged here, once, since this is a stage's last try.
+    const words = error;
+    error = plainReason(words);
+    if (error !== words) console.error(`Stage ${stage} failed: ${words}`);
     const at = now();
     const item =
       stage === "snapshot" || stage === "extract"
@@ -1314,7 +1321,7 @@ export class Library {
       .prepare(
         "UPDATE jobs SET status = 'queued', error = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status <> 'done'",
       )
-      .bind(error, now(), this.userId, itemId, stage, target)
+      .bind(plainReason(error), now(), this.userId, itemId, stage, target)
       .run();
   }
 

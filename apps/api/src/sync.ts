@@ -5,6 +5,7 @@
  * changes nothing. The cursor is the API's own: a client keeps it and gives it back as it came, and
  * one the API does not know starts from the beginning.
  */
+
 import type { SyncGone, SyncPage, SyncText } from "@library/schema";
 import type { HighlightRow, NoteRow } from "./highlights";
 import { HIGHLIGHT_COLUMNS, NOTE_COLUMNS, toHighlight, toNote } from "./highlights";
@@ -17,6 +18,7 @@ import {
   toEntry,
   toSource,
 } from "./periodicals";
+import { shown } from "./reasons";
 import { now } from "./util";
 
 /** Things in a page of the first reading, and rows of the change log looked at for a later one. */
@@ -87,7 +89,7 @@ async function things(
   texts: string[],
 ): Promise<Things> {
   return {
-    items: ((rows.item ?? []) as ItemRow[]).map(toItem),
+    items: ((rows.item ?? []) as ItemRow[]).map(toItem).map(shown),
     texts: await textsOf(db, userId, texts),
     highlights: ((rows.highlight ?? []) as HighlightRow[]).map((row) => toHighlight(row)),
     notes: ((rows.note ?? []) as NoteRow[]).map((row) => toNote(row)),

@@ -17,6 +17,10 @@ describe("why a stage failed, as a member is told", () => {
       "the network connection was lost while the file came",
       "the feed gave a title of null and nothing else",
       "an internal error page was all the site answered with",
+      // A network that failed is the page's or the site's, and says so.
+      "fetch failed",
+      "Network connection lost.",
+      "the page said: D1_ERROR",
     ])
       expect(plainReason(reason)).toBe(reason);
   });
@@ -25,11 +29,7 @@ describe("why a stage failed, as a member is told", () => {
     for (const words of [
       "D1_ERROR: x_capture_posts is not in a member's store (decision 1004)",
       "D1_ERROR: no such table: items: SQLITE_ERROR",
-      "text.replace is not a function",
-      "Cannot read properties of undefined (reading 'id')",
-      "TypeError: fetch failed",
-      "Durable Object reset because its code was updated.",
-      "Network connection lost.",
+      'D1_EXEC_ERROR: Error in line 1: near "x": syntax error',
     ])
       expect(plainReason(words)).toBe(OUR_FAULT);
     expect(plainOrNone(null)).toBeNull();

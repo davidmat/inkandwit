@@ -1,19 +1,19 @@
 /**
  * Why a stage failed, as the member is told it (decision 906: a failure is a sentence of the
  * app's). A stage that fails for a reason of the page's own says so in words written for it. A
- * fault of ours (a statement refused, a bug) used to be kept in the error's own words, which name
- * tables and mean nothing to a reader: those are kept and answered as one sentence, and the
- * error's words go to the log, where the keeper counts them.
+ * statement the database or a member's store refused used to be kept in the error's own words,
+ * which name tables and mean nothing to a reader: that is kept and answered as one sentence, and
+ * the error's words go to the log.
  */
 export const OUR_FAULT = "Something went wrong on our side. It is tried again by itself.";
 
 /**
- * Words only a program writes: the database's own marks, a store's refusal, the runtime's names
- * for a bug. Each is a mark no sentence written for a member carries, matched as it is written:
- * a reason that only speaks of a network or of nothing found keeps its words.
+ * The mark the database's errors begin with. It is a name of the program's own, not a reading of
+ * an error's words: D1 writes it, and a member's store writes the same in front of every failure
+ * of its own (`store/database.ts`, `store/remote.ts`). Nothing else is taken for a fault of
+ * ours: a network that failed or a site's own error keeps its words.
  */
-const SYSTEMS_WORDS =
-  /D1_ERROR|D1_EXEC_ERROR|SQLITE_|is not in a member's store|Durable Object|\bTypeError\b|\bReferenceError\b|\bRangeError\b| is not a function|Cannot read properties of |^Network connection lost\.$/;
+const SYSTEMS_WORDS = /^D1_(EXEC_)?ERROR\b/;
 
 /** A reason as it may be shown: the app's sentence where the words are a system's. */
 export function plainReason(reason: string): string {
