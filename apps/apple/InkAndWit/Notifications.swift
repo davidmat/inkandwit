@@ -305,6 +305,7 @@ struct NotificationsScreen: View {
                             .disabled(model.isChanging || state == .notSetUp)
                         if state == .on {
                             Button(isTesting ? "Sending…" : "Send a test") { test() }
+                                .rowAction()
                                 .disabled(isTesting)
                         }
                         if state == .refused, let settings {

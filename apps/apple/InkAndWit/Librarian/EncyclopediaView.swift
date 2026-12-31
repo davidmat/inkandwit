@@ -21,6 +21,7 @@ struct EncyclopediaView: View {
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .onPaper()
         .searchable(
             text: Bindable(model).words, placement: .navigationBarDrawer(displayMode: .always),

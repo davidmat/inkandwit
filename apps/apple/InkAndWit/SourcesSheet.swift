@@ -141,6 +141,7 @@ struct SubscribeView: View {
                         .focused($isTyping)
                         .onSubmit { look() }
                     Button(isBusy ? "Looking…" : "Look for feeds") { look() }
+                        .rowAction()
                         .disabled(isBusy || link(in: text) == nil)
                 } footer: {
                     if let error { Text(error).foregroundStyle(Ink.danger) }

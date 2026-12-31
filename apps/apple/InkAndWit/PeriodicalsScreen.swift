@@ -152,9 +152,11 @@ struct PeriodicalsScreen: View {
             showsSources = true
         } label: {
             LabeledContent("Sources") {
-                Label(model.name, systemImage: "chevron.up.chevron.down")
-                    .labelStyle(.titleAndIcon)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(model.name).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .foregroundStyle(Ink.link)
             }
         }
         .accessibilityLabel("Sources: \(model.name)")

@@ -36,6 +36,7 @@ struct AddSheet: View {
                     }
                     Section {
                         Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
+                            .rowAction()
                     }
                 }
                 .raisedRows()
@@ -160,6 +161,7 @@ struct AccountSheet: View {
                         } message: {
                             Text("Ink & Wit saves them when you open it with a connection.")
                         }
+                        .foregroundStyle(Ink.danger)
                         .disabled(isLeaving)
                     } footer: {
                         Text(version)

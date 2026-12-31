@@ -80,9 +80,11 @@ private struct MembershipPage: View {
     var body: some View {
         List {
             Section {
+            } header: {
+                // Not a row: a list clips one to its section's corners, and the card has its own.
                 Group {
                     if let card = model.card {
-                        PrintedCard(card: card)
+                        PrintedCard(card: card).fixedSize(horizontal: false, vertical: true)
                     } else if let failure = model.failure {
                         FailureView(failure: failure) { await model.load() }
                     } else {
@@ -90,9 +92,7 @@ private struct MembershipPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 200)
-                // The list clips a section to its corners, and the card has corners of its own.
-                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-                .paperRow()
+                .listRowInsets(EdgeInsets())
             }
             Section {
                 ForEach(MembershipPart.allCases) { part in

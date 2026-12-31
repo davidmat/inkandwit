@@ -169,6 +169,7 @@ struct ShelfList<Header: View>: View {
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .onPaper()
         .refreshable { await app.library.refresh() }
         .overlay { state }

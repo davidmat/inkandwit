@@ -209,7 +209,7 @@ private struct SourceSheet: View {
                     Text(citation.standing).font(.meta).foregroundStyle(Ink.inkMuted)
                 }
                 if let place = citation.place(in: app.library.kept) {
-                    Button("Open the item") { go(place) }
+                    Button("Open the item") { go(place) }.rowAction()
                 }
             } else {
                 Text("This source is no longer in your library.").font(.prose)
@@ -284,7 +284,7 @@ private struct PageDetails: View {
             }
             .accessibilityHint("Edits the note")
         }
-        Button("Add a note to this page", systemImage: "plus") { isAdding = true }
+        Button("Add a note to this page", systemImage: "plus") { isAdding = true }.rowAction()
     }
 
     private func sources(_ page: Page) -> some View {
@@ -371,7 +371,7 @@ private struct CommentForm: View {
             if let passage, !isWhole {
                 Section {
                     QuoteView(words: passage.quote, isMarked: true)
-                    Button("Comment on the whole page instead") { isWhole = true }
+                    Button("Comment on the whole page instead") { isWhole = true }.rowAction()
                 }
             }
             Section {

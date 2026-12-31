@@ -98,6 +98,8 @@ extension View {
     func boxed() -> some View {
         GroupBox { frame(maxWidth: .infinity, alignment: .leading) }
             .backgroundStyle(Ink.paperRaised)
+            // As round as a section of a list: a colour of its own takes the box its corners.
+            .clipShape(.rect(cornerRadius: 26))
     }
 
     /// The rows of a grouped list on raised paper, which the system would draw grey at night. It goes
@@ -114,6 +116,9 @@ extension View {
 
     /// The words on a fill of the ink, or of the pink.
     func onFill(_ words: InkColor = Ink.onAction) -> some View { modifier(OnFill(words: words)) }
+
+    /// The words of a button that is a row of a list.
+    func rowAction() -> some View { modifier(RowAction()) }
 
     /// A sign in a bar: in the system's one quiet colour, since colour there is for the one button
     /// that matters.
@@ -150,6 +155,7 @@ struct QuietButton: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button(role: configuration.role, action: configuration.trigger) {
             configuration.label
+                .rowAction()
                 .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -165,6 +171,16 @@ private struct OnFill: ViewModifier {
 
     func body(content: Content) -> some View {
         content.foregroundStyle(isEnabled ? AnyShapeStyle(words) : AnyShapeStyle(.secondary))
+    }
+}
+
+/// Words that do something in a row of a list, whose own colour would say nothing of a button that
+/// waits.
+private struct RowAction: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? AnyShapeStyle(Ink.link) : AnyShapeStyle(.tertiary))
     }
 }
 

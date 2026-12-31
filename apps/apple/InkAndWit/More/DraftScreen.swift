@@ -285,13 +285,14 @@ private struct DraftPage: View {
                 if let words = draft.publishedUrl, let url = webAddress(words) {
                     Link(words, destination: url)
                 }
-                Button("Not published") { publish(at: nil) }.disabled(isPublishing)
+                Button("Not published") { publish(at: nil) }.rowAction().disabled(isPublishing)
             } else {
                 TextField("Link to where you published it", text: $address)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("Mark published") { publish(at: link(in: address)) }
+                    .rowAction()
                     .disabled(isPublishing || model.isBlocked || link(in: address) == nil)
             }
         }

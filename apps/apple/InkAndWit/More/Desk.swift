@@ -189,8 +189,10 @@ private struct PitchRows: View {
             isWriting ? "Writing a starter draft…" : "Write a starter draft",
             systemImage: "square.and.pencil", action: write
         )
+        .rowAction()
         .disabled(isBusy)
         Button("Not interested", systemImage: "hand.thumbsdown", action: dismiss)
+            .rowAction()
             .disabled(isBusy)
     }
 }
