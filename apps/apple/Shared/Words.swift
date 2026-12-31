@@ -22,28 +22,33 @@ struct Move: Hashable, Identifiable {
     var symbol: String
     var id: Shelf { shelf }
 
-    static let done = Move(shelf: .done, words: "Done", symbol: "checkmark")
+    static let done = Move(shelf: .done, words: "Mark as read", symbol: "checkmark")
+    static let unread = Move(shelf: .reading, words: "Mark as unread", symbol: "circle")
     static let archive = Move(shelf: .stacks, words: "Archive", symbol: "archivebox")
     static let keep = Move(shelf: .reference, words: "Keep as reference", symbol: "books.vertical")
     static let back = Move(shelf: .reading, words: "Move to Reading", symbol: "book")
 }
 
+/// The shelf an item is on, as the member reads it: what is on the shelf `done` is read (decision
+/// 1125).
 extension Shelf {
     var words: String {
         switch self {
-        case .reading: "Reading"
+        case .reading: "Unread"
         case .reference: "Reference"
-        case .done: "Done"
+        case .done: "Read"
         case .stacks: "Archive"
         default: rawValue.capitalized
         }
     }
 
-    /// Where an item can go from here, its primary move first (`movesFor` in the web app).
+    /// Where an item can go from here, its primary move first.
     var moves: [Move] {
         switch self {
         case .reading: [.done, .archive, .keep]
         case .reference: [.back, .archive]
+        // As in a list of mail, what is read can still be archived (decision 1125).
+        case .done: [.unread, .archive]
         default: [.back]
         }
     }

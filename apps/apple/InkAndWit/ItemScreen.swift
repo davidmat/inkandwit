@@ -416,7 +416,7 @@ private struct ItemReader: View {
         }
     }
 
-    /// Done and Archive end the reading; any other move leaves the text open.
+    /// Read and Archive end the reading; any other move leaves the text open.
     private func go(_ item: Item, _ move: Move) {
         guard app.move(item, to: move.shelf) != nil else { return }
         model.read()

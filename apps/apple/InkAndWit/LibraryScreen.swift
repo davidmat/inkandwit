@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// The Library's views (decision 850): Reading with Archive and All beside it, and Reference.
+/// The Library's views (decisions 850 and 1125): Reading has what is unread, what was read, the
+/// Archive and all of it, and Reference is a place of its own.
 enum LibraryView: String, CaseIterable, Identifiable {
-    case reading, stacks, all, reference
+    case reading, done, stacks, all, reference
 
     var id: Self { self }
     var words: String { self == .all ? "All" : shelf?.words ?? "" }
     var shelf: Shelf? {
         switch self {
         case .reading: .reading
+        case .done: .done
         case .stacks: .stacks
         case .reference: .reference
         case .all: nil
@@ -19,6 +21,7 @@ enum LibraryView: String, CaseIterable, Identifiable {
     var empty: String {
         switch self {
         case .reading: "What you mean to read, watch or listen to lands here."
+        case .done: "What you mark as read is kept here."
         case .stacks: "What you archive, or leave untouched for 30 days, is kept here and stays searchable."
         case .reference: "Repos, tools and pages you use rather than read go here."
         case .all: "Nothing saved yet."
@@ -61,6 +64,8 @@ struct LibraryScreen: View {
     @State private var view: LibraryView
     @State private var models: [LibraryView: ShelfModel]
     @State private var path = LibraryScreen.first
+    /// The items that are picked, while several are.
+    @State private var picked: Set<String>?
 
     init(shelves: [LibraryView]) {
         self.shelves = shelves
@@ -81,20 +86,42 @@ struct LibraryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ShelfList(model: model)
-                .navigationTitle(shelves[0].words)
+            list
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    // In the bar the switch says where the member is, and no row goes by behind it.
-                    if shelves.count > 1 { ToolbarItem(placement: .principal) { picker } }
-                    LibraryToolbar()
+                    if picked == nil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Select") { picked = [] }
+                                .barSign()
+                                .disabled(model.items.isEmpty)
+                        }
+                        LibraryToolbar()
+                    } else {
+                        PickedToolbar(view: view, model: model, picked: $picked)
+                    }
                 }
+                .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
                 .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
         }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
             model.read(app.library.kept)
         }
+    }
+
+    @ViewBuilder private var list: some View {
+        if shelves.count > 1 {
+            ShelfList(model: model, picked: $picked).switchBar { picker.disabled(picked != nil) }
+        } else {
+            ShelfList(model: model, picked: $picked)
+        }
+    }
+
+    private var title: String {
+        guard let picked else { return shelves[0] == .reference ? "Reference" : "Reading" }
+        let count = model.items.count(where: { picked.contains($0.id) })
+        return count == 0 ? "Select items" : "\(count) selected"
     }
 
     private struct Asked: Hashable {
@@ -106,7 +133,63 @@ struct LibraryScreen: View {
         Picker("Shelf", selection: $view) {
             ForEach(shelves) { Text($0.words).tag($0) }
         }
-        .pickerStyle(.segmented)
+    }
+}
+
+/// What can be done with the items that are picked: the two moves a swipe makes as well, and the
+/// others in a menu.
+private struct PickedToolbar: ToolbarContent {
+    let view: LibraryView
+    let model: ShelfModel
+    @Binding var picked: Set<String>?
+
+    @Environment(AppModel.self) private var app
+
+    private var items: [Item] { model.items.filter { picked?.contains($0.id) == true } }
+    private var hasAll: Bool { !model.items.isEmpty && items.count == model.items.count }
+    private var moves: [Move] { Array((view.shelf ?? .reading).moves.prefix(2)) }
+    private var others: [Move] {
+        [Move.done, .archive, .back, .keep].filter { move in
+            move.shelf != view.shelf && !moves.contains { $0.shelf == move.shelf }
+        }
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(hasAll ? "Select none" : "Select all") {
+                picked = hasAll ? [] : Set(model.items.map(\.id))
+            }
+            .barSign()
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Stop selecting", systemImage: "xmark") { picked = nil }.barSign()
+        }
+        ToolbarItem(placement: .bottomBar) { button(moves.first) }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        if moves.count > 1 {
+            ToolbarItem(placement: .bottomBar) { button(moves.last) }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+        }
+        ToolbarItem(placement: .bottomBar) {
+            Menu("More", systemImage: "ellipsis") {
+                ForEach(others) { move in
+                    Button(move.words, systemImage: move.symbol) { go(move) }
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    if app.delete(items) { picked = nil }
+                }
+            }
+            .barSign()
+            .disabled(items.isEmpty)
+        }
+    }
+
+    @ViewBuilder private func button(_ move: Move?) -> some View {
+        if let move { Button(move.words) { go(move) }.barSign().disabled(items.isEmpty) }
+    }
+
+    private func go(_ move: Move) {
+        if app.move(items, to: move.shelf) { picked = nil }
     }
 }
 
@@ -137,13 +220,20 @@ private let processingPoll = Duration.seconds(3)
 
 struct ShelfList: View {
     let model: ShelfModel
+    @Binding var picked: Set<String>?
 
     @Environment(AppModel.self) private var app
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
+    /// The list is told of a selection only while several are picked, so a press opens an item.
+    private var selection: Binding<Set<String>>? {
+        guard picked != nil else { return nil }
+        return Binding(get: { picked ?? [] }, set: { if picked != nil { picked = $0 } })
+    }
+
     var body: some View {
-        List {
+        List(selection: selection) {
             if !model.upNext.isEmpty {
                 // One row and no section: a plain list keeps a wide gap around a section's header.
                 VStack(alignment: .leading, spacing: 10) {
@@ -158,6 +248,9 @@ struct ShelfList: View {
                 .listRowSeparator(.hidden)
                 // It scrolls from one edge of the screen to the other.
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                .selectionDisabled()
+                .disabled(picked != nil)
+                .opacity(picked == nil ? 1 : 0.4)
             }
             ForEach(model.items) { item in
                 row(item)
@@ -167,12 +260,13 @@ struct ShelfList: View {
                     .frame(maxWidth: .infinity)
                     .paperRow()
                     .listRowSeparator(.hidden)
+                    .selectionDisabled()
                     .id(model.items.count)
                     .onAppear { model.more(app.library.kept) }
             }
         }
         .listStyle(.plain)
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        .environment(\.editMode, .constant(picked == nil ? .inactive : .active))
         .onPaper()
         .refreshable { await app.library.refresh() }
         .overlay { state }

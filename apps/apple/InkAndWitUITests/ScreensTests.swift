@@ -178,17 +178,55 @@ final class ScreensTests: XCTestCase {
         }
     }
 
-    func testDoneIsASwipeWithUndo() {
+    func testReadIsASwipeWithUndo() {
         let app = open(["-place", "reading"])
         let name = "Local-first software: you own your data, in spite of the cloud"
         let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", name))
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         rows.element(boundBy: rows.count - 1).swipeRight()
-        let done = app.buttons["Done"]
+        let done = app.buttons["Mark as read"]
         if done.waitForExistence(timeout: 5) { done.tap() }
-        XCTAssert(text(app, "Marked “\(name)” Done.").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "Marked “\(name)” as read.").waitForExistence(timeout: 15))
         app.buttons["Undo"].tap()
         XCTAssert(rows.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    func testTheViewsOfReadingAndSelectingSeveral() {
+        let app = open(["-place", "reading"])
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        let view = { (name: String) in app.segmentedControls.firstMatch.buttons[name] }
+        view("Read").tap()
+        let read = "The design of everyday things"
+        XCTAssert(text(app, read).waitForExistence(timeout: 15))
+        sleep(1)
+        picture("read", dark: false)
+        view("Unread").tap()
+
+        app.buttons["Select"].tap()
+        XCTAssert(app.buttons["Select all"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.tabBars.firstMatch.isHittable, "the tab bar covers what is done with them")
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        let names = ["Designing calm technology", "Attention is all you need"]
+        for name in names {
+            let cell = app.cells.containing(NSPredicate(format: "label CONTAINS %@", name))
+            cell.element(boundBy: cell.count - 1).tap()
+        }
+        XCTAssert(app.navigationBars.staticTexts["2 selected"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("reading-selected", dark: false)
+        app.buttons["Mark as read"].tap()
+        XCTAssert(text(app, "Marked 2 items as read.").waitForExistence(timeout: 15))
+        view("Read").tap()
+        for name in names { XCTAssert(text(app, name).waitForExistence(timeout: 15), name) }
+        XCTAssert(app.buttons["Select"].exists, "still selecting")
+
+        // The way back is the same swipe.
+        let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", read)).firstMatch
+        row.swipeRight()
+        let unread = app.buttons["Mark as unread"]
+        if unread.waitForExistence(timeout: 5) { unread.tap() }
+        XCTAssert(text(app, "as unread.").waitForExistence(timeout: 15))
+        XCTAssert(row.waitForNonExistence(timeout: 15))
     }
 
     func testAnEntryIsReadAndSaved() {

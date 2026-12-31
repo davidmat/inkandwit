@@ -30,6 +30,20 @@ struct NothingHere: View {
     }
 }
 
+extension View {
+    /// The switch between the views of a list or a place, right under the bar. The edge is hard, so
+    /// no row is read through it (decision 1125).
+    func switchBar<Switch: View>(@ViewBuilder _ picker: () -> Switch) -> some View {
+        safeAreaBar(edge: .top, spacing: 0) {
+            picker()
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Theme.margin)
+                .padding(.vertical, 8)
+        }
+        .scrollEdgeEffectStyle(.hard, for: .top)
+    }
+}
+
 /// What the app says after something was done, over every page, for a few seconds.
 struct NoticeBar: View {
     @Environment(AppModel.self) private var app
