@@ -56,11 +56,11 @@ function handOffPage(origin: string, code: string, nonce: string): string {
 <title>Connect the extension · Ink &amp; Wit</title>
 <style nonce="${nonce}">
   :root { color-scheme: light dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px/1.5 "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; background: #f7f3ea; color: #1f3fb0; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px/1.5 "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; background: #fafafa; color: #141414; }
   main { max-width: 28rem; padding: 2rem; }
   h1 { font-size: 28px; line-height: 1.15; margin: 0 0 8px; }
   p { margin: 0; }
-  @media (prefers-color-scheme: dark) { body { background: #10163a; color: #f7f3ea; } }
+  @media (prefers-color-scheme: dark) { body { background: #121212; color: #f2f2f2; } }
 </style>
 </head>
 <body>

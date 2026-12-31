@@ -10,14 +10,14 @@ import { unbroken } from "./name";
 const STYLE = `
 :host {
   all: initial;
-  --paper: #f7f3ea; --raised: #ffffff; --ink: #1f3fb0; --muted: #4d66c2; --line: #1f3fb0;
-  --pink: #ff7fb6; --on-pink: #10163a; --action: #1f3fb0; --on-action: #ffffff;
+  --paper: #fafafa; --raised: #ffffff; --ink: #141414; --muted: #6b6b6b; --line: #141414; --control: #858585;
+  --pink: #ff7fb6; --on-pink: #141414; --action: #2f5ae0; --on-action: #ffffff;
   --success: #1d7a55; --danger: #c4271f; --focus: #d6337a;
 }
 @media (prefers-color-scheme: dark) {
   :host {
-    --paper: #10163a; --raised: #18205a; --ink: #f7f3ea; --muted: #aab0e0; --line: #8fa2ff;
-    --on-pink: #10163a; --action: #8fa2ff; --on-action: #10163a;
+    --paper: #121212; --raised: #1c1c1c; --ink: #f2f2f2; --muted: #a6a6a6; --line: #f2f2f2; --control: #808080;
+    --on-pink: #141414; --action: #8fa2ff; --on-action: #141414;
     --success: #6fdcab; --danger: #ff8a7a; --focus: #ff9cc8;
   }
 }
@@ -33,7 +33,7 @@ const STYLE = `
 .title .tick { color: var(--success); }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 button.chip {
-  border: 2px solid var(--line); background: var(--raised); color: var(--ink); border-radius: 999px;
+  border: 2px solid var(--control); background: var(--raised); color: var(--ink); border-radius: 999px;
   padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -42,13 +42,13 @@ button.chip small { color: var(--muted); font-size: inherit; font-weight: 500; }
 button.chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 /* A field has a solid line: a dash means that something is not here (decision 793). */
 input.collection {
-  border: 2px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; width: 130px;
+  border: 2px solid var(--control); border-radius: 999px; padding: 3px 10px; font-size: 13px; width: 130px;
   background: var(--raised); color: var(--ink);
 }
 input.collection.find { width: 200px; }
 input.collection::placeholder { color: var(--muted); opacity: 1; }
 button.new {
-  border: 2px solid var(--line); background: var(--raised); color: var(--ink); border-radius: 999px;
+  border: 2px solid var(--control); background: var(--raised); color: var(--ink); border-radius: 999px;
   padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -56,7 +56,7 @@ button.new {
 .count { flex-basis: 100%; font-size: 12px; font-weight: 500; color: var(--muted); }
 .count:empty { display: none; }
 textarea {
-  width: 100%; min-height: 54px; resize: vertical; border: 2px solid var(--line); border-radius: 10px;
+  width: 100%; min-height: 54px; resize: vertical; border: 2px solid var(--control); border-radius: 10px;
   padding: 6px 8px; font-size: 13px; color: var(--ink); background: var(--raised);
 }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -66,7 +66,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .foot a { font-size: 12px; font-weight: 700; white-space: nowrap; }
 a { color: var(--ink); }
 button.action {
-  border: 2px solid var(--line); background: var(--pink); color: var(--on-pink); border-radius: 999px;
+  border: 2px solid var(--pink); background: var(--pink); color: var(--on-pink); border-radius: 999px;
   padding: 3px 12px; margin-left: 4px; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 button.highlight {
