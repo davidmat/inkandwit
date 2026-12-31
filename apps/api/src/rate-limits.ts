@@ -95,6 +95,8 @@ export const COSTLY: readonly (readonly [method: string, path: string])[] = [
   ["POST", "/webmcp/pages/:id/comments"],
   ["POST", "/webmcp/ask"],
   ["POST", "/push/devices/:id/test"],
+  // Writes a line of the log and adds to a count of the keeper's.
+  ["POST", "/client-errors"],
 ];
 
 /** Refuses a member past the minute's limit on what costs, before the route does any work. */

@@ -77,6 +77,12 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
     .bind(now - HOUR_MS)
     .first<{ n: number | null }>();
   if ((errors?.n ?? 0) >= KEEPER_LATE.errors) found.push({ what: "errors" });
+  const saves = await env.KEEPER.prepare(
+    "SELECT 1 AS there FROM faults WHERE place GLOB 'stage *' AND slot > ? LIMIT 1",
+  )
+    .bind(now - KEEPER_LATE.saves * HOUR_MS)
+    .first();
+  if (saves) found.push({ what: "saves" });
   return found;
 }
 

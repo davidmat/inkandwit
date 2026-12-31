@@ -5,6 +5,7 @@
  * from the program's own names and from nothing else, and everything that does not look like one
  * is left out.
  */
+import { ClientError } from "@library/schema";
 import { ROUTE_WORDS } from "./routes";
 
 /** Errors that are alike are one row for every ten minutes. */
@@ -80,6 +81,30 @@ function placeOf(event: TraceItem["event"]): string {
 const status = (event: TraceItem["event"]) =>
   event && "response" in event ? (event.response?.status ?? 0) : 0;
 
+const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect", "visual"]);
+
+/**
+ * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
+ * stage of a save that failed through a fault of ours, and an error the web app met. Each field is
+ * checked again here, because what a browser sent is a stranger's word.
+ */
+function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
+  const faults: Fault[] = [];
+  for (const { message } of item.logs) {
+    const event = (Array.isArray(message) ? message[0] : message) as Record<string, unknown> | null;
+    if (typeof event !== "object" || event === null) continue;
+    const stage = event.stage;
+    if (event["event.name"] === "stage.failed" && typeof stage === "string" && STAGES.has(stage))
+      faults.push({ ...base, worker: "api", place: `stage ${stage}`, kind: "failed", frame: "" });
+    if (event["event.name"] === "web.error") {
+      const seen = ClientError.safeParse(event);
+      // The build is in the file's name; the API's own release says nothing of the web app.
+      if (seen.success) faults.push({ ...base, worker: "web", release: "", ...seen.data });
+    }
+  }
+  return faults;
+}
+
 /** The faults in what a Worker's runs came to. */
 export function faultsIn(items: TraceItem[], now: number): Fault[] {
   const faults: Fault[] = [];
@@ -92,6 +117,7 @@ export function faultsIn(items: TraceItem[], now: number): Fault[] {
       at: item.eventTimestamp ?? now,
       release: item.scriptVersion?.id?.slice(0, 8) ?? "",
     };
+    if (worker === "api") faults.push(...eventFaults(item, base));
     if (item.exceptions.length)
       for (const { name, message, stack } of item.exceptions)
         faults.push({ ...base, kind: className(name), frame: frameOf(message, stack) });

@@ -2009,6 +2009,30 @@
         ],
         "additionalProperties": false
       },
+      "ClientError": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]{1,40}$"
+          },
+          "place": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^(\\/\\$?[A-Za-z][A-Za-z-]{0,30})*\\/?$"
+          },
+          "frame": {
+            "type": "string",
+            "pattern": "^([\\w-]{1,60}\\.js:\\d{1,7}:\\d{1,7})?$"
+          }
+        },
+        "required": [
+          "kind",
+          "place",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
       "Collection": {
         "type": "object",
         "properties": {
@@ -16744,6 +16768,62 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/client-errors": {
+      "post": {
+        "operationId": "reportClientError",
+        "summary": "Counts an error the web app did not expect, by its class and place",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Za-z0-9]{1,40}$"
+                  },
+                  "place": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "pattern": "^(\\/\\$?[A-Za-z][A-Za-z-]{0,30})*\\/?$"
+                  },
+                  "frame": {
+                    "type": "string",
+                    "pattern": "^([\\w-]{1,60}\\.js:\\d{1,7}:\\d{1,7})?$"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "place",
+                  "frame"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",

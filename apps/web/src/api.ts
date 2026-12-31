@@ -18,6 +18,7 @@ import {
   ChatMessage,
   ChatSaved,
   ChatSent,
+  type ClientError,
   Collection,
   CollectionDetail,
   CollectionList,
@@ -260,6 +261,8 @@ export interface Api {
   /** The key a browser subscribes to pushes with (decision 528); null where pushes are not set up. */
   pushKey(): Promise<PushKey>;
   pushDevices(): Promise<PushDeviceList>;
+  /** Says that the web app met an error it did not expect: its class and place, no words. */
+  reportClientError(body: ClientError): Promise<void>;
   addPushDevice(body: NewPushDevice): Promise<PushDevice>;
   removePushDevice(id: string): Promise<void>;
   testPushDevice(id: string): Promise<PushTest>;
@@ -775,6 +778,9 @@ export function createApi(
     },
     async pushDevices() {
       return PushDeviceList.parse(await unwrap(client.GET("/push/devices")));
+    },
+    async reportClientError(body) {
+      await unwrap(client.POST("/client-errors", { body, keepalive: true }));
     },
     async addPushDevice(body) {
       return PushDevice.parse(await unwrap(client.POST("/push/devices", { body: json(body) })));

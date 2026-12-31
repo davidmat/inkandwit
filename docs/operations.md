@@ -74,6 +74,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | The backup | No good one for 36 hours | **Health** in the portal, then **Back up or restore** with `backup` |
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
 | Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
+| Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
 | Many errors | 25 or more within an hour that nobody caught | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 

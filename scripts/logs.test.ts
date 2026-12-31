@@ -56,16 +56,31 @@ describe("the Workers' logs", () => {
     }
   });
 
+  it("are cleaned of a library's words before a line is written (decision 1271)", () => {
+    for (const { app, config } of configs) {
+      if (!config.main) continue;
+      const main = readFileSync(new URL(`${app}/${config.main}`, APPS), "utf8");
+      expect(main, app).toMatch(/^cleanLogs\(\);$/m);
+    }
+  });
+
   it("keep no query string and no trace, in any Worker and any environment", () => {
     const logged: string[] = [];
     for (const { where, settings } of configs.flatMap(places)) {
       const observability = settings.observability as
-        | { enabled?: boolean; redact_query_string?: boolean; traces?: { enabled?: boolean } }
+        | {
+            enabled?: boolean;
+            redact_query_string?: boolean;
+            traces?: { enabled?: boolean };
+            issues?: { enabled?: boolean };
+          }
         | undefined;
       if (!observability) continue;
       logged.push(where);
       expect(observability.redact_query_string, where).toBe(true);
       expect(observability.traces?.enabled ?? false, where).toBe(false);
+      // Errors that are alike are one issue (decision 1270).
+      expect(observability.issues?.enabled, where).toBe(true);
     }
     // The seven Workers that run code say so once, at the top, and no environment says otherwise.
     // The web app and the landing page are files only: nothing of theirs is logged.

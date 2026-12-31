@@ -21,6 +21,7 @@ import {
   STAT_PERIODS,
   type WebSearchTrial,
 } from "@library/schema";
+import { cleanLogs } from "@library/schema/logs";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { JSX } from "hono/jsx/jsx-runtime";
@@ -59,6 +60,9 @@ import { secure } from "./security";
 import { SharedPage } from "./shared";
 import { StatisticsPage } from "./statistics";
 import { StoresPage } from "./stores";
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 export const app = new Hono<PortalEnv>();
 
@@ -314,7 +318,7 @@ const healthPage = async (c: Context<PortalEnv>, error?: string) => {
     c,
     "Health",
     "health",
-    <HealthPage health={health} letters={letters} error={error} />,
+    <HealthPage health={health} letters={letters} error={error} environment={c.env.ENVIRONMENT} />,
     { status: error ? 404 : isFailed(health) ? 503 : 200 },
   );
 };

@@ -70,6 +70,42 @@ describe("counting errors", () => {
     for (const word of ["diary", "Ann", "ann@", "secret", "01HZX"]) expect(all).not.toContain(word);
   });
 
+  it("counts what the API tells it: a save that failed through our fault, and the web app's errors", async () => {
+    const said = (...events: unknown[]) =>
+      run({
+        event: { queue: "library-production-ingest", batchSize: 1 },
+        logs: events.map((event) => ({ level: "error", message: [event], errorInfo: [] })),
+      });
+    const seen = { kind: "TypeError", place: "/items/$itemId", frame: "index-Ab_1.js:1:7" };
+    const items = [
+      said(
+        { message: SECRET, "event.name": "stage.failed", stage: "snapshot" },
+        { message: SECRET, "event.name": "web.error", ...seen },
+        // None of these is a name of the program's.
+        { "event.name": "stage.failed", stage: "diary" },
+        { "event.name": "web.error", ...seen, place: "/items/my diary" },
+        { "event.name": "web.error", ...seen, kind: SECRET },
+        { "event.name": "diary" },
+        SECRET,
+        null,
+      ),
+      // Only the API says these things.
+      { ...said({ "event.name": "stage.failed", stage: "extract" }), scriptName: "library-mcp" },
+    ] as TraceItem[];
+    expect(await troubles(env, now)).toEqual([]);
+    await countFaults(env.KEEPER, faultsIn(items, now));
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker",
+    ).all();
+    expect(results).toEqual([
+      { worker: "api", place: "stage snapshot", kind: "failed", frame: "", count: 1 },
+      { worker: "web", ...seen, count: 1 },
+    ]);
+    // One such save is enough for an alert, for a day.
+    expect(await troubles(env, now)).toEqual([{ what: "saves" }]);
+    expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
   it("counts nothing that is no fault", () => {
     const fine = [
       run({ event: request("GET", "https://api.inkandwit.app/items", 404) }),
