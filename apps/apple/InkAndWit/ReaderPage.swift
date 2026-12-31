@@ -7,7 +7,7 @@ struct PageHead: Encodable {
     var byline: String
     var highlights: [ShownHighlight]
     var offset: Int?
-    /// Of an entry of Periodicals: its address. What its feed attaches is then shown with it.
+    /// Of an entry of Feeds: its address. What its feed attaches is then shown with it.
     var entry: String?
     /// Of an item: what the reader has to know of it beside its text.
     var item: About?

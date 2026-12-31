@@ -1,5 +1,5 @@
 /**
- * Where the owner is in Periodicals, read from and written to the address (decision 453): the
+ * Where the owner is in Feeds, read from and written to the address (decision 453): the
  * list (everything, a folder or a source), the view (Unread, All, Saved) and the open entry. The
  * open entry keeps the list it came from in the search parameters, so a reload and the back
  * button keep both.

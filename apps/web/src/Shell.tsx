@@ -1,6 +1,6 @@
 /**
  * The app shell (milestone 15, decision 296). The app has four sections (decision 850): Reading,
- * Reference, Periodicals and the Librarian, whose Bulletin, Chat and Encyclopedia sit under it. On
+ * Reference, Feeds and the Librarian, whose Bulletin, Chat and Encyclopedia sit under it. On
  * desktop the plate sidebar lists the four, with counts where they mean something, and below them
  * Collections and the Writing desk. On phones a top bar and a tab bar of the four and More. Signed out,
  * there is no shell at all, only the welcome screen. Add (`n`) and Search (`/`) work from anywhere.
@@ -35,7 +35,7 @@ type Counts = { reading: number; unread: number; cards: number };
 const SECTIONS: (Place & { under?: Place[] })[] = [
   { href: "/", label: "Reading", icon: "library", count: "reading" },
   { href: "/reference", label: "Reference", icon: "book" },
-  { href: "/periodicals", label: "Periodicals", icon: "periodicals", count: "unread" },
+  { href: "/periodicals", label: "Feeds", icon: "periodicals", count: "unread" },
   {
     href: "/bulletin",
     label: "Librarian",
@@ -67,7 +67,7 @@ const TABS: {
   { href: "/reference", label: "Reference", icon: "book" },
   {
     href: "/periodicals",
-    label: "Periodicals",
+    label: "Feeds",
     icon: "periodicals",
     news: { count: "unread", word: "unread" },
   },

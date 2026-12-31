@@ -1,5 +1,5 @@
 /**
- * Periodicals (docs/product-spec.md, "Periodicals"): subscriptions to Sources, whose Entries are
+ * Feeds (docs/product-spec.md, "Feeds"): subscriptions to Sources, whose Entries are
  * not items until saved. A Source belongs to a connector (packages/sources); everything here is
  * the same for every connector kind.
  */
@@ -95,7 +95,7 @@ export const LinkCheckRequest = z.object({
 export type LinkCheckRequest = z.infer<typeof LinkCheckRequest>;
 
 /**
- * What a link is to Periodicals: a source to subscribe to (`self`), a page that names one, or
+ * What a link is to Feeds: a source to subscribe to (`self`), a page that names one, or
  * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
  */
 export const LinkCheck = z.object({
@@ -147,7 +147,7 @@ export const Source = z.object({
   error: z.string().nullable(),
   lastCheckedAt: z.number().nullable(),
   nextCheckAt: z.number(),
-  /** Entries the owner has not read, of those still in Periodicals. */
+  /** Entries the owner has not read, of those still in Feeds. */
   unreadCount: z.number().int().nonnegative(),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -159,7 +159,7 @@ export const SourceList = z.object({ sources: z.array(Source) });
 export type SourceList = z.infer<typeof SourceList>;
 
 /**
- * Where an Entry is (docs/data-model.md, "Periodicals"): `read` means read by the Librarian.
+ * Where an Entry is (docs/data-model.md, "Feeds"): `read` means read by the Librarian.
  * Unread and read Entries expire 30 days after they arrive unless saved or promoted.
  */
 export const EntryState = z.enum(["unread", "read", "promoted", "saved", "expired"]);
@@ -207,7 +207,7 @@ export const EntryList = z.object({
 export type EntryList = z.infer<typeof EntryList>;
 
 /**
- * The owner's views of Periodicals: `unread` (not read yet), `all` (everything still there) and
+ * The owner's views of Feeds: `unread` (not read yet), `all` (everything still there) and
  * `saved` (saved as items).
  */
 export const EntryView = z.enum(["unread", "all", "saved"]);

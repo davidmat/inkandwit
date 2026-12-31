@@ -85,7 +85,7 @@ describe("a link already kept, saved again", () => {
     expect(outcome.reference).toBe(1);
   });
 
-  it("stays in the Stacks, and is not said to be in Reference", async () => {
+  it("stays in the Archive, and is not said to be in Reference", async () => {
     const api = saving("stacks");
     const outcome = await saveAll(
       api,

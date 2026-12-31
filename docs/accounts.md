@@ -119,7 +119,7 @@ What happens as a member's spend in the month grows:
 | Under 80% of the allowance | Nothing | Everything |
 | From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches, and the transcripts of videos and recordings inside an article that nobody asked for | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
 | From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning, the transcript of a video or a recording inside an article | The summary and the transcript of a new save. Search goes by keyword |
-| From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Periodicals |
+| From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Feeds |
 
 Saving, reading and search always go on. A summary or a transcript that waited is made once the month has turned, or as soon as the admin raises the allowance: the background job **Stalled pipeline stages** queues it. Nothing is lost and nothing counts as failed.
 
@@ -255,7 +255,7 @@ In the [admin portal](admin-portal.md), under Members, every account that is not
 
 **Pause** closes the account at once and keeps everything in it. The member cannot sign in and is told that the account is paused. The web app, the extension and a connected assistant are refused within 30 seconds at most, the time an API instance trusts a session (decision 412). Nothing works for the account while it is paused: no Librarian or Publicist run, no feed check, no step of the pipeline and no notification. **Resume** opens it as it was. Sessions and tokens were refused, not deleted, so the member's browser, extension and assistant work again without signing in, and what waited in the pipeline is picked up by the next sweep for stalled work.
 
-Three things go on for a paused account, because they are promises that do not pause (decision 802): what is kept for a limited time still expires (Periodicals entries, faded cards, old Chat), a post that X reports deleted is still removed, and a change of the embedding model still re-embeds the library, so its search works when it is resumed.
+Three things go on for a paused account, because they are promises that do not pause (decision 802): what is kept for a limited time still expires (feed entries, faded cards, old Chat), a post that X reports deleted is still removed, and a change of the embedding model still re-embeds the library, so its search works when it is resumed.
 
 **Remove** asks once more on a page of its own. It then closes the account the same way and sets the day, 30 days later, on which everything in it is deleted. The member is told by e-mail, at their confirmed address, that the account is closed and on which day it is deleted. Until that day **Reopen the account** takes the removal back and opens the account. After that day nothing brings it back. Pausing sends no message.
 

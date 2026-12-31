@@ -27,7 +27,7 @@ export function appHref(target: EventTarget | null, here: Location): string | nu
   if (url.origin !== here.origin) return null;
   // A file the web Worker serves (an icon, the manifest, a built asset), not a screen. Only at the
   // top level or under the asset folders: a screen's path may end in a dot and letters (a
-  // Periodicals folder named "Node.js", #273).
+  // Feeds folder named "Node.js", #273).
   if (/^\/(?:assets\/|screenshots\/)?[^/]+\.[a-z0-9]+$/i.test(url.pathname)) return null;
   // A jump within the page.
   if (url.pathname === here.pathname && url.search === here.search && url.hash) return null;

@@ -15,7 +15,7 @@ export declare function repairInput(html: string, limit?: number): string;
 export declare function botWall(html: string): string | null;
 export declare const DEFUDDLE_VERSION: string;
 export declare const READABILITY_VERSION: string;
-/** An entry's feed HTML as canonical blocks (Periodicals, decision 431). */
+/** An entry's feed HTML as canonical blocks (Feeds, decision 431). */
 export declare function feedBlocks(html: string, baseUrl: string): Block[];
 /** Sites whose frames in a page are kept as a card with a name and a link (decision 1043). */
 export declare const EMBED_HOSTS: readonly string[];

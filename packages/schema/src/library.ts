@@ -76,10 +76,10 @@ export const Item = z.object({
   shelfChangedBy: ShelfMover,
   /**
    * The last time the owner touched the item: saved, opened, read further, highlighted, noted,
-   * added to a Collection or moved it. A Reading item untouched for 30 days ages into the Stacks.
+   * added to a Collection or moved it. A Reading item untouched for 30 days ages into the Archive.
    */
   touchedAt: z.number(),
-  /** A Stacks item the Librarian brought back to Up next; opening it returns it to Reading. */
+  /** An archived item the Librarian brought back to Up next; opening it returns it to Reading. */
   resurfaced: z.boolean(),
   progress: Progress,
   /** Where the owner stopped reading: an offset in the content's text model (packages/reader). */
@@ -278,7 +278,7 @@ export const PlaceUpdate = MediaPlace.omit({ setAt: true }).extend({
 export type PlaceUpdate = z.infer<typeof PlaceUpdate>;
 
 /**
- * Body of `PUT /items/:id/shelf`: the owner moves an item. Done, Archive (to the Stacks), Keep as
+ * Body of `PUT /items/:id/shelf`: the owner moves an item. Done, Archive, Keep as
  * reference and Back to Reading are all this one move; moving back undoes it.
  */
 export const ShelfMove = z.object({ shelf: Shelf });
@@ -677,7 +677,7 @@ export const SyncPage = z.object({
   highlights: z.array(Highlight),
   notes: z.array(Note),
   sources: z.array(SyncSource),
-  /** Those still in Periodicals; one leaves it at its `expiresAt`, which nothing says again. */
+  /** Those still in Feeds; one leaves it at its `expiresAt`, which nothing says again. */
   entries: z.array(Entry),
   gone: z.array(SyncGone),
   first: z.boolean(),

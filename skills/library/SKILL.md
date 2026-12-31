@@ -1,6 +1,6 @@
 ---
 name: library
-description: Use the owner's Ink & Wit library through its connector (an MCP server named Ink & Wit) to answer from what they saved, read and highlighted, and to save, highlight, annotate or file things for them. Use when the user asks what they saved or read about something, asks about their notes, highlights, Encyclopedia, Bulletin, Periodicals or Librarian, or asks to save a link, keep a passage or file something in their library.
+description: Use the owner's Ink & Wit library through its connector (an MCP server named Ink & Wit) to answer from what they saved, read and highlighted, and to save, highlight, annotate or file things for them. Use when the user asks what they saved or read about something, asks about their notes, highlights, Encyclopedia, Bulletin, Feeds or Librarian, or asks to save a link, keep a passage or file something in their library.
 metadata:
   author: davidmat
   version: "1.0"
@@ -29,7 +29,7 @@ An item the user marked "do not process" is never found by `search`, and `read_i
 - **Notes** go on an item or a highlight with `annotate`; a highlight holds one note.
 - **Tags and Collections**: `tag` with names the user already uses where they fit (`read_item` shows an item's tags), and `add_to_collection` by the Collection's name from `list_collections`. A new name creates a new one, so check the list first.
 - **Suggestions**: `list_acquisitions` shows what the Librarian suggests and why; `accept_acquisition` only when the user says yes.
-- **Periodicals**: `list_sources` shows the subscriptions and the kinds of source with their fields, `subscribe` adds one, `list_entries` shows new posts, and `save_entry` saves one to the library.
+- **Feeds**: `list_sources` shows the subscriptions and the kinds of source with their fields, `subscribe` adds one, `list_entries` shows new posts, and `save_entry` saves one to the library.
 
 Give every change a short `reason` in a sentence: the user reads it in their activity log.
 

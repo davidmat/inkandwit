@@ -261,7 +261,7 @@ export class Library {
   }
 
   /**
-   * The owner moves an item to a shelf: Done, Archive (the Stacks), Keep as reference or Back to
+   * The owner moves an item to a shelf: Done, Archive, Keep as reference or Back to
    * Reading. It counts as touching the item, and is recorded as a behaviour event for the
    * interest profile. Moving it back undoes it. `made` is when the owner did it: one sent late
    * leaves a move the owner made since then, and not one the app made (decision 1106).
@@ -340,7 +340,7 @@ export class Library {
   /**
    * Creates an item, its first pipeline job, its change-log row and the "saved" event in one
    * transaction. An upload passes its type and a title (the file's name); a save from elsewhere
-   * in the library (a Periodicals entry) names where it came from, kept on the "saved" event.
+   * in the library (a feed entry) names where it came from, kept on the "saved" event.
    *
    * Past the member's saves for the day it makes nothing and throws `DayFull` (fair use, decision
    * 841). The day is asked here because only here is a save known to be new: every door finds the
@@ -1132,7 +1132,7 @@ export class Library {
   }
 
   /**
-   * Records that the owner opened an item, which touches it. Opening a Stacks item the Librarian
+   * Records that the owner opened an item, which touches it. Opening an archived item the Librarian
    * resurfaced returns it to Reading (decision 207).
    */
   async recordOpened(itemId: string): Promise<Item | null> {

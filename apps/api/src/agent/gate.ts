@@ -39,7 +39,7 @@ export function oneAtATime(tools: ToolRegistration[]): ToolRegistration[] {
 }
 
 /**
- * Runs whose prompt carries text from outside the library: Periodicals entries, web search results
+ * Runs whose prompt carries text from outside the library: feed entries, web search results
  * and the link text of cited references. A prompt injection there must not reach the library, so
  * these runs read and suggest Acquisitions, and every other tool refuses (#246, decision 702).
  */

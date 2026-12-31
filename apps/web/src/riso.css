@@ -710,7 +710,7 @@ a.nav-group:hover {
  * One left edge (#362, decision 795): every page starts where a page of 1180 pixels in the middle
  * of the room would, and pages differ only in how far they reach to the right. Two widths: one
  * to read at, and the wide one for a page with a second column. Three pages keep the middle:
- * the reader while its details are closed, Periodicals, whose panes run from edge to edge, and
+ * the reader while its details are closed, Feeds, whose panes run from edge to edge, and
  * the signed-out card, which has no shell.
  */
 .content {
@@ -2094,7 +2094,7 @@ textarea.draft-body {
   outline-offset: 2px;
 }
 
-/* Reading's views (milestone 11, decision 850): tabs for Reading, Stacks and All, with counts; also
+/* Reading's views (milestone 11, decision 850): tabs for Reading, Archive and All, with counts; also
    the Librarian's switch and other rows of tabs. */
 
 .view-tabs {
@@ -4367,7 +4367,7 @@ button.quiet-action {
   }
 }
 
-/* Periodicals as a feed reader (epic #152, decisions 453 and 786). The panes are counted from the
+/* Feeds, the feed reader (epic #152, decisions 453 and 786). The panes are counted from the
    room the page has beside the sidebar, not from the window (`data-panes`, set by
    Periodicals.tsx): three from 1130 pixels (sources, entries, the open entry), two from 780
    (entries and the entry, with the sources behind the list's title), and below that one pane at a
@@ -5227,7 +5227,7 @@ button.small {
   background: var(--paper-raised);
 }
 
-/* The part that is shown (decision 826), marked as the source that is open in Periodicals is. */
+/* The part that is shown (decision 826), marked as the source that is open in Feeds is. */
 .settings-contents a[aria-current="page"] {
   background: var(--paper-raised);
   box-shadow: inset 0 0 0 2px var(--ink-line);
@@ -6223,7 +6223,7 @@ kbd {
     gap: 12px 8px;
   }
 
-  /* Tabs, the drawer's places, menu items and the sources of Periodicals are 44 tall. */
+  /* Tabs, the drawer's places, menu items and the sources of Feeds are 44 tall. */
   .view-tabs a {
     align-items: center;
     display: inline-flex;
@@ -6290,7 +6290,7 @@ kbd {
     width: 44px;
   }
 
-  /* The title's row of Periodicals is as tall as its More button here, also with no button. */
+  /* The title's row of Feeds is as tall as its More button here, also with no button. */
   .periodicals .page-title {
     min-height: 44px;
   }

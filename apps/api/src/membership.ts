@@ -66,7 +66,7 @@ function toInterest(row: InterestRow): Interest {
 
 /**
  * Events and how much each says about interest in what it touched. Done is the strongest positive
- * the owner gives; Archive is a clear negative, and aging into the Stacks a much weaker one
+ * the owner gives; Archive is a clear negative, and aging into the Archive a much weaker one
  * (decision 219). `dismissed` is kept for events recorded before shelves (decision 220).
  */
 export const EVENT_WEIGHTS: Record<string, number> = {

@@ -147,7 +147,7 @@ export class Acquisitions {
         at,
       )),
     );
-    // A declined entry goes back to Periodicals as read; it may still expire there.
+    // A declined entry goes back to Feeds as read; it may still expire there.
     if (state === "declined" && current.entryId)
       statements.push(
         this.db

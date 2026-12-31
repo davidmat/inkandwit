@@ -69,7 +69,7 @@ extension CardRef {
         case "page": "Page"
         case "topic": "Topic"
         case "collection": "Collection"
-        case "entry": "Periodicals"
+        case "entry": "Feeds"
         default: ""
         }
     }

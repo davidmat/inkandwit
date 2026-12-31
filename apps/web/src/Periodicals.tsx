@@ -90,7 +90,7 @@ function readCollapsed(): string[] {
 type SourceEdit = { source: Source; field: "title" | "folder" | "content" };
 
 /**
- * How many panes Periodicals shows, from the width it has beside the sidebar (decision 786):
+ * How many panes Feeds shows, from the width it has beside the sidebar (decision 786):
  * sources, entries and the open entry from 1130 pixels; entries and the entry from 780, with the
  * sources behind the list's title; below that one pane at a time. The article keeps a column of
  * 520 pixels or more in each.
@@ -123,7 +123,7 @@ function usePanes(block: RefObject<HTMLElement | null>): Panes {
 const hadNone = new WeakMap<Api, boolean>();
 
 /**
- * Periodicals as a feed reader (epic #152): sources and folders, the entry list and the open
+ * Feeds, the feed reader (epic #152): sources and folders, the entry list and the open
  * entry, in three panes on a wide screen and list then article on a phone (decision 453). Where
  * the owner is lives in the address (`place`), so a reload and the back button keep it. Entries
  * are not items; saving one adds it to the library. The subscription form, import and export are
@@ -456,7 +456,7 @@ export function PeriodicalsPage({
     });
   }, [api, list, sources, run, loadSources, loadEntries]);
 
-  // Feedbin's keys, on the Periodicals screens only (decision 439): `/` and `n` stay the shell's.
+  // Feedbin's keys, on the Feeds screens only (decision 439): `/` and `n` stay the shell's.
   // The handler is replaced in a layout effect on every render, so it reads the latest rows from
   // the moment they are on screen; a passive effect left a gap where a key saw the rows before.
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
@@ -874,7 +874,7 @@ export function PeriodicalsPage({
       className={openId && !down ? "periodicals entry-open" : "periodicals"}
       data-panes={panes}
     >
-      <PageHeader title="Periodicals">
+      <PageHeader title="Feeds">
         {/* With nothing subscribed the page is its empty state, which offers these itself; with
             nothing loaded there is nothing they could do. */}
         {offers && !down ? (
@@ -883,7 +883,7 @@ export function PeriodicalsPage({
               Subscribe…
             </button>
             {lists.length ? (
-              <Menu label="More for Periodicals">
+              <Menu label="More for Feeds">
                 {lists.map((c) => (
                   <button key={`import:${c.kind}`} type="button" onClick={() => pickList(c)}>
                     Import {c.listFormat?.name}…
@@ -959,14 +959,14 @@ export function PeriodicalsPage({
       {imported ? <ImportReport sources={imported} onClose={() => setImported(null)} /> : null}
 
       {down ? (
-        // Nothing of Periodicals could be loaded: said once, where its panes would be, with one
+        // Nothing of Feeds could be loaded: said once, where its panes would be, with one
         // Try again for all of it (decision 909). Each pane said it for itself before, up to
         // three times side by side, each with a button of its own.
         <Failure message={down} onRetry={loadAgain} />
       ) : waitingForNone ? (
         <Loading rows={3} label="Loading subscriptions…" />
       ) : none && !openId ? (
-        // Nothing subscribed: no list, no tabs and no panes over nothing, only what Periodicals
+        // Nothing subscribed: no list, no tabs and no panes over nothing, only what Feeds
         // is and the two ways to begin (decision 901).
         <Empty
           action={

@@ -27,7 +27,7 @@ Production on 20/12/2026: one member, thirteen days of real use.
 | Of which the `agent` workload | 19.39 euros (88%) |
 | Summaries, relations, decisions, embeddings together | 1.15 euros, about 2 cents an item |
 
-Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a Periodicals reading 0.05.
+Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a feed reading 0.05.
 
 The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
 
@@ -37,7 +37,7 @@ Since decision 991 the app measures this itself: the **Statistics** step weighs 
 
 A weighing reads every row of its table in one statement, once a day, and once a week from the day the database's file is over a gigabyte (issue [#503](https://github.com/davidmat/inkandwit/issues/503)): by then it reads the whole database, and a table's weight a week old says the same. That is nothing now and will not stay so: the rows it reads are billed, and somewhere in stage 100 a table grows past what one statement may read in its time. A table that could not be weighed shows no figure for the day and is tried again once an hour, and the fix then is to weigh a sample of it, or to keep its weight as rows are written.
 
-The same statements on staging on 22/12/2026, read through Cloudflare's API as sums only. Staging is the test library: 2 accounts, 7 items, 11 Encyclopedia pages, 33 Periodicals entries, a file of 5.65 MB. It is far too small to multiply, and it shows where the weight sits.
+The same statements on staging on 22/12/2026, read through Cloudflare's API as sums only. Staging is the test library: 2 accounts, 7 items, 11 Encyclopedia pages, 33 feed entries, a file of 5.65 MB. It is far too small to multiply, and it shows where the weight sits.
 
 | Table | Rows | Its rows hold | For each item (or as said) |
 |---|---|---|---|
@@ -46,7 +46,7 @@ The same statements on staging on 22/12/2026, read through Cloudflare's API as s
 | The text of saved items (`contents`) | 7 | 444 KB | 63 KB |
 | The full text of entries (`entry_contents`) | 32 | 198 KB | 6 KB an entry |
 | The record of changes (`changes`) | 744 | 192 KB | 27 KB, 106 rows |
-| Entries of Periodicals (`entries`) | 33 | 170 KB | 5 KB an entry |
+| Entries of Feeds (`entries`) | 33 | 170 KB | 5 KB an entry |
 | Earlier revisions of pages (`page_revisions`) | 45 | 110 KB | 10 KB a page, 4 revisions |
 | The activity logs (`activities`) | 53 | 109 KB | 16 KB |
 | Encyclopedia pages (`pages`) | 11 | 15 KB | 1.4 KB a page |
@@ -137,7 +137,7 @@ The statistics step now counts a day from that day's rows, and what there is at 
 | D1, one database | One query at a time, about 1,000 short queries a second | About 100,000 members at peak |
 | D1, primary in Western Europe | Every query travels there | The first member on another continent |
 | Keyword search | One FTS5 table for everyone, the member filtered after the match | Slows with everyone's text; not measured |
-| Periodicals schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
+| feed schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
 | Librarian schedule | 100 members a tick, one after another | 400 members for hourly readings, 9,600 for daily runs |
 | One queue for everything | A backlog of feed checks delays saves | One member's import of 300 pages |
 | Vectorize, one index | 20 million vectors, 50,000 namespaces | 10,000 typical members; 50,000 of any kind |
@@ -149,7 +149,7 @@ Not limits at any stage: Workers requests, R2 (about 1 MB an item to keep, 15 do
 
 ## What a member costs
 
-A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles, Periodicals readings and Chat: the member measured spent 21.95 euros in 13 days, 1.69 a day, about 50 a month. Those days included the owner's acceptance walks, so an ordinary daily member is probably lower, somewhere between the idle 18 and that 50; nobody else has been measured. The measured account is the owner's, an admin's, which keeps its own amount and was not held by the 10 euros.
+A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles, feed readings and Chat: the member measured spent 21.95 euros in 13 days, 1.69 a day, about 50 a month. Those days included the owner's acceptance walks, so an ordinary daily member is probably lower, somewhere between the idle 18 and that 50; nobody else has been measured. The measured account is the owner's, an admin's, which keeps its own amount and was not held by the 10 euros.
 
 The allowance of 10 euros (decision 840) holds this, in steps and not as one cap: from 8 euros the Librarian's own initiatives wait, from 10 work on request waits too, and the summary and transcript of a new save go on until 20. At the measured rate a member would reach 8 euros on the fifth day of a month. Past 10 only saves cost anything, at about 2 cents each, so 10 is what a member costs in practice and 20 is the bound, reached only by saving several hundred pages after the allowance is used. The table below is at 10; the worst case is twice it.
 
@@ -172,7 +172,7 @@ Since decision 990 (22/12/2026, [#437](https://github.com/davidmat/inkandwit/iss
 | Here every day, adding something every day | 0.94 | 0.94: everything has something to do |
 | Here every day, reading and adding nothing for a week | 0.94 | readings 0.30, a seventh of discovery and of the weekly upkeep: about 0.40 |
 
-So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new Periodicals entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). The last row leaves out a recall question, which starts insights for a member who is here on a day a highlight is due.
+So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new feed entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). The last row leaves out a recall question, which starts insights for a member who is here on a day a highlight is due.
 
 So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
 
@@ -240,7 +240,7 @@ Also in this stage:
 
 - **Cells.** Members are assigned to a cell of about 100,000: its own control-plane database, queues, indexes and deploy. A bad migration or a runaway job stops one cell. A thin global layer knows only which cell an account is in.
 - **Deploys become rollouts:** by cell, with a library's schema version moving object by object and the code reading two versions at once.
-- **Storage:** about a petabyte in R2 (15,000 dollars a month), which makes shared copies by content and a rule for cold items (snapshots of the Stacks in infrequent-access storage) worth their complexity.
+- **Storage:** about a petabyte in R2 (15,000 dollars a month), which makes shared copies by content and a rule for cold items (snapshots of the Archive in infrequent-access storage) worth their complexity.
 - **Models:** at this size the unit cost is the business. Background runs on batch and on small or self-hosted models, the top tier only where the member is waiting, and the quality of each held by the bench.
 - **Capture:** 3 million saves a day and a fifth of them needing a browser is past Browser Run's default rate; the extension and the native apps, which send the page with the save, become the main road and server rendering the exception.
 

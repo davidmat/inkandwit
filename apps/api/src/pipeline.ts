@@ -58,7 +58,7 @@ import { now, sha256Hex } from "./util";
 /**
  * A pipeline queue message. Item stages carry the item; connect carries the new highlight; index
  * (re)embeds a note for search and has no job row, since an upsert is idempotent; check checks a
- * Periodicals source, which keeps its own state.
+ * feed source, which keeps its own state.
  */
 export type PipelineMessage = Work & {
   /** How often this was tried again after the queue gave it up (`again.ts`); left out at first. */
@@ -123,7 +123,7 @@ export interface StageDeps {
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
-  /** Reaches Periodicals sources (feeds); tests serve saved fixtures instead. */
+  /** Reaches feed sources; tests serve saved fixtures instead. */
   fetchSource?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Sends model requests for a user; tests replace the gateway with recorded replies. */
   runner?: (userId: string) => Runner;

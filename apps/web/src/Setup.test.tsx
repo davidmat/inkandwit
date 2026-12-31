@@ -134,7 +134,7 @@ describe("the Library of a member who has saved nothing", () => {
 
   it("is on Reading only: another empty view says what it is for", async () => {
     render(<Library api={api()} me={me} view="stacks" />);
-    expect(await screen.findByText(/^Nothing in the Stacks\./)).toBeTruthy();
+    expect(await screen.findByText(/^Nothing in the Archive\./)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Welcome to your library" })).toBeNull();
   });
 

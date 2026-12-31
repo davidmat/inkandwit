@@ -76,7 +76,7 @@ struct Tabs: View {
             Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
                 LibraryScreen(shelves: [.reference])
             }
-            Tab("Periodicals", systemImage: "newspaper", value: Place.periodicals) {
+            Tab("Feeds", systemImage: "newspaper", value: Place.periodicals) {
                 PeriodicalsScreen()
             }
             Tab("Librarian", systemImage: "sparkles", value: Place.librarian) {

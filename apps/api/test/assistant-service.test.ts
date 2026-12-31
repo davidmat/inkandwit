@@ -449,7 +449,7 @@ describe("the assistant's library", () => {
         "tag",
         "userActive",
         "userGone",
-        // Milestone 12: the Encyclopedia, Acquisitions and Periodicals.
+        // Milestone 12: the Encyclopedia, Acquisitions and Feeds.
         "readPage",
         "listPages",
         "readIndex",
@@ -470,7 +470,7 @@ describe("the assistant's library", () => {
   });
 });
 
-describe("the assistant's Encyclopedia, Acquisitions and Periodicals", () => {
+describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
   const caller = (userId: string): AssistantCaller => ({
     userId,
     clientId: "https://claude.ai/oauth/client",

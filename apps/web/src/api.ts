@@ -178,7 +178,7 @@ export interface Api {
   shelves(): Promise<ShelfCounts>;
   /** The five highest-ranked Reading items, each with a reason. */
   upNext(): Promise<UpNext>;
-  /** Done, Archive (the Stacks), Keep as reference or Back to Reading. */
+  /** Done, Archive, Keep as reference or Back to Reading. */
   moveToShelf(id: string, shelf: Shelf): Promise<Item>;
   /** Moves an item to Deleted, where it can be restored. */
   deleteItem(id: string): Promise<void>;
@@ -199,7 +199,7 @@ export interface Api {
   saveProgress(id: string, update: ProgressUpdate, keepalive?: boolean): Promise<Item>;
   /** Where the member is in a long video or recording of the item's body (decision 1055). */
   savePlace(id: string, place: PlaceUpdate): Promise<void>;
-  /** Records the opening; a resurfaced Stacks item comes back to Reading. */
+  /** Records the opening; a resurfaced archived item comes back to Reading. */
   opened(id: string): Promise<Item>;
   listHighlights(itemId: string): Promise<ItemHighlights>;
   createHighlight(
@@ -268,7 +268,7 @@ export interface Api {
   webmcpNote(itemId: string, body: WebMcpNote): Promise<WebMcpNoted>;
   webmcpComment(pageId: string, body: WebMcpComment): Promise<WebMcpCommented>;
   webmcpAsk(question: string): Promise<LibrarianAnswer>;
-  /** The kinds of source Periodicals can subscribe to, with their forms. */
+  /** The kinds of source Feeds can subscribe to, with their forms. */
   connectors(): Promise<ConnectorList>;
   sources(): Promise<SourceList>;
   subscribe(kind: string, settings: Record<string, string>): Promise<Source>;

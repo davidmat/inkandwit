@@ -234,7 +234,7 @@ describe("Library views", () => {
     expect(viewFrom("?shelf=nonsense")).toBe("reading");
   });
 
-  it("shows Reading, Stacks and All as Reading's tabs with counts (decision 850)", async () => {
+  it("shows Reading, Archive and All as Reading's tabs with counts (decision 850)", async () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
@@ -252,13 +252,13 @@ describe("Library views", () => {
     const tabs = screen.getByRole("navigation", { name: "Reading views" });
     await within(tabs).findByText("1");
     const links = within(tabs).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual(["Reading 3", "Stacks 1", "All 10"]);
+    expect(links.map((a) => a.textContent)).toEqual(["Reading 3", "Archive 1", "All 10"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/",
       "/?shelf=stacks",
       "/?shelf=all",
     ]);
-    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Stacks 1");
+    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Archive 1");
     expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE, shelf: "stacks" });
   });
 
@@ -430,7 +430,7 @@ describe("Library views", () => {
     cleanup();
     upNext.mockClear();
     render(<Library api={fakeApi({ upNext })} me={me} view="stacks" />);
-    await screen.findByText(/Nothing in the Stacks\./);
+    await screen.findByText(/Nothing in the Archive\./);
     expect(upNext).not.toHaveBeenCalled();
   });
 
@@ -456,11 +456,11 @@ describe("Library views", () => {
       [...container.querySelectorAll(".view-tabs a")].map((a) => a.textContent);
     // The first time nothing is known, so nothing is guessed: no count, and no place for Up next.
     const first = render(<Library api={api} me={me} view="reading" />);
-    expect(tabs(first.container)).toEqual(["Reading", "Stacks", "All"]);
+    expect(tabs(first.container)).toEqual(["Reading", "Archive", "All"]);
     expect(first.container.querySelector(".up-next")).toBeNull();
     await screen.findByRole("region", { name: "Up next" });
     const counted = tabs(first.container);
-    expect(counted).toEqual(["Reading 3", "Stacks 1", "All 6"]);
+    expect(counted).toEqual(["Reading 3", "Archive 1", "All 6"]);
     cleanup();
 
     // Opened again, with its data on the way: the counts are there, and bars where Up next was.
@@ -495,7 +495,7 @@ describe("Library views", () => {
     // Another member in the same tab is shown nothing of it (decision 760).
     api.listItems = vi.fn(() => new Promise<never>(() => {}));
     const other = render(<Library api={api} me={{ ...me, id: "another" }} view="reading" />);
-    expect(tabs(other.container)).toEqual(["Reading", "Stacks", "All"]);
+    expect(tabs(other.container)).toEqual(["Reading", "Archive", "All"]);
     expect(other.container.querySelector(".up-next")).toBeNull();
   });
 
@@ -520,11 +520,11 @@ describe("Library views", () => {
     });
     const drawn = render(<Library api={api} me={me} view="reading" />);
     await screen.findByRole("region", { name: "Up next" });
-    // The same Library goes to the Stacks, which have no Up next and no place for one.
+    // The same Library goes to the Archive, which has no Up next and no place for one.
     drawn.rerender(<Library api={api} me={me} view="stacks" />);
     await screen.findByRole("link", { name: "An old manual" });
     expect(drawn.container.querySelector(".up-next")).toBeNull();
-    // And back: the Stacks' list stays until Reading's answers, with Up next's room held, so
+    // And back: the Archive's list stays until Reading's answers, with Up next's room held, so
     // nothing moves when it does.
     hold = true;
     drawn.rerender(<Library api={api} me={me} view="reading" />);
@@ -756,7 +756,7 @@ describe("Library views", () => {
     expect(moveToShelf).toHaveBeenLastCalledWith("2", "done");
   });
 
-  it("archives to the Stacks, where rows offer Move to Reading and Delete", async () => {
+  it("archives to the Archive, where rows offer Move to Reading and Delete", async () => {
     const listItems = vi.fn(async () => ({
       items: [item({ id: "1", title: "Old", shelf: "stacks", status: "ready" })],
       next: null,

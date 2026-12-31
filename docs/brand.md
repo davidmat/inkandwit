@@ -100,7 +100,7 @@ Only the app's name changed. The section that holds the shelves is still the Lib
 | Word | Means | Example |
 |---|---|---|
 | Ink & Wit | The app, the society, the brand | "Open Ink & Wit" |
-| Library | The section with the shelves Reading, Reference, Stacks and All | "It is on the Reading shelf in the Library" |
+| Library | The section with the shelves Reading, Reference, Archive and All | "It is on the Reading shelf in the Library" |
 | library, lowercase | Everything a member has saved, as a common noun | "Search your library" |
 
 Package and code names stay as they are: `@library/*`, the `library` MCP server identifier, the repository name and the binding names are internal and are not part of the brand.
@@ -136,7 +136,7 @@ Interface copy:
 |---|---|
 | Saved to Reading. | Success! Your article has been saved to your library! |
 | 24 items, about 6 hours | You've got a lot to catch up on! |
-| Move to Stacks | Archive this content |
+| Archive | Archive this content |
 | 1 change could not be applied | Oops! Something went wrong with your changes |
 | Search your library | Ask AI anything |
 
@@ -165,7 +165,7 @@ The Librarian. It reports what it did and why, cites what it rests on, and leave
 | Do | Don't |
 |---|---|
 | Two of your sources disagree on this. Kleppmann (2019) says X; the 2024 follow-up says Y. Both are on the page with their dates. | I've analysed your sources and the correct answer is Y. |
-| Moved 3 items to the Stacks: untouched for 30 days. Undo | I tidied up your library for you. |
+| Moved 3 items to the Archive: untouched for 30 days. Undo | I tidied up your library for you. |
 | Nothing in your library covers this. From outside the library: ... | As an AI language model, I don't have access to that. |
 | Suggested because you highlighted the passage on CRDT merge rules last week. | You might also like these trending articles. |
 | I could not find a source for that claim, so I left it off the page. | Great question! Let me think about that. |
@@ -191,7 +191,7 @@ Brand vocabulary is the app's vocabulary. The names in [product-spec.md](product
 | A saved thing | item | "document", "resource", "bookmark" |
 | Inbox, to-read list | the Reading shelf | "Queue" (retired), "inbox", "backlog" |
 | Tools and repos kept for use | the Reference shelf | "favourites", "pinned" |
-| Archive, as a place | the Stacks | "the archive", "trash" |
+| Archive, as a place | the Archive | "the Stacks" (retired), "trash" |
 | To archive | Archive | "dismiss", "hide" |
 | Finished | Done | "completed", "read" as a status |
 | Recommended next reads | Up next | "For you", "smart queue" |
@@ -201,7 +201,7 @@ Brand vocabulary is the app's vocabulary. The names in [product-spec.md](product
 | AI chat | Chat, with the Librarian | "Ask AI", "AI chat" |
 | Feed, discovery, notifications | the Bulletin, and a card on it | "feed", "inbox", "insights" as a section name |
 | Suggested content | Acquisitions | "recommendations for you", "discover" |
-| RSS, subscriptions | Periodicals | "RSS" as a section name, "feeds" as a section name |
+| RSS, subscriptions | Feeds | "Periodicals" (retired), "RSS" as a section name |
 | A feed's post | entry | "article" before it is saved, "post" |
 | Annotation | highlight and note | "annotation", "clip" |
 | Screenshot, clip of media | capture | "screenshot", "snip" |
@@ -514,7 +514,7 @@ A dashed frame with one line on what the page is for and its first action, as [d
 | Page | Line | Action |
 |---|---|---|
 | Reading shelf | Nothing on the Reading shelf. | Add a link |
-| Periodicals | No periodicals yet. Subscribe to a feed and its entries arrive here. | Add a feed |
+| Feeds | No feeds yet. Subscribe to a feed and its entries arrive here. | Add a feed |
 | Bulletin | Nothing on the Bulletin. Cards appear when the Librarian finds something worth your attention. | None |
 | Writing desk | No pitches yet. | None |
 

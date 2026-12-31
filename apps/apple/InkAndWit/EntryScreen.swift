@@ -22,7 +22,7 @@ final class EntryModel {
     }
 
     func read() {
-        // One that left Periodicals stays open until the reader is left.
+        // One that left Feeds stays open until the reader is left.
         if let found = library.kept.entry(id) { entry = found }
         if let entry, let found = library.kept.source(entry.sourceId) { source = found }
     }
@@ -34,7 +34,7 @@ final class EntryModel {
         read()
         guard let entry else {
             failure = Failure(
-                words: "This entry is not in Periodicals any more.", status: 404)
+                words: "This entry is not in Feeds any more.", status: 404)
             return
         }
         let first = source?.content ?? .auto

@@ -241,7 +241,7 @@ describe("background jobs in the admin portal", () => {
   });
 });
 
-describe("a forced Periodicals run", () => {
+describe("a forced feed run", () => {
   it("checks sources that are not due yet, but not one checked a moment ago or backing off", async () => {
     const { id: userId } = await createUser();
     const at = Date.now();

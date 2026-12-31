@@ -306,7 +306,7 @@ export function ItemPage({
         );
       }
     };
-    // Opening counts as a touch, and brings a Stacks item the Librarian resurfaced back to
+    // Opening counts as a touch, and brings an archived item the Librarian resurfaced back to
     // Reading; the answer carries the shelf it is on now.
     const opening = api.opened(itemId).catch(() => null);
     Promise.all([api.getItem(itemId), api.listHighlights(itemId), opening])

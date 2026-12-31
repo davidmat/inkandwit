@@ -18,7 +18,7 @@ The web app installs like an app and then opens without a browser bar, and witho
 - **Safari on the Mac:** File, then **Add to Dock**.
 - **iPhone and iPad:** in Safari, Share, then **Add to Home Screen**.
 
-The app never asks to be installed by itself. Its icon offers Add, Search, Chat and Periodicals as shortcuts.
+The app never asks to be installed by itself. Its icon offers Add, Search, Chat and Feeds as shortcuts.
 
 ## 3. Save things
 
@@ -71,7 +71,7 @@ A page that could not be read says why, and one saved from a link offers **Retry
 
 - **Notifications:** at most one a day, about the Bulletin. Turn on "At most one push notification a day" in Membership, then **Notifications** in **This device** on each device that should receive them.
 - **Notes to the Librarian:** in Membership, tell the Librarian what you care about and what to leave alone.
-- **Periodicals:** subscribe to feeds, or import an OPML file from another reader.
+- **Feeds:** subscribe to feeds, or import an OPML file from another reader.
 
 ## 5. Connect an assistant
 

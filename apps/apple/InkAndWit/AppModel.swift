@@ -158,7 +158,7 @@ final class AppModel {
     private func movedWords(_ item: Item, to shelf: Shelf) -> String {
         switch shelf {
         case .done: "Marked “\(item.name)” Done."
-        case .stacks: "Archived “\(item.name)” to the Stacks."
+        case .stacks: "Archived “\(item.name)”."
         case .reference: "Kept “\(item.name)” as reference."
         default: "Moved “\(item.name)” to Reading."
         }

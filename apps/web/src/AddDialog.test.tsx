@@ -131,7 +131,7 @@ describe("AddDialog", () => {
     expect(api.moveToShelf).toHaveBeenCalledWith("i2", "reference");
     expect(status.textContent).toContain("Saved 3 items, 2 of them to Reference.");
     expect(status.textContent).toContain("Subscribed to “Field Notes”.");
-    expect(screen.getByRole("link", { name: "Open Periodicals" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Open Feeds" }).getAttribute("href")).toBe(
       "/periodicals",
     );
   });

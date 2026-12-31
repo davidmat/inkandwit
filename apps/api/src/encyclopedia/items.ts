@@ -202,12 +202,10 @@ export class InstructedActions {
     const item = await this.item(itemId);
     if (!item) return { error: "no such item" };
     if (item.shelf === shelf)
-      return { error: `the item is already ${shelf === "done" ? "Done" : "in the Stacks"}` };
+      return { error: `the item is already ${shelf === "done" ? "Done" : "in the Archive"}` };
     const at = now();
     const summary =
-      shelf === "done"
-        ? `Marked “${itemLabel(item)}” Done`
-        : `Archived “${itemLabel(item)}” to the Stacks`;
+      shelf === "done" ? `Marked “${itemLabel(item)}” Done` : `Archived “${itemLabel(item)}”`;
     const { id, statements } = this.record(
       shelf === "done" ? "mark_done" : "archive_item",
       itemId,

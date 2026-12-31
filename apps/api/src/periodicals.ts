@@ -1,5 +1,5 @@
 /**
- * Periodicals (docs/product-spec.md, "Periodicals"): subscriptions to Sources and their Entries,
+ * Feeds (docs/product-spec.md, "Feeds"): subscriptions to Sources and their Entries,
  * which are not items until saved. Everything here goes through the connector framework in
  * `@library/sources`; no code in this file knows one kind of source from another.
  *
@@ -124,12 +124,12 @@ export const ENTRY_COLUMNS =
 const OPEN_STATES = "('unread', 'read')";
 
 /**
- * Entries still shown in Periodicals (as `e`, at `?`): open ones, and saved or promoted ones for
+ * Entries still shown in Feeds (as `e`, at `?`): open ones, and saved or promoted ones for
  * the 30 days they would have lived.
  */
 const VISIBLE = `(e.state IN ${OPEN_STATES} OR (e.state != 'expired' AND e.expires_at > ?))`;
 
-/** A source's unread entries still in Periodicals (in a query on `sources`, at `?`). */
+/** A source's unread entries still in Feeds (in a query on `sources`, at `?`). */
 const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.user_id = sources.user_id
   AND e.source_id = sources.id AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
 
@@ -519,7 +519,7 @@ export class Periodicals {
   }
 
   /**
-   * Entries, newest first. Without a state: every entry still in Periodicals, which is an open
+   * Entries, newest first. Without a state: every entry still in Feeds, which is an open
    * one, or a saved or promoted one for the 30 days it would have lived. The view narrows that to
    * the owner's unread entries, or to the ones the owner saved.
    */
@@ -602,7 +602,7 @@ export class Periodicals {
   }
 
   /**
-   * Marks as read every unread entry still in Periodicals, of one source, one folder or all, that
+   * Marks as read every unread entry still in Feeds, of one source, one folder or all, that
    * arrived at or before `before`: what the owner had in the list when they asked. One marked
    * unread after `made`, when they asked, stays so.
    */
@@ -1204,7 +1204,7 @@ export async function expireEntries(db: D1Database, at = now()): Promise<number>
       )
       .bind(at, at, at),
     // Stored content goes with the entry: an expired one's now, a saved or promoted one's when
-    // its 30 days in Periodicals are over.
+    // its 30 days in Feeds are over.
     db
       .prepare(
         `DELETE FROM entry_contents WHERE entry_id IN (${due}) OR entry_id IN (

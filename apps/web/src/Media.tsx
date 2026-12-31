@@ -91,7 +91,7 @@ let sessionOwner: HTMLMediaElement | null = null;
 /**
  * Back 15 seconds, on 30, and the speed, for a recording or a video file (decision 852), and the
  * same moves from a phone's lock screen and headphones (the Media Session API). It keeps no place:
- * a saved item's player does that, and an entry in Periodicals plays with these alone (decision
+ * a saved item's player does that, and an entry in Feeds plays with these alone (decision
  * 915). `about` names what plays on the lock screen.
  */
 export function PlayerControls({

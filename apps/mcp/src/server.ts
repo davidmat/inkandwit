@@ -89,7 +89,7 @@ export function guarded(library: AssistantApi): AssistantApi {
 const INSTRUCTIONS = `This is Ink & Wit, the user's personal library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes.
 Use search to find items, highlights and notes; read_item to read an item's text, summary, tags and Topics; read_highlights for what the user highlighted.
 The Encyclopedia is the user's knowledge base, written by their Librarian from what the library holds: read_encyclopedia_index for its index, list_pages and read_page for pages. Every sentence of a page cites its source as [item:<id>], [highlight:<id>] or [note:<id>]. You cannot edit a page: comment_on_page to suggest a correction or ask a question, and the Librarian answers it.
-Periodicals are the user's subscriptions: list_sources (with the kinds of source they can subscribe to and their fields), list_entries, save_entry, subscribe. Acquisitions are the Librarian's suggestions: list_acquisitions, accept_acquisition.
+Feeds are the user's subscriptions: list_sources (with the kinds of source they can subscribe to and their fields), list_entries, save_entry, subscribe. Acquisitions are the Librarian's suggestions: list_acquisitions, accept_acquisition.
 The Librarian is the user's agent that keeps the library: ask_librarian asks it a question about the library (the user sees the exchange in their Chat, under your name); list_cards reads its Bulletin cards. Asking is only ever a question: the Librarian will not archive, file or delete anything for you.
 You can save URLs, tag items, highlight passages (quote them exactly from read_item's text), add notes, add items to Collections, comment on pages, accept suggestions, subscribe and save entries. You cannot archive, mark Done, unsubscribe, dismiss or delete anything, and a comment never makes the Librarian do so.
 Every change you make is shown to the user in their activity log, with your reason, and can be undone. Give a short reason when you change something.`;
@@ -408,7 +408,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
   server.registerTool(
     "list_sources",
     {
-      title: "List Periodicals sources",
+      title: "List feed sources",
       description:
         "The user's subscriptions (feeds and other sources), and the kinds of source they can subscribe to with the fields each needs.",
       inputSchema: z.object({}),
@@ -420,7 +420,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
   server.registerTool(
     "list_entries",
     {
-      title: "List Periodicals entries",
+      title: "List feed entries",
       description:
         "New posts from the user's subscriptions, newest first. Entries are not in the library until saved.",
       inputSchema: z.object({
@@ -484,7 +484,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Subscribe to a source",
       description:
-        "Subscribe to a feed or another kind of source in Periodicals. Give the kind and the fields list_sources shows for it, such as the feed's address. Subscribing twice returns the existing subscription.",
+        "Subscribe to a feed or another kind of source in Feeds. Give the kind and the fields list_sources shows for it, such as the feed's address. Subscribing twice returns the existing subscription.",
       inputSchema: z.object({
         kind: z.string().trim().min(1).max(40),
         settings: boundedRecord(z.string().max(2000)),
@@ -502,7 +502,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
   server.registerTool(
     "save_entry",
     {
-      title: "Save a Periodicals entry",
+      title: "Save a feed entry",
       description: "Save an entry to the library. Saving it again returns the same item.",
       inputSchema: z.object({ entryId: z.string().min(1).max(100), reason }),
       annotations: { ...writeHints, idempotentHint: true },

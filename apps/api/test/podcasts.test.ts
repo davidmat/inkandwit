@@ -1,6 +1,6 @@
 /**
  * Podcast episodes are saved as audio (decision 852): an episode linked from Apple Podcasts is
- * looked up in Apple's directory, and a Periodicals entry that attaches its audio is kept with it.
+ * looked up in Apple's directory, and a feed entry that attaches its audio is kept with it.
  */
 import { env } from "cloudflare:test";
 import { type Entry, EntryList, ItemMedia, SaveResponse, Source } from "@library/schema";
@@ -135,7 +135,7 @@ describe("an Apple Podcasts episode (decision 852)", () => {
   });
 });
 
-describe("a Periodicals episode with its audio attached (decision 852)", () => {
+describe("a feed's episode with its audio attached (decision 852)", () => {
   it("is saved as audio with the feed's file, whatever its page plays", async () => {
     await quietly(async () => {
       const FEED = "https://cast.example.com/feed.xml";

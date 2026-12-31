@@ -46,9 +46,7 @@ describe("the manifest's shortcuts", () => {
       await expect(page.getByLabel("Message the Librarian").count()).resolves.toBe(1);
     },
     "/periodicals": async (page) => {
-      await expect(
-        page.getByRole("heading", { name: "Periodicals", level: 1 }).count(),
-      ).resolves.toBe(1);
+      await expect(page.getByRole("heading", { name: "Feeds", level: 1 }).count()).resolves.toBe(1);
     },
   };
 
@@ -132,7 +130,7 @@ describe("a change of screen", () => {
     });
     // A change of the search alone is not a change of screen.
     await page
-      .getByRole("link", { name: /^Stacks/ })
+      .getByRole("link", { name: /^Archive/ })
       .first()
       .click();
     await page.waitForURL((url) => url.search.includes("stacks"));

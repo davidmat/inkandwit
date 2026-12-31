@@ -1,5 +1,5 @@
 /**
- * What a link pasted into Add is, before anything is saved (decision 851): a source Periodicals can
+ * What a link pasted into Add is, before anything is saved (decision 851): a source Feeds can
  * subscribe to, a page that names one, or a page. Asked of the connectors in `@library/sources`, so
  * nothing here names a kind of source. Nothing is kept and nothing is counted: the links are read,
  * answered and forgotten, and the save that follows reads its page as every save does.

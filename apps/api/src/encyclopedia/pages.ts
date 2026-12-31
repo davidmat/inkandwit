@@ -53,8 +53,8 @@ export const pageColumns = (alias: string) =>
     .join(", ");
 
 /**
- * SQL that is true when a page rests only on unread or Stacks items: it cites no highlight or
- * note, and every item it cites is unread on Reading or in the Stacks (decision 214).
+ * SQL that is true when a page rests only on unread or archived items: it cites no highlight or
+ * note, and every item it cites is unread on Reading or in the Archive (decision 214).
  */
 export const unreadOnlySql = (alias: string) => `(EXISTS (SELECT 1 FROM page_citations c0
     WHERE c0.page_id = ${alias}.id AND c0.revision = ${alias}.revision)
@@ -85,7 +85,7 @@ export const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * The weight a source carries as evidence (decision 214 and the owner's answers of 08/12/2026):
  * the owner's highlights and notes first, then the key points of Done items, then Reference
- * items, then unread items and anything in the Stacks. Reading further raises an item's weight.
+ * items, then unread items and anything in the Archive. Reading further raises an item's weight.
  */
 export function evidenceWeight(
   kind: "highlight" | "note" | "item",

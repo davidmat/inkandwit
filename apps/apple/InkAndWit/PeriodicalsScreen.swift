@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The entries of Periodicals as a list shows them: of all sources, of a folder or of one source.
+/// The entries of Feeds as a list shows them: of all sources, of a folder or of one source.
 @Observable
 final class PeriodicalsModel {
     static let page = 50
@@ -96,7 +96,7 @@ struct PeriodicalsScreen: View {
     var body: some View {
         NavigationStack {
             list
-                .navigationTitle("Periodicals")
+                .navigationTitle("Feeds")
                 .toolbar {
                     if !model.sources.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) { readAll }

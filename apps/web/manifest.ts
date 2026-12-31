@@ -41,7 +41,7 @@ export const SHORTCUTS = [
   { name: "Add", description: "Add links or files", url: "/share" },
   { name: "Search", description: "Search the library", url: "/search" },
   { name: "Chat", description: "Ask the Librarian", url: "/chat" },
-  { name: "Periodicals", description: "Read your feeds", url: "/periodicals" },
+  { name: "Feeds", description: "Read your feeds", url: "/periodicals" },
 ] as const;
 
 export function webManifest(name: string = APP_NAME) {

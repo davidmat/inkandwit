@@ -524,7 +524,7 @@ describe("the tools", () => {
       "highlight",
       "annotate",
       "add_to_collection",
-      // Milestone 12: the Encyclopedia, Acquisitions and Periodicals.
+      // Milestone 12: the Encyclopedia, Acquisitions and Feeds.
       "read_page",
       "list_pages",
       "read_encyclopedia_index",

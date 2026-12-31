@@ -271,7 +271,7 @@ describe("subscribing, browsing and unsubscribing", () => {
     ]);
   });
 
-  it("keeps each user's Periodicals to themselves", async () => {
+  it("keeps each user's Feeds to themselves", async () => {
     const owner = await createUser("Owner");
     const other = await createUser("Other");
     feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
@@ -584,7 +584,7 @@ describe("an entry with large drawings", () => {
   });
 });
 
-describe("Periodicals on a phone (GET /sync, #586)", () => {
+describe("Feeds on a phone (GET /sync, #586)", () => {
   const HOUR = 3600_000;
 
   /** Every page from a cursor on, as one. */
@@ -610,7 +610,7 @@ describe("Periodicals on a phone (GET /sync, #586)", () => {
       ...json({ read }),
     });
 
-  it("gives what is in Periodicals, then what changed there, and says what left it", async () => {
+  it("gives what is in Feeds, then what changed there, and says what left it", async () => {
     const user = await createUser();
     feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
     const source = await subscribed(user.cookie);
