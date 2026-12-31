@@ -11,7 +11,12 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Logs without what follows the `?` of an address, and no traces (decision 849): a trace that
   // starts here would go on into the API Worker, whose fetches are of the pages members save.
-  "observability": { "enabled": true, "redact_query_string": true },
+  // Errors that are alike are one issue in Cloudflare's dashboard (decision 1270).
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "issues": { "enabled": true }
+  },
   "vars": {
     "ENVIRONMENT": "local",
     "COMMIT": "local",

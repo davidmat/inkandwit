@@ -52,6 +52,12 @@ say() {
 say "$app/PlugIns/InkAndWitShare.appex" InkAndWit.entitlements
 say "$app" Push.entitlements
 
+# The staging app is for testers alone, which Apple is told, so that it can never be sent to the App
+# Store. A build of production's app can be: the one that was tried is the one that is sent in
+# (decision 1251). Uploading it puts it in TestFlight and submits nothing.
+testers_only=true
+[ "$CONFIGURATION" = Release ] && testers_only=false
+
 cat >"$work/options.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -62,7 +68,7 @@ cat >"$work/options.plist" <<PLIST
 	<key>signingStyle</key><string>automatic</string>
 	<key>teamID</key><string>$APPLE_TEAM_ID</string>
 	<key>manageAppVersionAndBuildNumber</key><false/>
-	<key>testFlightInternalTestingOnly</key><true/>
+	<key>testFlightInternalTestingOnly</key><$testers_only/>
 </dict>
 </plist>
 PLIST

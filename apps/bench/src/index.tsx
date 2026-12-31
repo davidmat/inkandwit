@@ -4,6 +4,7 @@
  */
 import { settingOf, WORKLOAD_KIND, WorkloadConfig } from "@library/ai";
 import type { AiCatalogueModel } from "@library/schema";
+import { cleanLogs } from "@library/schema/logs";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { JSX } from "hono/jsx/jsx-runtime";
@@ -43,6 +44,9 @@ import {
 export { BenchRun } from "./run";
 
 import { planRun, type RunRequest } from "./start";
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 const app = new Hono<BenchEnv>();
 

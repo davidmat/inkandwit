@@ -32,6 +32,7 @@ import type {
   PortalMember,
   PortalMembers,
   PortalReportDetail,
+  PortalReview,
   PortalSharedWork,
   PortalStatistics,
   PortalStores,
@@ -990,6 +991,23 @@ export class Library implements AdminApi {
         return { error: "This environment has no Google client yet." };
       this.google = on ? "on" : "off";
       return { google: this.google };
+    });
+  }
+  review_: PortalReview = { open: false };
+  async review(token: string) {
+    return this.#call(token, "review", [], () => this.review_);
+  }
+  async openReview(token: string) {
+    return this.#call(token, "openReview", [], () => {
+      this.review_ = { open: true, username: "app-review", openedAt: Date.UTC(2026, 11, 31) };
+      return { username: "app-review", password: "shown-this-once" };
+    });
+  }
+  async closeReview(token: string) {
+    return this.#call(token, "closeReview", [], () => {
+      if (!this.review_.open) return { error: "There is no way in to close." };
+      this.review_ = { open: false };
+      return { ok: true as const };
     });
   }
   async jobs(token: string) {

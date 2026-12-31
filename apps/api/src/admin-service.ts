@@ -45,6 +45,7 @@ import type {
   PortalOverview,
   PortalReport,
   PortalReportDetail,
+  PortalReview,
   PortalSession,
   PortalSharedWork,
   PortalStatistics,
@@ -52,6 +53,7 @@ import type {
   PortalWays,
   Refused,
   ReportCopy,
+  ReviewOpened,
   WebSearchTrial,
 } from "@library/schema";
 import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
@@ -102,6 +104,7 @@ import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
+import { closeReview, openReview, portalReview } from "./review-access";
 import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -637,6 +640,25 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const set = await setGoogle(this.env, actor, on === true);
     return isProblem(set) ? failed(set) : set;
+  }
+
+  async review(token: string): Promise<Answer<PortalReview>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalReview(this.env.DB);
+  }
+
+  async openReview(token: string): Promise<Answer<ReviewOpened | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const opened = await openReview(this.env, actor);
+    return isProblem(opened) ? failed(opened) : opened;
+  }
+
+  async closeReview(token: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const closed = await closeReview(this.env, actor);
+    return isProblem(closed) ? failed(closed) : closed;
   }
 
   async jobs(token: string): Promise<Answer<JobState[]>> {

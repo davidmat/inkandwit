@@ -23,10 +23,11 @@ import {
   sharedKey,
 } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
+import { withoutLibraryWords } from "@library/schema/logs";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf, auditRecord } from "../src/admin-audit";
-import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
+import { runJobNow } from "../src/admin-jobs";
 import {
   ADMIN_SESSION_TTL_MS,
   ADMIN_TICKET_TTL_MS,
@@ -510,6 +511,9 @@ const CALLS: Record<
   ways: (api, token) => api.ways(token),
   // Off, which every environment can be set to: on needs a Google client.
   setGoogle: (api, token) => api.setGoogle(token, false),
+  review: (api, token) => api.review(token),
+  openReview: (api, token) => api.openReview(token),
+  closeReview: (api, token) => api.closeReview(token),
   jobs: (api, token) => api.jobs(token),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   stores: (api, token) => api.stores(token),
@@ -726,6 +730,7 @@ describe("the audit log", () => {
       "invites",
       "requests",
       "ways",
+      "review",
       "jobs",
       "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a

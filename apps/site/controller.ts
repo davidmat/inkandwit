@@ -63,6 +63,11 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
     c
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
       : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask the member who invited you to pass it on. There is no public contact address yet.",
+  // The support page, whose address the App Store shows (decision 1250).
+  support: (c) =>
+    c
+      ? `Write to ${mail(c)}. Say what you did, what happened, and whether it was on the web or on your iPhone. You get an answer from the person who runs Ink &amp; Wit.`
+      : "There is no public address yet. A member can ask in the app, under Your data in Membership.",
   // Only the privacy policy has this one: what becomes of a letter to the address it names.
   // Mail to the app's own domain is forwarded by Cloudflare (decision 976); any other address is not.
   letters: (c) =>
@@ -75,7 +80,7 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
       : "The law of the country where the owner lives applies to these terms.",
 };
 
-/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `letters` or `law`. */
+/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `support`, `letters` or `law`. */
 export function withController(
   html: string,
   controller: Controller | null,

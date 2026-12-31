@@ -5,7 +5,11 @@
  * the API Worker's `AssistantService`.
  */
 import type { Health } from "@library/schema";
+import { cleanLogs } from "@library/schema/logs";
 import { routeOAuth } from "./oauth";
+
+// No line of the log names a page or quotes a text (decision 1271).
+cleanLogs();
 
 /**
  * What every answer carries (decision 1085): an answer here is data for a program, never a page.

@@ -21,6 +21,8 @@ export const BODIES: Record<
   (a: Library) => { body: unknown; outcome?: Outcome; query?: string }
 > = {
   save: () => ({ body: { url: "https://example.com/bobs-own" } }),
+  // Goes to the log and to no library.
+  reportClientError: () => ({ body: { kind: "TypeError", place: "/items/$itemId", frame: "" } }),
   askDataRequest: () => ({ body: { kind: "access", words: "" } }),
   // Reads the links and keeps nothing: there is nothing of Alice's to point at.
   checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),

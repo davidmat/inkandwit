@@ -22,10 +22,10 @@ import {
   type PortalWays,
   type WebSearchTrial,
 } from "@library/schema";
+import { ADDRESS } from "@library/schema/logs";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
 import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
-import { ADDRESS } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import { GOOGLE_SETTING, googleSignIn } from "./google";
 import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";

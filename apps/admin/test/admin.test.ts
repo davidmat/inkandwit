@@ -484,6 +484,7 @@ describe("what every answer carries", () => {
       "/data-requests",
       "/jobs",
       "/stores",
+      "/app-review",
       "/audit",
       "/signed-out",
     ];
@@ -682,6 +683,8 @@ describe("the pages", () => {
     let html = await (await get("/app-health", cookie)).text();
     expect(called("health")).toEqual([["health"]]);
     expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
+    // The rest is Cloudflare's to show (decision 1270).
+    expect(html).toContain("https://dash.cloudflare.com/?to=/:account/workers/services/view/");
     expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
     expect(html).toContain("no good backup of the last 36 hours");
     expect(html).toContain("GET /items/:value");
@@ -1919,6 +1922,21 @@ describe("the pages", () => {
       ["askMoves", "mine"],
       ["askMoves", "next"],
     ]);
+  });
+
+  it("opens and closes the way in for Apple's reviewer, and shows the password once", async () => {
+    const cookie = await signIn();
+    expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
+    expect((await post("/app-review", cookie, { what: "else" })).status).toBe(303);
+    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(409);
+    const opened = await post("/app-review", cookie, { what: "open" });
+    expect(opened.headers.get("Cache-Control")).toContain("no-store");
+    expect(await opened.text()).toContain("<code>shown-this-once</code>");
+    const later = await (await get("/app-review", cookie)).text();
+    expect(later).toContain("Make a new password");
+    expect(later).not.toContain("shown-this-once");
+    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(303);
+    expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
   });
 
   it("pages through the audit log", async () => {

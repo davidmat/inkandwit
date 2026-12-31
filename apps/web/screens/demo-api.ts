@@ -339,6 +339,7 @@ export const demoApi: Api = {
   deleteMemory: () => fail(),
   pushKey: () => ok({ publicKey: "BDemoKeyForTheScreensHarnessOnly", apps: true }),
   pushDevices: () => data({ devices: F.PUSH_DEVICES }, { devices: [] }),
+  reportClientError: async () => {},
   addPushDevice: () => fail(),
   removePushDevice: () => fail(),
   testPushDevice: () => ok({ delivered: true, status: 201 }),
@@ -538,8 +539,10 @@ export const demoApi: Api = {
   inviteLink: () => ok({ account: window.location.hash.endsWith("-account") ? "David" : null }),
   register: () => fail(),
   recover: () => ok(undefined),
-  // The admin turned signing in with Google on, so the card and the invite page offer it.
-  signInOffer: () => ok({ google: true }),
+  // The admin turned signing in with Google on, so the card and the invite page offer it. The
+  // password is there only while the App Store's reviewer has a way in (`?review`).
+  signInOffer: () => ok({ google: true, password: window.location.search === "?review" }),
+  reviewSignIn: () => fail(),
   googleStart: () => fail(),
   signIn: () =>
     state === "leaving"

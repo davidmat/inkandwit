@@ -250,10 +250,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the sign-in card offers beside a passkey: whether signing in with Google is on */
+        /** What the sign-in card offers beside a passkey: Google, and a password for the demo account */
         get: operations["signInOffer"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/review/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signs in to the demo account for the App Store's reviewer, while it is open */
+        post: operations["reviewSignIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2276,6 +2293,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Counts an error the web app did not expect, by its class and place */
+        post: operations["reportClientError"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/apps": {
         parameters: {
             query?: never;
@@ -2742,6 +2776,11 @@ export interface components {
             claim: number;
             supported: boolean;
             reason: string;
+        };
+        ClientError: {
+            kind: string;
+            place: string;
+            frame: string;
         };
         Collection: {
             id: string;
@@ -3900,6 +3939,10 @@ export interface components {
             quote: string | null;
             note: string | null;
         };
+        ReviewSignIn: {
+            username: string;
+            password: string;
+        };
         SaveRequest: {
             /** Format: uri */
             url: string;
@@ -3963,6 +4006,7 @@ export interface components {
         ShelfMover: "owner" | "system" | "librarian";
         SignInOffer: {
             google: boolean;
+            password: boolean;
         };
         SignInQuery: {
             /** @constant */
@@ -4693,6 +4737,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignInOffer"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviewSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             /** @description The request failed; `error` says why. */
@@ -9511,6 +9591,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PushDevice"];
                 };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reportClientError: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                    place: string;
+                    frame: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request failed; `error` says why. */
             default: {

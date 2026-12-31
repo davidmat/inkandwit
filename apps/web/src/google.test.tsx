@@ -22,7 +22,7 @@ afterEach(() => {
 const AT_GOOGLE = "https://accounts.google.com/o/oauth2/v2/auth?state=s";
 const offered = (over: object = {}) => ({
   ...emptyApi(),
-  signInOffer: vi.fn(async () => ({ google: true })),
+  signInOffer: vi.fn(async () => ({ google: true, password: false })),
   googleStart: vi.fn(async () => AT_GOOGLE),
   ...over,
 });
@@ -47,7 +47,10 @@ describe("what a round trip left in the address", () => {
 
 describe("the sign-in card", () => {
   it("offers the passkey alone until the API says Google is on", async () => {
-    const api = { ...emptyApi(), signInOffer: vi.fn(async () => ({ google: false })) };
+    const api = {
+      ...emptyApi(),
+      signInOffer: vi.fn(async () => ({ google: false, password: false })),
+    };
     render(<SignIn api={api} next={null} />);
     await waitFor(() => expect(api.signInOffer).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeTruthy();
@@ -64,6 +67,32 @@ describe("the sign-in card", () => {
     await waitFor(() => expect(failing.signInOffer).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("has the reviewer's password form only while it is offered (decision 1252)", async () => {
+    render(<SignIn api={offered()} next={null} />);
+    await screen.findByRole("button", { name: "Continue with Google" });
+    expect(screen.queryByText("Sign in with a password")).toBeNull();
+    cleanup();
+    const reviewSignIn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("That user name and password do not open an account."))
+      .mockResolvedValueOnce({ id: "1", name: "App Review" });
+    const onSignedIn = vi.fn();
+    const api = offered({
+      signInOffer: vi.fn(async () => ({ google: false, password: true })),
+      reviewSignIn,
+    });
+    render(<SignIn api={api} next={null} onSignedIn={onSignedIn} />);
+    fireEvent.click(await screen.findByText("Sign in with a password"));
+    fireEvent.change(screen.getByLabelText("User name"), { target: { value: "app-review" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    await press("Sign in");
+    expect(screen.getByRole("alert").textContent).toContain("do not open an account");
+    expect(onSignedIn).not.toHaveBeenCalled();
+    await press("Sign in");
+    expect(reviewSignIn).toHaveBeenLastCalledWith("app-review", "secret");
+    expect(onSignedIn).toHaveBeenCalledWith({ id: "1", name: "App Review" });
   });
 
   it("leaves for Google, with the hand-off the card was asked for", async () => {
@@ -156,7 +185,7 @@ describe("the invite page", () => {
     const off = {
       ...emptyApi(),
       inviteLink: vi.fn(async () => ({ account: null })),
-      signInOffer: vi.fn(async () => ({ google: false })),
+      signInOffer: vi.fn(async () => ({ google: false, password: false })),
     };
     const first = render(<Register api={off} hash="#invite=abc" onDone={() => {}} />);
     await screen.findByLabelText("Your name");

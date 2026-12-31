@@ -11,6 +11,8 @@ export const KEEPER_LATE = {
   backup: 36,
   restoreTest: 9 * 24,
   errors: 25,
+  /** One save that failed through a fault of ours is enough, for this many hours. */
+  saves: 24,
 } as const;
 
 /** What can be wrong, as a word. `step` names a step of the schedule. */
@@ -22,6 +24,7 @@ export const TROUBLES = [
   "restore-test",
   "errors",
   "letters",
+  "saves",
 ] as const;
 export interface Trouble {
   what: (typeof TROUBLES)[number];

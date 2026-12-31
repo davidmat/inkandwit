@@ -31,6 +31,7 @@ Only an account with the admin role gets in. The first account of an environment
 | Data requests | What members asked about the data kept about them, the first one due on top, and under them the ones that were answered: the member, what they ask, their words, when they asked and the day the answer is due, with **Overdue** beside one that is late. **Answer** sends your words to the member ([Data requests](#data-requests)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Stores | How many libraries live in the shared database, are on their way, and live in a store of their member's own ([A library in its member's own store](member-stores.md)), how many moves are under way, and how many failed and why, as numbers. One button asks for moves (decision 1164): **Move my own library** first, and once it has arrived **Move the next 10 libraries**, the oldest accounts first. The admin's own library may also have been asked for by the workflow "Move libraries" (decision 1166), which the page then shows as on its way or arrived. The page looks again by itself while a move is under way |
+| App review | The way in for whoever reviews the iPhone app at Apple (decision 1252): **Open it** makes a demo account of its own and shows its user name and password once, **Make a new password** replaces them, and **Close it and remove the demo account** ends it ([App Store](app-store.md#the-way-in-for-the-reviewer)) |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
 | Audit log | What admins did, newest first, with the value before and after. Under the newest records, **A reading outside the portal**: a form of two choices to write down that the database or the saved files were read with Cloudflare's own tools, and why ([The audit log](#the-audit-log)) |
 
@@ -53,10 +54,11 @@ A test seeds a library whose every field carries one made-up word, calls every m
 The portal is not the only place an operator can look. Cloudflare keeps the Workers' logs for up to seven days, and the admin reads them in the Cloudflare dashboard to find faults. What they hold is set in each Worker's `wrangler.jsonc` and said on the privacy page (decision 849):
 
 - **A line for each request**: when, the address asked for, the request's headers with the internet address and the browser, and how it ended. `redact_query_string` takes the values out of what follows the `?` of the address before the line is kept (Wrangler's schema says the query string is removed, Cloudflare's Workers Logs page that its values are redacted: in both readings no value is kept, and a parameter's name is the app's own word), because that is where search words (`GET /search?q=`), an uploaded file's name and a title for suggested Collections travel. A path can hold an id, never a title. Bodies are not logged.
-- **The lines the app writes when something fails**: ids, counts and the error's own words, which can hold a saved page's address or a feed's title. That is why the portal shows such an error only with its addresses and quoted words replaced.
+- **The lines the app writes when something fails**: ids, counts and the error's own words. Each Worker calls `cleanLogs()` first (`packages/schema/src/logs.ts`, decision 1271), which replaces the addresses, site names and quoted words in what is written, and leaves out an error's cause. An error nobody caught is written by Cloudflare's runtime with its own words, and does not pass there.
+- **Issues.** Cloudflare groups errors that are alike into one entry, with a title made of the error's words (`observability.issues`, decision 1270). What led to each is kept seven days, and the entry itself stays longer: that is why the words are cleaned before they are written.
 - **No traces.** A trace's span of a `fetch` holds the whole address fetched, and the API Worker fetches the pages its members save, so tracing is off for every Worker. A trace that started in the MCP Worker would go on into the API Worker, so it is off there too.
 
-A test reads every `wrangler.jsonc` and fails when a Worker logs without `redact_query_string`, or turns traces on, at the top or in an environment (`scripts/logs.test.ts`). A new route must not carry a library's words in its path.
+A test reads every `wrangler.jsonc` and fails when a Worker logs without `redact_query_string`, turns traces on, or leaves Issues off, at the top or in an environment (`scripts/logs.test.ts`). A new route must not carry a library's words in its path.
 
 ## Statistics
 
@@ -79,7 +81,14 @@ What the keeper knows ([Backups and restores](backups.md), decision 1079). It sa
 
 **Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for those ten minutes. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
 
-An error a step of the schedule or of a save had is not in this list: **Background jobs** and the item itself have it.
+Two more things are in the same list, told by the API in a line of its log with a fixed form (`logEvent`):
+
+- **`stage snapshot`** and the other stages: a save that failed for good at that stage through a fault of ours, such as a statement the database refused, a mistake in the program or a run that died (decision 1272). One of them opens an [alert](operations.md#alerts). A page's own failure, such as a bot check or a missing file, is never counted here.
+- **`web`**: an error the web app did not expect (decision 1273). The browser sends the error's class, the route as the router names it (`/items/$itemId`) and the built file with its line and column, for a signed-in member, at most five a visit. The keeper keeps about twenty different ones for each ten minutes and counts the rest as `other`, since a browser can send anything of the right form. The error's words stay in the browser, and the count does not say whose it was. To read such a line, build the web app at the commit that was live with `vite build --sourcemap`: the file has the same name.
+
+**More in Cloudflare** links to what the portal does not repeat, because Cloudflare shows it well: the API's Issues, its metrics (requests, failures, how long they took) and the logs of every Worker, where a question such as "the slowest routes" is a chart. All of it goes back seven days.
+
+An error a step of the schedule had is not in this list: **Background jobs** has it.
 
 **Work that failed** counts, by kind, the messages the queue gave up on (decision 1082). Each is sent again by itself one, six and twenty-four hours after it failed; one that failed every time waits here, and an [alert](operations.md#alerts) opens. **Send again** sends those of a kind again, at most a hundred at once, with a day of tries before them; do that once what was wrong is over. **Delete** drops them, and their work is not done. Both are in the audit log. All are deleted after 30 days. The page says neither whose they are nor what they are about.
 
@@ -172,6 +181,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `request.approve`, `request.decline` | A request for an invitation is answered. An approval is recorded on the invite it made, with the request's id; a decline on the request's id. Neither holds the address or the line the person wrote |
 | `requests.set` | The request form on the landing page is closed or opened |
 | `ways.google` | Signing in with Google is turned on or off, with what it was before |
+| `review.open`, `review.password`, `review.close` | The way in for the App Store's reviewer is opened, gets a new password, or is closed. The record holds the demo account's id and never the password |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.allowance` | A member's monthly allowance is set, with the amount before and after |

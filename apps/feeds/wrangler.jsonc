@@ -12,7 +12,12 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Logs without what follows the `?` of an address, and no traces (decision 849): a trace would
   // name the pages feeds are made from.
-  "observability": { "enabled": true, "redact_query_string": true },
+  // Errors that are alike are one issue in Cloudflare's dashboard (decision 1270).
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "issues": { "enabled": true }
+  },
   // Every 15 minutes: the feeds whose page is due (src/run.ts).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {

@@ -3,6 +3,7 @@
  * and "Run now". The portal reaches them through `AdminService`, the one door (decision 871).
  */
 import { JobName, type JobRun, type JobState } from "@library/schema";
+import { withoutLibraryWords } from "@library/schema/logs";
 import { type Actor, auditRecord } from "./admin-audit";
 import { jobStates, startJob } from "./jobs";
 
@@ -27,20 +28,6 @@ export async function runJobNow(
   if (started.run.status === "failed")
     return { error: `The run ${started.run.error ?? "could not be queued"}.`, status: 503 };
   return started;
-}
-
-/** An address with its scheme, as an error text can carry one. */
-export const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]+/gi;
-const SITE = /(?<![\w.@-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![\w-])/gi;
-const QUOTED = /"[^"]{3,}"|“[^”]{3,}”|'[^']{3,}'|`[^`]{3,}`/g;
-
-/**
- * An error text as the portal may show it (decision 763): a step works on libraries, so its error
- * can name a member's page, feed or title. Addresses, site names and quoted words are replaced.
- * The whole text stays in the Worker's log.
- */
-export function withoutLibraryWords(text: string): string {
-  return text.replace(ADDRESS, "[address]").replace(QUOTED, "[text]").replace(SITE, "[site]");
 }
 
 const scrubbed = (run: JobRun | null): JobRun | null =>

@@ -473,8 +473,18 @@
             </li>
             <li>
               <strong>Faults.</strong> When something fails, the service writes a line to the same
-              log. It names an item by its number and carries the error&rsquo;s own words, which
-              can hold the address of the page that failed.
+              log. It names an item by its number and carries the error&rsquo;s own words, with
+              web addresses and quoted words taken out. An error the service did not foresee is
+              written by Cloudflare with its words as they are, which can hold the address of the
+              page that failed. Errors that are alike are gathered under one title made of those
+              words, which Cloudflare can keep for longer than seven days.
+            </li>
+            <li>
+              <strong>Faults in the web app.</strong> When a page of the app breaks in your
+              browser, the app tells the service what kind of error it was, on which kind of page
+              and in which line of the program. It does not send the error&rsquo;s words, what you
+              were reading or its address. How often each happened is counted for 30 days, without
+              saying whose it was.
             </li>
             <li>
               <strong>Calls to a model and searches of the web.</strong> They go through
@@ -610,6 +620,7 @@
           <li><a href="https://docs.inkandwit.app/">Docs</a></li>
           <li><a href="/privacy">Privacy</a></li>
           <li><a href="/terms">Terms</a></li>
+          <li><a href="/support">Support</a></li>
           <li><a href="https://github.com/davidmat/inkandwit">Source</a></li>
         </ul>
         <p class="colophon-note">

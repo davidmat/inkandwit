@@ -18,6 +18,7 @@ import {
   ChatMessage,
   ChatSaved,
   ChatSent,
+  type ClientError,
   Collection,
   CollectionDetail,
   CollectionList,
@@ -260,6 +261,8 @@ export interface Api {
   /** The key a browser subscribes to pushes with (decision 528); null where pushes are not set up. */
   pushKey(): Promise<PushKey>;
   pushDevices(): Promise<PushDeviceList>;
+  /** Says that the web app met an error it did not expect: its class and place, no words. */
+  reportClientError(body: ClientError): Promise<void>;
   addPushDevice(body: NewPushDevice): Promise<PushDevice>;
   removePushDevice(id: string): Promise<void>;
   testPushDevice(id: string): Promise<PushTest>;
@@ -390,6 +393,8 @@ export interface Api {
   recover(email: string): Promise<void>;
   /** What the sign-in card offers beside a passkey. Needs no session. */
   signInOffer(): Promise<SignInOffer>;
+  /** Signs in to the demo account of the App Store's reviewer (decision 1252). */
+  reviewSignIn(username: string, password: string): Promise<Me>;
   /**
    * Begins a round trip to Google (decision 816) and answers the address at Google to send the
    * browser to. Google sends it back to the API, which sends it on to this app with what came of
@@ -776,6 +781,9 @@ export function createApi(
     async pushDevices() {
       return PushDeviceList.parse(await unwrap(client.GET("/push/devices")));
     },
+    async reportClientError(body) {
+      await unwrap(client.POST("/client-errors", { body, keepalive: true }));
+    },
     async addPushDevice(body) {
       return PushDevice.parse(await unwrap(client.POST("/push/devices", { body: json(body) })));
     },
@@ -1059,6 +1067,11 @@ export function createApi(
     },
     async signInOffer() {
       return SignInOffer.parse(await unwrap(client.GET("/auth/ways")));
+    },
+    async reviewSignIn(username, password) {
+      return Me.parse(
+        await unwrap(client.POST("/auth/review/sign-in", { body: { username, password } })),
+      );
     },
     async googleStart(start) {
       const started = await unwrap(client.POST("/auth/google/start", { body: json(start) }));

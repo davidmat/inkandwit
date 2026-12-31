@@ -74,7 +74,8 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | The backup | No good one for 36 hours | **Health** in the portal, then **Back up or restore** with `backup` |
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
 | Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
-| Many errors | 25 or more within an hour that nobody caught | **Health** in the portal, which says where |
+| Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
+| Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 
 All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
@@ -131,5 +132,7 @@ The workflow **TestFlight** builds the iPhone app on GitHub's Mac, signs it and 
 The staging app is another app to Apple: for it, steps 3 and 4 are done again with `app.inkandwit.staging`, `app.inkandwit.staging.share` and `group.app.inkandwit.staging`.
 
 No phone has to be registered with Apple, and none has to be connected to a Mac (decision 1119).
+
+A build of production's app can also be sent to the App Store: the version that was tried is the one that goes in, and uploading it submits nothing ([App Store](app-store.md), decision 1251). A build of the staging app is marked for testers alone.
 
 A version in TestFlight works for 90 days; running the workflow again gives the next. The key does not run out. To replace it, make a new one, change the two secrets, and revoke the old one. What fails is written on the run's page: a missing secret by its name, and otherwise Xcode's own words.

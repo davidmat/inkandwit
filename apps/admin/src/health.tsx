@@ -25,6 +25,8 @@ const TROUBLES: Record<Trouble["what"], string> = {
   backup: "There is no good backup of the last 36 hours.",
   "restore-test": "No restore test has passed in the last nine days.",
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
+  saves:
+    "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors below.",
   errors: "There were 25 errors or more within the last hour.",
 };
 const RESTORES: Record<KeptRestore["kind"], string> = {
@@ -138,28 +140,58 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
   </>
 );
 
+const DASHBOARD = "https://dash.cloudflare.com/?to=/:account";
+
+/** Where Cloudflare shows the rest, which the portal does not repeat (decision 1270). */
+const InCloudflare: FC<{ environment: string }> = ({ environment }) => {
+  const api = `${DASHBOARD}/workers/services/view/library-api-${environment}/production`;
+  return (
+    <>
+      <h2>More in Cloudflare</h2>
+      <p class="muted">These open Cloudflare’s dashboard, which keeps seven days.</p>
+      <ul>
+        <li>
+          <a href={`${api}/issues?status=active`}>Issues of the API</a>: errors that are alike in
+          one entry, with what led to each.
+        </li>
+        <li>
+          <a href={`${api}/metrics`}>Metrics of the API</a>: how many requests, how many failed and
+          how long they took.
+        </li>
+        <li>
+          <a href={`${DASHBOARD}/workers-and-pages/observability/`}>Logs of every Worker</a>: search
+          them, or draw a chart, such as the slowest routes.
+        </li>
+      </ul>
+    </>
+  );
+};
+
 export const HealthPage: FC<{
   health: KeeperHealth | Failed;
   letters: DeadLetters[];
   error?: string | undefined;
-}> = ({ health, letters, error }) =>
+  environment: string;
+}> = ({ health, letters, error, environment }) =>
   "error" in health ? (
     <>
       <h1>Health</h1>
       <p class="error" role="alert">
         {health.error}
       </p>
+      <InCloudflare environment={environment} />
       <Letters letters={letters} error={error} />
     </>
   ) : (
-    <Known health={health} letters={letters} error={error} />
+    <Known health={health} letters={letters} error={error} environment={environment} />
   );
 
 const Known: FC<{
   health: KeeperHealth;
   letters: DeadLetters[];
   error?: string | undefined;
-}> = ({ health, letters, error }) => (
+  environment: string;
+}> = ({ health, letters, error, environment }) => (
   <>
     <header class="head">
       <div>
@@ -233,6 +265,8 @@ const Known: FC<{
         </table>
       </section>
     )}
+
+    <InCloudflare environment={environment} />
 
     <Letters letters={letters} error={error} />
 
