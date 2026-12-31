@@ -456,7 +456,7 @@ mark {
   font: 700 15.5px var(--font-display);
 }
 
-.stamp-spines {
+.stamp-mark {
   fill: var(--on-pink);
 }
 

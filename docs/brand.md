@@ -256,8 +256,8 @@ The lowercase is a property of the drawing. It does not license writing the name
 |---|---|---|
 | Full lockup | Descriptor in spaced capitals, the wordmark, a short rule, the tagline in italic, the motto line in spaced capitals, all centred inside a thin frame | The landing page, the sign-in card, the social card, the cover of anything printed, the top of a store listing image |
 | Wordmark | The wordmark alone | The sidebar header, the top bar, the docs site, the front of the membership card (with its pink), any place under about 240 pixels wide |
-| App mark | The three book spines on the plate tile, with no letters | Icons: favicon, home screen, Dock, extension toolbar, notification icon, avatar |
-| Mark and wordmark | The app mark to the left of the wordmark, centred on its x-height | A store listing header or a footer, when both the icon and the name are needed in one row |
+| App mark | The wordmark's ampersand in black over one in pink frosted glass, on white | Icons: favicon, home screen, Dock, extension toolbar, notification icon, avatar |
+| Mark and wordmark | The app mark on its tile to the left of the wordmark, centred on its x-height | Only where a store or a system puts the icon and the name in one row. Elsewhere the wordmark stands alone, because it has the ampersand in it |
 
 The full lockup, from top to bottom:
 
@@ -273,7 +273,7 @@ On a phone's sign-in card (a screen of 480 pixels or under) lines 1 and 5 are tr
 
 The frame is a 1px to 2px `ink-line` border with square corners in print and `radius-card` in the app. Where the lockup fills a card that already has that border, such as the sign-in card, the card's border is the frame and no second frame is drawn inside it.
 
-The app mark is described in [design-system.md](design-system.md). It has no letters on purpose, so it survived the rename unchanged and must stay letterless: do not add "i&w", an ampersand or an initial to it. An ampersand alone is not a logo for Ink & Wit either.
+The app mark is described in [design-system.md](design-system.md). It is the ampersand and nothing else: do not add "i&w" or an initial to it. The ampersand stands for the name only as this drawing, on its tile or printed on the membership card and the stamp; it is not set from a font as a logo (decision 1300).
 
 ### Choosing
 
@@ -294,7 +294,7 @@ The app mark is described in [design-system.md](design-system.md). It has no let
 | Wordmark, below that | Use the app mark |
 | Wordmark, minimum in print | 25 mm wide with the pink; 15 mm in one ink |
 | Full lockup, minimum | 240 pixels or 60 mm wide. Below that the spaced capitals stop being readable |
-| App mark, minimum | 16 pixels. The halftone appears from 128 pixels up |
+| App mark, minimum | 16 pixels. Under about 64 pixels its pink is printed at full strength |
 
 ### Colour versions
 
@@ -329,7 +329,7 @@ The palette is neutral paper and black ink with two bright touches, blue and pin
 | Ink | Stands for | Tokens | Where it appears |
 |---|---|---|---|
 | Black | Ink: the published world, the text as printed | `ink`, `ink-reading`, `ink-muted`, `ink-line` | All text and icons, progress, the line and shadow of what floats over the page |
-| Blue | What can be pressed or is chosen; and the brand's plate | `action`, `link`, `plate` | Links, the button a page is about, the current row and tab; the plate only on the app icon, the membership card, the signed-out ground and the landing page's manifesto |
+| Blue | What can be pressed or is chosen; and the brand's plate | `action`, `link`, `plate` | Links, the button a page is about, the current row and tab; the plate only on the membership card, the signed-out ground and the landing page's manifesto |
 | Pink | Wit: the member's own reading and their own move | `pink`, `mark`, `offset-selected` | Highlights, a note's edge, the Add button, the dot on what is unread or new, the shadow of the current card, the ghost behind a title |
 | Paper | The page both are printed on | `paper`, `paper-raised` | Backgrounds, cards, inputs |
 | Overprint | Understanding | No token: it is the result of printing ink over pink | The wordmark, page titles, duotone images |
@@ -414,7 +414,7 @@ Never:
 - No misregistration on text meant to be read at length.
 - No halftone over text, and no halftone so coarse that it competes with the type.
 - No pink text, pink outlines as the only signal, or pink on plate without a blue edge between them.
-- No random rotation of elements to look hand-made. One leaning spine in the app mark is the whole allowance.
+- No random rotation of elements to look hand-made. There is no allowance.
 
 The membership card is the one object that bends these rules on purpose, with its foil, grain and tilt, as [design-system.md](design-system.md) records. It is the exception that makes one printed thing feel precious. Nothing else borrows its effects.
 
@@ -584,7 +584,7 @@ The page is a poster, not a screen of the app, so it takes the licence the inks 
 |---|---|
 | Name | Ink & Wit |
 | Short description | Save any page to your Ink & Wit library, and highlight it where you read it. |
-| Icon | The app mark, 128 pixels, with its halftone |
+| Icon | The app mark, 128 pixels |
 | Small promotional tile | The wordmark with its pink, centred on `paper`, inside the frame |
 | Large promotional tile | The full lockup on `paper` |
 | Screenshots | The extension on a real page: the save confirmation, a highlight on the live page, a capture. Flat, with a one-line caption in Bricolage Grotesque |
@@ -614,7 +614,7 @@ The brand is meant to hold up as real print.
 |---|---|
 | Printed membership card | Credit-card size, two-colour print in a medium blue and a fluorescent pink on uncoated off-white card. Front and back as in the app, without the foil unless a real foil stamp is affordable. The barcode encodes the member number |
 | Zine | A5, risograph, two inks, stapled. A real second ink means real misregistration: do not fake it in the artwork, let the press do it. Cover: the full lockup, or a flooded plate with a pink headline ghost. Inside: Spectral at reading measure, Bricolage Grotesque titles, halftone duotone images |
-| Stamp | "Est. 2026 · Sapere aude" around the app mark's three spines, in one ink, as a round stamp for envelopes and title pages |
+| Stamp | "Est. 2026 · Sapere aude" around the app mark's ampersand, in one ink, as a round stamp for envelopes and title pages |
 | Bookplate | "From the library of" and a name, the wordmark below, in one ink on `paper` |
 
 For print, match the inks to the nearest standard risograph colours by eye against the screen tokens, and proof on the actual paper. Printed colour is not specified as a value here: the tokens are the reference and the press has the last word.

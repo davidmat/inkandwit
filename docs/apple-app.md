@@ -133,6 +133,20 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 - Pages are on paper, and what floats over them is the system's Liquid Glass (decision 1120). `Shared/Theme.swift` has the few pieces: `raisedRows` and `paperRow` for the paper under rows, `boxed` for a group box on it, `risoCard` for a printed card (the membership card, the welcome, the share sheet's mark), `FilledButton` and `QuietButton` for the system's buttons in the inks, `prominentGlass` for the one filled button of a bar, `barSign` for the others, `floating` for a panel over a page, and `partSheet` for a sheet, which is glass under thin paper (`onPaper`) until it is pulled up to a whole page. A bar gets no background of its own.
 - With Increase Contrast on, the quiet ink becomes the ink for reading, dividers are solid and fields have a line (`STRONG` in `scripts/swift.ts`).
 
+## The icon
+
+The app's icon is `apps/apple/InkAndWit/AppIcon.icon`, two layers that `scripts/icons.ts` writes (decision 1300): the ampersand in solid glass, and behind it one in pink frosted glass. iOS lights them and makes the dark, clear and tinted looks; the tinted and the clear ones come from the greys given for `tinted`.
+
+To see what a change does, render it on a Mac with Icon Composer's own tool, for `Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight` and `ClearDark`:
+
+```sh
+"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" \
+  apps/apple/InkAndWit/AppIcon.icon --export-image --output-file icon.png \
+  --platform iOS --rendition Default --width 1024 --height 1024 --scale 1
+```
+
+The tool ignores a key it does not know without an error, so a setting that seems to do nothing may be misspelt. Pink glass over black turns plum, which is why the black is in front and solid.
+
 ## Building and testing
 
 The workflow **iPhone app** builds the app and runs its tests in a simulator on GitHub's Mac runner, on every pull request that touches it (decision 1101). It signs nothing and publishes nothing; the workflow **TestFlight** does, by hand ([Operations](operations.md#testflight), decision 1118). A test that failed is run once more in an app started anew, because a hosted Mac now and then stops answering for a minute; what fails twice fails the check. A failure is written as an annotation on the pull request.

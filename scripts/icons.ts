@@ -1,83 +1,80 @@
 /**
- * Draws the app's mark and writes every icon file made from it (decision 350):
+ * Draws the app's mark and writes every icon file made from it (decision 1300):
  *
  *   apps/web/public/      favicon.svg, favicon.ico, apple-touch-icon.png, icon-192.png,
  *                         icon-512.png, icon-maskable-512.png
+ *   apps/web/src/mark-path.ts
+ *                         the outline, for the membership card
+ *   apps/site/public/     favicon.svg, favicon.ico, apple-touch-icon.png
  *   apps/extension/icons/ 16, 32, 48 and 128 pixel PNGs for the toolbar and the extensions page
  *   apps/apple/InkAndWit/AppIcon.icon
  *                         the iPhone app's, in layers: iOS draws its glass and its dark, clear and
  *                         tinted looks from them (decision 1120)
  *
- * The mark is three book spines, the last one leaning, printed in white on the blue `plate` with
- * the pink second ink misregistered behind them. It has no letters, so it does not depend on the
- * app's name. Run with `pnpm --filter @library/scripts icons` after changing it and commit the
- * files; `icons.test.ts` fails when the committed favicon.svg differs from this drawing.
+ * The mark is the wordmark's ampersand in black, over a second one in pink frosted glass, on
+ * white. Run with `pnpm --filter @library/scripts icons` after changing it and commit the files;
+ * `icons.test.ts` fails when a committed drawing differs from this one.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { MARK } from "./mark.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Riso tokens (docs/design/riso-tokens.json): plate (light and dark), pink, on-plate. */
-const PLATE = "#2f5ae0";
-const PLATE_DARK = "#1a2466";
+/** Riso tokens (docs/design/riso-tokens.json): ink by day and by night, pink, and the hairline. */
+const INK = "#141414";
+const INK_NIGHT = "#f2f2f2";
 const PINK = "#ff7fb6";
-const ON_PLATE = "#ffffff";
+const HAIRLINE = "#e2e2e2";
+/** The icon's own: its ground by day and by night, and the pink as frosted glass shows it on white. */
+const WHITE = "#ffffff";
+const NIGHT = "#161616";
+const FROST = "#ffb3d3";
 
-/** The spines on a 64-unit square, centred on (32, 32). */
-const SPINES = [
-  '<rect x="12" y="17" width="10" height="33" rx="1.5"/>',
-  '<rect x="24.5" y="12" width="10" height="38" rx="1.5"/>',
-  '<rect x="37" y="18" width="10" height="33" rx="1.5" transform="rotate(-16 42 50)"/>',
-].join("");
+/** How far each ampersand stands from the centre, on the 64-unit square: the ink up, the glass down. */
+const SHIFT = { x: 2.1875, y: 1.5 };
 
 interface Tile {
-  /** Rounded corners for a tab or an app list; square when the platform masks the tile itself. */
+  /** Rounded corners and a hairline for a tab or an app list; square when the platform masks it. */
   rounded: boolean;
-  /** The plate's halftone dots, which only read from about 128 pixels up. */
-  halftone: boolean;
-  /** Scale of the spines about the centre; a maskable icon keeps them inside its safe zone. */
+  /** Under about 64 pixels the pink is printed at full strength, or it would be lost. */
+  small: boolean;
+  /** Scale of the mark about the centre; a maskable icon keeps it inside its safe zone. */
   scale: number;
 }
 
-export function markSvg({ rounded, halftone, scale }: Tile): string {
-  const dots = halftone
-    ? '<defs><pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse">' +
-      '<circle cx="1.5" cy="1.5" r="0.5" fill="#fff" fill-opacity="0.22"/></pattern></defs>'
-    : "";
-  const plate = `<rect width="64" height="64"${rounded ? ' rx="14"' : ""} fill="${PLATE}"/>`;
-  const dotsLayer = halftone
-    ? `<rect width="64" height="64"${rounded ? ' rx="14"' : ""} fill="url(#dots)"/>`
-    : "";
+const ampersand = (fill: string, side: 1 | -1) =>
+  `<path fill="${fill}" transform="translate(${SHIFT.x * side} ${SHIFT.y * side})" d="${MARK}"/>`;
+
+export function markSvg({ rounded, small, scale }: Tile): string {
+  const ground = rounded
+    ? `<rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="${WHITE}" stroke="${HAIRLINE}"/>`
+    : `<rect width="64" height="64" fill="${WHITE}"/>`;
   const place =
-    scale === 1 ? "" : ` transform="translate(32 31) scale(${scale}) translate(-32 -31)"`;
+    scale === 1 ? "" : ` transform="translate(32 32) scale(${scale}) translate(-32 -32)"`;
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Three book spines</title>',
-    dots,
-    plate,
-    dotsLayer,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Ampersand</title>',
+    ground,
     `<g${place}>`,
-    `<g fill="${PINK}" transform="translate(3 3)">${SPINES}</g>`,
-    `<g fill="${ON_PLATE}">${SPINES}</g>`,
-    "</g>",
-    "</svg>\n",
+    ampersand(small ? PINK : FROST, 1),
+    ampersand(INK, -1),
+    "</g></svg>\n",
   ].join("");
 }
 
-export const FAVICON = markSvg({ rounded: true, halftone: false, scale: 1 });
+const SMALL: Tile = { rounded: true, small: true, scale: 1.2 };
+const LARGE: Tile = { rounded: true, small: false, scale: 1 };
 
-/**
- * One layer of the iPhone app's icon, which iOS lights and shades itself: a drawing on nothing, with
- * room around it for the corners the system cuts.
- */
-export function layerSvg(fill: string, offset: number): string {
+export const FAVICON = markSvg(SMALL);
+
+/** One layer of the iPhone app's icon, which iOS lights and shades itself: a drawing on nothing. */
+export function layerSvg(fill: string, side: 1 | -1): string {
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><title>Book spines</title>',
-    '<g transform="translate(32 31) scale(0.95) translate(-32 -31)">',
-    `<g fill="${fill}" transform="translate(${offset} ${offset})">${SPINES}</g>`,
-    "</g></svg>\n",
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><title>Ampersand</title>',
+    ampersand(fill, side),
+    "</svg>\n",
   ].join("");
 }
 
@@ -87,28 +84,70 @@ function srgb(hex: string): string {
   return `srgb:${[...parts, 1].map((part) => part.toFixed(5)).join(",")}`;
 }
 
-/** The files of the iPhone app's layered icon, by their path in `AppIcon.icon`. */
+/** A colour by day and by night, and the grey that the tinted and the clear looks are made from. */
+const looks = (day: string, night: string, grey?: string) => [
+  { value: { solid: srgb(day) } },
+  { appearance: "dark", value: { solid: srgb(night) } },
+  ...(grey ? [{ appearance: "tinted", value: { solid: srgb(grey) } }] : []),
+];
+
+/**
+ * The files of the iPhone app's layered icon, by their path in `AppIcon.icon`. Icon Composer
+ * ignores a key it does not know without a word, so a changed setting is looked at, not assumed:
+ * docs/apple-app.md says how.
+ */
 export const APP_ICON: Record<string, string> = {
-  "Assets/spines.svg": layerSvg(ON_PLATE, 0),
-  "Assets/overprint.svg": layerSvg(PINK, 3),
+  "Assets/ink.svg": layerSvg(INK, -1),
+  "Assets/glass.svg": layerSvg(FROST, 1),
   "icon.json": `${JSON.stringify(
     {
-      "fill-specializations": [
-        { value: { solid: srgb(PLATE) } },
-        { appearance: "dark", value: { solid: srgb(PLATE_DARK) } },
+      "fill-specializations": looks(WHITE, NIGHT),
+      // The first is on top: the ink, solid, and the frosted glass behind it.
+      groups: [
+        {
+          layers: [
+            {
+              "fill-specializations": looks(INK, INK_NIGHT, "#f2f2f2"),
+              glass: true,
+              "image-name": "ink.svg",
+              name: "ink",
+            },
+          ],
+          "blur-material": 0.3,
+          refractivity: { depth: 0.6, enabled: true, strength: 0.6 },
+          shadow: { kind: "neutral", opacity: 0.5 },
+          specular: true,
+          translucency: { enabled: false, value: 0.5 },
+        },
+        {
+          layers: [
+            {
+              "fill-specializations": looks(FROST, PINK, "#8c8c8c"),
+              glass: true,
+              "image-name": "glass.svg",
+              name: "glass",
+            },
+          ],
+          "blur-material": 0.8,
+          refractivity: { depth: 0.7, enabled: true, strength: 0.5 },
+          shadow: { kind: "neutral", opacity: 0.6 },
+          specular: true,
+          translucency: { enabled: true, value: 0.4 },
+        },
       ],
-      // The first is on top: the spines, and the second ink behind them.
-      groups: ["spines", "overprint"].map((name) => ({
-        layers: [{ "image-name": `${name}.svg`, name }],
-        shadow: { kind: "neutral", opacity: 0.5 },
-        translucency: { enabled: false, value: 0.5 },
-      })),
       "supported-platforms": { squares: "shared" },
     },
     null,
     2,
   )}\n`,
 };
+
+/** The outline as the web app reads it. */
+export const MARK_MODULE = `// Written by \`pnpm --filter @library/scripts icons\` (scripts/icons.ts). Do not edit.
+/** The app's mark, the wordmark's ampersand, in a square of 64 by 64 (decision 1300). */
+export const MARK =
+  "${MARK}";
+`;
 
 /** An .ico that wraps PNG images, which every browser since Internet Explorer 9 reads. */
 function ico(images: { size: number; png: Buffer }[]): Buffer {
@@ -146,41 +185,39 @@ async function main(): Promise<void> {
     return page.screenshot({ omitBackground });
   };
 
-  const small: Tile = { rounded: true, halftone: false, scale: 1 };
-  const large: Tile = { rounded: true, halftone: true, scale: 1 };
   const web = join(root, "apps/web/public");
+  const site = join(root, "apps/site/public");
   const extension = join(root, "apps/extension/icons");
   await mkdir(web, { recursive: true });
   await mkdir(extension, { recursive: true });
 
-  await writeFile(join(web, "favicon.svg"), FAVICON);
-  await writeFile(
-    join(web, "favicon.ico"),
-    ico([
-      { size: 16, png: await png(small, 16) },
-      { size: 32, png: await png(small, 32) },
-    ]),
-  );
+  await writeFile(join(root, "apps/web/src/mark-path.ts"), MARK_MODULE);
+  const favicon = ico([
+    { size: 16, png: await png(SMALL, 16) },
+    { size: 32, png: await png(SMALL, 32) },
+  ]);
   // iOS rounds the corners of a home-screen icon itself, so this one is square.
-  await writeFile(
-    join(web, "apple-touch-icon.png"),
-    await png({ rounded: false, halftone: true, scale: 0.9 }, 180),
-  );
-  await writeFile(join(web, "icon-192.png"), await png(large, 192));
-  await writeFile(join(web, "icon-512.png"), await png(large, 512));
-  // Android crops a maskable icon to its own shape; the spines stay inside the inner 80%.
+  const touch = await png({ rounded: false, small: false, scale: 1 }, 180);
+  for (const place of [web, site]) {
+    await writeFile(join(place, "favicon.svg"), FAVICON);
+    await writeFile(join(place, "favicon.ico"), favicon);
+    await writeFile(join(place, "apple-touch-icon.png"), touch);
+  }
+  await writeFile(join(web, "icon-192.png"), await png(LARGE, 192));
+  await writeFile(join(web, "icon-512.png"), await png(LARGE, 512));
+  // Android crops a maskable icon to its own shape; the mark stays inside the inner 80%.
   await writeFile(
     join(web, "icon-maskable-512.png"),
-    await png({ rounded: false, halftone: true, scale: 0.72 }, 512),
+    await png({ rounded: false, small: false, scale: 0.84 }, 512),
   );
   for (const size of [16, 32, 48, 128]) {
-    await writeFile(join(extension, `${size}.png`), await png(size >= 128 ? large : small, size));
+    await writeFile(join(extension, `${size}.png`), await png(size >= 128 ? LARGE : SMALL, size));
   }
   const app = join(root, "apps/apple/InkAndWit/AppIcon.icon");
   await mkdir(join(app, "Assets"), { recursive: true });
   for (const [path, words] of Object.entries(APP_ICON)) await writeFile(join(app, path), words);
   await browser.close();
-  console.log("Wrote the icons to apps/web/public, apps/extension/icons and apps/apple");
+  console.log("Wrote the icons to apps/web, apps/site, apps/extension/icons and apps/apple");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
