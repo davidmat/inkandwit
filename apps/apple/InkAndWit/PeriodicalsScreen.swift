@@ -98,7 +98,7 @@ struct PeriodicalsScreen: View {
             list
                 .switchBar { if !model.sources.isEmpty { unreadOrAll } }
                 .navigationTitle("Feeds")
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(.inlineLarge)
                 .toolbar {
                     if !model.sources.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) { readAll }

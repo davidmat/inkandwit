@@ -53,16 +53,11 @@ enum Theme {
     /// The system's margin on a phone, where a large title starts.
     static let margin: CGFloat = 16
 
-    /// The bars' titles are Bricolage, and a place's large title carries the pink overprint.
+    /// The bars' titles are Bricolage. A tab's stands large at the start of its bar (decision 1128).
     static func apply() {
         let bar = UINavigationBar.appearance()
-        let ghost = NSShadow()
-        ghost.shadowColor = Ink.pink.ui
-        ghost.shadowOffset = CGSize(width: 3, height: 2)
-        ghost.shadowBlurRadius = 0
         bar.largeTitleTextAttributes = [
-            .font: scaled(.extraBold, 36, .largeTitle), .foregroundColor: Ink.ink.ui,
-            .shadow: ghost,
+            .font: scaled(.extraBold, 28, .title1), .foregroundColor: Ink.ink.ui,
         ]
         bar.titleTextAttributes = [
             .font: scaled(.bold, 17, .headline), .foregroundColor: Ink.ink.ui,

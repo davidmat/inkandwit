@@ -88,7 +88,7 @@ struct LibraryScreen: View {
         NavigationStack(path: $path) {
             list
                 .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(picked == nil ? .inlineLarge : .inline)
                 .toolbar {
                     if picked == nil {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -96,6 +96,8 @@ struct LibraryScreen: View {
                                 .barSign()
                                 .disabled(model.items.isEmpty)
                         }
+                        // A word and a sign beside it in one shape read as one button.
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
                         LibraryToolbar()
                     } else {
                         PickedToolbar(view: view, model: model, picked: $picked)
@@ -197,7 +199,7 @@ struct LibraryToolbar: ToolbarContent {
     @Environment(AppModel.self) private var app
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItem(placement: .topBarTrailing) {
             Button("Account", systemImage: "person") { app.showsAccount = true }
                 .barSign()
         }

@@ -13,7 +13,9 @@ struct EncyclopediaView: View {
 
     var body: some View {
         List {
-            if let index = model.index, index.total != 0 { kinds(index).paperRow() }
+            if let index = model.index, index.total != 0 {
+                finder(index).paperRow().listRowSeparator(.hidden)
+            }
             if model.isListing {
                 pages
             } else if let index = model.index {
@@ -23,10 +25,6 @@ struct EncyclopediaView: View {
         .listStyle(.plain)
         .listSectionSpacing(.compact)
         .onPaper()
-        .searchable(
-            text: Bindable(model).words, placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Find a page by its name")
-        .autocorrectionDisabled()
         .scrollDismissesKeyboard(.immediately)
         .overlay { state }
         .refreshable {
@@ -35,6 +33,41 @@ struct EncyclopediaView: View {
         }
         .task(id: phase) { if phase == .active { await model.load() } }
         .task(id: model.isListing) { if model.isListing { await model.loadPages() } }
+    }
+
+    /// Finding a page, in the list and not in the bar: a field there would push the Librarian's
+    /// switch down, and the switch keeps its place (decision 1128).
+    private func finder(_ index: EncyclopediaIndex) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Find a page", text: Bindable(model).words)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityLabel("Find a page by its name")
+            if !model.words.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .tint(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            Menu {
+                kinds(index)
+            } label: {
+                Label(
+                    "Kind of page",
+                    systemImage: model.kind == nil
+                        ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
+                )
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .tint(model.kind == nil ? Color.primary : Ink.link.color)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .background(.fill.tertiary, in: .capsule)
     }
 
     private func kinds(_ index: EncyclopediaIndex) -> some View {
@@ -80,8 +113,8 @@ struct EncyclopediaView: View {
         let causes = changed.causes.isEmpty ? [changed.cause] : changed.causes
         return [
             model.name(of: changed.page.kind),
-            causes.map(\.words).joined(separator: ", "),
-            changed.changes > 1 ? "\(changed.changes) changes this week" : nil,
+            // The newest of them: the page's own history has the rest.
+            causes.first?.words,
             age(of: changed.createdAt),
         ]
         .compactMap { $0 }.joined(separator: " · ")

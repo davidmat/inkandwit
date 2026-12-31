@@ -447,6 +447,24 @@ final class ScreensTests: XCTestCase {
         picture("chat-answer", dark: false)
     }
 
+    func testAPageIsFoundByItsName() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let field = app.textFields["Find a page by its name"]
+        XCTAssert(field.waitForExistence(timeout: 60))
+        // The switch stands where it stands on the Librarian's other places.
+        let place = app.segmentedControls.firstMatch.frame.minY
+        app.segmentedControls.buttons["Bulletin"].tap()
+        XCTAssertEqual(app.segmentedControls.firstMatch.frame.minY, place, accuracy: 1)
+        app.segmentedControls.buttons["Encyclopedia"].tap()
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("Durable")
+        XCTAssert(text(app, "Durable Objects").waitForExistence(timeout: 15))
+        XCTAssert(app.staticTexts["Recent changes"].waitForNonExistence(timeout: 15))
+        app.buttons["Clear"].tap()
+        XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+    }
+
     func testAPageShowsItsSourcesAndTakesAComment() {
         let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
         let page = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Agent scaffolding'"))
