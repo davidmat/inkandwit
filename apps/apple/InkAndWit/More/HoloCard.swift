@@ -230,7 +230,7 @@ private struct CardFront: View {
         CardFace(pose: pose, u: u, foil: 0.55 + pose.reach * 0.45) {
             ZStack(alignment: .topLeading) {
                 // The mark again, large, overprinted and bleeding off the edge.
-                Spines().fill(Ink.pink)
+                Mark().fill(Ink.pink)
                     .frame(width: 66 * u, height: 66 * u)
                     .rotationEffect(.degrees(-8))
                     // On the dark plate multiplying pink would vanish.
@@ -249,12 +249,6 @@ private struct CardFront: View {
     private var printed: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2.2 * u) {
-                ZStack {
-                    Spines().fill(Ink.pink)
-                        .offset(x: (0.6 + pose.x * 0.4) * u, y: (0.4 + pose.y * 0.4) * u)
-                    Spines().fill(Ink.onPlate)
-                }
-                .frame(width: 9 * u, height: 9 * u)
                 // The one drawn for the night, white over pink.
                 Image("Wordmark").resizable().scaledToFit().frame(height: 5 * u)
                     .environment(\.colorScheme, .dark)
@@ -381,7 +375,7 @@ private struct CardBack: View {
                     endPoint: UnitPoint(x: 1.8 - pose.x * 0.8, y: 1.2 - pose.y * 0.8))
             )
             .overlay(shape.strokeBorder(.white.opacity(0.5), lineWidth: 0.4 * u))
-            .overlay(Spines().fill(CardInk.ink).padding(2.4 * u))
+            .overlay(Mark().fill(CardInk.ink).padding(2.4 * u))
             .frame(width: 15 * u, height: 15 * u)
     }
 }
@@ -471,7 +465,7 @@ private struct Seal: View {
             Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
             SealWords(words: "MEMBER IN GOOD STANDING · EST. \(String(year)) · READ WIDELY · ")
             GeometryReader { room in
-                Spines().fill(CardInk.ink).padding(room.size.width * 0.26)
+                Mark().fill(CardInk.ink).padding(room.size.width * 0.26)
             }
         }
         .rotationEffect(.degrees(pose.y * 25))
@@ -528,17 +522,22 @@ extension Font {
     }
 }
 
-/// The app's mark: three book spines, the last one leaning.
-nonisolated struct Spines: Shape {
+/// The app's mark, the wordmark's ampersand (decision 1300), as `scripts/icons.ts` draws it.
+nonisolated struct Mark: Shape {
+    /// Its outline and its two holes, each a ring of points in a square of 64 by 64.
+    static let rings: [[CGPoint]] = MARK.split(separator: "Z").map { ring in
+        ring.split { $0 == "M" || $0 == "L" }.compactMap { point in
+            let numbers = point.split(separator: " ").compactMap { Double($0) }
+            return numbers.count == 2 ? CGPoint(x: numbers[0], y: numbers[1]) : nil
+        }
+    }
+
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let corner = CGSize(width: 1.5, height: 1.5)
-        path.addRoundedRect(in: CGRect(x: 12, y: 17, width: 10, height: 33), cornerSize: corner)
-        path.addRoundedRect(in: CGRect(x: 24.5, y: 12, width: 10, height: 38), cornerSize: corner)
-        path.addRoundedRect(
-            in: CGRect(x: 37, y: 18, width: 10, height: 33), cornerSize: corner,
-            transform: CGAffineTransform(translationX: 42, y: 50).rotated(by: -16 * .pi / 180)
-                .translatedBy(x: -42, y: -50))
+        for ring in Self.rings {
+            path.addLines(ring)
+            path.closeSubpath()
+        }
         let scale = min(rect.width, rect.height) / 64
         return path.applying(
             CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: scale, y: scale))

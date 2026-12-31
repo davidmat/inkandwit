@@ -21,6 +21,13 @@ struct CardTests {
         #expect(Codabar(digits: "2202600007").bars.count == 48)
     }
 
+    @Test func theMarkIsAnOutlineWithTwoHoles() {
+        #expect(Mark.rings.count == 3)
+        #expect(Mark.rings.allSatisfy { $0.count > 10 })
+        let box = Mark().path(in: CGRect(x: 0, y: 0, width: 64, height: 64)).boundingRect
+        #expect(CGRect(x: 8, y: 8, width: 48, height: 48).contains(box))
+    }
+
     @Test func theCardSettlesOnTheSideItWasTurnedTo() {
         let light = CardLight()
         var now = Date(timeIntervalSinceReferenceDate: 1000)
