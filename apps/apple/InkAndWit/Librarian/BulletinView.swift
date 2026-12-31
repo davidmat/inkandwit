@@ -172,6 +172,7 @@ struct CardView: View {
             } else {
                 Text(age(of: card.createdAt)).foregroundStyle(Ink.inkMuted)
             }
+            if card.isOnBoard, canDiscuss || canDismiss { others }
         }
         .font(.meta)
     }
@@ -250,15 +251,35 @@ struct CardView: View {
                     VStack(alignment: .leading, spacing: 10) { decisions }
                 }
             }
-            HStack(spacing: 24) {
-                if !isInChat { Button("Discuss") { librarian.discuss(card) } }
-                // A card that only tells something has one way off the board, Noted (decision 823).
-                if !card.actions.contains(where: { $0.key == "noted" }) {
-                    Button("Dismiss") { change { try await librarian.dismiss(card) } }
+        }
+        .disabled(isBusy)
+    }
+
+    private var canDiscuss: Bool { !isInChat }
+    /// A card that only tells something has one way off the board, Noted (decision 823).
+    private var canDismiss: Bool { !card.actions.contains { $0.key == "noted" } }
+
+    /// What can be done with any card: the buttons under it are for what this one asks.
+    private var others: some View {
+        Menu {
+            if canDiscuss {
+                Button("Discuss", systemImage: "bubble.left") { librarian.discuss(card) }
+            }
+            if canDismiss {
+                Button("Dismiss", systemImage: "xmark") {
+                    change { try await librarian.dismiss(card) }
                 }
             }
-            .buttonStyle(QuietButton())
+        } label: {
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .tint(.secondary)
+        // A finger's room, which the small line it stands on does not grow by.
+        .padding(.vertical, -14)
+        .padding(.trailing, -12)
         .disabled(isBusy)
     }
 

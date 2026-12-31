@@ -88,7 +88,7 @@ extension Item {
 
     /// Why it could not be read, in the API's sentence (decisions 906 and 1167).
     var whyFailed: String {
-        ["Couldn't read this \(isUpload ? "file" : "page").", error].compactMap { $0 }
+        ["Couldn't read this \(isUpload ? "file" : "page").", error.map(pageWords)].compactMap { $0 }
             .joined(separator: " ")
     }
 
@@ -104,6 +104,17 @@ extension Item {
 
 extension String {
     nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// Why a page was not read, without the number a site answered with, which says nothing to a reader.
+nonisolated func pageWords(_ reason: String) -> String {
+    guard let found = reason.firstMatch(of: /^[Tt]he page answered (\d{3})\b/) else { return reason }
+    switch Int(found.output.1) ?? 0 {
+    case 401, 402, 403, 407, 429, 451: return "The site did not let the library read it."
+    case 404, 410: return "The page is no longer there."
+    case 500...: return "The site had a fault of its own."
+    default: return "The site did not give the page."
+    }
 }
 
 /// An address as a member reads it: whose post it is, else the site and the path alone.

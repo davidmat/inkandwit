@@ -229,7 +229,8 @@ body {
 
 /* The pages of a PDF take the whole width; they are paper by night too. */
 #text.pdf-document {
-  --reader-highlight: rgba(255, 213, 79, 0.45);
+  /* The member's pink, thin enough to read the page's own ink through it. */
+  --reader-highlight: rgba(255, 128, 184, 0.45);
   --reader-capture: var(--pink);
   margin: 0 -20px;
 }

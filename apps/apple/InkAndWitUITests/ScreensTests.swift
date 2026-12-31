@@ -431,10 +431,13 @@ final class ScreensTests: XCTestCase {
         let answer = app.buttons["Show the answer"].firstMatch
         XCTAssert(answer.waitForExistence(timeout: 15))
         answer.tap()
-        let known = app.buttons["Discuss"].firstMatch
-        XCTAssert(known.waitForExistence(timeout: 15))
+        XCTAssert(app.buttons["I remembered"].waitForExistence(timeout: 15))
         picture("card-answer", dark: false)
-        known.tap()
+        app.buttons["More"].firstMatch.tap()
+        let discuss = app.buttons["Discuss"].firstMatch
+        XCTAssert(discuss.waitForExistence(timeout: 15))
+        picture("card-menu", dark: false)
+        discuss.tap()
         XCTAssert(text(app, "About the card").waitForExistence(timeout: 15))
         let field = app.textViews["Message the Librarian"].firstMatch
         let typed = field.waitForExistence(timeout: 5) ? field : app.textFields["Message the Librarian"]
