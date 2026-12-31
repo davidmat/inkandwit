@@ -31,7 +31,10 @@ struct ChatView: View {
         .onPaper()
         .overlay { state }
         .safeAreaBar(edge: .bottom, spacing: 0) { composer }
-        .onChange(of: chat.messages?.count) { withAnimation { position.scrollTo(edge: .bottom) } }
+        .onChange(of: chat.messages?.count) { before, _ in
+            // The conversation opens at its end; only a new message is scrolled to.
+            withAnimation(before == nil ? nil : .default) { position.scrollTo(edge: .bottom) }
+        }
         .onChange(of: chat.subject?.id, initial: true) { if chat.subject != nil { isTyping = true } }
         .onDisappear { chat.keepDraft() }
         .task(id: phase) {
