@@ -1,0 +1,111 @@
+# App Store
+
+The iPhone app is to be published on the App Store ([#656](https://github.com/davidmat/inkandwit/issues/656)). It is not there yet: it is in TestFlight, for the owner's own testers. This page holds what the store asks for, so that the listing is pasted in and stays in step with the app. Apple's rules are its [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), read on 31/12/2026.
+
+## What is left
+
+| What | Rule | State |
+|---|---|---|
+| The app names the AI companies that receive what a member reads, and asks for a yes before anything is sent | 5.1.2(i) | Planned, [#657](https://github.com/davidmat/inkandwit/issues/657) |
+| The privacy policy, the terms and support are one press away in the app | 5.1.1(i), 1.5 | Planned, #657. The [support page](https://inkandwit.app/support) is built |
+| Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Planned, #657 |
+| Notifications work, or are not shown | 2.1 | Planned, #657; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
+| Version 1.0, looked at on an iPad too | 2.1 | Planned, #657 |
+| A user name and a password with which a reviewer gets in | 2.1(a) | Planned, [#659](https://github.com/davidmat/inkandwit/issues/659) |
+| A public name and an address to write to | 1.5 | The owner's ([Privacy records](privacy-records.md#to-be-confirmed)) |
+| The walk through the app on a phone | 2.1(a) | The owner's ([The acceptance walk](apple-app.md#the-acceptance-walk)) |
+| The answer on being a trader in the European Union | | The owner's, in App Store Connect under Business. Selling anything makes a yes likely, and Apple then shows an address, a phone number and an e-mail address beside the app |
+
+## Sending a version in
+
+1. Run the workflow [TestFlight](operations.md#testflight) from `main` for production's app, and try that version on a phone.
+2. In [App Store Connect](https://appstoreconnect.apple.com/apps/6854380433/distribution), on the version's page, choose that same build (decision 1251), and check the listing against this page.
+3. Set **Version Release** to manual, so that an approved version waits for the owner.
+4. The owner presses **Add for Review** and then **Submit**. No workflow and no Claude session does.
+
+## Listing
+
+**Name:** Ink & Wit
+
+**Subtitle** (30 characters at most):
+
+> A library you come back to
+
+**Category:** Productivity; second, News.
+
+**Promotional text** (170 at most):
+
+> One library for the articles, videos, PDFs and feeds you mean to come back to, with a Librarian that reads along, sums up and links what belongs together.
+
+**Description:**
+
+> Ink & Wit is a personal library for everything you mean to come back to: articles, videos, podcasts, PDFs, books and links.
+>
+> SAVE FROM ANYWHERE
+> Share a page from Safari or a link from any app. It is there when you want to read it, also without a connection.
+>
+> READ IN PEACE
+> A quiet page in the type and size you like, without ads. Go from one article to the next with a pull. Highlight a passage, write a note, capture a picture or a part of a PDF.
+>
+> FOLLOW YOUR SOURCES
+> Feeds brings what your sites and podcasts publish, newest first. Keep what is worth keeping.
+>
+> A LIBRARIAN THAT READS ALONG
+> The Librarian sums up what you save, links what belongs together and writes an Encyclopedia of your own from it. Every sentence names its source. Ask it about anything in your library.
+>
+> YOURS ALONE
+> Your library is private. There are no ads and no tracking, and you can take everything with you or delete it at any time.
+>
+> Ink & Wit is by invitation: you need an account to use the app, and can ask for an invitation at inkandwit.app. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
+
+**Keywords** (100 bytes at most):
+
+> read later,reader,rss,feeds,highlights,notes,pdf,articles,library,podcast,bookmarks,offline
+
+**Support URL:** `https://inkandwit.app/support`
+
+**Marketing URL:** `https://inkandwit.app/`
+
+**Privacy policy URL:** `https://inkandwit.app/privacy`
+
+**Copyright:** the year and the owner's public name.
+
+**Price:** free, with no in-app purchase. Anything digital sold in the app later goes through Apple's in-app purchase (3.1.1).
+
+**Screenshots:** at least one at 1206 by 2622 pixels, which Apple requires, and the same at 1320 by 2868; ten at most of each, without transparency. They show the app in use (2.3.3), on content nobody else owns (2.3.9). In this order: Reading, an article with a highlight, Feeds, the Bulletin, a page of the Encyclopedia, a PDF, the share sheet. They are drawn with #657.
+
+## App privacy
+
+Nothing is used for tracking. Everything below is linked to the member. The answers follow the [privacy policy](https://inkandwit.app/privacy); a change to one is a change to the other, and to the app's `PrivacyInfo.xcprivacy`, which names only Other User Content until #657.
+
+| Data type | What it is here | Purpose |
+|---|---|---|
+| Name | The account's name | App Functionality |
+| Email Address | The account's address | App Functionality |
+| User ID | The account's number | App Functionality |
+| Device ID | The address Apple gives a phone for notifications, once they are on | App Functionality |
+| Other User Content | What is saved, highlighted and written, and what is asked in Chat | App Functionality, Product Personalization |
+| Product Interaction | Where the member stopped, what was opened, read and turned down | App Functionality, Product Personalization |
+| Other Diagnostic Data | The log of requests, for up to seven days | App Functionality |
+
+Not collected, and why: **Browsing History**, because the app sees no page but those the member saves or opens in it, and those are answered under Other User Content and Product Interaction. **Search History**, because no search is kept. **Sensitive Info**, because nobody is asked for it.
+
+## Age rating
+
+The terms ask for 18 or older, so under **Additional Information** choose **Override to Higher Age Rating** and 18+; Apple asks for that when an app's terms are stricter than its own outcome. In the questions: Unrestricted Web Access is yes, because a saved page can be opened in a browser in the app and leads on from there. User-Generated Content, Social Media, and Messaging and Chat are no: no member sees or reaches another, and Chat is with the Librarian. Advertising is no. The rest is none: the app brings no such content of its own.
+
+## Review notes
+
+The user name and the password go in their own fields, never on this page. The text for **Notes**, to be used once #657 and #659 are built:
+
+> Ink & Wit is a personal reading library. Accounts are by invitation, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
+>
+> What to try: open an article in Reading and select words to highlight them; share a page from Safari to Ink & Wit; read an entry in Feeds; open the Librarian for the Bulletin, Chat and the Encyclopedia.
+>
+> AI: before anything is sent, the app names the companies that process a member's content and asks for permission. It can be taken back in Membership.
+>
+> Content: a member saves pages for their own reading, as with a read-later app. A library is private, and no member can see or reach another. YouTube videos play in YouTube's own player and are not downloaded. Posts from X are read through its official API.
+>
+> Account deletion: Membership, Delete your account.
+>
+> The app is free and sells nothing.

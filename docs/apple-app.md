@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1119). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight for the owner's own testers.
+A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1119). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight for the owner's own testers. What is left before it is published is on [App Store](app-store.md).
 
 ## What it does
 
