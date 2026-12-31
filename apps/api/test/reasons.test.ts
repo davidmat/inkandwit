@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { MAX_ATTEMPTS } from "../src/pipeline";
 import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
+import { call, createUser, drainQueue, noFetch } from "./helpers";
 
 describe("why a stage failed, as a member is told", () => {
   it("keeps a reason written for the member", () => {
@@ -8,6 +11,11 @@ describe("why a stage failed, as a member is told", () => {
       "its captions could not be read",
       "it did not finish in 3 attempts",
       "This post is not on X any more.",
+      // Words a system also uses, in a sentence that is none of its marks.
+      "the page is a list of SQL exercises with no text of its own",
+      "the network connection was lost while the file came",
+      "the feed gave a title of null and nothing else",
+      "an internal error page was all the site answered with",
     ])
       expect(plainReason(reason)).toBe(reason);
   });
@@ -18,10 +26,69 @@ describe("why a stage failed, as a member is told", () => {
       "D1_ERROR: no such table: items: SQLITE_ERROR",
       "text.replace is not a function",
       "Cannot read properties of undefined (reading 'id')",
-      "Network connection lost.",
+      "TypeError: fetch failed",
       "Durable Object reset because its code was updated.",
+      "Network connection lost.",
     ])
       expect(plainReason(words)).toBe(OUR_FAULT);
     expect(plainOrNone(null)).toBeNull();
+  });
+
+  const save = async (cookie: string, url: string) =>
+    (
+      (await (
+        await call("/items", { method: "POST", cookie, body: JSON.stringify({ url }) })
+      ).json()) as {
+        id: string;
+      }
+    ).id;
+  const answered = async (cookie: string, id: string) =>
+    (await (await call(`/items/${id}`, { cookie })).json()) as { status: string; error: string };
+
+  it("keeps a stage's fault as the sentence, and logs the error's own words", async () => {
+    const ada = await createUser();
+    const id = await save(ada.cookie, `https://example.com/fault-${crypto.randomUUID()}`);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await drainQueue(
+        {
+          ...noFetch,
+          fetchPage: async () => {
+            throw new Error("D1_ERROR: no such table: nowhere: SQLITE_ERROR");
+          },
+        },
+        MAX_ATTEMPTS,
+      );
+      expect(logged.mock.calls.flat().join(" ")).toContain("no such table: nowhere");
+    } finally {
+      logged.mockRestore();
+    }
+    const kept = await env.DB.prepare("SELECT status, error FROM items WHERE id = ?")
+      .bind(id)
+      .first<{ status: string; error: string }>();
+    expect(kept).toEqual({ status: "failed", error: OUR_FAULT });
+    expect(await answered(ada.cookie, id)).toMatchObject({ status: "failed", error: OUR_FAULT });
+  });
+
+  it("answers the sentence for a row that still holds an error's words, and keeps a reason for the member", async () => {
+    const ada = await createUser();
+    const id = await save(ada.cookie, `https://example.com/kept-${crypto.randomUUID()}`);
+    await drainQueue(
+      {
+        ...noFetch,
+        fetchPage: async () => {
+          throw new Error("the page answered 404");
+        },
+      },
+      MAX_ATTEMPTS,
+    );
+    expect(await answered(ada.cookie, id)).toMatchObject({
+      status: "failed",
+      error: "the page answered 404",
+    });
+    await env.DB.prepare("UPDATE items SET error = ? WHERE id = ?")
+      .bind("D1_ERROR: x_capture_posts is not in a member's store (decision 1004)", id)
+      .run();
+    expect(await answered(ada.cookie, id)).toMatchObject({ status: "failed", error: OUR_FAULT });
   });
 });

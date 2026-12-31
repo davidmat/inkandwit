@@ -7,9 +7,13 @@
  */
 export const OUR_FAULT = "Something went wrong on our side. It is tried again by itself.";
 
-/** Words only a program writes: the database's, the runtime's, a store's refusal. */
+/**
+ * Words only a program writes: the database's own marks, a store's refusal, the runtime's names
+ * for a bug. Each is a mark no sentence written for a member carries, matched as it is written:
+ * a reason that only speaks of a network or of nothing found keeps its words.
+ */
 const SYSTEMS_WORDS =
-  /D1_|SQLITE|SQL\b|member's store|Durable Object|is not a function|is not defined|is not iterable|Cannot read propert|of undefined|of null|TypeError|ReferenceError|RangeError|SyntaxError|Unexpected token|internal error|Network connection lost|\n\s+at /i;
+  /D1_ERROR|D1_EXEC_ERROR|SQLITE_|is not in a member's store|Durable Object|\bTypeError\b|\bReferenceError\b|\bRangeError\b| is not a function|Cannot read properties of |^Network connection lost\.$/;
 
 /** A reason as it may be shown: the app's sentence where the words are a system's. */
 export function plainReason(reason: string): string {
