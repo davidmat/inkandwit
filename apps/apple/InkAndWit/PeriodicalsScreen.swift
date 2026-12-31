@@ -96,11 +96,11 @@ struct PeriodicalsScreen: View {
     var body: some View {
         NavigationStack {
             list
+                .switchBar { if !model.sources.isEmpty { unreadOrAll } }
                 .navigationTitle("Feeds")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if !model.sources.isEmpty {
-                        ToolbarItem(placement: .principal) { unreadOrAll }
                         ToolbarItem(placement: .topBarTrailing) { readAll }
                     }
                     LibraryToolbar()
@@ -137,7 +137,6 @@ struct PeriodicalsScreen: View {
             }
         }
         .listStyle(.plain)
-        .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable {
             await app.library.refresh()
@@ -172,7 +171,6 @@ struct PeriodicalsScreen: View {
             Text(unreadWords).tag(false)
             Text("All").tag(true)
         }
-        .pickerStyle(.segmented)
     }
 
     private var readAll: some View {

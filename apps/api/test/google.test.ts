@@ -202,7 +202,7 @@ describe("whether Google is offered", () => {
   it("is off without a client, off until the admin turns it on, and then on", async () => {
     // No client: nothing in the portal's settings turns it on.
     expect(await googleSignIn(testEnv)).toBe("unset");
-    expect(await offer(testEnv)).toEqual({ google: false });
+    expect(await offer(testEnv)).toEqual({ google: false, password: false });
     const start = await call("/auth/google/start", {
       method: "POST",
       body: JSON.stringify({ purpose: "sign-in" }),
@@ -211,15 +211,15 @@ describe("whether Google is offered", () => {
     // A client, and no word from the admin yet: off.
     await turn(null);
     expect(await googleSignIn(googleEnv())).toBe("off");
-    expect(await offer(googleEnv())).toEqual({ google: false });
+    expect(await offer(googleEnv())).toEqual({ google: false, password: false });
     expect((await new Browser().post("/auth/google/start", { purpose: "sign-in" })).status).toBe(
       403,
     );
     await turn(false);
-    expect(await offer(googleEnv())).toEqual({ google: false });
+    expect(await offer(googleEnv())).toEqual({ google: false, password: false });
     await turn(true);
     expect(await googleSignIn(googleEnv())).toBe("on");
-    expect(await offer(googleEnv())).toEqual({ google: true });
+    expect(await offer(googleEnv())).toEqual({ google: true, password: false });
     // Half a client is none.
     expect(await googleSignIn({ ...googleEnv(), GOOGLE_CLIENT_SECRET: " " })).toBe("unset");
   });

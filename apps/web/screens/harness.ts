@@ -729,6 +729,16 @@ export const SCREENS: Screen[] = [
   { name: "sign-in", path: "/", states: ["signed-out"] },
   // Back from Google with an account that opens nothing here.
   { name: "sign-in-google", path: "/?google=unknown", states: ["signed-out"] },
+  // While the App Store's reviewer has a way in: the form for the demo account, opened.
+  {
+    name: "sign-in-password",
+    path: "/?review",
+    states: ["signed-out"],
+    act: async (page) => {
+      await page.getByText("Sign in with a password").click();
+      await page.getByLabel("Password", { exact: true }).waitFor();
+    },
+  },
   // Where the app lands once a member has deleted their account.
   { name: "sign-in-closed", path: "/?closed=2027-01-08", states: ["signed-out"] },
   {

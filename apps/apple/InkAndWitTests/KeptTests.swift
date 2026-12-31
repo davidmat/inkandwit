@@ -314,6 +314,30 @@ struct KeptTests {
         return (AppModel(api: api, store: store, waiting: nil, kept: kept), store)
     }
 
+    @Test func severalItemsAreMovedWithOneUndo() async throws {
+        let server = Server()
+        server.save("a")
+        server.save("b", .stacks)
+        server.save("c", .done)
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        let kept = app.library.kept
+        app.move(kept.items(limit: 9), to: .done)
+        #expect(app.notice?.words == "Marked 2 items as read.", "one was read already")
+        #expect(kept.items(.done, limit: 9).count == 3)
+        app.undo(try #require(app.notice))
+        #expect(kept.item("a")?.shelf == .reading)
+        #expect(kept.item("b")?.shelf == .stacks)
+        #expect(kept.item("c")?.shelf == .done)
+        app.delete(kept.items(limit: 9))
+        #expect(app.notice?.words == "Deleted 3 items.")
+        #expect(kept.items(limit: 9).isEmpty)
+        app.undo(try #require(app.notice))
+        #expect(kept.items(limit: 9).count == 3)
+        await app.library.sync()
+    }
+
     @Test func signingOutTakesTheLibraryAndWhatWaitsOffThePhone() async throws {
         let server = Server()
         server.save("a")

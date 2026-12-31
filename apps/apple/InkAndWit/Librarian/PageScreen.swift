@@ -503,7 +503,7 @@ private struct CommentThread: View {
                 Text("\(move.undone ? "Undone: " : "")\(words(move.action)): \(move.title)")
                     .foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)
             }
-            // What was archived or marked Done and has been deleted since is not put back here.
+            // What was archived or marked as read and has been deleted since is not put back here.
             if !move.undone, move.shelf != nil || move.action == "move_to_deleted" {
                 Button("Undo") { act { try await model.undo(move) } }
                     .buttonStyle(QuietButton())
@@ -517,7 +517,7 @@ private struct CommentThread: View {
     private func words(_ action: String) -> String {
         switch action {
         case "archive_item": "Archived"
-        case "mark_done": "Marked Done"
+        case "mark_done": "Marked as read"
         case "move_to_deleted": "Moved to Deleted"
         default: kindWords(action)
         }

@@ -167,6 +167,7 @@ export function SignIn({
   );
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(false);
+  const [password, setPassword] = useState(false);
   // A member who deleted their own account and can still keep it: the words for it, and the way
   // they signed in, which is the way they keep it.
   const [deleted, setDeleted] = useState<{ said: string; by: "passkey" | "google" } | null>(
@@ -183,7 +184,10 @@ export function SignIn({
     forgetGoogleReturn();
     // Without an answer the card offers the passkey alone.
     api.signInOffer().then(
-      (offer) => setGoogle(offer.google),
+      (offer) => {
+        setGoogle(offer.google);
+        setPassword(offer.password);
+      },
       () => {},
     );
   }, [api]);
@@ -280,7 +284,79 @@ export function SignIn({
       <p className="sign-in-help">
         <a href="/recover">Lost your passkey?</a>
       </p>
+      {password ? (
+        <PasswordForm
+          api={api}
+          onSignedIn={(me) => {
+            onSignedIn(me);
+            window.dispatchEvent(new Event("library:signed-in"));
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/**
+ * The way in for whoever reviews the iPhone app at Apple (decision 1252): shown only while the
+ * admin has it open, and closed up, since no member has a password.
+ */
+function PasswordForm({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me) => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    setError(null);
+    setBusy(true);
+    try {
+      onSignedIn(await api.reviewSignIn(username, password));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="sign-in-password">
+      <summary>Sign in with a password</summary>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <p className="muted">
+          <small>For App Review only. Members sign in with a passkey.</small>
+        </p>
+        <label>
+          User name
+          <input
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            required
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <button type="submit" className="large" disabled={busy}>
+          Sign in
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </details>
   );
 }
 

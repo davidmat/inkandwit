@@ -147,7 +147,7 @@ private struct DeletedPage: View {
     private func restore(_ item: Item) {
         do {
             try model.restore(item)
-            app.notice = Notice(words: "Restored “\(item.name)” to \(item.shelf.words).")
+            app.notice = Notice(words: "Restored “\(item.name)” to \(item.shelf.place).")
         } catch {
             app.say(error)
         }

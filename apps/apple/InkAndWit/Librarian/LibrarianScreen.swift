@@ -14,13 +14,10 @@ struct LibrarianScreen: View {
                 case .encyclopedia: EncyclopediaView()
                 }
             }
-            .safeAreaBar(edge: .top, spacing: 0) {
+            .switchBar {
                 Picker("The Librarian's places", selection: $librarian.place) {
                     ForEach(LibrarianModel.Place.allCases) { Text($0.words).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 8)
             }
             .onPaper()
             .navigationTitle("Librarian")

@@ -33,6 +33,7 @@ const OPEN: Record<string, Limit> = {
   confirmEmail: "SIGN_IN_LIMIT",
   signInOptions: "SIGN_IN_LIMIT",
   signInVerify: "SIGN_IN_LIMIT",
+  reviewSignIn: "SIGN_IN_LIMIT",
 };
 
 /** Doors that need no session and no limit: the answer is made without looking anything up. */
