@@ -56,7 +56,7 @@ const RUN_LABEL: Record<string, string> = {
   comment: "Comment answered",
   chat: "Chat answer",
   insights: "Insights",
-  periodicals: "Periodicals read",
+  periodicals: "Feeds read",
   discover: "Discovery",
   references: "References followed",
   pitches: "Pitches",
@@ -551,12 +551,12 @@ const SHORTCUTS: [string, string][] = [
   ["j / k", "Next and previous row in the Library"],
   ["Enter", "Open the focused row"],
   ["e", "Mark the focused Reading row Done"],
-  ["a", "Archive the focused row to the Stacks"],
+  ["a", "Archive the focused row"],
   ["z", "Undo a move or a delete, while its notice shows"],
   ["Escape", "Close a menu or dialog"],
 ];
 
-/** Periodicals' own keys, Feedbin's (handled in `Periodicals.tsx`, decision 439). */
+/** Feeds' own keys, Feedbin's (handled in `Periodicals.tsx`, decision 439). */
 const PERIODICALS_SHORTCUTS: [string, string][] = [
   ["j / ↓", "Open the next entry"],
   ["k / ↑", "Open the previous entry"],
@@ -1161,7 +1161,7 @@ export function MembershipPage({
             <h2 id="shortcuts">Keyboard shortcuts</h2>
             <p className="muted">They work anywhere except while typing in a field.</p>
             <ShortcutList shortcuts={SHORTCUTS} />
-            <h3>In Periodicals</h3>
+            <h3>In Feeds</h3>
             <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
           </section>
         ) : null}

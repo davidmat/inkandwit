@@ -2,7 +2,7 @@
  * Issue #260: the pipeline's stages in order and under retries. An enrichment waiting for a
  * transcript is not taken as stalled, an error after a stage finished does not run it again, a
  * delivery that finds extraction done queues what follows it, a new capture is enriched again,
- * and two saves of one Periodicals entry make one item.
+ * and two saves of one feed entry make one item.
  */
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
@@ -177,7 +177,7 @@ describe("the pipeline's stages (#260)", () => {
   });
 });
 
-describe("saving a Periodicals entry (#260)", () => {
+describe("saving a feed entry (#260)", () => {
   it("makes one item when it is saved twice at once", async () => {
     const { id } = await createUser();
     const at = Date.now();

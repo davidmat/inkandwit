@@ -94,7 +94,7 @@ const FLOWS: Step[][] = [
           .click();
       },
     },
-    { what: "In the Stacks, Delete is in its menu", path: "/?shelf=stacks" },
+    { what: "In the Archive, Delete is in its menu", path: "/?shelf=stacks" },
   ],
   // 3. A GitHub repo.
   [

@@ -85,13 +85,13 @@ export class LibrarianActions {
   }
 
   /**
-   * Ages a Reading item the owner has not touched for 30 days into the Stacks (decision 207): kept
+   * Ages a Reading item the owner has not touched for 30 days into the Archive (decision 207): kept
    * and searchable, a weak "not now". The only shelf move the Librarian makes on its own.
    */
   async ageToStacks(itemId: string, reason: string, at = now()): Promise<ActionResult> {
     const item = await this.item(itemId);
     if (!item) return { error: "no such item" };
-    if (item.shelf !== "reading") return { error: "only Reading items age into the Stacks" };
+    if (item.shelf !== "reading") return { error: "only Reading items age into the Archive" };
     return this.commit(
       [
         ...new Library(this.db, this.userId).shelfStatements(itemId, "stacks", "librarian", at),
@@ -101,7 +101,7 @@ export class LibrarianActions {
         action: "move_to_stacks",
         targetType: "item",
         targetId: itemId,
-        summary: `Moved “${itemLabel(item)}” to the Stacks`,
+        summary: `Moved “${itemLabel(item)}” to the Archive`,
         reason,
         undo: [
           {
@@ -122,8 +122,8 @@ export class LibrarianActions {
   }
 
   /**
-   * Brings a Stacks item back to Up next, because the owner finished or highlighted something
-   * closely related (decision 207). It stays in the Stacks until the owner opens it.
+   * Brings an archived item back to Up next, because the owner finished or highlighted something
+   * closely related (decision 207). It stays in the Archive until the owner opens it.
    */
   async resurface(
     itemId: string,
@@ -133,7 +133,7 @@ export class LibrarianActions {
   ): Promise<ActionResult> {
     const item = await this.item(itemId);
     if (!item) return { error: "no such item" };
-    if (item.shelf !== "stacks") return { error: "only Stacks items are resurfaced" };
+    if (item.shelf !== "stacks") return { error: "only archived items are resurfaced" };
     if (item.resurfaced_at !== null) return { error: "the item is already resurfaced" };
     const statements = [
       this.db
@@ -144,7 +144,7 @@ export class LibrarianActions {
     const undo: UndoStep[] = [
       { op: "set", table: "items", id: itemId, values: { resurfaced_at: null } },
     ];
-    // An item in the Stacks that suddenly matters again is what a recommendation card is for
+    // An item in the Archive that suddenly matters again is what a recommendation card is for
     // (decision 229); a few a day at most, so the board never becomes a reading list.
     if ((await recommendationsOn(this.db, this.userId, at)) < RECOMMENDATIONS_PER_DAY) {
       const card = new Cards(this.db, this.userId).postStatements(

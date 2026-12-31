@@ -2,7 +2,7 @@
  * Fetching addresses that someone else chose (a saved page, a feed, a caption track, an image):
  * only public hosts, redirects followed by hand so every hop is checked, a deadline, and bodies
  * read up to a limit without buffering more (decision 709). Shared by the API Worker, the
- * Periodicals connectors and the bench.
+ * Feed connectors and the bench.
  */
 
 /** Why a fetch was refused or failed. */

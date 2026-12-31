@@ -92,7 +92,7 @@ export const PageSummary = z.object({
   /** The Topic a Topic page stands for. */
   topicId: z.string().nullable(),
   revision: z.number().int().nonnegative(),
-  /** True when every source the page cites is unread or in the Stacks (decision 214). */
+  /** True when every source the page cites is unread or in the Archive (decision 214). */
   unreadOnly: z.boolean(),
   updatedAt: z.number(),
 });

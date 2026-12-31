@@ -448,7 +448,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
           body: { shelf },
           kind: "shelf",
           subject: itemId,
-          label: `Moving an item to ${shelf === "stacks" ? "the Stacks" : shelf === "done" ? "Done" : shelf === "reference" ? "Reference" : "Reading"}`,
+          label: `Moving an item to ${shelf === "stacks" ? "the Archive" : shelf === "done" ? "Done" : shelf === "reference" ? "Reference" : "Reading"}`,
         },
         (body) => {
           const item = Item.parse(body);

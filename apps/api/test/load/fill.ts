@@ -39,7 +39,7 @@ export interface Filled {
  * `key` makes the ids, so it is unique to the member. For each item: its text, a search entry,
  * two tags, four pipeline jobs, ten changes, three events, an activity and two ledger rows; a
  * highlight for every fifth, an Encyclopedia page with four revisions for every tenth, and an
- * entry of Periodicals for every second, over twenty sources.
+ * entry of Feeds for every second, over twenty sources.
  */
 export async function fill(
   db: D1Database,

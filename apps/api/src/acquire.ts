@@ -1,5 +1,5 @@
 /**
- * Saving a Periodicals entry and accepting an Acquisition: both make an item through the normal
+ * Saving a feed entry and accepting an Acquisition: both make an item through the normal
  * pipeline. The web app's routes and an outside assistant (over MCP) share them; an assistant's
  * call passes `extra`, which logs the item's creation in the same transaction.
  */

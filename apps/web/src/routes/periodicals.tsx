@@ -5,7 +5,7 @@ import { PeriodicalsPage } from "../Periodicals";
 import { readPlace, rememberedView } from "../periodicals-place";
 
 /**
- * Periodicals and its lists and entries (decision 453). One page stays mounted for all of them,
+ * Feeds and its lists and entries (decision 453). One page stays mounted for all of them,
  * so opening an entry keeps the list and its scroll; the child routes only name the addresses.
  */
 export const Route = createFileRoute("/periodicals")({

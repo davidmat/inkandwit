@@ -185,7 +185,7 @@ export const demoApi: Api = {
               { rank: 4, reason: "Matches what you read on x.com.", item: found("t1") },
               {
                 rank: 5,
-                reason: "Back from the Stacks: related to what you just read.",
+                reason: "Back from the Archive: related to what you just read.",
                 item: { ...found("s2"), resurfaced: true },
               },
             ],

@@ -915,7 +915,7 @@ describe("shelf moves in the reader", () => {
     }
   });
 
-  it("shows a resurfaced Stacks item back on Reading once opened", async () => {
+  it("shows a resurfaced archived item back on Reading once opened", async () => {
     await open(
       fakeApi({
         getItem: vi.fn(async () => ({ ...ITEM, shelf: "stacks" as const, resurfaced: true })),

@@ -27,7 +27,7 @@ const PLACES: [string, string][] = [
   ["/reference", "Reference"],
   ["/items", "Library"],
   ["/share", "Library"],
-  ["/periodicals", "Periodicals"],
+  ["/periodicals", "Feeds"],
   ["/encyclopedia", "Encyclopedia"],
   ["/collections", "Collections"],
   ["/chat", "Chat"],

@@ -147,7 +147,7 @@ const address = () => screen.getByTestId("address").textContent;
 const key = (k: string, init: KeyboardEventInit = {}) =>
   fireEvent.keyDown(document.body, { key: k, ...init });
 
-describe("Periodicals as a feed reader: places", () => {
+describe("Feeds, the feed reader: places", () => {
   it("reads and writes the address of a list, a folder, a source and an open entry", () => {
     expect(readPlace("/periodicals", "")).toEqual({
       source: null,
@@ -176,7 +176,7 @@ describe("Periodicals as a feed reader: places", () => {
   });
 });
 
-describe("Periodicals as a feed reader", () => {
+describe("Feeds, the feed reader", () => {
   it("lists Unread by default and remembers the view chosen", async () => {
     const entries = vi.fn(async () => ({ entries: [entry()], next: null }));
     const { unmount } = render(<Periodicals api={api({ entries })} />);
@@ -433,7 +433,7 @@ describe("Periodicals as a feed reader", () => {
     );
     const article = await screen.findByRole("article", { name: "Entry" });
     // Nothing went wrong: said calmly, as a thing that is not here (decision 906).
-    const gone = await within(article).findByText(/This entry is not in Periodicals/);
+    const gone = await within(article).findByText(/This entry is not in Feeds/);
     expect(gone.getAttribute("role")).toBe("status");
     expect(gone.closest(".failure")?.className).toBe("failure calm");
     expect(within(article).queryByRole("alert")).toBeNull();
@@ -1012,7 +1012,7 @@ describe("Periodicals as a feed reader", () => {
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     render(<Periodicals api={api({ importSources, exportSources })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "More for Periodicals" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Feeds" }));
     fireEvent.click(screen.getByRole("button", { name: "Import OPML…" }));
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error("no file input");
@@ -1027,7 +1027,7 @@ describe("Periodicals as a feed reader", () => {
         .map((li) => li.textContent),
     ).toEqual(["AAdded", "BAlready subscribed", "CNot added: not a web address"]);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByRole("button", { name: "More for Periodicals" }));
+    fireEvent.click(screen.getByRole("button", { name: "More for Feeds" }));
     fireEvent.click(screen.getByRole("button", { name: "Export OPML" }));
     await waitFor(() => expect(exportSources).toHaveBeenCalledWith("feed"));
   });
@@ -1064,7 +1064,7 @@ describe("Periodicals as a feed reader", () => {
   });
 });
 
-describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () => {
+describe("Feeds: panes from the room beside the sidebar (#357, #376)", () => {
   it("counts three panes from 1130 pixels, two from 780 and one below", () => {
     // The page's width at windows of 1440, 1180, 1024 and 820 pixels, and on a phone.
     expect([1136, 876, 904, 700, 358].map(panesFor)).toEqual([3, 2, 2, 1, 1]);
@@ -1258,7 +1258,7 @@ describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () 
   });
 });
 
-describe("Periodicals: its empty state, and the steps along the list (#386)", () => {
+describe("Feeds: its empty state, and the steps along the list (#386)", () => {
   const nothing = (over: Partial<Api> = {}) =>
     api({
       sources: async () => ({ sources: [] }),
@@ -1277,7 +1277,7 @@ describe("Periodicals: its empty state, and the steps along the list (#386)", ()
     expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "All entries" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More for Periodicals" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for Feeds" })).toBeNull();
     expect(screen.queryByText("Entries open here.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe…" }));
     expect(await screen.findByRole("form", { name: "Subscribe" })).toBeTruthy();

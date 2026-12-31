@@ -2,7 +2,7 @@
  * An entry's content for the reader (docs/periodicals-reader.md, "The full article"; decisions
  * 431-433): what the feed sent, as blocks, or the entry's page, extracted when it is first asked
  * for. The page is read with a plain fetch and the extractor's site, Defuddle and Readability
- * stages: no model and no Browser Rendering, so reading Periodicals costs nothing. The feed's HTML
+ * stages: no model and no Browser Rendering, so reading Feeds costs nothing. The feed's HTML
  * is never stored and never sent; the answer is always blocks.
  */
 import { blockWords, extract } from "@library/extractor/server";
@@ -81,7 +81,7 @@ export async function entryContent(
     .bind(userId, entryId)
     .first<EntryRow>();
   if (!entry) return "missing";
-  // Past its 30 days, a saved or promoted entry has left Periodicals too, and its content with it
+  // Past its 30 days, a saved or promoted entry has left Feeds too, and its content with it
   // (PR 157 review): it is not fetched again.
   if (entry.state === "expired" || entry.expires_at <= now()) return "expired";
   const { results } = await db

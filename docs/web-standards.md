@@ -86,7 +86,7 @@ Three facts about Safari shape the design:
 
 ### Manifest and installing: adopt
 
-The manifest is completed: a stable `id`, `scope`, a description, `shortcuts` (Add, Search, Chat, Periodicals), `screenshots` for Chrome's install dialog (drawn by the screens harness), and `launch_handler` so that a shortcut, a share or a file opens in the window that is already there. Staging's manifest is named "Ink & Wit staging", so two installed apps can be told apart: the web app is already built once per environment (the deploy passes `VITE_API_URL`), so the build writes the manifest from a new build variable for the name, and the web Worker stays without a script. `id`, `scope` and every address in the manifest are paths, so they hold on either origin. The browser bar's colour follows the theme (a `theme-color` per colour scheme).
+The manifest is completed: a stable `id`, `scope`, a description, `shortcuts` (Add, Search, Chat, Feeds), `screenshots` for Chrome's install dialog (drawn by the screens harness), and `launch_handler` so that a shortcut, a share or a file opens in the window that is already there. Staging's manifest is named "Ink & Wit staging", so two installed apps can be told apart: the web app is already built once per environment (the deploy passes `VITE_API_URL`), so the build writes the manifest from a new build variable for the name, and the web Worker stays without a script. `id`, `scope` and every address in the manifest are paths, so they hold on either origin. The browser bar's colour follows the theme (a `theme-color` per colour scheme).
 
 Membership gets a section "This device". It offers "Install" where the browser lets a page ask (Chrome and Edge, `beforeinstallprompt`), and says in one line how to do it where it does not (Safari: Share, then Add to Dock or Add to Home Screen). The app never shows an install banner on its own.
 
@@ -119,7 +119,7 @@ The reason to have a service worker at all. On a device where it runs:
 - The Reading shelf is kept ahead of reading: after the app starts, it fetches the item, its content and its highlights for the newest 100 items on the Reading shelf that are not Done. PDF and EPUB files up to 25 MB each are kept too, up to 500 MB in all.
 - Pictures the API serves (an EPUB's images, a capture's media) are read by the service worker with CORS and the session, so they are kept like files, even though the page shows them with a plain `<img>` (decision 730).
 - Images in an article stay on their own sites. They are kept when the site allows a cross-origin read, and show their caption or alternative text when missing. An image proxy would close this gap and is not in this epic.
-- Not offline: Search, Chat, the Librarian's work, video and audio. Periodicals entries are available when they were opened, and are not fetched ahead.
+- Not offline: Search, Chat, the Librarian's work, video and audio. Feed entries are available when they were opened, and are not fetched ahead.
 - A screen with nothing kept shows the shared failure state with "You are offline, and this is not kept on this device", drawn as a quiet notice and not in the red of a fault (decision 832). The shell shows "Offline" while the network is away.
 - Kept data belongs to the signed-in user: signing out removes every kept answer and file from the device, and so does a session that ends elsewhere (the API answers 401 to a kept read made for the user still signed in on the device; decision 705). Signing out needs the network: the API is asked first, and offline the app says "Could not sign out: signing out needs the network" and changes nothing. Queued changes (part 4) are never thrown away silently: the outbox is kept under the user's id, signing out with changes still waiting asks first ("3 changes have not been sent": send them now, or discard them and sign out, or stay signed in), a session that expired leaves them to be sent after the same user signs in again, and they are discarded only when a different user signs in.
 - "This device" on Membership shows how much is kept, has "Remove offline copies", and asks the browser for persistent storage (`navigator.storage.persist()`). In a Safari tab it says that Safari deletes the copies after seven days without a visit, and that the installed app keeps them.
@@ -181,7 +181,7 @@ Cost: one D1 table, and one outgoing request per device per push. No queue and n
 
 ### Badging: adopt
 
-The installed app's icon carries the number of new Bulletin cards. The app sets it to the sidebar's number whenever it reads the counts, and clears it at zero; a push carries it too (`app_badge`). While the app is closed the badge can lag: it changes only with the day's one push, so cards posted after it, or seen on another device, show when the app is next opened. No push is sent only to move the badge: iOS does not allow a push that shows nothing, and a second visible one would break the one-a-day rule. Unread Periodicals entries are not in it: that number is always large and would make the badge permanent.
+The installed app's icon carries the number of new Bulletin cards. The app sets it to the sidebar's number whenever it reads the counts, and clears it at zero; a push carries it too (`app_badge`). While the app is closed the badge can lag: it changes only with the day's one push, so cards posted after it, or seen on another device, show when the app is next opened. No push is sent only to move the badge: iOS does not allow a push that shows nothing, and a second visible one would break the one-a-day rule. Unread feed entries are not in it: that number is always large and would make the badge permanent.
 
 ### View Transitions: adopt a cross-fade
 
@@ -286,4 +286,4 @@ The last pull request says `Closes #131`.
 
 ## Not in this epic
 
-An image proxy for offline pictures; Periodicals entries fetched ahead; offline Search or Chat; video and audio offline; files through the share target; uploads made offline; an install banner; e-mail; a native share extension (#58); the Chrome extension's own offline queue.
+An image proxy for offline pictures; feed entries fetched ahead; offline Search or Chat; video and audio offline; files through the share target; uploads made offline; an install banner; e-mail; a native share extension (#58); the Chrome extension's own offline queue.

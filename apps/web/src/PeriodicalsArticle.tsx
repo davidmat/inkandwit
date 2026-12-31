@@ -413,8 +413,8 @@ export function PeriodicalsArticle({
         // no longer here (decision 906), not in the red of a fault.
         <div className="failure calm" role="status">
           <p>
-            <strong>This entry has expired.</strong> Entries leave Periodicals 30 days after they
-            arrive unless you save them.
+            <strong>This entry has expired.</strong> Entries leave Feeds 30 days after they arrive
+            unless you save them.
           </p>
           {entry ? (
             <a className="button" href={entry.url} target="_blank" rel="noopener noreferrer">
@@ -426,9 +426,7 @@ export function PeriodicalsArticle({
         <Failure message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !entry && entryError === "gone" ? (
         <div className="failure calm">
-          <p role="status">
-            This entry is not in Periodicals: it was removed, or the link is wrong.
-          </p>
+          <p role="status">This entry is not in Feeds: it was removed, or the link is wrong.</p>
           <a className="button" href={listHref}>
             Back to the list
           </a>

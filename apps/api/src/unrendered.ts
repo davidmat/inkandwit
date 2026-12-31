@@ -13,7 +13,7 @@
  *
  * Each item is tried once. A new run of its snapshot stage clears the mark, so an item its member
  * has saved again is not in the list, and one that meets the switch off again is marked again.
- * Items in the Stacks or in Deleted are left out, and so are those of an account that is paused or
+ * Items in the Archive or in Deleted are left out, and so are those of an account that is paused or
  * leaving: they wait, and are tried if they come back.
  */
 import type { Item } from "@library/schema";

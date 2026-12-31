@@ -1,6 +1,6 @@
 /**
  * Shelf upkeep and Up next (decisions 207 and 208). The daily review relearns the interest profile
- * and ages Reading items the owner has not touched for 30 days into the Stacks, logged with undo.
+ * and ages Reading items the owner has not touched for 30 days into the Archive, logged with undo.
  * Up next ranks the Reading shelf when it is asked for, so it always reflects the Library as it is
  * and writes nothing: no activity record and no Bulletin entry. All of it is plain code, needs no
  * model and so runs whatever the budget.
@@ -15,7 +15,7 @@ import { registerOf } from "./store/database";
 import { now } from "./util";
 
 const DAY = 24 * 3600_000;
-/** A Reading item the owner has not touched this long ages into the Stacks. */
+/** A Reading item the owner has not touched this long ages into the Archive. */
 export const AGE_AFTER_MS = 30 * DAY;
 /**
  * Items aged in one review. Each move takes a few D1 queries, and one Worker invocation may make
@@ -31,9 +31,9 @@ export const UP_NEXT_SIZE = 5;
 const UP_NEXT_SHARE = 0.5;
 /** From this share on, a started item's reason says that its end is near. */
 const NEARLY_FINISHED = 0.75;
-/** At most this many of them are Stacks items the Librarian resurfaced. */
+/** At most this many of them are archived items the Librarian resurfaced. */
 const RESURFACED_IN_UP_NEXT = 1;
-/** How many related Stacks items one finish or highlight may bring back. */
+/** How many related archived items one finish or highlight may bring back. */
 const RESURFACE_PER_SIGNAL = 2;
 /** Links weaker than this do not resurface anything. */
 const RESURFACE_CONFIDENCE = 0.6;
@@ -46,7 +46,7 @@ export interface ReviewResult {
 
 /**
  * The daily review: relearns the interest profile, then moves every Reading item untouched for 30
- * days (started or not) to the Stacks. Reference items never age. The moves are housekeeping:
+ * days (started or not) to the Archive. Reference items never age. The moves are housekeeping:
  * one grouped Bulletin entry lists them when there are any.
  */
 export async function dailyReview(
@@ -70,7 +70,7 @@ export async function dailyReview(
     const days = Math.floor((at - item.touched_at) / DAY);
     const result = await actions.ageToStacks(
       item.id,
-      `Untouched for ${days} days: Reading items you have not opened, read further, highlighted, noted or added to a Collection for 30 days move to the Stacks (kept and searchable).`,
+      `Untouched for ${days} days: Reading items you have not opened, read further, highlighted, noted or added to a Collection for 30 days move to the Archive (kept and searchable).`,
       at,
     );
     if ("ok" in result) moved.push({ itemId: item.id, title: itemLabel(item) });
@@ -100,7 +100,7 @@ interface Candidate extends ItemRow {
  * Up next: the highest-ranked Reading items, five at most and never more than half the shelf,
  * each with a one-line reason. An item scores on its triage score, how well its Topics, author
  * and site match the interest profile, whether the owner has started it, and how new it is. A
- * Stacks item the Librarian resurfaced may take one place. Ranking is computed on every request,
+ * archived item the Librarian resurfaced may take one place. Ranking is computed on every request,
  * so it follows every change to the Library, and it writes nothing.
  */
 export async function upNext(
@@ -118,7 +118,7 @@ export async function upNext(
         // Two reads of an index each: asked as one condition with an OR, every item of the
         // library was read to find the Reading shelf and the few resurfaced ones (issue #505).
         // The second names its index, which is those few: left to choose, the planner reads the
-        // whole of the Stacks through the index of the shelves.
+        // whole of the Archive through the index of the shelves.
         `SELECT ${columns}, ${TOPICS_OF} AS topics FROM items i
          WHERE i.user_id = ?1 AND i.shelf = 'reading' AND i.deleted_at IS NULL
          UNION ALL
@@ -193,7 +193,7 @@ function score(
   const relevant = (item.triageScore ?? 0) >= 0.75;
   let reason: string;
   if (item.shelf === "stacks") {
-    reason = "Back from the Stacks: related to what you just read.";
+    reason = "Back from the Archive: related to what you just read.";
   } else if (started) {
     // The bar beside the reason already shows how far the owner is, so the reason says what the
     // bar cannot: why this one, of everything started (#365).
@@ -219,7 +219,7 @@ function score(
 
 /**
  * After the owner marks an item Done or highlights in it, the Librarian may bring back closely
- * related Stacks items: those linked to it with confidence. Each is logged with undo.
+ * related archived items: those linked to it with confidence. Each is logged with undo.
  */
 export async function resurfaceRelated(
   db: D1Database,

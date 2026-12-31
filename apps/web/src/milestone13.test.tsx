@@ -166,7 +166,7 @@ describe("the Bulletin", () => {
     render(<BulletinPage api={{ ...emptyApi(), bulletin, actOnCard }} />);
     const found = await screen.findByRole("article", { name: "Acquisition" });
     expect(within(found).getByRole("link", { name: "Idempotent consumers" })).toBeTruthy();
-    expect(within(found).getByText("From Periodicals")).toBeTruthy();
+    expect(within(found).getByText("From Feeds")).toBeTruthy();
     fireEvent.click(within(found).getByRole("button", { name: "Accept" }));
     expect(
       (await within(found).findByRole("link", { name: "Open the item" })).getAttribute("href"),
@@ -195,7 +195,7 @@ describe("the Bulletin", () => {
       action: "age_to_stacks",
       targetType: "item",
       targetId: "i1",
-      summary: "Moved “Old essay” to the Stacks",
+      summary: "Moved “Old essay” to the Archive",
       reason: "Untouched for 30 days.",
       undoneAt: null,
       createdAt: Date.now(),
@@ -216,7 +216,7 @@ describe("the Bulletin", () => {
     fireEvent.click(screen.getByRole("link", { name: "Recent changes" }));
     expect(window.location.search).toBe("?changes=true");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Undo: Moved “Old essay” to the Stacks" }),
+      await screen.findByRole("button", { name: "Undo: Moved “Old essay” to the Archive" }),
     );
     expect(await screen.findByText("Undone")).toBeTruthy();
     expect(undo).toHaveBeenCalledWith("x1");

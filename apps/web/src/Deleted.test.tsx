@@ -121,7 +121,7 @@ describe("the Deleted page", () => {
     expect(changed).toHaveBeenCalled();
     // Restore says where the item went, with a way to it (issue #105).
     const notice = screen.getByRole("status");
-    expect(notice.textContent).toContain("Restored “Old news” to Stacks.");
+    expect(notice.textContent).toContain("Restored “Old news” to Archive.");
     expect(within(notice).getByRole("link", { name: "Open it" }).getAttribute("href")).toBe(
       "/items/1",
     );

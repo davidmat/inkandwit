@@ -12874,7 +12874,7 @@
     "/connectors": {
       "get": {
         "operationId": "connectors",
-        "summary": "The kinds of source Periodicals can subscribe to",
+        "summary": "The kinds of source Feeds can subscribe to",
         "security": [
           {
             "session": []
@@ -13449,7 +13449,7 @@
     "/entries": {
       "get": {
         "operationId": "entries",
-        "summary": "Periodicals entries",
+        "summary": "Feed entries",
         "security": [
           {
             "session": []

@@ -46,7 +46,7 @@ export const KIND_LABEL: Record<Card["kind"], string> = {
 };
 
 const ORIGIN_LABEL: Record<NonNullable<Card["acquisition"]>["origin"], string> = {
-  periodicals: "From Periodicals",
+  periodicals: "From Feeds",
   reference: "Cited in a highlight",
   web_search: "Found on the web",
 };
@@ -100,7 +100,7 @@ const REF_KIND: Partial<Record<CardRef["type"], string>> = {
   page: "Page",
   topic: "Topic",
   collection: "Collection",
-  entry: "Periodicals",
+  entry: "Feeds",
 };
 
 /**
@@ -928,7 +928,7 @@ const ABOUT_CHIPS: [ActivityAbout | "", string][] = [
   ["", "Everything"],
   ["library", "Library"],
   ["encyclopedia", "Encyclopedia"],
-  ["periodicals", "Periodicals"],
+  ["periodicals", "Feeds"],
   ["writing", "Writing desk"],
 ];
 

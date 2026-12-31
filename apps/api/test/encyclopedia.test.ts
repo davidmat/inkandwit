@@ -142,7 +142,7 @@ describe("source pages", () => {
     expect(page.revisions[0]).toMatchObject({ cause: "source" });
   });
 
-  it("weigh evidence: highlights and notes above Done, Reference, then unread and the Stacks", () => {
+  it("weigh evidence: highlights and notes above Done, Reference, then unread and the Archive", () => {
     const at = (shelf: "reading" | "reference" | "done" | "stacks", progress = "unread") =>
       evidenceWeight("item", { shelf, progress });
     expect(evidenceWeight("highlight", { shelf: "stacks", progress: "unread" })).toBe(1);

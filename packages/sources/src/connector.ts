@@ -2,7 +2,7 @@
  * The source connector framework (docs/architecture.md, "Sources"; decision 55). A connector
  * implements three operations: `check` asks its source for what is there now, `map` turns one raw
  * result into the common entry format, and `cursor` reports what the next check starts from.
- * Periodicals, the API, the scheduler and the web app only ever talk to this interface, so a new
+ * Feeds, the API, the scheduler and the web app only ever talk to this interface, so a new
  * kind of source is a new connector in this package and nothing else.
  */
 import type { SourceField } from "@library/schema";

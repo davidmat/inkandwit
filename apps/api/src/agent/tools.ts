@@ -439,7 +439,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
   };
 
   const ProposeArgs = obj({
-    entryId: opt(str({ description: "The Periodicals entry, when the suggestion is one" })),
+    entryId: opt(str({ description: "The feed entry, when the suggestion is one" })),
     url: opt(str({ description: "The address, when the suggestion is not an entry" })),
     title: opt(str({ maxLength: 300 })),
     reason: str({
@@ -465,7 +465,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
   const proposeAcquisition: ToolRegistration<typeof ProposeArgs> = {
     name: "propose_acquisition",
     description:
-      "Suggest content for Acquisitions. It enters the library only if the owner accepts. Give an entryId for a Periodicals entry, or a url for a reference. On your own, every suggestion builds on something the owner saved, highlighted or has in the Encyclopedia (because), and is never a primer or overview: those are refused.",
+      "Suggest content for Acquisitions. It enters the library only if the owner accepts. Give an entryId for a feed entry, or a url for a reference. On your own, every suggestion builds on something the owner saved, highlighted or has in the Encyclopedia (because), and is never a primer or overview: those are refused.",
     parameters: ProposeArgs,
     async execute({ entryId, url, title, reason, because }, api) {
       const run = host.run(String(api.conversationId));
@@ -568,7 +568,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
     listTopics,
     itemAction(
       "resurface_item",
-      "Bring an item in the Stacks back to Up next, when the owner just finished or highlighted something closely related to it. It returns to Reading when the owner opens it.",
+      "Bring an item in the Archive back to Up next, when the owner just finished or highlighted something closely related to it. It returns to Reading when the owner opens it.",
       (a, id, r) => a.resurface(id, r),
     ),
     groupAction("tag"),

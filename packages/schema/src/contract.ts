@@ -885,12 +885,12 @@ export const CONTRACT: Operation[] = [
     response: SyncPage,
   }),
 
-  // Periodicals
+  // Feeds
   op({
     id: "connectors",
     method: "get",
     path: "/connectors",
-    summary: "The kinds of source Periodicals can subscribe to",
+    summary: "The kinds of source Feeds can subscribe to",
     response: ConnectorList,
   }),
   op({
@@ -976,7 +976,7 @@ export const CONTRACT: Operation[] = [
     id: "entries",
     method: "get",
     path: "/entries",
-    summary: "Periodicals entries",
+    summary: "Feed entries",
     query: EntryQuery,
     response: EntryList,
   }),

@@ -1,5 +1,5 @@
 /**
- * Milestone 11: shelves, owner moves, progress for every type, Up next and aging into the Stacks
+ * Milestone 11: shelves, owner moves, progress for every type, Up next and aging into the Archive
  * (decisions 205 to 208, 219, 220).
  */
 import { env } from "cloudflare:test";
@@ -418,7 +418,7 @@ describe("Up next", () => {
     expect(await titles()).toEqual(["The only one"]);
     await addItem(userId, "Fourth", { triage: 0.7 });
     expect(await titles()).toEqual(["The only one", "Fourth"]);
-    // A resurfaced Stacks item is not on the list beside it, so it takes no place from the shelf.
+    // A resurfaced archived item is not on the list beside it, so it takes no place from the shelf.
     const back = await addItem(userId, "Back again", { shelf: "stacks", triage: 0.2 });
     await env.DB.prepare("UPDATE items SET resurfaced_at = ? WHERE id = ?")
       .bind(Date.now(), back)
@@ -528,7 +528,7 @@ describe("Up next", () => {
   });
 });
 
-describe("aging into the Stacks", () => {
+describe("aging into the Archive", () => {
   it("moves Reading items untouched for 30 days, started or not, with an activity record and undo", async () => {
     const { id: userId, cookie } = await createUser();
     const untouched = await addItem(userId, "Never opened", { ageDays: 31 });
@@ -656,7 +656,7 @@ describe("aging into the Stacks", () => {
 });
 
 describe("resurfacing", () => {
-  it("brings a related Stacks item to Up next after Done, and opening it returns it to Reading", async () => {
+  it("brings a related archived item to Up next after Done, and opening it returns it to Reading", async () => {
     const { id: userId, cookie } = await createUser();
     const finished = await addItem(userId, "Queues in practice");
     const related = await addItem(userId, "Backpressure explained", { shelf: "stacks" });
@@ -677,7 +677,7 @@ describe("resurfacing", () => {
     expect((await json(`/items/${unrelated}`, cookie, Item)).resurfaced).toBe(false);
     const next = await json("/up-next", cookie, UpNext);
     const entry = next.entries.find((e) => e.item.id === related);
-    expect(entry?.reason).toMatch(/Back from the Stacks/);
+    expect(entry?.reason).toMatch(/Back from the Archive/);
     const log = await json("/activity", cookie, ActivityList);
     expect(log.activities.find((a) => a.targetId === related)?.action).toBe("resurface");
 
@@ -686,7 +686,7 @@ describe("resurfacing", () => {
     );
     expect(opened).toMatchObject({ shelf: "reading", resurfaced: false });
     expect(await row(related)).toMatchObject({ shelf: "reading", shelf_changed_by: "owner" });
-    // Opening a Stacks item that was not resurfaced leaves it where it is.
+    // Opening an archived item that was not resurfaced leaves it where it is.
     await send(`/items/${unrelated}/opened`, cookie, "POST");
     expect(await row(unrelated)).toMatchObject({ shelf: "stacks" });
   });

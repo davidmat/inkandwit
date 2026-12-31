@@ -97,7 +97,7 @@ async function openSubscribe() {
   return screen.findByRole("form", { name: "Subscribe" });
 }
 
-describe("Periodicals", () => {
+describe("Feeds", () => {
   it("subscribes with the form the connector describes", async () => {
     const subscribe = vi.fn(async (kind: string) => source({ kind, status: "pending" }));
     const sources = vi
@@ -539,7 +539,7 @@ describe("Periodicals", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says once that nothing of Periodicals could be loaded, with one Try again for all of it", async () => {
+  it("says once that nothing of Feeds could be loaded, with one Try again for all of it", async () => {
     const down = new Error("Ink & Wit could not answer just now.");
     const sources = vi
       .fn()

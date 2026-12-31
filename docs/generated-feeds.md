@@ -1,6 +1,6 @@
 # Generated feeds
 
-Feeds for pages that have none (issue [#154](https://github.com/davidmat/inkandwit/issues/154), decisions 1012 to 1016). When Subscribe finds no feed at an address, it offers to make one from the page. A model writes a recipe for the page once; from then on the page is read on a schedule without a model, and what is new on it goes into a feed that Periodicals follows like any other. The idea is taken from [Olshansk/rss-feeds](https://github.com/Olshansk/rss-feeds), which keeps a small scraper for each site and runs them all every hour.
+Feeds for pages that have none (issue [#154](https://github.com/davidmat/inkandwit/issues/154), decisions 1012 to 1016). When Subscribe finds no feed at an address, it offers to make one from the page. A model writes a recipe for the page once; from then on the page is read on a schedule without a model, and what is new on it goes into a feed that the feed reader follows like any other. The idea is taken from [Olshansk/rss-feeds](https://github.com/Olshansk/rss-feeds), which keeps a small scraper for each site and runs them all every hour.
 
 ## In Subscribe
 
