@@ -221,6 +221,13 @@ describe("whether all is well", () => {
     const early = Array.from({ length: 24 }, () => ({ ...fault, at: at - 1.4 * HOUR }));
     await countFaults(env.KEEPER, [...early, { ...fault, at: at - HOUR / 2 }]);
     expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
+    // Nor what a browser said, however often, or a save, which has an alert of its own.
+    const said = Array.from({ length: 30 }, () => ({ ...fault, at: at - HOUR / 3 }));
+    await countFaults(env.KEEPER, [
+      ...said.map((one) => ({ ...one, worker: "web", place: "/" })),
+      ...said.map((one) => ({ ...one, place: "stage extract" })),
+    ]);
+    expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
     await countFaults(
       env.KEEPER,
       early.map(() => ({ ...fault, at: at - HOUR / 3 })),

@@ -31,6 +31,15 @@ describe("what a Worker writes in its log", () => {
     expect(clean(event)).toBe(event);
   });
 
+  it("keeps what is no plain object readable, and the program's own files", () => {
+    const day = new Date(0);
+    expect(clean({ day, at: new URL("https://ann.example/x") })).toEqual({ day, at: "[address]" });
+    expect(clean(new Map([["a", 1]]))).toBe("[object Map]");
+    expect(clean("ann.example failed in index.js and pages.ts")).toBe(
+      "[site] failed in index.js and pages.ts",
+    );
+  });
+
   it("holds for every level of the console", () => {
     const written: unknown[][] = [];
     const write = (...words: unknown[]) => void written.push(words);

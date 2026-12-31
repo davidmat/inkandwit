@@ -8,11 +8,16 @@
 /** An address with its scheme, as an error text can carry one. */
 export const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]+/gi;
 const SITE = /(?<![\w.@-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![\w-])/gi;
+/** A file of the program's own, which is no site: none of these endings is a domain. */
+const FILE = /\.(?:[cm]?js|tsx?|jsonc?|sql|css|html)$/i;
 const QUOTED = /"[^"]{3,}"|“[^”]{3,}”|'[^']{3,}'|`[^`]{3,}`/g;
 
 /** An error text without the addresses, site names and quoted words it can carry (decision 763). */
 export function withoutLibraryWords(text: string): string {
-  return text.replace(ADDRESS, "[address]").replace(QUOTED, "[text]").replace(SITE, "[site]");
+  return text
+    .replace(ADDRESS, "[address]")
+    .replace(QUOTED, "[text]")
+    .replace(SITE, (name) => (FILE.test(name) ? name : "[site]"));
 }
 
 /**
@@ -53,6 +58,10 @@ export function clean(value: unknown, depth = 0): unknown {
   if (typeof value !== "object" || value === null || (depth === 0 && isEvent(value))) return value;
   if (depth === 4) return "[more]";
   if (Array.isArray(value)) return value.map((one) => clean(one, depth + 1));
+  if (value instanceof Date) return value;
+  // Anything but a plain object is written as its own words: taken apart, a URL or a Map is empty.
+  const kind = Object.getPrototypeOf(value);
+  if (kind !== Object.prototype && kind !== null) return withoutLibraryWords(String(value));
   return Object.fromEntries(
     Object.entries(value).map(([key, one]) => [key, clean(one, depth + 1)]),
   );
