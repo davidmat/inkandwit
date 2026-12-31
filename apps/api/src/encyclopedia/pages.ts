@@ -20,8 +20,10 @@ import type {
   PageSummary,
   Shelf,
 } from "@library/schema";
+import { PAGE_OPENED } from "../groups";
 import { Highlights } from "../highlights";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "../library";
+import { newId, now } from "../util";
 import { Comments } from "./comments";
 import { asOfOf } from "./dates";
 import { type CitationRef, refKey, type SourceText } from "./text";
@@ -111,6 +113,20 @@ export class Encyclopedia {
       )
       .bind(this.userId, id)
       .first<PageRow>();
+  }
+
+  /** The owner opened the page; once a day is enough to know it. False when it is not there. */
+  async recordOpened(id: string, at = now()): Promise<boolean> {
+    if (!(await this.row(id))) return false;
+    await this.db
+      .prepare(
+        `INSERT INTO events (id, user_id, kind, target_type, target_id, created_at)
+         SELECT ?1, ?2, '${PAGE_OPENED}', 'page', ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM events
+           WHERE user_id = ?2 AND kind = '${PAGE_OPENED}' AND created_at >= ?5 AND target_id = ?3)`,
+      )
+      .bind(newId(), this.userId, id, at, at - (at % 86_400_000))
+      .run();
+    return true;
   }
 
   async sourcePageOf(itemId: string): Promise<PageRow | null> {

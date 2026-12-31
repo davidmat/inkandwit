@@ -12,10 +12,17 @@ import {
   CAPACITY_TABLES,
   type CapacityTable,
   FAILURE_KINDS,
+  GROUP_FIRSTS,
+  GROUP_SMALLEST,
+  GROUP_USES,
+  type GroupFirst,
+  type GroupUse,
   INTEGRATIONS,
   type Integration,
   integrationFigures,
   JOB_NAMES,
+  type PortalGroup,
+  type PortalGroups,
   type PortalStatistics,
   STAT_CAPACITY,
   STAT_PERIODS,
@@ -255,6 +262,163 @@ export function limitsOf(stats: Stats): Limit[] {
 const near = (limit: Limit) =>
   limit.limit > 0 && limit.used / limit.limit >= (limit.from ?? CAPACITY_NEAR);
 
+const MONTH = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const USES: Record<GroupUse, string> = {
+  active: "Used their library",
+  librarian: "Asked the Librarian",
+  encyclopedia: "Opened the Encyclopedia",
+};
+const FIRSTS: Record<GroupFirst, string> = {
+  save: "Saved something",
+  highlight: "Highlighted something",
+  page: "Has an Encyclopedia page",
+  question: "Asked the Librarian",
+};
+
+/** A share of a group, with the numbers it is made of: a share of eight people says little. */
+const Share: FC<{ of: number; among: number; soFar?: boolean }> = ({ of, among, soFar }) => (
+  <>
+    {among > 0 ? `${Math.round((100 * of) / among)}%` : "–"}
+    <div class="muted">
+      {count(of)} of {count(among)}
+      {soFar ? " so far" : ""}
+    </div>
+  </>
+);
+
+/** Groups or kinds of use down the side, the weeks since a member joined along the top. */
+const Weeks: FC<{
+  label: string;
+  what: string;
+  rows: { name: string; members?: string; group: PortalGroup; use: GroupUse }[];
+}> = ({ label, what, rows }) => {
+  const length = Math.max(...rows.map(({ group }) => group.weeks.length));
+  return (
+    <section class="table-wrap" aria-label={label} tabindex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{what}</th>
+            {Array.from({ length }, (_, week) => (
+              <th scope="col" class="num">
+                Week {week + 1}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ name, members, group, use }) => (
+            <tr>
+              <th scope="row">
+                {name}
+                {members ? <div class="muted">{members}</div> : null}
+              </th>
+              {Array.from({ length }, (_, k) => {
+                const week = group.weeks[k];
+                return (
+                  <td class="num">
+                    {week ? <Share of={week[use]} among={week.members} soFar={!week.ended} /> : ""}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+};
+
+/** Who comes back (decision 1280): the members who joined in a month, followed week by week. */
+const ComesBack: FC<{ groups: PortalGroups }> = ({
+  groups: { everyone, months, hidden, cost },
+}) => {
+  const named = [
+    ...(everyone ? [{ name: "Everyone", group: everyone }] : []),
+    ...months.map((group) => ({ name: MONTH.format(group.month), group })),
+  ];
+  const size = (group: PortalGroup) =>
+    `${count(group.members)} members${group.gone ? `, ${count(group.gone)} left` : ""}`;
+  return (
+    <section aria-labelledby="comes-back">
+      <h2 id="comes-back">Who comes back</h2>
+      <p class="muted">
+        Members by the month they joined, over the last six months, in each week since their own
+        first day. Someone who stopped coming, or deleted their account, still counts in their
+        group. Your own account and the App Store reviewer's are not in it. A group of fewer than{" "}
+        {GROUP_SMALLEST} members is not shown.
+        {hidden > 0
+          ? ` ${count(hidden)} ${plural(hidden, "month is", "months are")} left out for that.`
+          : ""}
+      </p>
+      {everyone ? (
+        <>
+          <Weeks
+            label="Members who came back"
+            what="Used their library"
+            rows={named.map(({ name, group }) => ({
+              name,
+              members: size(group),
+              group,
+              use: "active",
+            }))}
+          />
+          <h3>What they come back for</h3>
+          <Weeks
+            label="What members came back for"
+            what="Everyone"
+            rows={GROUP_USES.map((use) => ({ name: USES[use], group: everyone, use }))}
+          />
+          <h3>What they reached</h3>
+          <section class="table-wrap" aria-label="What members reached" tabindex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Reached so far</th>
+                  {named.map(({ name }) => (
+                    <th scope="col" class="num">
+                      {name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {GROUP_FIRSTS.map((first) => (
+                  <tr>
+                    <th scope="row">{FIRSTS[first]}</th>
+                    {named.map(({ group }) => (
+                      <td class="num">
+                        <Share of={group.firsts[first]} among={group.members} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
+      ) : (
+        <p class="muted">Nothing to show yet: fewer than {GROUP_SMALLEST} members have joined.</p>
+      )}
+      <p>
+        {cost.members > 0 ? (
+          <>
+            <b>{euros(cost.microEur / cost.members)}</b> is what a member who used the app this
+            month cost so far, on average: {euros(cost.microEur)} for {count(cost.members)}{" "}
+            {plural(cost.members, "member", "members")}, without you.
+          </>
+        ) : (
+          "No member but you has used the app this month, so there is no cost for each."
+        )}
+      </p>
+    </section>
+  );
+};
+
 export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   statistics: stats,
   days,
@@ -396,6 +560,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               <Spark stats={stats} values={together(stats, failed)} what="Stages failed" />
             </Tile>
           </div>
+
+          <ComesBack groups={stats.groups} />
 
           <section aria-labelledby="members">
             <h2 id="members">Members</h2>

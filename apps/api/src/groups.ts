@@ -1,0 +1,227 @@
+/**
+ * Who comes back (decision 1280, #663): of the members who joined in the same month, how many used
+ * their library, asked the Librarian and opened the Encyclopedia in each week since they joined,
+ * and how many reached a first save, highlight, page and question.
+ *
+ * - A member's store says so for its member, once for each figure, and notes in its own storage
+ *   what it said. The register adds it to a sum, so it holds no row about one member.
+ * - A member who stopped coming says nothing, so how many there are is counted from the accounts,
+ *   and a deleted account stays in its group (`countGone`): a group that forgot who left would
+ *   look better with each one who did.
+ * - The admin's own account is in none of it, nor is the App Store reviewer's (decision 1252), nor
+ *   a library that is not in a store.
+ */
+import { monthStart } from "@library/ai";
+import {
+  GROUP_FIRSTS,
+  GROUP_SMALLEST,
+  GROUP_USES,
+  GROUP_WEEKS,
+  type GroupFirst,
+  type GroupUse,
+  type PortalGroup,
+  type PortalGroups,
+} from "@library/schema";
+import { registerOf } from "./store/database";
+import { now } from "./util";
+
+const WEEK_MS = 7 * 86_400_000;
+const GONE = "gone";
+const ADD_SQL = `INSERT INTO stat_groups (month, metric, value) VALUES (?, ?, ?)
+  ON CONFLICT (month, metric) DO UPDATE SET value = value + excluded.value`;
+
+/**
+ * An account that is a member's: not an admin's, and not one opened for the App Store's reviewer.
+ * The audit log says which those were, also once the way in was closed and its setting is gone.
+ */
+export const A_MEMBER = `admin = 0 AND id NOT IN (
+  SELECT subject FROM admin_audit WHERE action = 'review.open' AND subject IS NOT NULL)`;
+
+/** What counts as using the library: something the member did with it. */
+export const USED = ["saved", "opened", "progress", "highlighted", "done", "archived"];
+/** A page of the Encyclopedia was opened (`POST /pages/:id/opened`). */
+export const PAGE_OPENED = "page-opened";
+
+const did = (kinds: readonly string[]) => `EXISTS (SELECT 1 FROM events e
+    WHERE e.user_id = ?1 AND e.kind IN (${kinds.map((kind) => `'${kind}'`).join(", ")})
+      AND e.created_at >= ?2 AND e.created_at < ?3)`;
+const ASKED = `EXISTS (SELECT 1 FROM chat_messages m WHERE m.user_id = ?1 AND m.author = 'owner'
+      AND m.created_at >= ?2 AND m.created_at < ?3)`;
+/** One week of one member: whether each kind of use was there. */
+const WEEK_SQL = `SELECT ${ASKED} AS librarian, ${did([PAGE_OPENED])} AS encyclopedia,
+  (${did(USED)} OR ${did([PAGE_OPENED])} OR ${ASKED}) AS active`;
+/** Whether the member ever did a thing. The page is one the Librarian wrote from what they keep. */
+const FIRSTS_SQL = `SELECT
+  EXISTS (SELECT 1 FROM items WHERE user_id = ?1) AS save,
+  EXISTS (SELECT 1 FROM highlights WHERE user_id = ?1) AS highlight,
+  EXISTS (SELECT 1 FROM pages WHERE user_id = ?1) AS page,
+  EXISTS (SELECT 1 FROM chat_messages WHERE user_id = ?1 AND author = 'owner') AS question`;
+
+/** What a store said of its member, as it keeps it: names of figures and nothing else. */
+export type GroupTold = string[];
+
+/**
+ * Says what is new about one member since the store said it last. A store looks soon after its
+ * member did something, so it has to look at this week and the one before; the first time, and
+ * after a look was missed for longer, at every week since the member joined.
+ */
+export async function tellGroup(
+  library: D1Database,
+  member: string,
+  told: GroupTold | undefined,
+  at = now(),
+): Promise<GroupTold> {
+  const known = new Set(told);
+  const register = registerOf(library);
+  const account = await register
+    .prepare(`SELECT created_at FROM users WHERE id = ? AND ${A_MEMBER}`)
+    .bind(member)
+    .first<{ created_at: number }>();
+  if (!account) return [...known];
+  const joined = account.created_at;
+  const week = Math.floor((at - joined) / WEEK_MS);
+  const from = told === undefined ? 0 : Math.max(0, week - 1);
+  const weeks: number[] = [];
+  for (let k = from; k <= Math.min(week, GROUP_WEEKS - 1); k++)
+    if (GROUP_USES.some((use) => !known.has(`week.${k}.${use}`))) weeks.push(k);
+  const firsts = GROUP_FIRSTS.some((first) => !known.has(`first.${first}`));
+  if (weeks.length === 0 && !firsts) return [...known];
+
+  const answers = await library.batch<Record<string, number>>([
+    ...(firsts ? [library.prepare(FIRSTS_SQL).bind(member)] : []),
+    ...weeks.map((k) =>
+      library.prepare(WEEK_SQL).bind(member, joined + k * WEEK_MS, joined + (k + 1) * WEEK_MS),
+    ),
+  ]);
+  const found: string[] = [];
+  const hear = (prefix: string, row: Record<string, number> | undefined) => {
+    for (const [name, there] of Object.entries(row ?? {}))
+      if (there === 1 && !known.has(`${prefix}.${name}`)) found.push(`${prefix}.${name}`);
+  };
+  if (firsts) hear("first", answers[0]?.results[0]);
+  weeks.forEach((k, index) => {
+    hear(`week.${k}`, answers[index + (firsts ? 1 : 0)]?.results[0]);
+  });
+  if (found.length > 0)
+    await register.batch(
+      found.map((metric) => register.prepare(ADD_SQL).bind(monthStart(joined), metric, 1)),
+    );
+  return [...known, ...found];
+}
+
+/** An account whose library was in a store was deleted: it stays in its group as one who left. */
+export async function countGone(register: D1Database, joined: number): Promise<void> {
+  await register.prepare(ADD_SQL).bind(monthStart(joined), GONE, 1).run();
+}
+
+/** Months shown, this one included. */
+const MONTHS = 6;
+
+/** What the portal's Statistics page shows. */
+export async function groups(db: D1Database, at = now()): Promise<PortalGroups> {
+  const thisMonth = new Date(monthStart(at));
+  const monthAt = (back: number) =>
+    Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth() - back, 1);
+  const since = monthAt(MONTHS - 1);
+  const [accounts, sums, cost] = await db.batch<{
+    joined?: number;
+    month?: number;
+    metric?: string;
+    value?: number;
+    members?: number;
+    spent?: number;
+  }>([
+    db
+      .prepare(
+        `SELECT created_at AS joined FROM users
+         WHERE ${A_MEMBER} AND store = 'own' AND created_at >= ?`,
+      )
+      .bind(since),
+    db.prepare("SELECT month, metric, value FROM stat_groups WHERE month >= ?").bind(since),
+    // What one member who uses the app costs: the admin and the reviewer are no test of it.
+    db
+      .prepare(
+        `SELECT COUNT(*) AS members, COALESCE(SUM((SELECT COALESCE(SUM(g.cost_micro_eur), 0)
+             FROM usage g WHERE g.user_id = u.id AND g.created_at >= ?1)), 0) AS spent
+         FROM users u WHERE ${A_MEMBER} AND u.seen_at >= ?1`,
+      )
+      .bind(monthStart(at)),
+  ]);
+
+  const kept = new Map<number, Record<string, number>>();
+  for (const { month = 0, metric = "", value = 0 } of sums?.results ?? [])
+    kept.set(month, { ...kept.get(month), [metric]: value });
+  const joinedIn = new Map<number, number[]>();
+  for (const { joined = 0 } of accounts?.results ?? []) {
+    const month = monthStart(joined);
+    joinedIn.set(month, [...(joinedIn.get(month) ?? []), joined]);
+  }
+  const all: PortalGroup[] = [];
+  for (let back = 0; back < MONTHS; back++) {
+    const month = monthAt(back);
+    const sum = kept.get(month) ?? {};
+    const gone = sum[GONE] ?? 0;
+    // One who left counts as having joined at the month's end. Its account was closed for thirty
+    // days before it was deleted, so every week it was here for has begun by then.
+    const end = monthAt(back - 1) - 1;
+    const joined = [...(joinedIn.get(month) ?? []), ...new Array<number>(gone).fill(end)];
+    if (joined.length === 0) continue;
+    const weeks = [];
+    for (let k = 0; k < GROUP_WEEKS; k++) {
+      const members = joined.filter((day) => day + k * WEEK_MS <= at).length;
+      if (members === 0) break;
+      const uses = Object.fromEntries(
+        GROUP_USES.map((use) => [use, sum[`week.${k}.${use}`] ?? 0]),
+      ) as Record<GroupUse, number>;
+      weeks.push({
+        members,
+        ended: joined.every((day) => day + (k + 1) * WEEK_MS <= at),
+        ...uses,
+      });
+    }
+    const firsts = Object.fromEntries(
+      GROUP_FIRSTS.map((first) => [first, sum[`first.${first}`] ?? 0]),
+    ) as Record<GroupFirst, number>;
+    all.push({ month, members: joined.length, gone, weeks, firsts });
+  }
+
+  const everyone = add(all);
+  const big = (group: PortalGroup) => group.members >= GROUP_SMALLEST;
+  return {
+    everyone: everyone && big(everyone) ? everyone : null,
+    months: all.filter(big),
+    hidden: all.filter((group) => !big(group)).length,
+    cost: {
+      members: Number(cost?.results[0]?.members) || 0,
+      microEur: Number(cost?.results[0]?.spent) || 0,
+    },
+  };
+}
+
+/** Every group together: a week holds those whose week it has come to. */
+function add(all: PortalGroup[]): PortalGroup | null {
+  const [first] = all;
+  if (!first) return null;
+  const total = (of: (group: PortalGroup) => number) =>
+    all.reduce((sum, group) => sum + of(group), 0);
+  const length = Math.max(...all.map((group) => group.weeks.length));
+  return {
+    month: 0,
+    members: total((group) => group.members),
+    gone: total((group) => group.gone),
+    weeks: Array.from({ length }, (_, k) => {
+      const there = (of: (week: PortalGroup["weeks"][number]) => number) =>
+        total((group) => (group.weeks[k] ? of(group.weeks[k]) : 0));
+      return {
+        members: there((week) => week.members),
+        ended: all.every((group) => group.weeks[k]?.ended === true),
+        active: there((week) => week.active),
+        librarian: there((week) => week.librarian),
+        encyclopedia: there((week) => week.encyclopedia),
+      };
+    }),
+    firsts: Object.fromEntries(
+      GROUP_FIRSTS.map((name) => [name, total((group) => group.firsts[name])]),
+    ) as Record<GroupFirst, number>,
+  };
+}

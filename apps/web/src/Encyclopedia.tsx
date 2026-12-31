@@ -1186,6 +1186,11 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // Once the page is on screen it was opened (decision 1281). Nothing waits for the answer.
+  const there = page !== null;
+  useEffect(() => {
+    if (there) void api.openedPage(pageId).catch(() => {});
+  }, [api, pageId, there]);
 
   // While a comment waits for the Librarian, look again every few seconds so its answer and the
   // revised page appear without a reload.

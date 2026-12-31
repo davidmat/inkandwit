@@ -17,6 +17,7 @@
  * revokes the grants of an account that is gone when one is next used (`apps/mcp/src/oauth.ts`).
  */
 import { librarianOf, storeFlag } from "./agent/runtime";
+import { A_MEMBER, countGone } from "./groups";
 import { countRemoval, rollUp } from "./statistics";
 import { storeOf } from "./store/door";
 import { now } from "./util";
@@ -152,11 +153,11 @@ export async function runRemovals(
   const counts: Counts = { removed: 0, unfinished: 0, rows: 0, files: 0, vectors: 0 };
   // Never an admin's account, which cannot be removed to begin with (`members.ts`).
   const { results } = await env.DB.prepare(
-    `SELECT id FROM users WHERE removal_at IS NOT NULL AND removal_at <= ? AND admin = 0
+    `SELECT id, created_at, store, (${A_MEMBER}) AS member FROM users WHERE removal_at IS NOT NULL AND removal_at <= ? AND admin = 0
      ORDER BY removal_at, id LIMIT 20`,
   )
     .bind(at)
-    .all<{ id: string }>();
+    .all<{ id: string; created_at: number; store: string; member: number }>();
   const budget = new Budget(calls);
   const failures: string[] = [];
   // A day that has ended is counted and closed before these accounts' rows go, so its totals
@@ -166,11 +167,12 @@ export async function runRemovals(
     await rollUp(env.DB, at, false, true).catch((error) =>
       console.error("Statistics before removals", error),
     );
-  for (const { id } of results) {
+  for (const { id, created_at, store, member } of results) {
     try {
       if (!budget.spent && (await removeAccount(env, id, at, budget, counts))) {
         counts.removed++;
         await countRemoval(env.DB, at).catch(() => {});
+        if (store === "own" && member === 1) await countGone(env.DB, created_at).catch(() => {});
       } else counts.unfinished++;
     } catch (error) {
       counts.unfinished++;

@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
+import { type GroupTold, tellGroup } from "../groups";
 import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
@@ -60,6 +61,8 @@ const FORGET_CALLS = 100;
 
 /** Where a store notes what it told the statistics, in its own storage. */
 const TOLD = "told";
+/** What the store told of its member's group (`groups.ts`). */
+const GROUP_TOLD = "group-told";
 /** Kept once the register said the library lives here. */
 const HOLDS = "holds";
 /** Rows of a table summed in one call for the mover. */
@@ -240,6 +243,13 @@ export class MemberStore extends DurableObject<Env> {
       await this.ctx.storage.put(TOLD, next);
     } catch (error) {
       console.error("A store could not tell its statistics", error);
+    }
+    try {
+      const told = await this.ctx.storage.get<GroupTold>(GROUP_TOLD);
+      const next = await tellGroup(this.memberEnv(member).DB, member, told, at);
+      if (next.length !== told?.length) await this.ctx.storage.put(GROUP_TOLD, next);
+    } catch (error) {
+      console.error("A store could not tell who comes back", error);
     }
   }
 

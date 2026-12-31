@@ -105,6 +105,7 @@ export const IN_STORE = [
   "DELETE /items/:id/report",
   "PUT /items/:id/progress",
   "POST /items/:id/opened",
+  "POST /pages/:id/opened",
   "DELETE /highlights/:id",
   "POST /collections",
   "PATCH /collections/:id",
