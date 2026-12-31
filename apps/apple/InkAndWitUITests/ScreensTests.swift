@@ -193,6 +193,9 @@ final class ScreensTests: XCTestCase {
         row.tap()
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
         XCTAssert(text(app, "The full page could not be read").waitForExistence(timeout: 30))
+        let sent = app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'covers the plane without ever repeating'"))
+        XCTAssert(sent.firstMatch.waitForExistence(timeout: 15), "the entry has no text")
         sleep(2)
         picture("entry", dark: false)
         app.buttons["Save"].tap()
@@ -304,7 +307,10 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
         picture("captured", dark: false)
         app.buttons["Details"].tap()
-        XCTAssert(text(app, "Part of a page").waitForExistence(timeout: 15))
+        // The captures are under the summary, and a list makes a row only when it comes into sight.
+        let made = text(app, "Part of a page")
+        for _ in 0..<5 where !(made.waitForExistence(timeout: 3) && made.isHittable) { app.swipeUp() }
+        XCTAssert(made.exists)
         XCTAssert(text(app, "kept in the demo").waitForExistence(timeout: 30))
         picture("capture", dark: false)
     }

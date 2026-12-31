@@ -80,8 +80,6 @@ private struct DeletedPage: View {
                     Spacer(minLength: 0)
                     Button("Restore") { restore(item) }
                         .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .font(.label)
                         .accessibilityLabel("Restore \(item.name)")
                 }
                 .disabled(model.isErasing)
@@ -104,7 +102,7 @@ private struct DeletedPage: View {
             .overlay {
                 if items.isEmpty {
                     NothingHere(
-                        title: "Nothing deleted",
+                        title: "Nothing deleted", symbol: "trash",
                         words:
                             "Deleted items are out of the library, out of search and out of the Librarian's reach until you restore them or delete them permanently."
                     )

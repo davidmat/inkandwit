@@ -13,14 +13,7 @@ struct EncyclopediaView: View {
 
     var body: some View {
         List {
-            if model.index?.total != 0, model.index != nil {
-                Group {
-                    find
-                    kinds
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            }
+            if let index = model.index, index.total != 0 { kinds(index).paperRow() }
             if model.isListing {
                 pages
             } else if let index = model.index {
@@ -28,7 +21,12 @@ struct EncyclopediaView: View {
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .onPaper()
+        .searchable(
+            text: Bindable(model).words, placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Find a page by its name")
+        .autocorrectionDisabled()
         .scrollDismissesKeyboard(.immediately)
         .overlay { state }
         .refreshable {
@@ -39,96 +37,42 @@ struct EncyclopediaView: View {
         .task(id: model.isListing) { if model.isListing { await model.loadPages() } }
     }
 
-    private var find: some View {
-        @Bindable var model = librarian.encyclopedia
-        return HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Ink.inkMuted)
-                .accessibilityHidden(true)
-            TextField("Find a page by its name", text: $model.words)
-                .font(.label)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-            if !model.words.isEmpty {
-                Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Ink.inkMuted)
-                    .frame(minWidth: 44, minHeight: 44)
+    private func kinds(_ index: EncyclopediaIndex) -> some View {
+        Picker("Kind of page", selection: Bindable(model).kind) {
+            Text("All (\(index.total))").tag(String?.none)
+            ForEach(index.kinds.filter { $0.pages > 0 }, id: \.key) {
+                Text("\($0.name) (\($0.pages))").tag(Optional($0.key))
             }
         }
-        .padding(.leading, 14)
-        .frame(minHeight: 44)
-        .field()
-        .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 4, trailing: Theme.margin))
-    }
-
-    private var kinds: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                chip("All", model.index?.total ?? 0, kind: nil)
-                ForEach(model.index?.kinds.filter { $0.pages > 0 } ?? [], id: \.key) {
-                    chip($0.name, $0.pages, kind: $0.key)
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-        }
-        .scrollIndicators(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
-    }
-
-    private func chip(_ name: String, _ count: Int, kind: String?) -> some View {
-        let isChosen = model.kind == kind
-        return Button {
-            model.kind = kind
-        } label: {
-            Text("\(name) \(count)")
-                .font(.label)
-                .foregroundStyle(isChosen ? Ink.onAction : Ink.ink)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(isChosen ? Ink.action : Ink.paperRaised, in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     @ViewBuilder private func home(_ index: EncyclopediaIndex) -> some View {
         if !index.recent.isEmpty {
-            heading("Recent changes")
-            ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
-                PageRow(page: changed.page, said: said(changed))
+            Section("Recent changes") {
+                ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
+                    PageRow(page: changed.page, said: said(changed))
+                }
             }
         }
         if !index.topics.isEmpty {
-            heading("Topics")
-            ForEach(index.topics, id: \.page.id) { topic in
-                let pages = topic.pages.count
-                PageRow(
-                    page: topic.page,
-                    said:
-                        "\(topic.items) \(topic.items == 1 ? "item" : "items") · \(pages) \(pages == 1 ? "page" : "pages")"
-                )
+            Section("Topics") {
+                ForEach(index.topics, id: \.page.id) { topic in
+                    let pages = topic.pages.count
+                    PageRow(
+                        page: topic.page,
+                        said:
+                            "\(topic.items) \(topic.items == 1 ? "item" : "items") · \(pages) \(pages == 1 ? "page" : "pages")"
+                    )
+                }
             }
         }
         if index.recent.count > Self.changed {
-            heading("Earlier changes")
-            ForEach(index.recent.dropFirst(Self.changed), id: \.page.id) { changed in
-                PageRow(page: changed.page, said: said(changed), isShort: true)
+            Section("Earlier changes") {
+                ForEach(index.recent.dropFirst(Self.changed), id: \.page.id) { changed in
+                    PageRow(page: changed.page, said: said(changed), isShort: true)
+                }
             }
         }
-    }
-
-    private func heading(_ words: String) -> some View {
-        Text(words)
-            .font(.heading)
-            .foregroundStyle(Ink.ink)
-            .accessibilityAddTraits(.isHeader)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            .listRowInsets(
-                EdgeInsets(top: 16, leading: Theme.margin, bottom: 4, trailing: Theme.margin))
     }
 
     /// What changed of a page this week, and when (decision 829).
@@ -155,41 +99,36 @@ struct EncyclopediaView: View {
             }
             if found.isEmpty {
                 Text("No page has this in its name. Search looks through what the pages say.")
-                    .font(.label)
                     .foregroundStyle(Ink.inkMuted)
+                    .paperRow()
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
             }
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.loadPages() }
                 .frame(maxWidth: .infinity)
+                .paperRow()
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
         } else {
-            ProgressView("Loading…").font(.meta)
+            ProgressView("Loading…")
                 .frame(maxWidth: .infinity)
+                .paperRow()
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
         }
     }
 
     @ViewBuilder private var state: some View {
         if let index = model.index {
             if index.total == 0 {
-                ContentUnavailableView {
-                    Text("Nothing written yet").font(.heading)
-                } description: {
-                    Text(
+                NothingHere(
+                    title: "Nothing written yet", symbol: "text.book.closed",
+                    words:
                         "The Librarian writes here what your library knows, every sentence with its source. It grows as you save, highlight and finish what you read."
-                    )
-                    .font(.label)
-                }
-                .foregroundStyle(Ink.ink)
+                )
             }
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.load() }
         } else {
-            ProgressView("Loading…").font(.meta)
+            ProgressView("Loading…")
         }
     }
 }
@@ -213,10 +152,7 @@ struct PageRow: View {
             }
             .accessibilityElement(children: .combine)
         }
-        .navigationLinkIndicatorVisibility(.hidden)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Ink.hairline.color)
-        .listRowInsets(EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+        .paperRow()
     }
 }
 

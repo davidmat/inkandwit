@@ -158,7 +158,7 @@ final class ReaderPage: NSObject {
     }
 
     func draw(_ page: PageBody, head: PageHead) {
-        drawn = ("{\"page\":\(json(page))}", head, nil)
+        drawn = ("{\"written\":\(json(page))}", head, nil)
         drawNow()
     }
 
@@ -166,8 +166,7 @@ final class ReaderPage: NSObject {
         guard isReady, let drawn else { return }
         call(
             """
-            const { blocks, enclosures, page } = JSON.parse(content);
-            inkAndWit.draw({ ...JSON.parse(head), blocks, enclosures, page, layout: JSON.parse(layout) });
+            inkAndWit.open(content, head, layout);
             if (at) inkAndWit.reveal(at);
             """,
             [
@@ -243,8 +242,13 @@ final class ReaderPage: NSObject {
 
     private func call(_ script: String, _ arguments: [String: Any]) {
         Task {
-            _ = try? await view.callAsyncJavaScript(
-                script, arguments: arguments, contentWorld: .page)
+            do {
+                _ = try await view.callAsyncJavaScript(
+                    script, arguments: arguments, contentWorld: .page)
+            } catch WKError.javaScriptExceptionOccurred {
+                // A mistake of ours that leaves the page empty: the tests stop on it.
+                assertionFailure("The reader's page failed on: \(script)")
+            } catch {}
         }
     }
 

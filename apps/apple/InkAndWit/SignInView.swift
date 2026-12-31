@@ -35,7 +35,7 @@ struct SignInView: View {
                     .foregroundStyle(Ink.inkMuted)
             }
             .padding(24)
-            .risoCard(focal: true)
+            .risoCard()
             .frame(maxWidth: 420)
             .padding(24)
             .frame(maxWidth: .infinity)

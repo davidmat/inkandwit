@@ -17,19 +17,12 @@ struct SearchScreen: View {
                     Text(Self.local)
                         .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
-                        .listRowBackground(Color.clear)
+                        .paperRow()
                         .listRowSeparator(.hidden)
                 }
                 ForEach(results ?? [], id: \.self) { result in
                     if let place = result.place {
-                        NavigationLink(value: place) { row(result) }
-                            .navigationLinkIndicatorVisibility(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparatorTint(Ink.hairline.color)
-                            .listRowInsets(
-                                EdgeInsets(
-                                    top: 12, leading: Theme.margin, bottom: 12,
-                                    trailing: Theme.margin))
+                        NavigationLink(value: place) { row(result) }.paperRow()
                     }
                 }
             }
@@ -55,13 +48,11 @@ struct SearchScreen: View {
         if let failure {
             FailureView(failure: failure) { attempt += 1 }
         } else if let results, results.isEmpty {
-            ContentUnavailableView {
-                Text("Nothing found").font(.heading)
-            } description: {
-                Text(isLocal ? Self.local : "No item, highlight, note or page matches “\(words)”.")
-                    .font(.label)
+            if isLocal {
+                NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
+            } else {
+                ContentUnavailableView.search(text: words)
             }
-            .foregroundStyle(Ink.ink)
         }
     }
 

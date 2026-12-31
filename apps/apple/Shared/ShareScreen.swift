@@ -10,7 +10,7 @@ struct ShareScreen: View {
             Spacer(minLength: 0)
             symbol
                 .frame(width: 88, height: 88)
-                .risoCard(focal: true)
+                .risoCard()
                 .accessibilityHidden(true)
             Text(words)
                 .font(.heading)

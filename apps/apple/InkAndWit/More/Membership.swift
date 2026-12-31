@@ -77,45 +77,36 @@ private struct MembershipPage: View {
         ("runs", "The Librarian's runs"),
     ]
 
-    // Not a list: a list clips a row to its section's corners, and the card has corners of its own.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+        List {
+            Section {
+            } header: {
+                // Not a row: a list clips one to its section's corners, and the card has its own.
                 Group {
                     if let card = model.card {
-                        PrintedCard(card: card)
+                        PrintedCard(card: card).fixedSize(horizontal: false, vertical: true)
                     } else if let failure = model.failure {
                         FailureView(failure: failure) { await model.load() }
                     } else {
-                        ProgressView("Loading…").font(.meta)
+                        ProgressView("Loading…")
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 200)
-                box {
-                    ForEach(MembershipPart.allCases) { part in
-                        if part != MembershipPart.allCases.first { line }
-                        NavigationLink(value: MorePlace.part(part)) { row(part) }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("In the web app").font(.label).foregroundStyle(Ink.inkMuted)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.leading, 16)
-                    box {
-                        ForEach(Self.onTheWeb, id: \.0) { id, words in
-                            if id != Self.onTheWeb.first?.0 { line }
-                            Link(destination: Self.address(id)) {
-                                Label(words, systemImage: "safari")
-                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                        }
-                    }
+                .listRowInsets(EdgeInsets())
+            }
+            Section {
+                ForEach(MembershipPart.allCases) { part in
+                    NavigationLink(value: MorePlace.part(part)) { row(part) }
                 }
             }
-            .padding(Theme.margin)
+            .raisedRows()
+            Section("In the web app") {
+                ForEach(Self.onTheWeb, id: \.0) { id, words in
+                    Link(destination: Self.address(id)) { Label(words, systemImage: "safari") }
+                }
+            }
+            .raisedRows()
         }
-        .font(.label)
         .foregroundStyle(Ink.ink)
         .onPaper()
         .navigationTitle("Membership")
@@ -125,26 +116,10 @@ private struct MembershipPage: View {
     }
 
     private func row(_ part: MembershipPart) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(part.words).font(.rowTitle).foregroundStyle(Ink.ink)
-                Text(part.about).font(.meta).foregroundStyle(Ink.inkMuted)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.meta).foregroundStyle(Ink.inkMuted)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(part.words).font(.rowTitle).foregroundStyle(Ink.ink)
+            Text(part.about).font(.meta).foregroundStyle(Ink.inkMuted)
         }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-    }
-
-    private var line: some View { Ink.hairline.color.frame(height: 1) }
-
-    private func box<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
-        VStack(alignment: .leading, spacing: 0) { rows() }
-            .padding(.horizontal, 16)
-            .background(Ink.paperRaised, in: RoundedRectangle(cornerRadius: 26))
     }
 
     static func address(_ part: String) -> URL {
@@ -179,7 +154,7 @@ private struct PrintedCard: View {
         .foregroundStyle(Ink.ink)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .risoCard(focal: true)
+        .risoCard()
         // Room for the offset.
         .padding(.trailing, 5)
         .padding(.bottom, 5)
@@ -329,7 +304,6 @@ private struct SettingsPage: View {
                 }
                 .raisedRows()
             }
-            .font(.label)
             .foregroundStyle(Ink.ink)
             .tint(Ink.action.color)
             .onPaper()
@@ -392,7 +366,7 @@ private struct SettingsPage: View {
                     .disabled(model.form.formats == [format])
             }
         } header: {
-            Text("What it may pitch").font(.label)
+            Text("What it may pitch")
         }
         Section {
             Stepper(
@@ -425,7 +399,7 @@ private struct SettingsPage: View {
                 .font(.prose)
                 .lineLimit(3...12)
         } header: {
-            Text(name).font(.label)
+            Text(name)
         } footer: {
             if let help { Text(help).font(.meta) }
         }
@@ -497,18 +471,16 @@ private struct AboutPage: View {
                 Text(
                     "Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian reads the current ones when it answers you."
                 )
-                .font(.label)
                 .foregroundStyle(Ink.inkMuted)
                 .paperRow()
                 .listRowSeparator(.hidden)
                 if memories.isEmpty {
-                    Text("Nothing kept yet.").font(.label).foregroundStyle(Ink.ink).paperRow()
+                    Text("Nothing kept yet.").foregroundStyle(Ink.ink).paperRow()
                 }
                 ForEach(memories) { row($0) }
                 Link(destination: MembershipPage.address("about-you")) {
                     Label("Your interest profile is in the web app", systemImage: "safari")
                 }
-                .font(.label)
                 .foregroundStyle(Ink.ink)
                 .paperRow()
             }
@@ -661,7 +633,6 @@ private struct MemorySheet: View {
                 }
                 .raisedRows()
             }
-            .font(.label)
             .foregroundStyle(Ink.ink)
             .tint(Ink.action.color)
             .onPaper()

@@ -142,29 +142,34 @@ struct ShelfList<Header: View>: View {
 
     var body: some View {
         List {
-            Group {
-                header
-                    .listRowInsets(EdgeInsets(top: 4, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
-                if !model.upNext.isEmpty {
+            header
+                .paperRow()
+                .listRowSeparator(.hidden)
+            if !model.upNext.isEmpty {
+                Section("Up next") {
                     UpNextStrip(entries: model.upNext)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
+                        .paperRow()
+                        .listRowSeparator(.hidden)
+                        // It scrolls from one edge of the screen to the other.
+                        .listRowInsets(.horizontal, 0)
                 }
             }
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            ForEach(model.items) { item in
-                row(item)
-            }
-            if model.hasMore {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .id(model.items.count)
-                    .onAppear { model.more(app.library.kept) }
+            Section {
+                ForEach(model.items) { item in
+                    row(item)
+                }
+                if model.hasMore {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .paperRow()
+                        .listRowSeparator(.hidden)
+                        .id(model.items.count)
+                        .onAppear { model.more(app.library.kept) }
+                }
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .onPaper()
         .refreshable { await app.library.refresh() }
         .overlay { state }
@@ -180,16 +185,14 @@ struct ShelfList<Header: View>: View {
     @ViewBuilder private var state: some View {
         if model.items.isEmpty {
             if app.library.isWhole {
-                ContentUnavailableView {
-                    Text(model.view == .reading ? "Nothing to read" : "Nothing here").font(.heading)
-                } description: {
-                    Text(model.view.empty).font(.label)
-                }
-                .foregroundStyle(Ink.ink)
+                NothingHere(
+                    title: model.view == .reading ? "Nothing to read" : "Nothing here",
+                    symbol: model.view == .reference ? "books.vertical" : "book",
+                    words: model.view.empty)
             } else if let failure = app.library.failure {
                 FailureView(failure: failure) { await app.library.refresh() }
             } else {
-                ProgressView("Loading…").font(.meta)
+                ProgressView("Loading…")
             }
         }
     }
@@ -198,10 +201,7 @@ struct ShelfList<Header: View>: View {
         NavigationLink(value: item.id) {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
-        .navigationLinkIndicatorVisibility(.hidden)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Ink.hairline.color)
-        .listRowInsets(EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+        .paperRow()
         .swipeActions(edge: .leading) {
             if let move = item.shelf.moves.first { button(item, move).tint(Ink.action.color) }
         }
@@ -257,42 +257,30 @@ struct ProgressLine: View {
     var width: CGFloat = 48
 
     var body: some View {
-        Capsule()
-            .strokeBorder(Ink.inkLine, lineWidth: 1)
-            .background(alignment: .leading) {
-                Capsule().fill(Ink.inkLine).frame(width: width * fraction)
-            }
-            .frame(width: width, height: 7)
-            .clipShape(Capsule())
-            .accessibilityLabel("Read \(Int(fraction * 100)) percent")
+        ProgressView(value: fraction)
+            .frame(width: width)
+            .accessibilityLabel("Read")
     }
 }
 
-/// The five items to read next, each with the reason it is there: a strip of cards on a phone.
+/// The five items to read next, each with the reason it is there: a strip of boxes on a phone.
 struct UpNextStrip: View {
     let entries: [UpNextEntry]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Up next")
-                .font(.heading)
-                .foregroundStyle(Ink.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, Theme.margin)
-            ScrollView(.horizontal) {
-                HStack(spacing: 14) {
-                    ForEach(entries, id: \.rank) { entry in
-                        NavigationLink(value: entry.item.id) { card(entry) }
-                            .buttonStyle(.plain)
-                    }
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                ForEach(entries, id: \.rank) { entry in
+                    NavigationLink(value: entry.item.id) { card(entry) }
+                        .buttonStyle(.plain)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Theme.margin)
-                // Room for the first card's offset.
-                .padding(.bottom, 8)
             }
-            .scrollIndicators(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollTargetLayout()
         }
+        .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollIndicators(.hidden)
     }
 
     private func card(_ entry: UpNextEntry) -> some View {
@@ -302,10 +290,8 @@ struct UpNextStrip: View {
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.leading)
-        .padding(14)
-        .frame(width: 250, alignment: .leading)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .risoCard(focal: entry.rank == 1)
+        .boxed()
+        .frame(width: 270)
         .accessibilityElement(children: .combine)
     }
 }

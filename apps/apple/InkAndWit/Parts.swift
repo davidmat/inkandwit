@@ -1,20 +1,32 @@
 import SwiftUI
 
 /// What could not be loaded, in the place of it, with Try again. Being offline is no fault
-/// (decision 832), so it is said in the quiet ink.
+/// (decision 832), so it is told apart from one.
 struct FailureView: View {
     let failure: Failure
     let retry: () async -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
+        ContentUnavailableView {
+            Label(
+                failure.isOffline ? "No connection" : "Not loaded",
+                systemImage: failure.isOffline ? "wifi.slash" : "exclamationmark.triangle")
+        } description: {
             Text(failure.words)
-                .font(.label)
-                .foregroundStyle(failure.isOffline ? Ink.inkMuted : Ink.danger)
-                .multilineTextAlignment(.center)
+        } actions: {
             Button("Try again") { Task { await retry() } }.buttonStyle(FilledButton())
         }
-        .padding(24)
+    }
+}
+
+/// The one state a list shows while it has no rows.
+struct NothingHere: View {
+    let title: String
+    let symbol: String
+    let words: String
+
+    var body: some View {
+        ContentUnavailableView(title, systemImage: symbol, description: Text(words))
     }
 }
 
@@ -30,7 +42,7 @@ struct NoticeBar: View {
                     Spacer(minLength: 0)
                     if notice.undo != nil {
                         Button("Undo") { app.undo(notice) }
-                            .font(.display(15, .bold, relativeTo: .subheadline))
+                            .fontWeight(.semibold)
                             .foregroundStyle(Ink.link)
                             .frame(minWidth: 44, minHeight: 44)
                     }
@@ -53,14 +65,16 @@ struct NoticeBar: View {
     }
 }
 
-/// Saves what a sheet or a page holds: the check mark at the end of its bar.
+/// Saves or sends what a sheet or a page holds: the one filled sign at the end of its bar.
 struct SaveButton: View {
+    var words = "Save"
+    var symbol = "checkmark"
     var isSaving = false
     let save: () -> Void
 
     var body: some View {
         Button(role: .confirm, action: save) {
-            Label(isSaving ? "Saving…" : "Save", systemImage: "checkmark").onFill()
+            Label(isSaving ? "Saving…" : words, systemImage: symbol).onFill()
         }
         .prominentGlass()
     }

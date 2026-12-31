@@ -290,20 +290,23 @@ private struct ItemReader: View {
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.load() }
         } else if let item = model.item, item.status == .failed {
-            VStack(spacing: 14) {
-                Text(item.meta(showsShelf: false)).font(.label).foregroundStyle(Ink.danger)
-                    .multilineTextAlignment(.center)
-                if !item.isUpload, let address = URL(string: item.url), Browser.isPage(address) {
+            let address = item.isUpload ? nil : URL(string: item.url)
+            ContentUnavailableView {
+                Label("Not read", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(item.meta(showsShelf: false))
+                if let address, Browser.isPage(address) {
                     Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
-                        .font(.meta).foregroundStyle(Ink.inkMuted).multilineTextAlignment(.center)
+                }
+            } actions: {
+                if let address, Browser.isPage(address) {
                     Button("Open the page") { browsed = Browsed(item: item, address: address) }
                         .buttonStyle(FilledButton())
                     Button("Try again") { retry(item) }.buttonStyle(QuietButton())
                 }
             }
-            .padding(24)
         } else {
-            ProgressView(waiting).font(.meta)
+            ProgressView(waiting)
         }
     }
 
@@ -336,7 +339,7 @@ private struct ItemReader: View {
             Button {
                 openURL(url)
             } label: {
-                Text(words).font(.label).onFill()
+                Text(words).onFill()
             }
             .prominentGlass()
             .controlSize(.large)
@@ -651,29 +654,23 @@ struct HighlightSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if highlight.capture != nil { CaptureView(highlight: highlight) }
-                    if !highlight.quote.isEmpty {
-                        Text(highlight.quote)
+            Form {
+                Group {
+                    Section {
+                        if highlight.capture != nil { CaptureView(highlight: highlight) }
+                        if !highlight.quote.isEmpty { QuoteView(words: highlight.quote, isMarked: true) }
+                        if let play, let second = highlight.capture?.at ?? highlight.time?.start {
+                            Button("Play from \(clock(second))", systemImage: "play.fill", action: play)
+                        }
+                    }
+                    Section("Your note") {
+                        TextField("Your note", text: $note, prompt: Text("Nothing yet"), axis: .vertical)
                             .font(.prose)
-                            .foregroundStyle(Ink.markInk)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Ink.mark, in: RoundedRectangle(cornerRadius: 10))
+                            .lineLimit(3...10)
                     }
-                    if let play, let second = highlight.capture?.at ?? highlight.time?.start {
-                        Button("Play from \(clock(second))", systemImage: "play.fill", action: play)
-                            .buttonStyle(QuietButton())
-                    }
-                    TextField("Your note", text: $note, axis: .vertical)
-                        .font(.prose)
-                        .lineLimit(3...10)
-                        .padding(14)
-                        .field()
-                    if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
+                    if let error { Text(error).foregroundStyle(Ink.danger) }
                 }
-                .padding(20)
+                .raisedRows()
             }
             .onPaper()
             .navigationTitle(highlight.title)
@@ -726,35 +723,28 @@ struct DetailsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+            List {
+                Group {
                     if let summary = enrichment?.summary {
-                        part("Summary") { Text(summary).font(.prose) }
+                        Section("Summary") { Text(summary).font(.prose) }
                     }
                     if let points = enrichment?.keyPoints, !points.isEmpty {
-                        part("Key points") {
-                            ForEach(points, id: \.self) { point in
-                                Label {
-                                    Text(point).font(.prose)
-                                } icon: {
-                                    Circle().fill(Ink.inkLine).frame(width: 6, height: 6)
-                                }
-                            }
+                        Section("Key points") {
+                            ForEach(points, id: \.self) { Text($0).font(.prose) }
                         }
                     }
                     if let why = enrichment?.whyItMatters {
-                        part("Why it matters to you") { Text(why).font(.prose) }
+                        Section("Why it matters to you") { Text(why).font(.prose) }
                     }
                     if let topics = enrichment?.topics, !topics.isEmpty {
-                        part("Topics") {
-                            Text(topics.map(\.name).joined(separator: " · ")).font(.label)
+                        Section("Topics") {
+                            Text(topics.map(\.name).joined(separator: " · "))
                         }
                     }
-                    part("Highlights and notes") { marks }
+                    Section("Highlights and notes") { marks }
                 }
                 .foregroundStyle(Ink.inkReading)
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .raisedRows()
             }
             .onPaper()
             .navigationTitle("Details")
@@ -782,8 +772,7 @@ struct DetailsSheet: View {
 
     @ViewBuilder private var marks: some View {
         if model.highlights.isEmpty {
-            Text("Select words in the text to highlight them.")
-                .font(.meta).foregroundStyle(Ink.inkMuted)
+            Text("Select words in the text to highlight them.").foregroundStyle(Ink.inkMuted)
         }
         ForEach(model.highlights) { highlight in
             Button {
@@ -802,18 +791,8 @@ struct DetailsSheet: View {
                 .multilineTextAlignment(.leading)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) { Ink.pink.color.frame(width: 4) }
-                .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
             .disabled(!highlight.hasPlace)
-        }
-    }
-
-    private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.heading).foregroundStyle(Ink.ink)
-                .accessibilityAddTraits(.isHeader)
-            content()
         }
     }
 }

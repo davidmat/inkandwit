@@ -142,9 +142,8 @@ struct WordsTests {
 struct FontTests {
     @Test func theTypefacesAreInTheApp() {
         for name in [
-            "BricolageGrotesque-Medium", "BricolageGrotesque-SemiBold", "BricolageGrotesque-Bold",
-            "BricolageGrotesque-ExtraBold", "Spectral-Regular", "Spectral-Italic",
-            "Spectral-SemiBold",
+            "BricolageGrotesque-SemiBold", "BricolageGrotesque-Bold", "BricolageGrotesque-ExtraBold",
+            "Spectral-Regular", "Spectral-Italic", "Spectral-SemiBold",
         ] {
             #expect(UIFont(name: name, size: 17)?.fontName == name, "\(name)")
         }

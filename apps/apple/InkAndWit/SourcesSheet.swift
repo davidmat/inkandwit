@@ -27,12 +27,10 @@ struct SourcesSheet: View {
                     Section {
                     } footer: {
                         Text("Names, folders and lists from another reader are in the web app.")
-                            .font(.meta)
                     }
                 }
                 .raisedRows()
             }
-            .font(.label)
             .foregroundStyle(Ink.ink)
             .onPaper()
             .navigationTitle("Sources")
@@ -94,14 +92,10 @@ struct SourcesSheet: View {
             HStack {
                 name()
                 Spacer(minLength: 8)
-                if count > 0 {
-                    Text("\(count)").font(.meta).foregroundStyle(Ink.inkMuted)
-                        .accessibilityLabel("\(count) unread")
-                }
-                if model.scope == scope { Image(systemName: "checkmark").font(.meta) }
+                if model.scope == scope { Image(systemName: "checkmark") }
             }
-            .contentShape(Rectangle())
         }
+        .badge(count == 0 ? nil : Text("\(count)").accessibilityLabel("\(count) unread"))
         .accessibilityAddTraits(model.scope == scope ? .isSelected : [])
     }
 
@@ -147,27 +141,26 @@ struct SubscribeView: View {
                         .focused($isTyping)
                         .onSubmit { look() }
                     Button(isBusy ? "Looking…" : "Look for feeds") { look() }
+                        .rowAction()
                         .disabled(isBusy || link(in: text) == nil)
                 } footer: {
-                    if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
+                    if let error { Text(error).foregroundStyle(Ink.danger) }
                 }
                 if let found {
                     Section {
                         ForEach(found.sources, id: \.settings) { row($0) }
                     } header: {
-                        if !found.sources.isEmpty { Text("Found there").font(.label) }
+                        if !found.sources.isEmpty { Text("Found there") }
                     } footer: {
                         if found.sources.isEmpty {
                             Text(["Nothing to subscribe to was found there.", found.problem]
                                 .compactMap { $0 }.joined(separator: " "))
-                                .font(.meta)
                         }
                     }
                 }
             }
             .raisedRows()
         }
-        .font(.label)
         .foregroundStyle(Ink.ink)
         .onPaper()
         .navigationTitle("Subscribe")

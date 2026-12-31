@@ -18,7 +18,6 @@
 	<false/>
 	<key>UIAppFonts</key>
 	<array>
-		<string>BricolageGrotesque-Medium.ttf</string>
 		<string>BricolageGrotesque-SemiBold.ttf</string>
 		<string>BricolageGrotesque-Bold.ttf</string>
 		<string>BricolageGrotesque-ExtraBold.ttf</string>
