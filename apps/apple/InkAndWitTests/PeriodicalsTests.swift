@@ -29,6 +29,23 @@ struct PeriodicalsTests {
 
     // MARK: Lists
 
+    @Test func anEntryKnowsTheOnesBesideItAlsoOnceTheyAreRead() async throws {
+        let library = filled().library()
+        await library.sync()
+        let model = PeriodicalsModel()
+        model.read(library.kept)
+        var order = Order()
+        order.take(model.texts)
+        #expect(order.neighbours(of: "a2").before == nil)
+        #expect(order.neighbours(of: "a2").after?.id == "c1")
+        try library.make(.readEntry(id: "a2", read: true))
+        model.read(library.kept)
+        order.take(model.texts)
+        #expect(order.neighbours(of: "c1").before?.id == "a2", "what was read stays to go back to")
+        #expect(order.neighbours(of: "a1").after == nil)
+        #expect(order.neighbours(of: "gone").after == nil)
+    }
+
     @Test func listsBySourceAndFolderWithCountsThatFollow() async throws {
         let library = filled().library()
         await library.sync()
