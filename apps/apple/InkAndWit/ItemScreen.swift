@@ -168,14 +168,21 @@ struct ItemScreen: View {
     let id: String
     /// The highlight it opens at, when a link was about one.
     var highlight: String?
+    /// The list it was opened from, whose items are read one after the other.
+    var order: (any ReadingOrder)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        ItemReader(id: id, highlight: highlight, library: app.library)
+        Stepping(first: id, order: order) { shown, steps in
+            ItemReader(
+                id: shown, highlight: shown == id ? highlight : nil, steps: steps,
+                library: app.library)
+        }
     }
 }
 
 private struct ItemReader: View {
+    let steps: Steps
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -209,7 +216,8 @@ private struct ItemReader: View {
         var alt: String
     }
 
-    init(id: String, highlight: String?, library: Library) {
+    init(id: String, highlight: String?, steps: Steps, library: Library) {
+        self.steps = steps
         _led = State(wrappedValue: highlight)
         _model = State(wrappedValue: ItemModel(id: id, library: library))
         let page = ReaderPage.make(api: library.api)
@@ -243,6 +251,7 @@ private struct ItemReader: View {
         VStack(spacing: 0) {
             if let player { panel(player) }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .steps(steps, pull: page.pull)
         }
         .onPaper()
         .navigationTitle(isTitleAway ? model.item?.name ?? "" : "")
@@ -365,6 +374,7 @@ private struct ItemReader: View {
                 .barSign()
                 .disabled(model.item == nil)
             Menu("More", systemImage: "ellipsis") {
+                StepButtons(steps: steps)
                 if model.pdf != nil {
                     Picker("Show", selection: $showsPages) {
                         Text("The pages").tag(true)
@@ -416,6 +426,7 @@ private struct ItemReader: View {
     private func listen() {
         page.onPlace = { [weak model] in model?.place($0) }
         page.onHighlight = { id in opened = model.highlights.first { $0.id == id } }
+        page.onStep = steps.go
         page.onTitle = { isTitleAway = $0 }
         page.onLink = { openURL($0, prefersInApp: true) }
         page.on.time = { player?.play(from: $0) }

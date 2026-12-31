@@ -219,6 +219,52 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
     }
 
+    func testTheNextEntryIsAPullAway() {
+        let app = open(["-place", "periodicals"])
+        let title = "Mathematicians find a new kind of tiling"
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        row.tap()
+        let reader = app.webViews.firstMatch
+        let shown = { (words: String) in
+            app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
+                .firstMatch.waitForExistence(timeout: 30)
+        }
+        XCTAssert(shown(title))
+        sleep(2)
+        func pull(from: Double, to: Double) {
+            reader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
+                forDuration: 0.05,
+                thenDragTo: reader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        // A short pull stays.
+        pull(from: 0.6, to: 0.52)
+        XCTAssert(shown(title))
+        pull(from: 0.75, to: 0.2)
+        XCTAssert(shown("Prompt injection is still unsolved"), "the next entry did not come")
+        sleep(1)
+        pull(from: 0.25, to: 0.8)
+        XCTAssert(shown(title), "the entry before did not come")
+
+        app.buttons["More"].tap()
+        XCTAssertFalse(app.buttons["Previous article"].isEnabled)
+        app.buttons["Next article"].tap()
+        XCTAssert(shown("Prompt injection is still unsolved"))
+        // The way back is to the list, not to the entry before.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(row.waitForExistence(timeout: 15))
+        app.terminate()
+
+        let held = open(["-place", "periodicals", "-pulled", "YES"])
+        let again = held.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssert(again.waitForExistence(timeout: 60))
+        again.tap()
+        XCTAssert(held.webViews.staticTexts.firstMatch.waitForExistence(timeout: 30))
+        sleep(3)
+        picture("entry-pulled", dark: false)
+    }
+
     func testTheTextIsSetAsTheMemberReads() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
