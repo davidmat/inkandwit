@@ -1,20 +1,22 @@
 /* The extension's connect page (decision 507), in the Riso look of src/ui.ts. */
 :root {
   color-scheme: light dark;
-  --paper: #f7f3ea;
+  --paper: #fafafa;
   --raised: #ffffff;
-  --ink: #1f3fb0;
-  --line: #1f3fb0;
+  --ink: #141414;
+  --line: #141414;
+  --control: #858585;
   --pink: #ff7fb6;
-  --on-pink: #10163a;
+  --on-pink: #141414;
   --focus: #d6337a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #10163a;
-    --raised: #18205a;
-    --ink: #f7f3ea;
-    --line: #8fa2ff;
+    --paper: #121212;
+    --raised: #1c1c1c;
+    --ink: #f2f2f2;
+    --line: #f2f2f2;
+    --control: #808080;
     --focus: #ff9cc8;
   }
 }
@@ -59,11 +61,10 @@ button {
   font: inherit;
   font-weight: 600;
   padding: 8px 22px;
-  border: 2px solid var(--line);
+  border: 2px solid var(--pink);
   border-radius: 999px;
   background: var(--pink);
   color: var(--on-pink);
-  box-shadow: 3px 3px 0 var(--line);
   cursor: pointer;
 }
 button:focus-visible {
@@ -76,6 +77,7 @@ button[hidden] {
 /* Disconnecting is the quieter choice: not the page's pink call to act. */
 #disconnect {
   background: var(--raised);
+  border-color: var(--control);
   color: var(--ink);
 }
 button:disabled {

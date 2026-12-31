@@ -157,7 +157,7 @@ describe("saving", () => {
       await chips
         .filter({ hasText: "Work" })
         .evaluate((chip) => getComputedStyle(chip).backgroundColor),
-    ).toBe("rgb(31, 63, 176)");
+    ).toBe("rgb(47, 90, 224)");
     // Typing a new name moves no chip, and the card says what Enter will make.
     await field.fill("Bridges");
     expect(await chips.allTextContents()).toEqual(["Reading group", "Work"]);

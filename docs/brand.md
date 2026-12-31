@@ -26,14 +26,14 @@ Ink & Wit is a personal knowledge library. The name holds the whole idea in thre
 
 | Part | Meaning | Ink |
 |---|---|---|
-| Ink | The published world of ideas: everything written, filmed and recorded that you collect | Blue |
+| Ink | The published world of ideas: everything written, filmed and recorded that you collect | Black in the app, blue on the plate |
 | Wit | Your own reasoning, curiosity and understanding: what you make of what you read | Pink |
 | & | The relationship between the two. The Librarian helps it along and never replaces it | Neither |
-| Overprint | Understanding: where your reading sits on the published text | Blue over pink |
+| Overprint | Understanding: where your reading sits on the published text | Ink over pink |
 
 Wit is used in its older sense, as in "keep your wits about you": the faculty of thinking and understanding. Cleverness and jokes are a later meaning and not the one meant here.
 
-The two-ink Riso style came before the name. The name gives it a functional meaning (decision 582): blue is what the world printed, pink is what you did with it, and the place where they overlap is the point of the product.
+The two-ink Riso style came before the name. The name gives it a functional meaning (decision 582): ink is what the world printed, pink is what you did with it, and the place where they overlap is the point of the product.
 
 ### Positioning
 
@@ -228,7 +228,7 @@ Notes on the naming study. The owner's naming study of 11/12/2026 proposed a voc
 
 ## The wordmark
 
-The wordmark is the name set in lowercase bold serif, "ink & wit", printed in blue with the pink ink misregistered behind it (decision 581). It is the direction shown in the owner's naming study.
+The wordmark is the name set in lowercase bold serif, "ink & wit", printed in `ink`, black by day and near-white by night, with the pink ink misregistered behind it (decision 581). It is the direction shown in the owner's naming study.
 
 ### Construction
 
@@ -240,13 +240,13 @@ The wordmark is the name set in lowercase bold serif, "ink & wit", printed in bl
 | Front ink | `ink` on `paper`; `on-plate` on `plate` |
 | Back ink | `pink`, a full copy of the wordmark shifted right and down |
 | Shift | In the ratio of `overprint-x` to `overprint-y` (3 to 2). About 6% of the x-height across and 4% down, and never less than 1 pixel |
-| Order | Pink is printed first and blue on top. The pink shows only as a sliver to the right of and below each letter |
+| Order | Pink is printed first and the ink on top. The pink shows only as a sliver to the right of and below each letter |
 
 Why Spectral. The typeface is a recommendation, and it is the one already in the system: Spectral is the reading face, so the name is set in the type the member reads in. It is under the SIL Open Font License, its ExtraBold has the weight the misregistration needs to stay legible, and its ampersand is a traditional, readable form that holds the centre of the mark. Using it adds no dependency. The alternative considered is Fraunces (also OFL), which has more character and a softer, more playful ampersand; it would add a third typeface for one word.
 
 The wordmark is drawn once, with the letters converted to outlines, by `scripts/wordmark.ts` (`pnpm --filter @library/scripts wordmark`). No font file ships for it, and no page builds it from live text plus a shadow. The script writes the outline for the web app's `Wordmark` component (`apps/web/src/wordmark-path.ts`), the iPhone app's pictures of it (by day and by night, without a ground) and two files for everything else: `docs/design/wordmark.svg` (blue on paper) and `docs/design/wordmark-plate.svg` (white on the plate).
 
-![The wordmark: ink & wit in blue, with the pink ink misregistered behind it](./design/wordmark.svg)
+![The wordmark: ink & wit in black, with the pink ink misregistered behind it](./design/wordmark.svg)
 
 The lowercase is a property of the drawing. It does not license writing the name in lowercase anywhere else.
 
@@ -301,7 +301,7 @@ The app mark is described in [design-system.md](design-system.md). It has no let
 | Ground | Front ink | Back ink |
 |---|---|---|
 | `paper` or `paper-raised`, light | `ink` | `pink` |
-| `paper` or `paper-raised`, dark | `ink` (cream in the dark theme) | `pink` |
+| `paper` or `paper-raised`, dark | `ink` (near-white in the dark theme) | `pink` |
 | `plate` | `on-plate` | `pink` |
 | `pink` field | `on-pink` | None: one ink only |
 | One-colour print | The single ink | None |
@@ -315,36 +315,38 @@ The app mark is described in [design-system.md](design-system.md). It has no let
 - Do not blur, fade or soften the pink, and do not add a real shadow, a glow, a gradient or an outline.
 - Do not recolour either ink, and do not add a third.
 - Do not stack it on two lines, and do not replace or enlarge the ampersand.
-- Do not stretch, rotate, tilt or animate the letters. The shift moves in two places only: on the membership card, where it follows the tilt, and once as the landing page loads, where the pink plate is laid down and the blue lands in register (decision 662).
+- Do not stretch, rotate, tilt or animate the letters. The shift moves in two places only: on the membership card, where it follows the tilt, and once as the landing page loads, where the pink plate is laid down and the ink lands in register (decision 662).
 - Do not place it on a photograph, a halftone image or a busy ground. Give it flat `paper`, `paper-raised` or `plate`.
 - Do not use the wordmark inside a sentence in place of the name.
 - Do not rebuild the lockup with a different order, a different tagline or without its frame.
 
 ## Colour
 
-The palette is two inks on paper. The values, with their light and dark variants and measured contrast, are in `docs/design/riso-tokens.json`; this section says what they mean and how much of each to use.
+The palette is neutral paper and black ink with two bright touches, blue and pink (decision 1200). The values, with their light and dark variants and measured contrast, are in `docs/design/riso-tokens.json`; this section says what they mean and how much of each to use.
 
 ### The two inks
 
 | Ink | Stands for | Tokens | Where it appears |
 |---|---|---|---|
-| Blue | Ink: the published world, the text as printed | `ink`, `ink-reading`, `ink-muted`, `ink-line`, `plate` | All text, borders, hard shadows, the sidebar and other plate surfaces |
+| Black | Ink: the published world, the text as printed | `ink`, `ink-reading`, `ink-muted`, `ink-line` | All text and icons, progress, the line and shadow of what floats over the page |
+| Blue | What can be pressed or is chosen; and the brand's plate | `action`, `link`, `plate` | Links, the button a page is about, the current row and tab; the plate only on the app icon, the membership card, the signed-out ground and the landing page's manifesto |
 | Pink | Wit: the member's own reading and their own move | `pink`, `mark`, `offset-selected` | Highlights, a note's edge, the Add button, the dot on what is unread or new, the shadow of the current card, the ghost behind a title |
 | Paper | The page both are printed on | `paper`, `paper-raised` | Backgrounds, cards, inputs |
-| Overprint | Understanding | No token: it is the result of printing blue over pink | The wordmark, page titles, duotone images |
+| Overprint | Understanding | No token: it is the result of printing ink over pink | The wordmark, page titles, duotone images |
 
 The meaning is functional (decision 582). A highlight is the clearest case: the `mark` fill under a passage is the member's wit laid over the published ink. The same reasoning explains the rest. Pink marks what is the member's (a highlight, a note, what they have not read yet) or the one thing they are invited to do: inside the app that is Add, on every screen, and on the signed-out card it is the form's one button (decision 794). Every other button, and whatever is chosen (a chip, a segment), is filled with the blue ink, `action`. Blue carries everything the sources and the system say.
 
-The Librarian has no ink of its own. It is the ampersand: it works between the two inks and never gets a third colour, a gradient or a glow to mark "AI" text. What the Librarian writes is printed in blue like any other text, with its citations.
+The Librarian has no ink of its own. It is the ampersand: it works between the two inks and never gets a third colour, a gradient or a glow to mark "AI" text. What the Librarian writes is printed in ink like any other text, with its citations.
 
-In the dark theme the roles hold and the values change: `paper` becomes the midnight stock, `ink` becomes the cream of the paper, and `pink` stays the same. Speak of "the blue ink" in brand writing and use the token names in design and code.
+In the dark theme the roles hold and the values change: `paper` becomes near-black, `ink` becomes near-white, the blue becomes a light blue, and `pink` stays the same. No neutral has a cast, in either theme. Speak of "the blue ink" in brand writing and use the token names in design and code.
 
 ### Proportions
 
 | Share of a screen or page | What |
 |---|---|
 | About two thirds | Paper |
-| About a quarter | Blue: text, lines and at most one plate surface |
+| About a quarter | Ink: text and lines, black or grey |
+| A few touches | Blue: links, the button a page is about, what is chosen. A plate only where the brand speaks |
 | A twentieth to a tenth | Pink |
 
 Pink is scarce on purpose. A screen has one pink focal point besides any highlights in the text. If two things on a screen are pink fills to press, one of them is wrong: inside the app the one is Add, so no page has a pink button of its own (decision 794). A cover, a poster or a social card may reverse the balance and flood a plate or a pink field, since it has one job.
@@ -352,8 +354,8 @@ Pink is scarce on purpose. A screen has one pink focal point besides any highlig
 ### Contrast rules
 
 - Text is `ink`, `ink-reading` or `ink-muted` on `paper` and `paper-raised`. `ink-muted` is for metadata only.
-- Pink is a fill, never text and never a thin line that carries meaning: it measures 2.1:1 on paper.
-- Text and icons on a pink fill use `on-pink`, the dark navy, in both themes.
+- Pink is a fill, never text and never a thin line that carries meaning: it measures 2.2:1 on paper.
+- Text and icons on a pink fill use `on-pink`, black, in both themes.
 - Text on `plate` uses `on-plate`, also for counts and the small group labels, which are told apart by size and case. `on-plate-muted` is for secondary text of 14 px and up: smaller, it drops under 3:1 where a halftone dot sits behind a letter (decision 782).
 - Text on a highlight uses `mark-ink`.
 - `danger` and `success` are states, not brand colours. They never appear in a lockup, an illustration or a printed piece.
@@ -384,14 +386,14 @@ The app looks like it was printed on a risograph: a stencil duplicator that prin
 
 | Rule | In practice |
 |---|---|
-| Two inks | Blue and pink on paper. A design that needs a third colour is redesigned |
+| Two inks | Blue and pink, on neutral paper with black text. A design that needs a third colour is redesigned |
 | Paper | Every surface starts from `paper`. White (`paper-raised`) is a sheet lying on it, not the background |
-| Misregistration | The pink plate sits a little right of and below the blue: `overprint-x` and `overprint-y` at display sizes, scaled with the type elsewhere |
+| Misregistration | The pink plate sits a little right of and below the ink: `overprint-x` and `overprint-y` at display sizes, scaled with the type elsewhere |
 | One misregistration per screen | Behind the page title only. On a screen whose title is the wordmark, such as sign-in, the wordmark is that one |
-| Overprint | Blue is printed over pink. In print and in illustrations the inks multiply, and the darker tone where they overlap is wanted. It is never specified as a colour of its own |
+| Overprint | Ink is printed over pink. In print and in illustrations the inks multiply, and the darker tone where they overlap is wanted. It is never specified as a colour of its own |
 | Halftone | Tone comes from dots, not from opacity. Plate surfaces carry the dot at `halftone-pitch`; loading bars carry a fine halftone |
 | Depth | Hard offset shadows only: `offset` in `ink-line`, and `offset-selected` in pink for the current thing. The shadow is a second print of the shape, so it has no blur |
-| Lines | 2px `ink-line` borders for standalone things, 1px `hairline` between rows |
+| Lines | `hairline` between rows and around cards, 2px `line-control` around what can be pressed or filled in, 2px `ink-line` around what floats over the page |
 | Flat fills | A fill is one ink at full strength or a halftone of it |
 
 Where misregistration is allowed:
@@ -478,7 +480,7 @@ The signed-out screen has no shell: one card on the plate. The card carries the 
 | Part | Content |
 |---|---|
 | Ground | `plate` with its halftone |
-| Card | `paper-raised`, 2px `ink-line` border, `offset` shadow |
+| Card | `paper`, 2px `ink-line` border, a hard black shadow |
 | Lockup | AN INDEPENDENT READING SOCIETY, the wordmark with its pink, the rule, the tagline in italic, EST. 2026 · SAPERE AUDE |
 | Form | One field and one pink button with an `on-pink` label: "Sign in with a passkey" |
 | Footnote | One line in `ink-muted` saying that membership is by invitation |
@@ -489,7 +491,7 @@ The wordmark is this screen's one misregistration. There is no other title.
 
 | Part | Content |
 |---|---|
-| Sidebar header, desktop | The wordmark alone in `on-plate`, one ink, linking to the first screen. No tagline, no descriptor, no app mark beside it |
+| Sidebar header, desktop | The wordmark alone in `ink`, one ink, linking to the first screen. No tagline, no descriptor, no app mark beside it |
 | Top bar, phone | The same wordmark at its small size, one ink |
 | Staging | The wordmark with "staging" as a small chip beside it, never inside the drawing |
 | Offline | "Offline" beside the wordmark, as today |
@@ -565,15 +567,15 @@ The public page at the apex, `https://inkandwit.app` (issue [#198](https://githu
 The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/inkandwit/issues/225), decisions 660 to 665): it floods plates and pink fields, and it is louder than anything inside the app.
 
 - It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot. Under it, outside the frame, one line in `ink` says what the society is in plain words, "A personal library for everything you mean to come back to." (decision 900), and then, in `ink-muted`, "Membership is by invitation. Ask for one", the last words a link to the request slip.
-- A pink running band of the product's vocabulary follows, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.
-- Bands alternate between `paper`, the plate and pink fields, and the page closes on a pink "Sapere aude." field with a second Sign in, printed in blue so the pink button stays the page's one pink action.
+- A running band of the product's vocabulary follows, in ink on paper with a pink dot between the words, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.
+- The bands are `paper`, but for the manifesto on the plate (decision 1200), and the page closes on a pink "Sapere aude." field with a second Sign in, printed in blue so the pink button stays the page's one pink action.
 - The copy is headlines and short lines. Every section headline carries the misregistration, scaled to its size in the 3 to 2 ratio; text read at length never does.
 - It explains the two inks with drawn swatches: Ink on the plate, Wit on pink, the ampersand as a hollow letterform cut from the wordmark, and Overprint as two discs that really multiply.
 - It does not list "AI features". It says what a member does there, as numbered steps: save, read, highlight, and find it all compiled and cited. The rest of the building is a set of index cards.
-- Membership is by invitation, so there is no sign-up and no price. The one way to ask is the request slip (decision 810): a band on the plate before the closing field, headed "Ask for an invitation.", with the terms in plain lines on one side and the slip on the other, a paper card with a pink print shadow that takes an e-mail address and, if the person likes, a line about themselves. Its button is blue, so Sign in stays the page's one pink action. It promises only what happens: one person reads every request, an invitation is sent if the answer is yes, and nothing is sent before that. The answer to a sent slip is a page of its own, in the same lockup as the page for an address that does not exist.
+- Membership is by invitation, so there is no sign-up and no price. The one way to ask is the request slip (decision 810): a band before the closing field, headed "Ask for an invitation.", with the terms in plain lines on one side and the slip on the other, a paper card with a pink print shadow that takes an e-mail address and, if the person likes, a line about themselves. Its button is blue, so Sign in stays the page's one pink action. It promises only what happens: one person reads every request, an invitation is sent if the answer is yes, and nothing is sent before that. The answer to a sent slip is a page of its own, in the same lockup as the page for an address that does not exist.
 - The slip is the page's one form. It is plain HTML that posts to the API, so the page still runs no script.
 - Screenshots are flat, bordered and hard-shadowed, in both themes. They may tilt while they arrive and land flat.
-- It prints itself: on load the pink plate is laid down out of register, the blue follows and the pink slides home; on scroll, headlines register, screenshots land, highlights are swept in and cards are dealt. All of it is CSS, ends still, and is skipped with reduced motion or in a browser without scroll-driven animations, which sees the finished page.
+- It prints itself: on load the pink plate is laid down out of register, the ink follows and the pink slides home; on scroll, headlines register, screenshots land, highlights are swept in and cards are dealt. All of it is CSS, ends still, and is skipped with reduced motion or in a browser without scroll-driven animations, which sees the finished page.
 - No script, nothing loaded from another origin, and the strict content security policy of decision 590, which names the API as the one place the slip may post to.
 
 ### Chrome Web Store listing
