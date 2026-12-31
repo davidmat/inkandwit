@@ -97,8 +97,10 @@ struct PeriodicalsScreen: View {
         NavigationStack {
             list
                 .navigationTitle("Periodicals")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if !model.sources.isEmpty {
+                        ToolbarItem(placement: .principal) { unreadOrAll }
                         ToolbarItem(placement: .topBarTrailing) { readAll }
                     }
                     LibraryToolbar()
@@ -135,13 +137,6 @@ struct PeriodicalsScreen: View {
             }
         }
         .listStyle(.plain)
-        .safeAreaBar(edge: .top, spacing: 0) {
-            if !model.sources.isEmpty {
-                unreadOrAll
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, 8)
-            }
-        }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable {

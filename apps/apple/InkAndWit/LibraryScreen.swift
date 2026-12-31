@@ -81,9 +81,14 @@ struct LibraryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ShelfList(model: model, header: picker)
+            ShelfList(model: model)
                 .navigationTitle(shelves[0].words)
-                .toolbar { LibraryToolbar() }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    // In the bar the switch says where the member is, and no row goes by behind it.
+                    if shelves.count > 1 { ToolbarItem(placement: .principal) { picker } }
+                    LibraryToolbar()
+                }
                 .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
         // Read again when the library changed, and when the member comes to another view.
@@ -97,15 +102,11 @@ struct LibraryScreen: View {
         var changes: Int
     }
 
-    @ViewBuilder private var picker: some View {
-        if shelves.count > 1 {
-            Picker("Shelf", selection: $view) {
-                ForEach(shelves) { Text($0.words).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 8)
+    private var picker: some View {
+        Picker("Shelf", selection: $view) {
+            ForEach(shelves) { Text($0.words).tag($0) }
         }
+        .pickerStyle(.segmented)
     }
 }
 
@@ -134,9 +135,8 @@ struct LibraryToolbar: ToolbarContent {
 /// How often a list with an item that is still being read is read again.
 private let processingPoll = Duration.seconds(3)
 
-struct ShelfList<Header: View>: View {
+struct ShelfList: View {
     let model: ShelfModel
-    let header: Header
 
     @Environment(AppModel.self) private var app
     /// The item whose Collections are chosen.
@@ -172,8 +172,6 @@ struct ShelfList<Header: View>: View {
             }
         }
         .listStyle(.plain)
-        // The switch stays where it is while the list goes by under it.
-        .safeAreaBar(edge: .top, spacing: 0) { header }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .onPaper()
         .refreshable { await app.library.refresh() }
@@ -245,7 +243,6 @@ struct ItemRow: View {
                 .font(.rowTitle)
                 .foregroundStyle(Ink.ink)
                 .lineLimit(item.title == nil ? 1 : 3)
-                .truncationMode(item.title == nil ? .middle : .tail)
             HStack(spacing: 10) {
                 Text(item.meta(showsShelf: showsShelf))
                     .font(.meta)
