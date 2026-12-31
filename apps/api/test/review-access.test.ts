@@ -7,14 +7,8 @@ import { SignInOffer } from "@library/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Actor, actorOf } from "../src/admin-audit";
 import { memberLimits, setMemberLimits } from "../src/limits";
-import {
-  closeReview,
-  openReview,
-  portalReview,
-  REVIEW_NAME,
-  REVIEW_PAGES,
-  REVIEW_SETTING,
-} from "../src/review-access";
+import { closeReview, openReview, portalReview, REVIEW_PAGES } from "../src/review-access";
+import { REVIEW_NAME, REVIEW_SETTING } from "../src/review-sign-in";
 import { call, cookieFrom, createUser, queued, testEnv } from "./helpers";
 
 let actor: Actor;

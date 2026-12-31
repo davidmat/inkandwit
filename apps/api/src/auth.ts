@@ -35,7 +35,7 @@ import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
 import { sendRecovery } from "./recovery";
-import { reviewSignIn } from "./review-access";
+import { reviewSignIn } from "./review-sign-in";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -222,7 +222,7 @@ export async function takeChallenge(db: D1Database, id: string, purpose: "regist
  * (decision 807). A passkey that proved presence alone signs in, and leaves it empty. A session
  * that a round trip to Google began records that instead (`google_at`, decision 817). The session
  * this browser held before, if any, ends, so confirming with a passkey leaves one session, not
- * two. One that the reviewer's password began (`review-access.ts`) records neither check.
+ * two. One that the reviewer's password began (`review-sign-in.ts`) records neither check.
  */
 export async function startSession(
   c: Context<AppEnv>,

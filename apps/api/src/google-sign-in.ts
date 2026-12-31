@@ -50,7 +50,7 @@ import {
 import { memberLimits } from "./limits";
 import { closedState, stay, tellWays } from "./members";
 import { callerAddress, tooMany, withinLimit } from "./rate-limits";
-import { reviewOpen } from "./review-access";
+import { reviewOpen } from "./review-sign-in";
 import { fresh, GOOGLE_AGAIN, heldBack, PASSKEY_AGAIN, wayCheck } from "./sign-in-ways";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
