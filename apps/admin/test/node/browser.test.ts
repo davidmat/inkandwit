@@ -296,12 +296,12 @@ describe("the portal in a browser", () => {
   });
 
   it("prints its quiet ink and its links where they can be read, in light and in dark (#408)", async () => {
-    // The muted ink is the lighter one of decision 797, 4.5 to 1 on paper and on a card and less
+    // The muted ink is the lighter one of decision 1200, 4.5 to 1 on paper and on a card and less
     // on a tint, and a link in the dark theme is the light ink of decision 794: every line of
     // either is measured against what is drawn behind it.
     const inks = {
-      light: ["rgb(77, 102, 194)", "rgb(31, 63, 176)"],
-      dark: ["rgb(170, 176, 224)", "rgb(169, 184, 255)"],
+      light: ["rgb(107, 107, 107)", "rgb(36, 73, 201)"],
+      dark: ["rgb(166, 166, 166)", "rgb(169, 184, 255)"],
     };
     for (const scheme of ["light", "dark"] as const) {
       await context.close();
