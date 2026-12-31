@@ -113,6 +113,16 @@ describe("who comes back", () => {
     expect(months[0]?.weeks[0]).toMatchObject({ members: 5, active: 5 });
   });
 
+  it("counts who joined and was deleted in the same month in its first week", async () => {
+    // The shortest there is: closed the day the month began, deleted thirty days later.
+    const month = Date.UTC(2014, 0, 1);
+    for (let n = 0; n < 4; n++) await memberAt(month);
+    await countGone(env.DB, month);
+    const { months } = await groups(env.DB, month + 30 * DAY);
+    expect(months[0]).toMatchObject({ members: 5, gone: 1 });
+    expect(months[0]?.weeks[0]?.members).toBe(5);
+  });
+
   it("says how many are not counted, their library being in no store of its own", async () => {
     const month = Date.UTC(2015, 0, 1);
     const user = await createUser("Ivy");

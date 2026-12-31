@@ -21,11 +21,13 @@ import {
   type GroupUse,
   type PortalGroup,
   type PortalGroups,
+  REMOVAL_GRACE_DAYS,
 } from "@library/schema";
 import { registerOf } from "./store/database";
 import { now } from "./util";
 
-const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 const GONE = "gone";
 const ADD_SQL = `INSERT INTO stat_groups (month, metric, value) VALUES (?, ?, ?)
   ON CONFLICT (month, metric) DO UPDATE SET value = value + excluded.value`;
@@ -171,10 +173,11 @@ export async function groups(db: D1Database, at = now()): Promise<PortalGroups> 
     const month = monthAt(back);
     const sum = kept.get(month) ?? {};
     const gone = sum[GONE] ?? 0;
-    // One who left counts as having joined at the month's end. Its account was closed for thirty
-    // days before it was deleted, so every week it was here for has begun by then.
-    const end = monthAt(back - 1) - 1;
-    const joined = [...(joinedIn.get(month) ?? []), ...new Array<number>(gone).fill(end)];
+    // The day one who left joined is not kept, so it counts as the thirtieth after the month
+    // began. Its account was closed for the thirty days before it was deleted (`countGone`), so
+    // by then every week it did something in has begun for that day too, this month's included.
+    const last = Math.min(monthAt(back - 1) - 1, month + REMOVAL_GRACE_DAYS * DAY_MS);
+    const joined = [...(joinedIn.get(month) ?? []), ...new Array<number>(gone).fill(last)];
     if (joined.length === 0) continue;
     // A store that said a thing and could not note it says it again, so a sum can come out one
     // too high (as in `stat_days`): never above how many there are.
