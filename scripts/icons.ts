@@ -74,7 +74,7 @@ export const FAVICON = markSvg({ rounded: true, halftone: false, scale: 1 });
  */
 export function layerSvg(fill: string, offset: number): string {
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><title>Book spines</title>',
     '<g transform="translate(32 31) scale(0.8) translate(-32 -31)">',
     `<g fill="${fill}" transform="translate(${offset} ${offset})">${SPINES}</g>`,
     "</g></svg>\n",
