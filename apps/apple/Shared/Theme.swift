@@ -27,22 +27,23 @@ nonisolated struct InkColor: ShapeStyle, Sendable {
     }
 }
 
-/// The two typefaces. Every size follows the reader's own text size (Dynamic Type).
+/// The two typefaces, Bricolage for titles and names and Spectral for what is read, and the system's
+/// own for the rest (decision 1121). Every size follows the reader's own text size (Dynamic Type).
 extension Font {
     static func display(_ size: CGFloat, _ weight: DisplayWeight, relativeTo style: TextStyle)
         -> Font
     { .custom(weight.rawValue, size: size, relativeTo: style) }
 
     static let rowTitle = display(17, .semiBold, relativeTo: .body)
-    static let meta = display(13, .medium, relativeTo: .footnote)
-    static let label = display(15, .semiBold, relativeTo: .subheadline)
+    /// The small line under a name.
+    static let meta: Font = .footnote
+    static let label: Font = .subheadline
     static let heading = display(20, .extraBold, relativeTo: .title3)
     static let prose = custom("Spectral-Regular", size: 18, relativeTo: .body)
     static let quote = custom("Spectral-Italic", size: 18, relativeTo: .body)
 }
 
 nonisolated enum DisplayWeight: String {
-    case medium = "BricolageGrotesque-Medium"
     case semiBold = "BricolageGrotesque-SemiBold"
     case bold = "BricolageGrotesque-Bold"
     case extraBold = "BricolageGrotesque-ExtraBold"
@@ -76,24 +77,28 @@ enum Theme {
     }
 }
 
-/// A standalone card of content: paper with a line around it. The one a screen is about also has the hard
-/// offset (docs/design-system.md): no blur, no soft shadow.
+/// A printed card, for the three things that are one: the membership card, the welcome and the mark on
+/// the share sheet. Paper, a line around it and the hard offset (docs/design-system.md).
 struct RisoCard: ViewModifier {
-    var focal = false
-
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20)
         content
             .background(Ink.paperRaised, in: shape)
             .overlay(shape.strokeBorder(Ink.inkLine, lineWidth: 2))
             .background {
-                if focal { shape.fill(Ink.pink).offset(x: 5, y: 5) }
+                shape.fill(Ink.pink).offset(x: 5, y: 5)
             }
     }
 }
 
 extension View {
-    func risoCard(focal: Bool = false) -> some View { modifier(RisoCard(focal: focal)) }
+    func risoCard() -> some View { modifier(RisoCard()) }
+
+    /// The system's box around what belongs together, on raised paper.
+    func boxed() -> some View {
+        GroupBox { frame(maxWidth: .infinity, alignment: .leading) }
+            .backgroundStyle(Ink.paperRaised)
+    }
 
     /// The rows of a grouped list on raised paper, which the system would draw grey at night. It goes
     /// on the rows (a `Group` of them), since a list passes no background on to its own.
@@ -106,9 +111,6 @@ extension View {
     func partSheet(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
         modifier(PartSheet(detents: detents))
     }
-
-    /// A field to write in.
-    func field() -> some View { modifier(FieldBox()) }
 
     /// The words on a fill of the ink, or of the pink.
     func onFill(_ words: InkColor = Ink.onAction) -> some View { modifier(OnFill(words: words)) }
@@ -132,42 +134,27 @@ struct FilledButton: PrimitiveButtonStyle {
     var fill = Ink.action
     var words = Ink.onAction
     var size = ControlSize.large
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         Button(role: configuration.role, action: configuration.trigger) {
-            configuration.label.font(.label).onFill(words)
+            configuration.label.onFill(words)
         }
         .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
         .controlSize(size)
         .tint(fill.color)
-        // One that waits is a lighter print of itself. The system's is black on a dark sheet, and on a
-        // light one it is hardly there.
-        .overlay {
-            if !isEnabled {
-                ZStack {
-                    Capsule().fill(Ink.paper.color)
-                    Capsule().fill(fill.color.opacity(0.4))
-                    configuration.label.font(.label).foregroundStyle(words.color)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
     }
 }
 
-/// A button beside the filled one.
-struct OutlinedButton: PrimitiveButtonStyle {
+/// A button that is words alone: the system's, with a finger's room around the words.
+struct QuietButton: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button(role: configuration.role, action: configuration.trigger) {
-            configuration.label.font(.label)
+            configuration.label
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Ink.ink.color)
+        .buttonStyle(.borderless)
+        .tint(Ink.link.color)
     }
 }
 
@@ -178,19 +165,6 @@ private struct OnFill: ViewModifier {
 
     func body(content: Content) -> some View {
         content.foregroundStyle(isEnabled ? AnyShapeStyle(words) : AnyShapeStyle(.secondary))
-    }
-}
-
-/// A field to write in: filled, as the system's own rows are. The line is for who asks the phone
-/// for more contrast.
-private struct FieldBox: ViewModifier {
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
-        content
-            .background(Ink.paperRaised, in: shape)
-            .overlay { if contrast == .increased { shape.strokeBorder(Ink.inkLine, lineWidth: 1) } }
     }
 }
 
@@ -220,18 +194,4 @@ private struct PartSheet: ViewModifier {
 extension EnvironmentValues {
     /// Whether what is drawn lies on a sheet of glass.
     @Entry var isOnGlass = false
-}
-
-/// A button that is words alone, with a finger's room around them.
-struct QuietButton: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.label)
-            .foregroundStyle(Ink.link)
-            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
-    }
 }

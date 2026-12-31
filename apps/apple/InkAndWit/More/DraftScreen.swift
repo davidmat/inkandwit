@@ -168,14 +168,13 @@ private struct DraftPage: View {
 
     var body: some View {
         Loaded(thing: model.draft, failure: model.failure, load: model.load) { draft in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+            Form {
+                Group {
                     editor
                     sources
                     published(draft)
                 }
-                .padding(Theme.margin)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .raisedRows()
             }
             .scrollDismissesKeyboard(.interactively)
             .onPaper()
@@ -210,45 +209,48 @@ private struct DraftPage: View {
     }
 
     @ViewBuilder private var editor: some View {
-        TextField("Title", text: $model.title, axis: .vertical)
-            .font(.display(26, .extraBold, relativeTo: .title))
-            .foregroundStyle(Ink.ink)
-        FormatPicker(format: $model.format)
-        TextField("Write here", text: $model.text, axis: .vertical)
-            .font(.prose)
-            .foregroundStyle(Ink.inkReading)
-            .lineLimit(10...)
-            .padding(14)
-            .field()
-            .accessibilityLabel("Draft")
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(DraftText.length(model.body)) characters")
-            if model.format == .x { Text("Separate posts with a line holding only ---.") }
-            if !model.keys.isEmpty {
-                Text(
-                    model.format == .article
-                        ? "A mark such as [source 1] ties a claim to its source. A copied article lists its sources at its end."
-                        : "A mark such as [source 1] ties a claim to its source. Marks are left out when you copy or share."
-                )
+        Section {
+            TextField("Title", text: $model.title, axis: .vertical)
+                .font(.heading)
+                .foregroundStyle(Ink.ink)
+            FormatPicker(format: $model.format)
+        }
+        Section {
+            TextField("Write here", text: $model.text, axis: .vertical)
+                .font(.prose)
+                .foregroundStyle(Ink.inkReading)
+                .lineLimit(8...)
+                .accessibilityLabel("Draft")
+        } header: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(DraftText.length(model.body)) characters")
+                if let problem = DraftText.problem(model.format, model.body) {
+                    Text(problem).foregroundStyle(Ink.danger)
+                }
             }
-            if let problem = DraftText.problem(model.format, model.body) {
-                Text(problem).foregroundStyle(Ink.danger)
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if model.format == .x { Text("Separate posts with a line holding only ---.") }
+                if !model.keys.isEmpty {
+                    Text(
+                        model.format == .article
+                            ? "A mark such as [source 1] ties a claim to its source. A copied article lists its sources at its end."
+                            : "A mark such as [source 1] ties a claim to its source. Marks are left out when you copy or share."
+                    )
+                }
             }
         }
-        .font(.meta)
-        .foregroundStyle(Ink.inkMuted)
     }
 
-    @ViewBuilder private var sources: some View {
-        heading("Sources")
-        if model.citations.isEmpty {
-            Text("This draft cites nothing from your library.").font(.label)
-                .foregroundStyle(Ink.inkMuted)
-        }
-        ForEach(model.citations, id: \.self) { citation in
-            NavigationLink(value: LibraryPlace.item(citation.itemId)) { source(citation) }
-                .buttonStyle(.plain)
-                .disabled(citation.itemId.isEmpty)
+    private var sources: some View {
+        Section("Sources") {
+            if model.citations.isEmpty {
+                Text("This draft cites nothing from your library.").foregroundStyle(Ink.inkMuted)
+            }
+            ForEach(model.citations, id: \.self) { citation in
+                NavigationLink(value: LibraryPlace.item(citation.itemId)) { source(citation) }
+                    .disabled(citation.itemId.isEmpty)
+            }
         }
     }
 
@@ -273,42 +275,26 @@ private struct DraftPage: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func published(_ draft: Draft) -> some View {
-        heading("Published")
-        if let at = draft.publishedAt {
-            Text("Published \(age(of: at))").font(.label).foregroundStyle(Ink.ink)
-            if let words = draft.publishedUrl, let url = webAddress(words) {
-                Link(words, destination: url).font(.label).tint(Ink.link.color)
+    private func published(_ draft: Draft) -> some View {
+        Section("Published") {
+            if let at = draft.publishedAt {
+                Text("Published \(age(of: at))").foregroundStyle(Ink.ink)
+                if let words = draft.publishedUrl, let url = webAddress(words) {
+                    Link(words, destination: url)
+                }
+                Button("Not published") { publish(at: nil) }.disabled(isPublishing)
+            } else {
+                TextField("Link to where you published it", text: $address)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Mark published") { publish(at: link(in: address)) }
+                    .disabled(isPublishing || model.isBlocked || link(in: address) == nil)
             }
-            Button("Not published") { publish(at: nil) }
-                .buttonStyle(QuietButton())
-                .disabled(isPublishing)
-        } else {
-            TextField("Link to where you published it", text: $address)
-                .font(.label)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
-                .field()
-            Button("Mark published") { publish(at: link(in: address)) }
-                .buttonStyle(OutlinedButton())
-                .disabled(isPublishing || model.isBlocked || link(in: address) == nil)
         }
-    }
-
-    private func heading(_ words: String) -> some View {
-        Text(words)
-            .font(.heading)
-            .foregroundStyle(Ink.ink)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, 8)
     }
 
     private func save() {

@@ -12,48 +12,45 @@ struct AddSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    TextField("Paste a link", text: $text)
-                        .font(.label)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($isTyping)
-                        .onSubmit { Task { await save() } }
-                    PasteButton(payloadType: String.self) { pasted in
-                        guard let first = pasted.first else { return }
-                        text = link(in: first) ?? first
+            Form {
+                Group {
+                    Section {
+                        HStack {
+                            TextField("Paste a link", text: $text)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.done)
+                                .focused($isTyping)
+                                .onSubmit { Task { await save() } }
+                            PasteButton(payloadType: String.self) { pasted in
+                                guard let first = pasted.first else { return }
+                                text = link(in: first) ?? first
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonBorderShape(.capsule)
+                            .tint(Ink.action.color)
+                        }
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(Ink.danger) }
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonBorderShape(.capsule)
-                    .tint(Ink.action.color)
+                    Section {
+                        Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
+                    }
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 52)
-                .field()
-                if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
-                Button {
-                    Task { await save() }
-                } label: {
-                    Text(isSaving ? "Saving…" : "Save").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(FilledButton())
-                .disabled(isSaving || link(in: text) == nil)
-                Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
-                    .font(.label)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .disabled(isSaving)
-                Spacer(minLength: 0)
+                .raisedRows()
             }
-            .padding(20)
+            .disabled(isSaving)
             .onPaper()
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    SaveButton(isSaving: isSaving) { Task { await save() } }
+                        .disabled(isSaving || link(in: text) == nil)
                 }
             }
         }
@@ -163,15 +160,13 @@ struct AccountSheet: View {
                         } message: {
                             Text("Ink & Wit saves them when you open it with a connection.")
                         }
-                        .foregroundStyle(Ink.danger)
                         .disabled(isLeaving)
                     } footer: {
-                        Text(version).font(.meta)
+                        Text(version)
                     }
                 }
                 .raisedRows()
             }
-            .font(.label)
             .foregroundStyle(Ink.ink)
             .onPaper()
             .navigationTitle("Account")

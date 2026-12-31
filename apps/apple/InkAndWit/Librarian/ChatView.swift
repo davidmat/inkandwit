@@ -56,21 +56,17 @@ struct ChatView: View {
     @ViewBuilder private var state: some View {
         if let messages = chat.messages {
             if messages.isEmpty {
-                ContentUnavailableView {
-                    Text("Ask the Librarian").font(.heading)
-                } description: {
-                    Text(
+                NothingHere(
+                    title: "Ask the Librarian", symbol: "bubble.left.and.text.bubble.right",
+                    words:
                         "Ask about your library, or say what to do: “What have I saved about undo?” It keeps 7 days of conversation."
-                    )
-                    .font(.label)
-                }
-                .foregroundStyle(Ink.ink)
+                )
                 .allowsHitTesting(false)
             }
         } else if let failure = chat.failure {
             FailureView(failure: failure) { await chat.load() }
         } else {
-            ProgressView("Loading…").font(.meta)
+            ProgressView("Loading…")
         }
     }
 
@@ -96,18 +92,21 @@ struct ChatView: View {
             }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("What have I saved about…", text: $chat.draft, axis: .vertical)
-                    .font(.label)
                     .lineLimit(1...6)
                     .focused($isTyping)
                     .padding(.vertical, 12)
                     .accessibilityLabel("Message the Librarian")
-                Button("Send", systemImage: "arrow.up.circle.fill") { Task { await chat.send() } }
-                    .labelStyle(.iconOnly)
-                    .font(.title)
-                    .foregroundStyle(Ink.ink)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .disabled(chat.isSending || isBlank)
-                    .opacity(chat.isSending || isBlank ? 0.4 : 1)
+                Button {
+                    Task { await chat.send() }
+                } label: {
+                    Label("Send", systemImage: "arrow.up").fontWeight(.semibold).onFill()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
+                .tint(Ink.action.color)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(chat.isSending || isBlank)
             }
         }
         .padding(.leading, 18)
@@ -149,7 +148,7 @@ private struct MessageView: View {
     private var own: some View {
         VStack(alignment: .leading, spacing: 6) {
             subject
-            Text(message.body).font(.label).textSelection(.enabled)
+            Text(message.body).textSelection(.enabled)
         }
         .foregroundStyle(Ink.onAction)
         .padding(14)
@@ -184,7 +183,7 @@ private struct MessageView: View {
                         .foregroundStyle(Ink.inkMuted)
                 }
             } else if message.status == .failed, message.body.isEmpty {
-                Text("The Librarian could not answer. Try again.").font(.label)
+                Text("The Librarian could not answer. Try again.")
                     .foregroundStyle(Ink.danger)
             } else if !message.isFinished {
                 Text("The rest of this answer comes when you are online.").font(.meta)
@@ -193,7 +192,7 @@ private struct MessageView: View {
             ForEach(sources) { source in
                 NavigationLink(value: source.place) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(source.title).font(.label).foregroundStyle(Ink.link).lineLimit(2)
+                        Text(source.title).foregroundStyle(Ink.link).lineLimit(2)
                             .multilineTextAlignment(.leading)
                         if source.highlights > 0 {
                             Text(
@@ -207,12 +206,10 @@ private struct MessageView: View {
             }
             if let outside = message.outside {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("From outside the library").font(.label).foregroundStyle(Ink.ink)
+                    Text("From outside the library").font(.headline).foregroundStyle(Ink.ink)
                     ChatText(outside)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .risoCard()
+                .boxed()
             }
             ForEach(message.cards) { CardView(card: $0, isInChat: true) }
             page

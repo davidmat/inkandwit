@@ -304,7 +304,10 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
         picture("captured", dark: false)
         app.buttons["Details"].tap()
-        XCTAssert(text(app, "Part of a page").waitForExistence(timeout: 15))
+        // The captures are under the summary, and a list makes a row only when it comes into sight.
+        let made = text(app, "Part of a page")
+        for _ in 0..<5 where !(made.waitForExistence(timeout: 3) && made.isHittable) { app.swipeUp() }
+        XCTAssert(made.exists)
         XCTAssert(text(app, "kept in the demo").waitForExistence(timeout: 30))
         picture("capture", dark: false)
     }

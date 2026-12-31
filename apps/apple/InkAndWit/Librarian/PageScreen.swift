@@ -68,7 +68,7 @@ private struct PageReader: View {
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.load() }
         } else {
-            ProgressView("Loading…").font(.meta)
+            ProgressView("Loading…")
         }
     }
 
@@ -159,11 +159,8 @@ private struct PageSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) { content }
-                .foregroundStyle(Ink.inkReading)
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        Form {
+            Group { content }.foregroundStyle(Ink.inkReading).raisedRows()
         }
         .scrollDismissesKeyboard(.interactively)
         .onPaper()
@@ -188,12 +185,8 @@ private struct Lead<Label: View>: View {
             Button {
                 go(place)
             } label: {
-                label
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                label.multilineTextAlignment(.leading)
             }
-            .buttonStyle(.plain)
         } else {
             label
         }
@@ -216,7 +209,7 @@ private struct SourceSheet: View {
                     Text(citation.standing).font(.meta).foregroundStyle(Ink.inkMuted)
                 }
                 if let place = citation.place(in: app.library.kept) {
-                    Button("Open the item") { go(place) }.buttonStyle(FilledButton())
+                    Button("Open the item") { go(place) }
                 }
             } else {
                 Text("This source is no longer in your library.").font(.prose)
@@ -239,25 +232,24 @@ private struct PageDetails: View {
         PageSheet(title: "Details") {
             if let page = model.page {
                 if let item = page.item {
-                    part("The item") { row(item) }
+                    Section("The item") { row(item) }
                 }
-                if !page.related.isEmpty { part("Related") { related(page) } }
-                part("Your notes") { notes(page) }
-                if !page.sourceGroups.isEmpty { part("Sources") { sources(page) } }
+                if !page.related.isEmpty { Section("Related") { related(page) } }
+                Section {
+                    notes(page)
+                } header: {
+                    Text("Your notes")
+                } footer: {
+                    Text("Yours alone: the Librarian never reads or changes them.")
+                }
+                if !page.sourceGroups.isEmpty { Section("Sources") { sources(page) } }
                 if !page.topicItems.isEmpty {
-                    part("In this Topic") { ForEach(page.topicItems) { row($0) } }
+                    Section("In this Topic") { ForEach(page.topicItems) { row($0) } }
                 }
             }
         }
         .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) }.partSheet() }
         .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) }.partSheet() }
-    }
-
-    private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.heading).foregroundStyle(Ink.ink).accessibilityAddTraits(.isHeader)
-            content()
-        }
     }
 
     private func row(_ item: Item) -> some View {
@@ -271,45 +263,37 @@ private struct PageDetails: View {
 
     private func related(_ page: Page) -> some View {
         ForEach(page.related, id: \.name) { group in
-            VStack(alignment: .leading, spacing: 0) {
-                Text(group.name).font(.meta).foregroundStyle(Ink.inkMuted)
-                ForEach(group.links) { link in
-                    Lead(place: .page(link.page.id), go: go) {
-                        Text(link.page.title).font(.label).foregroundStyle(Ink.link)
+            ForEach(group.links) { link in
+                Lead(place: .page(link.page.id), go: go) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group.name).font(.meta).foregroundStyle(Ink.inkMuted)
+                        Text(link.page.title).font(.rowTitle).foregroundStyle(Ink.ink)
                     }
-                    .accessibilityHint(link.explanation)
                 }
+                .accessibilityHint(link.explanation)
             }
         }
     }
 
     @ViewBuilder private func notes(_ page: Page) -> some View {
-        Text("Yours alone: the Librarian never reads or changes them.")
-            .font(.meta).foregroundStyle(Ink.inkMuted)
         ForEach(page.notes) { note in
             Button {
                 editing = note
             } label: {
-                Text(note.body)
-                    .font(.prose)
-                    .multilineTextAlignment(.leading)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .risoCard()
+                Text(note.body).font(.prose).multilineTextAlignment(.leading)
             }
-            .buttonStyle(.plain)
             .accessibilityHint("Edits the note")
         }
-        Button("Add a note to this page") { isAdding = true }.buttonStyle(QuietButton())
+        Button("Add a note to this page", systemImage: "plus") { isAdding = true }
     }
 
     private func sources(_ page: Page) -> some View {
         ForEach(page.sourceGroups) { group in
-            VStack(alignment: .leading, spacing: 6) {
+            Group {
                 let first = group.sources.lazy.compactMap(\.citation).first
                 Lead(place: first?.itemId.map { .item($0) }, go: go) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(group.title).font(.label).foregroundStyle(Ink.ink)
+                        Text(group.title).font(.rowTitle).foregroundStyle(Ink.ink)
                         Text(
                             [numbers(group), first?.standing].compactMap { $0 }
                                 .joined(separator: " · ")
@@ -326,8 +310,6 @@ private struct PageDetails: View {
                             }
                         }
                     }
-                    .font(.label)
-                    .tint(Ink.link.color)
                 }
             }
         }
@@ -387,31 +369,36 @@ private struct CommentForm: View {
     var body: some View {
         PageSheet(title: "Comment") {
             if let passage, !isWhole {
-                VStack(alignment: .leading, spacing: 4) {
+                Section {
                     QuoteView(words: passage.quote, isMarked: true)
                     Button("Comment on the whole page instead") { isWhole = true }
-                        .buttonStyle(QuietButton())
                 }
-            } else {
-                Text("On the whole page. Select a passage in the text to comment on it.")
-                    .font(.meta).foregroundStyle(Ink.inkMuted)
             }
-            Picker("Kind of comment", selection: $choice) {
-                ForEach(CommentChoice.all, id: \.self) { Text($0.words).tag($0) }
+            Section {
+                Picker("Kind of comment", selection: $choice) {
+                    ForEach(CommentChoice.all, id: \.self) { Text($0.words).tag($0) }
+                }
+                .pickerStyle(.menu)
+                TextField(
+                    "What should the Librarian know or change?", text: $words, axis: .vertical
+                )
+                .font(.prose)
+                .lineLimit(4...12)
+            } footer: {
+                if let error {
+                    Text(error).foregroundStyle(Ink.danger)
+                } else if passage == nil || isWhole {
+                    Text("On the whole page. Select a passage in the text to comment on it.")
+                }
             }
-            .pickerStyle(.menu)
-            .font(.label)
-            TextField(
-                "What should the Librarian know or change?", text: $words, axis: .vertical
-            )
-            .font(.prose)
-            .lineLimit(4...12)
-            .padding(14)
-            .field()
-            if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
-            Button(isSending ? "Sending…" : "Send to the Librarian") { send() }
-                .buttonStyle(FilledButton())
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                SaveButton(words: "Send to the Librarian", symbol: "arrow.up", isSaving: isSending) {
+                    send()
+                }
                 .disabled(isSending || trimmed.isEmpty)
+            }
         }
         .interactiveDismissDisabled(!trimmed.isEmpty)
     }
@@ -456,8 +443,7 @@ private struct CommentThread: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(said).font(.meta).foregroundStyle(Ink.inkMuted)
+        Section {
             if let quote = comment.quote {
                 QuoteView(words: quote)
                 if !comment.anchored {
@@ -477,8 +463,7 @@ private struct CommentThread: View {
             ForEach(comment.moves, id: \.activityId) { move($0) }
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
             HStack(spacing: 8) {
-                TextField("Reply", text: $reply, axis: .vertical).font(.label).lineLimit(1...5)
-                    .frame(minHeight: 44)
+                TextField("Reply", text: $reply, axis: .vertical).lineLimit(1...5)
                 Button("Send") {
                     act {
                         try await model.reply(to: comment, trimmed)
@@ -489,12 +474,10 @@ private struct CommentThread: View {
                 .disabled(trimmed.isEmpty)
                 .accessibilityLabel("Send the reply")
             }
+        } header: {
+            Text(said)
         }
         .disabled(isBusy)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .risoCard()
-        .accessibilityElement(children: .contain)
     }
 
     private var trimmed: String { reply.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -521,7 +504,7 @@ private struct CommentThread: View {
         HStack(alignment: .firstTextBaseline) {
             Lead(place: move.shelf == nil ? nil : .item(move.itemId), go: go) {
                 Text("\(move.undone ? "Undone: " : "")\(words(move.action)): \(move.title)")
-                    .font(.label).foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)
+                    .foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)
             }
             // What was archived or marked Done and has been deleted since is not put back here.
             if !move.undone, move.shelf != nil || move.action == "move_to_deleted" {
@@ -530,6 +513,8 @@ private struct CommentThread: View {
                     .accessibilityLabel("Undo: \(move.title)")
             }
         }
+        // Two buttons in one row of a list: each is pressed by itself.
+        .buttonStyle(.borderless)
     }
 
     private func words(_ action: String) -> String {
@@ -567,8 +552,6 @@ private struct NoteForm: View {
             TextField("Your note", text: $words, axis: .vertical)
                 .font(.prose)
                 .lineLimit(4...12)
-                .padding(14)
-                .field()
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
         }
         .toolbar {

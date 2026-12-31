@@ -79,7 +79,7 @@ struct Loaded<Thing, Shown: View>: View {
                 if let failure {
                     FailureView(failure: failure, retry: load)
                 } else {
-                    ProgressView("Loading…").font(.meta)
+                    ProgressView("Loading…")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -88,28 +88,7 @@ struct Loaded<Thing, Shown: View>: View {
     }
 }
 
-/// The one state a list shows while it has no rows.
-struct NothingHere: View {
-    let title: String
-    let words: String
-
-    var body: some View {
-        ContentUnavailableView {
-            Text(title).font(.heading)
-        } description: {
-            Text(words).font(.label)
-        }
-        .foregroundStyle(Ink.ink)
-    }
-}
-
 extension View {
-    /// A row of a list on the paper, as the Library's rows are set.
-    func paperRow() -> some View {
-        listRowBackground(Color.clear)
-            .listRowSeparator(.hidden, edges: .top)
-            .listRowSeparatorTint(Ink.hairline.color)
-            .listRowInsets(
-                EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
-    }
+    /// A row of a plain list, on the paper of its page.
+    func paperRow() -> some View { listRowBackground(Color.clear) }
 }

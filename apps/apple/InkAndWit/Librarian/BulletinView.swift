@@ -36,11 +36,9 @@ private struct Board: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 ForEach(model.cards ?? []) { card in
-                    BoardCard(card: card, isFirst: !isHistory && card.id == model.cards?.first?.id) {
-                        model.saw(card)
-                    }
+                    BoardCard(card: card) { model.saw(card) }
                 }
                 if model.hasMore {
                     ProgressView()
@@ -52,8 +50,6 @@ private struct Board: View {
             }
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 12)
-            // Room for the first card's offset.
-            .padding(.trailing, 4)
         }
         .onPaper()
         .overlay { state }
@@ -67,7 +63,6 @@ private struct Board: View {
                 .frame(minHeight: 44)
             Link("What the Librarian changed", destination: Self.changes).frame(minHeight: 44)
         }
-        .font(.label)
         .foregroundStyle(Ink.link)
     }
 
@@ -80,24 +75,19 @@ private struct Board: View {
     /// The one state the board shows while it has no cards.
     @ViewBuilder private var state: some View {
         if model.cards?.isEmpty == true {
-            ContentUnavailableView {
-                Text(isHistory ? "No earlier cards" : "Nothing on the board").font(.heading)
-            } description: {
-                Text(
-                    isHistory
-                        ? "No cards have left the board yet."
-                        : "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days."
-                )
-                .font(.label)
-            }
-            .foregroundStyle(Ink.ink)
+            NothingHere(
+                title: isHistory ? "No earlier cards" : "Nothing on the board", symbol: "rectangle.stack",
+                words: isHistory
+                    ? "No cards have left the board yet."
+                    : "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days."
+            )
             // The links under the board stay in reach.
             .allowsHitTesting(false)
         } else if model.cards == nil {
             if let failure = model.failure {
                 FailureView(failure: failure) { await model.load() }
             } else {
-                ProgressView("Loading…").font(.meta)
+                ProgressView("Loading…")
             }
         }
     }
@@ -106,13 +96,12 @@ private struct Board: View {
 /// A card on the board, which says when it was looked at.
 private struct BoardCard: View {
     let card: Card
-    let isFirst: Bool
     let saw: () -> Void
 
     @State private var isInSight = false
 
     var body: some View {
-        CardView(card: card, isFocal: isFirst && card.state == .new)
+        CardView(card: card)
             .onScrollVisibilityChange(threshold: 0.3) { isInSight = $0 }
             .task(id: isInSight) {
                 guard isInSight, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
@@ -125,7 +114,6 @@ private struct BoardCard: View {
 /// what can be done with it.
 struct CardView: View {
     let card: Card
-    var isFocal = false
     /// Under an answer: Chat is where the member is already.
     var isInChat = false
 
@@ -156,13 +144,11 @@ struct CardView: View {
                 actions
             } else if let made {
                 NavigationLink("Open the item", value: LibraryPlace.item(made))
-                    .font(.label).foregroundStyle(Ink.link).frame(minHeight: 44)
+                    .foregroundStyle(Ink.link).frame(minHeight: 44)
             }
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .risoCard(focal: isFocal)
+        .boxed()
         .opacity(card.isOnBoard ? 1 : 0.85)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.kind.words)
@@ -242,7 +228,7 @@ struct CardView: View {
     @ViewBuilder private func link(_ ref: CardRef) -> some View {
         let label = VStack(alignment: .leading, spacing: 2) {
             Text(ref.kind).font(.meta).foregroundStyle(Ink.inkMuted)
-            Text(ref.label ?? "").font(.label).foregroundStyle(Ink.link)
+            Text(ref.label ?? "").foregroundStyle(Ink.link)
                 .multilineTextAlignment(.leading)
         }
         .frame(minHeight: 44, alignment: .leading)
@@ -283,7 +269,7 @@ struct CardView: View {
             if action == own.first, action.key != "noted" {
                 Button(action.label) { act(action) }.buttonStyle(FilledButton())
             } else {
-                Button(action.label) { act(action) }.buttonStyle(OutlinedButton())
+                Button(action.label) { act(action) }.buttonStyle(.bordered).controlSize(.large)
             }
         }
     }

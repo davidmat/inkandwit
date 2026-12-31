@@ -69,7 +69,7 @@ private struct CollectionsPage: View {
             .overlay {
                 if collections.isEmpty {
                     NothingHere(
-                        title: "No Collections yet",
+                        title: "No Collections yet", symbol: "square.stack",
                         words:
                             "Collections are groupings you make, like playlists, and an item can be in as many as you like."
                     )
@@ -189,7 +189,6 @@ private struct CollectionPage: View {
                     NavigationLink(value: LibraryPlace.item(item.id)) {
                         ItemRow(item: item, showsShelf: true)
                     }
-                    .navigationLinkIndicatorVisibility(.hidden)
                     .paperRow()
                     .swipeActions(edge: .trailing) {
                         Button("Take out", systemImage: "minus.circle") {
@@ -205,7 +204,7 @@ private struct CollectionPage: View {
             .overlay {
                 if detail.items.isEmpty {
                     NothingHere(
-                        title: "Nothing in it yet",
+                        title: "Nothing in it yet", symbol: "square.stack",
                         words: "Hold an item in a list, or open its More menu, and choose Collections.")
                 }
             }
@@ -370,14 +369,12 @@ struct CollectionsSheet: View {
             Loaded(thing: model.collections, failure: model.failure, load: model.load) { all in
                 List {
                     if let failure = model.failure {
-                        Text(failure.words).font(.label).foregroundStyle(Ink.danger).paperRow()
+                        Text(failure.words).foregroundStyle(Ink.danger).paperRow()
                     }
                     if !name.isEmpty, !all.contains(where: { isNamed($0) }) {
                         Button("New Collection “\(name)”", systemImage: "plus") {
                             Task { if await model.add(name) { words = "" } }
                         }
-                        .font(.label)
-                        .foregroundStyle(Ink.link)
                         .paperRow()
                     }
                     ForEach(all.filter { name.isEmpty || $0.name.localizedStandardContains(name) }) {
@@ -389,7 +386,8 @@ struct CollectionsSheet: View {
                 .overlay {
                     if all.isEmpty, name.isEmpty {
                         NothingHere(
-                            title: "No Collections yet", words: "Name one above to put this in it.")
+                            title: "No Collections yet", symbol: "square.stack",
+                            words: "Name one above to put this in it.")
                     }
                 }
             }
@@ -425,12 +423,9 @@ struct CollectionsSheet: View {
                     Text("suggested").font(.meta).foregroundStyle(Ink.inkMuted)
                 }
                 Spacer(minLength: 0)
-                if isIn { Image(systemName: "checkmark").foregroundStyle(Ink.ink).fontWeight(.bold) }
+                if isIn { Image(systemName: "checkmark") }
             }
-            .frame(minHeight: 28)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityAddTraits(isIn ? .isSelected : [])
         .paperRow()
     }

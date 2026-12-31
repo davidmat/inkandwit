@@ -186,10 +186,10 @@ private struct EntryReader: View {
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
-                if let url { Button("Open the original") { openURL(url) }.font(.label) }
+                if let url { Button("Open the original") { openURL(url) }.padding(.bottom, 24) }
             }
         } else {
-            ProgressView("Loading…").font(.meta)
+            ProgressView("Loading…")
         }
     }
 

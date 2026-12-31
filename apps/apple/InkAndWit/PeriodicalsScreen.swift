@@ -97,7 +97,12 @@ struct PeriodicalsScreen: View {
         NavigationStack {
             list
                 .navigationTitle("Periodicals")
-                .toolbar { LibraryToolbar() }
+                .toolbar {
+                    if !model.sources.isEmpty {
+                        ToolbarItem(placement: .topBarTrailing) { readAll }
+                    }
+                    LibraryToolbar()
+                }
                 .navigationDestination(for: EntryPlace.self) { place in
                     EntryScreen(id: place.id)
                 }
@@ -115,18 +120,19 @@ struct PeriodicalsScreen: View {
     private var list: some View {
         List {
             if !model.sources.isEmpty {
-                head
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(
-                        EdgeInsets(top: 4, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+                Group {
+                    which
+                    unreadOrAll
+                }
+                .paperRow()
+                .listRowSeparator(.hidden)
             }
             ForEach(model.entries) { entry in row(entry) }
             if model.hasMore {
                 ProgressView()
                     .frame(maxWidth: .infinity)
+                    .paperRow()
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
                     .id(model.entries.count)
                     .onAppear { model.more(app.library.kept) }
             }
@@ -140,49 +146,42 @@ struct PeriodicalsScreen: View {
         .overlay { state }
     }
 
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button {
-                    showsSources = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(model.name).font(.heading).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.meta)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Sources: \(model.name)")
-                Spacer()
-                Button("Mark all as read", systemImage: "checkmark.circle") { asksAll = true }
-                    .labelStyle(.iconOnly)
-                    .font(.title3)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .disabled(model.unread(in: model.scope) == 0)
-                    .opacity(model.unread(in: model.scope) == 0 ? 0.4 : 1)
-                    .confirmationDialog(
-                        question, isPresented: $asksAll, titleVisibility: .visible
-                    ) {
-                        Button("Mark as read") { markAll() }
-                    } message: {
-                        Text("Entries that arrive from now on stay unread.")
-                    }
+    /// Which sources the list is of.
+    private var which: some View {
+        Button {
+            showsSources = true
+        } label: {
+            LabeledContent("Sources") {
+                Label(model.name, systemImage: "chevron.up.chevron.down")
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
             }
-            // Two buttons in one row of a list: each is pressed by itself.
-            .buttonStyle(.borderless)
-            .foregroundStyle(Ink.ink)
-            Picker(
-                "Entries",
-                selection: Binding(
-                    get: { model.showsAll },
-                    set: { model.show(model.scope, all: $0, app.library.kept) })
-            ) {
-                Text(unreadWords).tag(false)
-                Text("All").tag(true)
-            }
-            .pickerStyle(.segmented)
         }
+        .accessibilityLabel("Sources: \(model.name)")
+    }
+
+    private var unreadOrAll: some View {
+        Picker(
+            "Entries",
+            selection: Binding(
+                get: { model.showsAll },
+                set: { model.show(model.scope, all: $0, app.library.kept) })
+        ) {
+            Text(unreadWords).tag(false)
+            Text("All").tag(true)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var readAll: some View {
+        Button("Mark all as read", systemImage: "checkmark.circle") { asksAll = true }
+            .barSign()
+            .disabled(model.unread(in: model.scope) == 0)
+            .confirmationDialog(question, isPresented: $asksAll, titleVisibility: .visible) {
+                Button("Mark as read") { markAll() }
+            } message: {
+                Text("Entries that arrive from now on stay unread.")
+            }
     }
 
     private var unreadWords: String {
@@ -219,19 +218,18 @@ struct PeriodicalsScreen: View {
         if model.entries.isEmpty {
             if app.library.isWhole {
                 ContentUnavailableView {
-                    Text(emptyTitle).font(.heading)
+                    Label(emptyTitle, systemImage: "newspaper")
                 } description: {
-                    Text(emptyWords).font(.label)
+                    Text(emptyWords)
                 } actions: {
                     if model.sources.isEmpty {
                         Button("Subscribe") { showsSources = true }.buttonStyle(FilledButton())
                     }
                 }
-                .foregroundStyle(Ink.ink)
             } else if let failure = app.library.failure {
                 FailureView(failure: failure) { await app.library.refresh() }
             } else {
-                ProgressView("Loading…").font(.meta)
+                ProgressView("Loading…")
             }
         }
     }
@@ -258,10 +256,7 @@ struct PeriodicalsScreen: View {
         NavigationLink(value: EntryPlace(id: entry.id)) {
             EntryRow(entry: entry, source: model.source(of: entry)?.name)
         }
-        .navigationLinkIndicatorVisibility(.hidden)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Ink.hairline.color)
-        .listRowInsets(EdgeInsets(top: 12, leading: Theme.margin, bottom: 12, trailing: Theme.margin))
+        .paperRow()
         .swipeActions(edge: .leading) { readButton(entry).tint(Ink.action.color) }
         .swipeActions(edge: .trailing) {
             if !entry.isSaved { saveButton(entry).tint(Ink.inkMuted.color) }

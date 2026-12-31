@@ -322,7 +322,6 @@ struct NotificationsScreen: View {
                 }
                 .raisedRows()
             }
-            .font(.label)
             .foregroundStyle(Ink.ink)
             .tint(Ink.action.color)
             .onPaper()
