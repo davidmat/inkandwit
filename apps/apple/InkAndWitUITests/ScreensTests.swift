@@ -196,6 +196,7 @@ final class ScreensTests: XCTestCase {
         let sent = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'covers the plane without ever repeating'"))
         XCTAssert(sent.firstMatch.waitForExistence(timeout: 15), "the entry has no text")
+        XCTAssert(text(app, "Open the page").exists, "the way to the page is not offered")
         sleep(2)
         picture("entry", dark: false)
         app.buttons["Save"].tap()
@@ -209,6 +210,35 @@ final class ScreensTests: XCTestCase {
         picture("mark-all", dark: false)
         app.buttons["Mark as read"].tap()
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
+    }
+
+    func testTheTextIsSetAsTheMemberReads() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        openArticle(app)
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["Text size and typeface"].tap()
+        let size = app.steppers.firstMatch
+        XCTAssert(size.waitForExistence(timeout: 15))
+        size.buttons.element(boundBy: 1).tap()
+        XCTAssert(text(app, "115").waitForExistence(timeout: 15))
+        app.buttons["San Francisco"].tap()
+        sleep(2)
+        picture("reader-look", dark: false)
+        // It is kept for every text: the other tests' pictures are drawn with what is usual.
+        size.buttons.element(boundBy: 0).tap()
+        app.buttons["New York"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        XCTAssert(size.waitForNonExistence(timeout: 15))
+
+        // The title that scrolled away is said by the bar.
+        app.webViews.firstMatch.swipeUp()
+        app.webViews.firstMatch.swipeUp()
+        XCTAssert(
+            app.navigationBars.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@", article)
+            ).firstMatch.waitForExistence(timeout: 15), "the bar does not say the title")
+        picture("reader-scrolled", dark: false)
     }
 
     func testACardIsDiscussedAndTheAnswerKept() {

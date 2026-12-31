@@ -15,7 +15,6 @@ final class ItemModel {
     /// Why the pages are not shown, and the text is.
     private(set) var noPages: String?
     /// How far the text is read, as it scrolls.
-    private(set) var fraction = 0.0
     /// Where the text was scrolled to, until it stays there.
     @ObservationIgnored private var scrolled: ReaderPage.Spot?
 
@@ -41,7 +40,6 @@ final class ItemModel {
             await library.sync()
             read()
         }
-        fraction = item?.readingFraction ?? 0
         guard item != nil else {
             failure = library.failure ?? Failure(words: "This is not in your library.", status: 404)
             return
@@ -135,7 +133,6 @@ final class ItemModel {
     /// A video and a recording have their place in what plays, not in the text under it.
     func place(_ spot: ReaderPage.Spot) {
         guard item?.isMedia != true else { return }
-        fraction = spot.fraction
         scrolled = spot
         if spot.isSettled { settle() }
     }
@@ -151,7 +148,7 @@ final class ItemModel {
 
     /// Where the item's own video or recording is.
     func played(_ at: Double, of length: Double) {
-        fraction = min(1, max(0, at / length))
+        let fraction = min(1, max(0, at / length))
         try? library.make(.playing(item: id, at: at, fraction: fraction))
         read()
     }
@@ -182,7 +179,8 @@ private struct ItemReader: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @AppStorage("reading-size") private var size = TextSize.medium
+    /// The title is out of sight, so the bar says it.
+    @State private var isTitleAway = false
     @State private var model: ItemModel
     @State private var page: ReaderPage
     @State private var opened: Highlight?
@@ -231,7 +229,6 @@ private struct ItemReader: View {
             .onChange(of: model.content) { draw() }
             .onChange(of: showsPages) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
-            .onChange(of: size) { page.resize(size) }
             .onDisappear {
                 page.quiet()
                 player?.stop()
@@ -248,7 +245,7 @@ private struct ItemReader: View {
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onPaper()
-        .navigationTitle("")
+        .navigationTitle(isTitleAway ? model.item?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
@@ -357,24 +354,17 @@ private struct ItemReader: View {
     }
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
-        // What plays has its own line, which says the same.
-        if model.content != nil, model.fraction > 0, model.item?.isMedia == false {
-            // Short enough to stay in the middle beside a PDF's three signs.
-            ToolbarItem(placement: .principal) { ProgressLine(fraction: model.fraction, width: 30) }
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.pdf != nil, showsPages {
                 Button("Capture a region", systemImage: "crop") { capture(region: !isCapturing) }
                     .barSign()
+            } else if model.content != nil {
+                LookButton(page: page)
             }
             Button("Details", systemImage: "info") { showsDetails = true }
                 .barSign()
                 .disabled(model.item == nil)
             Menu("More", systemImage: "ellipsis") {
-                Picker("Text size", selection: $size) {
-                    ForEach(TextSize.allCases) { Text($0.words).tag($0) }
-                }
-                .pickerStyle(.menu)
                 if model.pdf != nil {
                     Picker("Show", selection: $showsPages) {
                         Text("The pages").tag(true)
@@ -385,7 +375,9 @@ private struct ItemReader: View {
                 if let item = model.item {
                     if let url = URL(string: item.url), !item.isUpload {
                         ShareLink(item: url)
-                        Button("Open the original", systemImage: "safari") { openURL(url) }
+                        Button("Open the original", systemImage: "safari") {
+                            openURL(url, prefersInApp: true)
+                        }
                     }
                     Button("Collections…", systemImage: "square.stack") { showsCollections = true }
                     Button("Delete", systemImage: "trash", role: .destructive) {
@@ -424,7 +416,8 @@ private struct ItemReader: View {
     private func listen() {
         page.onPlace = { [weak model] in model?.place($0) }
         page.onHighlight = { id in opened = model.highlights.first { $0.id == id } }
-        page.onLink = { openURL($0) }
+        page.onTitle = { isTitleAway = $0 }
+        page.onLink = { openURL($0, prefersInApp: true) }
         page.on.time = { player?.play(from: $0) }
         page.on.playing = { player?.pause() }
         page.on.video = { play($0, $1, from: $2) }
@@ -462,7 +455,7 @@ private struct ItemReader: View {
             content: content,
             head: PageHead(
                 title: item.title, byline: item.byline, highlights: model.shown,
-                offset: item.readingOffset, size: size.rawValue,
+                offset: item.readingOffset,
                 item: .init(type: item.type, url: item.url, places: item.mediaPlaces),
                 note: model.noPages),
             pdf: showsPages ? model.pdf : nil)
