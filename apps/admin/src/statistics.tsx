@@ -186,7 +186,7 @@ const TABLES: Record<CapacityTable, string> = {
   changes: "The record of changes, for the apps to follow",
   pages: "Encyclopedia pages",
   page_revisions: "Earlier revisions of pages",
-  entries: "Entries of Periodicals",
+  entries: "Entries of Feeds",
   entry_contents: "The full text of entries",
   activities: "The activity logs",
   chat_messages: "Chat",

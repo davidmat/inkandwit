@@ -480,7 +480,7 @@ describe("the activity log and undo", () => {
     );
   });
 
-  it("undoes aging into the Stacks and resurfacing", async () => {
+  it("undoes aging into the Archive and resurfacing", async () => {
     const { id: userId, cookie } = await createUser();
     const actions = new LibrarianActions(env.DB, userId);
     const item = await addItem(userId, "Something to read", { ageDays: 40 });
@@ -502,7 +502,7 @@ describe("the activity log and undo", () => {
     // Only Reading items age.
     await env.DB.prepare("UPDATE items SET shelf = 'reference' WHERE id = ?").bind(item).run();
     expect(await actions.ageToStacks(item, "Old.")).toEqual({
-      error: "only Reading items age into the Stacks",
+      error: "only Reading items age into the Archive",
     });
 
     await env.DB.prepare("UPDATE items SET shelf = 'stacks' WHERE id = ?").bind(item).run();
@@ -667,7 +667,7 @@ const onlyDue = (userId: string) =>
     .run();
 
 describe("the daily review", () => {
-  it("ages Reading items untouched for 30 days into the Stacks and reports it once", async () => {
+  it("ages Reading items untouched for 30 days into the Archive and reports it once", async () => {
     const { id: userId, cookie } = await createUser();
     const fresh = await addItem(userId, "Fresh and wanted");
     const old = await addItem(userId, "Old but opened last week", { ageDays: 200 });
@@ -706,7 +706,7 @@ describe("the daily review", () => {
 });
 
 describe("Acquisitions", () => {
-  it("come from Periodicals with a reason; accepting saves, declining is remembered", async () => {
+  it("come from Feeds with a reason; accepting saves, declining is remembered", async () => {
     const { id: userId, cookie } = await createUser();
     await addItem(userId, "Duplicate deliveries, and what to do about them");
     const ids = await addEntries(userId, [
@@ -718,7 +718,7 @@ describe("Acquisitions", () => {
       { title: "Celebrity gossip roundup", url: "https://e.example/gossip" },
       { title: "Exactly-once is a lie", url: "https://e.example/once" },
     ]);
-    // Today's review is done for this member too, so the schedule starts only the Periodicals run.
+    // Today's review is done for this member too, so the schedule starts only the feed run.
     await onlyDue("");
     const requests = await recorded([
       {

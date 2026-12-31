@@ -1,5 +1,5 @@
 /**
- * Periodicals as a feed reader (epic #152, docs/periodicals-reader.md): entries as blocks, the
+ * Feeds, the feed reader (epic #152, docs/periodicals-reader.md): entries as blocks, the
  * page version on first opening, read state, updates in place, source settings and OPML.
  */
 import { env } from "cloudflare:test";
@@ -572,7 +572,7 @@ describe("expiry", () => {
     expect(await stored(toExpire?.id)).toBe(0);
     expect(await stored(toSave?.id)).toBe(0);
     expect((await content(cookie, toExpire?.id ?? "")).status).toBe(410);
-    // A saved entry past its 30 days has left Periodicals: its page is not read again
+    // A saved entry past its 30 days has left Feeds: its page is not read again
     // (PR 157 review).
     await env.DB.prepare("UPDATE entries SET expires_at = ? WHERE id = ?")
       .bind(Date.now() - 1, toSave?.id)

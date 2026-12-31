@@ -58,7 +58,7 @@ const LETTERS: Record<string, string> = {
   connect: "Linking a highlight",
   index: "Making a note findable",
   ground: "Checking a pitch",
-  check: "Reading a source of Periodicals",
+  check: "Reading a feed",
   reembed: "Making the search index again",
   move: "Moving a library into its own store",
   job: "A background job you asked for",

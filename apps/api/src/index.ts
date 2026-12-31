@@ -512,13 +512,12 @@ api.get("/items", async (c) => {
       next: null,
     } satisfies ItemList);
   try {
-    return c.json(
-      await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
-        shelf,
-        type,
-        collection,
-      }),
-    );
+    const list = await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
+      shelf,
+      type,
+      collection,
+    });
+    return c.json(list);
   } catch (error) {
     if (error instanceof RangeError) return c.json({ error: error.message }, 400);
     throw error;
@@ -536,8 +535,8 @@ api.get("/up-next", async (c) =>
 );
 
 /**
- * The owner moves an item to a shelf: Done, Archive (the Stacks), Keep as reference, or Back to
- * Reading. Moving it back undoes the move. After Done, the Librarian may bring related Stacks
+ * The owner moves an item to a shelf: Done, Archive, Keep as reference, or Back to
+ * Reading. Moving it back undoes the move. After Done, the Librarian may bring related archived
  * items back to Up next.
  */
 api.put("/items/:id/shelf", async (c) => {
@@ -764,7 +763,7 @@ api.put("/items/:id/media/place", async (c) => {
 });
 
 /**
- * Records that the owner opened an item in the reader (a behaviour event and a touch). A Stacks
+ * Records that the owner opened an item in the reader (a behaviour event and a touch). An archived
  * item the Librarian resurfaced returns to Reading; the answer is the item as it is now.
  */
 api.post("/items/:id/opened", async (c) => {
@@ -1197,7 +1196,7 @@ api.get("/search", async (c) => {
   );
 });
 
-/** The kinds of source Periodicals can subscribe to, each with its subscription form. */
+/** The kinds of source Feeds can subscribe to, each with its subscription form. */
 api.get("/connectors", (c) => c.json({ connectors: connectorList() } satisfies ConnectorList));
 
 /** Subscriptions, newest first. */
@@ -2057,7 +2056,7 @@ export default {
       (messages) => handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
     );
   },
-  // The cron trigger in wrangler.jsonc, every 15 minutes: stalled pipeline stages, Periodicals
+  // The cron trigger in wrangler.jsonc, every 15 minutes: stalled pipeline stages, Feeds
   // checks and expiry, the Librarian's, Publicist's and Encyclopedia's schedules, and the
   // Bulletin's housekeeping. Each step is recorded for the admin portal (decision 370).
   scheduled: async (_controller, env) => {

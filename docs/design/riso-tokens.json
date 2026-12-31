@@ -218,8 +218,8 @@
             "lineHeight": 1.05,
             "fontWeight": 800,
             "letterSpacing": "-0.03em",
-            "sample": "Periodicals",
-            "usage": "A page's title where room is short (Periodicals), and a draft's title. Large titles on iOS."
+            "sample": "Feeds",
+            "usage": "A page's title where room is short (Feeds), and a draft's title. Large titles on iOS."
           },
           {
             "name": "display-s",
@@ -228,7 +228,7 @@
             "fontWeight": 800,
             "letterSpacing": "-0.02em",
             "sample": "Prompt injection is still unsolved",
-            "usage": "An entry's title in a pane of Periodicals. No overprint."
+            "usage": "An entry's title in a pane of Feeds. No overprint."
           }
         ]
       },

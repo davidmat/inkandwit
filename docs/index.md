@@ -40,7 +40,7 @@ The analysis and specification of an epic, written before it was built, with an 
 
 | Page | What it holds |
 |---|---|
-| [Periodicals as a feed reader](periodicals-reader.md) | Periodicals rebuilt on Feedbin's model: reading whole articles in the app (built, epic #152) |
+| [The feed reader](periodicals-reader.md) | Feeds, built on Feedbin's model: reading whole articles in the app (built, epic #152) |
 | [Generated feeds](generated-feeds.md) | Feeds made from pages that have none: the recipe, the Worker that keeps them, and the listing corpus (built, #154) |
 | [Modern web standards](web-standards.md) | Installing the app, offline reading, sharing and push, standard by standard (built, epic #131) |
 | [Mixed media in one item](mixed-media.md) | Video, audio, embeds, diagrams and what pictures show, inside any item's body (all five steps built, epic #496) |
@@ -61,7 +61,7 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Test corpus](test-corpus.md) | The saved pages the extractor is tested against, and how to add one |
-| [Feed corpus](feed-corpus.md) | The real feeds the Periodicals parser is tested against |
+| [Feed corpus](feed-corpus.md) | The real feeds the feed parser is tested against |
 | [Model test bench](test-bench.md) | The bench that compares models on every AI task, and its recorded runs |
 | [Testing on staging](staging-testing.md) | The rule that threads test on staging and never on production, and the test account they sign in as |
 
@@ -86,6 +86,6 @@ The analysis and specification of an epic, written before it was built, with an 
 
 ## What is built today
 
-Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, Periodicals as a feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
+Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Feeds, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, the feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
 
 The web app was accepted for one user on 19/12/2026, and milestone 19, multi-user, opened it to invited members: it was closed on 25/12/2026. GDPR compliance (20) is current, with hardening (21) and scaling (22) started beside it; the [iPhone app](apple-app.md) is being built beside them, and the Mac app follows it. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).

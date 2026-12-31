@@ -23,8 +23,8 @@ describe("the one place for notices (decision 827, #374)", () => {
   it("shows a notice for eight seconds, then lets it go", async () => {
     render(<Notices />);
     expect(screen.queryByRole("status")).toBeNull();
-    act(() => void notify({ text: "Restored “Old news” to the Stacks." }));
-    expect(texts()).toEqual(["Restored “Old news” to the Stacks."]);
+    act(() => void notify({ text: "Restored “Old news” to the Archive." }));
+    expect(texts()).toEqual(["Restored “Old news” to the Archive."]);
     await pass(NOTICE_MS - 100);
     expect(texts()).toHaveLength(1);
     await pass(100);

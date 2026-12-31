@@ -178,7 +178,7 @@ extension Page {
                 : "This page is retired: it was merged into another page."
         }
         return unreadOnly
-            ? "Everything this page cites is still unread or in the Stacks: it is a first sketch." : nil
+            ? "Everything this page cites is still unread or in the Archive: it is a first sketch." : nil
     }
 }
 

@@ -57,7 +57,7 @@ export const Activity = z.object({
   action: z.string(),
   targetType: z.string(),
   targetId: z.string(),
-  /** One line for the owner, such as "Moved “Queues” to the Stacks". */
+  /** One line for the owner, such as "Moved “Queues” to the Archive". */
   summary: z.string(),
   reason: z.string(),
   undoneAt: z.number().nullable(),
@@ -67,7 +67,7 @@ export type Activity = z.infer<typeof Activity>;
 
 /**
  * What a change was made to, as the app's places name it (decision 824): the Encyclopedia (a page,
- * its kinds and comments), Periodicals (a source or an entry), the Writing desk (a pitch or a
+ * its kinds and comments), Feeds (a source or an entry), the Writing desk (a pitch or a
  * draft), or the Library, which is everything else.
  */
 export const ActivityAbout = z.enum(["library", "encyclopedia", "periodicals", "writing"]);

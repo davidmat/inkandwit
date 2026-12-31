@@ -32,7 +32,7 @@ export interface Screen {
   act?: (page: Page) => Promise<void>;
 }
 
-/** Periodicals' sources: with fewer than three panes they open from the list's title (#357). */
+/** Feeds' sources: with fewer than three panes they open from the list's title (#357). */
 async function showSources(page: Page) {
   const title = page.getByRole("button", { name: /^Sources: / });
   if (await title.count()) await title.click();
@@ -454,7 +454,7 @@ export const SCREENS: Screen[] = [
       await box.press("Enter");
     },
   },
-  // Periodicals as a feed reader (epic #152): lists, the open entry and its states.
+  // Feeds, the feed reader (epic #152): lists, the open entry and its states.
   { name: "periodicals", path: "/periodicals", states: ["ready", "empty", "loading", "error"] },
   { name: "periodicals-all", path: "/periodicals?view=all", states: ["ready"] },
   {
@@ -529,7 +529,7 @@ export const SCREENS: Screen[] = [
     path: "/periodicals",
     states: ["ready"],
     act: async (page) => {
-      await page.getByRole("button", { name: "More for Periodicals" }).click();
+      await page.getByRole("button", { name: "More for Feeds" }).click();
       await page.locator(".menu-items").waitFor();
     },
   },
@@ -583,7 +583,7 @@ export const SCREENS: Screen[] = [
     path: "/periodicals",
     states: ["ready"],
     act: async (page) => {
-      await page.getByRole("button", { name: "More for Periodicals" }).click();
+      await page.getByRole("button", { name: "More for Feeds" }).click();
       const chooser = page.waitForEvent("filechooser");
       await page.getByRole("button", { name: "Import OPML…" }).click();
       await (await chooser).setFiles({

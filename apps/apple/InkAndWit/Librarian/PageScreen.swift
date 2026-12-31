@@ -516,7 +516,7 @@ private struct CommentThread: View {
 
     private func words(_ action: String) -> String {
         switch action {
-        case "archive_item": "Archived to the Stacks"
+        case "archive_item": "Archived"
         case "mark_done": "Marked Done"
         case "move_to_deleted": "Moved to Deleted"
         default: kindWords(action)

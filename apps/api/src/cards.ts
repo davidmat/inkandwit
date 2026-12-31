@@ -39,7 +39,7 @@ export const CARD_FADE_MS = 7 * DAY;
 export const NOTABILITY_THRESHOLD = 0.6;
 /**
  * Discovery and insight cards: optional work, which stops at 80% of the budget (decision 125).
- * Acquisitions and source suggestions come from optional runs (discovery, Periodicals).
+ * Acquisitions and source suggestions come from optional runs (discovery, Feeds).
  */
 export const OPTIONAL_KINDS = new Set<CardKind>([
   "recommendation",
@@ -617,7 +617,7 @@ export class Cards {
 /**
  * Fades untouched cards after 7 days (decision 229): they leave the board for the card history.
  * A faded Acquisition is not a decline: its suggestion is withdrawn, so it does not count against
- * its topic and may be suggested again, and an entry it promoted goes back to Periodicals.
+ * its topic and may be suggested again, and an entry it promoted goes back to Feeds.
  */
 export async function fadeCards(db: D1Database, at = now(), userId?: string): Promise<number> {
   const { results } = await db

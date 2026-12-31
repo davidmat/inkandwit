@@ -261,7 +261,7 @@ export interface AssistantApi {
     },
   ): Promise<{ commentId: string } | AssistantRefusal>;
 
-  /** Acquisitions and Periodicals (milestone 12). */
+  /** Acquisitions and Feeds (milestone 12). */
   listAcquisitions(userId: string): Promise<{ acquisitions: AssistantAcquisition[] }>;
   acceptAcquisition(
     caller: AssistantCaller,

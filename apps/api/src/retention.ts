@@ -155,7 +155,7 @@ export const KEPT: Record<string, Kept> = {
   page_comment_messages: { how: "As long as the comment", what: "The answers to it" },
   encyclopedia_pending: { how: "Until it is written up", what: "What waits to go into a page" },
 
-  // Periodicals.
+  // Feeds.
   sources: { how: WITH_LIBRARY, what: "Subscriptions" },
   entries: {
     how: `Content 30 days unless saved; title and address as long as the subscription, then ${DELETED_DAYS} days`,

@@ -30,7 +30,7 @@ describe("the tab's title (#361)", () => {
     expect(placeFor("/")).toBe("Reading");
     expect(placeFor("/reference")).toBe("Reference");
     expect(placeFor("/items/a1")).toBe("Library");
-    expect(placeFor("/periodicals/entries/en1")).toBe("Periodicals");
+    expect(placeFor("/periodicals/entries/en1")).toBe("Feeds");
     expect(placeFor("/encyclopedia/pg1")).toBe("Encyclopedia");
     expect(placeFor("/desk/drafts/dr1")).toBe("Writing desk");
     expect(placeFor("/confirm")).toBe("Confirm it is you");
@@ -74,9 +74,9 @@ describe("the tab's title (#361)", () => {
     );
     // The next address, and its page does not know its thing yet.
     view.rerender(shell("/periodicals/entries/en1"));
-    expect(document.title).toBe("Periodicals · Ink & Wit");
+    expect(document.title).toBe("Feeds · Ink & Wit");
     view.unmount();
-    expect(document.title).toBe("Periodicals · Ink & Wit");
+    expect(document.title).toBe("Feeds · Ink & Wit");
   });
 
   it("names the form when signed out", async () => {

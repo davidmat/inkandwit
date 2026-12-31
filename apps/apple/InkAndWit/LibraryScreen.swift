@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Library's views (decision 850): Reading with Stacks and All beside it, and Reference.
+/// The Library's views (decision 850): Reading with Archive and All beside it, and Reference.
 enum LibraryView: String, CaseIterable, Identifiable {
     case reading, stacks, all, reference
 

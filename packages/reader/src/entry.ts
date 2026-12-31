@@ -1,5 +1,5 @@
 /**
- * What an entry of Periodicals attaches: which files get a player above its text, and the text
+ * What an entry of Feeds attaches: which files get a player above its text, and the text
  * without the players that stand there. The web app and the iPhone app show entries the same way.
  */
 import type { Block, Enclosure } from "@library/schema";

@@ -144,7 +144,7 @@ describe("Shell", () => {
     expect(names.slice(2)).toEqual([
       "Reading",
       "Reference",
-      "Periodicals",
+      "Feeds",
       "Librarian",
       "Bulletin",
       "Chat",
@@ -166,7 +166,7 @@ describe("Shell", () => {
     expect(tabs.getAllByRole("link").map((a) => a.textContent?.trim())).toEqual([
       "Reading",
       "Reference",
-      "Periodicals",
+      "Feeds",
       "Librarian",
     ]);
     expect(tabs.getByRole("link", { name: "Librarian" }).getAttribute("aria-current")).toBe("page");
@@ -207,11 +207,11 @@ describe("Shell", () => {
     };
     await renderShell("/", a);
     expect(await screen.findByRole("link", { name: /^Reading\s*12\s*reading$/ })).toBeTruthy();
-    expect(await screen.findByRole("link", { name: /^Periodicals\s*7\s*unread$/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Feeds\s*7\s*unread$/ })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /^Bulletin\s*2\s*new$/ })).toBeTruthy();
     // The phone's tab bar has room for a dot, not a number; the number is still said (#378).
     const tabs = within(document.querySelector(".tabbar") as HTMLElement);
-    for (const name of ["Periodicals, 7 unread", "Librarian, 2 new on the Bulletin"]) {
+    for (const name of ["Feeds, 7 unread", "Librarian, 2 new on the Bulletin"]) {
       expect(tabs.getByRole("link", { name }).querySelector(".tab-dot"), name).toBeTruthy();
     }
     expect(tabs.getByRole("link", { name: "Reading" }).querySelector(".tab-dot")).toBeNull();
@@ -279,7 +279,7 @@ describe("Shell", () => {
     const second = vi.fn(async () => {});
     act(() => {
       notify({ text: "Marked “One” Done.", action: { label: "Undo", run: first } });
-      notify({ text: "Archived “Two” to the Stacks.", action: { label: "Undo", run: second } });
+      notify({ text: "Archived “Two”.", action: { label: "Undo", run: second } });
     });
     // The notices are in the page's content, where the shell draws them.
     const content = document.getElementById("content") as HTMLElement;

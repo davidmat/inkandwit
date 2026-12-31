@@ -117,7 +117,7 @@ export async function saveAll(
       // The API files repos and tools in Reference (decision 205) and the rest in Reading, and
       // answers a link already kept with its item where it is. A link the owner sent to the other
       // of the two shelves (`shelf`, given only for their own pick) is moved, as their own move;
-      // an item in the Stacks or finished stays where it is (one waiting offline has no item to
+      // an item in the Archive or finished stays where it is (one waiting offline has no item to
       // move yet).
       const filed = on ?? (type === "repo" || type === "tool" ? "reference" : "reading");
       const waiting = isWaiting(id);

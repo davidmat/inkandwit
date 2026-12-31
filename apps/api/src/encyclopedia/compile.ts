@@ -242,7 +242,7 @@ async function itemEvidence(
 function weightLabel(item: { shelf: Shelf; progress: string }): string {
   if (item.shelf === "done") return "Done: full weight";
   if (item.shelf === "reference") return "Reference: middle weight";
-  if (item.shelf === "stacks") return "in the Stacks: low weight";
+  if (item.shelf === "stacks") return "in the Archive: low weight";
   return item.progress === "unread" ? "unread: low weight" : "being read: low weight";
 }
 
@@ -397,7 +397,7 @@ export function outline(page: PageRow, extra = ""): string {
 export const PAGE_STYLE = `House style for every page, its title and its summary:
 - Write like a good encyclopedia entry: about the subject, never about the library. State each point directly, once, in plain words. Short sentences; no filler, hedging, throat-clearing or recaps.
 - The summary is one line that says what the subject is or claims, not what the sources are. The lead (the text before the first heading) does the same in one to three sentences.
-- Never mention the owner, "you", highlights, notes, captures, key points, summaries, items, saving, the library, or a source's reading state (unread, being read, Done, Reference, Stacks). Not "the owner highlighted", "a saved post covers", "known only from key points", "the library holds". Citations already say where each claim comes from.
+- Never mention the owner, "you", highlights, notes, captures, key points, summaries, items, saving, the library, or a source's reading state (unread, being read, Done, Reference, Archive). Not "the owner highlighted", "a saved post covers", "known only from key points", "the library holds". Citations already say where each claim comes from.
 - Headings name the subject matter, never a source or its state: "Careers and teams", not "Careers (owner's highlights)" or "Harness engineering (unread)". A section is never repeated under a second heading.
 - Attribute an opinion to its author ("Huntley argues that ..."), a fact to no one. Quote only when the wording itself matters.
 - Prefer a short list to a long paragraph when listing things. A page is as long as its material needs and no longer.`;

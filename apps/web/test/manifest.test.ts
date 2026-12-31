@@ -43,7 +43,7 @@ describe("the web app manifest", () => {
       ["Add", "/share"],
       ["Search", "/search"],
       ["Chat", "/chat"],
-      ["Periodicals", "/periodicals"],
+      ["Feeds", "/periodicals"],
     ]);
     expect(manifest.screenshots.map((s) => s.form_factor)).toEqual(["wide", "narrow"]);
     expect(manifest.launch_handler).toEqual({ client_mode: ["navigate-existing", "auto"] });

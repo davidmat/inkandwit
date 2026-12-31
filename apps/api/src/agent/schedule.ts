@@ -2,7 +2,7 @@
  * When the Librarian runs on a schedule (decision 36): the cron trigger calls this every 15
  * minutes. A user whose daily review is due gets one, and a discovery run on the web once a week
  * (decision 186; a day it is skipped, as when the budget is past 80%, the next review tries
- * again); a user with unread Periodicals entries gets a reading run at most once an hour.
+ * again); a user with unread feed entries gets a reading run at most once an hour.
  * Operation ids make a repeated call the same run. `force` (the portal's "Run now", decision
  * 370) treats every account as due, with no limit on how many; the operation ids still allow one review a day, one discovery
  * a week and one reading an hour.

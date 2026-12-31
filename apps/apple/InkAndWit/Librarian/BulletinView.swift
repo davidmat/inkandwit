@@ -353,7 +353,7 @@ extension CardKind {
 extension AcquisitionOrigin {
     var words: String {
         switch self {
-        case .periodicals: "From Periodicals"
+        case .periodicals: "From Feeds"
         case .reference: "Cited in a highlight"
         case .webSearch: "Found on the web"
         default: ""

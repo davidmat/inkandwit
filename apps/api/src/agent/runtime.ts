@@ -14,7 +14,7 @@ export type AgentTask =
   /** The daily queue review, then optional insights. */
   /** `always`: an admin's "Run now", which does not ask whether there is anything to do. */
   | { kind: "review"; always?: boolean }
-  /** Read new Periodicals entries and promote picks to Acquisitions. */
+  /** Read new feed entries and promote picks to Acquisitions. */
   | { kind: "periodicals" }
   /** Search the web on the owner's Topics and suggest what is worth it (decision 186). */
   | { kind: "discover" }

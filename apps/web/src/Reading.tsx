@@ -138,8 +138,8 @@ export function ReadingSetting() {
       </div>
       <p>
         <small>
-          For articles in the reader and in Periodicals. Narrow lines hold about 66 characters, wide
-          ones about 80, where the window has room for them. Also under More in the reader.
+          For articles in the reader and in Feeds. Narrow lines hold about 66 characters, wide ones
+          about 80, where the window has room for them. Also under More in the reader.
         </small>
       </p>
       <label className="check">

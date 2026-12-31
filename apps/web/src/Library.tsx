@@ -42,7 +42,7 @@ export const SHELF_LABEL: Record<Shelf, string> = {
   reading: "Reading",
   reference: "Reference",
   done: "Done",
-  stacks: "Stacks",
+  stacks: "Archive",
 };
 
 /** The Library's views, as tabs: a shelf each except Done, and All, which includes Done. */
@@ -66,9 +66,9 @@ const VIEWS: { view: LibraryView; label: string; empty: string; emptyTouch?: str
   },
   {
     view: "stacks",
-    label: "Stacks",
+    label: "Archive",
     empty:
-      "Nothing in the Stacks. What you archive, or leave untouched for 30 days, is kept here and stays searchable.",
+      "Nothing in the Archive. What you archive, or leave untouched for 30 days, is kept here and stays searchable.",
   },
   {
     view: "all",
@@ -274,7 +274,7 @@ export function movesFor(shelf: Shelf): { to: Shelf; label: string }[] {
 
 const MOVED: Record<Shelf, string> = {
   done: "Marked “%” Done.",
-  stacks: "Archived “%” to the Stacks.",
+  stacks: "Archived “%”.",
   reference: "Kept “%” as reference.",
   reading: "Moved “%” to Reading.",
 };
@@ -440,7 +440,7 @@ function typing(event: KeyboardEvent) {
 
 /**
  * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
- * (Reading, Stacks, All) and Up next beside Reading; and Reference, one list of its own. Newest
+ * (Reading, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
  * save first. Rows are quiet (decision 300): title, source,
  * age and progress, with the primary move on hover or focus and the rest under More. `j` and `k`
  * move along the rows, `e` marks the focused row Done and `a` archives it.

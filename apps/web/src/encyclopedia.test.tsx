@@ -933,7 +933,7 @@ describe("a page", () => {
     render(<EncyclopediaPage api={api} pageId="p1" />);
     await flush();
     const comments = screen.getByRole("region", { name: "Comments" });
-    expect(within(comments).getByText(/Archived to the Stacks/)).toBeTruthy();
+    expect(within(comments).getByText(/Archived/)).toBeTruthy();
     fireEvent.click(within(comments).getByRole("button", { name: "Delete" }));
     await flush();
     expect(api.deleteItem).toHaveBeenCalledWith("item1");

@@ -34,7 +34,7 @@ extension Shelf {
         case .reading: "Reading"
         case .reference: "Reference"
         case .done: "Done"
-        case .stacks: "Stacks"
+        case .stacks: "Archive"
         default: rawValue.capitalized
         }
     }

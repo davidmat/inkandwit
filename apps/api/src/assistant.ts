@@ -278,7 +278,7 @@ export class AssistantActions {
     return { ok: true, activityId, itemId: accepted.itemId };
   }
 
-  /** Saves a Periodicals entry as an item; saving it again returns the same item. */
+  /** Saves a feed entry as an item; saving it again returns the same item. */
   async saveEntry(
     entryId: string,
     reason?: string,
@@ -297,7 +297,7 @@ export class AssistantActions {
             action: "save_entry",
             targetType: "item",
             targetId: item.id,
-            summary: `Saved “${clip(entry.title ?? entry.url)}” from Periodicals`,
+            summary: `Saved “${clip(entry.title ?? entry.url)}” from Feeds`,
             reason: this.reasonOf(reason),
             undo: [
               // An item the owner already kept stays when the save is undone (decision 752).

@@ -892,14 +892,14 @@ function CommentForm({
 }
 
 const MOVED: Record<CommentMove["action"], string> = {
-  archive_item: "Archived to the Stacks",
+  archive_item: "Archived",
   mark_done: "Marked Done",
   move_to_deleted: "Moved to Deleted",
 };
 
 /**
  * The items the Librarian moved for a comment, each with Undo, and Delete for one it archived
- * (walkthrough 5: the deprecated repo goes to the Stacks, and Delete is one button away).
+ * (walkthrough 5: the deprecated repo goes to the Archive, and Delete is one button away).
  */
 function CommentMoves({
   api,
@@ -1052,7 +1052,7 @@ const SHELF_DONE: Record<Shelf, string> = {
   reading: "Moved back to Reading.",
   reference: "Kept as reference.",
   done: "Marked Done.",
-  stacks: "Archived to the Stacks.",
+  stacks: "Archived.",
 };
 
 /** A source page's item and its own actions (decision 224). */
@@ -1328,7 +1328,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           ) : null}
           {page.unreadOnly ? (
             <p className="notice" role="note">
-              Everything this page cites is still unread or in the Stacks: it is a first sketch.
+              Everything this page cites is still unread or in the Archive: it is a first sketch.
             </p>
           ) : null}
           {page.item ? (

@@ -6,7 +6,7 @@
 
 /**
  * The API reads that are kept on the device: what is read (items, highlights, Collections, the
- * Encyclopedia, Periodicals, the Bulletin, the Writing desk) and `/me`, which tells the worker
+ * Encyclopedia, Feeds, the Bulletin, the Writing desk) and `/me`, which tells the worker
  * who is signed in. Anything else is never kept, so a new route stays off the device until it
  * is added here; a test fails until every GET in the contract is in one of the two lists.
  */

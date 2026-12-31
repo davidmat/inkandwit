@@ -382,7 +382,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     answerComment,
     instructed(
       "archive_item",
-      "Archive an item to the Stacks, only when the owner's comment or Chat message tells you to. Never permanent.",
+      "Archive an item, only when the owner's comment or Chat message tells you to. Never permanent.",
       (a, id, words) => a.moveToShelf(id, "stacks", words),
     ),
     instructed(

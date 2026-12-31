@@ -5,6 +5,7 @@
  * changes nothing. The cursor is the API's own: a client keeps it and gives it back as it came, and
  * one the API does not know starts from the beginning.
  */
+
 import type { SyncGone, SyncPage, SyncText } from "@library/schema";
 import type { HighlightRow, NoteRow } from "./highlights";
 import { HIGHLIGHT_COLUMNS, NOTE_COLUMNS, toHighlight, toNote } from "./highlights";
@@ -29,7 +30,7 @@ type Part = (typeof PARTS)[number];
 type Row = { id: string };
 
 const prefixed = (columns: string) => columns.replace(/\w+/g, "t.$&");
-/** Still in Periodicals (at `?`). One that expires is not said again: a phone knows when it does. */
+/** Still in Feeds (at `?`). One that expires is not said again: a phone knows when it does. */
 const THERE = "t.state != 'expired' AND t.expires_at > ?";
 
 /** Where the things of a part are, as `t`, and by what they are read, the newest first. */
@@ -188,7 +189,7 @@ async function since(db: D1Database, userId: string, cursor: number): Promise<Sy
   };
 }
 
-/** These things as they are now, without those that are deleted or left Periodicals. */
+/** These things as they are now, without those that are deleted or left Feeds. */
 async function asTheyAre(
   db: D1Database,
   userId: string,

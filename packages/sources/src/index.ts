@@ -1,5 +1,5 @@
 /**
- * Source connectors and the registry Periodicals reads them from. Adding a kind of source is
+ * Source connectors and the registry Feeds reads them from. Adding a kind of source is
  * adding its connector to `connectors` below; nothing outside this package names a connector.
  */
 import type { ConnectorInfo } from "@library/schema";
@@ -48,7 +48,7 @@ export function connectorList(): ConnectorInfo[] {
 }
 
 /**
- * What an address pasted into Add is to Periodicals (decision 851): the first connector that
+ * What an address pasted into Add is to Feeds (decision 851): the first connector that
  * recognises it, as the source itself or as a page that names one; null when none does.
  */
 export async function recognise(

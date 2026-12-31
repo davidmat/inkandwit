@@ -1230,7 +1230,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The kinds of source Periodicals can subscribe to */
+        /** The kinds of source Feeds can subscribe to */
         get: operations["connectors"];
         put?: never;
         post?: never;
@@ -1369,7 +1369,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Periodicals entries */
+        /** Feed entries */
         get: operations["entries"];
         put?: never;
         post?: never;

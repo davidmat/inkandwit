@@ -317,7 +317,7 @@ export function AddDialog({
               <PlaceLink href="/reference" label="Open Reference" close={close} />
             ) : null}
             {toPeriodicals ? (
-              <PlaceLink href="/periodicals" label="Open Periodicals" close={close} />
+              <PlaceLink href="/periodicals" label="Open Feeds" close={close} />
             ) : null}
           </p>
         ) : null}
@@ -326,7 +326,7 @@ export function AddDialog({
             {busy ? "Saving…" : count > 1 ? `Save ${count}` : "Save"}
           </button>
           <span className="meta">
-            Links go to Reading, repos and tools to Reference, and feeds to Periodicals.
+            Links go to Reading, repos and tools to Reference, and feeds to Feeds.
           </span>
         </div>
       </form>

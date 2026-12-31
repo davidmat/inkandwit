@@ -124,7 +124,7 @@ describe("the tab's title (#361)", () => {
   const TITLES: [path: string, title: string | RegExp][] = [
     ["/", "Reading · Ink & Wit"],
     ["/reference", "Reference · Ink & Wit"],
-    ["/?shelf=stacks", "Stacks · Reading · Ink & Wit"],
+    ["/?shelf=stacks", "Archive · Reading · Ink & Wit"],
     ["/?shelf=all", "All · Reading · Ink & Wit"],
     ["/share", "Library · Ink & Wit"],
     ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
@@ -152,18 +152,18 @@ describe("the tab's title (#361)", () => {
     ["/desk", "Writing desk · Ink & Wit"],
     ["/desk/drafts/dr1", "Software that leaves you alone · Writing desk · Ink & Wit"],
     ["/search", "Search · Ink & Wit"],
-    ["/periodicals", "Periodicals · Ink & Wit"],
-    ["/periodicals?view=all", "Periodicals · Ink & Wit"],
-    ["/periodicals/folders/Engineering?view=all", "Engineering · Periodicals · Ink & Wit"],
-    ["/periodicals/sources/src2?view=unread", "Ink & Switch · Periodicals · Ink & Wit"],
+    ["/periodicals", "Feeds · Ink & Wit"],
+    ["/periodicals?view=all", "Feeds · Ink & Wit"],
+    ["/periodicals/folders/Engineering?view=all", "Engineering · Feeds · Ink & Wit"],
+    ["/periodicals/sources/src2?view=unread", "Ink & Switch · Feeds · Ink & Wit"],
     [
       "/periodicals/entries/en1?view=unread",
-      "Prompt injection is still unsolved · Periodicals · Ink & Wit",
+      "Prompt injection is still unsolved · Feeds · Ink & Wit",
     ],
-    ["/periodicals/entries/en5?view=all", "How the brain keeps time · Periodicals · Ink & Wit"],
-    ["/periodicals/entries/en4?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
-    ["/periodicals/entries/en6?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
-    ["/periodicals/entries/en9?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
+    ["/periodicals/entries/en5?view=all", "How the brain keeps time · Feeds · Ink & Wit"],
+    ["/periodicals/entries/en4?view=all", /^[^·]+ · Feeds · Ink & Wit$/],
+    ["/periodicals/entries/en6?view=all", /^[^·]+ · Feeds · Ink & Wit$/],
+    ["/periodicals/entries/en9?view=all", /^[^·]+ · Feeds · Ink & Wit$/],
     ["/membership", "Membership · Ink & Wit"],
     ["/membership?section=librarian", "The Librarian · Membership · Ink & Wit"],
     ["/membership?section=about-you", "About you · Membership · Ink & Wit"],
@@ -419,7 +419,7 @@ describe("the focus ring and placeholders (#373)", () => {
   });
 });
 
-describe("Periodicals has room to read (#357, #376)", () => {
+describe("Feeds has room to read (#357, #376)", () => {
   /**
    * The open entry's text column, toolbar and title, as laid out. The entry's text is drawn after
    * the page has settled, later still on a busy machine, so the measure waits for its first
@@ -996,7 +996,7 @@ describe("the activity log is read by day and by place (#369)", () => {
           "Archived “Ten predictions for the browser in 2027”",
           "Saved “Notes on the new MCP authorization spec”",
           "Tagged 3 items “local-first”",
-          "Moved “A field guide to sync engines” to the Stacks",
+          "Moved “A field guide to sync engines” to the Archive",
           "Merged Topic “LLM agents” into “AI agents”",
         ]);
       await page.getByRole("combobox", { name: "By" }).selectOption("assistant");
@@ -1143,7 +1143,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
       const contents = page.getByRole("navigation", { name: "Membership sections" });
       const current = contents.locator('[aria-current="page"]');
       expect(await current.textContent()).toBe("About you");
-      // The part that is shown is marked as the open source is in Periodicals: raised, with a line.
+      // The part that is shown is marked as the open source is in Feeds: raised, with a line.
       const drawn = await current.evaluate((link) => {
         const style = getComputedStyle(link);
         return { fill: style.backgroundColor, line: style.boxShadow };
@@ -1678,7 +1678,7 @@ describe("the Library's states keep their place (#382)", () => {
         });
         const ready = await drawn();
         expect(unsettled.upNext?.[3], size).toBe((ready.upNext?.[3] ?? 0) + 37);
-        expect(ready.tabs, size).toEqual(["Reading 9", "Stacks 2", "All 15"]);
+        expect(ready.tabs, size).toEqual(["Reading 9", "Archive 2", "All 15"]);
         expect(ready.place, size).toBe(false);
         expect(ready.cards, size).toBe(5);
 
@@ -2130,9 +2130,9 @@ describe("a Collection reads like a page of the Library (#389)", () => {
   });
 });
 
-describe("Periodicals, screen by screen (#469)", () => {
+describe("Feeds, screen by screen (#469)", () => {
   it("says once that nothing could be loaded, and keeps an imported feed's name whole on a phone", async () => {
-    // Nothing of Periodicals answers: its title over one failure with one Try again, at the
+    // Nothing of Feeds answers: its title over one failure with one Try again, at the
     // list's address and at an entry's. The pass found the failure up to three times side by side.
     for (const name of ["periodicals", "periodicals-entry"]) {
       for (const size of ["desktop", "phone"] as const) {
@@ -2698,7 +2698,7 @@ describe("Membership, the account and the signed-out card, screen by screen (#46
   });
 });
 
-describe("Periodicals says a thing once, and its steps keep their place (#386)", () => {
+describe("Feeds says a thing once, and its steps keep their place (#386)", () => {
   /** A size token as the page resolves it, in pixels. */
   const sized = (page: Page, name: string) =>
     page.evaluate((property) => {
@@ -3224,7 +3224,7 @@ describe("the Library's small things (#391)", () => {
 });
 
 describe("the phone's tab bar says where something is new (#378)", () => {
-  it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
+  it("marks Feeds and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {
       const page = await harness.open(named("library-reading"), "phone", theme, "ready");
       try {
@@ -3252,7 +3252,7 @@ describe("the phone's tab bar says where something is new (#378)", () => {
           );
         }
         const link = page.locator('.tabbar a[href="/periodicals"]');
-        expect(await link.textContent()).toMatch(/^Periodicals, \d+ unread$/);
+        expect(await link.textContent()).toMatch(/^Feeds, \d+ unread$/);
       } finally {
         await page.close();
       }
@@ -3339,7 +3339,7 @@ const edge = (page: Page) =>
     };
     const at = root?.getBoundingClientRect();
     return {
-      // Periodicals runs its panes from edge to edge; the reader centres its text while the
+      // Feeds runs its panes from edge to edge; the reader centres its text while the
       // details are closed. Every other page starts at the edge.
       kind: root?.matches(".periodicals")
         ? "panes"
@@ -3752,7 +3752,7 @@ describe("pink is Add and what is the member's own (#363)", () => {
 
   it("prints links in the ink in both themes, never in pink", async () => {
     for (const theme of THEMES) {
-      // The Stacks end on a link in a sentence: "Deleted items wait in Deleted…".
+      // The Archive ends on a link in a sentence: "Deleted items wait in Deleted…".
       const page = await harness.open(named("library-stacks"), "desktop", theme, "ready");
       try {
         const [red, , blue] = parse(
@@ -4099,7 +4099,7 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
         times.filter((time) => time.lines > 1).map((time) => `${time.name}: ${time.text}`),
         size,
       ).toEqual([]);
-      // The Library, Periodicals, the Bulletin, Chat, the Encyclopedia, the Writing desk, the
+      // The Library, Feeds, the Bulletin, Chat, the Encyclopedia, the Writing desk, the
       // activity log and the Librarian's runs all say when.
       for (const place of [
         "library-reading",

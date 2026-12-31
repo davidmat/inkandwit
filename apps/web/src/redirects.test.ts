@@ -18,7 +18,7 @@ describe("retired addresses", () => {
     expect(at.search).toEqual({});
   });
 
-  it("send the Stacks page to the Library's Stacks tab", async () => {
+  it("send the Archive page to the Library's Archive tab", async () => {
     const at = await land("/stacks");
     expect(at.pathname).toBe("/");
     expect(at.search).toEqual({ shelf: "stacks" });

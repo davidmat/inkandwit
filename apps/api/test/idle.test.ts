@@ -44,7 +44,7 @@ async function seenAt(userId: string): Promise<number | null> {
 const setSeen = (userId: string, at: number | null) =>
   env.DB.prepare("UPDATE users SET seen_at = ? WHERE id = ?").bind(at, userId).run();
 
-/** A page of the Encyclopedia and an unread Periodicals entry, stored directly. */
+/** A page of the Encyclopedia and an unread feed entry, stored directly. */
 async function pageAndEntry(userId: string, at: number) {
   const sourceId = newId();
   await env.DB.batch([

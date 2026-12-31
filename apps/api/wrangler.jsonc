@@ -13,7 +13,7 @@
   // its address, which is where search words and a file's name travel. No traces: the span of a
   // fetch holds its whole address, and this Worker fetches the pages its members save.
   "observability": { "enabled": true, "redact_query_string": true },
-  // Periodicals: queues due source checks and expires entries (decision 150).
+  // Feeds: queues due source checks and expires entries (decision 150).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
     "ENVIRONMENT": "local",

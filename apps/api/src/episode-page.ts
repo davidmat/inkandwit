@@ -2,7 +2,7 @@
  * A podcast episode written as a page of its own (decision 852): its title, show, date and notes,
  * with its audio named the way an episode's own page names it (`og:audio`), so the extractor makes
  * it an audio item that plays and is transcribed. Used for an episode found in Apple's directory
- * and for a Periodicals entry that carries its audio as an enclosure.
+ * and for a feed entry that carries its audio as an enclosure.
  */
 
 export interface Episode {

@@ -352,7 +352,7 @@ extension Library {
     }
 }
 
-// MARK: Periodicals
+// MARK: Feeds
 
 extension Library {
     /// Subscribes, which only the API can: it reads the source.

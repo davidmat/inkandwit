@@ -24,7 +24,7 @@ const activity = (over: Partial<Activity>): Activity => ({
   action: "move_to_stacks",
   targetType: "item",
   targetId: "i1",
-  summary: "Moved “Forgotten essay” to the Stacks",
+  summary: "Moved “Forgotten essay” to the Archive",
   reason: "Untouched for 90 days.",
   undoneAt: null,
   createdAt: AT,
@@ -64,10 +64,10 @@ describe("the activity log", () => {
       undo,
     };
     render(<ActivityPage api={api} />);
-    expect(await screen.findByText("Moved “Forgotten essay” to the Stacks")).toBeTruthy();
+    expect(await screen.findByText("Moved “Forgotten essay” to the Archive")).toBeTruthy();
     expect(screen.getByText(/Untouched for 90 days/)).toBeTruthy();
     fireEvent.click(
-      screen.getByRole("button", { name: "Undo: Moved “Forgotten essay” to the Stacks" }),
+      screen.getByRole("button", { name: "Undo: Moved “Forgotten essay” to the Archive" }),
     );
     expect(await screen.findByText("Undone")).toBeTruthy();
     expect(undo).toHaveBeenCalledWith("x1");
@@ -150,7 +150,7 @@ describe("the activity log's filters", () => {
     expect(screen.queryByText("Revised one")).toBeNull();
     expect(list).toHaveBeenLastCalledWith(undefined, { about: "library" });
     // Both at once, and a choice that finds nothing keeps the filters to choose again.
-    fireEvent.click(screen.getByRole("button", { name: "Periodicals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Feeds" }));
     fireEvent.change(screen.getByRole("combobox", { name: "By" }), {
       target: { value: "publicist" },
     });
@@ -320,8 +320,8 @@ describe("Membership", () => {
     expect(screen.queryByRole("heading", { name: "Your membership card" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Keyboard shortcuts" })).toBeTruthy();
     expect(screen.getByText("Open the focused row")).toBeTruthy();
-    // Periodicals' keys are listed too (epic #152).
-    expect(screen.getByRole("heading", { name: "In Periodicals" })).toBeTruthy();
+    // Feeds' keys are listed too (epic #152).
+    expect(screen.getByRole("heading", { name: "In Feeds" })).toBeTruthy();
     expect(screen.getByText("Check for new entries")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
     expect(document.title).toMatch(/^This device · /);

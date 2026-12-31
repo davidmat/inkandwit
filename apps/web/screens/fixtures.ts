@@ -1431,7 +1431,7 @@ export const CARDS: Card[] = [
       {
         activityId: "ac10",
         summary:
-          "Moved “Ten predictions for the browser in 2027” to the Stacks (untouched for 31 days)",
+          "Moved “Ten predictions for the browser in 2027” to the Archive (untouched for 31 days)",
         undone: false,
       },
       {
@@ -1584,7 +1584,7 @@ export const CHAT: ChatMessage[] = [
     id: "m4",
     author: "librarian",
     replyTo: "m3",
-    body: "Done: “Ten predictions for the browser in 2027” is in the Stacks. You can undo it from Activity.",
+    body: "Done: “Ten predictions for the browser in 2027” is in the Archive. You can undo it from Activity.",
     steps: ["Archived “Ten predictions for the browser in 2027”"],
     createdAt: NOW - HOUR + 20_000,
   }),
@@ -1895,7 +1895,7 @@ const UPKEEP: Activity[] = [
 
 /**
  * The log of three days: an item's change among a morning of upkeep, changes by the Publicist
- * and an assistant, a source in Periodicals, and one change that was undone.
+ * and an assistant, a source in Feeds, and one change that was undone.
  */
 export const ACTIVITY: Activity[] = [
   activity({
@@ -1959,7 +1959,7 @@ export const ACTIVITY: Activity[] = [
     id: "ac26",
     action: "move_to_stacks",
     targetId: "s2",
-    summary: "Moved “A field guide to sync engines” to the Stacks",
+    summary: "Moved “A field guide to sync engines” to the Archive",
     reason: "Untouched for 31 days",
     createdAt: NOW - 2 * DAY - 2 * HOUR,
   }),

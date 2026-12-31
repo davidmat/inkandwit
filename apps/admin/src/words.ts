@@ -32,7 +32,7 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   },
   agent: {
     name: "Librarian and Publicist",
-    does: "Runs the daily review, reads Periodicals, proposes Acquisitions, answers in the Bulletin, and writes pitches and drafts.",
+    does: "Runs the daily review, reads the feeds, proposes Acquisitions, answers in the Bulletin, and writes pitches and drafts.",
   },
   repair: {
     name: "Extraction repair",
@@ -91,7 +91,7 @@ export const JOBS: Record<
     },
   },
   periodicals: {
-    name: "Periodicals",
+    name: "Feed checks",
     does: "Checks the sources that are due and lets unsaved entries expire after 30 days. Run now checks every source not checked in the last 5 minutes.",
     counts: {
       stores: STORES_ASKED,
@@ -102,7 +102,7 @@ export const JOBS: Record<
   },
   librarian: {
     name: "The Librarian",
-    does: "The daily review, the weekly look on the web for Acquisitions, and an hourly read of new Periodicals entries. Run now runs them for every account; each still happens once a day, week or hour.",
+    does: "The daily review, the weekly look on the web for Acquisitions, and an hourly read of new feed entries. Run now runs them for every account; each still happens once a day, week or hour.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,
@@ -271,7 +271,7 @@ export const FAILURES: Record<FailureKind, string> = {
 /** What the Librarian's and the Publicist's kinds of run are called. Another kind keeps its word. */
 export const RUNS: Record<string, string> = {
   review: "Daily review",
-  periodicals: "Periodicals read",
+  periodicals: "Feeds read",
   discover: "Discovery",
   references: "References followed",
   chat: "Chat answer",
@@ -313,7 +313,7 @@ export const INTEGRATION_WORDS: Record<
   podcasts: {
     name: "Podcast directory",
     does: "Looks up an episode linked from Apple Podcasts in Apple's public directory, which needs no key, to find its audio file, title, show and notes, so the episode is saved as audio with a player and a transcript (decision 852).",
-    off: "A link to an episode on Apple Podcasts is read as a web page, which plays nothing: it is saved as a page, without its audio or a transcript. Links from other podcast apps, and episodes from Periodicals, are not affected.",
+    off: "A link to an episode on Apple Podcasts is read as a web page, which plays nothing: it is saved as a page, without its audio or a transcript. Links from other podcast apps, and episodes from feeds, are not affected.",
   },
   transcripts: {
     name: "Transcripts",
