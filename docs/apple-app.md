@@ -42,7 +42,7 @@ A page that could not be read says why, with **Try again** and **Open the page**
 
 An item that has no player here, and a PDF whose pages cannot be drawn, still offer the place they came from.
 
-The account sheet, behind the button at the top left of every tab, holds what the tab bar has no place for (decision 1114), and signs out:
+The account sheet, behind the button at the top left of every tab, opens with the membership card (decision 1127). It is the web app's holographic card drawn natively (`InkAndWit/More/HoloCard.swift`): it tilts and its foil moves as the phone is turned, it drifts slowly when the phone lies still, and a press turns it over. The way the phone is held counts as face on, and is learned again within seconds. With Reduce Motion it is flat and still. Under it the sheet holds what the tab bar has no place for (decision 1114), and signs out:
 
 - **Collections** lists them, makes one, and opens one to rename it, keep it from publication, take an item out or remove it. An item is put in its Collections from the reader's More or a long press in a list, with those the Librarian suggests first.
 - **Writing desk** has the Publicist's pitches, each with its claims and what they rest on, **Write a starter draft** and **Not interested**, and the member's drafts. A draft saves itself while it is written; a source's mark shows as its number, as on the web (decision 838), and Copy and Share leave the marks out. **Mark published** records a link and posts nothing.
@@ -67,6 +67,12 @@ The app holds no way to sign in of its own (decision 1102). **Sign in** opens th
 A custom scheme can be claimed by any app on a phone, which is why the code alone opens nothing: only the app that made the secret can use it (PKCE, RFC 7636). The session is a bearer token that starts with `app.` and lasts 180 days. It is kept in the Keychain of that phone alone and reaches no backup. Membership lists it under **Extension and assistants** as "iPhone app", with **Disconnect**; the app signs itself out with `DELETE /app/sessions`, after it took the phone off the member's devices for notifications. Signed out without a connection, it keeps that session apart in the Keychain, opens nothing with it, and does both once there is a connection. Like the extension's session it can change nothing about the account.
 
 The code is `apps/api/src/app-sign-in.ts` and `apps/apple/InkAndWit/AppModel.swift`.
+
+### Permission for AI
+
+After signing in the app asks one thing before it shows the library (decision 1126): whether parts of it may go to the companies whose models read it. It names each company and what it gets, the same ones as [the privacy records](privacy-records.md). Until the member presses **Allow** the app reads nothing, sends nothing and saves nothing from the share sheet. **Don't allow** signs the phone out. Membership shows the list again under **AI and your library**, where the permission is taken back, which signs the phone out too. The permission belongs to the phone and ends with the session. It is `Shared/Permission.swift`: a company added there, or one that gets more than before, raises `Permission.version`, and everybody is asked again.
+
+Membership also links the privacy policy, the terms and support, and leads to the web app for deleting the account. Notifications are offered there only while the API can send them.
 
 ## Saving from other apps
 
@@ -132,6 +138,8 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 The workflow **iPhone app** builds the app and runs its tests in a simulator on GitHub's Mac runner, on every pull request that touches it (decision 1101). It signs nothing and publishes nothing; the workflow **TestFlight** does, by hand ([Operations](operations.md#testflight), decision 1118). A test that failed is run once more in an app started anew, because a hosted Mac now and then stops answering for a minute; what fails twice fails the check. A failure is written as an annotation on the pull request.
 
 The tests and the pictures use the demo library, which is made from the web app's own screen fixtures (`scripts/demo.ts`) and is only in the staging build. To see the screens a change draws, add the label `pictures` to the pull request: the workflow commits them to `apps/apple/screenshots/`. That commit starts no checks by itself; the next push does.
+
+The same label draws the App Store's pictures, in `apps/apple/screenshots/store/`, at the full size of the largest iPhone (1320 by 2868 pixels), and the same screens on an iPad. They show a library of made-up works (`scripts/store-demo.ts`, `-demo YES -store YES`), because Apple asks for the rights to everything in a picture: never put a real title, person or publication there.
 
 On a Mac with Xcode 26 or later:
 

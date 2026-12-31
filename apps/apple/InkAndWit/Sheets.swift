@@ -112,21 +112,31 @@ struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var path = MorePlace.first
-    @State private var isLeaving = false
-    @State private var unsaved = 0
+    @State private var membership: MembershipModel
+
+    init(library: Library) {
+        _membership = State(wrappedValue: MembershipModel(library: library))
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Group {
-                    Section {
-                        VStack(alignment: .leading, spacing: 4) {
+                // Whose library this is. Not a row: a list clips one to its section's corners.
+                Section {
+                } header: {
+                    Group {
+                        if let card = membership.card {
+                            HoloCard(card: card).cardRoom()
+                        } else {
                             Text(app.me?.name ?? "Your library").font(.heading)
-                            Text(AppEnvironment.web.host() ?? "").font(.meta)
-                                .foregroundStyle(Ink.inkMuted)
+                                .foregroundStyle(Ink.ink)
                         }
-                        .foregroundStyle(Ink.ink)
                     }
+                    .frame(maxWidth: .infinity)
+                    .textCase(nil)
+                    .listRowInsets(EdgeInsets())
+                }
+                Group {
                     Section {
                         ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
                             place in
@@ -141,28 +151,7 @@ struct AccountSheet: View {
                         }
                     }
                     Section {
-                        Button("Sign out", role: .destructive) {
-                            isLeaving = true
-                            Task {
-                                unsaved = await app.stillWaiting()
-                                if unsaved == 0 { await app.signOut() }
-                            }
-                        }
-                        .alert(
-                            unsaved == 1
-                                ? "Something you did offline is not saved yet."
-                                : "\(unsaved) things you did offline are not saved yet.",
-                            isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
-                        ) {
-                            Button("Sign out and delete", role: .destructive) {
-                                Task { await app.signOut() }
-                            }
-                            Button("Stay signed in", role: .cancel) { isLeaving = false }
-                        } message: {
-                            Text("Ink & Wit saves them when you open it with a connection.")
-                        }
-                        .foregroundStyle(Ink.danger)
-                        .disabled(isLeaving)
+                        SignOutButton()
                     } footer: {
                         Text(version)
                     }
@@ -183,6 +172,7 @@ struct AccountSheet: View {
         }
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
         .task { await app.loadMe() }
+        .task { await membership.load() }
     }
 
     private var version: String {

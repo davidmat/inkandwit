@@ -35,10 +35,14 @@ struct InkAndWitApp: App {
     private static func start() -> AppModel {
         #if DEBUG
             if let demo = DemoTransport.asked() {
+                let settings = DemoPhone.settings()
+                let permission = Permission(settings: settings)
+                // The tests and the pictures look at the question: `-asks YES`.
+                if !UserDefaults.standard.bool(forKey: "asks") { permission.give() }
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
                     demo: true, kept: Kept.inMemory(), files: Files.temporary(),
-                    phone: DemoPhone(), settings: DemoPhone.settings())
+                    phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif
         return AppModel()
@@ -49,7 +53,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if app.isSignedIn {
+        if app.isSignedIn, !app.isAllowed {
+            PermissionView()
+        } else if app.isSignedIn {
             Tabs(library: app.library).id(app.member)
         } else {
             SignInView()
@@ -93,7 +99,7 @@ struct Tabs: View {
             if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
         }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
-        .sheet(isPresented: $app.showsAccount) { AccountSheet() }
+        .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }
         .task(id: phase) {
             guard phase == .active else { return }
             if MorePlace.isAsked { app.showsAccount = true }

@@ -41,11 +41,20 @@ struct ShareTests {
 
     @Test func savesThePageAsSafariShowedIt() async {
         let door = StandIn { _ in (saved, 202) }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: nil)
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
         await model.save(.page(url: "https://example.com/a", html: "<p>here</p>"))
         #expect(model.state == .saved("Saved to Reading."))
         #expect(body(door.asked[0]) == ["url": "https://example.com/a", "html": "<p>here</p>"])
         #expect(door.asked[0].value(forHTTPHeaderField: "Authorization") == "Bearer app.secret")
+    }
+
+    @Test func nothingIsSentBeforeTheMemberAllowsAI() async {
+        let waiting = waiting()
+        let model = ShareModel(token: "app.secret", isAllowed: false, waiting: waiting)
+        await model.save(.page(url: "https://example.com/a", html: nil))
+        #expect(
+            model.state
+                == .refused("Open Ink & Wit and allow it to use AI first, then share this again."))
     }
 
     @Test func savesByItsAddressAPageTheAPIFindsTooLarge() async {
@@ -54,7 +63,7 @@ struct ShareTests {
             asked += 1
             return asked == 1 ? (#"{"error":"too large"}"#, 413) : (saved, 202)
         }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: nil)
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
         await model.save(.page(url: "https://example.com/a", html: "<p>here</p>"))
         #expect(model.state == .saved("Saved to Reading."))
         #expect(body(door.asked[1]) == ["url": "https://example.com/a"])
@@ -62,7 +71,7 @@ struct ShareTests {
 
     @Test func signedOutItAsksNothingAndKeepsNothing() async {
         let door = StandIn { _ in (saved, 202) }
-        let model = ShareModel(api: api(door), token: nil, waiting: waiting())
+        let model = ShareModel(api: api(door), token: nil, isAllowed: true, waiting: waiting())
         await model.save(.page(url: "https://example.com/a", html: nil))
         #expect(model.state == .refused("Open Ink & Wit and sign in first, then share this again."))
         #expect(door.asked.isEmpty)
@@ -71,7 +80,7 @@ struct ShareTests {
 
     @Test func saysALimitInTheAPIsWordsAndKeepsNothing() async {
         let door = StandIn { _ in (#"{"error":"That is enough for today."}"#, 403) }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: waiting())
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: waiting())
         await model.save(.page(url: "https://example.com/a", html: nil))
         #expect(model.state == .refused("That is enough for today."))
         #expect(!FileManager.default.fileExists(atPath: folder.path()))
@@ -83,7 +92,7 @@ struct ShareTests {
             if isOffline { throw URLError(.notConnectedToInternet) }
             return request.url?.path() == "/me" ? (me, 200) : (saved, 202)
         }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: waiting())
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: waiting())
         await model.save(.page(url: "https://example.com/a", html: "<p>here</p>"))
         #expect(model.state == .waiting)
 
@@ -190,7 +199,7 @@ struct ShareTests {
 
     @Test func uploadsAFileUnderItsName() async throws {
         let door = StandIn { _ in (saved, 202) }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: nil)
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
         await model.save(.file(try file("A paper & more.pdf"), .pdf))
         #expect(model.state == .saved("Saved to Reading."))
         #expect(
@@ -201,7 +210,7 @@ struct ShareTests {
 
     @Test func refusesWhatTheLibraryDoesNotTakeBeforeSendingIt() async throws {
         let door = StandIn { _ in (saved, 202) }
-        let model = ShareModel(api: api(door), token: "app.secret", waiting: nil)
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
         await model.save(.file(try file("Large.pdf", API.maxUpload + 1), .pdf))
         #expect(model.state == .refused("This file is too large. A file can be up to 95 MB."))
         await model.save(.otherFile)

@@ -354,6 +354,30 @@ struct KeptTests {
         #expect(kept.me == nil)
     }
 
+    @Test func thePermissionForAIEndsWithTheSession() async throws {
+        let server = Server()
+        server.save("a")
+        let name = "permission-test"
+        let settings = try #require(UserDefaults(suiteName: name))
+        settings.removePersistentDomain(forName: name)
+        defer { settings.removePersistentDomain(forName: name) }
+        let store = SessionStore(service: "app.inkandwit.test.permission")
+        #expect(store.write("app.secret"))
+        defer { store.delete() }
+        let api = API(base: URL(string: "https://api.example")!, transport: server)
+        let app = AppModel(
+            api: api, store: store, waiting: nil, kept: try open(),
+            permission: Permission(settings: settings))
+        #expect(app.isSignedIn)
+        #expect(!app.isAllowed)
+        app.allow()
+        #expect(app.isAllowed)
+        #expect(Permission(settings: settings).isGiven, "the share sheet reads it there")
+        await app.signOut()
+        #expect(!app.isAllowed)
+        #expect(!Permission(settings: settings).isGiven)
+    }
+
     @Test func aSessionEndedElsewhereLeavesOnlyWhatWaitsForTheSameMember() async throws {
         let server = Server()
         server.save("a")

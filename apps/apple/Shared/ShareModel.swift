@@ -23,13 +23,16 @@ final class ShareModel {
     private(set) var state = State.saving
     private let api: API
     private let waiting: Waiting?
+    private let isAllowed: Bool
 
     init(
-        api: API = API(), token: String? = SessionStore().read(), waiting: Waiting? = Waiting.shared,
+        api: API = API(), token: String? = SessionStore().read(),
+        isAllowed: Bool = Permission().isGiven, waiting: Waiting? = Waiting.shared,
         state: State = .saving
     ) {
         self.api = api
         self.waiting = waiting
+        self.isAllowed = isAllowed
         self.state = state
         api.token = token
     }
@@ -37,6 +40,10 @@ final class ShareModel {
     func save(_ shared: Shared) async {
         guard api.token != nil else {
             state = .refused("Open Ink & Wit and sign in first, then share this again.")
+            return
+        }
+        guard isAllowed else {
+            state = .refused("Open Ink & Wit and allow it to use AI first, then share this again.")
             return
         }
         do {

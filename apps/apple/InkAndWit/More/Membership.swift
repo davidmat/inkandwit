@@ -3,7 +3,7 @@ import SwiftUI
 /// The parts of Membership the app has itself; the account's own affairs are the web app's
 /// (docs/accounts.md).
 enum MembershipPart: String, CaseIterable, Identifiable {
-    case librarian, about, publicist, notifications
+    case librarian, about, publicist, notifications, ai
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .about: "About you"
         case .publicist: "The Publicist"
         case .notifications: "Notifications"
+        case .ai: "AI and your library"
         }
     }
 
@@ -22,6 +23,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .about: "What the Librarian knows about you."
         case .publicist: "What it may pitch, how often, and your notes to it."
         case .notifications: "Whether this iPhone says that the Bulletin has something new."
+        case .ai: "Which companies get what, and taking your permission back."
         }
     }
 
@@ -31,6 +33,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         case .publicist: SettingsScreen(part: .publicist)
         case .about: AboutScreen()
         case .notifications: NotificationsScreen()
+        case .ai: PermissionScreen()
         }
     }
 }
@@ -41,10 +44,13 @@ final class MembershipModel {
     private let library: Library
     private(set) var card: MembershipCard?
     private(set) var failure: Failure?
+    /// Whether the API can send the app notifications: until it can, they are not offered.
+    private(set) var hasNotifications: Bool
 
     init(library: Library) {
         self.library = library
         card = library.kept.last("card", as: MembershipCard.self)
+        hasNotifications = library.kept.last("push-key", as: PushKey.self)?.apps == true
     }
 
     func load() async {
@@ -54,6 +60,13 @@ final class MembershipModel {
         } catch let failure as Failure {
             self.failure = failure
         } catch {}
+        if let key = try? await library.read("push-key", { try await library.api.pushKey() }) {
+            hasNotifications = key.apps
+        }
+    }
+
+    var parts: [MembershipPart] {
+        MembershipPart.allCases.filter { $0 != .notifications || hasNotifications }
     }
 }
 
@@ -84,7 +97,7 @@ private struct MembershipPage: View {
                 // Not a row: a list clips one to its section's corners, and the card has its own.
                 Group {
                     if let card = model.card {
-                        PrintedCard(card: card).fixedSize(horizontal: false, vertical: true)
+                        HoloCard(card: card).cardRoom()
                     } else if let failure = model.failure {
                         FailureView(failure: failure) { await model.load() }
                     } else {
@@ -95,14 +108,26 @@ private struct MembershipPage: View {
                 .listRowInsets(EdgeInsets())
             }
             Section {
-                ForEach(MembershipPart.allCases) { part in
+                ForEach(model.parts) { part in
                     NavigationLink(value: MorePlace.part(part)) { row(part) }
+                }
+            }
+            .raisedRows()
+            Section("Your account") {
+                Link(destination: Self.address("account")) {
+                    Label("Delete your account", systemImage: "trash")
                 }
             }
             .raisedRows()
             Section("In the web app") {
                 ForEach(Self.onTheWeb, id: \.0) { id, words in
                     Link(destination: Self.address(id)) { Label(words, systemImage: "safari") }
+                }
+            }
+            .raisedRows()
+            Section("About Ink & Wit") {
+                ForEach(SitePage.allCases) { page in
+                    Link(destination: page.address) { Label(page.words, systemImage: "safari") }
                 }
             }
             .raisedRows()
@@ -125,53 +150,6 @@ private struct MembershipPage: View {
     static func address(_ part: String) -> URL {
         AppEnvironment.web.appending(path: "membership")
             .appending(queryItems: [URLQueryItem(name: "section", value: part)])
-    }
-}
-
-/// The membership card, as it is printed: whose it is, their number and what their library holds.
-private struct PrintedCard: View {
-    let card: MembershipCard
-
-    private var since: Date { Date(timeIntervalSince1970: card.memberSince / 1000) }
-    private var number: String {
-        "2\(Calendar.current.component(.year, from: since))\(String(format: "%05d", card.memberNumber))"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Ink & Wit").font(.heading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(card.name).font(.display(26, .extraBold, relativeTo: .title))
-                Text("Member since \(since.formatted(.dateTime.month(.wide).year()))").font(.meta)
-            }
-            ViewThatFits {
-                HStack(alignment: .top, spacing: 24) { figures }
-                VStack(alignment: .leading, spacing: 8) { figures }
-            }
-            Text(number).font(.meta).monospacedDigit()
-                .accessibilityLabel("Member number \(card.memberNumber)")
-        }
-        .foregroundStyle(Ink.ink)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .risoCard()
-        // Room for the offset.
-        .padding(.trailing, 5)
-        .padding(.bottom, 5)
-    }
-
-    @ViewBuilder private var figures: some View {
-        figure(card.items, "items")
-        figure(card.highlights, "highlights")
-        figure(card.pages, "pages")
-    }
-
-    private func figure(_ count: Int, _ words: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(count.formatted()).font(.heading)
-            Text(words).font(.meta)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
