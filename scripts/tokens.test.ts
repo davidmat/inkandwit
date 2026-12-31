@@ -117,6 +117,20 @@ describe("the tokens every surface prints", async () => {
     }
   });
 
+  it("keeps every ground, text and line a pure grey (decision 1200)", () => {
+    const neutral = ["paper", "paper-raised", "tint", "ink", "ink-reading", "ink-muted"].concat([
+      "ink-line",
+      "line-control",
+      "hairline",
+      "skeleton",
+    ]);
+    for (const name of neutral)
+      for (const scheme of ["light", "dark"] as const) {
+        const value = plain((tokens.get(name) as Record<Scheme, string>)[scheme]);
+        expect(value, `${name} in ${scheme}`).toMatch(/^#([0-9a-f]{2})\1\1$/);
+      }
+  });
+
   it("says in the tokens file that every surface prints the muted ink", async () => {
     const muted = JSON.stringify(JSON.parse(await read("docs/design/riso-tokens.json")));
     expect(muted).toContain("the connector's sign-in pages and the extension print these values");

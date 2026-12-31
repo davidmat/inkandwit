@@ -4,7 +4,7 @@
  * the front ink. It writes
  *
  *   apps/web/src/wordmark-path.ts   the outline as path data, drawn by `Wordmark.tsx`
- *   docs/design/wordmark.svg         blue on paper with the pink, for the docs and anywhere else
+ *   docs/design/wordmark.svg         black on paper with the pink, for the docs and anywhere else
  *   docs/design/wordmark-plate.svg   white on the plate with the pink
  *   apps/apple/.../Wordmark.imageset  the same without a ground, by day and by night, for the app
  *
@@ -20,9 +20,9 @@ import opentype from "opentype.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Riso tokens (docs/design/riso-tokens.json, light): ink, pink, paper, plate, on-plate. */
-const INK = "#1f3fb0";
+const INK = "#141414";
 const PINK = "#ff7fb6";
-const PAPER = "#f7f3ea";
+const PAPER = "#fafafa";
 const PLATE = "#2f5ae0";
 const ON_PLATE = "#ffffff";
 

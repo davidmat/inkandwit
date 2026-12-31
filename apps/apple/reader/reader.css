@@ -20,10 +20,10 @@
   /* The member's own step above or below that (`look` in reader.ts). */
   --step: 1;
   --size: calc(1.1rem * var(--step));
-  --text: light-dark(#1c1c1e, #ebebf0);
-  --quiet: light-dark(#636368, #a9a9b8);
-  --line: light-dark(rgb(60 60 67 / 0.2), rgb(200 200 220 / 0.24));
-  --fill: light-dark(rgb(120 120 128 / 0.12), rgb(140 140 170 / 0.22));
+  --text: var(--ink-reading);
+  --quiet: var(--ink-muted);
+  --line: var(--hairline);
+  --fill: var(--tint);
 }
 :root[data-face="sanFrancisco"] {
   --face: var(--sans);
@@ -35,8 +35,8 @@
 @media (prefers-contrast: more) {
   :root {
     --text: light-dark(#000, #fff);
-    --quiet: light-dark(#3a3a3e, #d8d8e2);
-    --line: light-dark(rgb(60 60 67 / 0.6), rgb(200 200 220 / 0.6));
+    --quiet: light-dark(#3a3a3a, #dadada);
+    --line: light-dark(#707070, #8f8f8f);
   }
 }
 
