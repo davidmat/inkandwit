@@ -122,7 +122,7 @@ Ink & Wit speaks like a good librarian at a small independent library: well read
 
 - Sentence case everywhere, except proper names of sections (Library, Encyclopedia, Bulletin) and the spaced capitals of the descriptor and the motto line.
 - Address the reader as "you". "Member" appears on the membership card and in brand writing. "User" and "owner" are for technical docs.
-- Buttons are verbs: Save, Add, Try again, Mark done.
+- Buttons are verbs: Save, Add, Try again, Mark as read.
 - Numbers as digits. Dates as DD/MM/YYYY in the docs.
 - British-neutral spelling: colour, organise, catalogue.
 - No emoji in the product. No sparkles for anything a model did.
