@@ -91,7 +91,8 @@ function loosePage(c: Context<PortalEnv>, title: string, status: 404 | 500, body
 
 /** A form sent without a session: what was typed is in this answer, to copy, and kept nowhere. */
 async function formWithoutSession(c: Context<PortalEnv>) {
-  const typed = await typedIn(c);
+  // A body that is no form is answered with the same page: there is nothing to show of it.
+  const typed = await typedIn(c).catch(() => ({}));
   // Set when the session was there at the start of this request.
   const admin = c.var.admin as PortalEnv["Variables"]["admin"] | undefined;
   return c.html(
