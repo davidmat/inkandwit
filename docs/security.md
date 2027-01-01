@@ -98,6 +98,8 @@ Only public addresses are asked, at every hop of a redirect, with a deadline and
 
 A saved page is not shown as a page. It becomes blocks of text, and the reader builds its own elements from those: no HTML of the page reaches the app, a link is `http`, `https` or `mailto` or is no link (`packages/reader/test/render.test.ts`). An inline drawing is cleaned, and a diagram is drawn into a picture (`apps/web/test/diagrams.test.ts`). A file is served with a policy under which nothing runs.
 
+An answer in Chat can repeat what a stranger wrote, in the part from outside the library above all. It is built from a short list of elements and never as HTML. A link in it is `http` or `https`, opens in a new tab and sends no word of where it was pressed; one with a name before an `@`, or whose words are the address of another site than it leads to, stays text (decision 1695, `apps/web/src/ChatText.test.tsx`).
+
 Behind that stands the web app's own policy (decision 1085): a script that got in all the same does not run, and could send nothing to another site (`apps/web/test/headers.test.ts`). A picture can still be asked of any site, so a site can see that a page of its own was opened; the reader's pictures come from the sites they were saved from. The service worker, which asks for those pictures to keep them for reading offline, has a policy of its own that lets it ask any site (decision 1181); it runs the app's own file alone. A site is not told where the request came from: the app's pages name themselves to no other site (`Referrer-Policy: no-referrer`, decision 1180), and only the frame of a YouTube or Vimeo player says which site it is in, because YouTube plays for no page that does not.
 
 ### When an agent reads it

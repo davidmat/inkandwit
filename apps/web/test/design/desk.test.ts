@@ -97,6 +97,43 @@ describe("the Writing desk and Search say a thing once (#389)", () => {
     }
   });
 
+  it("scrolls the page alone for a long draft, and keeps what is written in sight (#938)", async ({
+    expect,
+  }) => {
+    for (const size of ["phone", "desktop"] as const) {
+      const page = await harness.open(named("draft"), size, "light", "ready");
+      try {
+        const editor = page.getByRole("textbox", { name: "Draft" });
+        await editor.fill("A paragraph of an article that somebody writes here.\n\n".repeat(60));
+        const grown = await editor.evaluate((field: HTMLTextAreaElement) => ({
+          inside: field.scrollHeight - field.clientHeight,
+          taller: field.offsetHeight > window.innerHeight,
+        }));
+        expect(grown, size).toEqual({ inside: 0, taller: true });
+        // Writing on at its end, from where that end is at the window's foot.
+        await editor.press("End");
+        await editor.evaluate((field: HTMLTextAreaElement) => {
+          window.scrollBy(0, field.getBoundingClientRect().bottom - window.innerHeight);
+        });
+        for (let i = 0; i < 4; i++) await editor.press("Enter");
+        const under = await editor.evaluate(
+          (field: HTMLTextAreaElement) => field.getBoundingClientRect().bottom - window.innerHeight,
+        );
+        expect(under, size).toBeLessThanOrEqual(1);
+        // Writing in the middle of the text moves the page nowhere.
+        const before = await editor.evaluate((field: HTMLTextAreaElement) => {
+          field.setSelectionRange(400, 400);
+          window.scrollTo(0, 300);
+          return window.scrollY;
+        });
+        await page.evaluate(() => document.execCommand("insertText", false, "x"));
+        expect(await page.evaluate(() => window.scrollY), size).toBe(before);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   it("goes on with a draft of its own when it was changed elsewhere, on the same page (#934)", async ({
     expect,
   }) => {

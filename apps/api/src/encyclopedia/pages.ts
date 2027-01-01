@@ -23,6 +23,7 @@ import type {
 import { PAGE_OPENED } from "../groups";
 import { Highlights } from "../highlights";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "../library";
+import { titleQuery } from "../search";
 import { newId, now } from "../util";
 import { Comments } from "./comments";
 import { asOfOf } from "./dates";
@@ -182,15 +183,17 @@ export class Encyclopedia {
       .bind(this.userId, id)
       .first<PageRow & { unread_only: number }>();
     if (!row) return null;
-    const [citations, links, notes, comments, revisions, item, topicItems] = await Promise.all([
-      this.citations(row.id, row.revision),
-      this.links(row.id),
-      new Highlights(this.db, this.userId).pageNotes(row.id),
-      new Comments(this.db, this.userId).forPage(row.id, row.body),
-      this.revisions(row.id),
-      row.item_id ? this.item(row.item_id) : Promise.resolve(null),
-      row.topic_id ? this.topicItems(row.topic_id) : Promise.resolve([]),
-    ]);
+    const [citations, links, notes, comments, revisions, item, topicItems, into] =
+      await Promise.all([
+        this.citations(row.id, row.revision),
+        this.links(row.id),
+        new Highlights(this.db, this.userId).pageNotes(row.id),
+        new Comments(this.db, this.userId).forPage(row.id, row.body),
+        this.revisions(row.id),
+        row.item_id ? this.item(row.item_id) : Promise.resolve(null),
+        row.topic_id ? this.topicItems(row.topic_id) : Promise.resolve([]),
+        row.merged_into ? this.row(row.merged_into) : Promise.resolve(null),
+      ]);
     return {
       ...toSummary(row),
       body: row.body,
@@ -202,6 +205,7 @@ export class Encyclopedia {
       item,
       topicItems,
       mergedInto: row.merged_into,
+      mergedIntoTitle: into?.title ?? null,
       generatedAt: row.generated_at,
       createdAt: row.created_at,
     };
@@ -321,7 +325,7 @@ export class Encyclopedia {
   async revisions(pageId: string): Promise<PageRevision[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT r.revision, r.cause, r.activity_id, r.created_at, a.reason FROM page_revisions r
+        `SELECT r.revision, r.cause, r.activity_id, r.created_at, a.reason, a.undone_at FROM page_revisions r
          LEFT JOIN activities a ON a.id = r.activity_id AND a.user_id = r.user_id
          WHERE r.user_id = ? AND r.page_id = ? ORDER BY r.revision DESC LIMIT 50`,
       )
@@ -332,23 +336,28 @@ export class Encyclopedia {
         activity_id: string | null;
         created_at: number;
         reason: string | null;
+        undone_at: number | null;
       }>();
     return results.map((r) => ({
       revision: r.revision,
       cause: r.cause,
       activityId: r.activity_id,
       reason: r.reason,
+      undone: r.undone_at !== null,
       createdAt: r.created_at,
     }));
   }
 
-  /** Active pages, most recently changed first; by kind, or filed under a Topic page. */
+  /** Active pages, most recently changed first; by kind, filed under a Topic page, or a Topic's own. */
   async list(query: {
     kind?: string | undefined;
     topic?: string | undefined;
+    topicId?: string | undefined;
+    q?: string | undefined;
     limit: number;
     before?: string | undefined;
   }): Promise<PageList> {
+    if (query.q?.trim()) return this.named(query.q, query.kind, query.limit);
     const [at, id] = query.before ? cursorParts(query.before) : [Number.MAX_SAFE_INTEGER, ""];
     const filters: string[] = [];
     const values: unknown[] = [];
@@ -362,6 +371,10 @@ export class Encyclopedia {
           WHERE l.user_id = p.user_id AND l.target_page_id = ? AND r.key = 'part_of' AND l.deleted_at IS NULL)`,
       );
       values.push(query.topic);
+    }
+    if (query.topicId) {
+      filters.push("AND p.topic_id = ?");
+      values.push(query.topicId);
     }
     const { results } = await this.db
       .prepare(
@@ -378,6 +391,33 @@ export class Encyclopedia {
       pages,
       next: results.length > query.limit && last ? `${last.updatedAt}.${last.id}` : null,
     };
+  }
+
+  /**
+   * Active pages whose name holds every word typed, each from its start, found in the search index
+   * (#932): a source page is there under its item, every other page as itself.
+   */
+  private async named(q: string, kind: string | undefined, limit: number): Promise<PageList> {
+    const match = titleQuery(q);
+    if (!match) return { pages: [], next: null };
+    const begins = q.trim().replace(/\s+/g, " ").toLowerCase();
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${pageColumns("p")}, ${unreadOnlySql("p")} AS unread_only FROM (
+           SELECT target_id AS id FROM search_index
+           WHERE search_index MATCH ?1 AND user_id = ?2 AND kind = 'page'
+           UNION
+           SELECT o.id FROM search_index s CROSS JOIN pages o
+             ON o.user_id = s.user_id AND o.item_id = s.target_id AND o.deleted_at IS NULL
+           WHERE s.search_index MATCH ?1 AND s.user_id = ?2 AND s.kind = 'item'
+         ) f CROSS JOIN pages p ON p.id = f.id
+         WHERE p.user_id = ?2 AND p.deleted_at IS NULL AND p.status = 'active'
+           AND (?3 IS NULL OR p.kind = ?3)
+         ORDER BY lower(substr(p.title, 1, length(?4))) = ?4 DESC, p.updated_at DESC, p.id LIMIT ?5`,
+      )
+      .bind(match, this.userId, kind ?? null, begins, limit)
+      .all<PageRow & { unread_only: number }>();
+    return { pages: results.map(toSummary), next: null };
   }
 
   /**

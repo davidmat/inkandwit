@@ -7,6 +7,7 @@
  * time zone.
  */
 import type { Api } from "./api";
+import { keepUnsentWords } from "./chat-words";
 import { discardKeptDrafts } from "./draft-words";
 import { removeOfflineCopies } from "./offline";
 import { discard, forgetIds } from "./outbox";
@@ -82,6 +83,7 @@ export function signOutSteps(api: Api, userId: string): SignOutSteps {
       await discard(userId);
     },
     forget: async () => {
+      keepUnsentWords(userId, "");
       await forgetIds();
       // The service worker removes them too; this covers a browser without one.
       await removeOfflineCopies();
