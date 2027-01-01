@@ -2310,8 +2310,29 @@ describe("the Writing desk and Search say a thing once (#389)", () => {
       const at = typed.value.indexOf("[source\u00a01] Most reading");
       expect(at).toBeGreaterThan(0);
       expect(typed.caret).toBe(at + "[source 1] ".length);
-      // A change to save: the stored text has changed, by the mark of the first source.
-      expect(await page.getByRole("button", { name: "Save" }).isEnabled()).toBe(true);
+      // The draft saves itself, and its page says so where it is in sight (#934): at its top, in
+      // the bar that stays there. The save leaves the text and the caret as they were.
+      const mark = page.locator(".reader-bar .save-mark");
+      await expect.poll(() => mark.textContent(), { timeout: 5000 }).toBe("Saved");
+      expect(await mark.isVisible()).toBe(true);
+      expect(
+        await editor.evaluate((field: HTMLTextAreaElement) => [field.value, field.selectionStart]),
+      ).toEqual([typed.value, typed.caret]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("goes on with a draft of its own when it was changed elsewhere, on the same page (#934)", async () => {
+    const page = await harness.open(named("draft-elsewhere"), "desktop", "light", "ready");
+    try {
+      // The address moved; the field, its words and what is typed next did not.
+      const editor = page.getByRole("textbox", { name: "Draft" });
+      expect(await editor.inputValue()).toContain("I have not turned one on since.");
+      // The other draft is another page, read afresh.
+      await page.getByRole("link", { name: "Open the other one" }).click();
+      await page.waitForURL("**/desk/drafts/dr1");
+      await expect.poll(() => editor.inputValue()).toBe("Written on the phone.");
     } finally {
       await page.close();
     }
