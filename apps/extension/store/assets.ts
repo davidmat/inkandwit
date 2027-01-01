@@ -18,14 +18,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** Riso tokens (docs/design/riso-tokens.json). */
 const PAPER = "#fafafa";
-const INK = "#141414";
 const PLATE = "#2f5ae0";
 
 /** The drawn "ink & wit" wordmark (docs/brand.md, decision 581). */
 const WORDMARK = `data:image/svg+xml;base64,${readFileSync(join(here, "../../../docs/design/wordmark.svg")).toString("base64")}`;
 
-const MARK = (rounded = true) =>
-  `data:image/svg+xml;base64,${Buffer.from(markSvg({ rounded, halftone: true, scale: 1 })).toString("base64")}`;
+const MARK = `data:image/svg+xml;base64,${Buffer.from(markSvg({ rounded: true, small: false, scale: 1 })).toString("base64")}`;
 
 /** An essay written for these pictures; no real site is shown. */
 const ARTICLE = `<!DOCTYPE html>
@@ -128,17 +126,16 @@ async function images(): Promise<void> {
   // The store icon: 96 pixels of artwork centred in 128, as the store's image guidelines ask.
   await page.setViewportSize({ width: 128, height: 128 });
   await page.setContent(
-    `<body style="margin:0;background:transparent"><img src="${MARK()}" width="96" height="96" style="display:block;margin:16px"></body>`,
+    `<body style="margin:0;background:transparent"><img src="${MARK}" width="96" height="96" style="display:block;margin:16px"></body>`,
   );
   await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
   await writeFile(join(here, "icon-128.png"), await page.screenshot({ omitBackground: true }));
 
-  // The small promo tile, 440 by 280: the mark and the wordmark on paper, no other text.
+  // The small promo tile, 440 by 280: the wordmark alone on paper, whose ampersand is the mark.
   await page.setViewportSize({ width: 440, height: 280 });
   await page.setContent(`<body style="margin:0">
-    <div style="width:440px;height:280px;box-sizing:border-box;background:${PAPER};display:flex;align-items:center;justify-content:center;gap:22px;border:10px solid ${PLATE};">
-      <img src="${MARK()}" width="112" height="112" style="filter:drop-shadow(4px 4px 0 ${INK})">
-      <img src="${WORDMARK}" alt="ink &amp; wit" width="210">
+    <div style="width:440px;height:280px;box-sizing:border-box;background:${PAPER};display:flex;align-items:center;justify-content:center;border:10px solid ${PLATE};">
+      <img src="${WORDMARK}" alt="ink &amp; wit" width="300">
     </div></body>`);
   for (const img of await page.locator("img").all())
     await img.evaluate((el: HTMLImageElement) => el.decode());
