@@ -1385,6 +1385,12 @@ Numbered 1250, because other work that day takes numbers from 1125, 1183 and 120
 | 1461 | 01/01/2027 | A refusal in `AdminApi` carries its kind: `missing`, `refused`, `taken` or `away` ([#743](https://github.com/davidmat/inkandwit/issues/743)). The issue proposed the first three; `away` was added for a service that does not answer (the keeper, shared work, the queue), which the portal already answered with 503. The portal turns a kind into a status in one place, and treats an answer without one as `refused`, since the two Workers are deployed apart |
 | 1462 | 01/01/2027 | A form sent after the portal's session ended is answered with what was typed, to be copied, and never sent again by itself ([#741](https://github.com/davidmat/inkandwit/issues/741)). Keeping it on the server until the next sign-in was the alternative: the answer to a data request is a member's business, and it would be stored for a request nobody had proved to be an admin's |
 
+## The front door and the ways into an account, 01/01/2027
+
+| # | Date | Decision |
+|---|---|---|
+| 1490 | 01/01/2027 | A passkey that is held (decision 1084) does not change which check an account's changes ask for (amends decision 817; [#808](https://github.com/davidmat/inkandwit/issues/808)). An account that signs in with Google alone goes on confirming with Google for the seven days, and after that the passkey counts as any other. The session that began with the held passkey is asked for that passkey, as before, so it is told until when it is held. An account with a passkey that is not held is still never changed on Google's word. Alternative: no hold for an account with Google alone, which would let a mailbox take such an account over at once; or both checks for each change, which a member without a passkey cannot give. |
+
 ## The browser extension, 01/01/2027
 
 | # | Date | Decision | Reason | Alternative considered |
