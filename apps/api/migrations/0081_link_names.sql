@@ -1,6 +1,6 @@
 -- Migration 0081: an explanation of a link names no text by a letter (decision 1853, #1041).
 -- The prompt called the highlight "A" and the other texts "B0" to "B5", and some explanations kept
--- those names. Written again with words; a mark in front (char 30) says which, for the change log.
+-- those names. What is not surely such a name is left as it is. Written again with words; a mark in front (char 30) says which, for the change log.
 UPDATE links SET explanation = char(30) || trim(
   replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
     ' ' || explanation || ' ',
@@ -25,8 +25,24 @@ UPDATE links SET explanation = char(30) || trim(
     'B4', 'the other text'),
     'B5', 'the other text'))
 WHERE deleted_at IS NULL AND source_type = 'highlight'
-  AND (' ' || explanation GLOB '* A *' OR ' ' || explanation GLOB '* A[''’]s *')
-  AND explanation GLOB '*B[0-5]*';
+  -- Both labels are there, in a form the prompt's answers had.
+  AND explanation GLOB '*B[0-5]*'
+  AND (
+    explanation GLOB 'A *' OR explanation GLOB 'A[''’]s *' OR explanation GLOB '*[Pp]assage A[ ''’]*'
+    OR explanation GLOB '*[Hh]ighlight A[ ''’]*' OR explanation GLOB 'B[0-5]* A[ ''’]*'
+    OR explanation GLOB 'Both A *' OR explanation GLOB 'While A *' OR explanation GLOB 'Where A *'
+  )
+  -- "A" at the start is the article unless a verb follows: "A later study contradicts B0".
+  AND (explanation NOT GLOB 'A *' OR substr(explanation, 3, instr(substr(explanation, 3) || ' ', ' ') - 1) IN (
+    'and', 'is', 'has', 'does', 'states', 'says', 'argues', 'claims', 'describes', 'defines', 'gives',
+    'shows', 'supports', 'backs', 'contradicts', 'disputes', 'extends', 'explains', 'reports', 'notes',
+    'presents', 'provides', 'offers', 'asserts', 'suggests', 'recommends', 'warns', 'illustrates',
+    'exemplifies', 'applies', 'introduces', 'uses', 'makes', 'builds', 'adds', 'identifies', 'highlights'))
+  AND explanation NOT GLOB '*[.!?] A *'
+  -- A name that only looks like a label: "B12", "the B2 visa", "vitamin A".
+  AND explanation NOT GLOB '*B[0-5][0-9A-Za-z]*' AND explanation NOT GLOB '*[0-9A-Za-z]B[0-5]*'
+  AND explanation NOT GLOB '*[Tt]he B[0-5]*' AND explanation NOT GLOB '* a B[0-5]*'
+  AND explanation NOT GLOB '*[Vv]itamin*';
 
 UPDATE links SET explanation = char(30) || upper(substr(explanation, 2, 1)) || substr(explanation, 3),
   updated_at = unixepoch() * 1000

@@ -16,6 +16,19 @@ const EXPLANATIONS: Record<string, [string, string]> = {
     "The highlight's claim rests on the highlight and on the other text.",
   ],
   first: ["B3 disputes what A says.", "The other text disputes what the highlight says."],
+  pair: ["Both A and B0 warn of copies.", "Both the highlight and the other text warn of copies."],
+  article: ["A later study contradicts B0.", "A later study contradicts B0."],
+  articlePassage: [
+    "A later study in passage B0 contradicts passage A.",
+    "A later study in passage B0 contradicts passage A.",
+  ],
+  second: [
+    "A states a limit, as B0 does. A later study agrees.",
+    "A states a limit, as B0 does. A later study agrees.",
+  ],
+  vitamin: ["B2 is taken with vitamin A in both.", "B2 is taken with vitamin A in both."],
+  longer: ["A describes the vitamin B12.", "A describes the vitamin B12."],
+  visaLabel: ["A describes the B2 visa.", "A describes the B2 visa."],
   plain: ["A later study finds the same.", "A later study finds the same."],
   visa: ["Both explain the B2 visa.", "Both explain the B2 visa."],
 };
@@ -55,7 +68,7 @@ it("names the texts in words, and tells the clients which links changed", async 
   const { results: changes } = await db()
     .prepare("SELECT entity_id, fields FROM changes WHERE entity = 'link' ORDER BY entity_id")
     .all<{ entity_id: string; fields: string }>();
-  expect(changes.map((c) => c.entity_id)).toEqual(["both", "first", "passage"]);
+  expect(changes.map((c) => c.entity_id)).toEqual(["both", "first", "pair", "passage"]);
   expect(JSON.parse(changes[0]?.fields ?? "{}").explanation).toBe(EXPLANATIONS.both?.[1]);
 });
 
