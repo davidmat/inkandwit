@@ -3452,6 +3452,22 @@
           "failed"
         ]
       },
+      "CheckSources": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "Citation": {
         "type": "object",
         "properties": {
@@ -4769,6 +4785,9 @@
           },
           "updatedAt": {
             "type": "number"
+          },
+          "sortAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -4902,6 +4921,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
           },
           "view": {
             "default": "all",
@@ -5162,6 +5185,46 @@
           "dailySaves",
           "dailyXPosts",
           "storageGb"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdate": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdated": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "sources"
         ],
         "additionalProperties": false
       },
@@ -6899,6 +6962,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -9761,6 +9830,21 @@
           "note",
           "item"
         ]
+      },
+      "SourcesChecked": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "additionalProperties": false
       },
       "SourceStatus": {
         "type": "string",
@@ -15093,6 +15177,126 @@
         }
       }
     },
+    "/sources/folder": {
+      "post": {
+        "operationId": "updateFolder",
+        "summary": "Renames a folder of sources, or takes it apart",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "folder",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderUpdated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/check": {
+      "post": {
+        "operationId": "checkSources",
+        "summary": "Checks a source, a folder's sources or all of them now",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesChecked"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/import": {
       "post": {
         "operationId": "importSources",
@@ -15435,6 +15639,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 100
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {

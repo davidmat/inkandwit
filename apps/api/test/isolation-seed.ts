@@ -173,6 +173,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     ...own,
   });
   await insert("sources", {
+    folder: "Alice's folder",
     id: library.source,
     kind: "rss",
     address: `https://example.com/${CANARY}.xml`,

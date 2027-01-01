@@ -55,6 +55,7 @@ describe("what breaks a reader of another day", () => {
 
   it("names a new field that has no default, and one that is gone", () => {
     expect(places({ "Item.reason": "null | string" })).toEqual(["Item.reason"]);
+    expect(places({ "Item.tags": "list", "Item.tags[]": "string" })).toEqual(["Item.tags"]);
     expect(places({}, ["Item.title"])).toEqual(["Item.title"]);
   });
 
@@ -71,6 +72,8 @@ describe("what breaks a reader of another day", () => {
         "Item.reason": "may be missing, null | string",
         "Item.type": '"article" | "book" | "video"',
         "Item.size": "number",
+        "Item.tags": "may be missing, list",
+        "Item.tags[]": "string",
         Note: "object",
         "Note.text": "string",
       }),

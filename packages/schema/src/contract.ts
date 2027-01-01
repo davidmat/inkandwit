@@ -142,6 +142,7 @@ import {
   UpNext,
 } from "./library";
 import {
+  CheckSources,
   ConnectorList,
   EntriesRead,
   Entry,
@@ -150,6 +151,8 @@ import {
   EntryList,
   EntryQuery,
   EntrySaved,
+  FolderUpdate,
+  FolderUpdated,
   LinkCheckRequest,
   LinkChecks,
   MarkedRead,
@@ -159,6 +162,7 @@ import {
   SourceImport,
   SourceList,
   SourceListQuery,
+  SourcesChecked,
   SourceUpdate,
   Subscribe,
 } from "./periodicals";
@@ -959,6 +963,23 @@ export const CONTRACT: Operation[] = [
     summary: "Makes a source of a page that leads to none, to look at before subscribing",
     body: Subscribe,
     response: SourceDiscovery,
+  }),
+  op({
+    id: "updateFolder",
+    method: "post",
+    path: "/sources/folder",
+    summary: "Renames a folder of sources, or takes it apart",
+    body: FolderUpdate,
+    response: FolderUpdated,
+  }),
+  op({
+    id: "checkSources",
+    method: "post",
+    path: "/sources/check",
+    summary: "Checks a source, a folder's sources or all of them now",
+    body: CheckSources,
+    status: 202,
+    response: SourcesChecked,
   }),
   op({
     id: "importSources",

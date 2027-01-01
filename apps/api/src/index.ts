@@ -16,6 +16,7 @@ import {
   type ChatSaved,
   ChatSend,
   type ChatSent,
+  CheckSources,
   ClientError,
   type CollectionDetail,
   type CollectionList,
@@ -38,6 +39,8 @@ import {
   EntryQuery,
   type EntrySaved,
   ExportQuery,
+  FolderUpdate,
+  type FolderUpdated,
   type Health,
   type HighlightCreated,
   InterestCorrection,
@@ -53,6 +56,7 @@ import {
   type LinkList,
   LinkUpdate,
   MAX_UPLOAD_BYTES,
+  type MarkedRead,
   MarkRead,
   Me,
   MembershipUpdate,
@@ -76,6 +80,7 @@ import {
   type SourceImport,
   type SourceList,
   SourceListQuery,
+  type SourcesChecked,
   SourceUpdate,
   Subscribe,
   type SyncPage,
@@ -1334,6 +1339,29 @@ api.post("/sources/make", async (c) => {
   return c.json(result satisfies SourceDiscovery);
 });
 
+/** Renames a folder of sources, or takes it apart (decision 1689). */
+api.post("/sources/folder", async (c) => {
+  const body = FolderUpdate.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).updateFolder(body.data);
+  return sources
+    ? c.json({ sources } satisfies FolderUpdated)
+    : c.json({ error: "not found" }, 404);
+});
+
+/**
+ * Checks a folder's sources or all of them now, as one request (decision 1681): a list of hundreds
+ * of feeds asked for one by one would use up the member's minute.
+ */
+api.post("/sources/check", async (c) => {
+  const body = CheckSources.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).sourcesToCheck(body.data);
+  if (body.data.source && !sources.length) return c.json({ error: "not found" }, 404);
+  await queueChecks(c.env, c.var.userId, sources);
+  return c.json({ sources } satisfies SourcesChecked, 202);
+});
+
 /**
  * Imports a connector's list of subscriptions (OPML for feeds, decision 438): each one not yet
  * followed is subscribed to with its name and folder, and its first check is queued.
@@ -1349,14 +1377,7 @@ api.post("/sources/import", async (c) => {
   const text = new TextDecoder().decode(file);
   const result = await new Periodicals(c.env.DB, c.var.userId).importList(query.data.kind, text);
   if ("error" in result) return c.json({ error: result.error }, 422);
-  // First checks go out a hundred at a time (a queue batch's limit).
-  for (let i = 0; i < result.created.length; i += 100) {
-    await c.env.INGEST.sendBatch(
-      result.created.slice(i, i + 100).map((sourceId) => ({
-        body: { stage: "check", userId: c.var.userId, sourceId } satisfies PipelineMessage,
-      })),
-    ).catch(() => {});
-  }
+  await queueChecks(c.env, c.var.userId, result.created);
   return c.json({ sources: result.sources } satisfies SourceImport);
 });
 
@@ -1423,11 +1444,11 @@ api.post("/entries/read", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const feeds = new Periodicals(c.env.DB, c.var.userId);
   const made = madeAt(c.req.header(CHANGE_AGE), Date.now());
-  const marked =
-    "ids" in body.data
-      ? await feeds.markTheseRead(body.data.ids, body.data.read, made)
-      : await feeds.markAllRead(body.data, made);
-  return c.json({ marked });
+  return c.json(
+    ("ids" in body.data
+      ? { marked: await feeds.markTheseRead(body.data.ids, body.data.read, made) }
+      : await feeds.markAllRead(body.data, made)) satisfies MarkedRead,
+  );
 });
 
 api.get("/entries/:id", async (c) => {
@@ -2137,6 +2158,17 @@ async function queueCheck(env: Env, userId: string, sourceId: string): Promise<v
   await env.INGEST.send({ stage: "check", userId, sourceId } satisfies PipelineMessage).catch(
     () => {},
   );
+}
+
+/** Asks the queue to check many sources, a hundred at a time (a queue batch's limit). */
+async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promise<void> {
+  for (let i = 0; i < sourceIds.length; i += 100) {
+    await env.INGEST.sendBatch(
+      sourceIds.slice(i, i + 100).map((sourceId) => ({
+        body: { stage: "check", userId, sourceId } satisfies PipelineMessage,
+      })),
+    ).catch(() => {});
+  }
 }
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */

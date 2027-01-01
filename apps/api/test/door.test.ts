@@ -606,6 +606,15 @@ const AT_WORK: Record<string, AtWork> = {
       resetModels();
     },
   },
+  updateFolder: {
+    ready: async (alice, library) => {
+      await env.DB.prepare("UPDATE sources SET folder = 'Blogs' WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.source)
+        .run();
+      return {};
+    },
+    body: () => ({ folder: "Blogs", name: "Reading" }),
+  },
   deleteItem: { ready: inDeleted },
   restoreItem: { ready: inDeleted },
   savePlace: {
@@ -904,6 +913,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
       "POST /sources: check ack",
+      "POST /sources/check: check ack",
       "POST /sources/import: check ack",
       "POST /sources/{id}/check: check ack",
       `POST /entries/{id}/save: ${SAVED}`,
@@ -956,6 +966,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /webmcp/items": SAVING,
       "DELETE /notes/:id": "indexNoteLater hands the note to the queue, to take its vector away",
       "POST /sources/:id/check": "queueCheck hands the source to the queue",
+      "POST /sources/check": "queueChecks hands the sources to the queue",
+      "POST /sources/import": "queueChecks hands the new sources to the queue",
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
       "POST /links/check": "checksWithin asks the minute's limit, a binding",
       "POST /uploads": SAVING,

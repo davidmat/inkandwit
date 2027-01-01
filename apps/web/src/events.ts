@@ -39,6 +39,14 @@ export function askToAdd() {
   window.dispatchEvent(new Event(ADD));
 }
 
+/** Sent by Feeds with how many entries are unread, so the sidebar's count follows unasked. */
+export const UNREAD = "library:unread";
+
+/** Tells the sidebar how many entries of Feeds are unread, which the page has just worked out. */
+export function unreadChanged(total: number) {
+  window.dispatchEvent(new CustomEvent<number>(UNREAD, { detail: total }));
+}
+
 /**
  * Sent by the shell when the window is looked at again after a few seconds away (`visible.ts`):
  * something may have been saved, read or moved elsewhere, so a page with a list reads it again.
