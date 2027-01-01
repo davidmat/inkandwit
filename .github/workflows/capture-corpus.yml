@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # starts the checks of the commit it pushes
 
 jobs:
   capture:
@@ -34,6 +35,7 @@ jobs:
       - run: node scripts/capture-feeds.ts
       - run: node scripts/capture-listings.ts
       - name: Commit the captured pages
+        id: commit
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -44,3 +46,14 @@ jobs:
           # Commits may have landed on the branch while the pages were being captured.
           git pull --rebase origin "$HEAD_REF"
           git push origin "HEAD:$HEAD_REF"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # GitHub starts no workflow for a push made with a job's own token, and without the two checks
+      # main asks for the pull request could not merge (decision 1538).
+      - name: Check what was committed
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          gh workflow run ci.yml --ref "$HEAD_REF"
+          gh workflow run secret-scan.yml --ref "$HEAD_REF"

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TROUBLES } from "../packages/schema/src/keeper.ts";
-import { type Alert, deploys, type GitHub, look, secrets, settle } from "./watch.ts";
+import { type Alert, deploys, type GitHub, look, packages, secrets, settle } from "./watch.ts";
 
 const now = async () => {};
 /** Every address answers, but for those given. */
@@ -126,6 +126,41 @@ describe("the scan for secrets", () => {
     expect(watch.match(image)?.[0]).toBe(scan.match(image)?.[0]);
     expect(watch).toContain('--log-opts="--diff-merges=first-parent --all"');
     expect(watch).toContain("fetch-depth: 0");
+  });
+});
+
+describe("the packages", () => {
+  const advisory = (github_advisory_id: string, severity: string, module_name = "hono") => ({
+    github_advisory_id,
+    severity,
+    module_name,
+    overview: "words of the registry",
+  });
+
+  it("are an alert each when a known vulnerability is high or critical, in fixed words", () => {
+    const { alerts, unknown } = packages(
+      JSON.stringify({
+        advisories: {
+          1: advisory("GHSA-aaaa-bbbb-cccc", "high"),
+          2: advisory("GHSA-aaaa-bbbb-dddd", "critical", "@scope/name"),
+          3: advisory("GHSA-aaaa-bbbb-eeee", "moderate"),
+          4: advisory("GHSA-aaaa-bbbb-ffff", "high", "a name <b>"),
+          5: advisory("elsewhere", "high"),
+        },
+      }),
+    );
+    expect(unknown).toEqual([]);
+    expect(alerts.map(({ key, title }) => `${key} ${title}`)).toEqual([
+      "package/GHSA-aaaa-bbbb-cccc A package has a known vulnerability: hono",
+      "package/GHSA-aaaa-bbbb-dddd A package has a known vulnerability: @scope/name",
+    ]);
+    expect(JSON.stringify(alerts)).not.toContain("words of the registry");
+  });
+
+  it("are well when the audit finds nothing, and not known when it did not answer", () => {
+    expect(packages('{"advisories":{}}')).toEqual({ alerts: [], unknown: [] });
+    for (const answer of ["", "no json", '{"error":{"code":"down"}}'])
+      expect(packages(answer)).toEqual({ alerts: [], unknown: ["package/"] });
   });
 });
 

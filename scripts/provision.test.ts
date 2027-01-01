@@ -5,6 +5,7 @@ import {
   type Api,
   BACKUP_DAYS,
   borrowedClasses,
+  keepWhatIsLive,
   liveDatabase,
   provision,
   resourcesFor,
@@ -181,6 +182,76 @@ describe("provision", () => {
       kvIds: { OAUTH_KV: "old-kv" },
     });
     expect(calls.some((c) => c.includes("/d1/"))).toBe(false);
+  });
+});
+
+describe("keepWhatIsLive (decision 1537)", () => {
+  /** An account where the live Worker has these bindings; it refuses anything but reading. */
+  const account =
+    (bindings: Record<string, string>[] | 404 | 403, names: Record<string, string> = {}): Api =>
+    async (method, path) => {
+      expect(method).toBe("GET");
+      if (path.endsWith("/settings"))
+        return typeof bindings === "number"
+          ? { status: bindings, result: null }
+          : { status: 200, result: { bindings } };
+      const name = names[path.split("/").at(-1) as string];
+      if (!name) return { status: 404, result: null };
+      return { status: 200, result: path.startsWith("/d1/") ? { name } : { title: name } };
+    };
+  const live = [
+    { type: "d1", name: "DB", id: "one" },
+    { type: "r2_bucket", name: "SNAPSHOTS", bucket_name: "library-staging-snapshots" },
+    { type: "vectorize", name: "VECTORS", index_name: "library-staging-items" },
+    { type: "queue", name: "INGEST", queue_name: "library-staging-ingest" },
+  ];
+  const names = { one: "library-staging-weur" };
+
+  it("lets a deploy through that names what the live Worker uses", async () => {
+    await keepWhatIsLive(account(live, names), config, "staging");
+    const kv = [{ type: "kv_namespace", name: "OAUTH_KV", namespace_id: "kv" }];
+    await keepWhatIsLive(account(kv, { kv: "library-staging-oauth-kv" }), mcpConfig, "staging");
+  });
+
+  it("stops one that names another database, bucket, index, queue or namespace", async () => {
+    for (const name of [
+      "library-staging-weur",
+      "library-staging-snapshots",
+      "library-staging-items",
+      "library-staging-ingest",
+    ]) {
+      const changed = config.replaceAll(`"${name}"`, `"${name}-2"`);
+      await expect(keepWhatIsLive(account(live, names), changed, "staging"), name).rejects.toThrow(
+        `library-api-staging uses ${name} as`,
+      );
+    }
+    const kv = [{ type: "kv_namespace", name: "OAUTH_KV", namespace_id: "kv" }];
+    await expect(
+      keepWhatIsLive(account(kv, { kv: "library-other" }), mcpConfig, "staging"),
+    ).rejects.toThrow("uses library-other as OAUTH_KV");
+  });
+
+  it("lets through what is meant, what is new and what is lost", async () => {
+    const changed = config.replaceAll(/"(library-staging-(?:weur|snapshots))"/g, '"$1-2"');
+    const moves = { "library-staging-weur-2": { from: "library-staging-weur", location: "weur" } };
+    const replaced = { "library-staging-snapshots-2": "9999" };
+    await keepWhatIsLive(account(live, names), changed, "staging", replaced, moves);
+    // A first deploy, a binding the live Worker does not have yet, and a database that is gone.
+    await keepWhatIsLive(account(404), changed, "staging");
+    await keepWhatIsLive(account([]), changed, "staging");
+    await keepWhatIsLive(account(live), config, "staging");
+  });
+
+  it("stops when it cannot tell", async () => {
+    await expect(keepWhatIsLive(account(403), config, "staging")).rejects.toThrow("Cannot read");
+  });
+
+  it("is asked before anything is created", () => {
+    const source = readFileSync(new URL("./provision.ts", import.meta.url), "utf8");
+    const main = source.slice(source.indexOf("async function main()"));
+    const asked = main.indexOf("await keepWhatIsLive(");
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(main.indexOf("await provision("));
   });
 });
 

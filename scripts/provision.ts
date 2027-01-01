@@ -52,9 +52,12 @@ export function kvTitle(environment: string, binding: string): string {
 type EnvConfig = {
   name?: string;
   d1_databases?: { binding: string; database_name: string }[];
-  r2_buckets?: { bucket_name: string }[];
-  queues?: { producers?: { queue: string }[]; consumers?: { queue: string }[] };
-  vectorize?: { index_name: string }[];
+  r2_buckets?: { binding: string; bucket_name: string }[];
+  queues?: {
+    producers?: { binding: string; queue: string }[];
+    consumers?: { queue: string }[];
+  };
+  vectorize?: { binding: string; index_name: string }[];
   kv_namespaces?: { binding: string }[];
 };
 
@@ -224,6 +227,74 @@ async function moveDatabase(
 }
 
 const COPY_ATTEMPTS = 3;
+
+/**
+ * A new name for a bucket, an index, a queue or a KV namespace that a live Worker already has under
+ * another: the new name, and the decision that says what becomes of what the old one holds. A
+ * database that moves goes in `MOVES` instead, which copies it.
+ */
+export const REPLACED: Record<string, string> = {};
+
+/**
+ * Stops a deploy that would give a live Worker another resource than the one it uses (decision
+ * 1537). What a configuration names and Cloudflare does not have is created, empty: one word changed
+ * in a `wrangler.jsonc` would otherwise open an empty library to every member, with every check
+ * green. A Worker that was never deployed has nothing to lose, a new binding is no replacement, and a
+ * database that is gone may be made again under its own name (docs/backups.md).
+ */
+export async function keepWhatIsLive(
+  api: Api,
+  configText: string,
+  environment: string,
+  replaced: Record<string, string> = REPLACED,
+  moves: Moves = MOVES,
+): Promise<void> {
+  const env = (parse(configText) as { env?: Record<string, EnvConfig> }).env?.[environment];
+  const worker = env?.name;
+  if (!env || !worker) return;
+  const live = await api("GET", `/workers/scripts/${worker}/settings`);
+  if (live.status === 404) return;
+  if (live.status !== 200) throw new Error(`Cannot read ${worker}'s bindings (${live.status})`);
+  const bindings = (live.result as { bindings?: Record<string, string>[] }).bindings ?? [];
+  const wanted = [
+    ...(env.d1_databases ?? []).map((d) => ["d1", d.binding, d.database_name]),
+    ...(env.r2_buckets ?? []).map((b) => ["r2_bucket", b.binding, b.bucket_name]),
+    ...(env.vectorize ?? []).map((v) => ["vectorize", v.binding, v.index_name]),
+    ...(env.queues?.producers ?? []).map((q) => ["queue", q.binding, q.queue]),
+    ...(env.kv_namespaces ?? []).map((n) => [
+      "kv_namespace",
+      n.binding,
+      kvTitle(environment, n.binding),
+    ]),
+  ] as [string, string, string][];
+  for (const [type, binding, name] of wanted) {
+    const held = bindings.find((b) => b.type === type && b.name === binding);
+    if (!held || name in replaced || (type === "d1" && name in moves)) continue;
+    const now = await nameOf(api, held);
+    if (now !== null && now !== name)
+      throw new Error(
+        `${worker} uses ${now} as ${binding}, and its configuration names ${name}: a deploy would leave what is in ${now} behind. ` +
+          `Put the name back, or say that it is meant: a database in MOVES (scripts/move-database.ts), anything else in REPLACED (scripts/provision.ts).`,
+      );
+  }
+}
+
+/** The name of what a live binding points to; null when that is no longer there. */
+async function nameOf(api: Api, held: Record<string, string>): Promise<string | null> {
+  if (held.type === "r2_bucket") return held.bucket_name ?? null;
+  if (held.type === "vectorize") return held.index_name ?? null;
+  if (held.type === "queue") return held.queue_name ?? null;
+  const d1 = held.type === "d1";
+  const found = await api(
+    "GET",
+    d1
+      ? `/d1/database/${held.id ?? held.database_id}`
+      : `/storage/kv/namespaces/${held.namespace_id}`,
+  );
+  if (found.status === 404) return null;
+  const { name, title } = found.result as { name?: string; title?: string };
+  return (d1 ? name : title) ?? null;
+}
 
 /** Ensures every resource exists. Returns the IDs the config needs. Safe to run on every deploy. */
 export async function provision(
@@ -509,6 +580,8 @@ async function main() {
     return;
   }
   const api = cloudflareApi(token, accountId);
+  // Before anything is created.
+  await keepWhatIsLive(api, configText, environment);
   const { databaseId, moreIds, kvIds, moved } = await provision(api, resources, console.log);
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
