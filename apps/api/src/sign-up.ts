@@ -11,7 +11,8 @@
  *   that nobody gets a fresh allowance by deleting an account, and never takes the place of
  *   somebody who was invited (`roomFor` leaves them out);
  * - so many messages go out in a day, and one address gets one an hour and three a day, whoever
- *   asks. A newer link never ends an older one.
+ *   asks. A newer link never ends an older one. One connection asks for five a day at most, so
+ *   that a script with made-up addresses cannot shut the door for everybody else.
  *
  * What the page is told depends on the settings and the counts, never on the address: the address
  * is looked up after the answer, as for a link back into an account (`recovery.ts`). One that has
@@ -34,6 +35,8 @@ const SIGN_UP_MS = SIGN_UP_MINUTES * 60_000;
 const DAY_MS = 86_400_000;
 /** Messages one address is sent in a day, whoever asks. */
 const A_DAY_FOR_ONE = 3;
+/** Messages one connection can ask for in a day: a household or an office shares one. */
+export const A_DAY_FROM_ONE = 5;
 
 const KEYS: Record<keyof SignUpSettings, string> = {
   open: "sign_up_open",
@@ -53,6 +56,30 @@ const TAKEN = `((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP})
 /** The messages of the last 24 hours, used or not. */
 const SENT = "(SELECT COUNT(*) FROM invites WHERE signup = 1 AND created_at > ?)";
 
+/** The messages one connection asked for in the last 24 hours. */
+const ASKED = "(SELECT COUNT(*) FROM invites WHERE signup = 1 AND caller = ? AND created_at > ?)";
+
+/**
+ * A connection as it is counted: four digits of a hash, which one in 65,536 share, so that it
+ * tells requests of a day apart and no address can be read back from it. Of an IPv6 address the
+ * first half, which is what one home is given. Null when the request names no address.
+ */
+export async function callerOf(address: string | null): Promise<string | null> {
+  if (!address) return null;
+  let whole = address;
+  if (address.includes(":")) {
+    const [head = "", tail] = address.toLowerCase().split("::");
+    const left = head.split(":").filter(Boolean);
+    const right = (tail ?? "").split(":").filter(Boolean);
+    const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+    whole = [...left, ...Array<string>(gap).fill("0"), ...right]
+      .slice(0, 4)
+      .map((part) => part.replace(/^0+(?=.)/, ""))
+      .join(":");
+  }
+  return (await sha256Hex(whole)).slice(0, 4);
+}
+
 export async function signUpSettings(db: D1Database): Promise<SignUpSettings> {
   const { results } = await db
     .prepare("SELECT key, value FROM portal_settings WHERE key IN (?, ?, ?, ?)")
@@ -71,22 +98,36 @@ export async function signUpSettings(db: D1Database): Promise<SignUpSettings> {
   return settings.success ? settings.data : SIGN_UP_DEFAULTS;
 }
 
-/** Why no link can be made now, for any address at all; null when one can. */
-export async function signUpRefused(db: D1Database, at = now()): Promise<"closed" | "full" | null> {
+/** Why this caller can be sent no link now, for any address at all; null when one can. */
+export async function signUpRefused(
+  db: D1Database,
+  caller: string | null = null,
+  at = now(),
+): Promise<"closed" | "full" | null> {
   const settings = await signUpSettings(db);
   if (!settings.open) return "closed";
   const row = await db
-    .prepare(`SELECT ${TAKEN} AS taken, ${SENT} AS sent`)
-    .bind(at, at - DAY_MS)
-    .first<{ taken: number; sent: number }>();
-  return row && row.taken < settings.ceiling && row.sent < settings.aDay ? null : "full";
+    .prepare(`SELECT ${TAKEN} AS taken, ${SENT} AS sent, ${ASKED} AS asked`)
+    .bind(at, at - DAY_MS, caller, at - DAY_MS)
+    .first<{ taken: number; sent: number; asked: number }>();
+  return row &&
+    row.taken < settings.ceiling &&
+    row.sent < settings.aDay &&
+    row.asked < A_DAY_FROM_ONE
+    ? null
+    : "full";
 }
 
 /** What became of a request, for tests; the caller of the API is never told. */
 export type SignUp = "sent" | "has an account" | "not now" | "not sent";
 
 /** Sends the link, or the notice to an address that has an account. Runs after the answer. */
-export async function sendSignUp(env: Env, email: string, at = now()): Promise<SignUp> {
+export async function sendSignUp(
+  env: Env,
+  email: string,
+  caller: string | null = null,
+  at = now(),
+): Promise<SignUp> {
   const settings = await signUpSettings(env.DB);
   if (!settings.open) return "not now";
   const id = newId();
@@ -95,9 +136,9 @@ export async function sendSignUp(env: Env, email: string, at = now()): Promise<S
   // one between them. An address that has an account takes a row too: it is counted alike, and
   // its link is one nobody is given.
   const made = await env.DB.prepare(
-    `INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, signup)
-     SELECT ?, ?, 'Sign-up', ?, ?, ?, 1
-     WHERE ${TAKEN} < ? AND ${SENT} < ?
+    `INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, caller, signup)
+     SELECT ?, ?, 'Sign-up', ?, ?, ?, ?, 1
+     WHERE ${TAKEN} < ? AND ${SENT} < ? AND ${ASKED} < ?
        AND NOT EXISTS (SELECT 1 FROM invites s WHERE s.signup = 1 AND s.email = ? AND s.created_at > ?)
        AND (SELECT COUNT(*) FROM invites s WHERE s.signup = 1 AND s.email = ? AND s.created_at > ?) < ?`,
   )
@@ -107,10 +148,14 @@ export async function sendSignUp(env: Env, email: string, at = now()): Promise<S
       email,
       at,
       at + SIGN_UP_MS,
+      caller,
       at,
       settings.ceiling,
       at - DAY_MS,
       settings.aDay,
+      caller,
+      at - DAY_MS,
+      A_DAY_FROM_ONE,
       email,
       at - SIGN_UP_MS,
       email,
@@ -146,9 +191,14 @@ export async function sendSignUp(env: Env, email: string, at = now()): Promise<S
 /**
  * Deletes the links nobody used a day after they were made, with their addresses. Part of the
  * cron step `removals`. A day's messages are counted over the last 24 hours, so nothing that is
- * still counted goes. A used one stays with its account, as an invitation does.
+ * still counted goes. A used one stays with its account, as an invitation does, without the
+ * connection it was asked from.
  */
 export async function forgetSignUps(db: D1Database, at = now()): Promise<number> {
+  await db
+    .prepare("UPDATE invites SET caller = NULL WHERE caller IS NOT NULL AND created_at <= ?")
+    .bind(at - DAY_MS)
+    .run();
   const gone = await db
     .prepare("DELETE FROM invites WHERE signup = 1 AND used_at IS NULL AND created_at <= ?")
     .bind(at - DAY_MS)

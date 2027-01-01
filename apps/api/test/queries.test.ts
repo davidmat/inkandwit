@@ -122,6 +122,14 @@ const REASONS = {
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND caller = ? AND created_at > ?) #01269ff7":
+    "ceiling",
+  "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WH #6c9640d8":
+    "ceiling",
+  "sign-up.ts: INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, caller, signup)  #efda7cf4":
+    "ceiling",
+  "sign-up.ts: UPDATE invites SET caller = NULL WHERE caller IS NOT NULL AND created_at <= ? #47a7b6b2":
+    "parent",
   "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #60385835":
     "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #57bf7abf":
@@ -139,10 +147,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "sign-up.ts: ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WHERE sig #3d190aa9":
     "ceiling",
   "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND created_at > ?) #ced96ac5":
-    "ceiling",
-  "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WH #f3613164":
-    "ceiling",
-  "sign-up.ts: INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, signup) SELECT ? #a26a3906":
     "ceiling",
   "sign-up.ts: DELETE FROM invites WHERE id = ? AND signup = 1 AND used_at IS NULL #ec9bd092":
     "parent",

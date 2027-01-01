@@ -34,10 +34,10 @@ import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay, tellWays } from "./members";
-import { limitByAddress } from "./rate-limits";
+import { callerAddress, limitByAddress } from "./rate-limits";
 import { sendRecovery } from "./recovery";
 import { reviewSignIn } from "./review-sign-in";
-import { SIGN_UP_ALLOWANCE_SQL, sendSignUp, signUpRefused } from "./sign-up";
+import { callerOf, SIGN_UP_ALLOWANCE_SQL, sendSignUp, signUpRefused } from "./sign-up";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -327,10 +327,11 @@ auth.post("/recover", async (c) => {
 auth.post("/sign-up", async (c) => {
   const body = SignUpRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "That is not an e-mail address." }, 400);
-  const refused = await signUpRefused(c.env.DB);
+  const caller = await callerOf(callerAddress(c.req.raw));
+  const refused = await signUpRefused(c.env.DB, caller);
   if (refused) return c.json({ error: refused === "closed" ? SIGN_UP_CLOSED : SIGN_UP_FULL }, 403);
   c.executionCtx.waitUntil(
-    sendSignUp(c.env, body.data.email).catch(() => console.error("sign-up link not made")),
+    sendSignUp(c.env, body.data.email, caller).catch(() => console.error("sign-up link not made")),
   );
   return c.json({ ok: true }, 202);
 });

@@ -9,7 +9,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listInvites } from "../src/admin";
 import { type Actor, actorOf } from "../src/admin-audit";
 import { memberLimits, roomFor } from "../src/limits";
-import { forgetSignUps, portalSignUp, sendSignUp, setSignUp, signUpRefused } from "../src/sign-up";
+import {
+  A_DAY_FROM_ONE,
+  callerOf,
+  forgetSignUps,
+  portalSignUp,
+  sendSignUp,
+  setSignUp,
+  signUpRefused,
+} from "../src/sign-up";
 import { newId } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
 import { call, createUser, settleBackground, testEnv, WEB_ORIGIN } from "./helpers";
@@ -124,13 +132,13 @@ describe("open sign-up", () => {
   it("sends one address one message an hour and three a day, and a later one ends no earlier one", async () => {
     const email = address("often");
     const at = Date.now();
-    expect(await sendSignUp(testEnv, email, at)).toBe("sent");
+    expect(await sendSignUp(testEnv, email, null, at)).toBe("sent");
     const first = tokenIn(mailTo(email));
-    expect(await sendSignUp(testEnv, email, at + HOUR - 1)).toBe("not now");
-    expect(await sendSignUp(testEnv, email, at + HOUR)).toBe("sent");
+    expect(await sendSignUp(testEnv, email, null, at + HOUR - 1)).toBe("not now");
+    expect(await sendSignUp(testEnv, email, null, at + HOUR)).toBe("sent");
     expect((await post("/auth/register/link", { token: first })).status).toBe(200);
-    expect(await sendSignUp(testEnv, email, at + 2 * HOUR)).toBe("sent");
-    expect(await sendSignUp(testEnv, email, at + 3 * HOUR)).toBe("not now");
+    expect(await sendSignUp(testEnv, email, null, at + 2 * HOUR)).toBe("sent");
+    expect(await sendSignUp(testEnv, email, null, at + 3 * HOUR)).toBe("not now");
   });
 
   it("stops at the day's messages, for every address, with requests made at once", async () => {
@@ -144,7 +152,27 @@ describe("open sign-up", () => {
     expect(sentMail.length - before).toBe(2);
     expect(await signUpRefused(env.DB)).toBe("full");
     expect(await ask(address("late"))).toMatchObject({ status: 403 });
-    expect(await signUpRefused(env.DB, Date.now() + DAY + 1)).toBeNull();
+    expect(await signUpRefused(env.DB, null, Date.now() + DAY + 1)).toBeNull();
+  });
+
+  it("lets one connection use up its own messages and nobody else's", async () => {
+    const mine = await callerOf("2001:db8:1:2::1");
+    // Another address of the same home is the same caller, and what is kept is no address.
+    expect(await callerOf("2001:0db8:0001:0002:ffff:0:0:9")).toBe(mine);
+    expect(mine).toMatch(/^[0-9a-f]{4}$/);
+    const theirs = await callerOf("203.0.113.7");
+    expect(theirs).not.toBe(mine);
+    const at = Date.now();
+    const became = await Promise.all(
+      Array.from({ length: A_DAY_FROM_ONE + 2 }, () =>
+        sendSignUp(testEnv, address("made-up"), mine, at),
+      ),
+    );
+    expect(became.filter((what) => what === "sent")).toHaveLength(A_DAY_FROM_ONE);
+    expect(await signUpRefused(env.DB, mine, at)).toBe("full");
+    expect(await signUpRefused(env.DB, theirs, at)).toBeNull();
+    await forgetSignUps(env.DB, at + DAY);
+    expect(await signUpRefused(env.DB, mine, at)).toBeNull();
   });
 
   it("has a ceiling that counts links under way and accounts on their way out", async () => {
@@ -158,11 +186,11 @@ describe("open sign-up", () => {
     const later = Date.now() + DAY + 4 * HOUR;
     const { accounts } = await portalSignUp(env.DB);
     await setSignUp(env.DB, actor, { ...OPEN, ceiling: accounts });
-    expect(await signUpRefused(env.DB, later)).toBe("full");
+    expect(await signUpRefused(env.DB, null, later)).toBe("full");
     await setSignUp(env.DB, actor, { ...OPEN, ceiling: accounts + 1 });
-    expect(await signUpRefused(env.DB, later)).toBeNull();
-    expect(await sendSignUp(testEnv, address("last"), later)).toBe("sent");
-    expect(await sendSignUp(testEnv, address("over"), later)).toBe("not now");
+    expect(await signUpRefused(env.DB, null, later)).toBeNull();
+    expect(await sendSignUp(testEnv, address("last"), null, later)).toBe("sent");
+    expect(await sendSignUp(testEnv, address("over"), null, later)).toBe("not now");
   });
 
   it("takes no place from the people who are invited, and is on no list of invites", async () => {
@@ -199,7 +227,7 @@ describe("open sign-up", () => {
     expect(await sendSignUp(testEnv, email)).toBe("not sent");
     refuseMail(null);
     const at = Date.now();
-    expect(await sendSignUp(testEnv, email, at)).toBe("sent");
+    expect(await sendSignUp(testEnv, email, null, at)).toBe("sent");
     const kept = () =>
       env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE email = ?")
         .bind(email)
