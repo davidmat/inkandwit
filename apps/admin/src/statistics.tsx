@@ -34,8 +34,8 @@ import {
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { versionName } from "./app-versions";
-import { size } from "./format";
-import { EUROS, When } from "./pages";
+import { EUROS, size } from "./format";
+import { When } from "./layout";
 import { FAILURES, FEATURES, INTEGRATION_WORDS, JOBS, RUNS, STAGES } from "./words";
 
 type Stats = PortalStatistics;
