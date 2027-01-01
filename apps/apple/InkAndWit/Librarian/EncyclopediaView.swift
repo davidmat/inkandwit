@@ -5,6 +5,7 @@ import SwiftUI
 struct EncyclopediaView: View {
     @Environment(LibrarianModel.self) private var librarian
     @Environment(\.scenePhase) private var phase
+    @FocusState private var isFinding: Bool
 
     private var model: EncyclopediaModel { librarian.encyclopedia }
 
@@ -26,6 +27,8 @@ struct EncyclopediaView: View {
         .listStyle(.plain)
         .onPaper()
         .scrollDismissesKeyboard(.immediately)
+        // A kind is chosen to look through its pages, which the keyboard would cover.
+        .onChange(of: model.kind) { isFinding = false }
         .overlay { state }
         .refreshable {
             await model.load()
@@ -44,6 +47,7 @@ struct EncyclopediaView: View {
             TextField("Find a page", text: Bindable(model).words)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
+                .focused($isFinding)
             if !model.words.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
                     .labelStyle(.iconOnly)
