@@ -156,6 +156,10 @@ describe("GitHub READMEs (issue #105)", () => {
       language: "typescript",
       text: "if (a < b && c) {\n  go();\n}",
     });
+    // A folder may be named as one of GitHub's own places.
+    const named = await extract({ url: url.replace("/src/", "/discussions/"), html });
+    expect(named.title).toBe("o/r: discussions/go on.ts");
+    expect(named.blocks[1]?.type).toBe("code");
   });
 });
 

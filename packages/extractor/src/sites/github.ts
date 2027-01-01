@@ -24,8 +24,7 @@ export const github: SiteExtractor = {
     if (githubRepository(url)) return repository(read, url);
     const kind = parts[2];
     if (kind === "issues" && parts[3]) return issue(read);
-    if ((kind === "pull" && parts[3]) || (parts.includes("discussions") && parts.length > 3))
-      return conversation(read);
+    if ((kind === "pull" || kind === "discussions") && parts[3]) return conversation(read);
     if (kind === "releases") return release(read, parts);
     if (kind === "blob") return file(read, parts);
     if (kind === "tree") return folder(read, parts);
