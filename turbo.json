@@ -1,6 +1,16 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["corpus/**"],
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  },
+  "globalDependencies": [
+    "corpus/**",
+    ".github/workflows/ci.yml",
+    ".npmrc",
+    ".nvmrc",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -27,21 +37,35 @@
     },
     "@library/apple#test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/design/riso-tokens.json"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/design/riso-tokens.json",
+        "$TURBO_ROOT$/apps/web/src/mark-path.ts"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/scripts#test": {
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/corpus/**",
-        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/apps/*/config/**",
+        "$TURBO_ROOT$/apps/*/index.html",
+        "$TURBO_ROOT$/apps/*/manifest.json",
+        "$TURBO_ROOT$/apps/*/migrations/**",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/public/**",
         "$TURBO_ROOT$/apps/*/src/**",
-        "$TURBO_ROOT$/apps/api/config/models.json",
-        "$TURBO_ROOT$/apps/site/privacy.html",
-        "$TURBO_ROOT$/apps/site/public/_headers",
-        "$TURBO_ROOT$/docs/privacy-records.md",
-        "$TURBO_ROOT$/packages/schema/src/portal.ts"
+        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/apple/InkAndWit/AppIcon.icon/**",
+        "$TURBO_ROOT$/apps/site/*.html",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/feed-corpus/**",
+        "$TURBO_ROOT$/listing-corpus/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/turbo.json"
       ]
     },
     "@library/extension#test": {
@@ -57,12 +81,23 @@
         "$TURBO_ROOT$/apps/mcp/src/**",
         "$TURBO_ROOT$/apps/web/src/**",
         "$TURBO_ROOT$/apps/extension/src/**",
-        "$TURBO_ROOT$/packages/schema/src/**"
+        "$TURBO_ROOT$/packages/schema/src/**",
+        "$TURBO_ROOT$/feed-corpus/**",
+        "$TURBO_ROOT$/listing-corpus/**"
       ]
+    },
+    "@library/api#test:sources": {
+      "dependsOn": [],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**", "$TURBO_ROOT$/packages/*/src/**"]
     },
     "@library/api#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/sources/test/fixtures/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/sources/test/fixtures/**",
+        "$TURBO_ROOT$/docs/retention.md",
+        "$TURBO_ROOT$/docs/security.md"
+      ]
     },
     "@library/keeper#test": {
       "dependsOn": ["^build"],
@@ -88,7 +123,36 @@
     },
     "@library/web#test": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift"]
+    },
+    "@library/scripts#conformance": {
+      "dependsOn": ["@library/api#build", "@library/mcp#build"]
+    },
+    "@library/scripts#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**"]
+    },
+    "@library/apple#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/src/mark-path.ts",
+        "$TURBO_ROOT$/docs/design/riso-tokens.json"
+      ]
+    },
+    "@library/extension#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/icons.ts", "$TURBO_ROOT$/scripts/mark.ts"]
+    },
+    "@library/mcp#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**"]
+    },
+    "@library/bench#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/listing-corpus/**"]
     }
   }
 }
