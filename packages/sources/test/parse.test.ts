@@ -416,6 +416,31 @@ it("never cuts an entry's markup in the middle of a tag", () => {
   }
 });
 
+it("keeps the first blocks of a long entry whose markup is written with entities", () => {
+  const long = "&amp;lt;p&amp;gt;A paragraph of it.&amp;lt;/p&amp;gt;".repeat(40_000);
+  for (const body of [
+    `<rss version="2.0"><channel><title>Long</title><item><title>One</title><description>${long}</description></item></channel></rss>`,
+    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html">${long}</content></entry></feed>`,
+  ]) {
+    const feed = parseFeed(body, "https://long.example.org/feed");
+    if (feed.format === "html") throw new Error("no feed");
+    const html = feed.items[0]?.html ?? "";
+    expect(html.startsWith("<p>A paragraph of it.</p><p>"), feed.format).toBe(true);
+    expect(html.endsWith("</p>")).toBe(true);
+    expect(html.length).toBeGreaterThan(900_000);
+  }
+});
+
+it("reads every entry of a feed whose entries hold line breaks that nothing closes", () => {
+  const item = `<item><title>One</title><description>${"Words<br>".repeat(50)}</description></item>`;
+  const feed = parseFeed(
+    `<rss version="2.0"><channel><title>Breaks</title>${item.repeat(400)}</channel></rss>`,
+    "https://breaks.example.org/feed",
+  );
+  if (feed.format === "html") throw new Error("no feed");
+  expect(feed.items).toHaveLength(400);
+});
+
 describe("a feed that is made to be slow (#1150)", () => {
   const MANY = 1_000_000;
   const many = (text: string) => text.repeat(Math.ceil(MANY / text.length));

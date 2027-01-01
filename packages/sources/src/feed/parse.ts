@@ -136,14 +136,17 @@ function readFeed(body: string, address: string): Feed | FeedPage {
 
 /** No feed nests its elements like this; one that closes none of its entries does, in time. */
 const MAX_DEPTH = 10_000;
-const TAG = /<!\[CDATA\[|<!--|<(\/?)[a-z][^<>]*>/gi;
+const TAG = /<!\[CDATA\[|<!--|<(\/?)([a-z][^\s/<>]*)[^<>]*>/gi;
 
 /**
  * A feed up to where its elements nest deeper than `MAX_DEPTH`: what opening an element costs the
  * parser grows with the elements around it. What is cut is read as a feed that did not arrive whole.
+ * A closing tag closes what was left open inside its element too, as it does for the parser: an
+ * entry's own `<br>` counts until the entry's field ends and no longer.
  */
 function cutDeep(markup: string): string {
-  let depth = 0;
+  const open: string[] = [];
+  const named = new Map<string, number>();
   TAG.lastIndex = 0;
   for (let tag = TAG.exec(markup); tag; tag = TAG.exec(markup)) {
     const written = tag[0];
@@ -151,8 +154,21 @@ function cutDeep(markup: string): string {
       const end = markup.indexOf(written === "<!--" ? "-->" : "]]>", TAG.lastIndex);
       if (end < 0) break;
       TAG.lastIndex = end + 3;
-    } else if (tag[1]) depth--;
-    else if (!written.endsWith("/>") && ++depth > MAX_DEPTH) return markup.slice(0, tag.index);
+      continue;
+    }
+    const called = tag[2] ?? "";
+    if (!tag[1]) {
+      if (written.endsWith("/>")) continue;
+      open.push(called);
+      named.set(called, (named.get(called) ?? 0) + 1);
+      if (open.length > MAX_DEPTH) return markup.slice(0, tag.index);
+    } else if (named.get(called)) {
+      let closed: string | undefined;
+      do {
+        closed = open.pop() ?? called;
+        named.set(closed, (named.get(closed) ?? 1) - 1);
+      } while (closed !== called);
+    }
   }
   return markup;
 }
@@ -344,7 +360,7 @@ function imageEnclosure(enclosures: Enclosure[]): string | null {
 function markup(value: string | null, base: string): string | null {
   if (!value?.trim()) return null;
   let html = value.trim();
-  if (!/<[a-z!/]/i.test(html) && holdsEscapedTag(html)) html = decodeHTML(html);
+  if (isEscaped(html)) html = decodeHTML(html);
   // Text without a tag is plain text: its line breaks are its paragraphs.
   if (!/<[a-z!/]/i.test(html)) {
     const plain = tidy(decodeHTML(html));
@@ -354,8 +370,9 @@ function markup(value: string | null, base: string): string | null {
   return resolveAddresses(html, base);
 }
 
-/** Whether a text holds a tag written with entities (`&lt;p&gt;`). */
-function holdsEscapedTag(text: string): boolean {
+/** Whether a text holds no tag but one written with entities (`&lt;p&gt;`). */
+function isEscaped(text: string): boolean {
+  if (/<[a-z!/]/i.test(text)) return false;
   const open = text.search(/&lt;\/?[a-z]/i);
   return open >= 0 && /&gt;/i.test(text.slice(open));
 }
@@ -709,9 +726,13 @@ function bounded(value: string | null): string | null {
     : value;
 }
 
-/** An entry's markup, cut after a whole block; null when it is too long and no block ends in it. */
+/**
+ * An entry's markup, cut after a whole block; null when it is too long and no block ends in it.
+ * Markup written with entities is decoded first, or no block would be seen to end.
+ */
 function wholeBlocks(value: string | null): string | null {
-  return value && boundHtml(value);
+  if (!value || value.length <= HTML_CHARS) return value;
+  return boundHtml(isEscaped(value) ? decodeHTML(value) : value);
 }
 
 /**
