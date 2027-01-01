@@ -1377,6 +1377,14 @@ Numbered 1250, because other work that day takes numbers from 1125, 1183 and 120
 | 1403 | 01/01/2027 | The iPhone app takes links to an item, a page, a Collection, the Bulletin and Chat, and offers what is open to the member's other devices ([#701](https://github.com/davidmat/inkandwit/issues/701)). The file that tells iOS so is written by the deploy, because it names the owner's team, which the repository does not. Anybody can read it at the address, as Apple asks. Only addresses with a screen are listed: one that was taken and not shown would take a page from the member. |
 | 1404 | 01/01/2027 | "Ask the Librarian" takes the question in Siri and in Shortcuts and asks it at once ([#702](https://github.com/davidmat/inkandwit/issues/702)). Who speaks a question has asked it, so it is not put in the field to be sent once more. The icon's menu still opens an empty field. |
 
+## The admin portal's review, 01/01/2027
+
+| # | Date | Decision |
+|---|---|---|
+| 1460 | 01/01/2027 | After a change the portal says what was done, from a fixed list, and opens at the row it was done to ([#740](https://github.com/davidmat/inkandwit/issues/740)). The redirect's address names the sentence (`?done=paused`) and the place (`#member-<id>`); the words come from `done.ts`, so no address holds a name or a text, and the notice stays in sight while the page is scrolled. A cookie that carries the message once was the alternative: it needs a second cookie, and loses the message when two tabs are open. The price is that reloading the page says it again |
+| 1461 | 01/01/2027 | A refusal in `AdminApi` carries its kind: `missing`, `refused`, `taken` or `away` ([#743](https://github.com/davidmat/inkandwit/issues/743)). The issue proposed the first three; `away` was added for a service that does not answer (the keeper, shared work, the queue), which the portal already answered with 503. The portal turns a kind into a status in one place, and treats an answer without one as `refused`, since the two Workers are deployed apart |
+| 1462 | 01/01/2027 | A form sent after the portal's session ended is answered with what was typed, to be copied, and never sent again by itself ([#741](https://github.com/davidmat/inkandwit/issues/741)). Keeping it on the server until the next sign-in was the alternative: the answer to a data request is a member's business, and it would be stored for a request nobody had proved to be an admin's |
+
 ## The browser extension, 01/01/2027
 
 | # | Date | Decision | Reason | Alternative considered |

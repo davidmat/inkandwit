@@ -17,8 +17,9 @@ import { type Actor, auditRecord } from "./admin-audit";
 import { modelsFor } from "./ai";
 import { feedsApi, writeRecipe } from "./made-feeds";
 
-export const NO_FEED: Failed = { error: "There is no such feed, or no longer." };
+export const NO_FEED: Failed = { error: "There is no such feed, or no longer.", kind: "missing" };
 const NO_RECIPE: Failed = {
+  kind: "refused",
   error: "A recipe needs a selector for the entry, and each selector is at most 300 characters.",
 };
 
@@ -77,14 +78,15 @@ export async function repairFeed(
     });
     return written
       ? { recipe: written.recipe, preview: { entries: written.entries } }
-      : { error: "The model found no list of articles on this page." };
+      : { error: "The model found no list of articles on this page.", kind: "refused" };
   } catch (error) {
     if (error instanceof BudgetRefused)
       return {
         error: "Your own allowance for this month is used up, and a repair is booked to it.",
+        kind: "taken",
       };
     console.warn("repairing a feed failed", { feed: id, error: (error as Error).name });
-    return { error: "The model did not answer. Try again later." };
+    return { error: "The model did not answer. Try again later.", kind: "away" };
   }
 }
 

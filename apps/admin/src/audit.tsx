@@ -7,9 +7,11 @@ import {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { When } from "./layout";
+import type { Typed } from "./route";
 import { OUTSIDE_REASON_WORDS, OUTSIDE_STORE_WORDS } from "./words";
 
-const ACTIONS: Record<string, string> = {
+/** Every action of the log, in the page's words. docs/admin-portal.md says when each is written. */
+export const ACTIONS: Record<string, string> = {
   "portal.sign-in": "Signed in to the portal",
   "portal.sign-out": "Signed out of the portal",
   "model.set": "Chose a model",
@@ -100,11 +102,11 @@ export const AuditTable: FC<{ entries: AuditEntry[]; values?: boolean }> = ({
   </section>
 );
 
-export const AuditPage: FC<{ page: AuditLogPage; first: boolean; error?: string }> = ({
-  page,
-  first,
-  error,
-}) => (
+export const AuditPage: FC<{
+  page: AuditLogPage;
+  first: boolean;
+  refused?: { error: string; typed: Typed };
+}> = ({ page, first, refused }) => (
   <>
     <header class="head">
       <div>
@@ -124,7 +126,7 @@ export const AuditPage: FC<{ page: AuditLogPage; first: boolean; error?: string 
       {first ? null : <a href="/audit">Newest</a>}
       {page.next ? <a href={`/audit?before=${encodeURIComponent(page.next)}`}>Older</a> : null}
     </p>
-    {first ? error ? <OutsideReadForm error={error} /> : <OutsideReadForm /> : null}
+    {first ? <OutsideReadForm refused={refused} /> : null}
   </>
 );
 
@@ -133,7 +135,9 @@ export const AuditPage: FC<{ page: AuditLogPage; first: boolean; error?: string 
  * the saved files with Cloudflare's own tools. The admin who did it writes it down here. The form
  * takes two choices and no words, so the log holds nothing a person typed (decision 800).
  */
-const OutsideReadForm: FC<{ error?: string }> = ({ error }) => (
+const OutsideReadForm: FC<{ refused?: { error: string; typed: Typed } | undefined }> = ({
+  refused,
+}) => (
   <form method="post" action="/audit/outside" id="outside">
     <fieldset>
       <legend>A reading outside the portal</legend>
@@ -142,14 +146,20 @@ const OutsideReadForm: FC<{ error?: string }> = ({ error }) => (
         and the saved files, and nothing here sees that happen. The privacy policy allows it for two
         reasons only, and says that each time is written into this log: write it here, on the day.
       </p>
-      {error ? <p class="error">{error}</p> : null}
+      {refused ? (
+        <p class="error" role="alert">
+          {refused.error}
+        </p>
+      ) : null}
       <div class="row">
         <label>
           What was read
           <select name="store" required>
             <option value="">Choose</option>
             {OUTSIDE_STORES.map((store) => (
-              <option value={store}>{OUTSIDE_STORE_WORDS[store]}</option>
+              <option value={store} selected={refused?.typed.store === store}>
+                {OUTSIDE_STORE_WORDS[store]}
+              </option>
             ))}
           </select>
         </label>
@@ -158,7 +168,9 @@ const OutsideReadForm: FC<{ error?: string }> = ({ error }) => (
           <select name="reason" required>
             <option value="">Choose</option>
             {OUTSIDE_REASONS.map((reason) => (
-              <option value={reason}>{OUTSIDE_REASON_WORDS[reason]}</option>
+              <option value={reason} selected={refused?.typed.reason === reason}>
+                {OUTSIDE_REASON_WORDS[reason]}
+              </option>
             ))}
           </select>
         </label>

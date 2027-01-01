@@ -8,9 +8,12 @@
  * are in `routes/` and its page in a file beside this one.
  */
 import { cleanLogs } from "@library/schema/logs";
+import type { Context } from "hono";
 import { Hono } from "hono";
+import type { JSX } from "hono/jsx/jsx-runtime";
 import {
   finishSignIn,
+  forgetSession,
   type PortalEnv,
   requireAdmin,
   SignedOut,
@@ -19,6 +22,7 @@ import {
   toSignIn,
 } from "./auth";
 import { Door } from "./layout";
+import { page, typedIn } from "./route";
 import { routes as appVersions } from "./routes/app-versions";
 import { routes as audit } from "./routes/audit";
 import { routes as dataRequests } from "./routes/data-requests";
@@ -39,6 +43,7 @@ import { routes as signUp } from "./routes/sign-up";
 import { routes as statistics } from "./routes/statistics";
 import { routes as stores } from "./routes/stores";
 import { secure } from "./security";
+import { hasWritten, Written } from "./written";
 
 // No line of the log names a page or quotes a text (decision 1271).
 cleanLogs();
@@ -47,12 +52,99 @@ export const app = new Hono<PortalEnv>();
 
 app.use("*", secure);
 
+/**
+ * A page that is not one of an area's: in the portal's frame when there is a session, and as a
+ * plain page with the same words when there is none.
+ */
+function loosePage(c: Context<PortalEnv>, title: string, status: 404 | 500, body: JSX.Element) {
+  // Read as possibly unset: an error can come before the session was looked up.
+  const admin = c.var.admin as PortalEnv["Variables"]["admin"] | undefined;
+  const back = (
+    <p>
+      <a class="button primary" href="/">
+        Go to the Overview
+      </a>
+    </p>
+  );
+  return admin
+    ? page(
+        c,
+        title,
+        null,
+        <>
+          <header class="head">
+            <h1>{title}</h1>
+          </header>
+          {body}
+          {back}
+        </>,
+        { status },
+      )
+    : c.html(
+        <Door title={title}>
+          {body}
+          {back}
+        </Door>,
+        status,
+      );
+}
+
+/** A form sent without a session: what was typed is in this answer, to copy, and kept nowhere. */
+async function formWithoutSession(c: Context<PortalEnv>) {
+  const typed = await typedIn(c);
+  // Set when the session was there at the start of this request.
+  const admin = c.var.admin as PortalEnv["Variables"]["admin"] | undefined;
+  return c.html(
+    <Door title="Your session has ended">
+      <p role="status">
+        {admin
+          ? "It ended while your form was being taken: look at the page again before you send it once more."
+          : "Nothing was sent or changed."}{" "}
+        A session of the portal lasts twelve hours, and ends when its account is no longer an
+        admin's.
+      </p>
+      <p>
+        <a class="button primary" href="/sign-in" target="_blank" rel="noopener">
+          Sign in again, in a new tab
+        </a>
+      </p>
+      {hasWritten(typed) ? (
+        <>
+          <h2>What you typed</h2>
+          <p class="muted">
+            It is on this page alone and is kept nowhere. Sign in, then copy it into the form again.
+          </p>
+          <Written typed={typed} />
+        </>
+      ) : null}
+    </Door>,
+    401,
+  );
+}
+
 app.onError((error, c) => {
-  if (error instanceof SignedOut) return toSignIn(c);
+  if (error instanceof SignedOut) {
+    forgetSession(c);
+    return c.req.method === "POST" ? formWithoutSession(c) : toSignIn(c);
+  }
   console.error("portal", error instanceof Error ? error.message : String(error));
-  return c.text("Something went wrong. Nothing was changed.", 500);
+  return loosePage(
+    c,
+    "Something went wrong",
+    500,
+    <p role="alert">
+      Look at the page again before you try once more: a change you asked for may have been made.
+    </p>,
+  );
 });
-app.notFound((c) => c.text("Not found.", 404));
+app.notFound((c) =>
+  loosePage(
+    c,
+    "Nothing here",
+    404,
+    <p>There is no page at this address, or what it was about is gone.</p>,
+  ),
+);
 
 app.get("/health", (c) =>
   c.json({ ok: true, service: "admin", environment: c.env.ENVIRONMENT, commit: c.env.COMMIT }),

@@ -7,6 +7,7 @@
 import type { PortalSharedWork, SharedKind } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
+import type { Typed } from "./route";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -25,7 +26,9 @@ export const SharedPage: FC<{
   /** What the last change did, or why it did nothing. */
   done?: string;
   error?: string;
-}> = ({ shared, done, error }) => (
+  /** What was typed and refused. */
+  typed?: Typed;
+}> = ({ shared, done, error, typed }) => (
   <>
     <header class="head">
       <div>
@@ -88,7 +91,14 @@ export const SharedPage: FC<{
           <label>
             The page's address
             <br />
-            <input name="address" type="url" class="address" required autocomplete="off" />
+            <input
+              name="address"
+              type="url"
+              class="address"
+              value={typed?.address ?? ""}
+              required
+              autocomplete="off"
+            />
           </label>
         </p>
         <div class="actions">

@@ -40,9 +40,18 @@ export function isRefused(answer: unknown): answer is Refused {
   return typeof answer === "object" && answer !== null && (answer as Refused).refused === true;
 }
 
+/**
+ * Why a change could not be made, which decides what the portal answers with: what it names is not
+ * there (`missing`), it asks for something that cannot be (`refused`), things stand otherwise now
+ * (`taken`), or a service it needs does not answer (`away`).
+ */
+export const REFUSAL_KINDS = ["missing", "refused", "taken", "away"] as const;
+export type RefusalKind = (typeof REFUSAL_KINDS)[number];
+
 /** A change that could not be made, in words for the admin. */
 export interface Failed {
   error: string;
+  kind: RefusalKind;
 }
 
 export function isFailed(answer: unknown): answer is Failed {

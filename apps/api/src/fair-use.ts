@@ -122,9 +122,9 @@ export async function setAllowance(
   actor: Actor,
   id: string,
   eur: number,
-): Promise<{ allowanceEur: number } | { error: string }> {
+): Promise<{ allowanceEur: number } | { error: string; status: 400 | 404 }> {
   if (typeof id !== "string" || !Number.isFinite(eur) || eur < 0 || eur > ALLOWANCE_MAX_EUR)
-    return { error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros a month.` };
+    return { error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros a month.`, status: 400 };
   const after = microEur(eur);
   const at = now();
   const [, changed] = await db.batch([
@@ -149,7 +149,7 @@ export async function setAllowance(
       )
       .bind(after, at, id),
   ]);
-  if (changed?.meta.changes !== 1) return { error: "no such member" };
+  if (changed?.meta.changes !== 1) return { error: "no such member", status: 404 };
   return { allowanceEur: after / MICRO };
 }
 

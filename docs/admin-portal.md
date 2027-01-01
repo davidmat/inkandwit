@@ -175,6 +175,7 @@ The app has one sign-in system: an account and its passkeys. The portal adds no 
   - only `GET`, `HEAD` and `POST` are taken;
   - a `POST` is taken only with the portal's own `Origin`, and with `Sec-Fetch-Site: same-origin` where the browser sends it;
   - a `GET` from another origin is taken only as a person's navigation to a page, never as a fetch, a frame, a picture or a script.
+- **A form sent after the session ended** is answered with a page that says so, links to signing in in a new tab and shows what was typed, to be copied. It is in that one answer: nothing is kept on the server and nothing is sent again by itself.
 - **Only a person going to a page is sent to sign in.** A request with no session that is not a navigation, such as the browser's own request for an icon, is answered 401. Otherwise it would walk the whole hand-off unseen and start a session nobody asked for, right after a sign-out too. The API's `/admin-sign-in` gives a ticket only to a navigation, for the same reason.
 - **No script.** Every page is HTML rendered by the Worker, with plain forms. A page that waits for something (a running job, re-embedding) reloads itself with a `refresh` meta tag. The policy sent with every answer says so: `default-src 'none'`, the portal's own stylesheet, font and icon, forms that post only to the portal, and `frame-ancestors 'none'`.
 - **The other headers on every answer**, errors and refusals included: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `Strict-Transport-Security`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: same-origin`. The last one is not `no-referrer` on purpose: under that policy a browser posts a form with `Origin: null`, and the portal would refuse its own forms.
@@ -198,6 +199,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `ways.google` | Signing in with Google is turned on or off, with what it was before |
 | `sign-up.set` | Open sign-up is opened, closed or limited, with every figure before and after |
 | `review.open`, `review.password`, `review.close` | The way in for the App Store's reviewer is opened, gets a new password, or is closed. The record holds the demo account's id and never the password |
+| `app.oldest` | The oldest version of the iPhone app that is served is set, with what it was before |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.allowance` | A member's monthly allowance is set, with the amount before and after |
@@ -208,6 +210,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
+| `letters.resend`, `letters.drop` | Work that failed for good is sent again, or what waits for the admin is deleted. The record holds the kind of work and how many messages, never whose |
 | `store.move` | A library's move into its member's own store is asked for. The record holds the account's id and how its last move ended, and is written only when the asking takes |
 | `report.read`, `report.copy` | An admin opened a page its member shared, or downloaded its saved copy. The record holds the share's id and nothing of the page or of what the member wrote |
 | `data.answer` | A data request is answered. The record holds the ids of the request and its member, neither the question nor the answer |
@@ -233,12 +236,20 @@ The contract between the two Workers is `AdminApi` in `packages/schema/src/porta
 - the same method on the stand-in the portal's tests use (`apps/admin/test/library.ts`);
 - a route in its area's file in `apps/admin/src/routes/` and its page in the area's file in `apps/admin/src/`, with no script and no inline style. `index.tsx` holds the checks before every route, the sign-in and one line for each area; `layout.tsx` the frame and the pieces pages share; `route.tsx` what routes share.
 
+What every form does is settled in one place each:
+
+- **After a change** the route redirects with `doneAt` (`done.ts`): the address names what was done by a name of the list `DONE` and the fragment names the row or card it was done to. `Layout` says it once, with `role="status"`, and the stylesheet keeps it in sight and marks the place (`:target`). No words of a person go into an address. `test/forms.test.ts` fails when a name of the list is never used.
+- **A refusal** has a kind (`RefusalKind`: `missing`, `refused`, `taken` or `away`), which `statusOf` (`route.tsx`) alone turns into 404, 400, 409 or 503. The page is drawn again with what was typed (`typedIn`), so a new field takes its value from there first, and needs its words in `FIELD_WORDS` (`written.tsx`) for the page after an ended session.
+- **A number** is read with `amount`, for which an empty field is no number.
+- **An error, or an address with no page**, is a page of the portal. The error's words never say that nothing was changed: a change can have gone through before it.
+
 An answer must never carry anything from a library; the canary test checks every method.
 
 ## Running and testing it
 
 - `pnpm dev` runs the portal on port 8792 beside the API (8787) and the web app (5173). Locally the cookies are named without the `__Host-` prefix, which a browser refuses over plain HTTP.
 - `apps/admin/test/admin.test.ts` runs the Worker in the Workers runtime against the stand-in service: the door, who is refused before and after it, the headers, and every page.
+- `apps/admin/test/forms.test.ts` sends every form: what each change says, what a refused one keeps, and the pages for an ended session and for an error. A new area's tests go in a file of their own, with `signedIn()` from `test/portal.ts`, or `usePortal()` from `test/node/portal.ts` in Chromium.
 - `apps/admin/test/node/browser.test.ts` opens the portal in Chromium, laid out as deployed: the portal at one name, the app and the API at another name on the same site, and an unrelated site. It shows what only a browser decides: that the portal takes its own forms and its own sign-in, and refuses a form from the app's origin even though the browser sends the portal's cookie with it. It needs the same Chromium as the web app's browser tests (`PLAYWRIGHT_CHROMIUM_PATH` for another one).
 - `apps/api/test/admin-service.test.ts` tests the real service: the hand-off, sessions, every refusal, the audit log and what the portal can see.
 

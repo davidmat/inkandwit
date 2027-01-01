@@ -4,6 +4,7 @@
  * page is a public address; nothing here knows who asked for it or who reads it.
  */
 import type {
+  Failed,
   FeedPageEntry,
   FeedPreview,
   FeedProblem,
@@ -165,7 +166,8 @@ export interface Trial {
   title: string;
   recipe: FeedRecipe;
   preview?: FeedPreview;
-  error?: string;
+  /** Why it was not taken. */
+  refused?: Failed;
   /** Whether a model wrote it. */
   repaired?: boolean;
 }
@@ -183,9 +185,9 @@ export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed,
         </div>
       </header>
 
-      {trial?.error ? (
+      {trial?.refused ? (
         <p class="error" role="alert">
-          {trial.error}
+          {trial.refused.error}
         </p>
       ) : null}
       {trial?.preview ? (

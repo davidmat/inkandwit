@@ -54,6 +54,7 @@ import type {
   PortalStatistics,
   PortalStores,
   PortalWays,
+  RefusalKind,
   Refused,
   ReportCopy,
   ReviewOpened,
@@ -181,8 +182,19 @@ export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
   return c.redirect(target.href, 302);
 }
 
-/** A refusal's words without the status a route would answer it with. */
-const failed = (problem: { error: string }): Failed => ({ error: problem.error });
+/** What the status a route of the API would give a refusal says of its kind. */
+const KINDS: Record<400 | 404 | 409 | 503, RefusalKind> = {
+  400: "refused",
+  404: "missing",
+  409: "taken",
+  503: "away",
+};
+
+/** A refusal as the portal is told it: its words and its kind. */
+const failed = (problem: { error: string; status: keyof typeof KINDS }): Failed => ({
+  error: problem.error,
+  kind: KINDS[problem.status],
+});
 
 export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   /** The admin a live session belongs to, as the actor of what it does; null otherwise. */
@@ -347,11 +359,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     if (!MEMBER_CHANGES.includes(change) || typeof id !== "string")
-      return { error: "no such change" };
+      return { error: "no such change", kind: "refused" };
     const changed = await changeMember(this.env.DB, actor, change, id);
     // A session this instance checked is forgotten, so the change holds here at once.
     forgetSessions();
-    if ("error" in changed) return { error: changed.error };
+    if ("error" in changed) return failed(changed);
     if (change === "remove" && changed.removalAt !== null)
       this.ctx.waitUntil(tellClosed(this.env, id, "admin", changed.removalAt));
     return changed;
@@ -365,7 +377,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setInvitesLeft(this.env.DB, actor, id, left);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
   async limits(token: string): Promise<Answer<MemberLimits>> {
@@ -377,7 +389,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setMemberLimits(this.env.DB, actor, input);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
   async fairUse(token: string, from = 0): Promise<Answer<PortalFairUse>> {
@@ -389,7 +401,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setFairUse(this.env.DB, actor, input);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
   async setAllowance(
@@ -399,7 +411,8 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   ): Promise<Answer<{ allowanceEur: number } | Failed>> {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
-    return setAllowance(this.env.DB, actor, id, eur);
+    const set = await setAllowance(this.env.DB, actor, id, eur);
+    return "error" in set ? failed(set) : set;
   }
 
   async statistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
@@ -622,7 +635,10 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const words = typeof answer === "string" ? answer.trim() : "";
     if (!words || words.length > DATA_WORDS_MAX)
-      return { error: `Write an answer of at most ${DATA_WORDS_MAX} characters.` };
+      return {
+        error: `Write an answer of at most ${DATA_WORDS_MAX} characters.`,
+        kind: "refused",
+      };
     const done = await answerDataRequest(this.env, actor, String(id), words);
     return isProblem(done) ? failed(done) : done;
   }
