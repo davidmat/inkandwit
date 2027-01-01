@@ -82,7 +82,7 @@ private struct CollectionMenu: View {
         Button("Rename…", systemImage: "pencil") { question.rename(collection) }
         // The Publicist never uses what is in it.
         Toggle(
-            "Not for publication",
+            "Not for publication", systemImage: "eye.slash",
             isOn: Binding(get: { collection.notForPublication }, set: { keep($0) }))
         Button("Remove Collection", systemImage: "trash", role: .destructive) {
             question.remove(collection)

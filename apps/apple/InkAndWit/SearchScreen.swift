@@ -108,6 +108,7 @@ struct SearchScreen: View {
             }
             .paperRow()
             .topLine(search != recent.first)
+            .endLine(search != recent.last)
             .swipeActions {
                 Button("Remove", systemImage: "trash", role: .destructive) { forget(search) }
             }
