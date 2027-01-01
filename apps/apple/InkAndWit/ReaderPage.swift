@@ -631,7 +631,7 @@ final class Paint {
 /// Pressing and holding a link offers what the app can do with it, and loads nothing of its page.
 extension ReaderPage: WKUIDelegate {
     func webView(
-        _ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo
+        _ webView: WKWebView, contextMenuConfigurationFor element: WKContextMenuElementInfo
     ) async -> UIContextMenuConfiguration? {
         guard let url = element.linkURL, ["http", "https"].contains(url.scheme) else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
