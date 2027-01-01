@@ -58,7 +58,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
   {
@@ -69,7 +69,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
   // "Lost your passkey?", from the sign-in card, and its answer, the same for every address.
@@ -81,7 +81,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
 ];
