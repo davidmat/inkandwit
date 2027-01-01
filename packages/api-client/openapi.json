@@ -206,6 +206,9 @@
           },
           "createdAt": {
             "type": "number"
+          },
+          "there": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7815,6 +7818,12 @@
               "null"
             ]
           },
+          "mergedIntoTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "generatedAt": {
             "type": [
               "number",
@@ -8213,6 +8222,13 @@
           "topic": {
             "type": "string"
           },
+          "topicId": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
           "limit": {
             "default": 50,
             "type": "integer",
@@ -8292,6 +8308,9 @@
               "string",
               "null"
             ]
+          },
+          "undone": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "number"
@@ -10212,6 +10231,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "pageId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10237,6 +10262,12 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "pageId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "items": {
                   "type": "integer",
@@ -14424,6 +14455,23 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {

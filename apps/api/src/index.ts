@@ -12,6 +12,7 @@ import {
   type CardsMarkedSeen,
   CardsSeen,
   CHANGE_AGE,
+  CHAT_MOST,
   type ChatMessage,
   type ChatSaved,
   ChatSend,
@@ -85,6 +86,7 @@ import {
   Subscribe,
   type SyncPage,
   type TopicList,
+  UNDO_REFUSED,
   UpdateNote,
   type UpNext,
 } from "@library/schema";
@@ -99,7 +101,7 @@ import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
-import { Activities, UNDO_REFUSED } from "./activity";
+import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
 import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
@@ -1521,7 +1523,6 @@ api.get("/activity", async (c) => {
 api.post("/activity/:id/undo", async (c) => {
   const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
-  if (result === "already") return c.json({ error: "already undone" }, 409);
   if (typeof result === "string") return c.json({ error: UNDO_REFUSED[result] }, 409);
   return c.json(result);
 });
@@ -1625,13 +1626,17 @@ api.get("/chat", async (c) => c.json(await new Chat(c.env.DB, c.var.userId).list
  * written by a Librarian run; follow it on `/chat/:id/stream`, or read it again with `/chat`.
  */
 api.post("/chat", async (c) => {
-  const body = ChatSend.safeParse(await c.req.json().catch(() => null));
+  const given = await c.req.json().catch(() => null);
+  const body = ChatSend.safeParse(given);
+  if (!body.success && typeof given?.body === "string" && given.body.trim().length > CHAT_MOST)
+    return c.json({ error: "That message is too long for Chat.", issues: body.error.issues }, 400);
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   if (!(await new Ledger(c.env.DB, c.var.userId).admit("agent", "standard")))
     return c.json({ error: restingNow() }, 429);
   const cards = new Cards(c.env.DB, c.var.userId);
   if (body.data.cardId) {
-    if (!(await cards.get(body.data.cardId))) return c.json({ error: "no such card" }, 404);
+    if (!(await cards.get(body.data.cardId)))
+      return c.json({ error: "That card is no longer there." }, 404);
     await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);

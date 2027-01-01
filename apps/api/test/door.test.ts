@@ -712,7 +712,9 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     });
     const before = new Map<string, string>();
     // Once unheard: the first call fills what the Worker keeps in memory (the session).
+    // And the Encyclopedia's home gives each Topic its page, which an item's Topics then name.
     await call("/shelves", { cookie: alice.cookie });
+    await call("/encyclopedia", { cookie: alice.cookie });
     for (const read of [...inStore, ...atRegister]) {
       reading = read.name;
       const response = await call(address(read), { cookie: alice.cookie }, {

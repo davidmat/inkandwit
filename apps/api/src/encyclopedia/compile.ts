@@ -7,7 +7,7 @@
  */
 import type { CitationAsOf, Shelf } from "@library/schema";
 import { changeRow } from "../changes";
-import { ftsQuery, unindexStatement } from "../search";
+import { ftsQuery, reindexPageStatements, unindexStatement } from "../search";
 import { newId } from "../util";
 import { deleteVectors } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
@@ -116,6 +116,8 @@ export async function syncTopicPages(
           "upsert",
           { sql: "EXISTS (SELECT 1 FROM pages WHERE id = ?)", bind: [id] },
         ),
+        // Found by its name from the start, before anything is written on it (#932).
+        ...reindexPageStatements(db, userId, id),
       );
     } else if (topic.deleted_at !== null) {
       statements.push(
@@ -134,6 +136,7 @@ export async function syncTopicPages(
           .prepare("UPDATE pages SET title = ?, updated_at = ? WHERE user_id = ? AND id = ?")
           .bind(topic.name, at, userId, topic.page_id),
         changeRow(db, userId, "page", topic.page_id, { title: topic.name, updatedAt: at }),
+        ...reindexPageStatements(db, userId, topic.page_id),
       );
     }
   }
