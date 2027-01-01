@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T18:07:10Z",
   "captureMethod": "server",
   "category": "math",
-  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML"
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML",
+  "expect": {
+    "title": "Understanding LSTM Networks",
+    "author": null,
+    "published": "2015-08-27",
+    "language": "en"
+  }
 }

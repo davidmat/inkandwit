@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T18:07:13Z",
   "captureMethod": "server",
   "category": "engineering-blog",
-  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML"
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML",
+  "expect": {
+    "title": "Designing robust and predictable APIs with idempotency",
+    "author": "Brandur Leach",
+    "published": "2017-02-22",
+    "language": "en-US"
+  }
 }

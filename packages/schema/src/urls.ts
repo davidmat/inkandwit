@@ -230,6 +230,8 @@ export function savedAddress(input: string): string {
   // X opens a post under any name, and the upkeep looks a post up by this form.
   if (post && !/^\/\w+\/status\/\d/.test(url.pathname)) url.pathname = statusPath(post);
   if (post && X_MIRRORS.has(host(url))) url.host = "x.com";
+  // What X puts behind a post's address says who shared it, and nothing of the post.
+  if (post) url.search = "";
   const query = url.search.slice(1);
   const kept = query.split("&").filter((part) => !TRACKING.test(parameterName(part)));
   if (kept.length !== query.split("&").length) url.search = kept.join("&");

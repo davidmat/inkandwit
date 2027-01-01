@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T18:07:10Z",
   "captureMethod": "server",
   "category": "engineering-blog",
-  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML"
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML",
+  "expect": {
+    "title": "Workers Durable Objects Beta: A New Approach to Stateful Serverless",
+    "author": "Kenton Varda",
+    "published": "2020-09-28",
+    "language": "en-us"
+  }
 }

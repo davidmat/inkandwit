@@ -172,6 +172,22 @@ export default function App() {
       <label>
         Choose the chat room:{' '}
         <select
+          value={roomId}
+          onChange={e => setRoomId(e.target.value)}
+        >
+          <option value="general">general</option>
+          <option value="travel">travel</option>
+          <option value="music">music</option>
+        </select>
+      </label>
+      <button onClick={() => setShow(!show)}>
+        {show ? 'Close chat' : 'Open chat'}
+      </button>
+      {show && <hr />}
+      {show && <ChatRoom roomId={roomId} />}
+    </>
+  );
+}
 ```
 
 ### Wrapping Effects in custom Hooks
@@ -254,6 +270,19 @@ export default function App() {
           value={roomId}
           onChange={e => setRoomId(e.target.value)}
         >
+          <option value="general">general</option>
+          <option value="travel">travel</option>
+          <option value="music">music</option>
+        </select>
+      </label>
+      <button onClick={() => setShow(!show)}>
+        {show ? 'Close chat' : 'Open chat'}
+      </button>
+      {show && <hr />}
+      {show && <ChatRoom roomId={roomId} />}
+    </>
+  );
+}
 ```
 
 ### Controlling a non-React widget
@@ -551,6 +580,27 @@ function ChatRoom({ roomId }) {
 export default function App() {
   const [show, setShow] = useState(false);
   const [roomId, setRoomId] = useState('general');
+  return (
+    <>
+      <label>
+        Choose the chat room:{' '}
+        <select
+          value={roomId}
+          onChange={e => setRoomId(e.target.value)}
+        >
+          <option value="general">general</option>
+          <option value="travel">travel</option>
+          <option value="music">music</option>
+        </select>
+        <button onClick={() => setShow(!show)}>
+          {show ? 'Close chat' : 'Open chat'}
+        </button>
+      </label>
+      {show && <hr />}
+      {show && <ChatRoom roomId={roomId}/>}
+    </>
+  );
+}
 ```
 
 ### Updating state based on previous state from an Effect
@@ -656,13 +706,17 @@ export default function App() {
           value={roomId}
           onChange={e => setRoomId(e.target.value)}
         >
+          <option value="general">general</option>
+          <option value="travel">travel</option>
+          <option value="music">music</option>
+        </select>
+      </label>
+      <hr />
+      <ChatRoom roomId={roomId} />
+    </>
+  );
+}
 ```
-
-✅ Connecting to "general" room at https://localhost:1234...
-
-❌ Disconnected from "general" room at https://localhost:1234
-
-✅ Connecting to "general" room at https://localhost:1234...
 
 Now that you create the `options` object inside the Effect, the Effect itself only depends on the `roomId` string.
 
@@ -733,13 +787,21 @@ export default function App() {
     <>
       <label>
         Choose the chat room:{' '}
+        <select
+          value={roomId}
+          onChange={e => setRoomId(e.target.value)}
+        >
+          <option value="general">general</option>
+          <option value="travel">travel</option>
+          <option value="music">music</option>
+        </select>
+      </label>
+      <hr />
+      <ChatRoom roomId={roomId} />
+    </>
+  );
+}
 ```
-
-✅ Connecting to "general" room at https://localhost:1234...
-
-❌ Disconnected from "general" room at https://localhost:1234
-
-✅ Connecting to "general" room at https://localhost:1234...
 
 Now that you define the `createOptions` function inside the Effect, the Effect itself only depends on the `roomId` string. With this fix, typing into the input doesn’t reconnect the chat. Unlike a function which gets re-created, a string like `roomId` doesn’t change unless you set it to another value. Read more about removing dependencies.
 

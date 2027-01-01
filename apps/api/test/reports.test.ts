@@ -11,6 +11,7 @@ import { type ActivityList, type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/admin-audit";
 import { runJob } from "../src/jobs";
+import { TryLater } from "../src/reasons";
 import {
   endExpiredReports,
   listReports,
@@ -441,7 +442,7 @@ describe("what the admin reads of a shared page", () => {
       {
         ...noFetch,
         fetchPage: async () => {
-          throw new Error("the site answered 503");
+          throw new TryLater("The site answered 503.");
         },
       },
       10,

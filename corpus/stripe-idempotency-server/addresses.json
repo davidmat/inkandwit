@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://images.stripeassets.com/fzn2n1nzq965/10yzm5MTH5NoIJvTURqGkn/6e70020384570e2b77ca61de0162d4c4/thundering-herd.svg?w=1620&q=80"
+  ],
+  "links": {
+    "unreliable": "https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing",
+    "the PUT verb": "https://tools.ietf.org/html/rfc7231#section-4.3.4",
+    "ACID": "https://en.wikipedia.org/wiki/ACID",
+    "exponential backoff": "https://en.wikipedia.org/wiki/Exponential_backoff",
+    "the thundering herd problem": "https://en.wikipedia.org/wiki/Thundering_herd_problem"
+  }
+}
