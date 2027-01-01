@@ -30,7 +30,7 @@ describe("what may be started", () => {
       member,
       replace: true,
     });
-    for (const what of ["files", "database"])
+    for (const what of ["files", "database", "register"])
       expect(() => startOf({ environment: "staging", what })).toThrow("restore staging");
   });
 
@@ -43,6 +43,12 @@ describe("what may be started", () => {
     expect(() => startOf({ environment, what: "member", confirm, member: "a@b.c" })).toThrow("id");
     expect(() => startOf({ environment, what: "files", confirm, replace: true })).toThrow("Only");
     expect(() => startOf({ environment, what: "files", confirm, deleted: true })).toThrow("Only");
+    expect(() => startOf({ environment, what: "register", confirm, deleted: true })).toThrow(
+      "Only",
+    );
+    expect(startOf({ environment, what: "register", confirm }).params).toEqual({
+      kind: "register",
+    });
     expect(startOf({ environment, what: "database", confirm, deleted: true }).params).toEqual({
       kind: "database",
       deleted: true,
