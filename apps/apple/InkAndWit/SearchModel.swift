@@ -65,6 +65,8 @@ nonisolated struct SearchAsk: Codable, Hashable, Sendable {
 
 /// What stands in the search field beside the words.
 enum SearchToken: Hashable, Identifiable {
+    /// The member's notes alone. The row of scopes has no room for a fifth word.
+    case notes
     case type(ItemType)
     case topic(SearchPlace)
     case collection(SearchPlace)
@@ -73,6 +75,7 @@ enum SearchToken: Hashable, Identifiable {
 
     var words: String {
         switch self {
+        case .notes: "Notes"
         case .type(let type): type.plural
         case .topic(let place), .collection(let place): place.name
         }
@@ -81,7 +84,7 @@ enum SearchToken: Hashable, Identifiable {
     /// What it is, where its name alone does not say so.
     var sort: String? {
         switch self {
-        case .type: nil
+        case .notes, .type: nil
         case .topic: "Topic"
         case .collection: "Collection"
         }
@@ -89,6 +92,7 @@ enum SearchToken: Hashable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .notes: "note.text"
         case .type(let type): type.symbol
         case .topic: "tag"
         case .collection: "folder"
@@ -100,10 +104,13 @@ extension SearchAsk {
     /// One of each sort, as the API takes them: the last one that was added counts.
     var tokens: [SearchToken] {
         get {
-            [type.map(SearchToken.type), topic.map(SearchToken.topic), collection.map(SearchToken.collection)]
-                .compactMap { $0 }
+            [
+                isOfNotes ? .notes : nil, type.map(SearchToken.type), topic.map(SearchToken.topic),
+                collection.map(SearchToken.collection),
+            ].compactMap { $0 }
         }
         set {
+            isOfNotes = false
             (type, topic, collection) = (nil, nil, nil)
             for token in newValue { add(token) }
         }
@@ -111,18 +118,32 @@ extension SearchAsk {
 
     mutating func add(_ token: SearchToken) {
         switch token {
+        case .notes: kind = .note
         case .type(let type): self.type = type
         case .topic(let place): topic = place
         case .collection(let place): collection = place
         }
     }
 
+    var isOfNotes: Bool {
+        get { kind == .note }
+        set {
+            if newValue { kind = .note } else if isOfNotes { kind = nil }
+        }
+    }
+
+    /// The scope under the field. Notes stand in the field, and All leaves what stands there alone.
+    var scope: SearchKind? {
+        get { isOfNotes ? nil : kind }
+        set { if newValue != nil || !isOfNotes { kind = newValue } }
+    }
+
     /// What it is narrowed to, for the line that says so.
-    var narrowedTo: [String] { [kind?.plural].compactMap { $0 } + tokens.map(\.words) }
+    var narrowedTo: [String] { [scope?.plural].compactMap { $0 } + tokens.map(\.words) }
 }
 
 extension SearchKind {
-    static let scopes: [SearchKind] = [.item, .highlight, .note, .page]
+    static let scopes: [SearchKind] = [.item, .highlight, .page]
 
     var plural: String {
         switch self {
@@ -193,7 +214,7 @@ final class SearchModel {
             return name.hasPrefix(typed) || name.contains(" \(typed)")
         }
         let all =
-            ItemType.kinds.map(SearchToken.type) + topics.map(SearchToken.topic)
+            [.notes] + ItemType.kinds.map(SearchToken.type) + topics.map(SearchToken.topic)
             + collections.map(SearchToken.collection)
         return Array(all.filter { isMeant($0.words) && !ask.tokens.contains($0) }.prefix(3))
     }

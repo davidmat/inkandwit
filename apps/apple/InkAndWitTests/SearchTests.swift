@@ -81,6 +81,22 @@ struct SearchTests {
         #expect(model.offers.isEmpty, "one letter is no name")
     }
 
+    @Test func notesStandInTheFieldAndTheOtherKindsUnderIt() {
+        var ask = SearchAsk(words: "trees", kind: .highlight)
+        ask.isOfNotes = false
+        #expect(ask.scope == .highlight && ask.tokens.isEmpty)
+        ask.tokens = [.notes, .topic(topic)]
+        #expect(ask.kind == .note && ask.scope == nil)
+        #expect(ask.narrowedTo == ["Notes", topic.name])
+        ask.scope = nil
+        #expect(ask.tokens == [.notes, .topic(topic)])
+        ask.tokens = [.topic(topic)]
+        #expect(ask.kind == nil)
+        ask.isOfNotes = true
+        ask.scope = .page
+        #expect(ask.kind == .page && ask.tokens == [.topic(topic)])
+    }
+
     @Test func withoutWordsItListsWhatIsThere() async {
         let server = filled()
         let library = server.library()

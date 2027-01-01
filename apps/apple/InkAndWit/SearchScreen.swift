@@ -50,7 +50,7 @@ struct SearchScreen: View {
                 text: $model.ask.words, tokens: $model.ask.tokens,
                 prompt: "Items, highlights, notes and pages"
             ) { Label($0.words, systemImage: $0.symbol) }
-            .searchScopes($model.ask.kind) {
+            .searchScopes($model.ask.scope) {
                 Text("All").tag(SearchKind?.none)
                 ForEach(SearchKind.scopes, id: \.self) { Text($0.plural).tag(Optional($0)) }
             }
@@ -88,6 +88,7 @@ struct SearchScreen: View {
                 ForEach(ItemType.kinds, id: \.self) { Text($0.plural).tag(Optional($0)) }
             }
             .pickerStyle(.menu)
+            Toggle("Only notes", systemImage: "note.text", isOn: $model.ask.isOfNotes)
             places("Topic", model.topics, $model.ask.topic)
             places("Collection", model.collections, $model.ask.collection)
         } label: {
