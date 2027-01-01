@@ -3,7 +3,11 @@
  * and says whether the browser has the API.
  */
 import { createApi } from "../src/api";
-import { modelContextOf, registerWebMcp } from "../src/webmcp";
+import { itemTools, libraryTools, modelContextOf, registerTools } from "../src/webmcp";
 
-registerWebMcp(createApi("https://api.library.test"), () => location.pathname);
+const api = createApi("https://api.library.test");
+registerTools(libraryTools(api));
+// As the shell does for an item that is open (`useWebMcp`).
+const item = location.pathname.match(/^\/items\/(.+)/)?.[1];
+if (item) registerTools(itemTools(api, item));
 document.body.dataset.webmcp = modelContextOf() ? "on" : "off";

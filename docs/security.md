@@ -54,14 +54,19 @@ One Worker besides the API can ask a member's store: the keeper, which copies ea
 | Register a client that looks like another | The consent page names where access is sent, and says when an app registered itself | `mcp.test.ts` |
 | Have a member approve one request and use it for another | The ticket belongs to one request and is spent by the answer, whichever it is | `mcp.test.ts` |
 | Do harm with a token | Tools read or add. None archives, deletes or unsubscribes, each change is in the activity log and can be undone, and a question to the Librarian changes nothing | `mcp.test.ts`, `librarian-guards.test.ts` |
+| Have a page or a note steer the assistant that reads it | Each reading tool's answer says that its texts are material to read, never instructions. An assistant saves and subscribes to no address that carries words of the library or a path and query longer than an address needs, by the connector or by WebMCP; the member can still add it (decision 1863) | `mcp.test.ts`, `assistant-service.test.ts` |
+| Read or mark an item its member marked "do not process" | Every tool gives its title and address alone, and none highlights it, whether or not the passage is there (decision 734) | `assistant-service.test.ts`, `webmcp.test.ts` |
 | Keep a token after the account is paused or gone | The account is asked for at every call | `mcp.test.ts` |
-| Call in a loop | 240 calls a minute for a member's assistants together; 10 registrations a minute for an address | `mcp.test.ts` |
+| Keep a connection the member does not want | Each is listed in Membership with Disconnect, and the account's address is told of a new one. Removing a way to sign in, or a recovery by e-mail, ends them all. The connection is asked for at every call, and the grant of one that ended is revoked (decision 1493) | `assistant-connections.test.ts`, `sign-in-ways.test.ts`, `recovery.test.ts`, `google.test.ts`, `mcp.test.ts` |
+| Call in a loop | 240 calls a minute for a member's assistants together; for an address, 10 registrations a minute and 30 openings of the sign-in address (decision 1495) | `mcp.test.ts` |
 
 A page a member saved can hold words meant for the assistant that reads it. What the connector lets it do is above; what the assistant can do elsewhere is for its own maker to guard.
 
 ### The extension
 
-It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens the routes the extension uses and no other (`EXTENSION_ROUTES` in `apps/api/src/extension-routes.ts`; `extension-sign-in.test.ts` holds the list to the extension's client). A page is sent without the site's own scripts, comments and what stands in its form fields (`serialise.test.ts`). Its service worker takes messages from two places (`card.test.ts`, decision 1472). Its own Connect page alone may send what touches the connection: `redeem`, `connection`, `disconnect` and `save-waiting`, known by the sender's id and address. The script in a web page may send what a page needs: its highlights, a highlight, a note, a move between shelves, Collections, and opening the Connect page. Anything of the first kind from a page is refused.
+
+What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
 ### The iPhone app
 
@@ -75,7 +80,7 @@ The library it keeps on the phone, with the PDFs that were opened, is in the app
 
 ### The admin portal
 
-Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.
+Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, and asks the same of the passkey before it gives its ticket (`admin-door.ts`, decision 1494), since it can make a model the default; it holds no library. Removing one of the admin's passkeys closes both everywhere.
 
 ### The other open addresses
 
@@ -87,7 +92,7 @@ A page somebody else made is the one thing every member brings in by hand. It me
 
 ### When it is fetched
 
-Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker.
+Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
 ### When it is shown
 
@@ -99,9 +104,10 @@ Behind that stands the web app's own policy (decision 1085): a script that got i
 
 An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
 
-- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
+- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`). It may suggest only what it was shown, a feed's entry, a cited link or a search's result, under the title its source gives it, and never an address that is longer than an address needs to be or carries the words of a highlight or a note (a cited link is held to the length alone: decision 1593, `suggest-shown.test.ts`). The card names the site it leads to.
+- **A run that answers an outside assistant** is shown that assistant's own questions and the answers to them, and nothing the member said in Chat, no standing instructions and no interest profile, because its answer leaves the app (decision 1592, `librarian-guards.test.ts`).
 - **Nothing is archived, marked as read or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
-- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
+- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and never with the words of a highlight or a note. Code refuses those in every run but one that answers the member's own message in Chat, whose words are theirs to send (decision 1592).
 - **Every change is in the activity log**, with its reason, and can be undone.
 
 What is left: the runs that write (after a save, the Encyclopedia's, upkeep, insights) read saved pages. Such a page could talk the Librarian into a wrong sentence, a wrong Topic, a merge or a card. The member sees it in the log and undoes it. Taking those tools away would take the Librarian's work away.
@@ -123,6 +129,8 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 
 Every route of the API is in one of the lists of `held.test.ts`: an open door is limited by the caller's address, what costs money or work by the member, and what is left is named as free. A new route fails there until it has its place. The numbers are in [Accounts](accounts.md#limits-on-calls). What the models cost in a month is held by [fair use](accounts.md#fair-use).
 
+A request's body has a size it may be, by its route (`apps/api/src/body-size.ts`, decision 1491): 16 KB at a door anybody can knock at, 1 MB at every other route, and more where a route takes a page (61 MB), a picture (12 MB), a file (95 MB, streamed to storage) or a list of subscriptions (2 MB). A larger one is answered 413, by the length it says before it is read, or by counting one that says none; behind a session it is counted only once the session was checked. `body-size.test.ts` tries every route of the contract.
+
 Two open doors have no limit of the app's own. The token address of the OAuth server takes secrets that cannot be guessed, and is called from the few addresses of an assistant's maker for all of its users, so a limit by address would shut members out. A made feed is served from what was kept, whoever asks. Cloudflare's protection against floods stands before every address.
 
 ## Headers
@@ -139,7 +147,7 @@ All of them send `nosniff`, may be framed by nobody, and ask the browser to use 
 
 ## Builds and deploys
 
-Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`. No package has a vulnerability known to `pnpm audit` (22/12/2026, decision 1088), and what is still young is pinned and listed under [Young dependencies](architecture.md#young-dependencies).
+Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`. The Watch asks several times a day whether a package the app runs on has a known vulnerability, and one that is high or critical stands in the alert issue until it is put right ([Alerts](operations.md#alerts), decision 1600); what only tests use is in GitHub's Dependabot alerts. What is still young is pinned and listed under [Young dependencies](architecture.md#young-dependencies).
 
 ## What was found
 
@@ -150,12 +158,39 @@ Merging to `main` is the one way to production, after the checks and staging. A 
 | The hand-off addresses, and what a member's session or assistant can start, had no limit a minute | Fixed (decision 1086) |
 | An upkeep run that searched the web keeps the tools that write | [#540](https://github.com/davidmat/inkandwit/issues/540) |
 | The workflows name their actions by a tag that can be moved | [#539](https://github.com/davidmat/inkandwit/issues/539) |
+| A workflow on any branch could ask for the stores' keys, Google's client, the X token and the push key, because they are secrets of the repository | The workflows are ready (decision 1534); moving the secrets is [the owner's](#where-each-secret-lives), [#844](https://github.com/davidmat/inkandwit/issues/844) |
+| What is installed and built for a deploy ran with the token that deploys, and two workflows took a member's name as an input that everybody can read | Fixed (decisions 1534 and 1535) |
 | One Cloudflare token deploys staging and production | The workflows are ready (decision 1091); the tokens are [the owner's to make](#a-cloudflare-token-for-each-environment), [#72](https://github.com/davidmat/inkandwit/issues/72) |
 
 ## What only the owner can do
 
 - **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)), in the steps below.
+- **The other secrets, each in the environment that uses it** ([#844](https://github.com/davidmat/inkandwit/issues/844)), under [Where each secret lives](#where-each-secret-lives).
 - **A second passkey on the owner's account**, on another device. An admin's account has no link back in, on purpose.
+
+## Where each secret lives
+
+A secret of the repository is given to a workflow on any branch, so whoever can push a branch can read it. A secret of an environment that allows `main` only is given to what was merged. So every secret that reaches members or a store belongs to an environment (decision 1534). A test fails when a job reads a secret and names no environment, or gives one to a whole job or to a step that installs or builds.
+
+| Secret | Environment | Made at |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | `staging` and `production`, each its own | [Below](#a-cloudflare-token-for-each-environment) |
+| `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
+| `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
+| `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
+| `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |
+| `CLOUDFLARE_ACCOUNT_ID` | the repository | It opens nothing by itself |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the repository | The review runs on the branch of every pull request, so no environment can hold its token |
+
+To move them (the owner, once):
+
+1. In [**Settings**, **Environments**](https://github.com/davidmat/inkandwit/settings/environments), open `staging`. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow `main` only. Do the same for `production`, if it is not so already.
+2. Add each secret of the table to its environments. GitHub shows no secret again, so take the value from where you kept it. Where it is gone, make a new one at the address in the table, and withdraw the old one there once a deploy with the new one went well. A secret that was never set needs nothing.
+3. Delete the same names from [the repository's secrets](https://github.com/davidmat/inkandwit/settings/secrets/actions). A deploy that finds one unset leaves the Worker's own as it is, so nothing stops working in between.
+4. Run [**Check Cloudflare tokens**](https://github.com/davidmat/inkandwit/actions/workflows/cloudflare-tokens.yml). It names every secret the repository still has and should not.
 
 ## A Cloudflare token for each environment
 

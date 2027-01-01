@@ -1,6 +1,17 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TROUBLES } from "../packages/schema/src/keeper.ts";
-import { type Alert, deploys, type GitHub, look, settle } from "./watch.ts";
+import { TROUBLES, WAITING } from "../packages/schema/src/keeper.ts";
+import {
+  type Alert,
+  deploys,
+  type GitHub,
+  GRACE_MS,
+  live,
+  look,
+  packages,
+  secrets,
+  settle,
+} from "./watch.ts";
 
 const now = async () => {};
 /** Every address answers, but for those given. */
@@ -51,9 +62,38 @@ describe("looking at an environment", () => {
     ]);
   });
 
+  it("says when Chrome's trial token ends soon, and not while the page is away", async () => {
+    const head = Buffer.alloc(69);
+    const json = Buffer.from(JSON.stringify({ expiry: 1_600_000_000 }));
+    head.writeUInt32BE(json.length, 65);
+    const token = Buffer.concat([head, json]).toString("base64");
+    const well = web([]);
+    const ended = (async (input: RequestInfo | URL) =>
+      String(input).startsWith("https://members.")
+        ? new Response(`<meta http-equiv="origin-trial" content="${token}">`)
+        : well(input)) as typeof fetch;
+    const { alerts, unknown } = await look("production", ended, now);
+    expect(alerts.map((a) => a.key)).toEqual(["production/trial"]);
+    expect(alerts[0]?.body).toContain("ended on 2020-09-13");
+    expect(unknown).toEqual([]);
+    const away = await look("production", web([], ["members.inkandwit.app"]), now);
+    expect(away.alerts.map((a) => a.key)).toEqual(["production/away/members"]);
+    expect(away.unknown).toEqual(["production/trial"]);
+  });
+
   it("has words for everything the keeper can find", async () => {
     const all = TROUBLES.map((what) => ({ what }));
     expect((await look("production", web(all), now)).alerts).toHaveLength(TROUBLES.length);
+  });
+
+  it("says by its kind alone what waits for the admin, and on production only", async () => {
+    const all = web(WAITING.map((what) => ({ what })));
+    const { alerts } = await look("production", all, now);
+    expect(alerts.map((a) => a.title)).toContain(
+      "Production: A request about personal data waits for an answer",
+    );
+    expect(alerts).toHaveLength(WAITING.length);
+    expect((await look("staging", all, now)).alerts).toEqual([]);
   });
 
   it("repeats nothing it does not know: the issues are public", async () => {
@@ -105,6 +145,129 @@ describe("the last deploy", () => {
     expect(await deploys(runs("cancelled", "failure", "success"))).toMatchObject([
       { key: "deploy", body: expect.stringContaining("https://run") },
     ]);
+  });
+});
+
+describe("what is live", () => {
+  const head = "a".repeat(40);
+  const old = "b".repeat(40);
+  const merged = new Date("2027-01-01T12:00:00Z");
+  const later = new Date(merged.getTime() + GRACE_MS);
+  const main =
+    (...runs: { status: string; head_sha?: string }[]): GitHub =>
+    async (_method, path) => {
+      if (path.startsWith("/issues?")) return [];
+      return path === "/commits/main"
+        ? { sha: head, commit: { committer: { date: merged.toISOString() } } }
+        : {
+            workflow_runs: runs.map((run) => ({ head_sha: head, html_url: "https://run", ...run })),
+          };
+    };
+  /** Every part on `head` but those whose address begins with one of these. */
+  const parts = (...behind: string[]) =>
+    (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const commit = behind.some((start) => url.startsWith(start)) ? old : head;
+      return url.endsWith("/health")
+        ? Response.json({ commit })
+        : new Response(`<meta name="library-commit" content="${commit}">`);
+    }) as typeof fetch;
+  const ended = { status: "completed" };
+
+  it("is main's newest commit when all is well", async () => {
+    expect(await live(main(ended), parts(), now, later)).toEqual([]);
+  });
+
+  it("is named when it is an older one, also after a deploy that was cancelled", async () => {
+    const alerts = await live(main(ended), parts("https://"), now, later);
+    expect(alerts.map((a) => a.key)).toEqual(["production/behind", "staging/behind"]);
+    expect(alerts[0]?.body).toContain("No part of it is. ");
+    expect(alerts[0]?.body).toContain("https://run");
+    const none = await live(main({ ...ended, head_sha: old }), parts("https://"), now, later);
+    expect(none[0]?.body).toContain("No deploy of that commit was found.");
+  });
+
+  it("is named when its parts differ, the web app and the landing page too", async () => {
+    const some = parts("https://api.inkandwit.app/", "https://members.inkandwit.app/");
+    const alerts = await live(main(ended), some, now, later);
+    expect(alerts.map((a) => a.key)).toEqual(["production/behind"]);
+    expect(alerts[0]?.body).toContain("These are not: The API, The web app.");
+  });
+
+  it("says nothing while a deploy waits or runs, or right after a merge", async () => {
+    for (const status of ["queued", "in_progress", "waiting"])
+      expect(await live(main({ status }, ended), parts("https://"), now, later)).toEqual([]);
+    const soon = new Date(later.getTime() - 1);
+    expect(await live(main(ended), parts("https://"), now, soon)).toEqual([]);
+  });
+
+  it("says nothing while an issue holds the deploys after a rollback", async () => {
+    const held: GitHub = async (method, path) =>
+      path.startsWith("/issues?")
+        ? [{ number: 7, html_url: "https://issue" }]
+        : main(ended)(method, path);
+    expect(await live(held, parts("https://"), now, later)).toEqual([]);
+  });
+
+  it("leaves a part that does not answer to the other check", async () => {
+    const away: typeof fetch = async () => new Response("no", { status: 503 });
+    expect(await live(main(ended), away, now, later)).toEqual([]);
+  });
+});
+
+describe("the scan for secrets", () => {
+  const workflow = (name: string) =>
+    readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+
+  it("is an alert when it found something, and not known when it was not made", () => {
+    expect(secrets("no")).toEqual({ alerts: [], unknown: [] });
+    expect(secrets("yes").alerts).toMatchObject([{ key: "secrets" }]);
+    for (const none of [undefined, ""])
+      expect(secrets(none)).toEqual({ alerts: [], unknown: ["secrets"] });
+  });
+
+  it("reads every branch in the watch, with the gitleaks a pull request is read with", () => {
+    const image = /gitleaks\/gitleaks:v[\d.]+/;
+    const [scan, watch] = [workflow("secret-scan"), workflow("watch")];
+    expect(watch.match(image)?.[0]).toBe(scan.match(image)?.[0]);
+    expect(watch).toContain('--log-opts="--diff-merges=first-parent --all"');
+    expect(watch).toContain("fetch-depth: 0");
+  });
+});
+
+describe("the packages", () => {
+  const advisory = (github_advisory_id: string, severity: string, module_name = "hono") => ({
+    github_advisory_id,
+    severity,
+    module_name,
+    overview: "words of the registry",
+  });
+
+  it("are an alert each when a known vulnerability is high or critical, in fixed words", () => {
+    const { alerts, unknown } = packages(
+      JSON.stringify({
+        advisories: {
+          1: advisory("GHSA-aaaa-bbbb-cccc", "high"),
+          2: advisory("GHSA-aaaa-bbbb-dddd", "critical", "@scope/name"),
+          3: advisory("GHSA-aaaa-bbbb-eeee", "moderate"),
+          4: advisory("GHSA-aaaa-bbbb-ffff", "high", "a name <b>"),
+          5: advisory("elsewhere", "high"),
+        },
+      }),
+    );
+    expect(unknown).toEqual([]);
+    expect(alerts.map(({ key, title }) => `${key} ${title}`)).toEqual([
+      "package/GHSA-aaaa-bbbb-cccc A package has a known vulnerability: hono",
+      "package/GHSA-aaaa-bbbb-dddd A package has a known vulnerability: @scope/name",
+      "package/unnamed A package has a known vulnerability",
+    ]);
+    expect(JSON.stringify(alerts)).not.toMatch(/words of the registry|<b>|elsewhere/);
+  });
+
+  it("are well when the audit finds nothing, and not known when it did not answer", () => {
+    expect(packages('{"advisories":{}}')).toEqual({ alerts: [], unknown: [] });
+    for (const answer of ["", "no json", '{"error":{"code":"down"}}'])
+      expect(packages(answer)).toEqual({ alerts: [], unknown: ["package/"] });
   });
 });
 

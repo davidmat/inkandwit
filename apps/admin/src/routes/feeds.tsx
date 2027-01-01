@@ -2,8 +2,9 @@ import { type FeedRecipe, isFailed } from "@library/schema";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { FeedPage, FeedsPage, type Trial } from "../feeds";
-import { need, page } from "../route";
+import { need, page, statusOf } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -11,6 +12,8 @@ export const routes = new Hono<PortalEnv>();
 routes.get("/feeds", async (c) =>
   page(c, "Feeds", "feeds", <FeedsPage feeds={need(await library(c.env).feeds(c.var.token))} />),
 );
+
+const feedAt = (id: string) => `/feeds/${encodeURIComponent(id)}`;
 
 /** One feed's page, with what was tried on it; the list, with a word, when it is gone. */
 async function feedPage(c: Context<PortalEnv>, trial?: Trial) {
@@ -26,14 +29,14 @@ async function feedPage(c: Context<PortalEnv>, trial?: Trial) {
           <a href="/feeds">All feeds</a>
         </p>
       </>,
-      { status: 404 },
+      { status: statusOf(feed) },
     );
   return page(
     c,
     feed.title,
     "feeds",
     <FeedPage feed={feed} {...(trial ? { trial } : {})} />,
-    trial?.error ? { status: 400 } : {},
+    trial?.refused ? { status: statusOf(trial.refused) } : {},
   );
 }
 
@@ -61,7 +64,7 @@ routes.post("/feeds/:id/preview", async (c) => {
   );
   return feedPage(c, {
     ...tried,
-    ...(isFailed(preview) ? { error: preview.error } : { preview }),
+    ...(isFailed(preview) ? { refused: preview } : { preview }),
   });
 });
 
@@ -73,7 +76,7 @@ routes.post("/feeds/:id/repair", async (c) => {
   return feedPage(c, {
     title: feed.title,
     ...(isFailed(repaired)
-      ? { recipe: feed.recipe, error: repaired.error }
+      ? { recipe: feed.recipe, refused: repaired }
       : { ...repaired, repaired: true }),
   });
 });
@@ -81,26 +84,25 @@ routes.post("/feeds/:id/repair", async (c) => {
 routes.post("/feeds/:id/run", async (c) => {
   const id = c.req.param("id");
   const done = need(await library(c.env).runFeed(c.var.token, id));
-  return isFailed(done) ? feedPage(c) : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+  return isFailed(done) ? feedPage(c) : c.redirect(doneAt(feedAt(id), "feed-read"), 303);
 });
 
 routes.post("/feeds/:id/pause", async (c) => {
   const id = c.req.param("id");
   const form = await c.req.parseBody();
   // Only the form's own two values change anything.
-  if (form.paused === "1" || form.paused === "0") {
-    const done = need(await library(c.env).setFeedPaused(c.var.token, id, form.paused === "1"));
-    if (isFailed(done)) return feedPage(c);
-  }
-  return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+  if (form.paused !== "1" && form.paused !== "0") return c.redirect(feedAt(id), 303);
+  const paused = form.paused === "1";
+  const done = need(await library(c.env).setFeedPaused(c.var.token, id, paused));
+  if (isFailed(done)) return feedPage(c);
+  return c.redirect(doneAt(feedAt(id), paused ? "feed-paused" : "feed-resumed"), 303);
 });
 
 routes.post("/feeds/:id/delete", async (c) => {
   const id = c.req.param("id");
-  if ((await c.req.parseBody()).sure !== "1")
-    return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+  if ((await c.req.parseBody()).sure !== "1") return c.redirect(feedAt(id), 303);
   const done = need(await library(c.env).removeFeed(c.var.token, id));
-  return isFailed(done) ? feedPage(c) : c.redirect("/feeds", 303);
+  return isFailed(done) ? feedPage(c) : c.redirect(doneAt("/feeds", "feed-deleted"), 303);
 });
 
 routes.post("/feeds/:id", async (c) => {
@@ -108,6 +110,6 @@ routes.post("/feeds/:id", async (c) => {
   const wanted = recipeForm(await c.req.parseBody());
   const done = need(await library(c.env).changeFeed(c.var.token, id, wanted));
   return isFailed(done)
-    ? feedPage(c, { ...wanted, error: done.error })
-    : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+    ? feedPage(c, { ...wanted, refused: done })
+    : c.redirect(doneAt(feedAt(id), "feed-saved"), 303);
 });

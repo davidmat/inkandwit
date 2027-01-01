@@ -19,12 +19,23 @@ export interface Change {
   body: unknown;
   /** What it was, for the notice when the API refuses it: `Highlight “…”`. */
   label: string;
-  kind: "save" | "highlight" | "note" | "note-edit" | "delete" | "progress" | "place" | "shelf";
+  kind:
+    | "save"
+    | "highlight"
+    | "note"
+    | "note-edit"
+    | "delete"
+    | "progress"
+    | "place"
+    | "shelf"
+    | "read";
   /** The item, note or highlight it is on, to replace an older change of the same kind. */
   subject: string;
   temp?: string;
   /** What the app shows for it until it is sent: the highlight, note or item as it will be. */
   shown?: unknown;
+  /** Where a moved item was, or how an entry was marked, as the API last said: for the counts. */
+  from?: string;
   /** It went out at least once: the API may have applied it although no answer came back. */
   tried?: boolean;
   /** Answers worth trying again (5xx, 408, 429, busy) it got in a row, and when the first came. */
@@ -96,6 +107,11 @@ async function store(name: "changes" | "refused" | "ids", mode: IDBTransactionMo
 export async function waiting(user: string): Promise<Change[]> {
   const all = (await request((await store("changes", "readonly")).getAll())) as Change[];
   return all.filter((change) => change.user === user);
+}
+
+/** How many changes wait on this device, whoever made them: for a card where nobody is signed in. */
+export async function waitingHere(): Promise<number> {
+  return (await request((await store("changes", "readonly")).count())) as number;
 }
 
 /** Queues a change; its place in the queue. */
@@ -401,14 +417,17 @@ function committed(tx: IDBTransaction): Promise<void> {
  */
 async function refuse(change: Change, error: string, status: number) {
   const tx = (await db()).transaction(["changes", "refused"], "readwrite");
-  tx.objectStore("refused").add({
-    user: change.user,
-    key: change.key,
-    label: change.label,
-    error,
-    status,
-    at: Date.now(),
-  } satisfies Refused);
+  // An entry that Feeds let go of meanwhile needs no mark, and nobody has to hear of it (#960).
+  const moot = change.kind === "read" && status === 404;
+  if (!moot)
+    tx.objectStore("refused").add({
+      user: change.user,
+      key: change.key,
+      label: change.label,
+      error,
+      status,
+      at: Date.now(),
+    } satisfies Refused);
   if (change.seq !== undefined) tx.objectStore("changes").delete(change.seq);
   await committed(tx);
   changed();

@@ -7,6 +7,8 @@
 import { DATA_WORDS_MAX, type DataRequestKind, type PortalDataRequest } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { When } from "./layout";
+import type { Typed } from "./route";
+import { hasWritten, Written } from "./written";
 
 const ASKS: Record<DataRequestKind, { name: string; how: string }> = {
   access: {
@@ -37,10 +39,24 @@ const Day: FC<{ at: number }> = ({ at }) => (
   </time>
 );
 
-const Waiting: FC<{ request: PortalDataRequest }> = ({ request }) => {
+/** An answer that was not taken: why, and what was written. */
+interface RefusedAnswer {
+  id: string;
+  error: string;
+  typed: Typed;
+}
+
+const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefined }> = ({
+  request,
+  refused,
+}) => {
   const field = `answer-${request.id}`;
   return (
-    <section class="card workload" aria-labelledby={`asks-${request.id}`}>
+    <section
+      class="card workload"
+      id={`request-${request.id}`}
+      aria-labelledby={`asks-${request.id}`}
+    >
       <h2 id={`asks-${request.id}`}>
         {ASKS[request.kind].name}{" "}
         {request.overdue ? <span class="chip failed">Overdue</span> : null}
@@ -56,7 +72,9 @@ const Waiting: FC<{ request: PortalDataRequest }> = ({ request }) => {
       )}
       <form method="post" action={`/data-requests/${encodeURIComponent(request.id)}/answer`}>
         <label for={field}>Your answer, for {request.member.name} to read</label>
-        <textarea id={field} name="answer" rows={5} maxlength={DATA_WORDS_MAX} required />
+        <textarea id={field} name="answer" rows={5} maxlength={DATA_WORDS_MAX} required>
+          {refused?.typed.answer ?? ""}
+        </textarea>
         <p class="muted">{ASKS[request.kind].how}</p>
         <button type="submit" class="primary">
           Send the answer
@@ -66,9 +84,9 @@ const Waiting: FC<{ request: PortalDataRequest }> = ({ request }) => {
   );
 };
 
-export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; error?: string }> = ({
+export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: RefusedAnswer }> = ({
   requests,
-  error,
+  refused,
 }) => {
   const waiting = requests.filter((request) => request.answeredAt === null);
   const answered = requests.filter((request) => request.answeredAt !== null);
@@ -86,13 +104,22 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; error?: strin
           </p>
         </div>
       </header>
-      {error ? (
+      {refused ? (
         <p class="error" role="alert">
-          {error}
+          {refused.error}
         </p>
       ) : null}
+      {refused && hasWritten(refused.typed) && !waiting.some(({ id }) => id === refused.id) ? (
+        <section class="card workload" aria-labelledby="written">
+          <h2 id="written">What you wrote</h2>
+          <p class="muted">It was not sent and is kept nowhere. Copy it if you still need it.</p>
+          <Written typed={refused.typed} />
+        </section>
+      ) : null}
       {waiting.length ? (
-        waiting.map((request) => <Waiting request={request} />)
+        waiting.map((request) => (
+          <Waiting request={request} refused={refused?.id === request.id ? refused : undefined} />
+        ))
       ) : (
         <p class="muted">No request waits.</p>
       )}
@@ -113,7 +140,7 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; error?: strin
               </thead>
               <tbody>
                 {answered.map((request) => (
-                  <tr>
+                  <tr id={`request-${request.id}`}>
                     <td>
                       <Day at={request.answeredAt ?? 0} />
                     </td>

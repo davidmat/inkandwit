@@ -1557,15 +1557,17 @@ describe("the assistant's tools, for a library in a store", () => {
   /** What an assistant reads of a library: asked of the store once the library is there. */
   const READS: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     search: (c) => service.search(c.userId, { query: CANARY }),
+    listItems: (c) => service.listItems(c.userId, {}),
+    listTags: (c) => service.listTags(c.userId, {}),
     readItem: (c, a) => service.readItem(c.userId, { itemId: a.item }),
     readHighlights: (c, a) => service.readHighlights(c.userId, { itemId: a.item }),
-    listCollections: (c) => service.listCollections(c.userId),
+    listCollections: (c) => service.listCollections(c.userId, {}),
     readPage: (c, a) => service.readPage(c.userId, { pageId: a.page }),
     listPages: (c) => service.listPages(c.userId, {}),
     readIndex: (c) => service.readIndex(c.userId),
-    listAcquisitions: (c) => service.listAcquisitions(c.userId),
+    listAcquisitions: (c) => service.listAcquisitions(c.userId, {}),
     listCards: (c) => service.listCards(c.userId, {}),
-    listSources: (c) => service.listSources(c.userId),
+    listSources: (c) => service.listSources(c.userId, {}),
     listEntries: (c, a) => service.listEntries(c.userId, { sourceId: a.source }),
   };
   /**
@@ -1589,7 +1591,15 @@ describe("the assistant's tools, for a library in a store", () => {
       }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
-  const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+  const NOT_LIBRARY = [
+    "constructor",
+    "signIn",
+    "userActive",
+    "connectionEnded",
+    "userGone",
+    "fetch",
+    "actions",
+  ];
   const HELPERS = ["library"];
 
   it("names every method of the service", () => {

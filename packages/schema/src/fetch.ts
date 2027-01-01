@@ -268,3 +268,22 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
 export async function readTextCapped(response: Response, limit: number): Promise<string> {
   return new TextDecoder().decode(await readCapped(response, limit));
 }
+
+/**
+ * A page's bytes as text, in the character set it is written in: what a mark at its start says,
+ * then the answer's `Content-Type`, then the page's own `<meta>`, then UTF-8.
+ */
+export function decodePage(bytes: Uint8Array, contentType: string): string {
+  const head = new TextDecoder("latin1").decode(bytes.slice(0, 2048));
+  const marked = /^(?:\u00ff\u00fe|\u00fe\u00ff|\u00ef\u00bb\u00bf)/.exec(head)?.[0];
+  const charset = marked
+    ? ({ "\u00ff\u00fe": "utf-16le", "\u00fe\u00ff": "utf-16be" }[marked] ?? "utf-8")
+    : (/charset=["']?([\w-]+)/i.exec(contentType)?.[1] ??
+      /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ??
+      "utf-8");
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}

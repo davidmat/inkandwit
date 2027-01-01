@@ -72,6 +72,7 @@ export const COSTLY: readonly (readonly [method: string, path: string])[] = [
   ["GET", "/entries/:id/content"],
   ["GET", "/chat/:id/stream"],
   ["POST", "/items/:id/media/transcript"],
+  ["POST", "/items/:id/transcript"],
   ["POST", "/items/:id/visual-pass"],
   ["POST", "/items/:id/enrich"],
   ["POST", "/items/:id/highlights"],
@@ -94,6 +95,9 @@ export const COSTLY: readonly (readonly [method: string, path: string])[] = [
   ["POST", "/webmcp/items/:id/notes"],
   ["POST", "/webmcp/pages/:id/comments"],
   ["POST", "/webmcp/ask"],
+  // Each device kept is one more that the step `push` sends to.
+  ["POST", "/push/devices"],
+  ["POST", "/push/apps"],
   ["POST", "/push/devices/:id/test"],
   // Writes a line of the log and adds to a count of the keeper's.
   ["POST", "/client-errors"],

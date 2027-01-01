@@ -34,7 +34,7 @@ import { asTyped } from "./address";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
 import { DropZone } from "./DropZone";
-import { libraryChanged } from "./events";
+import { libraryChanged, onMarked } from "./events";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
@@ -56,7 +56,7 @@ const CAUSES: Record<string, string> = {
   comment: "revised after your comment",
   chat: "revised from Chat",
   deletion: "a source was deleted",
-  restore: "a source was restored",
+  restore: "put back as it was",
   // Said of the page that was split and of each page split out of it; a merge likewise.
   split: "after a split",
   merge: "after a merge",
@@ -1186,6 +1186,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // The browser's agent commented on the page, or its comment was undone (decision 1864).
+  useEffect(() => onMarked(pageId, () => void refresh()), [pageId, refresh]);
   // Once the page is on screen it was opened (decision 1281). Nothing waits for the answer.
   const there = page !== null;
   useEffect(() => {

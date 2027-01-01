@@ -41,15 +41,6 @@ export function selectorSite(site: SelectorSite): SiteExtractor {
 
 export const selectorSites: SiteExtractor[] = [
   selectorSite({
-    // Repository pages: the README is the article. Generic extractors take its license and
-    // author sections for page furniture.
-    name: "github",
-    hosts: /^github\.com$/,
-    content: "article.markdown-body",
-    remove: ["a.anchor"],
-    clean: withoutHeaderLinkRows,
-  }),
-  selectorSite({
     // The page's main element also holds the sponsor list, a Patreon box and another article.
     name: "fasterthanlime",
     hosts: /^fasterthanli\.me$/,
@@ -355,22 +346,5 @@ function lowerHeadings(part: Element): void {
     const lower = part.ownerDocument.createElement(heading.tagName === "H2" ? "h3" : "h4");
     lower.append(...Array.from(heading.childNodes));
     heading.replaceWith(lower);
-  }
-}
-
-/**
- * README headers often carry a row of links (Docs • Discord • X) or a lone link styled as a
- * heading ("Read the docs →") before the first section: navigation, not text. Drops rows
- * made only of links that come before the first second-level heading.
- */
-function withoutHeaderLinkRows(root: Element): void {
-  for (const el of Array.from(root.querySelectorAll("*"))) {
-    if (el.matches("h2")) break;
-    if (!el.matches("p, h3, h4, h5, h6, div[align]") || el.querySelector("h1, h2")) continue;
-    const links = Array.from(el.querySelectorAll("a"));
-    if (links.length === 0 || el.querySelector("img, pre, code")) continue;
-    let rest = el.textContent ?? "";
-    for (const link of links) rest = rest.replace(link.textContent ?? "", "");
-    if (/^[\s•·|/,-]*$/u.test(rest)) el.remove();
   }
 }

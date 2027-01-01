@@ -9,6 +9,8 @@
   --pink: #ff7fb6;
   --on-pink: #141414;
   --focus: #d6337a;
+  --muted: #6b6b6b;
+  --tint: #efefef;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -18,6 +20,8 @@
     --line: #f2f2f2;
     --control: #808080;
     --focus: #ff9cc8;
+    --muted: #a6a6a6;
+    --tint: #262626;
   }
 }
 * {
@@ -38,7 +42,8 @@ body {
     sans-serif;
 }
 main {
-  width: min(30rem, calc(100vw - 2rem));
+  width: min(34rem, calc(100vw - 2rem));
+  margin: 2rem 0;
   padding: 28px;
   background: var(--raised);
   border: 2px solid var(--line);
@@ -54,8 +59,69 @@ h1 {
   line-height: 1.15;
   margin: 16px 0 8px;
 }
+h2 {
+  font-size: 17px;
+  margin: 28px 0 8px;
+}
 p {
   margin: 0 0 20px;
+}
+ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
+li {
+  margin-bottom: 14px;
+}
+li::marker {
+  font-weight: 700;
+}
+kbd {
+  padding: 1px 7px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.pin {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin-top: 10px;
+}
+.pin .bar {
+  fill: var(--paper);
+  stroke: var(--control);
+}
+.pin .field {
+  fill: var(--tint);
+}
+.pin .ink,
+.pin .name {
+  fill: var(--ink);
+}
+.pin .name {
+  font-size: 13px;
+  font-weight: 600;
+}
+/* What to press is the one thing in colour. */
+.pin .here {
+  fill: var(--pink);
+}
+.pin .on {
+  fill: var(--on-pink);
+}
+.version {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 button {
   font: inherit;

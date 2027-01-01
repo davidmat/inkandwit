@@ -25,7 +25,7 @@ Only an account with the admin role gets in. The first account of an environment
 | Health | What is wrong now, if anything is; the errors nobody caught in the last seven days, by where they happened; the last seven backups; and the last seven restores, the test of every Sunday among them ([Health](#health)) |
 | Integrations | The five outside services the app calls: X, web search, page rendering, transcripts and the podcast directory (decision 852). For each: whether it is on, with a button that turns it off or on; how it answers (when a call last succeeded, or since when every call has failed and the kind of the last failure); the calls made today and in the last seven days, how many failed and their average time; and for X the posts read today against the number the app allows itself in a day ([Integrations](#integrations)). X says **Not set up** in an environment that has no X API token |
 | Feeds | The feeds made from pages that have none, failing ones first, each with its page's host, whether it works, when its page was last read and how many entries were found. A feed opens on its state, its recipe with **Preview** and **Save**, what it holds, **Read the page now**, **Pause**, **Repair with a model** and **Delete** ([Generated feeds](generated-feeds.md#in-the-admin-portal)). It names pages, and never who asked for a feed or reads it |
-| Shared work | How much work on public pages is kept once for everybody (decision 999), by kind, as pieces and size. One form removes all work made from an address and keeps none for it from then on, or lets the address in again; the address is turned into its code and not kept, and the audit record holds the code alone. Nothing here names a member, a library or an address. |
+| Shared work | How much work on public pages is kept once for everybody (decision 999), by kind, as pieces and size. One form removes all work made from an address and keeps none for it from then on, or lets the address in again; the address is turned into its code and not kept, and the audit record holds the code alone. **Repeat the removals** tells shared work every removal again from the audit log, for when its own database, which is in no backup, was lost or made anew (decision 1512). Nothing here names a member, a library or an address. |
 | Requests | The requests for an invitation made on the landing page, oldest first: the address, the line its sender wrote, when it was asked and the day it is deleted unanswered. **Approve** e-mails an invite to the address (the link is shown once if the message was not taken); **Decline** deletes the request and sends nothing. An address that already has an account or an open invite can only be declined. **Close the form** stops the landing page taking requests, and **Open the form** starts it again ([Accounts](accounts.md#requests-for-an-invitation)) |
 | Reports | The pages members shared with **Report a problem**, newest first: the day each was shared, its member, the page, what the member said is wrong, whether the page was read, the day the share ends and the day you first opened it. A page opens on what the member said, its address, each stage of the pipeline with its tries and its error, the saved copy as a file to download, and the text as the reader shows it ([Reports](#reports)) |
 | Data requests | What members asked about the data kept about them, the first one due on top, and under them the ones that were answered: the member, what they ask, their words, when they asked and the day the answer is due, with **Overdue** beside one that is late. **Answer** sends your words to the member ([Data requests](#data-requests)) |
@@ -85,7 +85,7 @@ The page runs no script. A headline figure's line is drawn on the server, and ea
 
 ## Health
 
-What the keeper knows ([Backups and restores](backups.md), decision 1079). It says first what is wrong now, in the same words as the [alerts](operations.md#alerts).
+What the keeper knows ([Backups and restores](backups.md), decision 1079). It says first what is wrong now, as the [alerts](operations.md#alerts) do, and what has waited too long for the admin: a request about personal data, a shared page nobody opened, a request for an invitation, each with a link to where it is answered (decision 1524).
 
 **Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for those ten minutes. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
 
@@ -97,7 +97,9 @@ Three more things are in the same list, told by the API in a line of its log wit
 
 **More in Cloudflare** links to what the portal does not repeat, because Cloudflare shows it well: the API's Issues, its metrics (requests, failures, how long they took) and the logs of every Worker, where a question such as "the slowest routes" is a chart. All of it goes back seven days.
 
-An error a step of the schedule had is not in this list: **Background jobs** has it.
+An error a step of the schedule had is not in this list: **Background jobs** has it. A step whose own work was done while a part beside it failed is shown there as failed too, with the name of the part (decision 1520).
+
+**Backups** shows the last seven nights. **Files gone** is how many files the library no longer had that night. Nearly always their members deleted them; those a row still needed are shown as lost, and have an [alert](operations.md#alerts) of their own.
 
 **Work that failed** counts, by kind, the messages the queue gave up on (decision 1082). Each is sent again by itself one, six and twenty-four hours after it failed; one that failed every time waits here, and an [alert](operations.md#alerts) opens. **Send again** sends those of a kind again, at most a hundred at once, with a day of tries before them; do that once what was wrong is over. **Delete** drops them, and their work is not done. Both are in the audit log. All are deleted after 30 days. The page says neither whose they are nor what they are about.
 
@@ -157,14 +159,14 @@ A member has the right to know what is kept about them, to have it corrected or 
 
 ## How signing in works
 
-The app has one sign-in system: an account and its passkeys. The portal adds no second one. It asks the API who is signed in, through the same hand-off the test bench uses (decision 332), and asks for more than the app does.
+The app has one sign-in system: an account and its passkeys. The portal adds no second one. It asks the API who is signed in, through the same hand-off the test bench uses (decisions 332 and 1494), and asks for more than the app does.
 
 1. `GET /sign-in` on the portal keeps a random `state` in a cookie for ten minutes (`__Host-admin_state`, `SameSite=Lax`) and sends the browser to the API's `GET /admin-sign-in?state=…`.
 2. The API looks at the web app's session cookie. With no session, it sends the browser to the web app's sign-in, which comes back. For an account that is not an admin, it answers 403. For an admin whose session has no passkey check of the person from the last five minutes, it sends the browser to the web app's `/confirm`, which asks for the passkey and comes back.
 3. Otherwise the API makes a ticket and sends the browser to the portal's `/auth?ticket=…&state=…`. A ticket works once, for two minutes, and only with the state it was made for. The API stores its hash (`admin_sign_ins`), never the ticket.
 4. The portal checks that the state is the one in this browser's cookie, then spends the ticket through `AdminService.signIn`. The service starts a session, stores its hash (`admin_sessions`), writes `portal.sign-in` to the audit log and returns the token. The portal sets it as `__Host-admin_session` (`HttpOnly`, `Secure`, `SameSite=Strict`, twelve hours) and answers a page that moves on to the Overview. It is a page and not a redirect because a `Strict` cookie is only sent on a request that starts from the portal's own pages.
 
-**The passkey check.** `sessions.passkey_at` is the time a session began with a passkey that verified its user (WebAuthn's user verification: a fingerprint, a face or a PIN). A passkey that only showed someone was present signs in to the library and leaves it empty. The web app's `/confirm` page asks for the passkey again with user verification required (`?verify=user` on both sign-in calls), and the API refuses an answer without it, before any session changes. A confirmation starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself. A member's change of their e-mail address reads the same time, with ten minutes in place of five ([Accounts](accounts.md)).
+**The passkey check.** `sessions.passkey_at` is the time a session began with a passkey that verified its user (WebAuthn's user verification: a fingerprint, a face or a PIN). A passkey that only showed someone was present signs in to the library and leaves it empty. The web app's `/confirm` page asks for the passkey again with user verification required (`?verify=user` on both sign-in calls), and the API refuses an answer without it, before any session changes. A confirmation starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself. A member's change of their e-mail address reads the same time, with ten minutes in place of five ([Accounts](accounts.md)). Removing one of the admin's passkeys ends every session of the portal, and the portal is then opened again with a passkey (decision 1494).
 
 ## What guards it
 
@@ -175,6 +177,7 @@ The app has one sign-in system: an account and its passkeys. The portal adds no 
   - only `GET`, `HEAD` and `POST` are taken;
   - a `POST` is taken only with the portal's own `Origin`, and with `Sec-Fetch-Site: same-origin` where the browser sends it;
   - a `GET` from another origin is taken only as a person's navigation to a page, never as a fetch, a frame, a picture or a script.
+- **A form sent after the session ended** is answered with a page that says so, links to signing in in a new tab and shows what was typed, to be copied. It is in that one answer: nothing is kept on the server and nothing is sent again by itself.
 - **Only a person going to a page is sent to sign in.** A request with no session that is not a navigation, such as the browser's own request for an icon, is answered 401. Otherwise it would walk the whole hand-off unseen and start a session nobody asked for, right after a sign-out too. The API's `/admin-sign-in` gives a ticket only to a navigation, for the same reason.
 - **No script.** Every page is HTML rendered by the Worker, with plain forms. A page that waits for something (a running job, re-embedding) reloads itself with a `refresh` meta tag. The policy sent with every answer says so: `default-src 'none'`, the portal's own stylesheet, font and icon, forms that post only to the portal, and `frame-ancestors 'none'`.
 - **The other headers on every answer**, errors and refusals included: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `Strict-Transport-Security`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: same-origin`. The last one is not `no-referrer` on purpose: under that policy a browser posts a form with `Origin: null`, and the portal would refuse its own forms.
@@ -198,6 +201,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `ways.google` | Signing in with Google is turned on or off, with what it was before |
 | `sign-up.set` | Open sign-up is opened, closed or limited, with every figure before and after |
 | `review.open`, `review.password`, `review.close` | The way in for the App Store's reviewer is opened, gets a new password, or is closed. The record holds the demo account's id and never the password |
+| `app.oldest` | The oldest version of the iPhone app that is served is set, with what it was before |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.allowance` | A member's monthly allowance is set, with the amount before and after |
@@ -205,9 +209,11 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `integration.set` | An outside service is turned off or on, with the service's name and the switch before and after |
 | `feed.change`, `feed.repair`, `feed.pause`, `feed.run`, `feed.remove` | A generated feed's recipe is changed, written again by a model, or its feed paused or resumed, read now or deleted. The record holds the feed's id, its recipe, its switch and whether it was renamed, never its page's address or name |
 | `shared.remove`, `shared.allow`, `shared.unanswered` | All shared work made from one address is removed and none kept from then on, or the address is let in again. The record holds the hash of the address and whether it was removed before and after, never the address. It is written before the shared work Worker is asked, so when that Worker then does not answer, `shared.unanswered` follows it and says the change may not have been made |
+| `shared.repeat` | Shared work was told every removal again (decision 1512). After: how many addresses |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
+| `letters.resend`, `letters.drop` | Work that failed for good is sent again, or what waits for the admin is deleted. The record holds the kind of work and how many messages, never whose |
 | `store.move` | A library's move into its member's own store is asked for. The record holds the account's id and how its last move ended, and is written only when the asking takes |
 | `report.read`, `report.copy` | An admin opened a page its member shared, or downloaded its saved copy. The record holds the share's id and nothing of the page or of what the member wrote |
 | `data.answer` | A data request is answered. The record holds the ids of the request and its member, neither the question nor the answer |
@@ -233,12 +239,20 @@ The contract between the two Workers is `AdminApi` in `packages/schema/src/porta
 - the same method on the stand-in the portal's tests use (`apps/admin/test/library.ts`);
 - a route in its area's file in `apps/admin/src/routes/` and its page in the area's file in `apps/admin/src/`, with no script and no inline style. `index.tsx` holds the checks before every route, the sign-in and one line for each area; `layout.tsx` the frame and the pieces pages share; `route.tsx` what routes share.
 
+What every form does is settled in one place each:
+
+- **After a change** the route redirects with `doneAt` (`done.ts`): the address names what was done by a name of the list `DONE` and the fragment names the row or card it was done to. `Layout` says it once, with `role="status"`, and the stylesheet keeps it in sight and marks the place (`:target`). A link from elsewhere or a typed address with such a name says nothing (`Sec-Fetch-Site`). No words of a person go into an address. `test/forms.test.ts` fails when a name of the list is never used.
+- **A refusal** has a kind (`RefusalKind`: `missing`, `refused`, `taken` or `away`), which `statusOf` (`route.tsx`) alone turns into 404, 400, 409 or 503. The page is drawn again with what was typed (`typedIn`), so a new field takes its value from there first, and needs its words in `FIELD_WORDS` (`written.tsx`) for the page after an ended session.
+- **A number** is read with `amount`, for which an empty field is no number.
+- **An error, or an address with no page**, is a page of the portal. The error's words never say that nothing was changed: a change can have gone through before it.
+
 An answer must never carry anything from a library; the canary test checks every method.
 
 ## Running and testing it
 
 - `pnpm dev` runs the portal on port 8792 beside the API (8787) and the web app (5173). Locally the cookies are named without the `__Host-` prefix, which a browser refuses over plain HTTP.
 - `apps/admin/test/admin.test.ts` runs the Worker in the Workers runtime against the stand-in service: the door, who is refused before and after it, the headers, and every page.
+- `apps/admin/test/forms.test.ts` sends every form: what each change says, what a refused one keeps, and the pages for an ended session and for an error. A new area's tests go in a file of their own, with `signedIn()` from `test/portal.ts`, or `usePortal()` from `test/node/portal.ts` in Chromium.
 - `apps/admin/test/node/browser.test.ts` opens the portal in Chromium, laid out as deployed: the portal at one name, the app and the API at another name on the same site, and an unrelated site. It shows what only a browser decides: that the portal takes its own forms and its own sign-in, and refuses a form from the app's origin even though the browser sends the portal's cookie with it. It needs the same Chromium as the web app's browser tests (`PLAYWRIGHT_CHROMIUM_PATH` for another one).
 - `apps/api/test/admin-service.test.ts` tests the real service: the hand-off, sessions, every refusal, the audit log and what the portal can see.
 

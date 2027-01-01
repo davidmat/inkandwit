@@ -2,6 +2,7 @@
 import { type CreatedInvite, INVITE_DAYS, type Invite, type MemberLimits } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { When } from "./layout";
+import type { Typed } from "./route";
 
 function inviteState(invite: Invite, at: number): Child {
   if (invite.usedAt !== null) return `Used by ${invite.usedBy ?? "a removed account"}`;
@@ -45,7 +46,9 @@ export const InvitesPage: FC<{
   created?: CreatedInvite;
   error?: string;
   limitsError?: string;
-}> = ({ invites, limits, at, created, error, limitsError }) => (
+  /** What was typed into the form that was refused. */
+  typed?: Typed;
+}> = ({ invites, limits, at, created, error, limitsError, typed }) => (
   <>
     <header class="head">
       <div>
@@ -88,11 +91,24 @@ export const InvitesPage: FC<{
         <div class="row">
           <label>
             E-mail address
-            <input type="email" name="email" maxlength={254} autocomplete="off" required />
+            <input
+              type="email"
+              name="email"
+              maxlength={254}
+              autocomplete="off"
+              value={typed?.email ?? ""}
+              required
+            />
           </label>
           <label>
             Note to yourself (not sent)
-            <input type="text" name="note" maxlength={200} autocomplete="off" />
+            <input
+              type="text"
+              name="note"
+              maxlength={200}
+              autocomplete="off"
+              value={typed?.note ?? ""}
+            />
           </label>
           <button class="primary" type="submit">
             Send invite
@@ -121,7 +137,7 @@ export const InvitesPage: FC<{
               name="memberCeiling"
               min="1"
               max="10000"
-              value={limits.memberCeiling}
+              value={typed?.memberCeiling ?? limits.memberCeiling}
               required
             />
           </label>
@@ -132,7 +148,7 @@ export const InvitesPage: FC<{
               name="newMemberInvites"
               min="0"
               max="100"
-              value={limits.newMemberInvites}
+              value={typed?.newMemberInvites ?? limits.newMemberInvites}
               required
             />
           </label>
@@ -158,7 +174,7 @@ export const InvitesPage: FC<{
             const open = invite.usedAt === null && !invite.revoked && invite.expiresAt > at;
             const whose = invite.email ?? invite.note;
             return (
-              <tr>
+              <tr id={`invite-${invite.id}`}>
                 <td>{inviteFor(invite)}</td>
                 <td>{invite.invitedBy ?? <span class="muted">A removed account</span>}</td>
                 <td>

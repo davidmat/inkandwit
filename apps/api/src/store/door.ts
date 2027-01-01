@@ -170,6 +170,8 @@ export const IN_STORE = [
   "POST /webmcp/pages/:id/comments",
   // Changes that ask the Librarian, whose runs and tools work where the library is (#557).
   "POST /chat",
+  "GET /webmcp/pages/:id",
+  "GET /webmcp/bulletin",
   "POST /webmcp/ask",
   "POST /pitches/:id/draft",
 ] as const;
@@ -227,12 +229,14 @@ export const AT_REGISTER = [
   "GET /membership/email",
   "GET /membership/ways",
   "GET /membership/extensions",
+  "GET /membership/assistants",
   "GET /membership/data-requests",
   "GET /invites",
   "GET /push/devices",
   "GET /push/key",
   // Changes.
   "DELETE /membership/extensions/:id",
+  "DELETE /membership/assistants/:id",
   "POST /invites",
   "DELETE /invites/:id",
   "POST /membership/data-requests",

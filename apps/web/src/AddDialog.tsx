@@ -11,7 +11,9 @@ import {
   saveAll,
 } from "./capture";
 import { Icon } from "./Icon";
+import { isEscape } from "./keys";
 import { useBackdropClose } from "./Layout";
+import { giveBack, isTopLayer, useModalLayer } from "./layer";
 import { NO_HOVER, useMedia } from "./use-media";
 
 /**
@@ -98,8 +100,11 @@ export function AddDialog({
   // onClose is read through a ref so that a new function from the parent does not re-run this.
   const close = useRef(onClose);
   close.current = onClose;
+  // Read before the page goes out of reach, which takes the focus from what opened this.
+  const [opener] = useState(() => document.activeElement);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useModalLayer(backdropRef);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     // A shared link is ready to save: Save has focus, so one press saves it.
     const start = opened.current;
     if (start.text && linksIn(start.text).length) saveButton.current?.focus();
@@ -109,7 +114,9 @@ export function AddDialog({
       form.current?.requestSubmit();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      // A dialog over this one (the sign-in of an ended session) has the keys.
+      if (!isTopLayer(backdropRef)) return;
+      if (isEscape(e)) close.current();
       if (e.key !== "Tab" || !form.current) return;
       const focusable = [
         ...form.current.querySelectorAll<HTMLElement>(
@@ -133,9 +140,9 @@ export function AddDialog({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      giveBack(opener);
     };
-  }, []);
+  }, [opener]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -205,7 +212,7 @@ export function AddDialog({
   });
   return (
     // The dimmed page: Escape and Close are the keyboard's way.
-    <div className="dialog-backdrop" {...backdrop}>
+    <div ref={backdropRef} className="dialog-backdrop" {...backdrop}>
       <form
         ref={form}
         className="card focal add-dialog"

@@ -9,7 +9,7 @@ A Worker of its own, the **keeper** (`apps/keeper`), works by its own clock, in 
 | When (UTC) | What |
 |---|---|
 | Every night at 02:00 | **A backup.** Every row of the library's database, every row of each library that is in a store of its own, and every file that is new or changed since the day before |
-| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails. Then five of the stores' copies, each by itself |
+| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails. Then five of the stores' copies, each by itself. Of each it looks for some of the files its rows name (saved pages, uploads and captures), in the backup and in the library, and fails when more than three are gone from the library that a row there still needs |
 
 A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 27 days, also by the keeper, and deletes them after 28.
 
@@ -45,6 +45,7 @@ A run of the keeper may take 25,000 steps, and a store takes two or more of them
 - **The Librarian's own memory** of its conversations (its Durable Object). Everything it wrote is in the database: pages, cards, Chat, what it remembers about its member.
 - **The assistants' grants** (Workers KV). An assistant is connected again.
 - **The feeds made from pages, and the test bench's runs.** Neither holds anything of a library. A lost feed is made again by subscribing again.
+- **Shared work** (the database and bucket of the Worker `apps/shared`). What it keeps can be done again, and a library has its own copy of what it used. What cannot be made again is its list of the addresses an admin removed, which was promised to somebody. So after that database was lost or made anew (a new `database_name` makes an empty one), press **Repeat the removals** on the portal's Shared work page: it tells the Worker every removal again from the audit log, which is in the backup (decision 1512). Until then a removed page can be kept and given again.
 - **Secrets.** They are in GitHub, or made again by the deploy. A new `VAPID_KEY` ends every device's notifications, which each member then turns on again.
 
 The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new table is in the next backup by itself.
@@ -85,7 +86,7 @@ A page of the Encyclopedia that comes back as it was that day can still say what
 
 Run the workflow with **what** `files`, which looks at everybody's. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
 
-There are 28 days for it. A backup that finds files missing moves their copies to `gone/`, where they stay that long, and the restore looks there too. A picture captured with a highlight comes back only while the highlight is there.
+There are 28 days for it. A backup that finds files missing moves their copies to `gone/`, where they stay that long, and the restore looks there too. The same night it asks whether a row still needs each of them. A file whose row is there was lost and not deleted: the portal's list of backups counts it under **Files gone** as lost, and the [alert](operations.md#alerts) "Files of a library were lost" opens (decision 1523). It closes when this restore has run for everybody after that night. Find out first what takes the files away, or the next night finds them gone again. A picture captured with a highlight comes back only while the highlight is there.
 
 ### The database as it was at a moment
 

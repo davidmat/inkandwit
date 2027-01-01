@@ -12,6 +12,7 @@
  *   nothing.
  */
 import type { CardRef } from "@library/schema";
+import { interestWeight, Members } from "./membership";
 
 /** What a suggestion or card may build on: the owner's own material. */
 export type AnchorType = "item" | "highlight" | "page" | "entry" | "collection";
@@ -382,4 +383,53 @@ export async function quotesPrivateText(
     for (const run of runs) if (kept.includes(` ${run} `)) return true;
   }
   return false;
+}
+
+/** The longest path and query, in characters, of an address an agent names by itself. */
+export const MAX_ADDRESS_TAIL = 1000;
+
+/** An address's path and query; empty when it is no address. */
+export function tailOf(address: string): string {
+  if (!URL.canParse(address)) return "";
+  const { pathname, search } = new URL(address);
+  return pathname + search;
+}
+
+/**
+ * Whether an address repeats the owner's highlights or notes, as a web search may not either. All
+ * of it is read, its host and its fragment too, decoded as often as it was encoded (three times
+ * at most). Like `quotesPrivateText` a backstop, not a guarantee.
+ */
+export async function addressQuotes(
+  db: D1Database,
+  userId: string,
+  address: string,
+): Promise<boolean> {
+  let words = address;
+  for (let times = 0; times < 3; times++) {
+    const decoded = words.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+      try {
+        return decodeURIComponent(encoded);
+      } catch {
+        // Not every address decodes; this part is read as it is.
+        return encoded;
+      }
+    });
+    if (decoded === words) break;
+    words = decoded;
+  }
+  return quotesPrivateText(db, userId, words.replaceAll(/[+_]/g, " "));
+}
+
+/**
+ * What a run's evidence leaves out (decision 460): Topics the owner avoids (weight -0.5 or less)
+ * and the subjects Membership excludes, so such material is never a seed for a card or a search.
+ */
+export async function avoidedSubjects(db: D1Database, userId: string): Promise<string[]> {
+  const members = new Members(db, userId);
+  const [membership, interests] = await Promise.all([members.get(), members.interests()]);
+  return [
+    ...interests.filter((i) => i.kind === "topic" && interestWeight(i) <= -0.5).map((i) => i.key),
+    ...membership.settings.exclusions,
+  ];
 }

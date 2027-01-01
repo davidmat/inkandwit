@@ -75,7 +75,8 @@ export function titleFromName(name: string, encoded = true): string {
   const last = encoded ? decodedOr(raw) : raw;
   return (
     last
-      .replace(/\.[a-z0-9]{2,5}$/i, "")
+      // An ending has a letter in it: the end of `1706.03762` is a part of the name.
+      .replace(/\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,5}$/i, "")
       .replace(/[_]+/g, " ")
       .trim() || last
   );
@@ -98,7 +99,10 @@ export async function extractFile(
   if (!type) return null;
   const object = await env.SNAPSHOTS.get(snapshot.key);
   if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
-  const title = titleFromName(url.replace(/^upload:/, ""));
+  // The name its server gave it, or its address.
+  const title = object.customMetadata?.name
+    ? titleFromName(object.customMetadata.name, false)
+    : titleFromName(url.replace(/^upload:/, ""));
   if (type === "audio" || type === "video") {
     // The content starts empty; the transcribe stage adds the transcript.
     return {

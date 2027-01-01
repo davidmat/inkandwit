@@ -12,7 +12,8 @@ import {
   storeManifestKey,
 } from "../src/backup";
 import { goneFromLibrary, REPLACED } from "../src/gone";
-import { empty, type RestoreRequest, restore, STORES_TESTED } from "../src/restore";
+import { troubles } from "../src/health";
+import { empty, MAY_BE_LOST, type RestoreRequest, restore, STORES_TESTED } from "../src/restore";
 import { hashOf, nextRows, pack, writeRows } from "../src/rows";
 import { inOrder, LEFT_OUT, readSchema, type Table } from "../src/schema";
 import type { Steps } from "../src/steps";
@@ -368,6 +369,51 @@ describe("the weekly test", () => {
     await backup();
   });
 
+  it("says so when files left the library while their rows stayed (#839)", async () => {
+    const members = [];
+    for (let n = 0; n <= MAY_BE_LOST; n++) members.push(await aMember(`Member ${n}`));
+    const manifest = await backup();
+    const files = members.map((member) => member.file);
+    await env.FILES.delete(files);
+    const night = await backup();
+    const row = await env.KEEPER.prepare("SELECT files_gone, files_lost FROM backups WHERE id = ?")
+      .bind(night.id)
+      .first();
+    expect(row).toEqual({ files_gone: files.length, files_lost: files.length });
+    expect(await troubles(env, Date.now())).toContainEqual({ what: "files" });
+    // Their copies are all there, in `gone/`: the backup is good, and the library is not.
+    for (const { id } of [manifest, night])
+      expect(await refused({ kind: "test", backup: id })).toContain("restore of files");
+    await put({ kind: "files" });
+    expect(await troubles(env, Date.now() + 1)).not.toContainEqual({ what: "files" });
+    expect(await put({ kind: "test", backup: night.id })).toMatchObject({ error: null });
+  });
+
+  it("says nothing of files whose rows went with them", async () => {
+    const members = [];
+    for (let n = 0; n <= MAY_BE_LOST; n++) members.push(await aMember(`Member ${n}`));
+    // What was heard so far of a recording is deleted once its transcript is whole.
+    const passing = `renditions/${members[0]?.id}/${members[0]?.item}/transcript.partial.json`;
+    await env.FILES.put(passing, "{}");
+    const before = await backup();
+    // An account that is being deleted loses its files first, and its rows in a later run.
+    const leaves = await aMember("Dee");
+    await backup();
+    await db.prepare("UPDATE users SET removal_at = 1 WHERE id = ?").bind(leaves.id).run();
+    await env.FILES.delete([passing, leaves.file, ...members.map((member) => member.file)]);
+    for (const { item } of members) {
+      await db.prepare("DELETE FROM snapshots WHERE item_id = ?").bind(item).run();
+      await db.prepare("DELETE FROM items WHERE id = ?").bind(item).run();
+    }
+    // Also in the test of a day on which they were still there.
+    expect(await put({ kind: "test", backup: before.id })).toMatchObject({ error: null });
+    const night = await backup();
+    const row = await env.KEEPER.prepare("SELECT files_gone, files_lost FROM backups WHERE id = ?")
+      .bind(night.id)
+      .first();
+    expect(row).toEqual({ files_gone: members.length + 2, files_lost: 0 });
+  });
+
   it("takes no day whose files could not be copied", async () => {
     await aMember("Ann");
     await backup();
@@ -691,6 +737,10 @@ describe("what opens an account, or a page of it, to somebody", () => {
   }
   const CLOSED = ["credentials", "identities", "push_devices", "push_sends"];
   const SHARED = ["reports", "report_marks"];
+  // Nobody opens these pages, which is a trouble of its own after three days (health.test.ts).
+  afterEach(async () => {
+    for (const table of SHARED) await db.prepare(`DELETE FROM ${table}`).run();
+  });
   async function close(ann: Member) {
     for (const table of [...CLOSED, ...SHARED])
       await db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(ann.id).run();
@@ -1416,6 +1466,9 @@ describe("a library in a store of its own", () => {
     expect(done).toMatchObject({ error: null, skipped: 0 });
     expect(done?.rows).toBeGreaterThan(ofDatabase);
     expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+
+    // Their files are looked for too: each of these libraries has one.
+    expect(done?.files).toBeGreaterThanOrEqual(STORES_TESTED);
 
     // A part of every copy is changed: whichever stores have their turn, the test fails.
     for (const member of members) {

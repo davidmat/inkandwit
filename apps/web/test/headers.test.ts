@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contentPolicy, headersFile, inlineScripts } from "../headers";
+import { ASSET_RULES, contentPolicy, headersFile, inlineScripts, keptForGood } from "../headers";
 import { type BuiltApp, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -33,6 +33,27 @@ describe("the policy", () => {
     expect(everything).toContain("connect-src 'self' https://api.example;");
     expect(worker.split("\n").slice(0, 2)).toEqual(["/sw.js", "  ! Content-Security-Policy"]);
     expect(worker.match(/Content-Security-Policy/g)).toHaveLength(2);
+  });
+});
+
+describe("files a browser may keep for good (#952)", () => {
+  it("names each by its own name, the largest first, and never the folder", () => {
+    const many = Array.from({ length: 120 }, (_, n) => ({
+      path: `/assets/part${n}-abcd${1000 + n}.js`,
+      bytes: n,
+    }));
+    const named = keptForGood([
+      { path: "/index.html", bytes: 9_999 },
+      { path: "/assets/no-hash.js", bytes: 9_999 },
+      ...many,
+    ]);
+    expect(named).toHaveLength(ASSET_RULES);
+    expect(named[0]).toBe("/assets/part119-abcd1119.js");
+    const file = headersFile("https://api.example/", "", named);
+    const rules = file.split("\n").filter((line) => line.startsWith("/"));
+    // Cloudflare reads no more than a hundred.
+    expect(rules.length).toBeLessThanOrEqual(100);
+    expect(rules.filter((rule) => rule.includes("*"))).toEqual(["/*"]);
   });
 });
 
@@ -81,6 +102,16 @@ describe("the built app under its headers", () => {
       expect(await refused(), path).toEqual([]);
       await close();
     }
+  });
+
+  it("lets a browser keep the app's files for good, and asks about the page, the worker and a name that is gone", async () => {
+    const html = await (await fetch(`${app.origin}/`)).text();
+    const entry = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1] ?? "";
+    const control = async (path: string) =>
+      (await fetch(`${app.origin}${path}`)).headers.get("cache-control");
+    expect(await control(entry)).toContain("immutable");
+    for (const path of ["/", "/sw.js", "/manifest.webmanifest", "/assets/gone-abcdefgh.js"])
+      expect(await control(path), path).not.toContain("immutable");
   });
 
   it("runs no script that got into a page, and sends nothing to another site", async () => {
