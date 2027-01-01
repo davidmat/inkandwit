@@ -33,8 +33,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: code and moves
-            only: --short -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight -skip-testing:InkAndWitUITests/StoreTests -skip-testing:InkAndWitUITests/AccessTests
+          - part: code and reading
+            only: >-
+              --short -only-testing:InkAndWitTests
+              -only-testing:InkAndWitUITests/ScreensTests/testReadIsASwipeWithUndo
+              -only-testing:InkAndWitUITests/ScreensTests/testTheViewsOfReadingAndSelectingSeveral
+              -only-testing:InkAndWitUITests/ScreensTests/testAnEntryIsReadAndSaved
+              -only-testing:InkAndWitUITests/ScreensTests/testTheNextEntryIsAPullAway
+              -only-testing:InkAndWitUITests/ScreensTests/testTheTextIsSetAsTheMemberReads
+              -only-testing:InkAndWitUITests/ScreensTests/testTheTextIsPaintedEachTimeItIsOpened
+              -only-testing:InkAndWitUITests/ScreensTests/testASelectionBecomesAHighlight
+              -only-testing:InkAndWitUITests/ScreensTests/testAPictureIsLookedAtAndCapturedAndWordsAreFound
+              -only-testing:InkAndWitUITests/ScreensTests/testARegionOfAPageIsCaptured
+              -only-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
+          # What is in no other part, so a new test is run without being named here.
+          - part: other moves
+            only: >-
+              --short -skip-testing:InkAndWitTests -skip-testing:InkAndWitUITests/StoreTests
+              -skip-testing:InkAndWitUITests/AccessTests
+              -skip-testing:InkAndWitUITests/ScreensTests/testReadIsASwipeWithUndo
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheViewsOfReadingAndSelectingSeveral
+              -skip-testing:InkAndWitUITests/ScreensTests/testAnEntryIsReadAndSaved
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheNextEntryIsAPullAway
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheTextIsSetAsTheMemberReads
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheTextIsPaintedEachTimeItIsOpened
+              -skip-testing:InkAndWitUITests/ScreensTests/testASelectionBecomesAHighlight
+              -skip-testing:InkAndWitUITests/ScreensTests/testAPictureIsLookedAtAndCapturedAndWordsAreFound
+              -skip-testing:InkAndWitUITests/ScreensTests/testARegionOfAPageIsCaptured
+              -skip-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
+              -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay
+              -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
           - part: screens by day
             only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
           - part: screens by night

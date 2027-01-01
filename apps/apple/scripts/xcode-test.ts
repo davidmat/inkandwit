@@ -131,7 +131,9 @@ const code = await new Promise<number | null>((done) => run.on("close", done));
 
 if (code !== 0) {
   const lines = output.join("").split("\n");
-  const errors = [...new Set(lines.filter((line) => /(^|\s)error:/.test(line)))];
+  // Not what the system writes about its own services while the app runs.
+  const ours = lines.filter((line) => /(^|\s)error:/.test(line) && !/ InkAndWit\[\d+/.test(line));
+  const errors = [...new Set(ours)];
   annotate("The build or its tests failed", errors.length ? errors : lines.slice(-40));
 }
 try {

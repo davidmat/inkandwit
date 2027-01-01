@@ -434,10 +434,19 @@ final class ScreensTests: XCTestCase {
         let back = app.navigationBars.buttons.firstMatch
         XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 30))
         back.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 15), "the search did not come back")
+        // The field keeps what was typed, and shows its button to clear it only now and then.
         let clear = app.buttons["Clear text"].firstMatch
-        XCTAssert(clear.waitForExistence(timeout: 15))
-        clear.tap()
-        XCTAssert(app.staticTexts["Recent searches"].waitForExistence(timeout: 15))
+        if clear.waitForExistence(timeout: 5) {
+            clear.tap()
+        } else if field.value as? String == "agents" {
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        }
+        XCTAssert(
+            app.staticTexts["Recent searches"].waitForExistence(timeout: 15),
+            "no searches under “\(field.value ?? "")”")
         picture("search-recent", dark: false)
         app.buttons["agents"].firstMatch.tap()
         XCTAssert(text(app, "Your note").waitForExistence(timeout: 15))
