@@ -64,12 +64,14 @@ const Head: FC<{ title: string; refresh?: number | string }> = ({ title, refresh
   </head>
 );
 
-export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; children?: Child }> = ({
-  title,
-  chrome,
-  refresh,
-  children,
-}) => {
+export const Layout: FC<{
+  title: string;
+  chrome: Chrome;
+  refresh?: number;
+  /** What the change before this page did (`done.ts`). */
+  done?: string | null;
+  children?: Child;
+}> = ({ title, chrome, refresh, done, children }) => {
   const nav = (href: string, label: string, key: Section) => (
     <a href={href} aria-current={chrome.current === key ? "page" : undefined}>
       {label}
@@ -112,7 +114,14 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
               <button type="submit">Sign out</button>
             </form>
           </nav>
-          <main>{children}</main>
+          <main>
+            {done ? (
+              <p class="notice done" role="status">
+                {done}
+              </p>
+            ) : null}
+            {children}
+          </main>
         </div>
       </body>
     </html>

@@ -618,3 +618,33 @@ details.set form.inline {
 table.members td button {
   white-space: normal;
 }
+/* What the change before this page did (#740). It stands under the heading and stays in sight when
+   the page opens further down, at the row or the card that was changed, which is outlined. */
+main > .head {
+  order: -2;
+}
+main > .done {
+  order: -1;
+  position: sticky;
+  top: 12px;
+  z-index: 1;
+  margin: 0;
+  font-weight: 700;
+  border: 2px solid var(--hairline);
+  border-left: 6px solid var(--pink);
+}
+tr:target,
+form:target,
+.card:target {
+  scroll-margin-top: 96px;
+  outline: 3px solid var(--now);
+  outline-offset: -3px;
+}
+form:target,
+.card:target {
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+:target {
+  scroll-margin-top: 96px;
+}
