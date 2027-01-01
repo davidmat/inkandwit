@@ -515,9 +515,30 @@ describe("the list of saved pages (#781)", () => {
     const kept = JSON.stringify(await index());
     expect(kept).not.toContain("static");
     expect(kept).not.toContain("127.0.0.1");
-    const [hash] = Object.entries((await index()).pages).find(([, id]) => id === itemId) ?? [""];
-    const entry = JSON.stringify({ [hash]: crypto.randomUUID() }).length;
-    expect(entry * 20_000).toBeLessThan(2_000_000);
+
+    // A library of 20,000 pages, read from the API's change log as for a new connection.
+    for (let n = 0; n < 20_000; n++) {
+      const id = crypto.randomUUID();
+      session.api.items.set(id, {
+        id,
+        type: "article",
+        url: `https://example.com/2026/a-page-with-a-name-of-some-length-${n}`,
+        shelf: "reading",
+        html: undefined,
+        title: null,
+        blocks: [],
+        extractor: { name: "none", version: "0" },
+      });
+    }
+    await session.worker.evaluate(() => chrome.storage.local.remove("pageIndex"));
+    await clickSave(session, page);
+    await expect
+      .poll(async () => Object.keys((await index())?.pages ?? {}).length, { timeout: 30_000 })
+      .toBeGreaterThanOrEqual(20_000);
+    const bytes = await session.worker.evaluate(() =>
+      chrome.storage.local.getBytesInUse("pageIndex"),
+    );
+    expect(bytes).toBeLessThan(2_000_000);
     await page.close();
   });
 });
