@@ -145,3 +145,5 @@ No phone has to be registered with Apple, and none has to be connected to a Mac 
 A build of production's app can also be sent to the App Store: the version that was tried is the one that goes in, and uploading it submits nothing ([App Store](app-store.md), decision 1251). A build of the staging app is marked for testers alone.
 
 A version in TestFlight works for 90 days; running the workflow again gives the next. The key does not run out. To replace it, make a new one, change the two secrets, and revoke the old one. What fails is written on the run's page: a missing secret by its name, and otherwise Xcode's own words.
+
+A trial of decision 1538, closed without a merge.
