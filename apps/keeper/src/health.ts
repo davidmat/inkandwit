@@ -93,11 +93,14 @@ async function waiting(env: Env, now: number): Promise<Trouble[]> {
       .prepare("SELECT 1 FROM invite_requests WHERE created_at <= ? LIMIT 1")
       .bind(now - KEEPER_WAITS.inviteRequest * DAY_MS),
     // A library in a store of its own: the register knows where a share is, its store the rest.
+    // The audit log says which were opened, so that only what still waits is asked about.
     db
       .prepare(
         `SELECT m.id, m.user_id AS member FROM report_marks m
          JOIN users u ON u.id = m.user_id AND u.removal_at IS NULL AND u.store = 'own'
-         WHERE m.expires_at > ? AND m.expires_at <= ? ORDER BY m.expires_at LIMIT ${SHARES_ASKED}`,
+         WHERE m.expires_at > ? AND m.expires_at <= ? AND m.id NOT IN (
+           SELECT subject FROM admin_audit WHERE action = 'report.read' AND subject IS NOT NULL)
+         ORDER BY m.expires_at LIMIT ${SHARES_ASKED}`,
       )
       .bind(now, shared + REPORT_DAYS * DAY_MS),
   ]);

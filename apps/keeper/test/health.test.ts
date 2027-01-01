@@ -459,6 +459,20 @@ describe("whether all is well", () => {
         .bind(member, now + 26 * DAY)
         .run();
       useStores(() => env.STORES);
+      // Any number that were opened, and are marked until they run out, stand in front of it.
+      await db.batch(
+        Array.from({ length: 60 }, (_, i) => [
+          db
+            .prepare("INSERT INTO report_marks (id, user_id, expires_at) VALUES (?, ?, ?)")
+            .bind(`opened-${i}`, member, now + 20 * DAY),
+          db
+            .prepare(
+              `INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, created_at)
+               VALUES (?1, 'admin', 'Owner', 'portal', 'report.read', ?1, 0)`,
+            )
+            .bind(`opened-${i}`),
+        ]).flat(),
+      );
       expect(await troubles(env, now)).toEqual([{ what: "shared-page" }]);
       await env.STORES.prepare("UPDATE reports SET opened_at = 1 WHERE id = 'share'").run();
       expect(await troubles(env, now)).toEqual([]);
