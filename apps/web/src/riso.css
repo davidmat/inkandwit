@@ -6428,6 +6428,7 @@ kbd {
   /* Links that stand alone on a line. */
   .back a,
   .sign-in-help a,
+  .notice-card > a,
   .rail-topics a {
     align-items: center;
     display: inline-flex;

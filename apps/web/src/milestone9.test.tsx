@@ -10,6 +10,7 @@ import { DraftPage, WritingDeskPage } from "./WritingDesk";
 afterEach(() => {
   cleanup();
   clearNotices();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -166,6 +167,9 @@ describe("the Writing desk with nothing on it", () => {
   });
 });
 
+/** Focus leaves the title: what was written is saved at once. */
+const leaveField = () => fireEvent.blur(screen.getByLabelText("Title"));
+
 describe("a draft", () => {
   it("is edited, copied out without citation marks and marked published with a link", async () => {
     const api = emptyApi();
@@ -202,16 +206,17 @@ describe("a draft", () => {
     expect(screen.getByText("70 characters")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Why I bound queues" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    leaveField();
     await waitFor(() =>
       expect(api.updateDraft).toHaveBeenCalledWith("d1", {
         title: "Why I bound queues",
         body: draft().body,
         format: "x",
+        basedOn: AT,
       }),
     );
-    // What was done is said in the one place for notices, each in the last one's place (#374).
-    await waitFor(() => expect(said()).toEqual(["Saved."]));
+    // That it is saved stands at the top of the page, in sight while writing (#934).
+    await waitFor(() => expect(document.querySelector(".save-mark")?.textContent).toBe("Saved"));
 
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() =>
@@ -253,12 +258,13 @@ describe("a draft", () => {
     expect(editor.value).toBe(
       "Bound every queue [source\u00a01]. Shed load early [source\u00a01] [source 7].",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    leaveField();
     await waitFor(() =>
       expect(api.updateDraft).toHaveBeenCalledWith("d1", {
         title: "Bounded queues, a thread",
         body: "Bound every queue [highlight:h1]. Shed load early [highlight:h1] [source 7].",
         format: "x",
+        basedOn: AT,
       }),
     );
   });
@@ -278,9 +284,14 @@ describe("a draft", () => {
     const sources = screen.getByRole("region", { name: "Sources" });
     expect(within(sources).getByText("[highlight:h1]")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Appendix" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    leaveField();
     await waitFor(() =>
-      expect(api.updateDraft).toHaveBeenCalledWith("d1", { title: "Appendix", body, format: "x" }),
+      expect(api.updateDraft).toHaveBeenCalledWith("d1", {
+        title: "Appendix",
+        body,
+        format: "x",
+        basedOn: AT,
+      }),
     );
   });
 
@@ -315,11 +326,12 @@ describe("a draft", () => {
         title: "Why I bound every queue",
         body: draft().body,
         format: "x",
+        basedOn: AT,
       }),
     );
   });
 
-  it("says a save that did not work where it says Saved, and keeps what was written", async () => {
+  it("says a save that did not work, and keeps what was written", async () => {
     const api = emptyApi();
     api.draft = vi.fn(async () => draft());
     api.updateDraft = vi
@@ -335,16 +347,17 @@ describe("a draft", () => {
     await screen.findByRole("region", { name: "Sources" });
     const title = screen.getByLabelText("Title") as HTMLTextAreaElement;
     fireEvent.change(title, { target: { value: "Why I bound queues" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    leaveField();
     const cards = () => [...document.querySelectorAll(".notice-card")].map((c) => c.textContent);
     await waitFor(() => expect(cards().join()).toContain("Ink & Wit could not answer just now."));
     // Nothing is written under the page's last line, out of sight of the bar that was pressed.
     expect(document.querySelector('.reader-page [role="alert"]')).toBeNull();
     expect(title.value).toBe("Why I bound queues");
-    // The next try works, and its answer takes the failure's place.
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(cards().join()).toContain("Saved."));
-    expect(cards().join()).not.toContain("could not answer");
+    expect(document.querySelector(".save-mark")?.textContent).toBe("Not saved");
+    // The next try works, and the failure goes.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(cards()).toEqual([]));
+    expect(document.querySelector(".save-mark")?.textContent).toBe("Saved");
   });
 
   it("saves unsaved edits before it is marked published (#274)", async () => {
@@ -372,6 +385,7 @@ describe("a draft", () => {
       title: "Edited, not saved",
       body: draft().body,
       format: "x",
+      basedOn: AT,
     });
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Edited, not saved");
   });
