@@ -71,6 +71,19 @@ struct RescueTests {
         #expect(said.isEmpty, "nothing was lost")
     }
 
+    @Test func whatWaitsIsTakenOutWhileTheFileIsStillOpenElsewhere() async throws {
+        let server = Server()
+        try await leaveWithWaiting(server)
+        try damage("items", "items_created")
+        let other = try Database(path: file.path(percentEncoded: false))
+        #expect(try other.rows("SELECT COUNT(*) FROM queue") { $0.whole(0) } == [4])
+        let kept = Kept.open(file)
+        #expect(kept.faults == [.damaged(saved: 4, isAll: true)])
+        #expect(kept.waiting().count == 4)
+        #expect(try names().allSatisfy { $0.hasPrefix("library.sqlite") }, "the damaged one is gone")
+        withExtendedLifetime(other) {}
+    }
+
     @Test func aFileDamagedWhileTheAppIsOpenIsMadeAnew() async throws {
         let server = Server()
         server.subscribe("s")

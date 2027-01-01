@@ -86,14 +86,25 @@ struct Left {
     private static let ends = ["", "-wal", "-shm"]
     private static let mark = "damaged-"
 
-    /// Gives a damaged file another name, so that a new one can take its place.
+    /// Puts a damaged file under another name, so that a new one can take its place.
     static func setAside(_ file: URL) throws {
+        let files = FileManager.default
         let name = "\(mark)\(UUID().uuidString).sqlite"
-        let (from, to) = (path(file), path(file.deletingLastPathComponent().appending(path: name)))
+        let aside = file.deletingLastPathComponent().appending(path: name)
+        let (from, to) = (path(file), path(aside))
         // What was written last is in the second one: without the first it would be lost.
-        for end in ends.reversed() where FileManager.default.fileExists(atPath: from + end) {
-            try FileManager.default.moveItem(atPath: from + end, toPath: to + end)
+        let all = ends.reversed().filter { files.fileExists(atPath: from + $0) }
+        do {
+            // Copied and not moved: the system's SQLite reads nothing more of a file that was moved
+            // while a connection to it was open, also through another one (SQLITE_IOERR_VNODE).
+            for end in all { try files.copyItem(atPath: from + end, toPath: to + end) }
+        } catch {
+            // No room for a copy, perhaps.
+            delete(aside)
+            for end in all { try files.moveItem(atPath: from + end, toPath: to + end) }
+            return
         }
+        for end in all { try files.removeItem(atPath: from + end) }
     }
 
     static func setAside(beside file: URL) -> [URL] {
