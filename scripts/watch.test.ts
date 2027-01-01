@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TROUBLES } from "../packages/schema/src/keeper.ts";
-import { type Alert, deploys, type GitHub, look, settle } from "./watch.ts";
+import { TROUBLES, WAITING } from "../packages/schema/src/keeper.ts";
+import { type Alert, deploys, type GitHub, GRACE_MS, live, look, settle } from "./watch.ts";
 
 const now = async () => {};
 /** Every address answers, but for those given. */
@@ -56,6 +56,16 @@ describe("looking at an environment", () => {
     expect((await look("production", web(all), now)).alerts).toHaveLength(TROUBLES.length);
   });
 
+  it("says by its kind alone what waits for the admin, and on production only", async () => {
+    const all = web(WAITING.map((what) => ({ what })));
+    const { alerts } = await look("production", all, now);
+    expect(alerts.map((a) => a.title)).toContain(
+      "Production: A request about personal data waits for an answer",
+    );
+    expect(alerts).toHaveLength(WAITING.length);
+    expect((await look("staging", all, now)).alerts).toEqual([]);
+  });
+
   it("repeats nothing it does not know: the issues are public", async () => {
     const odd = [
       { what: "Ann's diary" },
@@ -105,6 +115,63 @@ describe("the last deploy", () => {
     expect(await deploys(runs("cancelled", "failure", "success"))).toMatchObject([
       { key: "deploy", body: expect.stringContaining("https://run") },
     ]);
+  });
+});
+
+describe("what is live", () => {
+  const head = "a".repeat(40);
+  const old = "b".repeat(40);
+  const merged = new Date("2027-01-01T12:00:00Z");
+  const later = new Date(merged.getTime() + GRACE_MS);
+  const main =
+    (...runs: { status: string; head_sha?: string }[]): GitHub =>
+    async (_method, path) =>
+      path === "/commits/main"
+        ? { sha: head, commit: { committer: { date: merged.toISOString() } } }
+        : {
+            workflow_runs: runs.map((run) => ({ head_sha: head, html_url: "https://run", ...run })),
+          };
+  /** Every part on `head` but those whose address begins with one of these. */
+  const parts = (...behind: string[]) =>
+    (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const commit = behind.some((start) => url.startsWith(start)) ? old : head;
+      return url.endsWith("/health")
+        ? Response.json({ commit })
+        : new Response(`<meta name="library-commit" content="${commit}">`);
+    }) as typeof fetch;
+  const ended = { status: "completed" };
+
+  it("is main's newest commit when all is well", async () => {
+    expect(await live(main(ended), parts(), now, later)).toEqual([]);
+  });
+
+  it("is named when it is an older one, also after a deploy that was cancelled", async () => {
+    const alerts = await live(main(ended), parts("https://"), now, later);
+    expect(alerts.map((a) => a.key)).toEqual(["production/behind", "staging/behind"]);
+    expect(alerts[0]?.body).toContain("No part of it is. ");
+    expect(alerts[0]?.body).toContain("https://run");
+    const none = await live(main({ ...ended, head_sha: old }), parts("https://"), now, later);
+    expect(none[0]?.body).toContain("No deploy of that commit was found.");
+  });
+
+  it("is named when its parts differ, the web app and the landing page too", async () => {
+    const some = parts("https://api.inkandwit.app/", "https://members.inkandwit.app/");
+    const alerts = await live(main(ended), some, now, later);
+    expect(alerts.map((a) => a.key)).toEqual(["production/behind"]);
+    expect(alerts[0]?.body).toContain("These are not: The API, The web app.");
+  });
+
+  it("says nothing while a deploy waits or runs, or right after a merge", async () => {
+    for (const status of ["queued", "in_progress", "waiting"])
+      expect(await live(main({ status }, ended), parts("https://"), now, later)).toEqual([]);
+    const soon = new Date(later.getTime() - 1);
+    expect(await live(main(ended), parts("https://"), now, soon)).toEqual([]);
+  });
+
+  it("leaves a part that does not answer to the other check", async () => {
+    const away: typeof fetch = async () => new Response("no", { status: 503 });
+    expect(await live(main(ended), away, now, later)).toEqual([]);
   });
 });
 

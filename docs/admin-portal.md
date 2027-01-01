@@ -85,7 +85,7 @@ The page runs no script. A headline figure's line is drawn on the server, and ea
 
 ## Health
 
-What the keeper knows ([Backups and restores](backups.md), decision 1079). It says first what is wrong now, in the same words as the [alerts](operations.md#alerts).
+What the keeper knows ([Backups and restores](backups.md), decision 1079). It says first what is wrong now, as the [alerts](operations.md#alerts) do, and what has waited too long for the admin: a request about personal data, a shared page nobody opened, a request for an invitation, each with a link to where it is answered (decision 1524).
 
 **Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for those ten minutes. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
 
@@ -97,7 +97,9 @@ Three more things are in the same list, told by the API in a line of its log wit
 
 **More in Cloudflare** links to what the portal does not repeat, because Cloudflare shows it well: the API's Issues, its metrics (requests, failures, how long they took) and the logs of every Worker, where a question such as "the slowest routes" is a chart. All of it goes back seven days.
 
-An error a step of the schedule had is not in this list: **Background jobs** has it.
+An error a step of the schedule had is not in this list: **Background jobs** has it. A step whose own work was done while a part beside it failed is shown there as failed too, with the name of the part (decision 1520).
+
+**Backups** shows the last seven nights. **Files gone** is how many files the library no longer had that night. Nearly always their members deleted them; those a row still needed are shown as lost, and have an [alert](operations.md#alerts) of their own.
 
 **Work that failed** counts, by kind, the messages the queue gave up on (decision 1082). Each is sent again by itself one, six and twenty-four hours after it failed; one that failed every time waits here, and an [alert](operations.md#alerts) opens. **Send again** sends those of a kind again, at most a hundred at once, with a day of tries before them; do that once what was wrong is over. **Delete** drops them, and their work is not done. Both are in the audit log. All are deleted after 30 days. The page says neither whose they are nor what they are about.
 

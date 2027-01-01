@@ -22,13 +22,24 @@ const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 const TROUBLES: Record<Trouble["what"], string> = {
   database: "The library's database does not answer the keeper.",
   schedule: "The scheduled steps have stopped: none has started for 45 minutes.",
-  step: "A scheduled step has failed three times in a row",
+  step: "A scheduled step keeps failing, or does not get its turn",
   backup: "There is no good backup of the last 36 hours.",
   "restore-test": "No restore test has passed in the last nine days.",
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
     "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors below.",
-  errors: "There were 25 errors or more within the last hour.",
+  errors: "There were 25 errors or more within an hour, in the last 24 hours.",
+  files:
+    "A backup found files gone that a library still needs. Run “Back up or restore” with “files” within 28 days of that night.",
+  "data-request": "A request about personal data waits for an answer",
+  "shared-page": "A page shared to have a problem looked at has waited three days to be opened",
+  "invite-request": "A request for an invitation has waited a week for an answer",
+};
+/** Where what waits for the admin is answered. */
+const ANSWERED_AT: Partial<Record<Trouble["what"], { page: string; href: string }>> = {
+  "data-request": { page: "Data requests", href: "/data-requests" },
+  "shared-page": { page: "Reports", href: "/reports" },
+  "invite-request": { page: "Requests", href: "/requests" },
 };
 const RESTORES: Record<KeptRestore["kind"], string> = {
   test: "Restore test",
@@ -225,6 +236,11 @@ const Known: FC<{
           {health.troubles.map(({ what, step }) => (
             <li>
               {TROUBLES[what]}
+              {ANSWERED_AT[what] ? (
+                <>
+                  : <a href={ANSWERED_AT[what].href}>{ANSWERED_AT[what].page}</a>.
+                </>
+              ) : null}
               {what === "step" ? (
                 <>
                   : <a href="/jobs">{JOBS[step as JobName]?.name ?? step}</a>.
@@ -301,6 +317,9 @@ const Known: FC<{
               <th scope="col" class="num">
                 New files
               </th>
+              <th scope="col" class="num">
+                Files gone
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -317,6 +336,14 @@ const Known: FC<{
                 <td class="num">
                   {WHOLE.format(backup.files)}
                   {backup.files ? <div class="muted">{size(backup.filesBytes)}</div> : null}
+                </td>
+                <td class="num">
+                  {WHOLE.format(backup.filesGone)}
+                  {backup.filesLost ? (
+                    <div>
+                      <span class="chip failed">{WHOLE.format(backup.filesLost)} lost</span>
+                    </div>
+                  ) : null}
                 </td>
               </tr>
             ))}

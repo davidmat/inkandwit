@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import type { JobRun } from "@library/schema";
+import { type JobName, type JobRun, RUN_LOST_AFTER_MS } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { actorOf } from "../src/admin-audit";
 import { runJobNow } from "../src/admin-jobs";
@@ -14,7 +14,7 @@ import {
   handleQueue,
   type JobMessage,
   jobStates,
-  RUN_LOST_AFTER_MS,
+  runJob,
   runQueuedJob,
   runScheduledJobs,
 } from "../src/jobs";
@@ -238,6 +238,32 @@ describe("background jobs in the admin portal", () => {
     });
     // The schedule's runs never block an admin's.
     expect(await runNow("librarian", owner)).toHaveProperty("run");
+  });
+
+  it("records a step as failed when a part beside its own work failed, with what it did (#836)", async () => {
+    // Kept messages cannot be read, so nothing that failed for a passing reason is tried again.
+    const DB = new Proxy(env.DB, {
+      get(db, name) {
+        const own = Reflect.get(db, name, db);
+        if (name !== "prepare") return typeof own === "function" ? own.bind(db) : own;
+        return (sql: string) => {
+          if (sql.includes("dead_letters")) throw new Error("the kept messages are away");
+          return db.prepare(sql);
+        };
+      },
+    });
+    const only = (job: string) => (env_: Env, name: JobName, force: boolean) =>
+      name === job ? runJob(env_, name, force) : Promise.resolve({});
+    await runScheduledJobs({ ...testEnv, DB }, only("stalled"));
+    const last = (await jobs()).find((j) => j.job === "stalled")?.last;
+    expect(last).toMatchObject({
+      status: "failed",
+      error: "trying again what failed: the kept messages are away",
+      // The sweep and the part before it were done, and say so.
+      result: { requeued: expect.any(Number), retried: 0 },
+    });
+    await runScheduledJobs(testEnv, only("stalled"));
+    expect((await jobs()).find((j) => j.job === "stalled")?.last?.status).toBe("ok");
   });
 });
 

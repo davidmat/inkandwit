@@ -7,7 +7,13 @@
  * that make a second call in the same day (week, hour) the same run.
  */
 
-import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
+import {
+  JOB_NAMES,
+  type JobName,
+  type JobRun,
+  type JobState,
+  RUN_LOST_AFTER_MS,
+} from "@library/schema";
 import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
 import { tryAgain } from "./again";
@@ -44,12 +50,37 @@ export type JobMessage = { stage: "job"; job: JobName; runId: string };
 type Counts = Record<string, number>;
 
 /**
+ * A step whose own work was done while a part beside it failed (#836). The run is recorded as
+ * failed, with what it did, so that a part that fails at every tick opens the alert.
+ */
+export class PartFailed extends Error {
+  constructor(
+    readonly counts: Counts,
+    readonly parts: string[],
+  ) {
+    super(parts.join("; "));
+  }
+}
+
+/**
  * Runs one step. `force` is the admin's "Run now": steps that work on what is due treat it as due
  * now (see each function); the stalled-stage sweep and the Bulletin's housekeeping run as they do
  * on schedule, since running them early would undo their waiting.
  */
 export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
-  const counts = await runShared(env, job, force);
+  const failed: string[] = [];
+  const counts = await runEverywhere(env, job, force, failed);
+  if (failed.length) throw new PartFailed(counts, failed);
+  return counts;
+}
+
+async function runEverywhere(
+  env: Env,
+  job: JobName,
+  force: boolean,
+  failed: string[],
+): Promise<Counts> {
+  const counts = await runShared(env, job, force, failed);
   // The schedule leaves a library in its member's store to the store's own alarm. A person who
   // asks for a step now means every library, so each of those stores is asked to look now.
   if (!force || !IN_STORES.has(job)) return counts;
@@ -105,25 +136,31 @@ export async function askStores(env: Env, job: JobName, most = STORES_AT_ONCE): 
   return { stores, storesLeft: (all ?? 0) - most };
 }
 
-async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts> {
+/** `failed` takes the parts that failed beside a step's own work, each with its reason. */
+async function runShared(
+  env: Env,
+  job: JobName,
+  force: boolean,
+  failed: string[],
+): Promise<Counts> {
   const at = now();
+  /** A part that holds up nothing else: what it did, or nothing and a line in `failed`. */
+  const part = async (name: string, work: () => Promise<Counts>): Promise<Counts> => {
+    try {
+      return await work();
+    } catch (error) {
+      console.error("part of job", job, name, error);
+      failed.push(`${name}: ${errorText(error)}`);
+      return {};
+    }
+  };
   switch (job) {
     case "stalled": {
       const counts = await recoverStalledJobs(env, at);
-      // Then, best effort, what was captured while page rendering was off (decision 1031).
-      let unrendered: Counts = {};
-      try {
-        unrendered = await retryUnrendered(env);
-      } catch (error) {
-        console.error("Trying again what was captured without a browser failed", error);
-      }
-      // And, likewise, what failed while a service was away (decision 1081).
-      let again: Counts = {};
-      try {
-        again = await tryAgain(env, at);
-      } catch (error) {
-        console.error("Trying again what failed for a passing reason failed", error);
-      }
+      // Then what was captured while page rendering was off (decision 1031).
+      const unrendered = await part("pages that waited for rendering", () => retryUnrendered(env));
+      // And what failed while a service was away (decision 1081).
+      const again = await part("trying again what failed", () => tryAgain(env, at));
       return { ...counts, ...unrendered, ...again };
     }
     case "periodicals":
@@ -154,23 +191,16 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
     case "x-compliance": {
       // Removes kept X posts that X reports deleted or private, every six hours (decision 668).
       const counts = await runXCompliance(env, xApiFor(env), fetch, force, at);
-      // Then, best effort, brings Articles kept in an older layout up to date in the items that
-      // hold them (#346): a failure here never holds up the compliance check.
-      let refreshed: Counts = {};
-      try {
-        const api = xApiFor(env);
-        if (api) refreshed = await refreshOldXArticles(env, api);
-      } catch (error) {
-        console.error("Refreshing old X Articles failed", error);
-      }
+      // Then brings Articles kept in an older layout up to date in the items that hold them
+      // (#346): a failure here never holds up the compliance check.
+      const api = xApiFor(env);
+      const refreshed = await part("Articles in an older layout", async () =>
+        api ? refreshOldXArticles(env, api) : {},
+      );
       // And reads again, once, the posts the check reported as edited (decision 845).
-      let reread: Counts = {};
-      try {
-        const api = xApiFor(env);
-        if (api) reread = await rereadEditedPosts(env, api, at);
-      } catch (error) {
-        console.error("Reading edited X posts again failed", error);
-      }
+      const reread = await part("posts that were edited", async () =>
+        api ? rereadEditedPosts(env, api, at) : {},
+      );
       return { ...counts, ...refreshed, ...reread };
     }
     case "storage":
@@ -209,12 +239,7 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
   }
 }
 
-/**
- * An admin's run is lost when it is still queued this long after it was asked for, or still
- * running this long after it started (longer than a consumer's 15 minutes). A lost run never
- * starts afterwards, so it cannot run beside the next one.
- */
-export const RUN_LOST_AFTER_MS = 20 * 60_000;
+// A lost run (`RUN_LOST_AFTER_MS`) never starts afterwards, so it cannot run beside the next one.
 
 /** SQL: a run that is queued or running and not lost, given the cut-off as `?{n}`. */
 /** A run still queued or running; `since` is the placeholder for the time before which it counts as lost. */
@@ -222,6 +247,9 @@ const live = (since: string) =>
   `((status = 'queued' AND queued_at > ${since}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ${since}))`;
 /** Runs are kept this long. */
 const KEEP_RUNS_MS = 14 * 86_400_000;
+
+/** What a run that failed had done all the same. */
+const doneBy = (error: unknown) => (error instanceof PartFailed ? error.counts : null);
 
 async function finish(db: D1Database, id: string, result: Counts | null, error: string | null) {
   await db
@@ -249,7 +277,7 @@ export async function runScheduledJobs(env: Env, run = runJob): Promise<void> {
       await finish(env.DB, id, await run(env, job, false), null);
     } catch (error) {
       console.error("job", job, errorText(error));
-      await finish(env.DB, id, null, errorText(error)).catch(() => {});
+      await finish(env.DB, id, doneBy(error), errorText(error)).catch(() => {});
     }
   }
   await env.DB.prepare("DELETE FROM job_runs WHERE queued_at < ?")
@@ -335,7 +363,7 @@ export async function runQueuedJob(env: Env, message: JobMessage, run = runJob):
     await finish(env.DB, message.runId, await run(env, message.job, true), null);
   } catch (error) {
     console.error("job", message.job, errorText(error));
-    await finish(env.DB, message.runId, null, errorText(error)).catch(() => {});
+    await finish(env.DB, message.runId, doneBy(error), errorText(error)).catch(() => {});
   }
 }
 

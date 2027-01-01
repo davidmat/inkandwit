@@ -961,6 +961,8 @@ describe("the audit log", () => {
       bytes: 0,
       files: 0,
       filesBytes: 0,
+      filesGone: 0,
+      filesLost: 0,
       error: 'could not read https://diary.example/ann, "my private diary"',
     };
     useKeeper({ health: async () => ({ ...known, backups: [failed] }) });
