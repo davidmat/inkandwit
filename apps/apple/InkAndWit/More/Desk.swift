@@ -119,8 +119,6 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
-            // The arrows of the folds, which take their colour from the list and not from their row.
-            .tint(Ink.inkMuted.color)
             .onPaper()
             .refreshable { await model.load() }
         }

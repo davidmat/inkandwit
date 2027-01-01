@@ -106,7 +106,8 @@ final class ScreensTests: XCTestCase {
         picture("periodicals", dark: dark)
         periodicals.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sources'"))
             .firstMatch.tap()
-        XCTAssert(text(periodicals, "Quanta Magazine").waitForExistence(timeout: 15))
+        // The names of the feeds are in the list behind it too, so the sheet is known by its bar.
+        XCTAssert(periodicals.navigationBars["Sources"].waitForExistence(timeout: 15))
         picture("sources", dark: dark)
         periodicals.terminate()
 
