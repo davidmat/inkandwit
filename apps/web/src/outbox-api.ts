@@ -68,6 +68,9 @@ export interface OutboxControl {
 
 let user: string | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
+/** When a send that found the session ended last heard that the member is signed in again. */
+let signedInAgainAt = 0;
+const ASK_AGAIN_MS = 60_000;
 
 const shortQuote = (text: string) => (text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text);
 
@@ -95,8 +98,14 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     clearTimeout(retry);
     // The session ended: the changes wait, and the member is asked to sign in again (decision
     // 1640). The shell sends what waits once they have.
-    if (result.stopped === "signed-out") void sessionEnded("change");
-    if (result.stopped === "later" || (result.stopped === "offline" && navigator.onLine))
+    // Refused again right after that, signing in is not what it lacks: it waits as for an API
+    // that is busy, and does not ask round and round.
+    const again = result.stopped === "signed-out" && Date.now() - signedInAgainAt < ASK_AGAIN_MS;
+    if (result.stopped === "signed-out" && !again)
+      void sessionEnded("change").then((signedIn) => {
+        if (signedIn) signedInAgainAt = Date.now();
+      });
+    if (again || result.stopped === "later" || (result.stopped === "offline" && navigator.onLine))
       retry = setTimeout(() => void sendNow().catch(() => {}), (result.retryAfter ?? 30) * 1000);
     return result.results;
   }

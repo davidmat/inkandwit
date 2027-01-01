@@ -358,6 +358,33 @@ describe("changes made offline", () => {
     }
   });
 
+  it("does not go round and round when the API refuses a member who is signed in (#853)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      await context.setOffline(true);
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      app.answer = (method, path) =>
+        method === "POST" && path === "/items/a1/highlights"
+          ? { status: 401, body: { error: "not this session" } }
+          : undefined;
+      app.calls.length = 0;
+      await context.setOffline(false);
+      const tries = () => changes().filter((c) => c.path === "/items/a1/highlights").length;
+      await expect.poll(tries, { timeout: 15_000 }).toBeGreaterThan(1);
+      await page.waitForTimeout(2_000);
+      // Once, once more after the session was found to be there, and what Background Sync adds.
+      expect(tries()).toBeLessThanOrEqual(4);
+      // It is kept, and nobody was asked to sign in for nothing.
+      expect(await waitingChanges(page)).toBe(1);
+      expect(await page.getByRole("dialog", { name: "Sign in again" }).count()).toBe(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("sends nothing for a highlight made and deleted while offline (#271)", async () => {
     app.signIn("u1");
     const { context, page } = await openItem();
