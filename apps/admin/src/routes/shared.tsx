@@ -36,3 +36,18 @@ routes.post("/shared-work", async (c) => {
     status: isFailed(done) ? 400 : 200,
   });
 });
+
+// The removals told again, after shared work's own database was lost (decision 1512).
+routes.post("/shared-work/repeat", async (c) => {
+  const api = library(c.env);
+  const done = need(await api.repeatSharedRemovals(c.var.token));
+  const shared = need(await api.sharedWork(c.var.token));
+  const said = isFailed(done)
+    ? { error: done.error }
+    : {
+        done: `Shared work was told ${done.told === 1 ? "1 removed address" : `${done.told} removed addresses`}. Nothing is kept for ${done.told === 1 ? "it" : "them"}.`,
+      };
+  return page(c, "Shared work", "shared", <SharedPage shared={shared} {...said} />, {
+    status: isFailed(done) ? 400 : 200,
+  });
+});
