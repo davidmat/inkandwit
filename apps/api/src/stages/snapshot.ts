@@ -216,7 +216,7 @@ async function snapshotPage(
     origin: captureOrigin({
       url: item.url,
       by: captureMethod,
-      // A Mastodon server may be any host, so what it answers is trusted no more than its page.
+      // The server of such a post may be any host, so what it answers is trusted no more than its page.
       directory: written !== null && !serverPost(new URL(item.url)),
     }),
     contentHash: hash,

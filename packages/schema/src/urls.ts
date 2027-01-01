@@ -148,7 +148,7 @@ export function serverPost(url: URL): string | null {
 }
 
 /**
- * Whether an address is a Mastodon server's post without asking it. The servers number posts by
+ * Whether an address is a server's post without asking it. Those servers number posts by
  * the time in milliseconds and 16 bits more, which has been 17 digits or longer since 2016, and
  * an article's address (`/@author/2024`) holds no such number.
  */
