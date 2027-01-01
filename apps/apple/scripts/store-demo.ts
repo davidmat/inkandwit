@@ -431,6 +431,8 @@ export const STORE = {
       texts: ITEMS.map(({ id, updatedAt }) => ({ itemId: id, updatedAt })),
       highlights: HIGHLIGHTS,
       notes: NOTES,
+      collections: [],
+      collectionItems: [],
       sources: SOURCES.map(({ unreadCount: _count, ...rest }) => rest),
       entries: ENTRIES,
       gone: [],

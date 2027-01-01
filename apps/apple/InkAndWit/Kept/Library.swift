@@ -296,11 +296,15 @@ final class Library {
                 guard mine == turn else { return }
                 switch Outcome(failure, of: next) {
                 case .gone: try kept.settle(next, .nothing)
+                case .refused where failure.status == 404 && next.edit.collection != nil:
+                    try kept.drop(next, goneCollection: next.edit.collection ?? "")
+                    say(next.edit.goneWords)
                 case .refused:
                     let words = try kept.drop(next)
-                    if failure.status != 403 { Faults.shared.note(.change(next.edit.name)) }
-                    // The API says which of the two it is in the app's own words.
-                    say(failure.status == 403 ? "\(words) \(failure.words)" : words)
+                    // What fair use refuses and a name that is taken are no fault, and say what they are.
+                    let isExplained = failure.status == 403 || failure == .nameTaken
+                    if !isExplained { Faults.shared.note(.change(next.edit.name)) }
+                    say(isExplained ? "\(words) \(failure.words)" : words)
                 case .later:
                     // What changed elsewhere can still be read.
                     isHeldUp = true
@@ -684,8 +688,8 @@ extension Edit {
     /// What is never dropped without saying so: words of the member's, and what they meant to keep.
     nonisolated var isMissed: Bool {
         switch self {
-        case .highlight, .capture, .addNote, .editNote, .saveEntry, .draft: true
-        default: false
+        case .highlight, .capture, .addNote, .editNote, .saveEntry, .draft, .makeCollection: true
+        default: collection != nil
         }
     }
 
@@ -701,7 +705,7 @@ extension Edit {
 extension SyncPage {
     var isEmpty: Bool {
         items.isEmpty && highlights.isEmpty && notes.isEmpty && sources.isEmpty
-            && entries.isEmpty && gone.isEmpty && !last
+            && entries.isEmpty && collections.isEmpty && collectionItems.isEmpty && gone.isEmpty && !last
     }
 }
 

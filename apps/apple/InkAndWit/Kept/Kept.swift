@@ -48,9 +48,11 @@ final class Kept {
     static let pages = 100
 
     /// What the whole library names thing by thing, so what it does not name is in it no more.
-    private static let things = ["items", "highlights", "notes", "sources", "entries"]
+    private static let things = [
+        "items", "highlights", "notes", "collections", "filed", "sources", "entries",
+    ]
     private static let library = things + ["texts", "entry_texts", "lasts", "untold"]
-    private static let schema = 3
+    private static let schema = 4
     /// What brings the tables of an earlier version in step, so that the library need not be read
     /// again. From one that is not here the library is dropped.
     private static let steps = [
@@ -61,17 +63,20 @@ final class Kept {
         ALTER TABLE entries ADD COLUMN words TEXT NOT NULL DEFAULT '';
         ALTER TABLE items ADD COLUMN type TEXT NOT NULL DEFAULT '';
         UPDATE items SET type = COALESCE(json_extract(CAST(json AS TEXT), '$.type'), '');
-        """
+        """,
+        // The Collections were kept as they were last opened, and are in tables of their own now.
+        3: "DELETE FROM lasts WHERE name = 'collections' OR name LIKE 'collection:%';",
     ]
 
     init(path: String, build: String = Kept.build) throws {
         database = try Database(path: path)
         let version = try database.rows("PRAGMA user_version") { $0.whole(0) }.first ?? 0
         try database.together {
-            let step = Self.steps[version]
-            if let step {
-                try database.script(step)
-                try foldEntries()
+            if Self.steps[version] != nil {
+                for earlier in version..<Self.schema {
+                    try database.script(Self.steps[earlier] ?? "")
+                    if earlier == 2 { try foldEntries() }
+                }
             } else if version != Self.schema {
                 // The library is read again; the member's changes are nowhere else, and stay.
                 for table in Self.library { try database.script("DROP TABLE IF EXISTS \(table)") }
@@ -94,6 +99,15 @@ final class Kept {
                   id TEXT PRIMARY KEY, item TEXT NOT NULL, target TEXT NOT NULL,
                   words TEXT NOT NULL, json BLOB NOT NULL, round INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS notes_item ON notes(item);
+                CREATE TABLE IF NOT EXISTS collections (
+                  id TEXT PRIMARY KEY, json BLOB NOT NULL, round INTEGER NOT NULL);
+                -- Which items are in which Collection. What the phone put in has no id until the API
+                -- says it is so.
+                CREATE TABLE IF NOT EXISTS filed (
+                  collection TEXT NOT NULL, item TEXT NOT NULL, id TEXT, created REAL NOT NULL,
+                  round INTEGER NOT NULL, PRIMARY KEY (collection, item));
+                CREATE INDEX IF NOT EXISTS filed_item ON filed(item);
+                CREATE INDEX IF NOT EXISTS filed_id ON filed(id);
                 CREATE TABLE IF NOT EXISTS texts (
                   item TEXT PRIMARY KEY, version REAL NOT NULL, held REAL, json BLOB,
                   enrichment BLOB, used REAL NOT NULL DEFAULT 0);
@@ -134,7 +148,10 @@ final class Kept {
                 """)
             // Another version of the app may read more of an item than the one that kept it did: the
             // library is read again from the start, over what is here.
-            if version != Self.schema { try set("told", to: nil as String?) }
+            if version != Self.schema {
+                try set("told", to: nil as String?)
+                try set("filed", to: nil as String?)
+            }
             if version != Self.schema || fact("build", as: String.self) != build {
                 try set("cursor", to: nil as String?)
                 try set("build", to: build)
@@ -297,7 +314,7 @@ final class Kept {
     var cursor: String? { fact("cursor", as: String.self) }
     /// The whole library was read once: an empty shelf is then an empty shelf.
     var isWhole: Bool { fact("whole", as: Bool.self) ?? false }
-    private var round: Int { fact("round", as: Int.self) ?? 0 }
+    var round: Int { fact("round", as: Int.self) ?? 0 }
 
     /// Says whose library this is. Another member's is deleted, with what they changed.
     func belong(to me: Me) throws {
@@ -341,7 +358,7 @@ final class Kept {
         owe(.library)
         try database.together {
             for table in Self.library { try database.script("DELETE FROM \(table)") }
-            for name in ["cursor", "whole", "upNext", "told", "toldPages", "toldPagesAt"] {
+            for name in ["cursor", "whole", "filed", "upNext", "told", "toldPages", "toldPagesAt"] {
                 try database.run("DELETE FROM facts WHERE name = ?", .text(name))
             }
         }
@@ -361,6 +378,8 @@ final class Kept {
             for item in written.items { try put(item, round) }
             for highlight in written.highlights { try put(highlight, round) }
             for note in written.notes { try put(note, round) }
+            for collection in page.collections { try put(collection, round) }
+            for filed in page.collectionItems { try put(filed, round) }
             for source in page.sources { try put(source, round) }
             for entry in written.entries { try put(entry, round) }
             for text in page.texts {
@@ -379,6 +398,9 @@ final class Kept {
                 case "highlight":
                     try database.run("DELETE FROM highlights WHERE id = ?", .text(gone.id))
                 case "note": try database.run("DELETE FROM notes WHERE id = ?", .text(gone.id))
+                case "collection": try remove(collection: gone.id)
+                case "collection_item":
+                    try database.run("DELETE FROM filed WHERE id = ?", .text(gone.id))
                 case "source": try removeSource(gone.id)
                 case "entry": try database.run("DELETE FROM entries WHERE id = ?", .text(gone.id))
                 default: break
@@ -390,7 +412,11 @@ final class Kept {
                     try database.run("DELETE FROM \(table) WHERE round <> ?", .whole(round))
                 }
                 try set("whole", to: true)
+                try set("filed", to: true)
             }
+            // All that was sent is named by now: what the phone put in a Collection and the API did
+            // not, because it was taken out elsewhere since, is not in it.
+            if !page.more { try database.script("DELETE FROM filed WHERE id IS NULL") }
             try set("cursor", to: page.cursor)
             try replay()
             try sweepEntries()
@@ -568,11 +594,15 @@ final class Kept {
                 }), as: "drafts")
                 try settle(draft, of: before)
                 apart[before] = draft.id
+            case .collection(let collection):
+                try rename(waiting.edit.made, collection.id)
+                // One that was removed here meanwhile is made once more below, and removed again.
+                try put(collection, round)
             case .nothing: break
             }
             // An answer says something of one thing, so only what waits on that is made again:
             // after a day offline, all of it for each answer would be a long wait.
-            let later = self.waiting(on: waiting.edit.item)
+            let later = self.waiting(on: real(waiting.edit.item))
             // One that is about many would undo what was changed after it: then all, in their order.
             var takesAll = later.contains { $0.edit.item.isEmpty }
             if case .apart = answer { takesAll = true }
@@ -600,10 +630,21 @@ final class Kept {
                 try database.run("DELETE FROM highlights WHERE id = ?", .text(made))
                 try database.run(
                     "DELETE FROM notes WHERE id = ? OR target = ?", .text(made), .text(made))
+                try remove(collection: made)
             }
             try set("cursor", to: nil as String?)
         }
         return words
+    }
+
+    /// The Collection it changes was removed elsewhere: it goes, with all else that waits for the
+    /// same one, so the member is told once.
+    func drop(_ waiting: WaitingEdit, goneCollection id: String) throws {
+        try database.together {
+            try leave(waiting)
+            for later in self.waiting() where later.edit.isOn(id) { try leave(later) }
+            try remove(collection: id)
+        }
     }
 
     /// The API could not make the change now.
@@ -632,10 +673,12 @@ final class Kept {
             note.targetId = api
             try put(note, round)
         }
+        try rename(collection: phone, api)
         for later in waiting() where later.edit.isOn(phone) {
+            let edit = later.edit.renamed(phone, api)
             try database.run(
-                "UPDATE queue SET json = ? WHERE place = ?",
-                .data(try Self.json(later.edit.renamed(phone, api))), .whole(later.place))
+                "UPDATE queue SET json = ?, kind = ?, item = ? WHERE place = ?",
+                .data(try Self.json(edit)), .text(edit.replaces), .text(edit.item), .whole(later.place))
         }
     }
 
@@ -752,6 +795,8 @@ final class Kept {
             list[at].body = body
             list[at].format = format
             try keep(DraftList(drafts: list), as: "drafts")
+        case .makeCollection, .renameCollection, .keepCollection, .removeCollection, .file:
+            try makeFiled(edit, made)
         }
     }
 
@@ -808,6 +853,17 @@ final class Kept {
 
     func item(_ id: String) -> Item? {
         seen(\.seenItems, "SELECT id, json FROM items WHERE id = ? AND deleted = 0", [.text(id)]).first
+    }
+
+    /// What is in a Collection, what was put in last first.
+    func items(in collection: String) -> [Item] {
+        seen(
+            \.seenItems,
+            """
+            SELECT items.id, items.json FROM filed CROSS JOIN items ON items.id = filed.item
+            WHERE filed.collection = ? AND items.deleted = 0
+            ORDER BY filed.created DESC, items.id
+            """, [.text(real(collection))])
     }
 
     /// In the order they are read; those whose place was lost come last.

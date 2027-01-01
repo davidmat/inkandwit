@@ -276,6 +276,16 @@ export const DEMO = {
       texts: ITEMS.map((item) => ({ itemId: item.id, updatedAt: item.updatedAt })),
       highlights: [...highlights, PAPER_HIGHLIGHT],
       notes: F.NOTES,
+      collections: F.COLLECTIONS.map(({ itemCount: _count, ...collection }) => collection),
+      // The order of a Collection's page: what was put in last is first.
+      collectionItems: F.COLLECTIONS.flatMap(({ id, itemCount, createdAt }) =>
+        ITEMS.slice(0, itemCount).map((item, n) => ({
+          id: `${id}-${item.id}`,
+          collectionId: id,
+          itemId: item.id,
+          createdAt: createdAt - n * 1000,
+        })),
+      ),
       sources: F.SOURCES.map(({ unreadCount: _count, ...source }) => source),
       entries: F.ENTRIES,
       gone: [],

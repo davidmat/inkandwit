@@ -133,7 +133,7 @@ extension LibraryPlace {
         case .entry(let id): kept.entry(id) != nil
         // Kept when they were opened (decision 1110), and let go when the API no longer has them.
         case .page(let id): kept.last("page:\(id)", as: Page.self) != nil
-        case .collection(let id): kept.last("collection:\(id)", as: CollectionDetail.self) != nil
+        case .collection(let id): kept.collection(id) != nil
         case .history, .changes: true
         }
     }

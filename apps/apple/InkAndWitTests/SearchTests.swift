@@ -17,7 +17,8 @@ struct SearchTests {
         func list(_ ids: [String]) -> String {
             String(decoding: try! JSONEncoder().encode(ids.map { server.items[$0]! }), as: UTF8.self)
         }
-        let (topic, collection) = (list(["a", "b"]), list(["b", "c"]))
+        let topic = list(["a", "b"])
+        server.collect("c1", "Talk: shade", ["b", "c"])
         server.instead = { asked in
             switch asked.path {
             case "/search": (Self.found, 200)
@@ -25,20 +26,6 @@ struct SearchTests {
                 (#"{"topics":[{"id":"t1","name":"Urban trees","description":"","items":2}]}"#, 200)
             case "/topics/t1":
                 (#"{"topic":{"id":"t1","name":"Urban trees","description":""},"items":\#(topic)}"#, 200)
-            case "/collections":
-                (
-                    #"""
-                    {"collections":[{"id":"c1","name":"Talk: shade","notForPublication":false,"createdAt":1,\#
-                    "updatedAt":1,"itemCount":2}],"suggested":[]}
-                    """#, 200
-                )
-            case "/collections/c1":
-                (
-                    #"""
-                    {"collection":{"id":"c1","name":"Talk: shade","notForPublication":false,"createdAt":1,\#
-                    "updatedAt":1},"items":\#(collection)}
-                    """#, 200
-                )
             default: nil
             }
         }
@@ -140,6 +127,12 @@ struct SearchTests {
         #expect(ids(model, library).isEmpty)
         #expect(model.reach == .phone)
         model.ask = SearchAsk(words: "trees", collection: collection)
+        await model.search(library)
+        #expect(Set(ids(model, library)) == ["b", "c"], "the phone knows what is in it")
+        model.ask = SearchAsk(collection: collection)
+        await model.search(library)
+        #expect(ids(model, library) == ["c", "b"], "what was put in last is first")
+        model.ask = SearchAsk(words: "trees", topic: topic)
         await model.search(library)
         #expect(model.reach == .needsConnection)
         #expect(model.failure == nil)

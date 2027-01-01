@@ -195,7 +195,7 @@ struct SearchScreen: View {
             case .needsConnection:
                 NothingHere(
                     title: "No connection", symbol: "wifi.slash",
-                    words: "A Topic or a Collection can be searched only with a connection.")
+                    words: "A Topic can be searched only with a connection.")
             case .phone: NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
             case .everything where model.ask.typed.isEmpty:
                 NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: "No item is in all of these.")
