@@ -766,6 +766,7 @@ function Message({
 
 /** Where the field begins to count what is written in it. */
 const COUNT_FROM = CHAT_MOST - 500;
+const counted = new Intl.NumberFormat("en");
 
 /**
  * Chat: the one conversation with the Librarian, 7 days of it. Answers stream in as the Librarian
@@ -1060,7 +1061,7 @@ export function ChatPage({
         </div>
         {length > COUNT_FROM ? (
           <p id="chat-count" className={over ? "chat-count over" : "chat-count"}>
-            {length.toLocaleString("en")} of {CHAT_MOST.toLocaleString("en")} characters
+            {counted.format(length)} of {counted.format(CHAT_MOST)} characters
             {over ? ": too long for Chat. Save a longer text with Add and ask about it here." : ""}
           </p>
         ) : null}
