@@ -184,6 +184,7 @@ struct RescueTests {
                 """
                 DROP TABLE untold;
                 DROP INDEX entries_saved; ALTER TABLE entries DROP COLUMN saved;
+                ALTER TABLE entries DROP COLUMN words;
                 DROP INDEX items_type; DROP INDEX items_shelf_type;
                 ALTER TABLE items DROP COLUMN type;
                 PRAGMA user_version = 2;
@@ -194,5 +195,7 @@ struct RescueTests {
         #expect(kept.items(limit: 9).map(\.id) == ["a"])
         #expect(kept.text("a") != nil, "what can be read without a connection still can")
         #expect(kept.entries(.all, saved: true, limit: 9).map(\.id) == ["e"])
+        let words = try kept.database.rows("SELECT words FROM entries ORDER BY id") { $0.text(0) }
+        #expect(words == ["entry e", "entry f"])
     }
 }

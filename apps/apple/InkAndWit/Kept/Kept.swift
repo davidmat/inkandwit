@@ -58,6 +58,7 @@ final class Kept {
         ALTER TABLE entries ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
         UPDATE entries SET saved = 1
           WHERE json_extract(CAST(json AS TEXT), '$.state') = 'saved';
+        ALTER TABLE entries ADD COLUMN words TEXT NOT NULL DEFAULT '';
         ALTER TABLE items ADD COLUMN type TEXT NOT NULL DEFAULT '';
         UPDATE items SET type = COALESCE(json_extract(CAST(json AS TEXT), '$.type'), '');
         """
@@ -70,6 +71,7 @@ final class Kept {
             let step = Self.steps[version]
             if let step {
                 try database.script(step)
+                try foldEntries()
             } else if version != Self.schema {
                 // The library is read again; the member's changes are nowhere else, and stay.
                 for table in Self.library { try database.script("DROP TABLE IF EXISTS \(table)") }
@@ -100,7 +102,7 @@ final class Kept {
                 CREATE TABLE IF NOT EXISTS entries (
                   id TEXT PRIMARY KEY, source TEXT NOT NULL, sort REAL NOT NULL,
                   arrived REAL NOT NULL, expires REAL NOT NULL, unread INTEGER NOT NULL,
-                  saved INTEGER NOT NULL, json BLOB NOT NULL, round INTEGER NOT NULL);
+                  saved INTEGER NOT NULL, words TEXT NOT NULL, json BLOB NOT NULL, round INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS entries_sort ON entries(sort DESC, id);
                 CREATE INDEX IF NOT EXISTS entries_unread ON entries(unread, sort DESC, id);
                 CREATE INDEX IF NOT EXISTS entries_source ON entries(source, sort DESC, id);
@@ -439,13 +441,13 @@ final class Kept {
         let day = entry.publishedAt ?? entry.createdAt
         try database.run(
             """
-            INSERT OR REPLACE INTO entries (id, source, sort, arrived, expires, unread, saved, json, round)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO entries (id, source, sort, arrived, expires, unread, saved, words, json, round)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             .text(entry.id), .text(entry.sourceId), .number(min(day, entry.createdAt)),
             .number(entry.createdAt), .number(entry.expiresAt),
             .whole(entry.readAt == nil ? 1 : 0), .whole(entry.state == .saved ? 1 : 0),
-            .data(written.json), .whole(round))
+            .text(written.words), .data(written.json), .whole(round))
     }
 
     /// What the member unsubscribed from, with its entries.
@@ -459,6 +461,20 @@ final class Kept {
 
     /// Takes one that was just subscribed to, before the change log says so.
     func add(_ source: SyncSource) throws { try put(source, round) }
+
+    /// The words of entries from before they had any: SQLite cannot fold them itself.
+    private func foldEntries() throws {
+        let named = try database.rows(
+            """
+            SELECT id, COALESCE(json_extract(CAST(json AS TEXT), '$.title'),
+              json_extract(CAST(json AS TEXT), '$.summary'), '') FROM entries
+            """
+        ) { ($0.text(0), $0.text(1)) }
+        for (id, name) in named {
+            try database.run(
+                "UPDATE entries SET words = ? WHERE id = ?", .text(Self.folded([name])), .text(id))
+        }
+    }
 
     /// Entries leave Feeds by themselves, which the API does not say again.
     private func sweepEntries() throws {
@@ -1271,8 +1287,10 @@ extension Written where Thing == Note {
 }
 
 extension Written where Thing == Entry {
-    /// Entries are searched by nothing.
-    nonisolated init(_ entry: Entry) throws { try self.init(entry, words: []) }
+    /// What an entry is called in its list.
+    nonisolated init(_ entry: Entry) throws {
+        try self.init(entry, words: [entry.title ?? entry.summary])
+    }
 }
 
 /// A page of changes, ready for the tables.
