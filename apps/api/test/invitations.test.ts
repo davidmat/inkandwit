@@ -309,6 +309,7 @@ describe("a member's invitations", () => {
     expect(await setInvitesLeft(env.DB, owner.actor, bo.id, 101)).toHaveProperty("error");
     expect(await setInvitesLeft(env.DB, owner.actor, "no-such-member", 1)).toEqual({
       error: "no such member",
+      status: 404,
     });
   });
 

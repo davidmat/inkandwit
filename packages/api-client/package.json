@@ -9,7 +9,7 @@
     "./openapi.json": "./openapi.json"
   },
   "scripts": {
-    "generate": "UPDATE_GENERATED=1 vitest run test/generated.test.ts",
+    "generate": "UPDATE_GENERATED=1 vitest run test/generated.test.ts test/answers.test.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

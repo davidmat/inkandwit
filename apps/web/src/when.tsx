@@ -14,6 +14,7 @@
  * browser, but for the day in a sentence: the API cannot know the reader's, and writes day, month,
  * year, so the app does too and the sentence reads the same wherever it is met.
  */
+import { useMinute } from "./visible";
 
 const MINUTE = 60_000;
 
@@ -173,6 +174,9 @@ export function Time({
   say?: "ago" | "day" | "dated" | "time";
   className?: string;
 }) {
+  // An age under an hour moves with the clock; an older one is right for long enough.
+  const age = (now ?? Date.now()) - at;
+  useMinute(say === "ago" && now === undefined && age < 60 * MINUTE);
   if (!Number.isFinite(at)) return null;
   return (
     <time className={className} dateTime={new Date(at).toISOString()} title={exact(at)}>

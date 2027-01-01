@@ -1,0 +1,325 @@
+/*
+ * Touch sizes. This file is the last: it has the last word on how large a control is.
+ */
+
+@media (pointer: coarse) {
+  /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. A title
+     edited in place is a page's title, far larger already, and keeps its size by its own rule. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea,
+  .add-dialog textarea,
+  .chat-compose textarea {
+    font-size: var(--text-title);
+    min-height: 44px;
+  }
+
+  /* A title of one line stands in the middle of its 44 pixels, as a field's words do. */
+  textarea.title-input {
+    min-height: 44px;
+    padding-block: 8px;
+  }
+
+  /* The hit area: 44 pixels or more each way, centred on what is drawn. */
+  :where(
+    button,
+    a.button,
+    .icon-button,
+    a.chip,
+    label.chip,
+    .quiet-action,
+    .wordmark,
+    .upload,
+    .meta-line a,
+    .feed-article-header h1 a,
+    summary
+  ) {
+    position: relative;
+  }
+
+  :where(
+    button,
+    a.button,
+    .icon-button,
+    a.chip,
+    label.chip,
+    .quiet-action,
+    .wordmark,
+    .upload,
+    .meta-line a,
+    .feed-article-header h1 a,
+    summary
+  )::after {
+    content: "";
+    inset: min(0px, calc((100% - 44px) / 2));
+    position: absolute;
+  }
+
+  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. So is the
+     button that chooses files, which stands alone where nothing is dropped (decision 911). */
+  button,
+  a.button,
+  .upload {
+    min-height: 40px;
+  }
+
+  button.small,
+  a.button.small,
+  .row-actions.small button,
+  .row-actions button.small {
+    min-height: 36px;
+  }
+
+  .icon-button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  /* Words that act (Dismiss, Correct, Forget) have no shape to keep: their row is 44 tall. */
+  .quiet-action,
+  button.quiet-action {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .row-actions {
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* A chip that is pressed is drawn at 32, with rows 44 apart; one that only names stays small. */
+  a.chip,
+  button.chip,
+  label.chip {
+    align-items: center;
+    display: inline-flex;
+    min-height: 32px;
+  }
+
+  .chips {
+    gap: 12px 8px;
+  }
+
+  /* Tabs, the drawer's places, menu items and the sources of Feeds are 44 tall. */
+  .view-tabs a {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+    justify-content: center;
+    /* Two more than 44: the row under the tabs overlaps their last pixels. */
+    min-height: 46px;
+    /* A tab of one short word ("All", before its count arrives) is still a finger wide. */
+    min-width: 44px;
+  }
+
+  /* Membership's parts, where they are a list beside the part (a tablet on its side). */
+  .settings-contents a {
+    align-items: center;
+    display: flex;
+    min-height: 44px;
+  }
+
+  .sidebar .nav,
+  .sidebar .nav.sub,
+  .menu-items > button,
+  .menu-items > a,
+  .source-pick,
+  .sources-toggle {
+    min-height: 44px;
+  }
+
+  /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
+  .menu-choice .segmented button {
+    min-height: 44px;
+  }
+
+  /* The small buttons of the reader's details: drawn at 36, with rows 44 apart. */
+  .reader-rail button:not(.chip, .icon-button) {
+    margin-block: 4px;
+    min-height: 36px;
+  }
+
+  button.chip {
+    margin: 6px 8px 6px 0;
+  }
+
+  /* The details' chips wrap into rows: 44 apart there too, whatever stands in the row with them. */
+  .reader-rail button.chip {
+    margin: 6px 8px 6px 0;
+  }
+
+  .chip-row {
+    gap: 0;
+  }
+
+  /* A scene's time is a word to press: 44 by 44 around it, and the rows 44 apart. */
+  .visual-notes {
+    row-gap: 0;
+  }
+
+  .visual-notes button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .folder-toggle.icon-button {
+    height: 44px;
+    width: 44px;
+  }
+
+  /* The title's row of Feeds is as tall as its More button here, also with no button. */
+  .periodicals .page-title {
+    min-height: 44px;
+  }
+
+  /* A box or a radio button is pressed by its label, 44 tall; the box is drawn larger. */
+  label:has(> input:is([type="checkbox"], [type="radio"])) {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    min-height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    flex: none;
+    height: 20px;
+    margin: 0;
+    width: 20px;
+  }
+
+  /* A value of a choice on a settings page is wide enough for a thumb, whatever its word. */
+  .segments label {
+    min-width: 52px;
+  }
+
+  /* A row of a list: the title's hit area is all of the row's text. The site's name under a
+     Library row's title is text on every screen (decision 820): the reader and the row's menu
+     open the original. */
+  .item-row,
+  .result-row,
+  .tiles > li,
+  .cards.compact > li,
+  .card-refs > li,
+  .citations > li,
+  .feed-files > li,
+  .rail-links > li > div:first-child {
+    min-height: 44px;
+    position: relative;
+  }
+
+  .item-row > a.item-title::after,
+  .result-row > a.item-title::after,
+  .tiles > li > .tile-title::after,
+  .cards.compact > li > a:first-child::after,
+  .card-refs > li > a::after,
+  .citations > li > a::after,
+  .citation-line > a::after,
+  .feed-files > li > a::after,
+  .rail-links > li > div:first-child > a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  /* A source of an Encyclopedia page: its title answers over its title and the line under it,
+     and the count that opens its passages is a row of its own. */
+  .source-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    position: relative;
+  }
+
+  .source-head a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  .source-groups summary {
+    padding-block: 13px;
+  }
+
+  .source-groups,
+  .rail-section ul.source-groups {
+    row-gap: 4px;
+  }
+
+  /* One line of text in a row 44 tall sits in its middle. */
+  .citations > li,
+  .feed-files > li,
+  .rail-links > li > div:first-child {
+    padding-block: 11px;
+  }
+
+  /* An Acquisition's title is a row of one line on its card: in its middle too, where it stood
+     at the row's top with the rest of the row empty under it (#388). */
+  .bulletin-card > .item-row {
+    align-items: center;
+  }
+
+  /* The entry's title is a link to the original: all of the heading is. */
+  .feed-article-header h1 a {
+    display: block;
+  }
+
+  .card-refs > li {
+    align-items: center;
+    display: flex;
+    gap: 6px;
+  }
+
+  /* Links that stand alone on a line. */
+  .back a,
+  .sign-in-help a,
+  .notice-card > a,
+  .rail-topics a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .rail-topics {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+
+  /* A citation's number is in a sentence, so its line sets its height: it takes that, and a
+     finger's width around the figure. */
+  .cite a {
+    margin: -8px;
+    padding: 8px;
+  }
+
+  /* An embed's link answers over all of its card. */
+  .content .reader .reader-embed {
+    min-height: 44px;
+    position: relative;
+  }
+
+  .content .reader .reader-embed a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  /* What a player in the text folds away or offers. */
+  .content .reader .reader-transcript summary {
+    line-height: 44px;
+  }
+
+  .content .reader :is(.reader-transcript-state, .reader-moment) button {
+    min-height: 44px;
+  }
+
+  /* The player's moves (decision 852): a finger's height each. */
+  .player-controls button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

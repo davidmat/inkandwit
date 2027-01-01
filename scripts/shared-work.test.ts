@@ -27,7 +27,9 @@ describe("the shared work contract", () => {
     expect(methods.map(({ name }) => name)).toEqual([
       "find",
       "keep",
+      "drop",
       "remove",
+      "removeAll",
       "allow",
       "removed",
       "figures",
@@ -41,7 +43,13 @@ describe("the shared work contract", () => {
   });
 
   it("takes a kind, two hashes and the work, and nothing else", () => {
-    const ALLOWED = ["kind: SharedKind", "key: string", "source: string", "value: string"];
+    const ALLOWED = [
+      "kind: SharedKind",
+      "key: string",
+      "source: string",
+      "sources: string[]",
+      "value: string",
+    ];
     for (const { name, parameters } of methods)
       for (const parameter of parameters) expect(ALLOWED, name).toContain(parameter);
   });
@@ -55,6 +63,8 @@ describe("the shared work contract", () => {
     expect(methods.map(({ answer }) => answer)).toEqual([
       "string | null",
       "boolean",
+      "void",
+      "number",
       "number",
       "void",
       "boolean",

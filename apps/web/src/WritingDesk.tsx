@@ -539,7 +539,7 @@ function DraftEditor({
   const first = useRef(load);
   useEffect(() => {
     mounted.current = true;
-    const close = pageOpen(page);
+    const close = pageOpen(page, finish);
     void first.current();
     return () => {
       mounted.current = false;

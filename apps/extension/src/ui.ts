@@ -2,7 +2,7 @@
  * The extension's interface on the page, in a shadow root so the page's styles cannot reach it:
  * the save confirmation, the highlight button and the list of highlights not found on the page.
  */
-import type { Collection } from "@library/schema";
+import type { Collection, Shelf } from "@library/schema";
 import { OPEN_SHADOW } from "./config";
 import { unbroken } from "./name";
 
@@ -29,17 +29,32 @@ const STYLE = `
   transition: opacity 160ms ease, transform 160ms ease;
 }
 .card.leaving { opacity: 0; transform: translateY(-6px); }
-.title { font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.card:focus { outline: none; }
+.card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.title { font-weight: 700; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
+.title .words { flex: 1; }
 .title .tick { color: var(--success); }
-.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-button.chip {
+.saving { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.saving::before {
+  content: ""; width: 12px; height: 12px; border: 2px solid var(--control); border-top-color: var(--action);
+  border-radius: 50%; animation: turn 900ms linear infinite;
+}
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .saving::before { animation: none; } .card { transition: none; } }
+.line { margin: 0 0 8px; font-size: 13px; }
+.where { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.where .line { margin: 0; }
+.where a { font-size: 12px; font-weight: 700; white-space: nowrap; margin-left: auto; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips.collections { margin-top: 8px; }
+button.chip, button.shelf {
   border: 2px solid var(--control); background: var(--raised); color: var(--ink); border-radius: 999px;
   padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 button.chip small { color: var(--muted); font-size: inherit; font-weight: 500; }
-/* What is chosen is filled with the ink, as everywhere in Ink & Wit (decision 794). */
-button.chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+/* What is chosen is filled, as everywhere in Ink & Wit (decision 794). */
+button.chip[aria-pressed="true"], button.shelf[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 /* A field has a solid line: a dash means that something is not here (decision 793). */
 input.collection {
   border: 2px solid var(--control); border-radius: 999px; padding: 3px 10px; font-size: 13px; width: 130px;
@@ -61,13 +76,16 @@ textarea {
 }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 textarea::placeholder { color: var(--muted); opacity: 1; }
-.status { font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 4px; min-height: 1em; }
-.foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.foot a { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.status { font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 2px; min-height: 1.4em; }
+/* Read out and not drawn: what a card says when it arrives. */
+.said { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.message { display: flex; align-items: flex-start; gap: 6px; }
+.message p { margin: 0; flex: 1; }
+.message button.action { margin: 8px 0 0; }
 a { color: var(--ink); }
 button.action {
   border: 2px solid var(--pink); background: var(--pink); color: var(--on-pink); border-radius: 999px;
-  padding: 3px 12px; margin-left: 4px; font-size: 13px; font-weight: 600; cursor: pointer;
+  padding: 3px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 button.highlight {
   position: absolute; z-index: 2147483647; border: 2px solid var(--line); border-radius: 999px; padding: 5px 12px;
@@ -79,7 +97,10 @@ button.highlight {
 .lost li { margin-bottom: 6px; }
 .lost blockquote { margin: 0; font-style: italic; font-family: Spectral, Georgia, serif; }
 .lost .note { font-size: 12px; font-weight: 500; color: var(--muted); }
-.close { float: right; border: none; background: none; font-size: 16px; cursor: pointer; color: var(--muted); }
+.close {
+  flex: none; width: 24px; height: 24px; margin: -3px -6px 0 0; padding: 0; border: none; border-radius: 6px;
+  background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted);
+}
 `;
 
 export const UI_TAG = "library-extension-ui";
@@ -171,11 +192,55 @@ const MATCHES_SHOWN = 8;
 /** With many Collections, how many of those used most recently keep a chip on the card. */
 const RECENT_SHOWN = 3;
 
+/** How long a card or a message that says something went well stays when nobody touches it. */
+const STAYS_MS = 5000;
+/** The same once the pointer or the keyboard has left it. */
+const STAYS_AFTER_MS = 2500;
+
+/** The shelves by the names the app gives them (docs/product-spec.md). */
+export const SHELVES: Record<Shelf, string> = {
+  reading: "Reading",
+  reference: "Reference",
+  done: "Read",
+  stacks: "Archive",
+};
+/** The shelves the card offers for a page it has just saved, as the web app's Add does. */
+const OFFERED: Shelf[] = ["reading", "reference"];
+
+/** What is in the corner of the page: a card, or a message. There is one at a time. */
+interface Shown {
+  node: HTMLElement;
+  /** `saving` and `message` make way for what follows; a `card` holds what its member is doing. */
+  kind: "saving" | "card" | "message";
+  /** The item the card is about. */
+  itemId?: string;
+  /** Whether it offers something to press, beside closing it. */
+  action?: boolean;
+  /** Saves what was typed, before the card goes. */
+  leave?: () => void;
+  /** Where the card says how something went. */
+  status?: HTMLElement;
+  timer?: ReturnType<typeof setTimeout> | undefined;
+  pointerInside?: boolean;
+}
+
+export interface CollectionsOptions {
+  collections: Collection[];
+  /** Shown first and marked, but not selected: the owner decides (decision 200). */
+  suggested?: string[];
+  selected: string[];
+  onCollections: (ids: string[]) => Promise<void>;
+  onCreateCollection: (name: string) => Promise<Collection>;
+}
+
 export class PageUi {
   readonly host: HTMLElement;
   private readonly root: ShadowRoot;
-  private confirmation: HTMLElement | null = null;
-  private confirmationTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The one live region for what arrives: the cards themselves are no live regions (#774). */
+  private readonly said: HTMLElement;
+  private shown: Shown | null = null;
+  /** What had the page's focus before the card took it. */
+  private cameFrom: HTMLElement | null = null;
   private highlightButton: HTMLButtonElement | null = null;
   private lostPanel: HTMLElement | null = null;
 
@@ -185,12 +250,20 @@ export class PageUi {
     // highlights here; every action also needs a real click or key press (#247). Test builds keep
     // it open, because Playwright reaches only into open shadow roots.
     this.root = this.host.attachShadow({ mode: OPEN_SHADOW ? "open" : "closed" });
+    const style = document.createElement("style");
+    style.textContent = STYLE;
+    this.said = this.el("div", { className: "said", role: "status" });
+    this.root.append(style, this.said);
+    // Escape closes what is shown, from inside it and from the page, where nothing else is done
+    // with it: the page gets the key as well.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.isTrusted && event.key === "Escape" && !event.defaultPrevented) this.close();
+    };
+    this.root.addEventListener("keydown", closeOnEscape as EventListener);
+    document.addEventListener("keydown", closeOnEscape);
     // Typing in the card does not bubble out to the page's own listeners (decision 703).
     for (const type of ["keydown", "keyup", "keypress", "beforeinput", "input"])
       this.root.addEventListener(type, (event) => event.stopPropagation());
-    const style = document.createElement("style");
-    style.textContent = STYLE;
-    this.root.append(style);
   }
 
   private mount(): void {
@@ -207,31 +280,117 @@ export class PageUi {
     return node;
   }
 
-  /**
-   * The post-save confirmation: optional Collection chips and a note, then it goes away by itself
-   * (decision 13). Touching it keeps it open; leaving it lets it go.
-   */
-  showConfirmation(options: {
-    title: string;
-    collections: Collection[];
-    /** Shown first and marked, but not selected: the owner decides (decision 200). */
-    suggested?: string[];
-    selected: string[];
-    dismissAfterMs: number;
-    onCollections: (ids: string[]) => Promise<void>;
-    onCreateCollection: (name: string) => Promise<Collection>;
-    onNote: (body: string) => Promise<void>;
-    /** The item in the web app, linked as "Open in Ink & Wit". */
-    openHref?: string;
-  }): void {
+  /** Reads a line out, once. After a moment, so a region that has just arrived is heard too. */
+  private say(text: string): void {
+    this.said.textContent = "";
+    setTimeout(() => {
+      this.said.textContent = unbroken(text);
+    }, 50);
+  }
+
+  /** Puts a card in the corner, in place of the one that is there. */
+  private show(shown: Shown): void {
     this.mount();
-    this.confirmation?.remove();
-    // The card it replaces no longer goes away by itself (#268).
-    clearTimeout(this.confirmationTimer);
-    const selected = new Set(options.selected);
-    const status = this.el("div", { className: "status" });
-    const chips = this.el("div", { className: "chips", role: "group" });
-    chips.setAttribute("aria-label", "Collections");
+    const before = this.shown;
+    if (before) {
+      clearTimeout(before.timer);
+      before.leave?.();
+      before.node.remove();
+    }
+    this.shown = shown;
+    this.root.append(shown.node);
+  }
+
+  /** Lets what is shown go: closed, left alone long enough, or used. */
+  private close(shown = this.shown): void {
+    if (!shown || this.shown !== shown) return;
+    clearTimeout(shown.timer);
+    shown.leave?.();
+    // Asked before the card goes: the page gets the focus back that the card took from it.
+    const hadFocus = shown.node.contains(this.root.activeElement);
+    this.shown = null;
+    shown.node.classList.add("leaving");
+    // Out of reach at once, though it fades.
+    shown.node.inert = true;
+    setTimeout(() => shown.node.remove(), 200);
+    if (hadFocus && this.cameFrom?.isConnected) this.cameFrom.focus({ preventScroll: true });
+    this.cameFrom = null;
+  }
+
+  /** Whether the member is in the card: the pointer is on it or it holds the focus. */
+  private held(shown: Shown): boolean {
+    return shown.pointerInside === true || shown.node.contains(this.root.activeElement);
+  }
+
+  /** Goes away by itself, and waits while the pointer or the focus is inside (decision 13). */
+  private leavesAlone(shown: Shown): void {
+    const arm = (ms: number) => {
+      clearTimeout(shown.timer);
+      shown.timer = setTimeout(() => {
+        if (!this.held(shown)) this.close(shown);
+      }, ms);
+    };
+    shown.node.addEventListener("pointerenter", () => {
+      shown.pointerInside = true;
+      clearTimeout(shown.timer);
+    });
+    shown.node.addEventListener("pointerleave", () => {
+      shown.pointerInside = false;
+      arm(STAYS_AFTER_MS);
+    });
+    shown.node.addEventListener("focusin", () => clearTimeout(shown.timer));
+    shown.node.addEventListener("focusout", () => arm(STAYS_AFTER_MS));
+    arm(STAYS_MS);
+  }
+
+  private closeButton(): HTMLButtonElement {
+    const close = this.el("button", { className: "close", type: "button" }, "×");
+    close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", (event) => {
+      if (event.isTrusted) this.close();
+    });
+    return close;
+  }
+
+  /**
+   * Moves the keyboard into the card that is there (#774): a card that confirms a save, or a
+   * message with something to press. False when there is none to go to, and for a message that
+   * asks to connect once the extension is connected.
+   */
+  focusCard(connected: boolean): boolean {
+    const { shown } = this;
+    if (!shown || (shown.kind !== "card" && (!shown.action || connected))) return false;
+    const active = this.host.ownerDocument.activeElement;
+    if (active !== this.host) this.cameFrom = active instanceof HTMLElement ? active : null;
+    shown.node.focus({ preventScroll: true });
+    return true;
+  }
+
+  /** What is under way, from the moment of the click (#778). It makes way for how it went. */
+  showWorking(text: string): void {
+    const { shown } = this;
+    const line = shown?.kind === "saving" ? shown.node.firstElementChild : null;
+    if (line) line.textContent = text;
+    else
+      this.show({
+        kind: "saving",
+        node: this.el(
+          "section",
+          { className: "card working" },
+          this.el("div", { className: "saving" }, text),
+        ),
+      });
+    this.say(text);
+  }
+
+  /** Says again what is under way, once a part of it is over; nothing when the card is gone. */
+  stillWorking(text: string): void {
+    const line = this.shown?.kind === "saving" ? this.shown.node.firstElementChild : null;
+    if (line && line.textContent !== text) line.textContent = text;
+  }
+
+  /** A card's own line for how a change went; a small live region of its own. */
+  private reporter(status: HTMLElement) {
     const report = (promise: Promise<unknown>, done: string) => {
       status.textContent = "Saving…";
       promise.then(
@@ -239,10 +398,25 @@ export class PageUi {
           status.textContent = done;
         },
         (error: Error) => {
-          status.textContent = `Could not save: ${error.message}`;
+          status.textContent = unbroken(`Not saved. ${error.message}`);
         },
       );
     };
+    return { report };
+  }
+
+  /**
+   * The Collections of the save card (decisions 200 and 835), at its foot: they arrive after the
+   * card, and there they move nothing that is already under the pointer (#778).
+   */
+  addCollections(itemId: string, options: CollectionsOptions): void {
+    const { shown } = this;
+    if (shown?.kind !== "card" || shown.itemId !== itemId || !shown.status) return;
+    if (shown.node.querySelector(".collections")) return;
+    const { report } = this.reporter(shown.status);
+    const selected = new Set(options.selected);
+    const chips = this.el("div", { className: "chips collections", role: "group" });
+    chips.setAttribute("aria-label", "Collections");
     const suggested = options.suggested ?? [];
     // Suggested ones first, then as the API lists them; a Collection made here goes last.
     const all = [
@@ -379,7 +553,8 @@ export class PageUi {
         event.preventDefault();
         add();
       } else if (event.key === "Escape" && field.value) {
-        // Esc empties the field first, as in the reader's details.
+        // Esc empties the field first, as in the reader's details; the next one closes the card.
+        event.preventDefault();
         field.value = "";
         draw();
       }
@@ -394,7 +569,14 @@ export class PageUi {
     if (few) chips.append(set, field, create, count);
     else chips.append(field, set, create, count);
     draw();
+    shown.node.append(chips);
+  }
 
+  /** A note field that saves when it is left, with Cmd or Ctrl and Enter, and as its card goes. */
+  private noteField(
+    onNote: (body: string) => Promise<void>,
+    report: (promise: Promise<unknown>, done: string) => void,
+  ) {
     const note = this.el("textarea", { placeholder: "Add a note" });
     note.setAttribute("aria-label", "Note");
     // The last body sent (or being sent), and the last the API took. A body equal to the last one
@@ -406,7 +588,7 @@ export class PageUi {
       const body = note.value.trim();
       if (!body || body === noteLatest) return;
       noteLatest = body;
-      const saving = options.onNote(body).then(
+      const saving = onNote(body).then(
         () => {
           noteSaved = body;
         },
@@ -424,82 +606,148 @@ export class PageUi {
       if (event.isTrusted && event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNote();
     });
 
-    const card = this.el(
-      "section",
-      { className: "card confirmation" },
-      this.el(
-        "div",
-        { className: "title" },
-        this.el("span", { className: "tick" }, "✓"),
-        unbroken(options.title),
-      ),
-      chips,
-      note,
-      this.el(
-        "div",
-        { className: "foot" },
-        status,
-        ...(options.openHref
-          ? [
-              this.el(
-                "a",
-                { href: options.openHref, target: "_blank", rel: "noopener" },
-                unbroken("Open in Ink & Wit"),
-              ),
-            ]
-          : []),
-      ),
-    );
-    card.setAttribute("role", "status");
-    this.root.append(card);
-    this.confirmation = card;
-
-    // Dismissal: a timer that stops while the pointer or focus is inside.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let pointerInside = false;
-    const dismiss = () => {
-      if (pointerInside || card.contains(this.root.activeElement)) return;
-      saveNote();
-      card.classList.add("leaving");
-      setTimeout(() => card.remove(), 200);
-      if (this.confirmation === card) this.confirmation = null;
-    };
-    const arm = (ms: number) => {
-      clearTimeout(timer);
-      timer = setTimeout(dismiss, ms);
-      this.confirmationTimer = timer;
-    };
-    card.addEventListener("pointerenter", () => {
-      pointerInside = true;
-      clearTimeout(timer);
-    });
-    card.addEventListener("pointerleave", () => {
-      pointerInside = false;
-      arm(Math.min(options.dismissAfterMs, 2500));
-    });
-    card.addEventListener("focusin", () => clearTimeout(timer));
-    card.addEventListener("focusout", () => arm(Math.min(options.dismissAfterMs, 2500)));
-    arm(options.dismissAfterMs);
+    return { note, saveNote };
   }
 
-  /** A short message in the same place as the confirmation (a failed save, a sign-in link). */
-  showMessage(text: string, action?: { label: string; onClick: () => void }, ms = 6000): void {
-    this.mount();
-    this.confirmation?.remove();
-    const card = this.el("section", { className: "card message" }, unbroken(text));
-    card.setAttribute("role", "status");
+  /**
+   * The card after a save or a highlight: what was done, a note, and for a save its shelf and,
+   * once they are known, its Collections. Then it goes away by itself (decision 13).
+   */
+  showCard(options: {
+    title: string;
+    itemId: string;
+    /** A line under the title, for what the member should know about this save. */
+    line?: string | null;
+    /** For a page just saved: the shelf it went to, and the move to another (#779). */
+    shelf?: { on: Shelf; move: (shelf: Shelf) => Promise<void>; title: (shelf: Shelf) => string };
+    onNote: (body: string) => Promise<void>;
+    /** The item in the web app, linked as "Open in Ink & Wit". */
+    openHref: string;
+  }): void {
+    const status = this.el("div", { className: "status", role: "status" });
+    const { report } = this.reporter(status);
+    const words = this.el("span", { className: "words", id: "title" }, unbroken(options.title));
+    const { note, saveNote } = this.noteField(options.onNote, report);
+    const where = this.el("div", { className: "where" });
+    const line = options.line ? this.el("p", { className: "line" }, unbroken(options.line)) : null;
+    if (options.shelf) where.append(this.shelves(options.shelf, words, report));
+    else if (line) where.append(line);
+    where.append(
+      this.el(
+        "a",
+        { href: options.openHref, target: "_blank", rel: "noopener" },
+        unbroken("Open in Ink & Wit"),
+      ),
+    );
+    const tick = this.el("span", { className: "tick" }, "✓");
+    tick.setAttribute("aria-hidden", "true");
+    const card = this.el(
+      "section",
+      { className: "card confirmation", tabIndex: -1, role: "group" },
+      this.el("div", { className: "title" }, tick, words, this.closeButton()),
+      ...(line && options.shelf ? [line] : []),
+      where,
+      note,
+      status,
+    );
+    card.setAttribute("aria-labelledby", "title");
+    const shown: Shown = {
+      kind: "card",
+      node: card,
+      itemId: options.itemId,
+      leave: saveNote,
+      status,
+    };
+    this.show(shown);
+    this.leavesAlone(shown);
+    this.say([options.title, options.line].filter(Boolean).join(". "));
+  }
+
+  /** Reading and Reference, of which the page's own is pressed. */
+  private shelves(
+    {
+      on,
+      move,
+      title,
+    }: { on: Shelf; move: (s: Shelf) => Promise<void>; title: (s: Shelf) => string },
+    words: HTMLElement,
+    report: (promise: Promise<unknown>, done: string) => void,
+  ): HTMLElement {
+    const group = this.el("div", { className: "chips", role: "group" });
+    group.setAttribute("aria-label", "Shelf");
+    let current = on;
+    // One move after another, so the last one pressed is the last one kept.
+    let moves: Promise<unknown> = Promise.resolve();
+    const buttons = OFFERED.map((shelf) => {
+      const button = this.el("button", { className: "shelf", type: "button" }, SHELVES[shelf]);
+      button.addEventListener("click", (event) => {
+        if (!event.isTrusted || current === shelf) return;
+        const before = current;
+        press(shelf);
+        const moved = moves.then(() => move(shelf));
+        moves = moved.catch(() => {});
+        // A move that failed is taken back, unless another was pressed since.
+        moved.catch(() => {
+          if (current === shelf) press(before);
+        });
+        report(moved, `Moved to ${SHELVES[shelf]}.`);
+      });
+      return { shelf, button };
+    });
+    const press = (shelf: Shelf) => {
+      current = shelf;
+      words.textContent = unbroken(title(shelf));
+      for (const each of buttons)
+        each.button.setAttribute("aria-pressed", String(each.shelf === shelf));
+    };
+    press(on);
+    group.append(...buttons.map(({ button }) => button));
+    return group;
+  }
+
+  /**
+   * A short message in the card's place. A failure and a message with a button stay until they
+   * are closed or used (#773); a plain word that something was done leaves by itself. Said while
+   * the member is in a card, that word goes on the card's own line, and the card stays.
+   */
+  showMessage(
+    text: string,
+    options: { failed?: boolean; action?: { label: string; onClick: () => void } } = {},
+  ): void {
+    const { action, failed } = options;
+    const { shown: before } = this;
+    if (!failed && !action && before?.kind === "card" && before.status && this.held(before)) {
+      before.status.textContent = unbroken(text);
+      return;
+    }
+    const words = this.el("p", {}, this.el("span", { id: "message" }, unbroken(text)));
+    const card = this.el("section", { className: "card message", tabIndex: -1, role: "group" });
+    card.setAttribute("aria-labelledby", "message");
+    const shown: Shown = { kind: "message", node: card, action: action !== undefined };
     if (action) {
       const button = this.el("button", { className: "action", type: "button" }, action.label);
       button.addEventListener("click", (event) => {
         if (!event.isTrusted) return;
-        card.remove();
+        this.close(shown);
         action.onClick();
       });
-      card.append(" ", button);
+      words.append(this.el("br"), button);
     }
-    this.root.append(card);
-    this.confirmation = card;
-    setTimeout(() => card.remove(), ms);
+    card.append(words, this.closeButton());
+    this.show(shown);
+    if (failed || action) {
+      // Read at once, and only the sentence: the alert holds nothing to press.
+      const sentence = words.firstElementChild as HTMLElement;
+      sentence.setAttribute("role", "alert");
+    } else {
+      this.leavesAlone(shown);
+      this.say(text);
+    }
+  }
+
+  /** Whether the member is writing or pointing in a card, which then is not replaced. */
+  busy(): boolean {
+    return this.shown?.kind === "card" && this.held(this.shown);
   }
 
   /**
@@ -544,7 +792,8 @@ export class PageUi {
     this.lostPanel = null;
     if (lost.length === 0) return;
     this.mount();
-    const close = this.el("button", { className: "close", type: "button", title: "Close" }, "×");
+    const close = this.el("button", { className: "close", type: "button" }, "×");
+    close.setAttribute("aria-label", "Close");
     const list = this.el(
       "ul",
       {},
@@ -561,8 +810,12 @@ export class PageUi {
     const panel = this.el(
       "section",
       { className: "card lost" },
-      close,
-      this.el("div", { className: "title" }, `${count} no longer on this page`),
+      this.el(
+        "div",
+        { className: "title" },
+        this.el("span", { className: "words" }, `${count} no longer on this page`),
+        close,
+      ),
       this.el("div", { className: "status" }, "They are kept in your Library."),
       list,
     );
