@@ -5,7 +5,8 @@
  *
  * 1. The app makes a secret (the verifier) and opens `GET /app-sign-in?challenge=<its SHA-256>
  *    &state=<random>` in the sheet.
- * 2. Signed out: to the web app's sign-in, which comes back here. Signed in: a page that says
+ * 2. Signed out: to the web app's sign-in, which comes back here; with `&join=1`, to its page for
+ *    making an account (decision 1365), whose way on is the same. Signed in: a page that says
  *    whose library it is, with one link to the app that carries a one-time code. The member
  *    presses it, so no page can hand a session on unseen.
  * 3. The app exchanges the code and the verifier at `POST /app/sessions` for its session. The code
@@ -74,7 +75,7 @@ function handOffPage(name: string, link: string, nonce: string): string {
 `;
 }
 
-/** `GET /app-sign-in?challenge=&state=`. */
+/** `GET /app-sign-in?challenge=&state=`, with `&join=1` from "Create an account". */
 export async function appSignIn(c: Context<AppEnv>): Promise<Response> {
   const challenge = c.req.query("challenge") ?? "";
   const state = c.req.query("state") ?? "";
@@ -82,8 +83,11 @@ export async function appSignIn(c: Context<AppEnv>): Promise<Response> {
     return c.json({ error: "Open this page from the Ink & Wit app." }, 400);
   const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) {
-    const signIn = new URL("/", c.env.WEB_ORIGIN);
-    signIn.searchParams.set("continue", c.req.url);
+    const back = new URL(c.req.url);
+    const signIn = new URL(back.searchParams.has("join") ? "/sign-up" : "/", c.env.WEB_ORIGIN);
+    // Who comes back from there has an account, and signs in to it where they still have to.
+    back.searchParams.delete("join");
+    signIn.searchParams.set("continue", back.href);
     return c.redirect(signIn.href, 302);
   }
   const code = randomToken();

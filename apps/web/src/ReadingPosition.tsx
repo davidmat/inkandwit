@@ -3,24 +3,8 @@
  * the foot of the reader's bar that fills as the text is read, and beside it how long the rest
  * takes. Before, progress was a small bar in the line under the title, which scrolls away with it.
  */
+import { timeLeft } from "@library/reader";
 import { type RefObject, useEffect, useRef, useState } from "react";
-
-/**
- * Words a minute, for "12 min left": the average for silent reading of non-fiction in English
- * (Brysbaert, 2019). It is an estimate for one line of small print, not a measure of the owner.
- */
-export const WORDS_A_MINUTE = 238;
-
-/** The words of a text. A language written without spaces is counted by its own words. */
-export function countWords(text: string): number {
-  if (typeof Intl.Segmenter === "function") {
-    let words = 0;
-    for (const part of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text))
-      if (part.isWordLike) words += 1;
-    return words;
-  }
-  return text.split(/\s+/).filter(Boolean).length;
-}
 
 /** Share of the article the reader has scrolled past, from 0 to 1. */
 export function fractionRead(article: HTMLElement): number {
@@ -28,19 +12,6 @@ export function fractionRead(article: HTMLElement): number {
   if (rect.height <= 0) return 0;
   const seen = (window.innerHeight - rect.top) / rect.height;
   return Math.min(1, Math.max(0, seen));
-}
-
-/**
- * "12 min left" for a text of `words` that is read up to `fraction`. Null at the end, and for a
- * text that takes under a minute from start to end, where the line would say nothing.
- */
-export function timeLeft(words: number, fraction: number): string | null {
-  if (words < WORDS_A_MINUTE || fraction >= 1) return null;
-  const minutes = Math.max(1, Math.ceil((words * (1 - fraction)) / WORDS_A_MINUTE));
-  if (minutes < 60) return `${minutes} min left`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min left` : `${hours} h left`;
 }
 
 /**

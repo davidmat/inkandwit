@@ -163,7 +163,9 @@ private struct EntryReader: View {
     init(id: String, steps: Steps, library: Library) {
         self.steps = steps
         _model = State(wrappedValue: EntryModel(id: id, library: library))
-        _page = State(wrappedValue: ReaderPage.make(api: library.api))
+        _page = State(
+            wrappedValue: ReaderPage.make(
+                api: library.api, keeper: .init(library.files.pictures, of: id)))
     }
 
     var body: some View {
@@ -172,6 +174,7 @@ private struct EntryReader: View {
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .steps(steps, pull: page.pull)
         }
+        .reportsBars()
         .onPaper()
         .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -218,6 +221,7 @@ private struct EntryReader: View {
         if model.text != nil {
             ReaderText(page: page)
                 .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
+                .paperBehindBar()
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
@@ -276,7 +280,7 @@ private struct EntryReader: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
             if let item = entry.itemId, entry.isSaved {
                 ToolbarItem(placement: .bottomBar) {
-                    NavigationLink("Open in the library", value: item).barSign()
+                    NavigationLink("Open in the library", value: LibraryPlace.item(item)).barSign()
                 }
             } else if entry.isSaved {
                 ToolbarItem(placement: .bottomBar) {

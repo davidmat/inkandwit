@@ -54,4 +54,7 @@ enum SitePage: String, CaseIterable, Identifiable {
         }
     }
     var address: URL { URL(string: "https://inkandwit.app/\(rawValue)")! }
+
+    /// Where somebody without an invitation asks for one (decision 810).
+    static let requestSlip = URL(string: "https://inkandwit.app/#ask")!
 }

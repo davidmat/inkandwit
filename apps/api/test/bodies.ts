@@ -22,6 +22,11 @@ export const BODIES: Record<
 > = {
   save: () => ({ body: { url: "https://example.com/bobs-own" } }),
   // Goes to the log and to no library.
+  reportAppFaults: () => ({
+    body: {
+      faults: [{ kind: "library", place: "anew", frame: "", version: "1.0", build: "12" }],
+    },
+  }),
   reportClientError: () => ({ body: { kind: "TypeError", place: "/items/$itemId", frame: "" } }),
   askDataRequest: () => ({ body: { kind: "access", words: "" } }),
   // Reads the links and keeps nothing: there is nothing of Alice's to point at.

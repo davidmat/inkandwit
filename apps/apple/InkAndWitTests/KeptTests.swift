@@ -409,24 +409,35 @@ struct KeptTests {
         let server = Server()
         let (app, _) = signedIn(server, try open())
         await app.refresh()
-        for search in ["trees", "", "undo", "Trees"] { app.library.remember(search: search) }
-        #expect(app.library.kept.searches == ["Trees", "undo"])
-        for number in 1...9 { app.library.remember(search: "\(number)") }
+        for words in ["trees", "", "undo", "Trees "] {
+            app.library.remember(search: SearchAsk(words: words))
+        }
+        #expect(app.library.kept.searches.map(\.words) == ["Trees", "undo"])
+        for number in 1...9 { app.library.remember(search: SearchAsk(words: "\(number)")) }
         #expect(app.library.kept.searches.count == 8)
-        app.library.kept.forget(search: "9")
-        #expect(app.library.kept.searches.first == "8")
+        app.library.kept.forget(search: SearchAsk(words: "9"))
+        #expect(app.library.kept.searches.first?.words == "8")
         await app.signOut()
         #expect(try open().searches.isEmpty)
-        app.library.remember(search: "nobody's")
+        app.library.remember(search: SearchAsk(words: "nobody's"))
         #expect(app.library.kept.searches.isEmpty)
     }
 
     /// What the iPhone's search was told, in place of it.
     private actor Told: PhoneIndex {
         private(set) var titles: [String: String] = [:]
-        func add(_ things: [Findable]) { for thing in things { titles[thing.id] = thing.title } }
-        func remove(_ ids: [String]) { for id in ids { titles[id] = nil } }
-        func clear() { titles = [:] }
+        func add(_ things: [Findable]) -> Bool {
+            for thing in things { titles[thing.id] = thing.title }
+            return true
+        }
+        func remove(_ ids: [String]) -> Bool {
+            for id in ids { titles[id] = nil }
+            return true
+        }
+        func clear() -> Bool {
+            titles = [:]
+            return true
+        }
     }
 
     @Test func theIPhonesSearchFollowsTheLibraryAndIsEmptiedAtSigningOut() async throws {
@@ -441,11 +452,11 @@ struct KeptTests {
             waiting: nil, kept: try open(), permission: .given(), index: told)
         defer { store.delete() }
         await app.refresh()
-        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        app.phoneSearch.tell(app.library.kept)
         await app.phoneSearch.running?.value
         #expect(await told.titles.keys.sorted() == ["a", "b"])
         app.delete(try #require(app.library.kept.item("a")))
-        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        app.phoneSearch.tell(app.library.kept)
         await app.phoneSearch.running?.value
         #expect(await told.titles.keys.sorted() == ["b"])
         await app.signOut()

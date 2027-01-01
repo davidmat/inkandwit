@@ -139,7 +139,7 @@ describe("source pages", () => {
     expect(page.body).toContain("## Key points");
     expect(page.body).toContain(`[item:${itemId}]`);
     expect(page.citations.map((c) => c.itemId)).toEqual(expect.arrayContaining([itemId]));
-    expect(page.revisions[0]).toMatchObject({ cause: "source" });
+    expect(page.revisions[0]).toMatchObject({ cause: "source", reason: null });
   });
 
   it("weigh evidence: highlights and notes above Done, Reference, then unread and the Archive", () => {

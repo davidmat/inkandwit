@@ -315,6 +315,8 @@ describe("every library stays private", () => {
       before: Date.now() + 86_400_000,
     });
     expect(await marked.json()).toEqual({ marked: 0 });
+    const named = await send("POST", "/entries/read", { ids: [library.entry], read: true });
+    expect(await named.json()).toEqual({ marked: 0 });
     // Lists narrowed to Alice's things come back empty.
     for (const path of [
       `/items?collection=${library.collection}`,

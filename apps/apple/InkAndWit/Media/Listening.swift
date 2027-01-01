@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// A recording that goes on playing after its page was left (decision 1331).
+/// A recording, or a text a voice reads, that goes on after its page was left (decision 1331).
 struct Listening {
     var item: Item
-    var player: Player
+    var sound: any Sound
 
     /// Whether the system has a bar for it: before iOS 26.1 that bar cannot be taken away again, so
     /// there a recording ends with its page.
@@ -36,16 +36,17 @@ private struct ListeningBar: View {
     let listening: Listening
     @Environment(AppModel.self) private var app
 
-    private var player: Player { listening.player }
+    private var sound: any Sound { listening.sound }
 
     var body: some View {
         HStack(spacing: 0) {
             Button {
-                Doorbell.shared.item = listening.item.id
+                Doorbell.shared.place = .item(listening.item.id)
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(listening.item.name).font(.label.weight(.medium)).foregroundStyle(Ink.ink)
-                    Text(left).font(.meta).monospacedDigit().foregroundStyle(Ink.inkMuted)
+                    Text(sound.left ?? listening.item.place)
+                        .font(.meta).monospacedDigit().foregroundStyle(Ink.inkMuted)
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -53,17 +54,13 @@ private struct ListeningBar: View {
             }
             .accessibilityHint("Opens its page")
             sign(
-                player.isPlaying ? "Pause" : "Play",
-                player.isPlaying ? "pause.fill" : "play.fill", action: player.toggle)
+                sound.isPlaying ? "Pause" : "Play",
+                sound.isPlaying ? "pause.fill" : "play.fill", action: sound.toggle)
             sign("Stop listening", "xmark") { app.endListening() }
         }
         .buttonStyle(.plain)
         .padding(.leading, Theme.margin)
         .padding(.trailing, 4)
-    }
-
-    private var left: String {
-        player.length > 0 ? "\(clock(player.length - player.at)) left" : listening.item.place
     }
 
     private func sign(_ words: String, _ symbol: String, action: @escaping () -> Void) -> some View {

@@ -8,6 +8,7 @@
  * Nothing here returns anything from a library: no title, address, site name, text or search word
  * (decision 763). A test puts a canary into a library and reads every answer for it.
  */
+import { z } from "zod";
 import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
@@ -556,6 +557,33 @@ export interface ReportCopy {
   bytes: ArrayBuffer;
 }
 
+/**
+ * How many members used a version of the iPhone app on a day (decision 1392): `app.ios.1.0 (12)`.
+ * An app from before it named itself is counted as `unnamed`. The app says its version itself, so a
+ * day counts `most` names at most and the rest together as `other`: nobody fills the table with
+ * versions that never were.
+ */
+export const APP_FIGURES = {
+  prefix: "app.ios.",
+  unnamed: "unnamed",
+  other: "other",
+  most: 30,
+} as const;
+
+/** The oldest version of the iPhone app served, as an admin types it. Nothing serves every one. */
+export const AppOldestInput = z
+  .string()
+  .trim()
+  .regex(/^(\d{1,4}(\.\d{1,4}){0,2}( \(\d{1,9}\))?)?$/)
+  .transform((typed) => typed || null);
+export interface AppOldest {
+  oldest: string | null;
+}
+export interface PortalAppVersions extends AppOldest {
+  /** Used in the last thirty days, by the last day each was, newest first. */
+  versions: { version: string; lastDay: number; most: number }[];
+}
+
 /** Open sign-up (decision 1254): the settings, and what came of it. */
 export interface PortalSignUp {
   settings: SignUpSettings;
@@ -760,6 +788,10 @@ export interface AdminApi {
   signUp(token: string): Promise<Answer<PortalSignUp>>;
   /** Sets them. The input is a `SignUpSettings`. */
   setSignUp(token: string, input: unknown): Promise<Answer<SignUpSettings | Failed>>;
+  /** The versions of the iPhone app in use, and the oldest one served. */
+  appVersions(token: string): Promise<Answer<PortalAppVersions>>;
+  /** Sets the oldest one served, from what was typed (`AppOldestInput`). */
+  setOldestApp(token: string, input: unknown): Promise<Answer<AppOldest | Failed>>;
   /** Whether the App Store's reviewer has a way in (decision 1252). */
   review(token: string): Promise<Answer<PortalReview>>;
   /** Opens it, or gives it a new password while it is open. The answer has the password, once. */
@@ -879,6 +911,8 @@ export const ADMIN_API_METHODS = [
   "setGoogle",
   "signUp",
   "setSignUp",
+  "appVersions",
+  "setOldestApp",
   "review",
   "openReview",
   "closeReview",

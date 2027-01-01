@@ -26,6 +26,7 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
@@ -40,6 +41,7 @@ import type {
   PortalWays,
 } from "@library/schema";
 import {
+  AppOldestInput,
   FairUse,
   MOVES_AT_ONCE,
   OUTSIDE_REASONS,
@@ -1003,6 +1005,25 @@ export class Library implements AdminApi {
       return { google: this.google };
     });
   }
+  appVersions_: PortalAppVersions = {
+    oldest: null,
+    versions: [
+      { version: "1.0 (12)", lastDay: Date.UTC(2026, 11, 31), most: 4 },
+      { version: "unnamed", lastDay: Date.UTC(2026, 11, 20), most: 2 },
+    ],
+  };
+  async appVersions(token: string) {
+    return this.#call(token, "appVersions", [], () => this.appVersions_);
+  }
+  async setOldestApp(token: string, input: unknown) {
+    return this.#call(token, "setOldestApp", [input], () => {
+      const oldest = AppOldestInput.safeParse(input);
+      if (!oldest.success) return { error: "Write a version as 1.2." };
+      this.appVersions_ = { ...this.appVersions_, oldest: oldest.data };
+      return { oldest: oldest.data };
+    });
+  }
+
   signUp_: PortalSignUp = {
     settings: { open: false, ceiling: 50, aDay: 20, allowanceEur: 1 },
     accounts: 2,

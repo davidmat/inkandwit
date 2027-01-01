@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vites
 import * as changes from "../src/admin";
 import { type Actor, actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
+import { setOldestApp } from "../src/app-versions";
 import { fairUse, setAllowance, setFairUse } from "../src/fair-use";
 import { GOOGLE_SETTING } from "../src/google";
 import { setIntegration } from "../src/integrations";
@@ -132,6 +133,12 @@ describe("the value before a change, in the audit log", () => {
     const log = await both("sign-up.set", set(true, 5), set(false, 6));
     expect(log[0]?.before).toEqual({ open: false, aDay: 20, ceiling: 50, allowanceEur: 1 });
     await clear();
+  });
+
+  it("holds for the oldest version of the iPhone app", async () => {
+    const set = (to: string) => (db: D1Database) => setOldestApp(db, actor, to);
+    const log = await both("app.oldest", set("0.1"), set(""));
+    expect(log[0]).toEqual({ before: { oldest: null }, after: { oldest: "0.1" } });
   });
 
   it("holds for signing in with Google", async () => {

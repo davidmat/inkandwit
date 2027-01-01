@@ -85,6 +85,13 @@ struct SignInTests {
         #expect(request.verifier != SignInRequest().verifier)
     }
 
+    @Test func beginsWhereAnAccountIsMadeForSomebodyNew() {
+        let request = SignInRequest()
+        let asked = request.address(api: base).absoluteString
+        #expect(!asked.contains("join"))
+        #expect(request.address(api: base, asNew: true).absoluteString == asked + "&join=1")
+    }
+
     @Test func takesTheCodeOnlyInAnswerToItsOwnQuestion() {
         let request = SignInRequest()
         let mine = URL(string: "inkandwit://signed-in?code=abc&state=\(request.state)")!
@@ -112,9 +119,9 @@ struct WordsTests {
 
     @Test func saysHowLongAgo() {
         #expect(ago(20) == "just now")
-        #expect(ago(12 * 60) == "12 min ago")
-        #expect(ago(3 * 3600) == "3 h ago")
-        #expect(ago(2 * 86400) == "2 d ago")
+        #expect(ago(12 * 60) == "12\u{A0}min\u{A0}ago")
+        #expect(ago(3 * 3600) == "3\u{A0}h\u{A0}ago")
+        #expect(ago(2 * 86400) == "2\u{A0}d\u{A0}ago")
         #expect(!ago(30 * 86400).contains("ago"))
     }
 
@@ -133,9 +140,9 @@ struct WordsTests {
     }
 
     @Test func tellsAPictureByItsBytes() {
-        #expect(ReaderPage.picture(Data([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0])) == "image/png")
-        #expect(ReaderPage.picture(Data("RIFF0000WEBPVP8 ".utf8)) == "image/webp")
-        #expect(ReaderPage.picture(Data("<!doctype html><p>no".utf8)) == nil)
+        #expect(Pictures.kind(of: Data([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0])) == "image/png")
+        #expect(Pictures.kind(of: Data("RIFF0000WEBPVP8 ".utf8)) == "image/webp")
+        #expect(Pictures.kind(of: Data("<!doctype html><p>no".utf8)) == nil)
     }
 }
 

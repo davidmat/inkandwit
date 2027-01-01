@@ -85,6 +85,7 @@ struct Stepping<Reader: View>: View {
         let beside = texts.neighbours(of: id)
         guard let next = way == .before ? beside.before : beside.after else { return }
         stepped = (next.id, way)
+        app.standing.step(from: first, to: next.id)
     }
 }
 

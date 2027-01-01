@@ -100,7 +100,9 @@ Nothing is used for tracking. Everything below is linked to the member. The answ
 | Device ID | The address Apple gives a phone for notifications, once they are on | App Functionality |
 | Other User Content | What is saved, highlighted and written, and what is asked in Chat | App Functionality, Product Personalization |
 | Product Interaction | Where the member stopped, what was opened, read and turned down | App Functionality, Product Personalization, Analytics |
-| Other Diagnostic Data | The log of requests, for up to seven days | App Functionality |
+| Crash Data | That the app crashed, in which version and where in its own code | App Functionality |
+| Performance Data | The same of a moment the app hung | App Functionality |
+| Other Diagnostic Data | The log of requests, for up to seven days; which version of the app was used on a day; and what went wrong in the app, in the program's own names | App Functionality |
 
 Analytics is the owner's totals of how many members come back each week and what they reach ([Admin portal](admin-portal.md)). Other User Content has no such purpose, because those totals count that something was saved, highlighted or asked and never read what: a figure that reads the content itself needs Analytics in that row too.
 
@@ -114,7 +116,7 @@ The terms ask for 18 or older, so under **Additional Information** choose **Over
 
 The user name and the password go in their own fields, never on this page. The text for **Notes**:
 
-> Ink & Wit is a personal reading library. Anybody can make an account from the sign-in page with an e-mail address, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
+> Ink & Wit is a personal reading library. Anybody can make an account with an e-mail address: press "Create an account" on the first page. Members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
 >
 > What to try: open an article in Reading and select words to highlight them; share a page from Safari to Ink & Wit; read an entry in Feeds; open the Librarian for the Bulletin, Chat and the Encyclopedia.
 >

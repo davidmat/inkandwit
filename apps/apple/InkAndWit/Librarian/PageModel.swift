@@ -148,6 +148,15 @@ extension Page {
         return found
     }
 
+    /// Its headings in order, as the page draws them (`pageLines` in packages/reader/src/page.ts).
+    var headings: [String] {
+        body.split(whereSeparator: \.isNewline).compactMap { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+                .replacing(/\*\*(.+?)\*\*/) { $0.output.1 }
+            return line.wholeMatch(of: /#{1,6} (.*)/).map { String($0.output.1).trimmed }
+        }
+    }
+
     /// Those sources by their item: a page that cites thirty passages of eight items has eight.
     var sourceGroups: [SourceGroup] {
         sources.reduce(into: []) { groups, source in

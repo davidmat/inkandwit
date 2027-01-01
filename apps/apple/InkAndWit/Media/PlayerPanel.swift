@@ -28,7 +28,7 @@ struct PlayerPanel: View {
         case .youtube(let video):
             if let tube = player.tube { sized(TubeView(tube: tube)) } else { sized(still(of: video)) }
         case .video:
-            if let file = player.file { sized(VideoPlayer(player: file)) }
+            if let file = player.file { sized(VideoScreen(player: file)) }
         case .audio: RecordingControls(player: player)
         }
     }
@@ -85,6 +85,36 @@ private struct TubeView: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {}
 }
 
+/// A video the app plays itself, in the system's own player: with its full screen, its AirPlay, and a
+/// picture that goes on over other apps when this one is left while it plays (decision 1434).
+private struct VideoScreen: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let screen = AVPlayerViewController()
+        screen.player = player
+        screen.allowsPictureInPicturePlayback = true
+        screen.canStartPictureInPictureAutomaticallyFromInline = true
+        return screen
+    }
+
+    func updateUIViewController(_ screen: AVPlayerViewController, context: Context) {
+        if screen.player !== player { screen.player = player }
+    }
+}
+
+/// The system's own choice of where it is heard: this phone, headphones or a speaker in the house.
+struct RouteButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let button = AVRoutePickerView()
+        button.tintColor = Ink.ink.ui
+        button.activeTintColor = Ink.action.ui
+        return button
+    }
+
+    func updateUIView(_ button: AVRoutePickerView, context: Context) {}
+}
+
 /// A recording: where it is, back 15 seconds, on 30, and its speed, as the web app has them
 /// (decision 852).
 private struct RecordingControls: View {
@@ -115,18 +145,19 @@ private struct RecordingControls: View {
             .monospacedDigit()
             .foregroundStyle(Ink.inkMuted)
             HStack {
-                speed.frame(width: 64, alignment: .leading)
+                SpeedMenu(speed: player.speed, choose: player.play(at:))
+                    .frame(width: 64, alignment: .leading)
                 Spacer()
-                button("Back 15 seconds", "gobackward.15", size: 24) { player.skip(-15) }
+                PanelButton("Back 15 seconds", "gobackward.15", size: 24) { player.skip(-15) }
                 Spacer()
-                button(
+                PanelButton(
                     player.isPlaying ? "Pause" : "Play",
                     player.isPlaying ? "pause.circle.fill" : "play.circle.fill", size: 48
                 ) { player.toggle() }
                 Spacer()
-                button("On 30 seconds", "goforward.30", size: 24) { player.skip(30) }
+                PanelButton("On 30 seconds", "goforward.30", size: 24) { player.skip(30) }
                 Spacer()
-                Color.clear.frame(width: 64, height: 1)
+                RouteButton().frame(width: 64, height: 48, alignment: .trailing)
             }
             .disabled(player.failure != nil)
         }
@@ -136,25 +167,80 @@ private struct RecordingControls: View {
     }
 
     private var end: Double { max(player.length, 1) }
+}
 
-    private var speed: some View {
+/// A text that a voice reads: how far it is, a paragraph back and on, and its speed.
+struct SpokenPanel: View {
+    let spoken: Spoken
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text(spoken.left ?? "").font(.meta).monospacedDigit().foregroundStyle(Ink.inkMuted)
+                Spacer()
+                Button("Stop listening", action: close).buttonStyle(QuietButton())
+            }
+            ProgressView(value: min(spoken.at, spoken.length), total: max(spoken.length, 1))
+                .accessibilityLabel("Heard")
+            HStack {
+                SpeedMenu(speed: spoken.speed, choose: spoken.play(at:))
+                    .frame(width: 64, alignment: .leading)
+                Spacer()
+                PanelButton("Back a paragraph", "backward.end", size: 24, action: spoken.back)
+                Spacer()
+                PanelButton(
+                    spoken.isPlaying ? "Pause" : "Play",
+                    spoken.isPlaying ? "pause.circle.fill" : "play.circle.fill", size: 48,
+                    action: spoken.toggle)
+                Spacer()
+                PanelButton("On a paragraph", "forward.end", size: 24, action: spoken.on)
+                Spacer()
+                RouteButton().frame(width: 64, height: 48, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 8)
+        .tint(Ink.ink.color)
+        .background(Ink.paper)
+        .overlay(alignment: .bottom) { Ink.hairline.color.frame(height: 1) }
+    }
+}
+
+private struct SpeedMenu: View {
+    let speed: Double
+    let choose: (Double) -> Void
+
+    var body: some View {
         Menu {
             ForEach(Player.speeds, id: \.self) { speed in
-                Button(Self.words(speed)) { player.play(at: speed) }
+                Button(Self.words(speed)) { choose(speed) }
             }
         } label: {
-            Text(Self.words(player.speed)).font(.label).foregroundStyle(Ink.ink)
+            Text(Self.words(speed)).font(.label).foregroundStyle(Ink.ink)
                 .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Speed, \(Self.words(player.speed))")
+        .accessibilityLabel("Speed, \(Self.words(speed))")
     }
 
     private static func words(_ speed: Double) -> String { "\(speed.formatted())×" }
+}
 
-    private func button(
-        _ words: String, _ symbol: String, size: CGFloat, action: @escaping () -> Void
-    ) -> some View {
+private struct PanelButton: View {
+    let words: String
+    let symbol: String
+    let size: CGFloat
+    let action: () -> Void
+
+    init(_ words: String, _ symbol: String, size: CGFloat, action: @escaping () -> Void) {
+        self.words = words
+        self.symbol = symbol
+        self.size = size
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size))
