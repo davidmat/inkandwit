@@ -2,7 +2,7 @@
 import { type Answer, type Failed, isRefused, type RefusalKind } from "@library/schema";
 import type { Context } from "hono";
 import type { JSX } from "hono/jsx/jsx-runtime";
-import { type PortalEnv, SignedOut } from "./auth";
+import { library, type PortalEnv, SignedOut } from "./auth";
 import { doneWords } from "./done";
 import { type Chrome, Layout, type Section } from "./layout";
 
@@ -22,6 +22,18 @@ export const statusOf = (failed: Failed) => STATUS[failed.kind] ?? STATUS.refuse
 export type RefusedStatus = ReturnType<typeof statusOf>;
 
 /**
+ * What waits, for the menu: as the session's check counted it when the request came in, or, on a
+ * page that answers a form, as it is after the change the form made.
+ */
+async function waiting(c: Context<PortalEnv>) {
+  if (c.req.method !== "POST") return c.var.admin.waiting;
+  const again = await library(c.env)
+    .session(c.var.token)
+    .catch(() => null);
+  return (again ?? c.var.admin).waiting;
+}
+
+/**
  * Whether the browser says that the portal itself led here, as its redirect after a change does. A
  * link on another site, or an address somebody typed, could claim a change that was never made.
  */
@@ -31,16 +43,17 @@ function fromPortal(request: Request) {
 }
 
 /** A page of the portal, in its frame, with what the address says was just done. */
-export function page(
+export async function page(
   c: Context<PortalEnv>,
   title: string,
   current: Section | null,
   body: JSX.Element,
-  options: { status?: 200 | 500 | RefusedStatus; refresh?: number } = {},
+  options: { status?: 200 | 500 | RefusedStatus; refresh?: string } = {},
 ) {
   const chrome: Chrome = {
     environment: c.env.ENVIRONMENT,
     admin: c.var.admin,
+    waiting: await waiting(c),
     webOrigin: c.env.WEB_ORIGIN,
     benchOrigin: c.env.BENCH_ORIGIN,
     current,

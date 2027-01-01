@@ -265,7 +265,12 @@ describe("who gets in", () => {
         const what = `${route.method} ${route.path} with ${cookie ?? "no cookie"}`;
         if (route.method === "GET") {
           expect(response.status, what).toBe(302);
-          expect(response.headers.get("Location"), what).toBe("/sign-in");
+          // The Overview is where a sign-in ends by itself; any other page is named (#748).
+          expect(response.headers.get("Location"), what).toBe(
+            route.path === "/"
+              ? "/sign-in"
+              : `/sign-in?to=${encodeURIComponent(pathOf(route.path))}`,
+          );
         } else {
           expect(response.status, what).toBe(401);
         }
@@ -279,7 +284,7 @@ describe("who gets in", () => {
     const page = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
     const typed = await get("/members", undefined, { "Sec-Fetch-Site": "none", ...page });
     expect(typed.status).toBe(302);
-    expect(typed.headers.get("Location")).toBe("/sign-in");
+    expect(typed.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
     // What a page of the portal's own may ask for besides pages. Sent to sign in, any of these
     // would walk the hand-off unseen and start a session, right after a sign-out too.
     const notPages = [
@@ -328,7 +333,7 @@ describe("who gets in", () => {
     library.admins.delete("owner");
     const page = await get("/members", cookie);
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("/sign-in");
+    expect(page.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
     expect(page.headers.getSetCookie().some((l) => l.startsWith(`${sessionCookie(env)}=;`))).toBe(
       true,
     );
@@ -349,7 +354,7 @@ describe("who gets in", () => {
     };
     const page = await get("/members", cookie);
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("/sign-in");
+    expect(page.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
   });
 });
 
@@ -484,6 +489,7 @@ describe("what every answer carries", () => {
       "/reports/rep-2",
       "/data-requests",
       "/jobs",
+      "/jobs/periodicals",
       "/stores",
       "/app-review",
       "/sign-up",
@@ -553,11 +559,11 @@ describe("the pages", () => {
     expect(whole).not.toContain('name="from"');
     library.membersPage = 1;
     const first = await (await get("/members", cookie)).text();
-    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain("2 accounts, 1 to 1 here.");
     expect(first).toContain('<a href="/members?from=1">The next accounts</a>');
     expect(first).not.toContain('action="/members/m2/pause"');
     const second = await (await get("/members?from=1", cookie)).text();
-    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain("2 accounts, 2 to 2 here.");
     expect(second).toContain('<a href="/members">The first accounts</a>');
     expect(second).toContain('href="/members/m2/remove?from=1"');
     // A change on a later page comes back to that page, taken or refused.
@@ -567,7 +573,7 @@ describe("the pages", () => {
     expect(paused.headers.get("Location")).toBe("/members?from=1&done=paused#member-m2");
     const again = await post("/members/m2/pause", cookie, { from: "1" });
     expect(again.status).toBe(409);
-    expect(await again.text()).toContain("Accounts 2 to 2 of 2");
+    expect(await again.text()).toContain("2 accounts, 2 to 2 here.");
     const invites = await post("/members/m2/invites", cookie, { left: "2", from: "1" });
     expect(invites.headers.get("Location")).toBe("/members?from=1&done=invitations-set#member-m2");
     // Ways to sign in sit on every page, and come back to the one they were set on.
@@ -589,7 +595,7 @@ describe("the pages", () => {
     const cookie = await signIn();
     // Whether a Google account opens an account, never which one: the stand-in's second member.
     let html = await (await get("/members", cookie)).text();
-    expect(html.match(/<td>1 passkey, Google<\/td>/g)).toHaveLength(1);
+    expect(html.match(/<td data-label="Signs in with">1 passkey, Google<\/td>/g)).toHaveLength(1);
     expect(html).not.toContain("gmail");
     // Off until the admin turns it on.
     expect(html).toContain("<strong>Google: off.</strong>");
@@ -645,7 +651,7 @@ describe("the pages", () => {
     expect(html).toContain(calls("Last 7 days", "96", "1", "415 ms"));
     // One failing: since when, and the kind of the failure, never its words.
     expect(html).toMatch(
-      /<span class="chip failed">Failing<\/span> Every call has failed since <time[^>]*>[^<]*<\/time>: the service refused the app(&#39;|')s key\./,
+      /<span class="chip failed">Failing<\/span> Every call has failed, the first <time[^>]*>[^<]*<\/time>: the service refused the app(&#39;|')s key\./,
     );
     // One never called, and one switched off, which offers to turn it on.
     expect(html).toContain("No call has been made yet.");
@@ -685,22 +691,35 @@ describe("the pages", () => {
     const cookie = await signIn();
     let html = await (await get("/app-health", cookie)).text();
     expect(called("health")).toEqual([["health"]]);
-    expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
+    expect(html).toContain('<a href="/app-health" aria-current="page">Health<span class="count">');
     // The rest is Cloudflare's to show (decision 1270).
     expect(html).toContain("https://dash.cloudflare.com/?to=/:account/workers/services/view/");
-    expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
+    expect(html).toMatch(/does not get its turn: <a href="\/jobs">[A-Z][^<]+<\/a>/);
     expect(html).toContain("no good backup of the last 36 hours");
     expect(html).toContain("GET /items/:value");
     expect(html).toContain("1,204");
     expect(html).toContain("Restore test");
     expect(html).toContain("&lt;b&gt;items&lt;/b&gt;");
+    expect(html).toContain("2 lost");
+    // What waits for the admin says where it is answered.
+    library.keeper = {
+      ...library.keeper,
+      troubles: [{ what: "data-request" }, { what: "shared-page" }, { what: "invite-request" }],
+    };
+    const waits = await (await get("/app-health", cookie)).text();
+    for (const [href, page] of [
+      ["/data-requests", "Data requests"],
+      ["/reports", "Reports"],
+      ["/requests", "Requests"],
+    ])
+      expect(waits).toContain(`: <a href="${href}">${page}</a>.`);
     library.keeper = { troubles: [], faults: [], backups: [], restores: [] };
     html = await (await get("/app-health", cookie)).text();
     expect(html).toContain("All is well");
     expect(html).toContain("None has been made yet.");
     // Work the queue gave up on, by kind, with what the admin can do about it.
     expect(html).toContain("Writing a summary");
-    const drop = await post("/letters/check/drop", cookie, {});
+    const drop = await post("/letters/check/drop", cookie, { sure: "1" });
     expect(drop.status).toBe(303);
     expect(drop.headers.get("Location")).toBe("/app-health?done=letters-deleted&n=3#letters");
     expect((await post("/letters/enrich/resend", cookie, {})).status).toBe(303);
@@ -742,6 +761,7 @@ describe("the pages", () => {
     const gone = await post("/shared-work", cookie, {
       address: "https://example.com/a-page",
       removed: "1",
+      sure: "1",
     });
     expect(gone.status).toBe(200);
     const said = await gone.text();
@@ -760,6 +780,7 @@ describe("the pages", () => {
     const never = await post("/shared-work", cookie, {
       address: "https://example.com/search?q=a",
       removed: "1",
+      sure: "1",
     });
     expect(never.status).toBe(400);
     expect(await never.text()).toContain("Nothing is ever kept for this address.");
@@ -884,7 +905,7 @@ describe("the pages", () => {
     expect(called("reports")).toEqual([["reports"]]);
     // Listing opens none of them: nothing is recorded as read.
     expect(called("report")).toEqual([]);
-    expect(html).toContain('<a href="/reports" aria-current="page">Reports</a>');
+    expect(html).toContain('<a href="/reports" aria-current="page">Reports<span class="count">');
     expect(html).toContain("the one thing of a library this portal shows");
     // A page with no title is known by its address; its member's words are text.
     expect(html).toContain(
@@ -950,7 +971,7 @@ describe("the pages", () => {
     expect(gone.status).toBe(404);
     const said = await gone.text();
     expect(said).toContain("This page is not shared, or no longer.");
-    expect(said).toContain('<a href="/reports">The pages that are shared now</a>');
+    expect(said).toContain('<a class="alone" href="/reports">The pages that are shared now</a>');
   });
 
   it("links only a web address, whatever an item's address holds", async () => {
@@ -1101,7 +1122,7 @@ describe("the pages", () => {
     const after = await (await get("/invites", cookie)).text();
     expect(after).toContain("lin@example.test");
     expect(after).toContain("(for Lin)");
-    expect(after).toContain("<td>Owner</td>");
+    expect(after).toContain('<td><a href="/members/owner">Owner</a></td>');
 
     // The portal invites by address: without one, nothing is asked of the service.
     const none = await post("/invites", cookie, { note: "nobody" });
@@ -1182,13 +1203,15 @@ describe("the pages", () => {
     // The month so far, for everyone: 12.40 and 10.25 of the ceiling of 150.
     expect(html).toContain("December 2026: €22.65 of €150.00");
     expect(html).not.toContain("The ceiling is reached");
-    expect(html).toMatch(/<td class="num">€12\.40<\/td>/);
+    expect(html).toMatch(/<td class="num" data-label="Spent this month">€12\.40<\/td>/);
     expect(html).toMatch(/action="\/fair-use\/m2\/allowance"[\s\S]*?name="eur"[^>]*value="10"/);
     // An account past its allowance is marked; one within it is not.
     expect(html).toContain('<span class="chip">Work on request waits</span>');
     expect(html).toContain('<span class="muted">Everything runs</span>');
     // What each account keeps in files, once it was measured, and the mark of one at the limit.
-    expect(html).toContain(`<td class="num">${size(3_420_000_000)}</td>`);
+    expect(html).toContain(
+      `<td class="num" data-label="Kept in files">${size(3_420_000_000)}</td>`,
+    );
     expect(html).toContain('<span class="muted">Not measured yet</span>');
     expect(html).not.toContain("No room for more files");
     library.stored.m2 = { storedBytes: 10_000_000_000, measuredAt: T0 };
@@ -1220,23 +1243,25 @@ describe("the pages", () => {
     expect(whole).not.toContain('name="from"');
     library.fairUsePage = 1;
     const first = await (await get("/fair-use", cookie)).text();
-    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain(
+      "Accounts 1 to 1 of 2, those held back first and then by the share of the allowance used.",
+    );
     expect(first).toContain('<a href="/fair-use?from=1">The next accounts</a>');
     expect(first).not.toContain("The first accounts");
-    expect(first).not.toContain('action="/fair-use/m2/allowance"');
+    expect(first).not.toContain('action="/fair-use/owner/allowance"');
     // The month's total is everyone's on every page.
     expect(first).toContain("December 2026: €22.65 of €150.00");
     const second = await (await get("/fair-use?from=1", cookie)).text();
-    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain("Accounts 2 to 2 of 2");
     expect(second).toContain('<a href="/fair-use">The first accounts</a>');
     expect(second).not.toContain("The next accounts");
     expect(second).toContain("December 2026: €22.65 of €150.00");
     // A change on a later page comes back to that page, taken or refused.
-    expect(second).toMatch(/action="\/fair-use\/m2\/allowance"[\s\S]*?name="from" value="1"/);
-    const set = await post("/fair-use/m2/allowance", cookie, { eur: "12", from: "1" });
+    expect(second).toMatch(/action="\/fair-use\/owner\/allowance"[\s\S]*?name="from" value="1"/);
+    const set = await post("/fair-use/owner/allowance", cookie, { eur: "12", from: "1" });
     expect(set.status).toBe(303);
-    expect(set.headers.get("Location")).toBe("/fair-use?from=1&done=allowance-set#member-m2");
-    const bad = await post("/fair-use/m2/allowance", cookie, { eur: "5000", from: "1" });
+    expect(set.headers.get("Location")).toBe("/fair-use?from=1&done=allowance-set#member-owner");
+    const bad = await post("/fair-use/owner/allowance", cookie, { eur: "5000", from: "1" });
     expect(bad.status).toBe(400);
     const refused = await bad.text();
     expect(refused).toContain("from 0 to 1000 euros a month");
@@ -1266,7 +1291,8 @@ describe("the pages", () => {
       dailyXPosts: "50",
       storageGb: "2.5",
     };
-    const set = await post("/fair-use", cookie, form);
+    // A ceiling under what is spent is saved after a second step (test/members.test.ts).
+    const set = await post("/fair-use", cookie, { ...form, sure: "ceilingEur" });
     expect(set.status).toBe(303);
     expect(set.headers.get("Location")).toBe("/fair-use?done=fair-use-saved#settings");
     expect(called("setFairUse")).toEqual([
@@ -1315,6 +1341,7 @@ describe("the pages", () => {
           ...figures,
         },
         month,
+        before: null,
         groups: demoGroups(T0),
       };
     };
@@ -1625,7 +1652,7 @@ describe("the pages", () => {
     const html = await (await get("/invites", cookie)).text();
     expect(html).toContain('action="/invites/inv-open/revoke"');
     expect(html).not.toContain('action="/invites/inv-used/revoke"');
-    expect(html).toContain("Used by Ada");
+    expect(html).toContain('Used by <a href="/members/ada">Ada</a>');
     const done = await post("/invites/inv-open/revoke", cookie);
     expect(done.status).toBe(303);
     expect(done.headers.get("Location")).toBe("/invites?done=invite-withdrawn#invite-inv-open");
@@ -1666,7 +1693,7 @@ describe("the pages", () => {
     const overview = await (await get("/", cookie)).text();
     expect(overview).toContain("<b>2</b>requests for an invitation wait for your answer");
     const html = await (await get("/requests", cookie)).text();
-    expect(html).toContain('aria-current="page">Requests</a>');
+    expect(html).toContain('aria-current="page">Requests<span class="count">');
     expect(html.indexOf("ada@example.test")).toBeLessThan(html.indexOf("m2@example.test"));
     // What a stranger typed is shown as text, whatever is in it.
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; A friend of Grace.");
@@ -1787,6 +1814,7 @@ describe("the pages", () => {
   it("sets a model that is not on the list from its typed options", async () => {
     const cookie = await signIn();
     await post("/models/embed", cookie, {
+      sure: "1",
       other: "1",
       name: "openai/text-embedding-9",
       protocol: "openai",
@@ -1821,6 +1849,7 @@ describe("the pages", () => {
     expect(await unnamed.text()).toContain("Give the model&#39;s name.");
     expect(called("setModel")).toEqual([]);
     const refused = await post("/models/embed", cookie, {
+      sure: "1",
       other: "1",
       name: "big/embedder",
       dimensions: "3072",
@@ -1857,9 +1886,8 @@ describe("the pages", () => {
     expect(called("restartReembed").length).toBe(1);
   });
 
-  it("shows re-embedding under way and looks again by itself", async () => {
+  it("shows re-embedding under way, and never loads Models again by itself", async () => {
     const cookie = await signIn();
-    expect(await (await get("/models", cookie)).text()).not.toContain('http-equiv="refresh"');
     library.settings.reembed = {
       model: "@cf/embed",
       done: 3,
@@ -1870,8 +1898,19 @@ describe("the pages", () => {
     };
     const html = await (await get("/models", cookie)).text();
     expect(html).toContain("Re-embedding every library with Embedder: 3 of 9 done.");
-    expect(html).toContain('<meta http-equiv="refresh" content="10"');
+    expect(html).not.toContain('http-equiv="refresh"');
     expect(html).toContain('action="/models/embed/reembed"');
+    expect(html).toContain('href="/models/progress"');
+    const still = await (await get("/models/progress", cookie)).text();
+    expect(still).toContain("3 of 9 done.");
+    expect(still).not.toContain('http-equiv="refresh"');
+    expect(await (await get("/models/progress?live=1", cookie)).text()).toContain(
+      '<meta http-equiv="refresh" content="10;url=/models/progress?live=1"',
+    );
+    library.settings.reembed = { ...library.settings.reembed, running: false, finishedAt: 1 };
+    expect(await (await get("/models/progress?live=1", cookie)).text()).not.toContain(
+      'http-equiv="refresh"',
+    );
   });
 
   it("lists the background jobs with their last run and runs one", async () => {
@@ -1889,7 +1928,13 @@ describe("the pages", () => {
     const running = await (await get("/jobs", cookie)).text();
     expect(running).toContain("Queued…");
     expect(running).not.toContain('action="/jobs/bulletin/run"');
-    expect(running).toContain('<meta http-equiv="refresh" content="5"');
+    // The page stays still unless it is asked to keep itself up to date.
+    expect(running).not.toContain('http-equiv="refresh"');
+    const live = await (await get("/jobs?live=1&done=job-asked", cookie)).text();
+    expect(live).toContain('<meta http-equiv="refresh" content="10;url=/jobs?live=1"');
+    // A press on a page that is watched leads back to one.
+    const watched = await post("/jobs/bulletin/run", cookie, { live: "1" });
+    expect(watched.headers.get("Location")).toMatch(/^\/jobs\?live=1&done=job-/);
     // Pressed twice: the run under way is shown, not a second one started.
     expect((await post("/jobs/bulletin/run", cookie)).status).toBe(303);
 
@@ -1910,20 +1955,23 @@ describe("the pages", () => {
     // the admin's own library is the database's.
     expect((await post("/stores/move", cookie, { who: "everyone" })).status).toBe(303);
     expect(called("askMoves")).toEqual([]);
-    const early = await post("/stores/move", cookie, { who: "next" });
+    const early = await post("/stores/move", cookie, { who: "next", sure: "1" });
     expect(early.status).toBe(409);
     expect(await early.text()).toContain("Your own library moves first");
 
-    const mine = await post("/stores/move", cookie, { who: "mine" });
+    const mine = await post("/stores/move", cookie, { who: "mine", sure: "1" });
     expect(mine.status).toBe(303);
     expect(mine.headers.get("Location")).toBe("/stores?done=moves-asked&n=1");
     const moving = await (await get("/stores", cookie)).text();
     expect(moving).toContain("1 move under way");
     expect(moving).toContain("Your own library is on its way");
     expect(moving).not.toContain('action="/stores/move"');
-    expect(moving).toContain('<meta http-equiv="refresh" content="10"');
+    expect(moving).not.toContain('http-equiv="refresh"');
+    expect(await (await get("/stores?live=1", cookie)).text()).toContain(
+      '<meta http-equiv="refresh" content="10;url=/stores?live=1"',
+    );
     // Pressed twice, from a page that was still open: nothing is asked, and the page says so.
-    const twice = await post("/stores/move", cookie, { who: "mine" });
+    const twice = await post("/stores/move", cookie, { who: "mine", sure: "1" });
     expect(twice.status).toBe(200);
     expect(await twice.text()).toContain("Nothing was asked for");
 
@@ -1931,13 +1979,20 @@ describe("the pages", () => {
     library.storeState = {
       places: { shared: 13, moving: 0, own: 1 },
       open: 0,
+      stuck: 0,
       failed: [],
       mine: "own",
     };
     const arrived = await (await get("/stores", cookie)).text();
     expect(arrived).toContain("Move the next 10 libraries");
-    expect((await post("/stores/move", cookie, { who: "next" })).status).toBe(303);
+    expect(arrived).not.toContain("more than an hour");
+    expect((await post("/stores/move", cookie, { who: "next", sure: "1" })).status).toBe(303);
     expect(await (await get("/stores", cookie)).text()).toContain("10 moves under way");
+    // Two of them stand still: the page says so.
+    library.storeState = { ...library.storeState, stuck: 2 };
+    expect(await (await get("/stores", cookie)).text()).toContain(
+      "2 moves have been open for more than an hour",
+    );
     expect(called("askMoves")).toEqual([
       ["askMoves", "next"],
       ["askMoves", "mine"],
@@ -1951,8 +2006,8 @@ describe("the pages", () => {
     const page = await (await get("/iphone-app", cookie)).text();
     expect(page).toContain("Every version of the app is served.");
     expect(page).toContain("1.0 (12)");
-    expect((await post("/iphone-app", cookie, { oldest: "new" })).status).toBe(400);
-    expect((await post("/iphone-app", cookie, { oldest: "1.1" })).status).toBe(303);
+    expect((await post("/iphone-app", cookie, { oldest: "new", sure: "1" })).status).toBe(400);
+    expect((await post("/iphone-app", cookie, { oldest: "1.1", sure: "1" })).status).toBe(303);
     expect(await (await get("/iphone-app", cookie)).text()).toContain("Versions before 1.1");
     expect((await post("/iphone-app", cookie, { oldest: "" })).status).toBe(303);
     expect(called("setOldestApp").at(-1)).toEqual(["setOldestApp", ""]);
@@ -1981,14 +2036,14 @@ describe("the pages", () => {
     const cookie = await signIn();
     expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
     expect((await post("/app-review", cookie, { what: "else" })).status).toBe(303);
-    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(404);
+    expect((await post("/app-review", cookie, { what: "close", sure: "1" })).status).toBe(404);
     const opened = await post("/app-review", cookie, { what: "open" });
     expect(opened.headers.get("Cache-Control")).toContain("no-store");
     expect(await opened.text()).toContain("<code>shown-this-once</code>");
     const later = await (await get("/app-review", cookie)).text();
     expect(later).toContain("Make a new password");
     expect(later).not.toContain("shown-this-once");
-    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(303);
+    expect((await post("/app-review", cookie, { what: "close", sure: "1" })).status).toBe(303);
     expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
   });
 
@@ -2000,8 +2055,8 @@ describe("the pages", () => {
     expect(first).not.toContain(">Newest<");
     const older = await (await get("/audit?before=41", cookie)).text();
     expect(called("audit")).toEqual([
-      ["audit", undefined],
-      ["audit", "41"],
+      ["audit", undefined, {}],
+      ["audit", "41", {}],
     ]);
     expect(older).toContain(">Newest<");
     expect(older).not.toContain(">Older<");
@@ -2014,7 +2069,8 @@ describe("the pages", () => {
     expect(first).toContain('action="/audit/outside"');
     expect(first).toContain('<option value="database">The database</option>');
     expect(first).toContain('<option value="security">A security incident</option>');
-    expect(first).not.toMatch(/<(?:input|textarea)\b[^>]*name="(?!reason|store)/);
+    const form = first.slice(first.indexOf('action="/audit/outside"'));
+    expect(form).not.toMatch(/<(?:input|textarea)\b[^>]*name="(?!reason|store)/);
     expect(await (await get("/audit?before=41", cookie)).text()).not.toContain("/audit/outside");
 
     const written = await post("/audit/outside", cookie, { reason: "legal", store: "files" });

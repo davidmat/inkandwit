@@ -1,9 +1,9 @@
 /**
  * The watch (docs/operations.md, "Alerts"; decision 1080): asks several times a day whether each part of
  * the app answers, whether the keeper finds something wrong, whether the last deploy went through,
- * whether a branch holds what looks like a key (decision 1539), and whether a package the app runs
- * on has a known vulnerability (decision 1600). What is wrong stands in one issue with the label
- * `alert`, always the same one: it is
+ * whether what is live is what was merged last, whether a branch holds what looks like a key
+ * (decision 1539), and whether a package the app runs on has a known vulnerability (decision 1600).
+ * What is wrong stands in one issue with the label `alert`, always the same one: it is
  * opened when something goes wrong, edited while that changes, and closed after a day of being well.
  * GitHub sends e-mail for an issue that is opened or closed and none for an edit, and the owner
  * wants no e-mail alerts: a fault that comes and goes must not send one each time.
@@ -13,7 +13,9 @@
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
-import { KEEPER_LATE, type Trouble } from "../packages/schema/src/keeper.ts";
+import { KEEPER_LATE, KEEPER_WAITS, type Trouble, WAITING } from "../packages/schema/src/keeper.ts";
+import { heldBy } from "./github.ts";
+import { trialTrouble } from "./trial-token.ts";
 
 const domain = (environment: Environment) =>
   environment === "production" ? "inkandwit.app" : "stage.inkandwit.app";
@@ -52,7 +54,7 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
   },
   step: {
     title: "A scheduled step keeps failing",
-    body: "Its last three runs failed. The portal's Background jobs page has the reason.",
+    body: `Its last three runs failed or never ended, or ${KEEPER_LATE.stepTicks} ticks of the schedule brought no good run of it. The portal's Background jobs page has its last run.`,
   },
   backup: {
     title: "There is no fresh backup",
@@ -70,9 +72,29 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
     title: "Saves failed through a fault of ours",
     body: `At least one save failed for good in the last ${KEEPER_LATE.saves} hours, and not because of its page. The portal's Health page says at which stage; the API's log has the reason for seven days.`,
   },
+  stores: {
+    title: "Members' stores fail at their own work",
+    body: `In the last ${KEEPER_LATE.stores} hours the scheduled work of members' stores failed again and again, or one of them stopped trying. Feeds, the Librarian and the housekeeping of those libraries stand still. The portal's Health page says at which part; the API's log has the reason for seven days.`,
+  },
   errors: {
     title: "Many errors at once",
-    body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour. The portal's Health page says where they come from.`,
+    body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour, in the last ${KEEPER_LATE.errorsFor} hours. The portal's Health page says where they come from.`,
+  },
+  files: {
+    title: "Files of a library were lost",
+    body: `A nightly backup found files gone that a library still needs. Their copies are kept for ${KEEPER_LATE.files / 24} days from that night: stop what deletes them, then run the workflow "Back up or restore" with "files" (docs/backups.md, "Files").`,
+  },
+  "data-request": {
+    title: "A request about personal data waits for an answer",
+    body: `It is due within ${KEEPER_WAITS.dataRequest} days, or was due already. The portal's Data requests page has it.`,
+  },
+  "shared-page": {
+    title: "A page shared to have a problem looked at waits to be opened",
+    body: `Nobody opened it for ${KEEPER_WAITS.sharedPage} days. The portal's Reports page has it.`,
+  },
+  "invite-request": {
+    title: "A request for an invitation waits for an answer",
+    body: `It has waited for ${KEEPER_WAITS.inviteRequest} days. The portal's Requests page has it.`,
   },
 };
 
@@ -116,9 +138,23 @@ export async function look(
   const at = (host: string, path: string) =>
     `https://${host ? `${host}.` : ""}${domain(environment)}${path}`;
   const alerts: Alert[] = [];
+  const unknown: string[] = [];
   await Promise.all(
     Object.entries(PARTS).map(async ([host, { name, path, means }]) => {
-      if (await answers(at(host, path), fetchImpl, pause)) return;
+      const answer = await answers(at(host, path), fetchImpl, pause);
+      if (host === "members") {
+        // The web app's page carries the token that lets Chrome offer its tools (decision 1865).
+        const page = await answer?.text().catch(() => null);
+        const trouble = page ? trialTrouble(page) : null;
+        if (!page) unknown.push(`${environment}/trial`);
+        if (trouble)
+          alerts.push({
+            key: `${environment}/trial`,
+            title: `${inWords(environment)}: Chrome's trial token needs renewing`,
+            body: `${trouble} Without a good one the browser's own agent finds no tools in the web app. docs/cloud-setup.md, section 6, says how to get a new one and where it goes.`,
+          });
+      }
+      if (answer) return;
       alerts.push({
         key: `${environment}/away/${host || "site"}`,
         title: `${inWords(environment)}: ${name} does not answer`,
@@ -136,11 +172,13 @@ export async function look(
         title: `${inWords(environment)}: the keeper cannot say whether all is well`,
         body: `${at("keeper", "/status")} did not answer well three times in a row. ${PARTS.keeper?.means}`,
       });
-    return { alerts, unknown: [`${environment}/trouble/`] };
+    return { alerts, unknown: [...unknown, `${environment}/trouble/`] };
   }
   for (const { what, step } of told.troubles) {
     const words = Object.hasOwn(TROUBLE_WORDS, what) ? TROUBLE_WORDS[what] : undefined;
     if (!words) continue;
+    // On staging nobody waits: what is asked there is a test.
+    if (environment === "staging" && WAITING.includes(what)) continue;
     const named = what === "step" && /^[a-z][a-z-]{1,40}$/.test(step ?? "") ? step : undefined;
     alerts.push({
       key: `${environment}/trouble/${what}${named ? `/${named}` : ""}`,
@@ -148,7 +186,7 @@ export async function look(
       body: words.body,
     });
   }
-  return { alerts, unknown: [] };
+  return { alerts, unknown };
 }
 
 export type GitHub = (method: string, path: string, body?: unknown) => Promise<unknown>;
@@ -169,6 +207,68 @@ export async function deploys(github: GitHub): Promise<Alert[]> {
       body: `What was merged is not live, at least not everywhere: ${last.html_url}. A failure that names Cloudflare's API is often over by the time the newest deploy is run again. While an issue with the label \`deploys held\` is open, a deploy stops on purpose.`,
     },
   ];
+}
+
+/** How long a merge may be on its way before what is live has to be it. */
+export const GRACE_MS = 30 * 60_000;
+
+/** The commit a part says it runs: by its `/health`, or in the page it serves. */
+async function commitOf(answer: Response, path: string): Promise<string | null> {
+  if (path === "/health") {
+    const told = (await answer.json().catch(() => null)) as { commit?: string } | null;
+    return told?.commit ?? null;
+  }
+  const page = await answer.text().catch(() => "");
+  return page.match(/<meta name="library-commit" content="([^"]*)"/)?.[1] ?? null;
+}
+
+/**
+ * Whether what is live is `main`'s newest commit (#840). How the last deploy ended does not say:
+ * one that was cancelled or cut at its time limit deploys nothing, and a rollback goes through.
+ * While a deploy waits or runs, and for a while after a merge, there is nothing to say, and while
+ * an issue holds the deploys (decision 1532) that issue says why what is live is older. A part
+ * that does not answer is named by `look`, and not here.
+ */
+export async function live(
+  github: GitHub,
+  fetchImpl: typeof fetch = fetch,
+  pause: () => Promise<unknown> = () => wait(20_000),
+  at = new Date(),
+): Promise<Alert[]> {
+  const head = (await github("GET", "/commits/main")) as {
+    sha: string;
+    commit: { committer: { date: string } };
+  };
+  if (at.getTime() - Date.parse(head.commit.committer.date) < GRACE_MS) return [];
+  const { workflow_runs: runs } = (await github(
+    "GET",
+    "/actions/workflows/deploy.yml/runs?branch=main&per_page=20",
+  )) as { workflow_runs: { status: string; head_sha: string; html_url: string }[] };
+  if (runs.some((run) => run.status !== "completed")) return [];
+  if (await heldBy(github)) return [];
+  const run = runs.find(({ head_sha }) => head_sha === head.sha);
+  const alerts: Alert[] = [];
+  for (const environment of ENVIRONMENTS) {
+    const behind = await Promise.all(
+      Object.entries(PARTS).map(async ([host, { name, path }]) => {
+        const url = `https://${host ? `${host}.` : ""}${domain(environment)}${path}`;
+        const answer = await answers(url, fetchImpl, pause);
+        return answer && (await commitOf(answer, path)) !== head.sha ? name : null;
+      }),
+    );
+    const names = behind.filter((name) => name !== null);
+    if (!names.length) continue;
+    const which =
+      names.length === Object.keys(PARTS).length
+        ? "No part of it is."
+        : `These are not: ${names.join(", ")}.`;
+    alerts.push({
+      key: `${environment}/behind`,
+      title: `${inWords(environment)} is not on main's newest commit`,
+      body: `${which} A deploy that was cancelled or cut at its time limit, or a rollback, leaves it so. ${run ? `The deploy of that commit: ${run.html_url}.` : "No deploy of that commit was found."} Unless it was rolled back on purpose, start the workflow "Deploy" on main.`,
+    });
+  }
+  return alerts;
 }
 
 /**
@@ -327,6 +427,7 @@ async function main() {
     packages(audit()),
     ...ENVIRONMENTS.map((environment) => look(environment)),
     deploys(github).then((alerts) => ({ alerts, unknown: [] as string[] })),
+    live(github).then((alerts) => ({ alerts, unknown: [] as string[] })),
   ]);
   const alerts = found.flatMap((f) => f.alerts);
   await settle(

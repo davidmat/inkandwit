@@ -100,6 +100,7 @@ async function open(browser: Browser, path: string): Promise<{ page: Page; calls
             updatedAt: 1,
           },
           note: null,
+          activityId: "a1",
         },
         201,
       );
@@ -118,7 +119,7 @@ async function open(browser: Browser, path: string): Promise<{ page: Page; calls
         ],
         meaning: true,
       });
-    if (url.pathname === "/bulletin") return json({ cards: [], next: null });
+    if (url.pathname === "/webmcp/bulletin") return json({ cards: [], next: null });
     return json({ error: `unexpected ${request.method()} ${url.pathname}` }, 404);
   });
   await page.goto(`${WEB}${path}`);
@@ -140,7 +141,7 @@ describe("WebMCP in Chromium", () => {
       ).modelContext;
       for (let i = 0; i < 50; i++) {
         const list = await context.getTools();
-        if (list.length >= 9)
+        if (list.length >= 7)
           return list.map((t) => ({
             name: t.name,
             readOnly: t.annotations?.readOnlyHint ?? false,
@@ -152,11 +153,9 @@ describe("WebMCP in Chromium", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "add_note_to_open_item",
       "ask_librarian",
-      "comment_on_open_page",
       "highlight_open_item",
       "read_bulletin",
       "read_open_item",
-      "read_open_page",
       "save_link",
       "search_library",
     ]);
@@ -165,7 +164,7 @@ describe("WebMCP in Chromium", () => {
         .filter((t) => t.readOnly)
         .map((t) => t.name)
         .sort(),
-    ).toEqual(["read_bulletin", "read_open_item", "read_open_page", "search_library"]);
+    ).toEqual(["read_bulletin", "read_open_item", "search_library"]);
     const result = await page.evaluate(async () => {
       const context = (
         document as unknown as {
@@ -200,7 +199,7 @@ describe("WebMCP in Chromium", () => {
         }
       ).modelContext;
       let tools: { name: string }[] = [];
-      for (let i = 0; i < 50 && tools.length < 9; i++) {
+      for (let i = 0; i < 50 && tools.length < 7; i++) {
         tools = await context.getTools();
         await new Promise((r) => setTimeout(r, 20));
       }
@@ -220,9 +219,12 @@ describe("WebMCP in Chromium", () => {
           { kind: "highlight", id: "h1", itemId: "i1", title: "Queues", snippet: "Backpressure" },
         ],
       },
-      { cards: [] },
+      { cards: [], next: null },
     ]);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /search", "GET /bulletin"]);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /search",
+      "GET /webmcp/bulletin",
+    ]);
   });
 
   it("registers nothing in a browser without WebMCP", async () => {

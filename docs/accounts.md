@@ -105,7 +105,8 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Going on to an assistant, the extension, the test bench or the portal with the app's session, and signing out | 60 calls a minute | the caller's connection |
-| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail (decision 1086) | 240 calls a minute, all together | the member |
+| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail, a device for notifications (decision 1086) | 240 calls a minute, all together | the member |
+| Opening the connector's sign-in address, to connect an assistant (decision 1495) | 30 a minute | the caller's connection |
 | A connected assistant's calls | 240 a minute, all of a member's assistants together | the member |
 | Asking for a link back into an account, or for one to sign up with, together | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
@@ -187,7 +188,7 @@ An account is signed in to with a passkey, with a Google account, or with either
 
 - **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most. A link (one back into the account, or one the admin made by hand) can add 5 more, so that an account whose passkeys are all lost still has a way back in.
 - **Add a Google account** leaves for Google, where you choose the account, and comes back to **Account** in Membership, which says what came of it. From then on **Continue with Google** on the sign-in card opens your library. It is offered where the admin turned Google on ([below](#turn-signing-in-with-google-on)), and never on an admin's account. An account has one Google account at most, and a Google account opens one account.
-- **Remove** takes a passkey or the Google account away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a way in is most often removed when a device is gone or an account elsewhere was taken. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete a removed passkey in your passkey manager too, so it is not offered again.
+- **Remove** takes a passkey or the Google account away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a way in is most often removed when a device is gone or an account elsewhere was taken. The session you are in stays. Every connected assistant is disconnected too (decision 1493), and is connected again in the assistant when you still want it. For an admin, the portal closes at once and the [test bench](test-bench.md) within a minute, in every browser; both are opened again with the passkey (decision 1494). Delete a removed passkey in your passkey manager too, so it is not offered again.
 - The last way in cannot be removed. Add another first. The Google account goes only while a passkey remains.
 
 A change needs a check of who you are in the last 10 minutes, as changing the e-mail address does (decision 817):
@@ -235,7 +236,7 @@ A member who has no passkey left gets back in through the account's confirmed e-
 2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
 3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
 
-The link adds a passkey and removes none. It signs out every other device and browser, the lost one too. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
+The link adds a passkey and removes none. It signs out every other device and browser, the lost one too, and disconnects every assistant. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
 
 What to know:
 
@@ -322,7 +323,7 @@ What is left afterwards (decision 805):
 - The audit log keeps its records of what an admin did to the account (paused, removed). They hold the account's id and no name. A member who deleted their own account leaves no record there. A record that an admin opened a page the member had shared holds the share's id, which names nothing once the share is deleted.
 - An invitation the member sent that someone used stays, without its sender. The portal shows "A removed account" as its sender.
 - The portal's statistics keep their totals: the counts of every day that was over when the account was deleted stay as they were (decision 843). They are sums over every account and hold no id and no name. What everyone spent in a month stays in the same way.
-- A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
+- A connected assistant's grant is kept by the connector's own Worker; the account's list of them goes with the account. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 - The nightly backups made before the deletion hold the account until each of them runs out, within 30 days ([Backups and restores](backups.md)). They are read only to put back what was lost, and a restore leaves a deleted account out unless its member asks for it.
 
@@ -337,3 +338,13 @@ When the session ends while the web app is open (it ran out, or was ended elsewh
 Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).
 
 The iPhone app is listed there too, as "iPhone app", with the same **Disconnect**. Its session also lasts half a year, and **Sign out** in the app's account sheet ends it (decision 1102, [The iPhone app](apple-app.md#signing-in)).
+
+### Connected assistants
+
+Each assistant connected through the [connector](assistants.md) is listed on the same page, with the day it connected and the day it last called (decision 1493). Its name is the one it registered itself under, which nobody checked, cut to 80 characters. **Disconnect** refuses its next call, and the connector then revokes its access. It can come back only by being connected again, by someone signed in to the account.
+
+- When an assistant is connected, the account's confirmed address is told. The message does not repeat the assistant's name, since a stranger could write anything there.
+- Removing a way to sign in, and a link back into the account used from an e-mail, disconnect every assistant.
+- An assistant that was not used for 30 days is no longer listed: its access ended by itself.
+- An assistant connected before 1 January 2027 appears once it calls, with that day as the day it connected. One that has not called by 10 February 2027 is connected again.
+- Only the web app's own session can see or disconnect them, as for the extension.

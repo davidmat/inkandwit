@@ -129,13 +129,12 @@ describe("the Writing desk", () => {
     const api = emptyApi();
     api.pitches = vi.fn(async () => ({ pitches: [pitch()] }));
     api.requestDraft = vi.fn(async () => draft());
-    const assign = vi.fn();
-    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign });
-    render(<WritingDeskPage api={api} />);
+    const go = vi.fn();
+    render(<WritingDeskPage api={api} go={go} />);
     await screen.findByRole("article", { name: "Pitch: Unbounded queues" });
     expect(api.requestDraft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Write a starter draft" }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/desk/drafts/d1"));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/desk/drafts/d1"));
     expect(api.requestDraft).toHaveBeenCalledWith("p1");
   });
 

@@ -822,3 +822,18 @@ export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
 /** Body of `GET /membership/extensions`: the connected extensions and iPhone apps, newest first. */
 export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
 export type ExtensionConnections = z.infer<typeof ExtensionConnections>;
+
+/** An assistant connected to the account through the connector (decision 1493). */
+export const ConnectedAssistant = z.object({
+  id: z.string(),
+  /** As the assistant registered itself: nobody checked it. */
+  name: z.string(),
+  connectedAt: z.number().int(),
+  /** When it last called, to the hour; null when it has not since it was connected. */
+  lastUsedAt: z.number().int().nullable(),
+});
+export type ConnectedAssistant = z.infer<typeof ConnectedAssistant>;
+
+/** Body of `GET /membership/assistants`: the connected assistants, newest first. */
+export const AssistantConnections = z.object({ connections: z.array(ConnectedAssistant) });
+export type AssistantConnections = z.infer<typeof AssistantConnections>;

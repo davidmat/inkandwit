@@ -7,7 +7,15 @@
  * that make a second call in the same day (week, hour) the same run.
  */
 
-import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
+import {
+  JOB_NAMES,
+  type JobName,
+  type JobRun,
+  type JobRuns,
+  type JobState,
+  RECENT_RUNS,
+  RUN_LOST_AFTER_MS,
+} from "@library/schema";
 import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
 import { tryAgain } from "./again";
@@ -44,12 +52,37 @@ export type JobMessage = { stage: "job"; job: JobName; runId: string };
 type Counts = Record<string, number>;
 
 /**
+ * A step whose own work was done while a part beside it failed (#836). The run is recorded as
+ * failed, with what it did, so that a part that fails at every tick opens the alert.
+ */
+export class PartFailed extends Error {
+  constructor(
+    readonly counts: Counts,
+    readonly parts: string[],
+  ) {
+    super(parts.join("; "));
+  }
+}
+
+/**
  * Runs one step. `force` is the admin's "Run now": steps that work on what is due treat it as due
  * now (see each function); the stalled-stage sweep and the Bulletin's housekeeping run as they do
  * on schedule, since running them early would undo their waiting.
  */
 export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
-  const counts = await runShared(env, job, force);
+  const failed: string[] = [];
+  const counts = await runEverywhere(env, job, force, failed);
+  if (failed.length) throw new PartFailed(counts, failed);
+  return counts;
+}
+
+async function runEverywhere(
+  env: Env,
+  job: JobName,
+  force: boolean,
+  failed: string[],
+): Promise<Counts> {
+  const counts = await runShared(env, job, force, failed);
   // The schedule leaves a library in its member's store to the store's own alarm. A person who
   // asks for a step now means every library, so each of those stores is asked to look now.
   if (!force || !IN_STORES.has(job)) return counts;
@@ -105,25 +138,31 @@ export async function askStores(env: Env, job: JobName, most = STORES_AT_ONCE): 
   return { stores, storesLeft: (all ?? 0) - most };
 }
 
-async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts> {
+/** `failed` takes the parts that failed beside a step's own work, each with its reason. */
+async function runShared(
+  env: Env,
+  job: JobName,
+  force: boolean,
+  failed: string[],
+): Promise<Counts> {
   const at = now();
+  /** A part that holds up nothing else: what it did, or nothing and a line in `failed`. */
+  const part = async (name: string, work: () => Promise<Counts>): Promise<Counts> => {
+    try {
+      return await work();
+    } catch (error) {
+      console.error("part of job", job, name, error);
+      failed.push(`${name}: ${errorText(error)}`);
+      return {};
+    }
+  };
   switch (job) {
     case "stalled": {
       const counts = await recoverStalledJobs(env, at);
-      // Then, best effort, what was captured while page rendering was off (decision 1031).
-      let unrendered: Counts = {};
-      try {
-        unrendered = await retryUnrendered(env);
-      } catch (error) {
-        console.error("Trying again what was captured without a browser failed", error);
-      }
-      // And, likewise, what failed while a service was away (decision 1081).
-      let again: Counts = {};
-      try {
-        again = await tryAgain(env, at);
-      } catch (error) {
-        console.error("Trying again what failed for a passing reason failed", error);
-      }
+      // Then what was captured while page rendering was off (decision 1031).
+      const unrendered = await part("pages that waited for rendering", () => retryUnrendered(env));
+      // And what failed while a service was away (decision 1081).
+      const again = await part("trying again what failed", () => tryAgain(env, at));
       return { ...counts, ...unrendered, ...again };
     }
     case "periodicals":
@@ -154,23 +193,16 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
     case "x-compliance": {
       // Removes kept X posts that X reports deleted or private, every six hours (decision 668).
       const counts = await runXCompliance(env, xApiFor(env), fetch, force, at);
-      // Then, best effort, brings Articles kept in an older layout up to date in the items that
-      // hold them (#346): a failure here never holds up the compliance check.
-      let refreshed: Counts = {};
-      try {
-        const api = xApiFor(env);
-        if (api) refreshed = await refreshOldXArticles(env, api);
-      } catch (error) {
-        console.error("Refreshing old X Articles failed", error);
-      }
+      // Then brings Articles kept in an older layout up to date in the items that hold them
+      // (#346): a failure here never holds up the compliance check.
+      const api = xApiFor(env);
+      const refreshed = await part("Articles in an older layout", async () =>
+        api ? refreshOldXArticles(env, api) : {},
+      );
       // And reads again, once, the posts the check reported as edited (decision 845).
-      let reread: Counts = {};
-      try {
-        const api = xApiFor(env);
-        if (api) reread = await rereadEditedPosts(env, api, at);
-      } catch (error) {
-        console.error("Reading edited X posts again failed", error);
-      }
+      const reread = await part("posts that were edited", async () =>
+        api ? rereadEditedPosts(env, api, at) : {},
+      );
       return { ...counts, ...refreshed, ...reread };
     }
     case "storage":
@@ -209,12 +241,7 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
   }
 }
 
-/**
- * An admin's run is lost when it is still queued this long after it was asked for, or still
- * running this long after it started (longer than a consumer's 15 minutes). A lost run never
- * starts afterwards, so it cannot run beside the next one.
- */
-export const RUN_LOST_AFTER_MS = 20 * 60_000;
+// A lost run (`RUN_LOST_AFTER_MS`) never starts afterwards, so it cannot run beside the next one.
 
 /** SQL: a run that is queued or running and not lost, given the cut-off as `?{n}`. */
 /** A run still queued or running; `since` is the placeholder for the time before which it counts as lost. */
@@ -222,6 +249,9 @@ const live = (since: string) =>
   `((status = 'queued' AND queued_at > ${since}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ${since}))`;
 /** Runs are kept this long. */
 const KEEP_RUNS_MS = 14 * 86_400_000;
+
+/** What a run that failed had done all the same. */
+const doneBy = (error: unknown) => (error instanceof PartFailed ? error.counts : null);
 
 async function finish(db: D1Database, id: string, result: Counts | null, error: string | null) {
   await db
@@ -249,7 +279,7 @@ export async function runScheduledJobs(env: Env, run = runJob): Promise<void> {
       await finish(env.DB, id, await run(env, job, false), null);
     } catch (error) {
       console.error("job", job, errorText(error));
-      await finish(env.DB, id, null, errorText(error)).catch(() => {});
+      await finish(env.DB, id, doneBy(error), errorText(error)).catch(() => {});
     }
   }
   await env.DB.prepare("DELETE FROM job_runs WHERE queued_at < ?")
@@ -335,7 +365,7 @@ export async function runQueuedJob(env: Env, message: JobMessage, run = runJob):
     await finish(env.DB, message.runId, await run(env, message.job, true), null);
   } catch (error) {
     console.error("job", message.job, errorText(error));
-    await finish(env.DB, message.runId, null, errorText(error)).catch(() => {});
+    await finish(env.DB, message.runId, doneBy(error), errorText(error)).catch(() => {});
   }
 }
 
@@ -402,24 +432,64 @@ async function runById(db: D1Database, id: string): Promise<JobRun | null> {
   return row ? toRun(row, now()) : null;
 }
 
-/** Each job's latest finished run and its unfinished admin run, in the cron trigger's order. */
+/** Every step with its latest finished runs, and the admin's run that is under way. */
 export async function jobStates(db: D1Database): Promise<JobState[]> {
   const at = now();
   const { results } = await db
     .prepare(
       `${RUN_SELECT} WHERE r.id IN (
-         SELECT (SELECT id FROM job_runs WHERE job = j.job AND NOT ${live("?1")}
-                 ORDER BY queued_at DESC LIMIT 1) FROM (SELECT DISTINCT job FROM job_runs) j
+         SELECT d.id FROM json_each(?2) j CROSS JOIN job_runs d ON d.id IN (
+           SELECT id FROM job_runs WHERE job = j.value AND NOT ${live("?1")}
+           ORDER BY queued_at DESC LIMIT ?3)
          UNION
-         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live("?1")})`,
+         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live("?1")})
+       ORDER BY r.queued_at DESC`,
     )
-    .bind(at - RUN_LOST_AFTER_MS)
+    .bind(at - RUN_LOST_AFTER_MS, JSON.stringify(JOB_NAMES), RECENT_RUNS)
     .all<RunRow>();
   const runs = results.map((row) => toRun(row, at));
-  return JOB_NAMES.map((job) => ({
-    job,
-    last: runs.find((r) => r.job === job && (r.status === "ok" || r.status === "failed")) ?? null,
-    active:
-      runs.find((r) => r.job === job && (r.status === "queued" || r.status === "running")) ?? null,
-  }));
+  return JOB_NAMES.map((job) => {
+    const own = runs.filter((r) => r.job === job);
+    const finished = own.filter((r) => r.status === "ok" || r.status === "failed");
+    return {
+      job,
+      last: finished[0] ?? null,
+      active: own.find((r) => r.status === "queued" || r.status === "running") ?? null,
+      recent: finished.map((r) => ({
+        at: r.queuedAt,
+        status: r.status === "ok" ? "ok" : "failed",
+        ms: r.startedAt !== null && r.finishedAt !== null ? r.finishedAt - r.startedAt : null,
+      })),
+    };
+  });
+}
+
+/** Runs on a page of one job's. */
+const RUNS_A_PAGE = 100;
+
+/** One job's runs, newest first, and no other job's rows (#764). */
+export async function jobRuns(
+  db: D1Database,
+  job: JobName,
+  { failed = false, before }: { failed?: boolean; before?: string | undefined } = {},
+): Promise<JobRuns> {
+  const at = now();
+  const from = before?.match(/^(\d{1,15})\.(.{1,64})$/);
+  const { results } = await db
+    .prepare(
+      `${RUN_SELECT} WHERE r.job = ?1 AND r.queued_at <= ?2
+         AND (r.queued_at < ?2 OR r.id < ?3)
+         ${failed ? `AND (r.status = 'failed' OR (r.status <> 'ok' AND NOT ${live("?4")}))` : ""}
+       ORDER BY r.queued_at DESC, r.id DESC LIMIT ${RUNS_A_PAGE + 1}`,
+    )
+    .bind(
+      job,
+      from ? Number(from[1]) : Number.MAX_SAFE_INTEGER,
+      from?.[2] ?? "",
+      ...(failed ? [at - RUN_LOST_AFTER_MS] : []),
+    )
+    .all<RunRow>();
+  const runs = results.slice(0, RUNS_A_PAGE).map((row) => toRun(row, at));
+  const last = results.length > RUNS_A_PAGE ? runs.at(-1) : undefined;
+  return { job, runs, next: last ? `${last.queuedAt}.${last.id}` : null };
 }

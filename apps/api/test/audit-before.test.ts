@@ -10,7 +10,7 @@ import * as changes from "../src/admin";
 import { type Actor, actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { setOldestApp } from "../src/app-versions";
-import { fairUse, setAllowance, setFairUse } from "../src/fair-use";
+import { dayStart, fairUse, setAllowance, setFairUse } from "../src/fair-use";
 import { GOOGLE_SETTING } from "../src/google";
 import { setIntegration } from "../src/integrations";
 import { switchKey } from "../src/integrations/gateway";
@@ -137,7 +137,15 @@ describe("the value before a change, in the audit log", () => {
 
   it("holds for the oldest version of the iPhone app", async () => {
     const set = (to: string) => (db: D1Database) => setOldestApp(db, actor, to);
+    // None is too old while none is in use.
+    const used = ["app.ios.0.2 (1)", dayStart(Date.now())] as const;
+    await env.DB.prepare("INSERT INTO stat_days (metric, day, value) VALUES (?, ?, 1)")
+      .bind(...used)
+      .run();
     const log = await both("app.oldest", set("0.1"), set(""));
+    await env.DB.prepare("DELETE FROM stat_days WHERE metric = ? AND day = ?")
+      .bind(...used)
+      .run();
     expect(log[0]).toEqual({ before: { oldest: null }, after: { oldest: "0.1" } });
   });
 

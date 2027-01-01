@@ -183,6 +183,26 @@ export async function setOldestApp(
   if (!oldest.success)
     return { error: "Write a version as 1.2, or with its build as 1.2 (34).", status: 400 };
   const at = now();
+  if (oldest.data !== null) {
+    // A slip of a figure would tell every installed app that it is too old (#762).
+    const used = (await portalAppVersions(db, at)).versions
+      .map(({ version }) => version)
+      .filter((version) => appVersion(`ios ${version}`) !== null);
+    const newest = used.reduce<string | null>(
+      (best, version) => (best === null || isOlder(best, version) ? version : best),
+      null,
+    );
+    if (newest === null)
+      return {
+        error: "No version of the app was used in the last 30 days, so none can be too old yet.",
+        status: 400,
+      };
+    if (isOlder(newest, oldest.data))
+      return {
+        error: `The newest version in use is ${newest}. A newer one would shut everybody out.`,
+        status: 400,
+      };
+  }
   await db.batch([
     auditRecord(
       db,

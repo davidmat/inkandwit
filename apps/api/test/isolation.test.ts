@@ -221,6 +221,8 @@ describe("every library stays private", () => {
     "askDataRequest",
     "extensionConnections",
     "disconnectExtension",
+    "assistantConnections",
+    "disconnectAssistant",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has
@@ -338,7 +340,7 @@ describe("every library stays private", () => {
       source: library.source,
       before: Date.now() + 86_400_000,
     });
-    expect(await marked.json()).toEqual({ marked: 0 });
+    expect(await marked.json()).toEqual({ marked: 0, ids: [] });
     const named = await send("POST", "/entries/read", { ids: [library.entry], read: true });
     expect(await named.json()).toEqual({ marked: 0 });
     // Lists narrowed to Alice's things come back empty.
@@ -346,6 +348,7 @@ describe("every library stays private", () => {
       `/items?collection=${library.collection}`,
       `/items?topic=${library.topic}`,
       `/entries?source=${library.source}`,
+      `/entries?q=${CANARY}`,
       `/search?q=${CANARY}`,
       `/search?q=keeping&collection=${library.collection}`,
       `/pages?q=${CANARY}`,
@@ -453,12 +456,14 @@ describe("every library stays private", () => {
     /** `refused`: the call names a thing of Alice's and must come back as a refusal. */
     const CALLS: Record<string, { call: Call; refused?: boolean }> = {
       search: { call: (b) => service.search(b.userId, { query: CANARY }) },
+      listItems: { call: (b) => service.listItems(b.userId, {}) },
+      listTags: { call: (b) => service.listTags(b.userId, {}) },
       readItem: { call: (b, a) => service.readItem(b.userId, { itemId: a.item }), refused: true },
       readHighlights: {
         call: (b, a) => service.readHighlights(b.userId, { itemId: a.item }),
         refused: true,
       },
-      listCollections: { call: (b) => service.listCollections(b.userId) },
+      listCollections: { call: (b) => service.listCollections(b.userId, {}) },
       save: { call: (b) => service.save(b, { url: "https://example.com/bobs-connector" }) },
       tag: { call: (b, a) => service.tag(b, { itemId: a.item, tags: ["bob"] }), refused: true },
       highlight: {
@@ -481,13 +486,13 @@ describe("every library stays private", () => {
           service.commentOnPage(b, { pageId: a.page, kind: "question", body: "Bob asks" }),
         refused: true,
       },
-      listAcquisitions: { call: (b) => service.listAcquisitions(b.userId) },
+      listAcquisitions: { call: (b) => service.listAcquisitions(b.userId, {}) },
       acceptAcquisition: {
         call: (b, a) => service.acceptAcquisition(b, { acquisitionId: a.acquisition }),
         refused: true,
       },
       listCards: { call: (b) => service.listCards(b.userId, {}) },
-      listSources: { call: (b) => service.listSources(b.userId) },
+      listSources: { call: (b) => service.listSources(b.userId, {}) },
       listEntries: {
         call: (b, a) => service.listEntries(b.userId, { sourceId: a.source }),
       },
@@ -502,6 +507,7 @@ describe("every library stays private", () => {
       "constructor",
       "signIn",
       "userActive",
+      "connectionEnded",
       "userGone",
       "fetch",
       "actions",

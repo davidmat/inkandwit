@@ -7,7 +7,7 @@
  * production has the extension in the Chrome Web Store. Without that answer (offline, on a first
  * visit) the guides are offered instead, which say the same.
  */
-import type { ExtensionConnection, Setup } from "@library/schema";
+import type { ConnectedAssistant, ExtensionConnection, Setup } from "@library/schema";
 import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { askToAdd } from "./events";
@@ -281,6 +281,86 @@ function Connected({ api }: { api: Api }) {
   );
 }
 
+/**
+ * The assistants connected to the account, each with Disconnect (decision 1493). The name is the
+ * one the assistant gave itself: text, and nothing more.
+ */
+function ConnectedAssistants({ api }: { api: Api }) {
+  const [connections, setConnections] = useState<ConnectedAssistant[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let shown = true;
+    api
+      .assistantConnections()
+      .then((answer) => {
+        if (shown) setConnections(answer.connections);
+      })
+      .catch((e: Error) => {
+        if (shown) setError(e.message);
+      });
+    return () => {
+      shown = false;
+    };
+  }, [api]);
+  async function disconnect({ id, name }: ConnectedAssistant) {
+    setBusy(true);
+    setSaid(null);
+    setError(null);
+    try {
+      setConnections((await api.disconnectAssistant(id)).connections);
+      setSaid(
+        `${name} is disconnected. It reaches your library again only if you connect it again.`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+      // It may have been disconnected elsewhere: show the list as it is now.
+      await api.assistantConnections().then(
+        (answer) => setConnections(answer.connections),
+        () => {},
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!connections) return error ? <p role="alert">{error}</p> : null;
+  return (
+    <>
+      {connections.length ? (
+        <ul className="invitation-rows" aria-label="Connected assistants">
+          {connections.map((connection) => (
+            <li key={connection.id} className="invitation-row">
+              <span className="grow passkey-name">
+                <strong>{connection.name}</strong>
+                <span className="muted">
+                  Connected on {day(connection.connectedAt)},{" "}
+                  {connection.lastUsedAt === null
+                    ? "not used since"
+                    : `last used on ${day(connection.lastUsedAt)}`}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="quiet-action"
+                disabled={busy}
+                aria-label={`Disconnect ${connection.name}, connected on ${day(connection.connectedAt)}`}
+                onClick={() => void disconnect(connection)}
+              >
+                Disconnect
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No assistant is connected to your account.</p>
+      )}
+      {said ? <p role="status">{said}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </>
+  );
+}
+
 /** Membership's part for the same two ways, for a member whose library is no longer empty. */
 export function ConnectionsSection({ api }: { api: Api }) {
   const setup = useSetup(api);
@@ -298,6 +378,7 @@ export function ConnectionsSection({ api }: { api: Api }) {
       <section aria-labelledby="connector-way" className="settings-section">
         <h2 id="connector-way">Assistants</h2>
         <ConnectorWay setup={setup} />
+        <ConnectedAssistants api={api} />
       </section>
     </>
   );

@@ -1,6 +1,8 @@
 /** The calls of the API for this browser: its notifications, its errors and the tools it gives an assistant (WebMCP). */
 import { unwrap } from "@library/api-client";
 import {
+  AssistantCards,
+  AssistantPage,
   type ClientError,
   LibrarianAnswer,
   type NewPushDevice,
@@ -32,7 +34,10 @@ export interface DeviceApi {
   webmcpHighlight(itemId: string, body: WebMcpHighlight): Promise<WebMcpHighlighted>;
   webmcpNote(itemId: string, body: WebMcpNote): Promise<WebMcpNoted>;
   webmcpComment(pageId: string, body: WebMcpComment): Promise<WebMcpCommented>;
-  webmcpAsk(question: string): Promise<LibrarianAnswer>;
+  /** What the browser's agent is given of a page and of the board; it can stop waiting for both. */
+  webmcpPage(pageId: string, signal?: AbortSignal): Promise<AssistantPage>;
+  webmcpBulletin(cursor?: string, signal?: AbortSignal): Promise<AssistantCards>;
+  webmcpAsk(question: string, signal?: AbortSignal): Promise<LibrarianAnswer>;
 }
 
 export const deviceApi = ({ client, id }: Core): DeviceApi => ({
@@ -74,9 +79,26 @@ export const deviceApi = ({ client, id }: Core): DeviceApi => ({
       await unwrap(client.POST("/webmcp/pages/{id}/comments", { ...id(pageId), body: json(body) })),
     );
   },
-  async webmcpAsk(question) {
+  async webmcpPage(pageId, signal) {
+    return AssistantPage.parse(
+      await unwrap(client.GET("/webmcp/pages/{id}", { ...id(pageId), signal: signal ?? null })),
+    );
+  },
+  async webmcpBulletin(cursor, signal) {
+    return AssistantCards.parse(
+      await unwrap(
+        client.GET("/webmcp/bulletin", {
+          params: { query: cursor ? { cursor } : {} },
+          signal: signal ?? null,
+        }),
+      ),
+    );
+  },
+  async webmcpAsk(question, signal) {
     return LibrarianAnswer.parse(
-      await unwrap(client.POST("/webmcp/ask", { body: json({ question }) })),
+      await unwrap(
+        client.POST("/webmcp/ask", { body: json({ question }), signal: signal ?? null }),
+      ),
     );
   },
 });
