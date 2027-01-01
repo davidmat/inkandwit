@@ -5,6 +5,7 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AppFaults,
   AskDataRequest,
   CardAct,
   CardQuery,
@@ -82,7 +83,7 @@ import {
   UpdateNote,
   type UpNext,
 } from "@library/schema";
-import { RETIRED_PATHS } from "@library/schema/contract";
+import { faultPlace, RETIRED_PATHS } from "@library/schema/contract";
 import { cleanLogs, logEvent } from "@library/schema/logs";
 import { openApiDocument } from "@library/schema/openapi";
 import { connectorList } from "@library/sources";
@@ -99,6 +100,7 @@ import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
+import { servedVersion, versionsInUse } from "./app-versions";
 import { assistantSignIn } from "./assistant-service";
 import {
   type AppEnv,
@@ -259,6 +261,8 @@ app.use("*", (c, next) =>
   })(c, next),
 );
 app.use("*", sameOrigin);
+// An app on a phone that is too old for what follows is told so, before anything else is done.
+app.use("*", servedVersion);
 
 app.get("/health", (c) => {
   const body: Health = {
@@ -326,6 +330,7 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+api.use("*", versionsInUse);
 // A member whose library is in a store of their own is answered there (decision 1005).
 api.use("*", door);
 for (const [method, path] of COSTLY) api.on(method, path, limitByMember);
@@ -1500,6 +1505,25 @@ api.post("/client-errors", async (c) => {
     place,
     frame,
   });
+  return c.body(null, 204);
+});
+
+/**
+ * What went wrong in the iPhone app (decision 1390), on the same terms: names of the program's own
+ * and the version, in the log for the keeper to count.
+ */
+api.post("/app-faults", async (c) => {
+  const body = AppFaults.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  for (const fault of body.data.faults) {
+    const place = faultPlace(fault);
+    logEvent({
+      message: `The iPhone app: ${fault.kind} at ${place}`,
+      "event.name": "app.error",
+      ...fault,
+      place,
+    });
+  }
   return c.body(null, 204);
 });
 

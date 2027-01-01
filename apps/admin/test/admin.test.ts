@@ -487,6 +487,7 @@ describe("what every answer carries", () => {
       "/stores",
       "/app-review",
       "/sign-up",
+      "/iphone-app",
       "/audit",
       "/signed-out",
     ];
@@ -1931,6 +1932,18 @@ describe("the pages", () => {
       ["askMoves", "mine"],
       ["askMoves", "next"],
     ]);
+  });
+
+  it("sets the oldest version of the iPhone app that is served", async () => {
+    const cookie = await signIn();
+    const page = await (await get("/iphone-app", cookie)).text();
+    expect(page).toContain("Every version of the app is served.");
+    expect(page).toContain("1.0 (12)");
+    expect((await post("/iphone-app", cookie, { oldest: "new" })).status).toBe(400);
+    expect((await post("/iphone-app", cookie, { oldest: "1.1" })).status).toBe(303);
+    expect(await (await get("/iphone-app", cookie)).text()).toContain("Versions before 1.1");
+    expect((await post("/iphone-app", cookie, { oldest: "" })).status).toBe(303);
+    expect(called("setOldestApp").at(-1)).toEqual(["setOldestApp", ""]);
   });
 
   it("opens sign-up and sets its limits", async () => {

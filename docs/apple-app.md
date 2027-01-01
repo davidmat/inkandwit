@@ -158,6 +158,16 @@ To add a kind or a place, add its name to `APP_FAULTS` in `packages/schema/src/h
 
 **Each request says the version** in a header, `Ink-App: ios 1.0 (12)` (`Shared/AppVersion.swift`, decision 1391). An API that serves this version no longer answers 426 to everything but signing out. The app then shows **Update Ink & Wit** over everything, each time it is opened, with the way to the App Store, or to TestFlight for who has the app from there (`InkAndWit/UpdateScreen.swift`). **Read what is on this iPhone** closes it: the library on the phone can be read and changed as without a connection. Nothing that waits is dropped, a shared link waits too, nobody is signed out, and the first answer that is served again takes the page away and sends what waited.
 
+### When a field may go
+
+The API counts once a day how many members used each version (`apps/api/src/app-versions.ts`, decision 1392); the portal shows them under **iPhone app** and on **Statistics**. A field that `Models.swift` names may be taken out of an answer, or become empty, when no version counted in the last thirty days reads it:
+
+1. Release a version of the app that does not read it. Note its version and build.
+2. Wait until the portal counts no older one. If a few stay behind, an admin sets that version as the oldest served: the older apps then ask for an update and read nothing more.
+3. Take the field out of the API.
+
+**Before versions were told** in that list is an app from TestFlight that sends no header. It counts as older than every other, and the setting does not reach it, so wait until it is gone.
+
 ## How it is made
 
 `apps/apple` is a package of the workspace and an Xcode project.
@@ -172,7 +182,7 @@ To add a kind or a place, add its name to `APP_FAULTS` in `packages/schema/src/h
 | `Config/` | Build settings: Debug is staging's app and Release production's, with their own names and ids, so both can be on one phone |
 | `InkAndWitTests/`, `InkAndWitUITests/` | Tests of the code, and walks through the screens |
 
-- **A new field or value in an API answer breaks no installed app** (decision 1103). A value of an enumeration the app does not know is kept as it came, and a field it does not know is ignored. A field that goes away, or that may now be empty, does break one: an app on a phone is updated days or weeks after a deploy, so the API keeps what `Shared/Generated/Models.swift` names until no installed version reads it.
+- **A new field or value in an API answer breaks no installed app** (decision 1103). A value of an enumeration the app does not know is kept as it came, and a field it does not know is ignored. A field that goes away, or that may now be empty, does break one: an app on a phone is updated days or weeks after a deploy, so the API keeps what `Shared/Generated/Models.swift` names until no counted version reads it ([When a field may go](#when-a-field-may-go)).
 - **To read one more kind of answer**, add its schema's name to the list in `scripts/swift.ts` and generate.
 - **The web view never holds the session.** Swift reads the text and hands it over, and gives it a book's pictures through a scheme of its own, for that one kind of path. The page's content policy allows no request to an API and no script but its own, and asks for a text's pictures over HTTPS only.
 - **A PDF's pages** are drawn by the system (`Media/PDFPages.swift`), one picture each at the width of the screen, and handed to the reader's page as it asks for them. The words, the highlights and the drag of a region over them are the web app's own code (`packages/reader/src/pdf-view.ts`), so a rectangle is the same on both.

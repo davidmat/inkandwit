@@ -76,7 +76,7 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
   // The web app's are left out, since a member's browser sends them and could send many; a failed
   // save has an alert of its own.
   const errors = await env.KEEPER.prepare(
-    "SELECT SUM(count) AS n FROM faults WHERE slot > ? AND worker <> 'web' AND place NOT GLOB 'stage *'",
+    "SELECT SUM(count) AS n FROM faults WHERE slot > ? AND worker NOT IN ('web', 'iphone') AND place NOT GLOB 'stage *'",
   )
     .bind(now - HOUR_MS)
     .first<{ n: number | null }>();
