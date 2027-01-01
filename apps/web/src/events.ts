@@ -14,6 +14,23 @@ export function cardsChanged() {
   window.dispatchEvent(new Event(CARDS_CHANGED));
 }
 
+/** Sent after the browser's agent marked or commented on something, so the open page follows. */
+export const MARKED = "library:marked";
+
+/** Tells the page that shows this item or Encyclopedia page to read its marks again. */
+export function marked(id: string) {
+  window.dispatchEvent(new CustomEvent(MARKED, { detail: id }));
+}
+
+/** Runs `then` whenever this item or page was marked from outside it; returns how to stop. */
+export function onMarked(id: string, then: () => void): () => void {
+  const hear = (event: Event) => {
+    if ((event as CustomEvent<string>).detail === id) then();
+  };
+  window.addEventListener(MARKED, hear);
+  return () => window.removeEventListener(MARKED, hear);
+}
+
 /** Sent by a page that offers Add itself (an empty shelf), so the shell opens its Add dialog. */
 export const ADD = "library:add";
 

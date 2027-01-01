@@ -101,6 +101,7 @@ import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runti
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { servedVersion, versionsInUse } from "./app-versions";
+import { assistantConnections, disconnectAssistant } from "./assistant-connections";
 import { assistantSignIn } from "./assistant-service";
 import {
   type AppEnv,
@@ -114,6 +115,7 @@ import {
 } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { canHaveTranscript, mediaOf } from "./body-media";
+import { cappedBytes, countBody, MAX_LIST_FILE_BYTES, refuseLargeBodies } from "./body-size";
 import { blockTranscripts, queueBlockTranscript } from "./body-transcripts";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
@@ -203,9 +205,9 @@ import {
 import { addStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
-import { LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
+import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
-import { sha256Hex } from "./util";
+import { now, sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
@@ -258,9 +260,14 @@ app.use("*", (c, next) =>
     credentials: true,
     // The outbox waits as long as a repeat of a running change is told to (decision 485).
     exposeHeaders: ["Retry-After", "Idempotent-Replayed"],
+    // How long a browser keeps the leave it asked for before a change, so that it does not ask
+    // before each one. Two hours is the most Chrome keeps; another browser cuts it to its own.
+    maxAge: 7200,
   })(c, next),
 );
 app.use("*", sameOrigin);
+// No body is read past what its route takes (decision 1491).
+app.use("*", refuseLargeBodies);
 // An app on a phone that is too old for what follows is told so, before anything else is done.
 app.use("*", servedVersion);
 
@@ -330,6 +337,7 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+api.use("*", countBody);
 api.use("*", versionsInUse);
 // A member whose library is in a store of their own is answered there (decision 1005).
 api.use("*", door);
@@ -658,13 +666,25 @@ api.get("/items/:id/file", async (c) => {
   if (!(await library.getItem(c.req.param("id")))) return c.json({ error: "not found" }, 404);
   const key = await fileKey(c.env.SNAPSHOTS, library, c.req.param("id"));
   if (!key) return c.json({ error: "the item has no file" }, 404);
-  const range = c.req.header("range");
-  const object = await c.env.SNAPSHOTS.get(key, range ? { range: c.req.raw.headers } : {});
+  const onlyIf = unlessKept(c.req.raw);
+  let range = c.req.header("range");
+  let object = await c.env.SNAPSHOTS.get(key, {
+    onlyIf,
+    ...(range ? { range: c.req.raw.headers } : {}),
+  });
+  // A part is asked for to go with parts of the file as it was: of another file, all is sent.
+  const goesWith = c.req.header("if-range");
+  if (object && range && goesWith && goesWith !== object.httpEtag) {
+    if ("body" in object) await object.body.cancel();
+    range = undefined;
+    object = await c.env.SNAPSHOTS.get(key, { onlyIf });
+  }
   if (!object) return c.json({ error: "not found" }, 404);
+  if (!("body" in object)) return stillKept(object, FILE_KEPT);
   const headers = new Headers({
     ...fileTypeHeaders(object.httpMetadata?.contentType),
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": FILE_KEPT,
     ETag: object.httpEtag,
   });
   const served =
@@ -673,10 +693,10 @@ api.get("/items/:id/file", async (c) => {
     const { offset, length } = served;
     headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("Content-Length", String(length));
-    return new Response((object as R2ObjectBody).body, { status: 206, headers });
+    return new Response(object.body, { status: 206, headers });
   }
   headers.set("Content-Length", String(object.size));
-  return new Response((object as R2ObjectBody).body, { headers });
+  return new Response(object.body, { headers });
 });
 
 /** Where a PDF's text is drawn on its pages, for the page view's text layer. */
@@ -783,7 +803,10 @@ api.put("/items/:id/media/place", async (c) => {
  * item the Librarian resurfaced returns to Reading; the answer is the item as it is now.
  */
 api.post("/items/:id/opened", async (c) => {
-  const item = await new Library(c.env.DB, c.var.userId).recordOpened(c.req.param("id"));
+  const item = await new Library(c.env.DB, c.var.userId).recordOpened(
+    c.req.param("id"),
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
@@ -852,7 +875,9 @@ api.post("/items/:id/captures", async (c) => {
 /** A capture's stored image: the captured image, the PDF region or the video frame. */
 api.get("/highlights/:id/media", async (c) => {
   const media = await new Highlights(c.env.DB, c.var.userId).mediaOf(c.req.param("id"));
-  const object = media ? await c.env.SNAPSHOTS.get(media.key) : null;
+  const object = media
+    ? await c.env.SNAPSHOTS.get(media.key, { onlyIf: unlessKept(c.req.raw) })
+    : null;
   if (!media || !object) return c.json({ error: "not found" }, 404);
   return imageResponse(object, media.mediaType);
 });
@@ -864,7 +889,9 @@ api.get("/items/:id/assets/:name", async (c) => {
     return c.json({ error: "not found" }, 404);
   const name = c.req.param("name");
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return c.json({ error: "not found" }, 404);
-  const object = await c.env.SNAPSHOTS.get(assetKey(c.var.userId, id, name));
+  const object = await c.env.SNAPSHOTS.get(assetKey(c.var.userId, id, name), {
+    onlyIf: unlessKept(c.req.raw),
+  });
   if (!object) return c.json({ error: "not found" }, 404);
   return imageResponse(object, object.httpMetadata?.contentType ?? "application/octet-stream");
 });
@@ -889,12 +916,32 @@ export function fileTypeHeaders(stored: string | undefined): Record<string, stri
   };
 }
 
-function imageResponse(object: R2ObjectBody, contentType: string): Response {
+/** How long a browser keeps a file and a picture before it asks whether they changed. */
+const FILE_KEPT = "private, max-age=3600";
+const PICTURE_KEPT = "private, max-age=86400";
+
+/**
+ * What R2 is asked with a browser's `If-None-Match`: it then answers without a body when the
+ * browser's copy is the file as it is. Only that header is passed on: no answer carries a date
+ * to compare, and R2 would answer the others' "no" in the same way.
+ */
+function unlessKept(request: Request): Headers {
+  const kept = request.headers.get("If-None-Match");
+  // A proxy on the way may have marked the tag as weak; the bytes are the same.
+  return new Headers(kept ? { "If-None-Match": kept.replaceAll('W/"', '"') } : {});
+}
+
+/** The answer for a copy that is still right: 304, with nothing to download. */
+const stillKept = (object: R2Object, kept: string) =>
+  new Response(null, { status: 304, headers: { ETag: object.httpEtag, "Cache-Control": kept } });
+
+function imageResponse(object: R2ObjectBody | R2Object, contentType: string): Response {
+  if (!("body" in object)) return stillKept(object, PICTURE_KEPT);
   return new Response(object.body, {
     headers: {
       "Content-Type": contentType,
       "Content-Length": String(object.size),
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": PICTURE_KEPT,
       // An SVG is shown as an image, never run as a page of this origin.
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       "X-Content-Type-Options": "nosniff",
@@ -1146,7 +1193,8 @@ api.get("/topics/:id", async (c) => {
 
 /** The Encyclopedia's home: pages by kind and Topic, and the latest changes (decision 213). */
 api.get("/encyclopedia", async (c) => {
-  await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
+  // A page for a Topic that has none waits while the library is on its way into its store.
+  if (!isClosed(c.env.DB)) await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
   return c.json(
     (await new Encyclopedia(c.env.DB, c.var.userId).index()) satisfies EncyclopediaIndex,
   );
@@ -1286,9 +1334,6 @@ api.post("/sources/make", async (c) => {
   return c.json(result satisfies SourceDiscovery);
 });
 
-/** At most this much of a list file is read. */
-const MAX_LIST_FILE_BYTES = 2_000_000;
-
 /**
  * Imports a connector's list of subscriptions (OPML for feeds, decision 438): each one not yet
  * followed is subscribed to with its name and folder, and its first check is queued.
@@ -1299,8 +1344,9 @@ api.post("/sources/import", async (c) => {
   if (Number(c.req.header("content-length") ?? 0) > MAX_LIST_FILE_BYTES)
     return c.json({ error: "the file is too large" }, 413);
   // Read with a cap: a body sent without a length is stopped at the limit (PR 157 review).
-  const text = await cappedText(c.req.raw, MAX_LIST_FILE_BYTES);
-  if (text === null) return c.json({ error: "the file is too large" }, 413);
+  const file = await cappedBytes(c.req.raw, MAX_LIST_FILE_BYTES);
+  if (file === null) return c.json({ error: "the file is too large" }, 413);
+  const text = new TextDecoder().decode(file);
   const result = await new Periodicals(c.env.DB, c.var.userId).importList(query.data.kind, text);
   if ("error" in result) return c.json({ error: result.error }, 422);
   // First checks go out a hundred at a time (a queue batch's limit).
@@ -1842,6 +1888,19 @@ api.delete("/membership/extensions/:id", async (c) => {
   return c.json(await extensionConnections(c.env.DB, c.var.userId));
 });
 
+// The assistants connected to the account, seen and ended from the web app alone (decision 1493).
+api.get("/membership/assistants", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
+});
+
+api.delete("/membership/assistants/:id", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  if (!(await disconnectAssistant(c.env.DB, c.var.userId, c.req.param("id"), now())))
+    return c.json({ error: "not found" }, 404);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
+});
+
 // The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked
 // of the web app's own session, after a check of who is using it in the last ten minutes (the
 // passkey's, or Google's for an account that signs in with nothing else): 403 otherwise, and the
@@ -2072,26 +2131,6 @@ api.route("/webmcp", webmcp);
 app.route("/", api);
 // A member's store answers with the same routes, on its own tables (decision 1005).
 serveLibraryWith((request, env, ctx) => api.fetch(request, env, ctx));
-
-/** A request's body as text, or null when it is longer than `limit` bytes. */
-async function cappedText(request: Request, limit: number): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return text + decoder.decode();
-}
 
 /** Queues a check of a source. A queue that is down only delays it to the next scheduled run. */
 async function queueCheck(env: Env, userId: string, sourceId: string): Promise<void> {

@@ -15,6 +15,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { KEEPER_LATE, KEEPER_WAITS, type Trouble, WAITING } from "../packages/schema/src/keeper.ts";
 import { heldBy } from "./github.ts";
+import { trialTrouble } from "./trial-token.ts";
 
 const domain = (environment: Environment) =>
   environment === "production" ? "inkandwit.app" : "stage.inkandwit.app";
@@ -137,9 +138,23 @@ export async function look(
   const at = (host: string, path: string) =>
     `https://${host ? `${host}.` : ""}${domain(environment)}${path}`;
   const alerts: Alert[] = [];
+  const unknown: string[] = [];
   await Promise.all(
     Object.entries(PARTS).map(async ([host, { name, path, means }]) => {
-      if (await answers(at(host, path), fetchImpl, pause)) return;
+      const answer = await answers(at(host, path), fetchImpl, pause);
+      if (host === "members") {
+        // The web app's page carries the token that lets Chrome offer its tools (decision 1865).
+        const page = await answer?.text().catch(() => null);
+        const trouble = page ? trialTrouble(page) : null;
+        if (!page) unknown.push(`${environment}/trial`);
+        if (trouble)
+          alerts.push({
+            key: `${environment}/trial`,
+            title: `${inWords(environment)}: Chrome's trial token needs renewing`,
+            body: `${trouble} Without a good one the browser's own agent finds no tools in the web app. docs/cloud-setup.md, section 6, says how to get a new one and where it goes.`,
+          });
+      }
+      if (answer) return;
       alerts.push({
         key: `${environment}/away/${host || "site"}`,
         title: `${inWords(environment)}: ${name} does not answer`,
@@ -157,7 +172,7 @@ export async function look(
         title: `${inWords(environment)}: the keeper cannot say whether all is well`,
         body: `${at("keeper", "/status")} did not answer well three times in a row. ${PARTS.keeper?.means}`,
       });
-    return { alerts, unknown: [`${environment}/trouble/`] };
+    return { alerts, unknown: [...unknown, `${environment}/trouble/`] };
   }
   for (const { what, step } of told.troubles) {
     const words = Object.hasOwn(TROUBLE_WORDS, what) ? TROUBLE_WORDS[what] : undefined;
@@ -171,7 +186,7 @@ export async function look(
       body: words.body,
     });
   }
-  return { alerts, unknown: [] };
+  return { alerts, unknown };
 }
 
 export type GitHub = (method: string, path: string, body?: unknown) => Promise<unknown>;

@@ -57,13 +57,41 @@ export interface RestoreRequest {
   deleted?: boolean;
 }
 
-/** Of a member and never replaced: what was spent, what was asked, and what devices follow. */
-const NEVER_REPLACED = new Set(["changes", "usage", "run_scores", "data_requests"]);
+/** Of a member and never replaced, and why. What is missing of them is still put back. */
+const NEVER_REPLACED: Record<string, string> = {
+  changes: "What devices follow: it only grows",
+  usage: "What was spent stays spent",
+  run_scores: "What a run was worth, beside what it cost",
+  data_requests: "What a member asked of the owner, and the answer",
+};
+
 /**
- * Not put back for a member: links into an account, what is measured or made again, and how the
- * move of the library into its store went (the register's account of where the library is now).
+ * Of an account that is there: neither put back nor cleared (#834). What a member took away here
+ * leaves no line in the change log, so a restore cannot tell it from what was lost, and each of
+ * these opens something again. An account that was gone gets them from the backup: it has no other.
+ * A whole database gets them from the newest backup, whichever day the rest is from.
  */
-const NOT_FOR_A_MEMBER = new Set(["invites", "member_storage", "reembeds", "store_moves"]);
+const AS_THEY_ARE: Record<string, string> = {
+  credentials: "A passkey that was removed, as of a lost phone, must not open the account again",
+  identities: "The same for a Google account that was unlinked",
+  push_devices: "A device that was taken off must not hear of the library again",
+  push_sends: "When those devices were last told something",
+};
+
+/** Pages shared with the admin: a share that ended is never open again by a restore (#834). */
+const SHARES: Record<string, string> = {
+  reports: "A page is shared by its member alone, who can share it again",
+  report_marks: "Where such a share is, for a library in a store",
+};
+
+/** Not put back for a member, and why. */
+const NOT_FOR_A_MEMBER: Record<string, string> = {
+  ...SHARES,
+  invites: "Links into an account; the one it joined on comes back with an account that was gone",
+  member_storage: "Measured again",
+  reembeds: "Begun again by the restore itself",
+  store_moves: "How the library moved into its store: the register's word on where it is now",
+};
 
 /** Rows a restore may have to leave out: what was deleted for good while the backup ran. */
 const mayBeSkipped = (rows: number) => Math.max(20, rows / 1000);
@@ -133,15 +161,17 @@ export async function restore(
     const { aside: _, ...told } = done;
     return told;
   } catch (error) {
+    const reason = failure(error);
     await steps.do("failed", async () => {
       await env.KEEPER.prepare("UPDATE restores SET finished_at = ?, error = ? WHERE id = ?")
-        .bind(Date.now(), failure(error), instance)
+        .bind(Date.now(), reason, instance)
         .run();
       await forgetGone(env.KEEPER, instance);
     });
     // A test that failed leaves no copy of anybody's library behind either.
     if (kind === "test") await steps.do("empty after a failure", () => empty(env.TRIAL));
-    throw error;
+    // The run's own error is printed in a public log: it ends with the same words as the list.
+    throw new Error(reason);
   }
 }
 
@@ -176,12 +206,16 @@ async function readManifest(env: Env, id: string): Promise<Manifest> {
   return object.json<Manifest>();
 }
 
+/** A part's name where everybody can read it: the key of a store's copy holds an account's id. */
+const partOf = ({ key, last }: Chunk) =>
+  `${key.split("/").at(-2)}${key.includes("/stores/") ? " of a store" : ""}, up to row ${last}`;
+
 async function chunkLines(env: Env, chunk: Chunk): Promise<string[]> {
   const object = await env.BACKUPS.get(chunk.key);
-  if (!object) throw new Refused(`a part of the backup is missing: ${chunk.key}`);
+  if (!object) throw new Refused(`a part of the backup is missing: ${partOf(chunk)}`);
   const lines = await unpack(object.body);
   if ((await hashOf(lines)) !== chunk.hash)
-    throw new Refused(`a part of the backup was changed: ${chunk.key}`);
+    throw new Refused(`a part of the backup was changed: ${partOf(chunk)}`);
   return lines;
 }
 
@@ -547,17 +581,21 @@ async function database(
     // Which migrations ran is the new database's own to say.
     if (table.name in LEFT_OUT || table.name === "d1_migrations") continue;
     const library = moved.size > 0 && inStore(table.name);
+    // What a member closed since that day stays closed: the newest backup knows it, and the
+    // change log does not.
+    const latest = newer && (table.name in AS_THEY_ARE || table.name in SHARES) ? newer : null;
     const done = await fill(
       env,
       steps,
       db,
-      manifest,
+      latest ?? manifest,
       target,
       table,
       { existing: "replace", numbered: true },
       newer || library
         ? async (lines, from) => {
             const kept = library ? notOf(moved, lines, from) : lines;
+            if (latest) return withTheirRows(db, from, kept);
             return newer ? withoutGone(env.KEEPER, instance, from, kept) : kept;
           }
         : undefined,
@@ -600,6 +638,28 @@ async function database(
       ? { said: `stores that could not be asked whether a library lives in them: ${unasked}` }
       : {}),
   };
+}
+
+/**
+ * The newest backup's lines of a table whose account, and for a shared page whose item, the
+ * database has: one made since the day that came back is not there.
+ */
+async function withTheirRows(db: D1Database, from: Table, lines: string[]): Promise<string[]> {
+  let kept = lines;
+  for (const { column, table } of from.refs) {
+    const at = from.columns.findIndex((c) => c.name === column) + 1;
+    const pointsTo = (line: string) => (JSON.parse(line) as (string | null)[])[at] ?? null;
+    const { results } = await db
+      .prepare(`SELECT j.value AS id FROM json_each(?) j JOIN ${quoted(table)} t ON t.id = j.value`)
+      .bind(JSON.stringify([...new Set(kept.map(pointsTo))].filter((id) => id !== null)))
+      .all<{ id: string }>();
+    const there = new Set(results.map((row) => row.id));
+    kept = kept.filter((line) => {
+      const id = pointsTo(line);
+      return id === null || there.has(id);
+    });
+  }
+  return kept;
 }
 
 /** How often a store that does not answer is asked. */
@@ -749,7 +809,8 @@ async function register(env: Env, steps: Steps, manifest: Manifest): Promise<Out
                SELECT j.value, 'leaving', ?2, 0, ?2 FROM json_each(?1) j
                  JOIN users u ON u.id = j.value WHERE u.store = 'own'
                ON CONFLICT (user_id) DO UPDATE SET state = 'leaving', table_at = 0, row_at = 0,
-                 sums = '', tries = 0, lease_until = 0, touched_at = 0, turned_at = ?2,
+                 sums = '', tries = 0, lease_until = 0, asked_at = ?2, touched_at = 0,
+                 turned_at = ?2,
                  ended_at = NULL, reason = NULL`,
             )
             .bind(ids, Date.now()),
@@ -951,7 +1012,15 @@ async function member(
   });
 
   const tables = target.tables.filter(
-    (t) => isMembers(t) && !(t.name in LEFT_OUT) && !NOT_FOR_A_MEMBER.has(t.name),
+    (t) =>
+      isMembers(t) &&
+      !(t.name in LEFT_OUT) &&
+      !(t.name in NOT_FOR_A_MEMBER) &&
+      !(wasThere.here && t.name in AS_THEY_ARE),
+  );
+  // A share goes with the library it was of, though none comes back: it points to an item.
+  const cleared = target.tables.filter(
+    (t) => t.name in SHARES || (tables.includes(t) && !(t.name in NEVER_REPLACED)),
   );
   if (!request.deleted)
     for (let n = 1, after: string | null = ""; after !== null; n++) {
@@ -975,8 +1044,7 @@ async function member(
         .bind(id, Date.now())
         .run();
     });
-    for (const table of [...tables].reverse()) {
-      if (NEVER_REPLACED.has(table.name)) continue;
+    for (const table of [...cleared].reverse()) {
       await steps.do(`clear ${table.name}`, async () => {
         const statement = dbOf(table.name)
           .prepare(

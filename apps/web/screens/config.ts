@@ -8,7 +8,6 @@ export const config = {
   appName: "Ink & Wit",
   adminUrl: "https://admin.screens.test",
   siteUrl: "https://inkandwit.app",
-  webmcpTrialToken: undefined,
   // No cross-fade in the harness, so its pictures do not change (decision 522); a test turns it on.
   viewTransitions: localStorage.getItem("screens.transitions") === "on",
   serviceWorker: false,

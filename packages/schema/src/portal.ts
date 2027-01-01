@@ -863,6 +863,8 @@ export interface AdminApi {
 /** Whose libraries a press asks to be moved: the admin's own, or the next group of the others. */
 export const MOVES_ASKED = ["mine", "next"] as const;
 export type MovesAsked = (typeof MOVES_ASKED)[number];
+/** A move takes minutes: one that is open for longer than this has something wrong with it. */
+export const MOVE_STUCK_MS = 3600_000;
 /** How many libraries one press asks for. */
 export const MOVES_AT_ONCE = 10;
 /**
@@ -881,6 +883,8 @@ export interface PortalStores {
   places: { shared: number; moving: number; own: number };
   /** Moves that were asked for and have not ended. */
   open: number;
+  /** Of those, the ones asked for longer ago than `MOVE_STUCK_MS`. */
+  stuck: number;
   /** Libraries that do not say they live in a store and whose last move failed, by why. */
   failed: { reason: MoveFailure; libraries: number }[];
   /** Where the admin's own library lives, said as in `places`. */
