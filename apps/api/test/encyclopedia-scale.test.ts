@@ -6,7 +6,7 @@
 import { env } from "cloudflare:test";
 import { EncyclopediaIndex, PageList, SearchResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { MAX_TURNS } from "../src/agent/pi";
+import { MAX_TURNS } from "../src/agent/host";
 import {
   CHANGED_PER_UPKEEP,
   compilePrompt,
