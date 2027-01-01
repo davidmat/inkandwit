@@ -324,6 +324,11 @@ describe("search", () => {
     expect(tellingWords("How does Go handle the errors?")).toEqual(["go", "handle", "errors"]);
     // A query of small words only is about them.
     expect(tellingWords("to be or not to be")).toEqual(["to", "be", "or", "not"]);
+    // Small in German or Dutch, and what an English search is about.
+    expect(tellingWords("war and peace")).toEqual(["war", "peace"]);
+    expect(tellingWords("how to die well")).toEqual(["die", "well"]);
+    expect(tellingWords("Wie war das Wetter")).toEqual(["wetter"]);
+    expect(tellingWords("de prijs van een huis")).toEqual(["prijs", "huis"]);
     expect(
       ["queues", "libraries", "boxes", "printing", "glass", "status", "gas"].map(stem),
     ).toEqual(["queue", "librar", "box", "print", "glass", "status", "gas"]);

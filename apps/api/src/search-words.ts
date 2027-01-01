@@ -7,16 +7,19 @@
 /** At most this many words of a query are looked for. */
 const MOST_WORDS = 12;
 
-/**
- * Words that carry no subject, in the languages a library here mostly holds. A word that is small
- * in one language and not in another ("die") is left out only beside words that are not small.
- */
-const SMALL = new Set(
+const listed = (words: string): Set<string> => new Set(words.split(/\s+/).filter(Boolean));
+
+/** Words that carry no subject in English. */
+const SMALL_ENGLISH = listed(
   `a an and any are as at be been but by can could did do does doesn don for from get had has have he
   her his how i if in into is isn it its just like many me more most much my no not of on one or our
   out over she should so some such than that the their them then there these they this those to too
-  was we were what when where which who whom whose why will with would you your about
-  de het een en van ik te dat die in niet zijn is was op aan met als voor er maar om hem dan zou of
+  was we were what when where which who whom whose why will with would you your about`,
+);
+
+/** The same in Dutch, German, French, Spanish and Italian. */
+const SMALL_ELSEWHERE = listed(
+  `de het een en van ik te dat die in niet zijn is was op aan met als voor er maar om hem dan zou of
   wat mijn men dit zo door over ze zich bij ook tot je mij uit der daar naar heb hoe heeft hebben
   deze u want nog zal me zij nu ge geen omdat iets worden waarom welke wie waar wanneer kan
   der die das den dem des ein eine einer eines einem einen und oder aber ist sind war waren wird
@@ -28,9 +31,16 @@ const SMALL = new Set(
   el los las lo una unos unas del al y o pero es son era en por para con sin su sus como qué cómo
   cuándo dónde quién porque se no más
   il gli i uno della delle dei degli di da nel nella con per tra fra che chi come quando dove perché
-  sono è non si più`
-    .split(/\s+/)
-    .filter(Boolean),
+  sono è non si più`,
+);
+
+/**
+ * Small in one of those languages and a subject in English ("war and peace"). Each is left out only
+ * when another word of the search is surely of such a language ("wie war das Wetter").
+ */
+const SUBJECT_IN_ENGLISH = listed(
+  `war die man men hem den door want van hoe tot met comment pour par plus sans son sin era dove
+  come per`,
 );
 
 export const wordsOf = (q: string): string[] => q.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -38,7 +48,14 @@ export const wordsOf = (q: string): string[] => q.match(/[\p{L}\p{N}]+/gu) ?? []
 /** The words a query is about: without the small ones, unless it has no others. */
 export function tellingWords(q: string): string[] {
   const all = [...new Set(wordsOf(q).map((word) => word.toLowerCase()))];
-  const telling = all.filter((word) => !SMALL.has(word) && (word.length > 1 || /\d/.test(word)));
+  const elsewhere = all.some(
+    (word) =>
+      SMALL_ELSEWHERE.has(word) && !SMALL_ENGLISH.has(word) && !SUBJECT_IN_ENGLISH.has(word),
+  );
+  const small = (word: string) =>
+    SMALL_ENGLISH.has(word) ||
+    (SMALL_ELSEWHERE.has(word) && (elsewhere || !SUBJECT_IN_ENGLISH.has(word)));
+  const telling = all.filter((word) => !small(word) && (word.length > 1 || /\d/.test(word)));
   return (telling.length ? telling : all).slice(0, MOST_WORDS);
 }
 
