@@ -2,6 +2,7 @@
 -- in step with the stores after the database went back to an earlier moment (docs/backups.md). A
 -- CHECK is changed by making the table again under its own name (decision 1161); nothing points to
 -- it, and the keeper that runs until the deploy is over reads and writes the same columns.
+PRAGMA defer_foreign_keys = ON;
 CREATE TABLE restores_aside AS SELECT * FROM restores;
 DROP TABLE restores;
 CREATE TABLE restores (
