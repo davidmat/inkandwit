@@ -1,6 +1,7 @@
 /** The calls of the API for the subscriptions and their entries. */
 import { unwrap } from "@library/api-client";
 import {
+  type CheckSources,
   ConnectorList,
   Entry,
   EntryContent,
@@ -13,6 +14,7 @@ import {
   SourceDiscovery,
   SourceImport,
   SourceList,
+  SourcesChecked,
   type SourceUpdate,
 } from "@library/schema";
 import { type Core, json } from "./core";
@@ -27,7 +29,8 @@ export interface FeedsApi {
   /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
   makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
-  checkSource(id: string): Promise<void>;
+  /** Checks a source, a folder's sources or all of them now; answers which were asked for. */
+  checkSources(scope: CheckSources): Promise<SourcesChecked>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
   /** Saves an entry as an item. */
   saveEntry(id: string): Promise<EntrySaved>;
@@ -68,8 +71,8 @@ export const feedsApi = ({ client, id }: Core): FeedsApi => ({
   async unsubscribe(sourceId) {
     await unwrap(client.DELETE("/sources/{id}", id(sourceId)));
   },
-  async checkSource(sourceId) {
-    await unwrap(client.POST("/sources/{id}/check", id(sourceId)));
+  async checkSources(scope) {
+    return SourcesChecked.parse(await unwrap(client.POST("/sources/check", { body: json(scope) })));
   },
   async entries(query = {}) {
     const params = Object.fromEntries(

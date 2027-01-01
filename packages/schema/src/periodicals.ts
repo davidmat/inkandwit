@@ -191,6 +191,11 @@ export const Entry = z.object({
   expiresAt: z.number(),
   createdAt: z.number(),
   updatedAt: z.number(),
+  /**
+   * Its place in the list, newest first and then by `id`: the day it was published, or its arrival
+   * where that is not known (decision 1680). Missing only in answers kept from before it was sent.
+   */
+  sortAt: z.number().optional(),
 });
 export type Entry = z.infer<typeof Entry>;
 
@@ -310,6 +315,23 @@ export const SourceUpdate = z
   })
   .partial();
 export type SourceUpdate = z.infer<typeof SourceUpdate>;
+
+/**
+ * Body of `POST /sources/check`: one Source, the Sources of a folder, or all of them (decision
+ * 1681).
+ */
+export const CheckSources = z.object({
+  source: z.string().min(1).max(100).optional(),
+  folder: z.string().min(1).max(100).optional(),
+});
+export type CheckSources = z.infer<typeof CheckSources>;
+
+/**
+ * Answer of `POST /sources/check`: the Sources whose check was asked for. One checked a few
+ * minutes ago is left out, unless it was asked for by name.
+ */
+export const SourcesChecked = z.object({ sources: z.array(z.string()) });
+export type SourcesChecked = z.infer<typeof SourcesChecked>;
 
 /** Query of `POST /sources/import` and `GET /sources/export`: the connector whose list it is. */
 export const SourceListQuery = z.object({ kind: z.string().min(1).max(40) });

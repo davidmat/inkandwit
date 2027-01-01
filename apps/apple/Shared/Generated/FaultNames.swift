@@ -178,6 +178,7 @@ extension Fault {
         "POST /push/devices",
         "POST /push/devices/{id}/test",
         "POST /sources",
+        "POST /sources/check",
         "POST /sources/discover",
         "POST /sources/import",
         "POST /sources/make",

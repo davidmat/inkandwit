@@ -48,6 +48,32 @@ export const feedsScreens: Screen[] = [
     },
   },
   {
+    name: "periodicals-unsubscribe",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await showSources(page);
+      await page.getByRole("button", { name: /^More for Simon/ }).click();
+      await page.getByRole("button", { name: "Unsubscribe…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    // Entries that came while the list was open wait above it (decision 1681).
+    name: "periodicals-new",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".entry-row").first().waitFor();
+      await page.evaluate(() => localStorage.setItem("screens.arrived", "1"));
+      // The page looks no sooner than a second after it last did.
+      await page.waitForTimeout(1100);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.getByRole("button", { name: /^\d+ new entr/ }).waitFor();
+      await page.evaluate(() => localStorage.removeItem("screens.arrived"));
+    },
+  },
+  {
     name: "periodicals-content",
     path: "/periodicals",
     states: ["ready"],

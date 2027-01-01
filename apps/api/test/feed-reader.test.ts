@@ -12,6 +12,7 @@ import {
   Source,
   SourceImport,
   SourceList,
+  SourcesChecked,
 } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENTRY_LIFETIME_MS, runSchedule } from "../src/periodicals";
@@ -498,6 +499,59 @@ describe("sources", () => {
     const cleared = Source.parse(await (await patch({ title: "", folder: null })).json());
     expect(cleared).toMatchObject({ title: "Hostile Example", folder: null });
     expect((await patch({ content: "sometimes" })).status).toBe(400);
+  });
+
+  it("checks a folder's sources or all of them in one request, and not again a moment later", async () => {
+    const { id: member, cookie } = await createUser();
+    const names = ["a", "b", "c"];
+    const at = Date.now();
+    for (const name of names) {
+      await testEnv.DB.prepare(
+        "INSERT INTO sources (id, user_id, kind, address, settings, folder, last_checked_at, next_check_at, created_at, updated_at) VALUES (?, ?, 'feed', ?, '{}', ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          `${member}-${name}`,
+          member,
+          `https://${name}.example.org/feed`,
+          name === "c" ? null : "Engineering",
+          // The second was checked a minute ago, the others an hour ago.
+          at - (name === "b" ? 60_000 : 3600_000),
+          at,
+          at,
+          at,
+        )
+        .run();
+    }
+    const sent: PipelineMessage[] = [];
+    const environment = {
+      ...testEnv,
+      INGEST: {
+        async sendBatch(messages: Iterable<{ body: PipelineMessage }>) {
+          for (const message of messages) sent.push(message.body);
+        },
+      } as unknown as Queue,
+    };
+    const check = async (body: unknown) => {
+      const response = await call(
+        "/sources/check",
+        { method: "POST", cookie, body: JSON.stringify(body) },
+        environment,
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await check({ folder: "Engineering" })).toEqual({
+      status: 202,
+      body: { sources: [`${member}-a`] },
+    });
+    const all = await check({});
+    expect(SourcesChecked.parse(all.body).sources.sort()).toEqual([`${member}-a`, `${member}-c`]);
+    // One asked for by name is always checked.
+    expect(await check({ source: `${member}-b` })).toMatchObject({
+      status: 202,
+      body: { sources: [`${member}-b`] },
+    });
+    expect((await check({ source: "nobody's" })).status).toBe(404);
+    expect(sent).toHaveLength(4);
   });
 
   it("imports a Feedbin OPML export with its folders, and exports it back", async () => {

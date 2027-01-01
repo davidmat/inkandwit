@@ -1981,6 +1981,22 @@
           "failed"
         ]
       },
+      "CheckSources": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "Citation": {
         "type": "object",
         "properties": {
@@ -3262,6 +3278,9 @@
             "type": "number"
           },
           "updatedAt": {
+            "type": "number"
+          },
+          "sortAt": {
             "type": "number"
           }
         },
@@ -8197,6 +8216,21 @@
           "note",
           "item"
         ]
+      },
+      "SourcesChecked": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "additionalProperties": false
       },
       "SourceStatus": {
         "type": "string",
@@ -13470,6 +13504,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SourceDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/check": {
+      "post": {
+        "operationId": "checkSources",
+        "summary": "Checks a source, a folder's sources or all of them now",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesChecked"
                 }
               }
             }

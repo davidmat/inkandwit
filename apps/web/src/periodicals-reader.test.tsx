@@ -547,7 +547,7 @@ describe("Feeds, the feed reader", () => {
       render(
         <Periodicals
           at="/periodicals?view=all"
-          api={api({ entries, checkSource: async () => {} } as Partial<Api>)}
+          api={api({ entries, checkSources: async () => ({ sources: ["s1"] }) } as Partial<Api>)}
         />,
       );
       const list = await screen.findByRole("list", { name: "Entries" });
@@ -889,13 +889,13 @@ describe("Feeds, the feed reader", () => {
   it("checks the list's sources for new entries with r", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const checkSource = vi.fn(async () => {});
+      const checkSources = vi.fn(async () => ({ sources: ["s1", "s2"] }));
       const entries = vi.fn(async () => ({ entries: [entry()], next: null }));
       render(
         <Periodicals
           api={api({
             sources: async () => ({ sources: [source(), source({ id: "s2", title: "Other" })] }),
-            checkSource,
+            checkSources,
             entries,
           })}
         />,
@@ -904,7 +904,7 @@ describe("Feeds, the feed reader", () => {
       await screen.findByRole("link", { name: /^Other/ });
       const before = entries.mock.calls.length;
       key("r");
-      await waitFor(() => expect(checkSource).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(checkSources.mock.calls).toEqual([[{}]]));
       // The list is read again once the checks had time to run.
       await act(async () => {
         await Promise.resolve();

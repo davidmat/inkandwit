@@ -86,6 +86,8 @@ export function PeriodicalsArticle({
   actions,
   onEntry,
   onePane = false,
+  wait = 0,
+  onBack,
   navigate,
   entryError = null,
   onRetryEntry,
@@ -112,6 +114,13 @@ export function PeriodicalsArticle({
   onEntry: (entry: Entry) => void;
   /** The article is the only pane shown (a phone, an upright tablet): the page scrolls, not it. */
   onePane?: boolean;
+  /**
+   * How long the entry has to stay open before its article is asked for: along a list passed at
+   * speed, each one would make the server read a page nobody looks at (decision 1685).
+   */
+  wait?: number;
+  /** Back to the list, as it was left (one pane). */
+  onBack?: () => void;
   navigate: (href: string) => void;
 }) {
   // Where the article is its own screen and the page scrolls, the phone's bars step away.
@@ -148,6 +157,8 @@ export function PeriodicalsArticle({
     return c;
   }, []);
 
+  const waits = useRef(wait);
+  waits.current = wait;
   const setting = source?.content;
   const kind = entry?.contentKind;
   const known = entry !== null && entry.id === entryId;
@@ -164,36 +175,41 @@ export function PeriodicalsArticle({
     setExpired(false);
     setActionError(null);
     setSelected(false);
+    setFetchingPage(false);
     const failed = (error: unknown) => {
       if (!live) return;
       if (error instanceof ApiError && error.status === 410) setExpired(true);
       else setLoadError((error as Error).message);
     };
-    if (firstOrigin(setting, kind) === "page") {
-      setFetchingPage(true);
-      // The feed's version is only a stand-in while the page is read: if it fails, the page
-      // request decides what is shown (it reports its own failure, expiry included).
-      api.entryContent(entryId, "feed").then(
-        (feed) => {
-          if (!live) return;
-          keep(feed);
-          if (!pageDone) setContent(feed);
-        },
-        () => {},
-      );
-      api
-        .entryContent(entryId, "auto")
-        .then((page) => {
-          pageDone = true;
-          if (live) setContent(keep(page));
-        }, failed)
-        .finally(() => live && setFetchingPage(false));
-    } else {
-      setFetchingPage(false);
-      api.entryContent(entryId, "auto").then((c) => live && setContent(keep(c)), failed);
-    }
+    const load = () => {
+      if (firstOrigin(setting, kind) === "page") {
+        setFetchingPage(true);
+        // The feed's version is only a stand-in while the page is read: if it fails, the page
+        // request decides what is shown (it reports its own failure, expiry included).
+        api.entryContent(entryId, "feed").then(
+          (feed) => {
+            if (!live) return;
+            keep(feed);
+            if (!pageDone) setContent(feed);
+          },
+          () => {},
+        );
+        api
+          .entryContent(entryId, "auto")
+          .then((page) => {
+            pageDone = true;
+            if (live) setContent(keep(page));
+          }, failed)
+          .finally(() => live && setFetchingPage(false));
+      } else {
+        api.entryContent(entryId, "auto").then((c) => live && setContent(keep(c)), failed);
+      }
+    };
+    const timer = waits.current ? setTimeout(load, waits.current) : null;
+    if (timer === null) load();
     return () => {
       live = false;
+      if (timer !== null) clearTimeout(timer);
     };
   }, [api, entryId, known, kind, setting, sourcesKnown, attempt, keep]);
 
@@ -307,7 +323,17 @@ export function PeriodicalsArticle({
   return (
     <article ref={pane} className="feed-article" aria-label="Entry">
       <nav className="reader-bar feed-bar" aria-label="Entry">
-        <a className="icon-button feed-back" href={listHref} aria-label="Back to the list">
+        <a
+          className="icon-button feed-back"
+          href={listHref}
+          aria-label="Back to the list"
+          onClick={(event) => {
+            // A click that opens a tab of its own is the browser's.
+            if (!onBack || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onBack();
+          }}
+        >
           <Icon name="back" size={18} />
         </a>
         {entry && compact ? (
@@ -442,7 +468,7 @@ export function PeriodicalsArticle({
               <SourceIcon url={source?.iconUrl ?? null} name={sourceName} />
               <span>{sourceName}</span>
             </p>
-            <h1>
+            <h1 tabIndex={-1}>
               <a href={entry.url} target="_blank" rel="noopener noreferrer">
                 {entry.title ?? entry.url}
               </a>

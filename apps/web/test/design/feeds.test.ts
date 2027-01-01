@@ -137,6 +137,44 @@ describe("Feeds has room to read (#357, #376)", () => {
   });
 });
 
+describe("Feeds keeps its place on a phone (#906, #909)", () => {
+  it("goes back to where the list was, by its own Back and by the browser's", async () => {
+    const page = await harness.open(named("periodicals-all"), "phone", "light", "ready");
+    try {
+      await page.setViewportSize({ width: 390, height: 500 });
+      const row = page.locator(".entry-row").nth(5);
+      for (const back of ["the page's", "the browser's"]) {
+        await row.scrollIntoViewIfNeeded();
+        const [at, id] = [
+          await page.evaluate(() => window.scrollY),
+          await row.getAttribute("data-entry"),
+        ];
+        expect(at, "the list is scrolled").toBeGreaterThan(100);
+        await row.locator(".item-title").click();
+        await page.waitForFunction(() => document.activeElement?.tagName === "H1");
+        if (back === "the page's")
+          await page.getByRole("link", { name: "Back to the list" }).click();
+        else await page.goBack();
+        await row.waitFor();
+        await page.waitForFunction(
+          (entry) =>
+            document.activeElement?.closest("[data-entry]")?.getAttribute("data-entry") === entry,
+          id,
+        );
+        // A frame for the router, which scrolls to the top after a move of its own.
+        await page.waitForTimeout(200);
+        const now = await page.evaluate(() => window.scrollY);
+        expect(Math.abs(now - at), `${back} back: how far the list moved`).toBeLessThan(220);
+        const box = await row.boundingBox();
+        expect(box?.y ?? -1, `${back} back: the row is in sight`).toBeGreaterThan(0);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(500);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("Feeds, screen by screen (#469)", () => {
   it("says once that nothing could be loaded, and keeps an imported feed's name whole on a phone", async () => {
     // Nothing of Feeds answers: its title over one failure with one Try again, at the

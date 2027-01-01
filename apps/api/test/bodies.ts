@@ -67,6 +67,7 @@ export const BODIES: Record<
   subscribe: () => ({
     body: { kind: "rss", address: "https://example.com/bob.xml", settings: {} },
   }),
+  checkSources: (a) => ({ body: { source: a.source }, outcome: "not found" }),
   importSources: () => ({ body: null }),
   updateSource: () => ({ body: { name: "Bob's name" } }),
   markAllRead: (a) => ({ body: { source: a.source, before: Date.now() + 86_400_000 } }),

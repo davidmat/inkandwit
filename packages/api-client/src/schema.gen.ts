@@ -1343,6 +1343,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a source, a folder's sources or all of them now */
+        post: operations["checkSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/import": {
         parameters: {
             query?: never;
@@ -2822,6 +2839,10 @@ export interface components {
         };
         /** @enum {string} */
         ChatStatus: "pending" | "answering" | "done" | "failed";
+        CheckSources: {
+            source?: string;
+            folder?: string;
+        };
         Citation: {
             /** @enum {string} */
             type: "item" | "highlight" | "page";
@@ -3104,6 +3125,7 @@ export interface components {
             expiresAt: number;
             createdAt: number;
             updatedAt: number;
+            sortAt?: number;
         };
         EntryContent: {
             entryId: string;
@@ -4160,6 +4182,9 @@ export interface components {
         };
         /** @enum {string} */
         SourceRefType: "highlight" | "note" | "item";
+        SourcesChecked: {
+            sources: string[];
+        };
         /** @enum {string} */
         SourceStatus: "pending" | "ok" | "failing";
         SourceUpdate: {
@@ -7355,6 +7380,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceDiscovery"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    source?: string;
+                    folder?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesChecked"];
                 };
             };
             /** @description The request failed; `error` says why. */

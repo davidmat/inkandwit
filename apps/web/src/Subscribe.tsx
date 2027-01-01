@@ -1,7 +1,7 @@
 import type { ConnectorInfo, SourceDiscovery } from "@library/schema";
 import { type FormEvent, useId, useState } from "react";
 import type { Api } from "./api";
-import { Dialog, Loading } from "./Layout";
+import { Dialog, Failure, Loading } from "./Layout";
 import { Time } from "./when";
 
 type Found = SourceDiscovery["sources"][number];
@@ -17,11 +17,16 @@ type Found = SourceDiscovery["sources"][number];
 export function SubscribeDialog({
   api,
   connectors,
+  problem = null,
+  onRetry,
   onClose,
   onSubscribed,
 }: {
   api: Api;
   connectors: ConnectorInfo[];
+  /** Why the kinds of source could not be read, and the way to try again. */
+  problem?: string | null;
+  onRetry?: () => void;
   onClose: () => void;
   /** After each successful press: the subscriptions changed. */
   onSubscribed: () => Promise<unknown>;
@@ -49,7 +54,11 @@ export function SubscribeDialog({
   if (!connector)
     return (
       <Dialog title="Subscribe" onClose={onClose}>
-        <Loading rows={2} />
+        {problem ? (
+          <Failure message={problem} {...(onRetry ? { onRetry } : {})} />
+        ) : (
+          <Loading rows={2} />
+        )}
       </Dialog>
     );
 

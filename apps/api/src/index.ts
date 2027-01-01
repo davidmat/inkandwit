@@ -16,6 +16,7 @@ import {
   type ChatSaved,
   ChatSend,
   type ChatSent,
+  CheckSources,
   ClientError,
   type CollectionDetail,
   type CollectionList,
@@ -76,6 +77,7 @@ import {
   type SourceImport,
   type SourceList,
   SourceListQuery,
+  type SourcesChecked,
   SourceUpdate,
   Subscribe,
   type SyncPage,
@@ -1287,6 +1289,19 @@ api.post("/sources/make", async (c) => {
 const MAX_LIST_FILE_BYTES = 2_000_000;
 
 /**
+ * Checks a folder's sources or all of them now, as one request (decision 1681): a list of hundreds
+ * of feeds asked for one by one would use up the member's minute.
+ */
+api.post("/sources/check", async (c) => {
+  const body = CheckSources.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).sourcesToCheck(body.data);
+  if (body.data.source && !sources.length) return c.json({ error: "not found" }, 404);
+  await queueChecks(c.env, c.var.userId, sources);
+  return c.json({ sources } satisfies SourcesChecked, 202);
+});
+
+/**
  * Imports a connector's list of subscriptions (OPML for feeds, decision 438): each one not yet
  * followed is subscribed to with its name and folder, and its first check is queued.
  */
@@ -1300,14 +1315,7 @@ api.post("/sources/import", async (c) => {
   if (text === null) return c.json({ error: "the file is too large" }, 413);
   const result = await new Periodicals(c.env.DB, c.var.userId).importList(query.data.kind, text);
   if ("error" in result) return c.json({ error: result.error }, 422);
-  // First checks go out a hundred at a time (a queue batch's limit).
-  for (let i = 0; i < result.created.length; i += 100) {
-    await c.env.INGEST.sendBatch(
-      result.created.slice(i, i + 100).map((sourceId) => ({
-        body: { stage: "check", userId: c.var.userId, sourceId } satisfies PipelineMessage,
-      })),
-    ).catch(() => {});
-  }
+  await queueChecks(c.env, c.var.userId, result.created);
   return c.json({ sources: result.sources } satisfies SourceImport);
 });
 
@@ -2098,6 +2106,17 @@ async function queueCheck(env: Env, userId: string, sourceId: string): Promise<v
   await env.INGEST.send({ stage: "check", userId, sourceId } satisfies PipelineMessage).catch(
     () => {},
   );
+}
+
+/** Asks the queue to check many sources, a hundred at a time (a queue batch's limit). */
+async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promise<void> {
+  for (let i = 0; i < sourceIds.length; i += 100) {
+    await env.INGEST.sendBatch(
+      sourceIds.slice(i, i + 100).map((sourceId) => ({
+        body: { stage: "check", userId, sourceId } satisfies PipelineMessage,
+      })),
+    ).catch(() => {});
+  }
 }
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */

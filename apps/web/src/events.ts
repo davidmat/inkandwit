@@ -21,3 +21,11 @@ export const ADD = "library:add";
 export function askToAdd() {
   window.dispatchEvent(new Event(ADD));
 }
+
+/** Sent by Feeds with how many entries are unread, so the sidebar's count follows unasked. */
+export const UNREAD = "library:unread";
+
+/** Tells the sidebar how many entries of Feeds are unread, which the page has just worked out. */
+export function unreadChanged(total: number) {
+  window.dispatchEvent(new CustomEvent<number>(UNREAD, { detail: total }));
+}

@@ -258,6 +258,37 @@
   padding: 0 14px;
 }
 
+.feed-list-actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.feed-list-actions button {
+  margin: 0;
+}
+
+/* As tall as the button beside it. */
+.feed-list-actions .icon-button {
+  height: 32px;
+  min-height: 32px;
+  width: 32px;
+}
+
+/* While the sources are being checked. */
+@media (prefers-reduced-motion: no-preference) {
+  .feed-list-actions [aria-busy="true"] svg {
+    animation: feed-refresh 1s linear infinite;
+  }
+}
+
+@keyframes feed-refresh {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 .feed-list-head h2 {
   font-size: var(--text-title);
   margin: 0;
@@ -308,6 +339,12 @@
   margin: 16px 14px;
 }
 
+/* What came while the list was open waits above it until it is asked for (decision 1681). */
+.new-entries button {
+  display: block;
+  margin: 12px auto 8px;
+}
+
 .entry-rows {
   list-style: none;
   margin: 0;
@@ -316,6 +353,10 @@
 
 .entry-rows > li.entry-row {
   border-bottom: 1px solid var(--hairline);
+  /* A row out of sight is not laid out, so a list of a thousand rows opens an entry as fast as
+     one of fifty; its height is kept once it was seen (decision 1684). */
+  contain-intrinsic-size: auto 96px;
+  content-visibility: auto;
   padding: 10px 14px 12px 24px;
   position: relative;
 }
@@ -456,6 +497,11 @@
   font-size: var(--text-display-l);
   letter-spacing: -0.035em;
   line-height: 0.98;
+}
+
+/* It takes the focus when the entry opens, so a screen reader starts there; it is no control. */
+.feed-article-header h1:focus {
+  outline: none;
 }
 
 .feed-article-header h1 a {

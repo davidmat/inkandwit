@@ -14,7 +14,7 @@ import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
 import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
-import { ADD, CARDS_CHANGED, CHANGED } from "./events";
+import { ADD, CARDS_CHANGED, CHANGED, UNREAD } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
@@ -295,6 +295,9 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
     window.addEventListener("library:saved", load);
     window.addEventListener(CHANGED, load);
     window.addEventListener(CARDS_CHANGED, loadCards);
+    // Feeds says how many entries are unread as they are read: nothing is asked for it (#913).
+    const onUnread = (event: Event) => set({ unread: (event as CustomEvent<number>).detail });
+    window.addEventListener(UNREAD, onUnread);
     return () => {
       live = false;
       clearInterval(timer);
@@ -302,6 +305,7 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
       window.removeEventListener("library:saved", load);
       window.removeEventListener(CHANGED, load);
       window.removeEventListener(CARDS_CHANGED, loadCards);
+      window.removeEventListener(UNREAD, onUnread);
     };
   }, [api, me]);
   return counts;

@@ -10,6 +10,7 @@
 import { blockWords, feedBlocks, withRoomForDrawings } from "@library/extractor/server";
 import type {
   Block,
+  CheckSources,
   ContentKind,
   Enclosure,
   Entry,
@@ -173,6 +174,7 @@ export function toEntry(row: EntryRow): Entry {
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    sortAt: row.sort_at,
   };
 }
 
@@ -226,6 +228,23 @@ export class Periodicals {
       .bind(at, this.userId, id)
       .first<SourceRow>();
     return row ? toSource(row) : null;
+  }
+
+  /**
+   * The sources a check is asked for now: the one named, or those of a folder or all of them
+   * without the ones checked in the last `FORCED_CHECK_GAP_MS`, the longest unchecked first.
+   */
+  async sourcesToCheck(scope: CheckSources, at = now()): Promise<string[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id FROM sources WHERE user_id = ?1 AND deleted_at IS NULL
+           AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR folder = ?3)
+           AND (?2 IS NOT NULL OR COALESCE(last_checked_at, 0) <= ?4)
+         ORDER BY COALESCE(last_checked_at, 0), id`,
+      )
+      .bind(this.userId, scope.source ?? null, scope.folder ?? null, at - FORCED_CHECK_GAP_MS)
+      .all<{ id: string }>();
+    return results.map((row) => row.id);
   }
 
   /**
