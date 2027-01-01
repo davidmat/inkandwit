@@ -5,7 +5,8 @@
  * stages: no model and no Browser Rendering, so reading Feeds costs nothing. The feed's HTML
  * is never stored and never sent; the answer is always blocks.
  */
-import { blockWords, extract } from "@library/extractor/server";
+import { blockedText, blockWords, botWall, extract } from "@library/extractor/server";
+import { contentText } from "@library/reader/text";
 import {
   type Block,
   type ContentOrigin,
@@ -189,6 +190,8 @@ export async function readPage(
   } catch (error) {
     return { error: error instanceof PageError ? error.message : "The page could not be reached" };
   }
+  // A block page some sites serve as if it were the page (decision 1380).
+  if (botWall(html)) return { error: BLOCKED_PAGE };
   let extraction: Awaited<ReturnType<typeof extract>>;
   try {
     extraction = await extract({
@@ -199,6 +202,7 @@ export async function readPage(
   } catch {
     return { error: "The page could not be read" };
   }
+  if (blockedText(contentText(extraction.blocks))) return { error: BLOCKED_PAGE };
   const accepted = extraction.trace.some((t) => t.outcome === "accepted");
   if (!accepted || !extraction.blocks.length)
     return { error: "The page has no article the reader could find" };
@@ -217,6 +221,8 @@ function withoutTitle(blocks: Block[], titles: (string | null)[]): Block[] {
   const heading = same(inlineText(first.content));
   return titles.some((t) => t && same(t) === heading) ? rest : blocks;
 }
+
+const BLOCKED_PAGE = "The site answered with a bot check instead of the page";
 
 class PageError extends Error {}
 

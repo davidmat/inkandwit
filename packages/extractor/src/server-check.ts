@@ -6,6 +6,8 @@ import type * as Declared from "./server";
 export const extract: typeof Declared.extract = Implemented.extract;
 export const STAGES: typeof Declared.STAGES = Implemented.STAGES;
 export const botWall: typeof Declared.botWall = Implemented.botWall;
+export const blockedText: typeof Declared.blockedText = Implemented.blockedText;
+export const isShortPage: typeof Declared.isShortPage = Implemented.isShortPage;
 export const repairInput: typeof Declared.repairInput = Implemented.repairInput;
 export const feedBlocks: typeof Declared.feedBlocks = Implemented.feedBlocks;
 export const EMBED_HOSTS: typeof Declared.EMBED_HOSTS = Implemented.EMBED_HOSTS;

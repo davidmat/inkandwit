@@ -217,6 +217,38 @@ describe("server fetch behind a bot wall", () => {
     );
   });
 
+  const answered = (status: number, result: string) => ({
+    quickAction: vi.fn(async () => Response.json({ success: true, result, meta: { status } })),
+  });
+  const refusal = "<html><body><h1>Not today</h1><p>This page is not for you.</p></body></html>";
+  const refusedFetch = (status: number, result: string) =>
+    fetchPage(
+      { BROWSER: answered(status, result) as never, DB: env.DB },
+      "https://www.example-news.com/a.html",
+      async () => new Response(refusal, { status }),
+    );
+
+  it("never keeps a refusal in words no wall uses, and says how to save the page (#694)", async () => {
+    await expect(refusedFetch(403, refusal)).rejects.toBeInstanceOf(StageSkipped);
+    await expect(refusedFetch(403, refusal)).rejects.toThrow(
+      /^example-news\.com refused to give .*Chrome extension.*Safari on your iPhone/,
+    );
+  });
+
+  it("tries again when the site asks to be asked less", async () => {
+    await expect(refusedFetch(429, refusal)).rejects.not.toBeInstanceOf(StageSkipped);
+    await expect(refusedFetch(429, refusal)).rejects.toThrow(/could not fetch/);
+  });
+
+  it("keeps a whole page whatever status the site gives it", async () => {
+    expect(
+      await refusedFetch(
+        403,
+        longPage.replace("</article>", `${"<p>More of it. </p>".repeat(60)}</article>`),
+      ),
+    ).toContain("More of it");
+  });
+
   it("fails at once when rendering answers that it could not load the page", async () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: false }, { status: 422 })),
