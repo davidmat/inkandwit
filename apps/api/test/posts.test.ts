@@ -206,6 +206,14 @@ describe("a post on a Mastodon server", () => {
     expect(other.asked).toHaveLength(asked);
   });
 
+  it("waits for a server that is busy only when the address is surely a post's", async () => {
+    const busy = { fetch: async () => new Response("busy", { status: 503 }) };
+    expect(await postsCapture(env.DB, `${SERVER}/@ada/2024`, busy)).toBeNull();
+    const post = `${SERVER}/@ada/113320000000000001`;
+    await expect(postsCapture(env.DB, post, busy)).rejects.toBeInstanceOf(TryLater);
+    expect(await postsCapture(env.DB, post, { ...busy, last: true })).toBeNull();
+  });
+
   it("never asks a server that is not on a public host", async () => {
     const { asked, fetch } = service({});
     expect(await postsCapture(env.DB, "http://127.0.0.1/@ada/5", { fetch })).toBeNull();

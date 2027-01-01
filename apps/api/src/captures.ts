@@ -3,7 +3,7 @@
  * article as its own item and links the thread to it (decision 14), as a `links_to` link decided
  * by the capture itself, not by a model.
  */
-import { type Block, blueskyPost, type Inline, type Item, serverPost } from "@library/schema";
+import { type Block, blueskyPost, type Inline, type Item, surelyServerPost } from "@library/schema";
 import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
 import { DayFull } from "./fair-use";
@@ -15,13 +15,6 @@ export const MAX_THREAD_ARTICLES = 3;
 const LINKS_TO = "rel-links-to";
 /** Hosts that are X itself or its media: mentions, hashtags, other posts and images. */
 const X_HOSTS = /(^|\.)(x\.com|twitter\.com|twimg\.com)$/i;
-
-/**
- * Whether an address is a Mastodon server's post without asking it: the address alone is a guess
- * (`/@author/2024` may be an article), but the servers number posts by the time in milliseconds
- * and 16 bits more, which is 17 digits or longer since 2016.
- */
-const surelyPost = (url: URL) => (serverPost(url)?.length ?? 0) >= 17;
 
 /**
  * The articles a thread links to: web links in the author's own posts, not in quoted posts, in
@@ -40,7 +33,7 @@ export function threadArticleLinks(blocks: Block[]): { url: string; text: string
       }
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
       if (X_HOSTS.test(url.hostname)) continue;
-      if (blueskyPost(url) || surelyPost(url)) continue;
+      if (blueskyPost(url) || surelyServerPost(url)) continue;
       url.hash = "";
       if (!found.has(url.href)) found.set(url.href, inline.text.trim());
     }

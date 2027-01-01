@@ -6,7 +6,7 @@
  * extractor reads (`site-posts`). The one place either is called; it only ever reads.
  */
 import { postTitle, xSize, xVideoHtml } from "@library/extractor/server";
-import { blueskyPost, serverPost } from "@library/schema";
+import { blueskyPost, serverPost, surelyServerPost } from "@library/schema";
 import { FetchError, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { StageSkipped } from "../media";
 import { retryAfter, SAVE_IT_YOURSELF, TryLater } from "../what-came";
@@ -77,9 +77,16 @@ export async function postsCapture(
   if (!(await integrationOn(db, "posts"))) return null;
   try {
     const thread = bluesky
-      ? await blueskyThread((query) => ask(db, `${BLUESKY}?${query}`, fetchImpl, true), bluesky)
+      ? await blueskyThread(
+          (query) => ask(db, `${BLUESKY}?${query}`, fetchImpl, { counted: true, waits: true }),
+          bluesky,
+        )
       : await serverThread(
-          (path) => ask(db, `https://${url.host}/api/v1/statuses/${path}`, fetchImpl, false),
+          (path) =>
+            ask(db, `https://${url.host}/api/v1/statuses/${path}`, fetchImpl, {
+              counted: false,
+              waits: surelyServerPost(url),
+            }),
           number as string,
         );
     return thread && page(thread, address);
@@ -95,13 +102,14 @@ type Answer = { ok: true; body: unknown } | { ok: false; status: number };
 
 /**
  * One question, on the service's record. `counted` says its failures are the service's: one
- * Mastodon server of thousands that is down says nothing about the others.
+ * Mastodon server of thousands that is down says nothing about the others. `waits` says that a
+ * service which is busy is asked again later: a host that may be no such server is read as a page.
  */
 async function ask(
   db: D1Database,
   address: string,
   fetchImpl: Fetch,
-  counted: boolean,
+  { counted, waits }: { counted: boolean; waits: boolean },
 ): Promise<Answer> {
   const started = Date.now();
   const record = (failure: Parameters<typeof recordCall>[3]) =>
@@ -124,7 +132,8 @@ async function ask(
   await record(status === 400 || status === 404 ? null : failureOfStatus(status));
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    if (passes) throw new TryLater(`the post's server answered ${status}`, retryAfter(response));
+    if (passes && waits)
+      throw new TryLater(`the post's server answered ${status}`, retryAfter(response));
     return { ok: false, status };
   }
   try {

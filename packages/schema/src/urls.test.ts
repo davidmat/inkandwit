@@ -10,6 +10,7 @@ import {
   platformVideoStart,
   serverPost,
   sharedAddress,
+  surelyServerPost,
   withoutFragment,
   xPost,
   youtubePlaylistPage,
@@ -275,5 +276,7 @@ describe("posts of other services (issue #1123)", () => {
       "/ada/123",
     ])
       expect(serverPost(at(path, "social.example")), path).toBeNull();
+    expect(surelyServerPost(at("/@ada/113320000000000001", "social.example"))).toBe(true);
+    expect(surelyServerPost(at("/@ada/2024", "social.example"))).toBe(false);
   });
 });

@@ -147,6 +147,15 @@ export function serverPost(url: URL): string | null {
   return /^\/@[\w.-]{1,64}(?:@[\w.-]{1,253})?\/(\d{1,24})\/?$/.exec(url.pathname)?.[1] ?? null;
 }
 
+/**
+ * Whether an address is a Mastodon server's post without asking it. The servers number posts by
+ * the time in milliseconds and 16 bits more, which has been 17 digits or longer since 2016, and
+ * an article's address (`/@author/2024`) holds no such number.
+ */
+export function surelyServerPost(url: URL): boolean {
+  return (serverPost(url)?.length ?? 0) >= 17;
+}
+
 /** First parts of github.com's own addresses, which look like an owner's name and are none. */
 const GITHUB_PAGES = new Set(
   `about account apps codespaces collections contact customer-stories enterprise enterprises events
