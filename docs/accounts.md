@@ -193,7 +193,7 @@ An account is signed in to with a passkey, with a Google account, or with either
 A change needs a check of who you are in the last 10 minutes, as changing the e-mail address does (decision 817):
 
 - While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
-- An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for.
+- An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for. A passkey made with a link by e-mail counts as one only after its seven days ([Lost your passkey](#lost-your-passkey), decision 1490): until then the account goes on confirming with Google, and can remove that passkey.
 
 The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
 
@@ -244,7 +244,7 @@ What to know:
 - A link goes to the address the account has confirmed, and stops working the moment the account confirms another: a mailbox the member moved away from opens nothing. The new address can ask for a link at once.
 - An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
 - The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.
-- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
+- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. An account that signs in with Google alone does the same after confirming with Google. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
 
 ## The first account of an environment
 
