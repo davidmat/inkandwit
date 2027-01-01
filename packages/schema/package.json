@@ -7,10 +7,12 @@
     ".": "./src/index.ts",
     "./urls": "./src/urls.ts",
     "./inline": "./src/inline.ts",
+    "./enclosures": "./src/enclosures.ts",
     "./logs": "./src/logs.ts",
     "./places": "./src/places.ts",
     "./table-places": "./src/table-places.ts",
     "./fetch": "./src/fetch.ts",
+    "./robot": "./src/robot.ts",
     "./contract": "./src/contract.ts",
     "./openapi": "./src/openapi.ts"
   },

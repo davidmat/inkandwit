@@ -49,7 +49,7 @@ const said = (start: number, text: string): Block => ({
 });
 
 /** A poster drawn here, so a test asks no site for a picture. */
-const poster = (words: string) =>
+export const poster = (words: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
   )}`;

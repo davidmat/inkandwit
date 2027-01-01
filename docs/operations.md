@@ -79,6 +79,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
 | Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
 | Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
+| Feeds made from pages | At least one that somebody reads has found or reached nothing for a week | **Feeds** in the portal, failing ones first: read the page now, repair the recipe, or pause or delete the feed |
 | Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |

@@ -127,7 +127,8 @@ export function itemTypeForUrl(input: string): ItemType {
 }
 
 /** Query parameters that only track where a visitor came from. */
-const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si)$/i;
+export const TRACKING =
+  /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si)$/i;
 
 /** What a fragment says to the page's own script: all of it but a browser's text directive. */
 function fragment(url: URL): string {
@@ -261,7 +262,7 @@ export function captureOrigin(capture: {
 }
 
 /** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
-function withoutTrailingSlashes(path: string): string {
+export function withoutTrailingSlashes(path: string): string {
   let end = path.length;
   while (end > 0 && path[end - 1] === "/") end--;
   return path.slice(0, end);

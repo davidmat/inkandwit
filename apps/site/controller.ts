@@ -68,6 +68,11 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
     c
       ? `Write to ${mail(c)}. Say what you did, what happened, and whether it was on the web or on your iPhone. You get an answer from the person who runs Ink &amp; Wit.`
       : "There is no public address yet. A member can ask in the app, under Your data in Membership.",
+  // The page for the owner of a site that the app reads (issue #1176).
+  bot: (c) =>
+    c
+      ? `Write to ${mail(c)}. Name your site and what you would like to change.`
+      : "There is no public address yet. What is written above works without one.",
   // Only the privacy policy has this one: what becomes of a letter to the address it names.
   // Mail to the app's own domain is forwarded by Cloudflare (decision 976); any other address is not.
   letters: (c) =>
@@ -80,7 +85,7 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
       : "The law of the country where the owner lives applies to these terms.",
 };
 
-/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `support`, `letters` or `law`. */
+/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `support`, `bot`, `letters` or `law`. */
 export function withController(
   html: string,
   controller: Controller | null,

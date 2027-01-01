@@ -16,7 +16,14 @@ import {
   inlineText,
   type SourceContent,
 } from "@library/schema";
-import { FetchError, type FetchFailure, publicFetch, readCapped } from "@library/schema/fetch";
+import {
+  decodeBytes,
+  FetchError,
+  type FetchFailure,
+  publicFetch,
+  readCapped,
+} from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { capBlocks, textBlocks } from "./periodicals";
 import { now } from "./util";
 
@@ -25,7 +32,6 @@ export const PAGE_RETRY_MS = 3600_000;
 const PAGE_TIMEOUT_MS = 15_000;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 /** The feed connector's user agent: entry pages are read as the feed is. */
-const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -269,16 +275,11 @@ const PAGE_FAILURES: Record<FetchFailure, string> = {
   size: "The page is too large",
 };
 
-/** Text in the charset the server or the page's `<meta>` names; UTF-8 otherwise. */
+/** Text in the charset its bytes, the server or the page's `<meta>` say. */
 function decode(bytes: Uint8Array, contentType: string): string {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 2048));
-  const charset =
-    /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ??
-    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ??
-    "utf-8";
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
-  }
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  return decodeBytes(bytes, [
+    /charset=["']?([\w-]+)/i.exec(contentType)?.[1],
+    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1],
+  ]);
 }

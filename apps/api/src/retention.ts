@@ -159,8 +159,8 @@ export const KEPT: Record<string, Kept> = {
   // Feeds.
   sources: { how: WITH_LIBRARY, what: "Subscriptions" },
   entries: {
-    how: `Content 30 days unless saved; title and address as long as the subscription, then ${DELETED_DAYS} days`,
-    what: "What a subscription brought. The title and address stay so that the feed does not bring it again",
+    how: `Content 30 days unless saved; title, address and short description until the feed has not listed it for a month or the subscription ends, then ${DELETED_DAYS} days`,
+    what: "What a subscription brought. Its title, address and short description stay while the feed may bring it again",
   },
   entry_contents: { how: "30 days", what: "The text of an entry" },
 
@@ -301,7 +301,7 @@ export const STORES: Record<string, Kept> = {
     what: "Runs on the project's own test pages. Nothing of a library",
   },
   "The database of the feeds made from pages": {
-    how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
+    how: "Until the owner deletes the feed, two days when nobody ever read it, or a year after it was last read; each feed's newest 100 entries",
     what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
   },
   "The shared work Worker's database and bucket": {

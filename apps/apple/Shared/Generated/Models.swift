@@ -550,6 +550,8 @@ nonisolated struct Enclosure: Codable, Hashable, Sendable {
     var url: String
     var type: String?
     var length: Double?
+    var duration: Double?
+    var transcript: String?
 }
 
 nonisolated struct EncyclopediaIndex: Codable, Hashable, Sendable {

@@ -3100,6 +3100,12 @@
               "number",
               "null"
             ]
+          },
+          "duration": {
+            "type": "number"
+          },
+          "transcript": {
+            "type": "string"
           }
         },
         "required": [
@@ -4786,6 +4792,7 @@
           "summaries",
           "push",
           "x-compliance",
+          "made-feeds",
           "storage",
           "statistics",
           "retention",

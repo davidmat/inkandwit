@@ -438,7 +438,24 @@ export function recipeCase(listings: string, slug: string): RecipeCase | null {
     url && title && linked.has(comparableUrl(url)) ? [{ url, title, published }] : [],
   );
   if (known.length < MIN_KNOWN) return null;
-  return { id: slug, url: meta.page, html, outline: pageOutline(html), known };
+  return { id: slug, url: meta.page, html, outline: pageOutline(html), known, whole: false };
+}
+
+/** A page written by hand (`listing-corpus/by-hand/`): every entry it lists is known, or that it lists none. */
+export function writtenCase(listings: string, slug: string): RecipeCase {
+  const dir = join(listings, "by-hand", slug);
+  const expected = readJson<{ page: string; entries: RecipeCase["known"] | null }>(
+    join(dir, "expected.json"),
+  );
+  const html = readFileSync(join(dir, "page.html"), "utf8");
+  return {
+    id: `by-hand/${slug}`,
+    url: expected.page,
+    html,
+    outline: pageOutline(html),
+    known: expected.entries ?? [],
+    whole: true,
+  };
 }
 
 function recipe(paths: Paths): Dataset<"recipe"> {
@@ -448,9 +465,14 @@ function recipe(paths: Paths): Dataset<"recipe"> {
     .sort();
   return dataset(
     "recipe",
-    "Pages that list articles, of sites that also have a feed. The model writes the page's recipe from its outline, the recipe is run on the page, and what it finds is scored against the feed's entries.",
+    "Pages that list articles, of sites that also have a feed, and pages of other kinds written by hand, some with no list at all. The model writes the page's recipe from its outline, the recipe is run on the page, and what it finds is scored against the entries that are known.",
     null,
-    slugs.flatMap((slug) => recipeCase(paths.listings, slug) ?? []),
+    [
+      ...slugs.flatMap((slug) => recipeCase(paths.listings, slug) ?? []),
+      ...readdirSync(join(paths.listings, "by-hand"))
+        .sort()
+        .map((slug) => writtenCase(paths.listings, slug)),
+    ],
   );
 }
 

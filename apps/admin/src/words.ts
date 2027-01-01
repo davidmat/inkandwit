@@ -178,6 +178,15 @@ export const JOBS: Record<
       recaptured: ["item captured again", "items captured again"],
     },
   },
+  "made-feeds": {
+    name: "Made feeds",
+    does: "Looks at the feeds made from pages that have none. When a page was laid out anew and its feed has found nothing for three days, a model writes a new recipe, which is kept only when it finds a piece the feed already holds: once a week for a feed, five a day at most. Counts the feeds that have failed for a week, which the Health page then tells.",
+    counts: {
+      failing: ["feed failing for a week", "feeds failing for a week"],
+      mended: ["feed mended", "feeds mended"],
+      unmended: ["feed that could not be mended", "feeds that could not be mended"],
+    },
+  },
   storage: {
     name: "Stored files",
     does: "Measures what each account keeps in files, once a day, by listing the files themselves: saved copies, uploads, recordings, captures. The portal's Fair use page shows the sum against the limit set there. An account with many files takes more than one run. Run now measures again whatever the day.",

@@ -23,6 +23,7 @@ import {
 import { contentText } from "@library/reader/text";
 import { captureOrigin, itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
@@ -35,6 +36,7 @@ import { pendingStatements } from "./encyclopedia/pending";
 import { writeSourcePage } from "./encyclopedia/sources";
 import { enrichItem } from "./enrichment";
 import { fairUseLevel } from "./fair-use";
+import { keepFeedText } from "./from-feed";
 import { Highlights } from "./highlights";
 import { IntegrationOff, integrationOn } from "./integrations/gateway";
 import { podcastCapture } from "./integrations/podcasts";
@@ -168,7 +170,7 @@ const FILE_IDLE_MS = 60_000;
 export async function fetchFile(url: string): Promise<Response> {
   try {
     const { response } = await publicFetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
+      headers: { "User-Agent": USER_AGENT },
       timeoutMs: FILE_IDLE_MS,
       deadline: "idle",
     });
@@ -222,6 +224,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     await new Periodicals(env.DB, message.userId).check(
       message.sourceId,
       sourceIo(deps.fetchSource),
+      message.asked,
     );
     return;
   }
@@ -673,6 +676,7 @@ export async function handleBatch(
       if (final) {
         if (isMistake(error)) stageFault(stage);
         await library.recordFailure(body.itemId, stage, reason, target, !lasting);
+        await insteadOfPage(env, library, body.itemId, stage);
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
         if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
@@ -683,6 +687,24 @@ export async function handleBatch(
         message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
       }
     }
+  }
+}
+
+/**
+ * What follows a page that could not be read, when the item came from Feeds: the feed's own text,
+ * where it carries the whole article (#1155). Nothing here may keep the failure from standing.
+ */
+async function insteadOfPage(
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "INGEST">,
+  library: Library,
+  itemId: string,
+  stage: Stage,
+): Promise<void> {
+  if (stage !== "snapshot" && stage !== "extract") return;
+  try {
+    await keepFeedText(env, library, itemId);
+  } catch (error) {
+    console.error("The feed's text could not be kept for a page that failed", error);
   }
 }
 
@@ -797,6 +819,7 @@ export async function stalledStages(
         job.target_id,
         true,
       );
+      await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)
         await giveUpTranscript(env, library, itemId, job.target_id);
@@ -890,7 +913,7 @@ export async function fetchPage(
   try {
     const { response } = await publicFetch(url, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
+        "User-Agent": USER_AGENT,
         Accept: "text/html,*/*",
       },
       timeoutMs: PAGE_TIMEOUT_MS,

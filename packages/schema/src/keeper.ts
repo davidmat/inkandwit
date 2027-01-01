@@ -25,6 +25,7 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "made-feeds",
 ] as const;
 export interface Trouble {
   what: (typeof TROUBLES)[number];

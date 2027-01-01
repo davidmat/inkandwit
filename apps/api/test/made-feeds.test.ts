@@ -14,7 +14,7 @@ import {
   runFeed,
   setFeedPaused,
 } from "../src/admin-feeds";
-import { DAY_RECIPES, useFeeds } from "../src/made-feeds";
+import { DAY_RECIPES, tendFeeds, useFeeds } from "../src/made-feeds";
 import { StandInFeeds } from "./feeds";
 import { call, createUser, resetModels, testEnv } from "./helpers";
 import type { FakeGateway } from "./models";
@@ -61,6 +61,71 @@ async function make(cookie: string, address = PAGE) {
   expect(response.status).toBe(200);
   return SourceDiscovery.parse(await response.json());
 }
+
+describe("a feed whose page was laid out anew (#1167)", () => {
+  /** A feed of the page whose recipe finds nothing any more. */
+  const broken = async (entryUrl: string) => {
+    const made = await feeds.make({
+      pageUrl: PAGE,
+      title: "Writing",
+      recipe: { ...RECIPE, entry: ".old" },
+      entries: [{ url: entryUrl, title: "First essay", published: 5, summary: null }],
+    });
+    const kept = await feeds.feed(made.id);
+    feeds.kept.set(made.id, { ...kept, problem: "empty", failingSince: 1 } as never);
+    feeds.calls = [];
+    return made.id;
+  };
+
+  it("gets a new recipe from who asks for it next, and stays the same feed", async () => {
+    replies(RECIPE);
+    const id = await broken("https://quiet.example.com/a");
+    const { cookie } = await createUser();
+    expect((await make(cookie)).sources).toMatchObject([
+      { settings: { address: `https://feeds.test/${id}.atom` } },
+    ]);
+    expect(feeds.calls.at(-1)).toMatchObject(["make", { repairs: id, recipe: RECIPE }]);
+    feeds.kept.set(id, { ...(await feeds.feed(id)), state: "paused" } as never);
+    expect(await make(cookie)).toEqual({
+      sources: [],
+      problem: "The feed of this page is stopped, so it cannot be followed now.",
+    });
+  });
+
+  it("is mended by the app itself, for no member, when the recipe finds what it held", async () => {
+    replies(RECIPE);
+    const spent = () =>
+      env.DB.prepare("SELECT COALESCE(SUM(micro_eur), 0) AS n FROM spend_months").first<number>(
+        "n",
+      );
+    const calls = () =>
+      env.DB.prepare(
+        "SELECT COALESCE(SUM(value), 0) AS n FROM stat_days WHERE metric = 'upkeep.recipe.calls'",
+      ).first<number>("n");
+    const rows = () => env.DB.prepare("SELECT COUNT(*) AS n FROM usage").first<number>("n");
+    const before = [await spent(), await calls(), await rows()] as number[];
+    expect(await tendFeeds(testEnv)).toEqual({ failing: 0 });
+    const id = await broken("https://quiet.example.com/a/");
+    feeds.sick = { failing: 2, repair: id };
+    expect(await tendFeeds(testEnv)).toEqual({ failing: 2, mended: 1 });
+    expect(feeds.calls).toEqual([["change", id, { title: "", recipe: RECIPE }]]);
+    expect(await spent()).toBeGreaterThan(before[0] as number);
+    expect(await calls()).toBe((before[1] as number) + 1);
+    expect(await rows()).toBe(before[2]);
+  });
+
+  it("is left to the admin when the new recipe finds another list, or none", async () => {
+    const id = await broken("https://quiet.example.com/old-piece");
+    feeds.sick = { failing: 1, repair: id };
+    replies(RECIPE);
+    expect(await tendFeeds(testEnv)).toEqual({ failing: 1, unmended: 1 });
+    replies({ entry: null });
+    expect(await tendFeeds(testEnv)).toEqual({ failing: 1, unmended: 1 });
+    feeds.pages[PAGE] = { problem: "gone" };
+    expect(await tendFeeds(testEnv)).toEqual({ failing: 1, unmended: 1 });
+    expect(feeds.calls).toEqual([]);
+  });
+});
 
 describe("making a feed of a page", () => {
   it("shows its entries first, and the subscription is one like any other", async () => {

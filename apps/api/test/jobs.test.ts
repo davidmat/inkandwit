@@ -71,6 +71,7 @@ describe("background jobs in the admin portal", () => {
       "summaries",
       "push",
       "x-compliance",
+      "made-feeds",
       "storage",
       "statistics",
       "retention",
@@ -224,7 +225,7 @@ describe("background jobs in the admin portal", () => {
       if (job === "librarian") throw new Error("the Librarian is unreachable");
       return { done: 1 };
     });
-    expect(ran).toHaveLength(14);
+    expect(ran).toHaveLength(15);
     const list = await jobs();
     expect(list.find((j) => j.job === "librarian")?.last).toMatchObject({
       trigger: "cron",

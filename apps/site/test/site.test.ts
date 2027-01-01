@@ -23,6 +23,7 @@ const PAGES = [
   "privacy.html",
   "terms.html",
   "support.html",
+  "bot.html",
   "404.html",
   ...ANSWERS.map((name) => `${name}.html`),
 ];
@@ -125,6 +126,21 @@ describe("what the law asks the pages to say (milestone 20)", () => {
       expect(text, id).toContain(`id="${id}"`);
     expect(text).toMatch(/standard contractual clauses/);
     expect(text).toMatch(/data protection authority/);
+  });
+
+  it("has the page that every request to another site names, linked from the policy (#1176)", () => {
+    const named = repo("packages/schema/src/robot.ts").match(/\+https:\/\/inkandwit\.app(\/\w+)/);
+    expect(named?.[1]).toBe("/bot");
+    const text = html("bot.html");
+    expect(text).toContain("User-agent: LibraryBot\nDisallow: /");
+    expect(text).toMatch(/There is no public address yet/);
+    expect(
+      withController(
+        repo("apps/site/bot.html"),
+        controllerOf({ VITE_CONTROLLER_NAME: "Ada", VITE_CONTACT_EMAIL: "ada@example.test" }),
+      ),
+    ).toContain("mailto:ada@example.test");
+    expect(html("privacy.html")).toContain('href="/bot"');
   });
 
   it("has the minimum age in the terms", () => {
@@ -322,6 +338,7 @@ describe("accessibility", () => {
     "/privacy",
     "/terms",
     "/support",
+    "/bot",
     "/not-a-page",
     ...ANSWERS.map((name) => `/${name}`),
   ];

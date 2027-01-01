@@ -87,8 +87,8 @@ const counted = (stats: Stats, day: number) => (stats.figures.members?.[day] ?? 
 
 const SPENT = [...AI_WORKLOADS, "x", "other"];
 /**
- * What the app read from X by itself, to bring an old Article up to date: no member's save caused
- * it, so the ledger has no row for it and it is counted beside the workloads (decision 841).
+ * What the app did by itself, to bring an old Article from X up to date or to mend a made feed:
+ * no member caused it, so the ledger has no row for it and it is counted beside the workloads (decision 841).
  */
 const UPKEEP = STAT_UPKEEP;
 const workloadName = (workload: string) =>
@@ -439,8 +439,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const failed = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
   const runKinds = family(stats, "runs.").sort((a, b) => total(stats, b) - total(stats, a));
   const runs = sum(runKinds.map((name) => total(stats, name)));
-  const spend = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend];
-  const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
+  const spend = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend, UPKEEP.recipeSpend];
+  const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads, UPKEEP.recipes];
   // Every post X returned: to a member's save, and to the app's own reading.
   const posts = total(stats, "x.posts") + total(stats, UPKEEP.posts);
   const sound = total(stats, "transcribe.seconds");
@@ -761,6 +761,11 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                     <th scope="row">Articles from X brought up to date</th>
                     <td class="num">{count(total(stats, UPKEEP.reads))}</td>
                     <td class="num">{euros(total(stats, UPKEEP.spend))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Made feeds mended</th>
+                    <td class="num">{count(total(stats, UPKEEP.recipes))}</td>
+                    <td class="num">{euros(total(stats, UPKEEP.recipeSpend))}</td>
                   </tr>
                 </tbody>
                 <tfoot>

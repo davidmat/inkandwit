@@ -354,7 +354,7 @@ api.post("/links/check", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   // It reads public pages on the member's behalf: each link counts against a limit of its own.
   if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
-  return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
+  return c.json({ links: await checkLinks(c.env.DB, body.data.urls) } satisfies LinkChecks);
 });
 
 /**
@@ -2090,11 +2090,14 @@ async function cappedText(request: Request, limit: number): Promise<string | nul
   return text + decoder.decode();
 }
 
-/** Queues a check of a source. A queue that is down only delays it to the next scheduled run. */
+/** Queues a check of a source that the member asked for. A queue that is down only delays it to the next scheduled run. */
 async function queueCheck(env: Env, userId: string, sourceId: string): Promise<void> {
-  await env.INGEST.send({ stage: "check", userId, sourceId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await env.INGEST.send({
+    stage: "check",
+    userId,
+    sourceId,
+    asked: true,
+  } satisfies PipelineMessage).catch(() => {});
 }
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */

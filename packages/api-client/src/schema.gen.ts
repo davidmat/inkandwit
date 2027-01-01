@@ -3072,6 +3072,8 @@ export interface components {
             url: string;
             type: string | null;
             length: number | null;
+            duration?: number;
+            transcript?: string;
         };
         EncyclopediaIndex: {
             kinds: {
@@ -3409,7 +3411,7 @@ export interface components {
             doNotProcess?: boolean;
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals" | "moves";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "made-feeds" | "storage" | "statistics" | "retention" | "removals" | "moves";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];

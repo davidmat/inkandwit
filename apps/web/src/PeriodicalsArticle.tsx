@@ -1,11 +1,12 @@
 import {
+  attachedFiles,
   enclosureKind,
+  entryText,
   fileName,
   hearPlayer,
   playable,
   ReaderView,
   shownEnclosures,
-  withoutShown,
   youtubeId,
 } from "@library/reader";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
@@ -203,7 +204,7 @@ export function PeriodicalsArticle({
     if (!element || !content) return;
     const view = new ReaderView(
       element,
-      withoutShown(content.blocks, content.enclosures, entry?.url ?? null),
+      entryText(content.blocks, content.enclosures, entry?.url ?? null),
     );
     hideRepeatedTitle(element, entry?.title ?? null);
     for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
@@ -580,7 +581,9 @@ function Enclosures({
   about: { title: string; artist: string };
 }) {
   const players = playable(enclosures);
-  const files = enclosures.filter((e) => enclosureKind(e) === "file");
+  const files = attachedFiles(enclosures);
+  // A picture leads the text instead.
+  if (!players.length && !files.length) return null;
   return (
     <div className="feed-media">
       {players.map((enclosure) => (

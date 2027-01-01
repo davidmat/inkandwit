@@ -10,8 +10,11 @@ export {
   unpaint,
 } from "./dom";
 export {
+  attachedFiles,
   enclosureKind,
+  entryText,
   fileName,
+  leadPicture,
   playable,
   shownEnclosures,
   withoutShown,

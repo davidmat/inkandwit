@@ -12,7 +12,7 @@ import {
   SourceList,
   SyncPage,
 } from "@library/schema";
-import { registerConnector } from "@library/sources";
+import { registerConnector, SOURCE_FAILURES } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { StageSkipped } from "../src/media";
@@ -453,11 +453,11 @@ describe("malformed and failing feeds", () => {
   it.each([
     ["malformed-entities.xml", 3],
     ["truncated.xml", 2],
-    ["odd-fields.xml", 5],
+    ["odd-fields.xml", 7],
     ["github-atom.xml", 2],
     ["blog-atom-xhtml.xml", 2],
     ["microblog.json", 2],
-    ["jsonfeed-v1.json", 1],
+    ["jsonfeed-v1.json", 2],
     ["rss1-rdf.xml", 2],
   ])("reads what it can of %s", async (name, count) => {
     const { cookie } = await createUser();
@@ -474,7 +474,7 @@ describe("malformed and failing feeds", () => {
     const [failing] = await sources(cookie);
     expect(failing).toMatchObject({
       status: "failing",
-      error: "the address did not return a feed",
+      error: SOURCE_FAILURES.page,
       unreadCount: 0,
     });
     const firstWait = (failing?.nextCheckAt ?? 0) - (failing?.lastCheckedAt ?? 0);
@@ -485,7 +485,7 @@ describe("malformed and failing feeds", () => {
     await runSchedule(testEnv);
     await drainQueue(deps);
     const [again] = await sources(cookie);
-    expect(again).toMatchObject({ status: "failing", error: "the feed is not valid JSON" });
+    expect(again).toMatchObject({ status: "failing", error: SOURCE_FAILURES.damaged });
     expect((again?.nextCheckAt ?? 0) - (again?.lastCheckedAt ?? 0)).toBe(2 * CHECK_INTERVAL_MS);
 
     feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
@@ -563,6 +563,322 @@ describe("malformed and failing feeds", () => {
     // A check whose source has gone is simply finished.
     await env.DB.prepare("UPDATE sources SET deleted_at = 1 WHERE id = ?").bind(source.id).run();
     expect((await drainQueue(deps)).map((o) => o.result)).toEqual(["ack"]);
+  });
+});
+
+describe("what a check takes, keeps and tells", () => {
+  const HOUR = 3600_000;
+  const DAY = 24 * HOUR;
+  const pad = (n: number) => String(n).padStart(4, "0");
+  const item = (n: number, fields = "") =>
+    `<item><guid>https://long.example.org/${n}</guid><title>Entry ${pad(n)}</title>${fields}</item>`;
+  const rss = (items: string[], title = "Long") =>
+    `<rss version="2.0"><channel><title>${title}</title><link>https://long.example.org/</link>${items.join("")}</channel></rss>`;
+  const dated = (at: number) => `<pubDate>${new Date(at).toUTCString()}</pubDate>`;
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  /** A subscription whose checks are made one at a time, each at a time of its own. */
+  async function followed(body: string | (() => Served)) {
+    const { id: userId, cookie } = await createUser();
+    const serve = { body: body as string | (() => Served) };
+    feeds[FEED] = () => (typeof serve.body === "string" ? { body: serve.body } : serve.body());
+    const source = Source.parse(await (await subscribe(cookie, { address: FEED })).json());
+    queued.length = 0;
+    const began = Date.now();
+    return {
+      cookie,
+      source,
+      serve,
+      check: (after = 0, asked = false) =>
+        new Periodicals(env.DB, userId).check(
+          source.id,
+          { fetch: fetchSource, now: began + after },
+          asked,
+        ),
+      row: () =>
+        env.DB.prepare("SELECT * FROM sources WHERE id = ?")
+          .bind(source.id)
+          .first<Record<string, number | string | null>>(),
+      count: async (where = "1") =>
+        (
+          await env.DB.prepare(
+            `SELECT COUNT(*) AS n FROM entries WHERE source_id = ? AND deleted_at IS NULL AND ${where}`,
+          )
+            .bind(source.id)
+            .first<{ n: number }>()
+        )?.n,
+      changes: async () =>
+        (
+          await env.DB.prepare(
+            "SELECT fields FROM changes WHERE entity = 'source' AND entity_id = ? ORDER BY cursor",
+          )
+            .bind(source.id)
+            .all<{ fields: string }>()
+        ).results.map((c) => JSON.parse(c.fields) as Record<string, unknown>),
+      titles: async () => (await entries(cookie, "?limit=100")).map((e) => e.title),
+    };
+  }
+
+  it("takes a feed of 458 new entries in three checks, 200 at most in each (#1152)", async () => {
+    const feed = await followed(rss(range(1, 458).map((n) => item(n))));
+    const counts: unknown[] = [];
+    for (const n of [0, 1, 2]) {
+      expect(await feed.check(n * 1000)).toBe("checked");
+      counts.push(await feed.count());
+      // The next one comes at once while entries are left.
+      expect(((await feed.row())?.next_check_at as number) > Date.now() + HOUR / 2).toBe(n === 2);
+    }
+    expect(counts).toEqual([200, 400, 458]);
+    expect(await feed.check(4000)).toBe("unchanged");
+  });
+
+  it("finds an entry added at the end of a long feed (#1152)", async () => {
+    const feed = await followed(rss(range(1, 300).map((n) => item(n))));
+    await feed.check();
+    await feed.check(1000);
+    expect(await feed.count()).toBe(300);
+    feed.serve.body = rss(range(1, 301).map((n) => item(n)));
+    await feed.check(2000);
+    expect(await feed.count("key = 'https://long.example.org/301'")).toBe(1);
+  });
+
+  it("starts with the newest ten unread, and takes later ones as news unless they are old (#1164)", async () => {
+    const now = Date.now();
+    const old = range(1, 150).map((n) => item(n, dated(now - n * 20 * DAY)));
+    const feed = await followed(rss(old));
+    await feed.check();
+    expect(await feed.count()).toBe(150);
+    expect(await feed.count("read_at IS NULL AND state = 'unread'")).toBe(10);
+    expect((await sources(feed.cookie))[0]?.unreadCount).toBe(10);
+    expect((await feed.titles()).slice(0, 2)).toEqual(["Entry 0001", "Entry 0002"]);
+    feed.serve.body = rss([
+      item(900, dated(now - DAY)),
+      item(901),
+      item(902, dated(now - 400 * DAY)),
+      ...old,
+    ]);
+    await feed.check(HOUR);
+    expect(await feed.count("read_at IS NULL")).toBe(12);
+  });
+
+  it("lists undated entries, and ones of the same day, as the feed does (#1159)", async () => {
+    const undated = await followed(rss(range(1, 12).map((n) => item(n))));
+    await undated.check();
+    const order = range(1, 12).map((n) => `Entry ${pad(n)}`);
+    expect(await undated.titles()).toEqual(order);
+    const day = dated(Date.UTC(2026, 11, 20));
+    const sameDay = await followed(rss(range(1, 12).map((n) => item(n, day))));
+    await sameDay.check();
+    expect(await sameDay.titles()).toEqual(order);
+  });
+
+  it("leaves unread what arrived after a list was read, though its check began before (#1158)", async () => {
+    let asOf = 0;
+    const feed = await followed("");
+    feeds[FEED] = { body: rss([item(1), item(2)]) };
+    const { userId } = await env.DB.prepare("SELECT user_id AS userId FROM sources WHERE id = ?")
+      .bind(feed.source.id)
+      .first<{ userId: string }>()
+      .then((r) => r as { userId: string });
+    await new Periodicals(env.DB, userId).check(feed.source.id, {
+      now: Date.now(),
+      fetch: async (input, init) => {
+        await new Promise((done) => setTimeout(done, 20));
+        const list = EntryList.parse(
+          await (await call("/entries", { cookie: feed.cookie })).json(),
+        );
+        expect(list.entries).toEqual([]);
+        asOf = list.asOf ?? 0;
+        await new Promise((done) => setTimeout(done, 20));
+        return fetchSource(input, init);
+      },
+    });
+    const marked = await call("/entries/read", {
+      method: "POST",
+      cookie: feed.cookie,
+      ...json({ before: asOf }),
+    });
+    expect(await marked.json()).toEqual({ marked: 0 });
+    expect((await entries(feed.cookie)).length).toBe(2);
+    const told = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM changes WHERE entity = 'entry' AND entity_id IN (SELECT id FROM entries WHERE source_id = ?)",
+    )
+      .bind(feed.source.id)
+      .first<{ n: number }>();
+    expect(told?.n).toBe(2);
+  });
+
+  it("writes no change for checks that found nothing, and one place for when they were (#1156)", async () => {
+    const feed = await followed(rss([item(1)]));
+    await feed.check();
+    const before = (await feed.changes()).length;
+    for (const hour of range(1, 24)) expect(await feed.check(hour * HOUR)).toBe("unchanged");
+    expect((await feed.changes()).length).toBe(before);
+    // A month of checks: the device hears once a day when the last one was, in one row.
+    const lengths = new Set<number>();
+    for (const day of range(2, 30)) {
+      await feed.check(day * DAY + day * HOUR);
+      lengths.add((await feed.changes()).length);
+    }
+    expect(lengths.size).toBe(1);
+    const changes = await feed.changes();
+    expect(changes.at(-1)).toMatchObject({
+      status: "ok",
+      lastCheckedAt: (await feed.row())?.last_checked_at,
+    });
+    // One that was asked for is told at once.
+    await feed.check(31 * DAY + 32 * HOUR, true);
+    expect((await feed.changes()).at(-1)?.lastCheckedAt).toBe((await feed.row())?.last_checked_at);
+    // So is a new title.
+    feed.serve.body = rss([item(1)], "Longer");
+    await feed.check(31 * DAY + 33 * HOUR);
+    expect((await feed.changes()).at(-1)).toMatchObject({ title: "Longer", feedTitle: "Longer" });
+  });
+
+  it("keeps an entry's page while only the numbers in its text change (#1156)", async () => {
+    const text = (points: number, words = "Points") =>
+      rss([item(1, `<description>${words}: ${points}, and some more</description>`)]);
+    const feed = await followed(text(1));
+    await feed.check();
+    const id = (await entries(feed.cookie))[0]?.id;
+    await env.DB.prepare(
+      "INSERT INTO entry_contents (entry_id, user_id, origin, blocks, words, created_at) SELECT id, user_id, 'page', '[]', 0, 1 FROM entries WHERE id = ?",
+    )
+      .bind(id)
+      .run();
+    const kept = async () =>
+      (
+        await env.DB.prepare(
+          `SELECT (SELECT COUNT(*) FROM entry_contents WHERE entry_id = ?1 AND origin = 'page') AS pages,
+             (SELECT COUNT(*) FROM changes WHERE entity_id = ?1) AS changes,
+             (SELECT summary FROM entries WHERE id = ?1) AS summary`,
+        )
+          .bind(id)
+          .all()
+      ).results[0];
+    feed.serve.body = text(22);
+    await feed.check(HOUR);
+    expect(await kept()).toEqual({ pages: 1, changes: 1, summary: "Points: 22, and some more" });
+    feed.serve.body = text(22, "Votes");
+    await feed.check(2 * HOUR);
+    expect(await kept()).toEqual({ pages: 0, changes: 2, summary: "Votes: 22, and some more" });
+  });
+
+  it("forgets an expired entry a month after the feed stopped listing it (#1156)", async () => {
+    const feed = await followed(rss([item(1), item(2)]));
+    await feed.check();
+    await env.DB.prepare("UPDATE entries SET state = 'expired', expires_at = 1 WHERE source_id = ?")
+      .bind(feed.source.id)
+      .run();
+    feed.serve.body = rss([item(2), item(3)]);
+    await feed.check(DAY);
+    expect(await feed.count("state = 'expired'")).toBe(1);
+    expect(await feed.count("key = 'https://long.example.org/2'")).toBe(1);
+    expect(await feed.count()).toBe(2);
+  });
+
+  it("asks a feed that worked again within hours, and shows it as failing after three (#1157)", async () => {
+    const page = "<!doctype html><html><body>We are back soon.</body></html>";
+    const feed = await followed(rss([item(1)]));
+    await feed.check();
+    feed.serve.body = page;
+    const states: unknown[] = [];
+    for (const n of [1, 2, 3]) {
+      expect(await feed.check(n * DAY)).toBe("failed");
+      const row = await feed.row();
+      states.push([
+        row?.status,
+        row?.error,
+        ((row?.next_check_at as number) - (row?.last_checked_at as number)) / HOUR,
+      ]);
+    }
+    expect(states).toEqual([
+      ["ok", null, 1],
+      ["ok", null, 2],
+      ["failing", SOURCE_FAILURES.page, 4],
+    ]);
+    // A device learns of it from the change log.
+    expect((await feed.changes()).at(-1)).toMatchObject({
+      status: "failing",
+      error: SOURCE_FAILURES.page,
+    });
+    // One that never worked is left alone for a week.
+    const never = await followed(page);
+    await never.check();
+    const row = await never.row();
+    expect(row?.status).toBe("failing");
+    expect((row?.next_check_at as number) - (row?.last_checked_at as number)).toBe(7 * DAY);
+  });
+
+  it("gives a feed the time it asks for, and asks a moved one at its new address (#1160)", async () => {
+    const feed = await followed(() => ({ status: 429, headers: { "Retry-After": "86400" } }));
+    await feed.check();
+    const row = await feed.row();
+    expect((row?.next_check_at as number) - (row?.last_checked_at as number)).toBe(DAY);
+
+    const to = "https://new.example.org/feed";
+    feeds[to] = { body: rss([item(1)]) };
+    feed.serve.body = () => ({ status: 301, headers: { Location: to } });
+    await feed.check(DAY);
+    expect((await sources(feed.cookie))[0]?.address).toBe(to);
+    requests = [];
+    await feed.check(2 * DAY);
+    expect(requests.map((r) => r.url)).toEqual([to]);
+  });
+
+  it("writes down a check whose entries could not be written (#1161)", async () => {
+    const feed = await followed(rss([item(1)]));
+    const broken = new Proxy(env.DB, {
+      get(db, name) {
+        if (name !== "prepare") return Reflect.get(db, name).bind(db);
+        return (sql: string) => {
+          if (sql.includes("INSERT INTO entries")) throw new Error("D1_ERROR: too big");
+          return db.prepare(sql);
+        };
+      },
+    });
+    const userId = (await feed.row())?.user_id as string;
+    const io = { fetch: fetchSource, now: Date.now() };
+    expect(await new Periodicals(broken, userId).check(feed.source.id, io)).toBe("failed");
+    expect(await feed.row()).toMatchObject({
+      status: "failing",
+      error: SOURCE_FAILURES.ours,
+      check_started_at: null,
+      next_check_at: io.now + HOUR,
+    });
+  });
+
+  it("stores 200 long entries in letters that take three bytes, within the database's limit (#1161)", async () => {
+    const long = "図".repeat(18_000);
+    const feed = await followed(
+      rss(
+        range(1, 120).map((n) =>
+          item(n, `<description>${long}</description><author>${"名".repeat(900)}</author>`),
+        ),
+      ),
+    );
+    const sizes: number[] = [];
+    const measured = new Proxy(env.DB, {
+      get(db, name) {
+        if (name !== "prepare") return Reflect.get(db, name).bind(db);
+        return (sql: string) => {
+          const statement = db.prepare(sql);
+          const bind = statement.bind.bind(statement);
+          statement.bind = (...values: unknown[]) => {
+            for (const value of values)
+              if (typeof value === "string") sizes.push(new TextEncoder().encode(value).byteLength);
+            return bind(...values);
+          };
+          return statement;
+        };
+      },
+    });
+    const userId = (await feed.row())?.user_id as string;
+    const io = { fetch: fetchSource, now: Date.now() };
+    expect(await new Periodicals(measured, userId).check(feed.source.id, io)).toBe("checked");
+    expect(Math.max(...sizes)).toBeLessThan(1_500_000);
+    expect(await feed.count("length(author) <= 300")).toBe(await feed.count());
   });
 });
 

@@ -3,14 +3,18 @@
  * selector or an entry uses, and the start of each text. Long lists are shortened to their first
  * rows, so a listing of hundreds of articles costs a model no more than one of ten.
  */
-import { pageDocument, type XmlElement } from "../feed/parse";
 import { oneLine, truncate } from "../text";
+import { type PageElement, readPageTree } from "./page";
 
 /** Characters of an outline at most. */
 export const OUTLINE_LIMIT = 40_000;
 const ATTRIBUTE = 160;
 const MAX_DEPTH = 40;
 const ATTRIBUTES = ["id", "class", "href", "datetime", "role", "itemprop", "data-testid"];
+/** Read in the place of words: shown where an element has them, a little of each. */
+const SAID = ["title", "aria-label"];
+const SAID_CHARS = 60;
+const DATED = /^data-(?:\w+-)*(?:date|time|timestamp|published)(?:-\w+)*$/;
 const DROPPED = new Set(
   "script style svg noscript template iframe link meta head img picture source video audio canvas form input button select textarea option path br hr".split(
     " ",
@@ -34,16 +38,10 @@ const CHROME_ROLES = new Set(["navigation", "banner", "contentinfo"]);
 /** In one of these a header or footer is an entry's or the list's, not the site's. */
 const CONTENT = new Set(["main", "article", "section", "li"]);
 
-interface Node extends XmlElement {
-  nodeType: number;
-  childNodes: Iterable<Node>;
-}
-
 export function pageOutline(html: string, limit = OUTLINE_LIMIT): string {
-  const document = pageDocument(html);
-  const [body] = document.querySelectorAll("body");
+  const page = readPageTree(html);
   // A page may leave its <body> tag out, and the parser does not add one.
-  const root = (body ?? document) as unknown as Node;
+  const root = page.elements.find((element) => element.tag === "body") ?? page.root;
   let outline = "";
   for (const cut of CUTS) {
     const drawn = draw(root, cut, limit);
@@ -53,7 +51,7 @@ export function pageOutline(html: string, limit = OUTLINE_LIMIT): string {
   return outline;
 }
 
-function draw(root: Node, cut: Cut, limit: number): { outline: string; whole: boolean } {
+function draw(root: PageElement, cut: Cut, limit: number): { outline: string; whole: boolean } {
   const lines: string[] = [];
   let length = 0;
   const add = (line: string) => {
@@ -63,31 +61,27 @@ function draw(root: Node, cut: Cut, limit: number): { outline: string; whole: bo
     return true;
   };
 
-  const walk = (element: Node, depth: number, inContent: boolean): boolean => {
+  const walk = (element: PageElement, depth: number, inContent: boolean): boolean => {
     let run = "";
     const seen = new Map<string, number>();
     const indent = " ".repeat(depth);
-    // The parser splits a text at each character reference ("There&#39;s"), so a text is gathered.
-    let words = "";
-    const say = () => {
-      const text = oneLine(words);
-      words = "";
-      return !text || add(`${indent}${truncate(text, cut.text)}`);
-    };
-    for (const child of element.childNodes) {
-      if (child.nodeType === 3) {
-        words += child.textContent ?? "";
+    for (const child of element.content) {
+      if (typeof child === "string") {
+        const text = oneLine(child);
+        if (text && !add(`${indent}${truncate(text, cut.text)}`)) return false;
         continue;
       }
-      if (child.nodeType !== 1) continue;
-      if (!say()) return false;
-      const tag = child.tagName.toLowerCase();
-      if (DROPPED.has(tag)) continue;
+      const { tag } = child;
+      // A picture may be all there is of a title, and a date may stand in a <meta>.
+      const shown =
+        (tag === "img" && oneLine(child.attributes.alt)) ||
+        (tag === "meta" && child.attributes.itemprop);
+      if (DROPPED.has(tag) && !shown) continue;
       if (!cut.chrome && isChrome(tag, child, inContent)) {
         if (!add(`${indent}<!-- the site's ${tag} -->`)) return false;
         continue;
       }
-      const looks = `${tag}.${child.getAttribute("class") ?? ""}`;
+      const looks = `${tag}.${child.attributes.class ?? ""}`;
       const alike = (looks === run || cut.apart ? (seen.get(looks) ?? 0) : 0) + 1;
       seen.set(looks, alike);
       run = looks;
@@ -98,7 +92,7 @@ function draw(root: Node, cut: Cut, limit: number): { outline: string; whole: bo
       if (!add(`${indent}${openTag(tag, child)}`)) return false;
       if (depth < MAX_DEPTH && !walk(child, depth + 1, inContent || CONTENT.has(tag))) return false;
     }
-    return say();
+    return true;
   };
 
   const whole = walk(root, 0, false);
@@ -106,18 +100,24 @@ function draw(root: Node, cut: Cut, limit: number): { outline: string; whole: bo
 }
 
 /** The site's own header, menu or footer. */
-function isChrome(tag: string, element: XmlElement, inContent: boolean): boolean {
+function isChrome(tag: string, element: PageElement, inContent: boolean): boolean {
   return (
     tag === "nav" ||
-    CHROME_ROLES.has(element.getAttribute("role") ?? "") ||
+    CHROME_ROLES.has(element.attributes.role ?? "") ||
     ((tag === "header" || tag === "footer") && !inContent)
   );
 }
 
-function openTag(tag: string, element: XmlElement): string {
-  const attributes = ATTRIBUTES.flatMap((name) => {
-    const value = oneLine(element.getAttribute(name));
-    return value ? [` ${name}="${truncate(value, ATTRIBUTE).replace(/"/g, "&quot;")}"`] : [];
-  });
+function openTag(tag: string, element: PageElement): string {
+  const shown = (name: string, limit: number) => {
+    const value = oneLine(element.attributes[name]);
+    return value ? [` ${name}="${truncate(value, limit).replace(/"/g, "&quot;")}"`] : [];
+  };
+  const said = tag === "img" ? ["alt"] : tag === "meta" ? ["content"] : SAID;
+  const dated = Object.keys(element.attributes).filter((name) => DATED.test(name));
+  const attributes = [
+    ...ATTRIBUTES.flatMap((name) => shown(name, ATTRIBUTE)),
+    ...[...said, ...dated.slice(0, 3)].flatMap((name) => shown(name, SAID_CHARS)),
+  ];
   return `<${tag}${attributes.join("")}>`;
 }

@@ -24,6 +24,7 @@ import { rereadEditedPosts } from "./integrations/x-edits";
 import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
 import { forgetUnusedInvites } from "./invites";
+import { tendFeeds } from "./made-feeds";
 import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
@@ -173,6 +174,10 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
       }
       return { ...counts, ...refreshed, ...reread };
     }
+    case "made-feeds":
+      // Has a broken recipe written anew and counts the feeds that fail. "Run now" does no more:
+      // a feed is tried once in a week, whoever asks.
+      return tendFeeds(env);
     case "storage":
       // Measures what the accounts keep in files, a day apart (decision 870). "Run now" measures
       // again whatever the day.
