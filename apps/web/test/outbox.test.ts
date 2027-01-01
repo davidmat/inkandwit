@@ -686,3 +686,58 @@ describe("changes made offline", () => {
     }
   });
 });
+
+describe("a draft's words (#934, decision 1540)", () => {
+  const sent = () =>
+    app.calls
+      .filter((call) => call.method === "PATCH" && call.path === "/drafts/dr1")
+      .map((call) => (call.body as { body: string }).body);
+
+  it("are sent when the tab is closed on the last key", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app, "/desk/drafts/dr1");
+    try {
+      app.calls.length = 0;
+      await page.getByRole("textbox", { name: "Draft" }).fill("Typed, and closed at once.");
+      await page.close({ runBeforeUnload: true });
+      await expect.poll(sent, { timeout: 10_000 }).toEqual(["Typed, and closed at once."]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("are there after a reload without a network, count at sign-out, and go when it is back", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app, "/desk/drafts/dr1");
+    try {
+      const editor = page.getByRole("textbox", { name: "Draft" });
+      // Read once with the service worker in charge, so it opens offline.
+      await page.reload();
+      await editor.waitFor();
+      // Chromium lets a request of a page that was just loaded through now and then, offline or
+      // not, so the API takes none meanwhile either.
+      app.answer = (method, path) =>
+        method === "PATCH" && path === "/drafts/dr1"
+          ? { status: 503, body: { error: "Away." } }
+          : undefined;
+      await context.setOffline(true);
+      await editor.fill("Written on a train.");
+      await page.getByText("Not saved", { exact: true }).waitFor();
+      await page.reload();
+      await expect.poll(() => editor.inputValue()).toBe("Written on a train.");
+      await page.getByRole("button", { name: "Dana" }).click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
+      await page.getByRole("button", { name: "Stay signed in" }).click();
+      app.calls.length = 0;
+      app.answer = undefined;
+      await context.setOffline(false);
+      await expect.poll(sent, { timeout: 10_000 }).toEqual(["Written on a train."]);
+      await page.getByText("Saved", { exact: true }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -7,6 +7,7 @@
  * time zone.
  */
 import type { Api } from "./api";
+import { discardKeptDrafts } from "./draft-words";
 import { removeOfflineCopies } from "./offline";
 import { discard, forgetIds } from "./outbox";
 import {
@@ -76,7 +77,10 @@ export function signOutSteps(api: Api, userId: string): SignOutSteps {
         (error: { status?: unknown }) => error?.status !== 401,
       ),
     leaveDevice: async () => endThisSubscription(await subscription),
-    discardWaiting: () => discard(userId),
+    discardWaiting: async () => {
+      discardKeptDrafts(userId);
+      await discard(userId);
+    },
     forget: async () => {
       await forgetIds();
       // The service worker removes them too; this covers a browser without one.
