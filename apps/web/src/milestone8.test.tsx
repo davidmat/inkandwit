@@ -173,8 +173,9 @@ describe("the activity log's filters", () => {
 
 describe("the activity log by day", () => {
   it("gives a day a label, a change its time, and folds a day's revisions of one page (#369)", async () => {
-    const day = new Date(2026, 5, 3);
-    const hour = (h: number, m = 0) => new Date(2026, 5, 3, h, m).getTime();
+    // A year that is over, so that the label names it whenever the test runs.
+    const day = new Date(2025, 5, 3);
+    const hour = (h: number, m = 0) => new Date(2025, 5, 3, h, m).getTime();
     const revisions = Array.from({ length: 10 }, (_, i) =>
       activity({
         id: `r${i}`,
@@ -202,6 +203,7 @@ describe("the activity log by day", () => {
       weekday: "long",
       month: "long",
       day: "numeric",
+      year: "numeric",
     }).format(day);
     const section = await screen.findByRole("region", { name: label });
     expect(within(section).getByRole("heading", { level: 2, name: label })).toBeTruthy();
