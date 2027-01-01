@@ -341,7 +341,10 @@ const bridge = {
     if (!before || !isSeen(before) || !document.getSelection()?.isCollapsed) return;
     const { top, bottom } = line.getBoundingClientRect();
     if (top >= 0 && bottom <= window.innerHeight * 0.7) return;
-    window.scrollBy({ top: top - window.innerHeight * 0.25, behavior: isStill() ? "auto" : "smooth" });
+    window.scrollBy({
+      top: top - window.innerHeight * 0.25,
+      behavior: isStill() ? "auto" : "smooth",
+    });
   },
 
   note(words: string | null, url: string | null = null): void {
