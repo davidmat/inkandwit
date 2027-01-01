@@ -35,7 +35,7 @@ describe("tools in one model turn", () => {
         READ_ONLY_TOOLS.has(tool.name) ? undefined : "sequential",
       );
     expect(tools.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["write_section", "propose_acquisition", "post_card", "post_recall"]),
+      expect.arrayContaining(["write_section", "propose_acquisition", "post_card"]),
     );
   });
 
@@ -48,17 +48,12 @@ describe("tools in one model turn", () => {
         instance as unknown as { installExtension(): Record<string, Tools> }
       ).installExtension();
       const modes: Record<string, string | undefined> = {};
-      for (const name of ["librarian", "recall", "owner"])
+      for (const name of ["librarian", "owner"])
         for (const tool of extensions[name]?.tools ?? []) modes[tool.name] = tool.executionMode;
       return modes;
     });
     expect(Object.keys(seen)).toEqual(
-      expect.arrayContaining([
-        "write_section",
-        "post_recall",
-        "remember_instruction",
-        "compile_now",
-      ]),
+      expect.arrayContaining(["write_section", "remember_instruction", "compile_now"]),
     );
     for (const [name, mode] of Object.entries(seen))
       expect(mode, name).toBe(READ_ONLY_TOOLS.has(name) ? undefined : "sequential");

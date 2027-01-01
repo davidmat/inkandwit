@@ -108,8 +108,18 @@ async function addItem(userId: string, title: string, shelf = "reading", ageDays
   )
     .bind(id, userId, `https://example.com/${id}`, title, shelf, at, at, at, at)
     .run();
+  await env.DB.prepare(
+    `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'test', '1', 1, ?, ?)`,
+  )
+    .bind(newId(), userId, id, JSON.stringify(blocks(`Before. ${says(id)} After.`)), at, at)
+    .run();
   return id;
 }
+
+/** What the text of an item made here says, to quote. */
+const says = (id: string) => `The measurement ${id} speaks for itself.`;
+const blocks = (text: string) => [{ type: "paragraph", content: [{ text }] }];
 
 async function setSpent(userId: string, share: number) {
   await env.DB.batch([
@@ -144,7 +154,10 @@ describe("automatic work", () => {
       origin: "automatic",
       state: "new",
       chatMessageId: null,
-      actions: [{ key: "noted", label: "Noted" }],
+      actions: [
+        { key: "noted", label: "Noted" },
+        { key: "not_useful", label: "Not useful" },
+      ],
     });
     // Nothing reached Chat.
     expect((await json("/chat", cookie, ChatHistory)).messages).toEqual([]);
@@ -166,7 +179,7 @@ describe("automatic work", () => {
       tool(userId, "post_card", {
         kind: "contradiction",
         body,
-        refs: ids.map((id) => ({ type: "item", id })),
+        refs: ids.map((id) => ({ type: "item", id, quote: says(id as string) })),
         notability: 0.9,
       });
     expect(
@@ -277,8 +290,8 @@ describe("automatic work", () => {
       kind: "connection",
       body: "Two of your saves describe the same Kinesis outage.",
       refs: [
-        { type: "item", id: outage },
-        { type: "item", id: postmortem },
+        { type: "item", id: outage, quote: says(outage) },
+        { type: "item", id: postmortem, quote: says(postmortem) },
       ],
       notability: 0.9,
     });

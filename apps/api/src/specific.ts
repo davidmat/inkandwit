@@ -12,7 +12,7 @@
  *   nothing.
  */
 import type { CardRef } from "@library/schema";
-import { interestWeight, Members } from "./membership";
+import { avoids, Members } from "./membership";
 
 /** What a suggestion or card may build on: the owner's own material. */
 export type AnchorType = "item" | "highlight" | "page" | "entry" | "collection";
@@ -29,6 +29,32 @@ export interface Anchor {
   id: string;
   /** Everything the words of a suggestion may pick up: title, quote, note, summary. */
   text: string;
+}
+
+/** Scripts written without a space between words, where a word has no edge to look for. */
+const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]/u;
+
+/**
+ * The first of these subjects (Membership's exclusions, Topics the owner avoids) that one of the
+ * texts names, ignoring case. Whole words only (decision 460), so an exclusion such as "ai" or
+ * "war" does not take out "again" or "software".
+ */
+export function excludedBy(
+  subjects: readonly string[],
+  texts: readonly (string | null)[],
+): string | null {
+  const text = texts.join("\n");
+  return (
+    subjects.find((subject) => {
+      const words = subject.trim();
+      if (!words) return false;
+      const literal = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(
+        UNSPACED.test(words) ? literal : `(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`,
+        "iu",
+      ).test(text);
+    }) ?? null
+  );
 }
 
 /** How many of each a run is shown. */
@@ -52,21 +78,7 @@ export async function libraryEvidence(
   /** Topics the owner avoids and Membership exclusions: material that names one is left out. */
   avoid: readonly string[] = [],
 ): Promise<string> {
-  // Whole words only, so an exclusion such as "ai" or "war" does not hide "again" or "software".
-  const avoided = avoid
-    .map((a) => a.trim())
-    .filter(Boolean)
-    .map(
-      (a) =>
-        new RegExp(
-          `(?<![\\p{L}\\p{N}])${a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`,
-          "iu",
-        ),
-    );
-  const clean = (...texts: (string | null)[]) => {
-    const text = texts.join("\n");
-    return !avoided.some((a) => a.test(text));
-  };
+  const clean = (...texts: (string | null)[]) => excludedBy(avoid, texts) === null;
   const [items, highlights, pages] = await Promise.all([
     db
       .prepare(
@@ -386,14 +398,14 @@ export async function quotesPrivateText(
 }
 
 /**
- * What a run's evidence leaves out (decision 460): Topics the owner avoids (weight -0.5 or less)
+ * What a run's evidence leaves out (decision 460): Topics the owner avoids (`avoids`)
  * and the subjects Membership excludes, so such material is never a seed for a card or a search.
  */
 export async function avoidedSubjects(db: D1Database, userId: string): Promise<string[]> {
   const members = new Members(db, userId);
   const [membership, interests] = await Promise.all([members.get(), members.interests()]);
   return [
-    ...interests.filter((i) => i.kind === "topic" && interestWeight(i) <= -0.5).map((i) => i.key),
+    ...interests.filter((i) => i.kind === "topic" && avoids(i)).map((i) => i.key),
     ...membership.settings.exclusions,
   ];
 }

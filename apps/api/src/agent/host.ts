@@ -6,6 +6,7 @@
 
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type { PiHarness } from "agents/harness/pi";
+import type { FindSources } from "../source-suggestion";
 import type { Shown } from "./run-notes";
 import type { RunReceipt } from "./runtime";
 
@@ -14,6 +15,8 @@ export interface AgentHostOverrides {
   provider?: { provider: Provider; model: { provider: string; id: string } };
   /** Bindings to use instead of the object's own. */
   env?: Partial<Env>;
+  /** Looks for a site's feeds in place of the web. */
+  findSources?: FindSources;
 }
 
 export const agentHost: AgentHostOverrides = {};

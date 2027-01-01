@@ -138,6 +138,10 @@ export const CardRef = z.object({
   id: z.string(),
   /** A title or quote to show, resolved when the card is read. */
   label: z.string().nullable().optional(),
+  /** What the card quotes from it, word for word: both sides of a contradiction or connection. */
+  quote: z.string().nullable().optional(),
+  /** For a highlight that is quoted: the item it is in. */
+  from: z.object({ itemId: z.string(), title: z.string() }).nullable().optional(),
 });
 export type CardRef = z.infer<typeof CardRef>;
 

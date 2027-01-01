@@ -272,6 +272,13 @@
     gap: 6px;
   }
 
+  /* The source of a quote on a card is a line of its own. */
+  .card-quote-from a {
+    align-items: center;
+    display: flex;
+    min-height: 44px;
+  }
+
   /* Links that stand alone on a line. */
   .back a,
   .sign-in-help a,

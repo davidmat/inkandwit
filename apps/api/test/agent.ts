@@ -29,6 +29,10 @@ agentHost.env = {
   },
 };
 
+// The daily review looks for a feed where a member's saves come from. No test reads the web: one
+// that is about this puts its own look here.
+agentHost.findSources = async () => [];
+
 /** One recorded model turn: tool calls, or a final answer. */
 export type RecordedTurn =
   | { tools: { name: string; arguments: Record<string, unknown> }[] }

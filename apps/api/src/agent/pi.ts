@@ -102,8 +102,6 @@ const PRIORITY: Record<string, Priority> = {
 /** Runs that answer the owner's own words, which get the owner memory section and tools. */
 const OWNER_RUNS = new Set<RunKind>(["chat", "comment"]);
 const OWNER_TOOLS = new Set(["remember_about_owner", "complete_task"]);
-/** Recall cards are only posted by the daily insights run (decision 328). */
-const RECALL_TOOLS = new Set(["post_recall"]);
 
 /** The role whose instructions and tools a run uses (decision 45: two roles on one runtime). */
 const ROLE_OF: Record<RunKind, "librarian" | "publicist" | "grounding"> = {
@@ -178,7 +176,7 @@ export function migrateRuns(sql: SqlStorage): void {
 export class Librarian extends DurableObject<Env> {
   private readonly registry = createRegistry();
   private extensions: Record<
-    "metering" | "librarian" | "owner" | "recall" | "publicist" | "grounding",
+    "metering" | "librarian" | "owner" | "publicist" | "grounding",
     Extension
   > | null = null;
   private readonly models = agentModels(() => this.env);
@@ -481,15 +479,7 @@ export class Librarian extends DurableObject<Env> {
           },
           { key: "interest_profile", render: async (input) => (await sections(input))?.profile },
         ],
-        tools: librarianToolset.filter(
-          (t) => !OWNER_TOOLS.has(t.name) && !RECALL_TOOLS.has(t.name),
-        ),
-      }),
-      // Recall questions (decision 328): only the daily insights run posts them, so other runs,
-      // compile above all, carry no tool for them.
-      recall: defineExtension({
-        name: "recall",
-        tools: librarianToolset.filter((t) => RECALL_TOOLS.has(t.name)),
+        tools: librarianToolset.filter((t) => !OWNER_TOOLS.has(t.name)),
       }),
       // What the owner said about themselves (decision 325): only on runs that answer the owner's
       // own words, so compile and upkeep runs pay nothing for it and it never feeds a page.
@@ -896,7 +886,6 @@ export class Librarian extends DurableObject<Env> {
           extensions.metering,
           extensions[ROLE_OF[kind]],
           ...(forOwner ? [extensions.owner] : []),
-          ...(kind === "insights" ? [extensions.recall] : []),
         ],
       },
     });
@@ -984,7 +973,7 @@ export class Librarian extends DurableObject<Env> {
       case "chat":
         return answerChat(this.tasks, opId, task.answerId);
       case "pitches":
-        return pitches(this.tasks, opId);
+        return pitches(this.tasks, opId, task.always === true);
       case "grounding":
         return ground(this.tasks, opId, task.pitchId);
       case "compile":

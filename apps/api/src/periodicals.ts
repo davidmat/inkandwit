@@ -199,6 +199,13 @@ function prepareSubscription(
   }
 }
 
+/** The address a form's values are subscribed to under, or null when they make no source. */
+export function sourceAddress(kind: string, values: Record<string, string>): string | null {
+  const connector = connectorFor(kind);
+  const prepared = connector ? prepareSubscription(connector, values) : { error: "" };
+  return "error" in prepared ? null : prepared.address;
+}
+
 export class Periodicals {
   constructor(
     private readonly db: D1Database,

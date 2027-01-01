@@ -151,6 +151,20 @@
   margin-left: 9px;
 }
 
+/* Where one side of a contradiction or a connection is from, under what it says. */
+.card-quote-from {
+  color: var(--ink-muted);
+  display: block;
+  font-size: var(--text-small);
+  padding-left: 15px;
+}
+
+.card-quote-from a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .card-refs {
   display: flex;
   flex-wrap: wrap;

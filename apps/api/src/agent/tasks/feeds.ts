@@ -4,13 +4,14 @@
  */
 import { CHANGED_ROW, changeRow } from "../../changes";
 import { Highlights } from "../../highlights";
-import { excludedBy } from "../../librarian";
+import { knownPages } from "../../known-pages";
 import { Library } from "../../library";
-import { interestWeight, Members } from "../../membership";
+import { avoids, Members, saidByOwner, siteOf } from "../../membership";
 import { freshReferences } from "../../references";
-import { avoidedSubjects, libraryEvidence } from "../../specific";
+import { avoidedSubjects, excludedBy, libraryEvidence } from "../../specific";
 import { now } from "../../util";
 import type { TaskHost } from "../host";
+import { FEEDS_EVERY_MS } from "../idle";
 import type { RunReceipt } from "../runtime";
 import { SEARCHES_PER_RUN } from "../suggest";
 
@@ -18,6 +19,19 @@ import { SEARCHES_PER_RUN } from "../suggest";
 const DISCOVER_TOPICS = 5;
 /** Feed entries one reading run looks at. */
 const ENTRIES_PER_RUN = 40;
+/**
+ * The most it looks at when more than that would expire before the next reading: what the hourly
+ * readings of before could have taken in meanwhile.
+ */
+const EXPIRING_PER_RUN = 240;
+/** An entry that expires within two readings is read in this one: the next may be late. */
+const SOON_MS = 2 * FEEDS_EVERY_MS;
+
+/** Whether a host is this site, or a part of it. */
+function isOfSite(host: string | null, site: string): boolean {
+  const key = site.trim().toLowerCase();
+  return host !== null && key !== "" && (host === key || host.endsWith(`.${key}`));
+}
 
 /**
  * Reads new feed entries: the ones Membership or the profile rule out are read and set
@@ -26,50 +40,57 @@ const ENTRIES_PER_RUN = 40;
 export async function readPeriodicals(host: TaskHost, operationId: string): Promise<RunReceipt> {
   const env = host.env();
   const userId = host.userId();
-  // The hour's run is made once; the cron's later calls leave new entries unread for the next
-  // hour instead of marking them read with no run to see them (#256).
+  // A run is made once; the cron's later calls leave new entries unread for the next reading
+  // instead of marking them read with no run to see them (#256).
   const already = host.submittedFor(operationId);
   if (already) return already;
   if (!(await host.admits("periodicals")))
     return { runId: "", status: "skipped", reason: "fair use: discovery waits" };
   const at = now();
-  const { results } = await env.DB.prepare(
-    `SELECT e.id, e.url, e.title, e.author, e.summary, s.title AS source FROM entries e JOIN sources s ON s.id = e.source_id
+  const { results: waiting } = await env.DB.prepare(
+    `SELECT e.id, e.url, e.title, e.author, e.summary, e.expires_at, s.title AS source, s.address, s.site_url
+     FROM entries e JOIN sources s ON s.id = e.source_id
      WHERE e.user_id = ? AND e.state = 'unread' AND e.deleted_at IS NULL AND e.expires_at > ?
-     ORDER BY e.sort_at DESC LIMIT ?`,
+     ORDER BY (e.expires_at <= ?) DESC, e.sort_at DESC LIMIT ?`,
   )
-    .bind(userId, at, ENTRIES_PER_RUN)
+    .bind(userId, at, at + SOON_MS, EXPIRING_PER_RUN)
     .all<{
       id: string;
       url: string;
       title: string | null;
       author: string | null;
       summary: string | null;
+      expires_at: number;
       source: string | null;
+      address: string;
+      site_url: string | null;
     }>();
+  const expiring = waiting.filter((entry) => entry.expires_at <= at + SOON_MS).length;
+  const results = waiting.slice(0, Math.max(ENTRIES_PER_RUN, expiring));
   if (!results.length) return { runId: "", status: "skipped", reason: "no new entries" };
 
   const members = new Members(env.DB, userId);
   const [membership, interests, known] = await Promise.all([
     members.get(),
     members.interests(),
-    env.DB.prepare(
-      `SELECT url FROM items WHERE user_id = ? AND deleted_at IS NULL AND url IN (SELECT url FROM entries WHERE user_id = ? AND state = 'unread')
-       UNION SELECT url FROM acquisitions WHERE user_id = ? AND state != 'withdrawn'`,
-    )
-      .bind(userId, userId, userId)
-      .all<{ url: string }>(),
+    knownPages(
+      env.DB,
+      userId,
+      results.map((entry) => entry.url),
+    ),
   ]);
-  const avoided = interests.filter((i) => interestWeight(i) <= -0.5);
-  const knownUrls = new Set(known.results.map((r) => r.url));
+  const avoided = interests.filter(avoids);
   const candidates = results.filter((entry) => {
-    const texts = [entry.title ?? "", entry.summary ?? "", entry.url];
-    if (knownUrls.has(entry.url) || excludedBy(membership.settings.exclusions, texts)) return false;
-    return !avoided.some((i) =>
-      i.kind === "author"
-        ? entry.author?.toLowerCase() === i.key.toLowerCase()
-        : excludedBy([i.key], i.kind === "site" ? [entry.url] : texts),
-    );
+    const texts = [entry.title, entry.summary, entry.url];
+    if (known.has(entry.url) || excludedBy(membership.settings.exclusions, texts)) return false;
+    const site = siteOf(entry.url);
+    const own = [siteOf(entry.address), siteOf(entry.site_url)];
+    return !avoided.some((i) => {
+      if (i.kind === "author") return entry.author?.toLowerCase() === i.key.toLowerCase();
+      if (i.kind === "topic") return excludedBy([i.key], texts) !== null;
+      // The member subscribes to this site: only their own word takes its entries out.
+      return isOfSite(site, i.key) && (saidByOwner(i) || !own.some((s) => isOfSite(s, i.key)));
+    });
   });
   // Every entry looked at is read by the Librarian (docs/data-model.md, Entry states). They are
   // marked before the run is submitted, so the run never sees one still unread; a submit that
@@ -147,8 +168,8 @@ export async function discover(host: TaskHost, operationId: string): Promise<Run
       .bind(userId)
       .all<{ name: string; items: number }>(),
   ]);
-  const weight = new Map(
-    interests.filter((i) => i.kind === "topic").map((i) => [i.key.toLowerCase(), i.weight]),
+  const avoided = new Set(
+    interests.filter((i) => i.kind === "topic" && avoids(i)).map((i) => i.key.toLowerCase()),
   );
   const liked = interests
     .filter((i) => i.kind === "topic" && i.weight > 0)
@@ -157,7 +178,7 @@ export async function discover(host: TaskHost, operationId: string): Promise<Run
   const topics: string[] = [];
   for (const name of [...liked, ...largest.results.map((t) => t.name)]) {
     if (topics.length >= DISCOVER_TOPICS) break;
-    if ((weight.get(name.toLowerCase()) ?? 0) <= -0.5) continue;
+    if (avoided.has(name.toLowerCase())) continue;
     if (!topics.some((t) => t.toLowerCase() === name.toLowerCase())) topics.push(name);
   }
   const written = membership.settings.interests;
@@ -200,7 +221,7 @@ export async function followReferences(
       .map((r) => `- ${r.url} ("${r.text}")`)
       .join(
         "\n",
-      )}\n\nA highlighted citation is a strong sign of interest. Suggest the references worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). Skip ones that are not worth it, such as navigation or the author's own home page.`,
+      )}\n\nA highlighted citation is a strong sign of interest. Suggest the one most worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). If none is worth it, such as navigation, an encyclopedia article or the author's own home page, suggest nothing.`,
     {
       highlightId,
       shown: { addresses: fresh.map((r) => ({ url: r.url, title: r.text })) },

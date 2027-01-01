@@ -1,11 +1,11 @@
 /**
- * Milestone 17 (decision 328): recall cards. The daily run asks the Librarian to word a question
- * on each highlight that is due; the card's answer is the highlight; the owner's answer spaces the
+ * Milestone 17 (decision 328): recall cards. The daily review has a question worded
+ * on each highlight that is due, in one small call (decision 1822); the card's answer is the highlight; the owner's answer spaces the
  * next question on it. At most two a day, none while one waits, none when Membership turns it off.
  */
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { CardActed, CardList } from "@library/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentRuntime } from "../src/agent/runtime";
 import { Members } from "../src/membership";
 import {
@@ -13,11 +13,10 @@ import {
   givesAway,
   nextInterval,
   postRecall,
-  recallPrompt,
+  recallMessages,
   recordRecall,
 } from "../src/recall";
-import { faux, type RecordedTurn, replay } from "./agent";
-import { call, createUser, resetModels, testEnv } from "./helpers";
+import { call, createUser, gateway, resetModels, testEnv } from "./helpers";
 import { article, highlightPassage, saveAndProcess } from "./intelligence";
 
 const DAY = 24 * 3600_000;
@@ -37,11 +36,6 @@ async function json<T>(
   const response = await call(path, { cookie, ...init });
   if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
   return parse.parse(await response.json());
-}
-
-async function settleAll(userId: string) {
-  const stub = librarian(userId);
-  for (const run of await stub.runs()) await stub.settle(run.id);
 }
 
 const JITTER =
@@ -69,37 +63,39 @@ async function finishedWithHighlights(userId: string, cookie: string) {
       itemId,
     ),
   ]);
+  // The older one is asked about first.
+  await env.DB.prepare("UPDATE highlights SET created_at = created_at - 1000 WHERE id = ?")
+    .bind(first.id)
+    .run();
   return { itemId, first: first.id, second: second.id };
 }
 
 describe("recall cards", () => {
-  it("are worded by the daily run, answered by the highlight, and spaced by the owner", async () => {
+  it("are worded by the daily review with nothing new to look at, answered by the highlight, and spaced by the owner", async () => {
     const { id: userId, cookie } = await createUser();
     const { first } = await finishedWithHighlights(userId, cookie);
-    const requests: string[] = [];
-    faux.setResponses(
-      replay(
-        [
-          {
-            tools: [
-              {
-                name: "post_recall",
-                arguments: {
-                  highlightId: "@highlight(every client retries)",
-                  question: "Why do retries need jitter?",
-                },
-              },
-            ],
-          },
-          { text: "Done." },
-        ] satisfies RecordedTurn[],
-        requests,
-      ),
+    // Nothing new since the insights run looked: no run starts, and the question is asked.
+    await librarian(userId).runs();
+    await runInDurableObject(librarian(userId), (_object, state) => {
+      state.storage.kv.put("insights:at", Date.now());
+    });
+    gateway.recall = (passage) => (passage === 1 ? "Why do retries need jitter?" : "No");
+    gateway.calls.length = 0;
+    const receipt = await runtime.run(userId, { kind: "review" }, "recall-day-1");
+    expect(receipt).toMatchObject({ status: "done", reason: "nothing new to look at" });
+    // The schedule does not wait for it.
+    await vi.waitFor(
+      async () =>
+        expect((await json("/bulletin", cookie, CardList)).cards.map((c) => c.kind)).toContain(
+          "recall",
+        ),
+      { timeout: 5000 },
     );
-    await runtime.run(userId, { kind: "review" }, "recall-day-1");
-    await settleAll(userId);
-    expect(requests[0]).toContain("Recall: help the owner keep what they read.");
-    expect(requests[0]).toContain(`[highlight:${first}]`);
+    expect(await librarian(userId).runs()).toEqual([]);
+    // One small call, which is given the passages and no more of the library.
+    const [asked, ...more] = gateway.callsFor("summarise");
+    expect(more).toEqual([]);
+    expect(JSON.stringify(asked?.body)).toContain(JITTER);
 
     const { cards } = await json("/bulletin", cookie, CardList);
     const card = cards.find((c) => c.kind === "recall");
@@ -141,8 +137,7 @@ describe("recall cards", () => {
     const { first, second } = await finishedWithHighlights(userId, cookie);
     const due = await dueForRecall(env.DB, userId);
     expect(due.map((d) => d.highlightId).sort()).toEqual([first, second].sort());
-    expect(recallPrompt(due)).toContain(`“${JITTER}”`);
-    expect(recallPrompt([])).toBe("");
+    expect(JSON.stringify(recallMessages(due))).toContain(`“${JITTER}”`);
 
     expect(await postRecall(env.DB, userId, first, `What does this say: ${JITTER}`, null)).toEqual({
       error: "the question gives the answer away: ask about the idea instead",

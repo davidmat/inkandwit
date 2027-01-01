@@ -2764,6 +2764,11 @@ export interface components {
             type: "item" | "highlight" | "topic" | "acquisition" | "activity" | "entry" | "page" | "collection";
             id: string;
             label?: string | null;
+            quote?: string | null;
+            from?: {
+                itemId: string;
+                title: string;
+            } | null;
         };
         CardsMarkedSeen: {
             seen: number;

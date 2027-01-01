@@ -50,6 +50,25 @@ export function interestWeight(row: Pick<InterestRow, "learned" | "adjustment" |
   return row.correction ?? clamp(row.learned + row.adjustment);
 }
 
+/** How many things the owner did must stand behind a learnt weight before it rules anything out. */
+const ENOUGH_EVIDENCE = 3;
+
+/** Whether the weight is the owner's word (set in Membership or said to the Librarian), not learnt. */
+export const saidByOwner = (row: Pick<InterestRow, "adjustment" | "correction">) =>
+  row.correction !== null || row.adjustment < 0;
+
+/**
+ * Whether the owner avoids this, so that code may leave it out without asking a model. The learnt
+ * weights are scaled to the strongest of their kind, so in a young library one declined suggestion
+ * alone puts its site at the bottom: a learnt weight counts here only with enough behind it. Until
+ * then the model is told of it in the profile and weighs it (decision 1821).
+ */
+export function avoids(
+  row: Pick<InterestRow, "learned" | "adjustment" | "correction" | "evidence">,
+): boolean {
+  return interestWeight(row) <= -0.5 && (saidByOwner(row) || row.evidence >= ENOUGH_EVIDENCE);
+}
+
 function toInterest(row: InterestRow): Interest {
   return {
     id: row.id,

@@ -168,6 +168,23 @@ export function pageKey(input: string): string {
 }
 
 /**
+ * The hosts, without "www.", a page with the same key may have been kept under: the address's own,
+ * and for a YouTube video and an X post every host that serves it. Empty for no web address.
+ */
+export function hostsOf(input: string): string[] {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return [];
+  }
+  if (!isWeb(url)) return [];
+  if (youtubeVideoId(url)) return [...YOUTUBE_HOSTS, "youtu.be"];
+  if (xPost(url)) return [...X_HOSTS];
+  return [host(url)];
+}
+
+/**
  * Where an item's content came from, which decides whether work on it may be shared between
  * members (decision 999, `docs/member-stores.md`). `fetched`: our own servers read a public address
  * with nobody's sign-in. `public-id`: our own servers read it by an id a site gives everybody (a

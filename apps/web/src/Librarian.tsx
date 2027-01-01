@@ -79,14 +79,22 @@ function refHref(ref: CardRef): string | null {
 /** A highlight quoted on a card is cut to this many characters until the owner asks for all of it. */
 const QUOTE_SHOWN = 220;
 
-/** A highlight a card quotes: a quotation, never a button-like chip (Bulletin round 2). */
-function Quote({ text }: { text: string }) {
+/**
+ * A passage a card quotes: a quotation, never a button-like chip (Bulletin round 2), with where it
+ * is from when the card sets two against each other.
+ */
+function Quote({ text, from }: { text: string; from?: { href: string | null; title: string } }) {
   const [whole, setWhole] = useState(false);
   const long = text.length > QUOTE_SHOWN;
   const shown = long && !whole ? `${text.slice(0, QUOTE_SHOWN).replace(/\s+\S*$/, "")}…` : text;
   return (
     <li>
       <blockquote>{shown}</blockquote>
+      {from ? (
+        <small className="card-quote-from">
+          {from.href ? <a href={from.href}>{from.title}</a> : from.title}
+        </small>
+      ) : null}
       {long ? (
         <button type="button" className="quiet-action" onClick={() => setWhole(!whole)}>
           {whole ? "Show less" : "Show the whole passage"}
@@ -112,6 +120,37 @@ const REF_KIND: Partial<Record<CardRef["type"], string>> = {
  * (acceptance round 1).
  */
 function Refs({ refs }: { refs: CardRef[] }) {
+  // A contradiction or a connection quotes each side, which is what the card is judged by: the
+  // two quotes stand under each other, each with its source (decision 1824).
+  const sides = refs.filter((ref) => ref.quote);
+  if (sides.length) return <Sides sides={sides} others={refs.filter((ref) => !ref.quote)} />;
+  return <About refs={refs} />;
+}
+
+function Sides({ sides, others }: { sides: CardRef[]; others: CardRef[] }) {
+  // What a quote names already is not named again.
+  const named = new Set(sides.map((ref) => ref.from?.itemId ?? ref.id));
+  return (
+    <>
+      <ul aria-label="What each says" className="card-quotes">
+        {sides.map((ref) => {
+          const title = ref.from?.title ?? (ref.type === "highlight" ? null : ref.label);
+          const href = ref.from ? refHref({ type: "item", id: ref.from.itemId }) : refHref(ref);
+          return (
+            <Quote
+              key={`${ref.type}:${ref.id}`}
+              text={ref.quote ?? ""}
+              {...(title ? { from: { href, title } } : {})}
+            />
+          );
+        })}
+      </ul>
+      <About refs={others.filter((ref) => ref.type !== "highlight" && !named.has(ref.id))} />
+    </>
+  );
+}
+
+function About({ refs }: { refs: CardRef[] }) {
   const fold = refs.some((ref) => ref.type === "item");
   const quotes = fold ? [] : refs.filter((ref) => ref.type === "highlight" && ref.label);
   const links = refs.filter(
@@ -328,6 +367,7 @@ const OUTCOMES: Record<string, [Tone, string]> = {
   add: ["yes", "Added to the Collection"],
   keep: ["yes", "Kept"],
   noted: ["noted", "Noted"],
+  not_useful: ["set-aside", "Not useful"],
   remembered: ["yes", "Remembered"],
   forgot: ["no", "Forgotten"],
 };

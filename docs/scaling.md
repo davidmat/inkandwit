@@ -140,7 +140,7 @@ The statistics step now counts a day from that day's rows, and what there is at 
 | D1, primary in Western Europe | Every query travels there | The first member on another continent |
 | Keyword search | One FTS5 table for everyone, the member filtered after the match | Slows with everyone's text; not measured |
 | feed schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
-| Librarian schedule | 100 members a tick, one after another | 400 members for hourly readings, 9,600 for daily runs |
+| Librarian schedule | 100 members a tick, one after another | 9,600 members for daily runs; a member's feeds are read four times a day at most, so 2,400 for readings |
 | One queue for everything | A backlog of feed checks delays saves | One member's import of 300 pages |
 | Vectorize, one index | 20 million vectors, 50,000 namespaces | 10,000 typical members; 50,000 of any kind |
 | Browser Run | 200 browsers at once, 3 new a second | About 500,000 members |
@@ -174,7 +174,9 @@ Since decision 990 (22/12/2026, [#437](https://github.com/davidmat/inkandwit/iss
 | Here every day, adding something every day | 0.94 | 0.94: everything has something to do |
 | Here every day, reading and adding nothing for a week | 0.94 | readings 0.30, a seventh of discovery and of the weekly upkeep: about 0.40 |
 
-So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new feed entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). The last row leaves out a recall question, which starts insights for a member who is here on a day a highlight is due.
+So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new feed entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). Since decision 1822 (01/01/2027) a recall question no longer starts insights: it is one small call, a cent or two by its length and not measured yet.
+
+Since decision 1820 (01/01/2027) new feed entries are read four times a day at most instead of once in each hour that brought some. In the table that is four readings where it says six, 0.20 euros instead of 0.30; a member whose feeds bring something every hour goes from up to 24 readings to four. Measured after it is live, the figure belongs here.
 
 So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
 
