@@ -26,4 +26,4 @@ Each deploy also attaches a build to its GitHub Actions run: `inkandwit-extensio
 
 The manifest names no site: pages are reached through `activeTab`, and the API by cross-origin requests with the extension's session. `build.ts` refuses to build a manifest that names one, unless it is a test build.
 
-Decisions 113 to 123, 500 to 507 and 1470 to 1476 in `docs/decisions.md` explain the choices.
+Decisions 113 to 123, 500 to 507 and 1471 to 1477 in `docs/decisions.md` explain the choices.
