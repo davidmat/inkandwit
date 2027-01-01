@@ -82,7 +82,7 @@ private struct PageReader: View {
 
     @ViewBuilder private var text: some View {
         if model.page != nil {
-            ReaderText(page: page).ignoresSafeArea()
+            ReaderText(page: page).ignoresSafeArea().paperBehindBar()
         } else if let failure = model.failure {
             FailureView(failure: failure) { await open() }
         } else {

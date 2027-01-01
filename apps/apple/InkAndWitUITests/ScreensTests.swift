@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Walks the app on the demo library and takes a picture of each screen, by day and by night.
@@ -582,6 +583,71 @@ final class ScreensTests: XCTestCase {
                 NSPredicate(format: "label CONTAINS 'min left'")
             ).firstMatch.waitForExistence(timeout: 15), "the bar does not say what is left")
         picture("reader-scrolled", dark: false)
+    }
+
+    /// Lines of a text pass behind the bar and the clock, and none of them can be read there.
+    func testNothingOfATextShowsBehindTheBar() {
+        for dark in [false, true] {
+            look(at: open(["-item", "a1"], dark: dark), "article", dark: dark)
+            look(at: open(["-item", "p1"], dark: dark), "pdf", dark: dark)
+
+            let feeds = open(["-place", "periodicals"], dark: dark)
+            let entry = feeds.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'Mathematicians find a new kind of tiling'")
+            ).firstMatch
+            XCTAssert(entry.waitForExistence(timeout: 60))
+            entry.tap()
+            look(at: feeds, "entry", dark: dark)
+
+            let pages = open(["-place", "librarian", "-librarian", "encyclopedia"], dark: dark)
+            let page = pages.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI agents'"))
+                .firstMatch
+            XCTAssert(page.waitForExistence(timeout: 60))
+            for _ in 0..<6 where !page.isHittable { pages.swipeUp() }
+            page.tap()
+            look(at: pages, "page", dark: dark)
+        }
+    }
+
+    /// Reads on a little at a time, and looks each time at the corner left of the clock, where a line
+    /// of the text begins and nothing else is.
+    private func look(at app: XCUIApplication, _ name: String, dark: Bool) {
+        let web = app.webViews.firstMatch
+        XCTAssert(web.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        sleep(2)
+        for step in 1...4 {
+            let from = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -70)),
+                withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+            let contrast = contrastBesideTheClock()
+            XCTAssertLessThan(contrast, 6, "\(name) shows behind the bar after step \(step)")
+        }
+        picture("bar-\(name)", dark: dark)
+        XCTAssert(app.navigationBars.buttons.firstMatch.isHittable, "the way back is covered")
+    }
+
+    /// The difference between the lightest and the darkest point there, of 255.
+    private func contrastBesideTheClock() -> Int {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let image = shot.cgImage else { return 255 }
+        let scale = CGFloat(image.width) / shot.size.width
+        let corner = CGRect(x: 20 * scale, y: 22 * scale, width: 24 * scale, height: 60 * scale)
+        guard let part = image.cropping(to: corner) else { return 255 }
+        var points = [UInt8](repeating: 0, count: part.width * part.height)
+        let drawn = points.withUnsafeMutableBytes { bytes in
+            guard
+                let context = CGContext(
+                    data: bytes.baseAddress, width: part.width, height: part.height,
+                    bitsPerComponent: 8, bytesPerRow: part.width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return false }
+            context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+            return true
+        }
+        guard drawn, let least = points.min(), let most = points.max() else { return 255 }
+        return Int(most) - Int(least)
     }
 
     func testPressingTwiceFitsAColumnOfAPDF() {

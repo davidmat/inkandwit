@@ -380,6 +380,7 @@ private struct ItemReader: View {
                 .safeAreaInset(edge: .bottom) {
                     if isCapturing { capturing } else { original }
                 }
+                .paperBehindBar()
                 .overlay(alignment: .top) {
                     if showsPlace { AlongLine(along: page.along) }
                 }

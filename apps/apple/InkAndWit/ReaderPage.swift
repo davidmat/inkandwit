@@ -176,7 +176,7 @@ final class ReaderPage: NSObject {
         view.accessibilityIdentifier = "reader"
         // A text shorter than the screen is pulled too.
         view.scrollView.alwaysBounceVertical = true
-        // The bar says the title and what is left: the text does not show through behind them.
+        // The text ends where the bar begins, without a fade (`paperBehindBar`).
         view.scrollView.topEdgeEffect.style = .hard
         view.isFindInteractionEnabled = true
         view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(dragged))
@@ -797,6 +797,19 @@ extension ReaderPage: WKUIDelegate {
         var top = view.window?.rootViewController
         while let over = top?.presentedViewController { top = over }
         top?.present(sheet, animated: true)
+    }
+}
+
+extension View {
+    /// Paper behind the bar and the clock of a page for reading, over the text that scrolls under them:
+    /// the system's blur leaves large letters readable there (decision 1425).
+    func paperBehindBar() -> some View {
+        overlay(alignment: .top) {
+            Color.clear.frame(height: 0)
+                .background(Ink.paper.color, ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
