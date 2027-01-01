@@ -1944,13 +1944,20 @@ describe("the pages", () => {
     library.storeState = {
       places: { shared: 13, moving: 0, own: 1 },
       open: 0,
+      stuck: 0,
       failed: [],
       mine: "own",
     };
     const arrived = await (await get("/stores", cookie)).text();
     expect(arrived).toContain("Move the next 10 libraries");
+    expect(arrived).not.toContain("more than an hour");
     expect((await post("/stores/move", cookie, { who: "next" })).status).toBe(303);
     expect(await (await get("/stores", cookie)).text()).toContain("10 moves under way");
+    // Two of them stand still: the page says so.
+    library.storeState = { ...library.storeState, stuck: 2 };
+    expect(await (await get("/stores", cookie)).text()).toContain(
+      "2 moves have been open for more than an hour",
+    );
     expect(called("askMoves")).toEqual([
       ["askMoves", "next"],
       ["askMoves", "mine"],

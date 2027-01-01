@@ -13,6 +13,7 @@
     "load": "vitest run test/load/load.test.ts --disable-console-intercept",
     "store": "STORE=1 vitest run",
     "store-schema": "node scripts/store-schema.ts",
+    "store-pin": "node scripts/store-pin.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "dependencies": {

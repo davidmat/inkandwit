@@ -12,7 +12,7 @@ import { closed, MOVING, MOVING_RETRY_SECONDS } from "./moving";
  * request chooses it. So another member's id can never reach a store, whatever a route does with
  * it afterwards.
  *
- * A member whose library is in D1 (`shared`, everybody today) passes through. For a member whose
+ * A member whose library is still in D1 (`shared`) passes through. For a member whose
  * library is their `own`, a route is answered by the store once it is in `IN_STORE`, by the
  * register's database when it reads nothing of a library (`AT_REGISTER`), and otherwise not at
  * all: answering from D1 would show an empty library as if it were theirs. #556 brings the routes

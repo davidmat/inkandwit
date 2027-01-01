@@ -361,6 +361,7 @@ export class Library implements AdminApi {
   storeState: PortalStores = {
     places: { shared: 14, moving: 0, own: 0 },
     open: 0,
+    stuck: 0,
     failed: [{ reason: "tries", libraries: 1 }],
     mine: "shared",
   };

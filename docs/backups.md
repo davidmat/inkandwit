@@ -63,7 +63,7 @@ The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new 
 
 Every way but the first starts with the same rule: **find out what broke it and stop that first**, for example with **Roll back** ([Deploys and workflows](operations.md#when-a-deploy-goes-wrong)). A restore into a database that is still being damaged is lost as well.
 
-The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflow**, on `main`. The keeper copies inside Cloudflare, and the run shows counts and no word, name or address. For anything but `backup` and `test` it asks for the words `restore staging` or `restore production` under **Confirm**. Everybody can read what a run was asked, so whose library it is goes in a secret instead.
+The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflow**, on `main`. The keeper copies inside Cloudflare, and the run shows counts and no word, name or address. One that fails ends with the reason in the keeper's own words, which name a table and never an account. For anything but `backup` and `test` it asks for the words `restore staging` or `restore production` under **Confirm**. Everybody can read what a run was asked, so whose library it is goes in a secret instead.
 
 ### One member
 
@@ -71,9 +71,9 @@ The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflo
 2. Choose the day: the last one on which the library was good.
 3. In the repository, under **Settings**, **Environments**, the environment, put the id in the secret `RESTORE_MEMBER`. Then run the workflow with **what** `member`, the day under **backup**, and under **Confirm** the words with the last four characters of the id behind them, such as `restore production 2a11`: they stop a run with the id of the time before. Delete the secret afterwards.
    - Leave **replace** off to put back only what is missing. What is there now stays as it is.
-   - Turn **replace** on when what is there is wrong: the library becomes what it was that day. What was there is set aside first, as a backup named `<run>-before`, so this can be taken back by running it again with that name. The run's id is in its first line. The ledger, the change log and data requests are never replaced.
+   - Turn **replace** on when what is there is wrong: the library becomes what it was that day. What was there is set aside first, as a backup named `<run>-before`, so this can be taken back by running it again with that name. The run's id is in its first line. The ledger, the change log and data requests are never replaced. A page shared with the admin is no longer shared afterwards: the share's row goes with its page, as when a page is deleted for good. No restore opens a share again: its member can.
    - Leave **deleted** off, unless the member asks for what they deleted for good, or that deletion was the damage. A deleted account comes back only with it on.
-4. The account is **paused**, and a removal that was under way is off. Look at it in the portal, then press **Resume**. Their sign-ins stay as they were; somebody whose account was gone signs in again with their passkey. Devices hear of what came back, because the restore writes it into the change log once more.
+4. The account is **paused**, and a removal that was under way is off. Look at it in the portal, then press **Resume**. Their passkeys, their Google sign-in and their devices stay as they are now, also with **replace** (decision 1503): one they removed since that day does not come back, and one they added is still there. Somebody whose account was gone signs in again with the passkey they had that day. Devices hear of what came back, because the restore writes it into the change log once more.
 5. Search by meaning comes back by itself: within half an hour the job **Stalled saves** starts to make the vectors again. **Run now** on it does it sooner.
 
 No other member's rows are touched. When somebody else has the account's e-mail address by now, the account cannot be put back, and the run says so.
@@ -113,7 +113,7 @@ For damage to one member use [One member](#one-member) instead, which leaves the
 
 1. **Within 7 days of its deletion**, ask Cloudflare to bring it back first: `wrangler d1 undelete`, or their support. Then nothing below is needed.
 2. Otherwise start **Deploy** by hand. It makes an empty database with every table (decision 1073).
-3. Run **Back up or restore** with **what** `database`. It refuses a database that already has an account, and takes the newest finished backup when no day is named. From an older day it leaves out what the newest backup shows was deleted for good since, and closes the accounts that were closed since.
+3. Run **Back up or restore** with **what** `database`. It refuses a database that already has an account, and takes the newest finished backup when no day is named. From an older day it leaves out what the newest backup shows was deleted for good since, closes the accounts that were closed since, and takes everybody's passkeys, Google sign-ins, devices and shared pages from the newest backup, so that none that was removed since is there again. With **deleted** on, all of it is as it was that day.
 4. In the portal, run **Account removals**, then **Retention**.
 5. Tell the members: what was saved since the backup is lost, everybody signs in again, and something they deleted for good, or an account they closed, after the last backup is there again. Ask them to do it once more.
 
@@ -148,6 +148,7 @@ What nothing can know after a loss of the whole database is what was deleted bet
 - Every Sunday, on real data, by the restore test above. Of the libraries in stores it takes five a week, others each week: a store numbers its own rows, so two cannot be in the trial database together, and each is put there by itself, compared and counted.
 - In `apps/keeper/test`, against the API's own migrations: each kind of restore, a member who is gone, a damaged library, a part that is changed or missing, a run that stopped half way.
 - A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, the weekly test, and the whole database coming back from a day before a library moved.
+- What opens an account or a shared page: removed after the backup, and looked for after each kind of restore.
 - By hand on staging after a change to the keeper: run the workflow with `backup`, then `test`.
 - The restore of one member is rehearsed on staging with **what** `rehearse` (decision 1162). It is the restore of a member with **replace** on, of the staging test account ([Testing on staging](staging-testing.md)), whose library is in a store of its own since December 2026. The run looks the account up by its name, so it needs no secret, and GitHub hides the id in its log. When the restore is over the run opens the account again, which the test account could not ask anybody to do: it sets what **Resume** sets, for that one account and only when this restore paused it: an account that was paused before the run stays paused. No audit record is written for it, since no admin acted; the run itself is the record. It runs on staging only, and asks for the words `restore staging`.
 

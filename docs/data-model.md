@@ -131,7 +131,7 @@ The model test bench keeps its runs in its own D1 database (runs, results, reser
 
 ## Where each table lives
 
-Today every table is in one D1 database. Once a library is in its member's own store (decisions 998 and 1004, [A library in its member's own store](member-stores.md)), each table is in one of three places. The list is `PLACE` in `packages/schema/src/table-places.ts`, and `apps/api/test/places.test.ts` fails when a table has no place in it, so a new table needs one. Nothing has moved yet: this is what the move goes by.
+A library lives in its member's own store (decisions 998 and 1004, [A library in its member's own store](member-stores.md)): a new account's from the start, an older one's once it was moved. Each table is in one of three places. The list is `PLACE` in `packages/schema/src/table-places.ts`, and `apps/api/test/places.test.ts` fails when a table has no place in it, so a new table needs one. A library that has not been moved has its tables in the D1 database, beside the register, and so the store's tables are still there too ([#561](https://github.com/davidmat/inkandwit/issues/561) takes them out).
 
 | Place | Rule | Tables |
 |---|---|---|
