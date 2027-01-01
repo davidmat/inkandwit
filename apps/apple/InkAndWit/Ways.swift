@@ -39,7 +39,6 @@ final class Doorbell {
         place = nil
         search = nil
         question = nil
-        words = nil
     }
 }
 
