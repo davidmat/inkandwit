@@ -13,6 +13,10 @@ export const KEEPER_LATE = {
   errors: 25,
   /** One save that failed through a fault of ours is enough, for this many hours. */
   saves: 24,
+  /** This many of the Librarian's and the Publicist's runs that failed through a fault of ours... */
+  runs: 5,
+  /** ...within this many hours. */
+  runsWithin: 24,
 } as const;
 
 /** What can be wrong, as a word. `step` names a step of the schedule. */
@@ -25,6 +29,7 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "runs",
 ] as const;
 export interface Trouble {
   what: (typeof TROUBLES)[number];

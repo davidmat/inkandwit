@@ -21,7 +21,7 @@ import { Activities, type ActivityDraft } from "./activity";
 import { Acquisitions } from "./bulletin";
 import { Collections } from "./collections";
 import { askAboutComment } from "./encyclopedia/ask";
-import { Comments } from "./encyclopedia/comments";
+import { Comments, EnoughComments } from "./encyclopedia/comments";
 import { Highlights } from "./highlights";
 import { type ActionResult, itemLabel, LibrarianActions } from "./librarian";
 import { Library } from "./library";
@@ -35,6 +35,10 @@ function clip(text: string, length = 80): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
+
+/** What an assistant is told once the day's comments are taken. */
+export const COMMENTS_ENOUGH =
+  "the Librarian has taken enough comments from assistants for today; comment again tomorrow";
 
 export class AssistantActions {
   private readonly activities: Activities;
@@ -377,31 +381,37 @@ export class AssistantActions {
     reason?: string,
   ): Promise<AssistantResult<{ commentId: string }>> {
     let activityId = "";
-    const comment = await new Comments(this.env.DB, this.userId).create(
-      input.pageId,
-      {
-        kind: input.kind,
-        body: input.body,
-        ...(input.quote ? { passage: { quote: input.quote, prefix: "", suffix: "" } } : {}),
-      },
-      "assistant",
-      this.origin,
-      (commentId, at) => {
-        const { id, statements } = this.log(
-          {
-            action: "comment_on_page",
-            targetType: "page_comment",
-            targetId: commentId,
-            summary: `Commented on a page: “${clip(input.body)}”`,
-            reason: this.reasonOf(reason),
-            undo: [{ op: "remove", table: "page_comments", id: commentId }],
-          },
-          at,
-        );
-        activityId = id;
-        return statements;
-      },
-    );
+    const comment = await new Comments(this.env.DB, this.userId)
+      .create(
+        input.pageId,
+        {
+          kind: input.kind,
+          body: input.body,
+          ...(input.quote ? { passage: { quote: input.quote, prefix: "", suffix: "" } } : {}),
+        },
+        "assistant",
+        this.origin,
+        (commentId, at) => {
+          const { id, statements } = this.log(
+            {
+              action: "comment_on_page",
+              targetType: "page_comment",
+              targetId: commentId,
+              summary: `Commented on a page: “${clip(input.body)}”`,
+              reason: this.reasonOf(reason),
+              undo: [{ op: "remove", table: "page_comments", id: commentId }],
+            },
+            at,
+          );
+          activityId = id;
+          return statements;
+        },
+      )
+      .catch((error) => {
+        if (error instanceof EnoughComments) return "enough" as const;
+        throw error;
+      });
+    if (comment === "enough") return { error: COMMENTS_ENOUGH };
     if (comment === "missing") return { error: "no such page" };
     await askAboutComment(this.env, this.userId, comment.id);
     return { ok: true, activityId, commentId: comment.id };

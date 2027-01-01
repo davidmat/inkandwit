@@ -74,9 +74,9 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
     found.push({ what: "restore-test" });
   // By the moment a row begins, so that none counts errors of more than an hour ago.
   // The web app's are left out, since a member's browser sends them and could send many; a failed
-  // save has an alert of its own.
+  // save and a failed run have alerts of their own.
   const errors = await env.KEEPER.prepare(
-    "SELECT SUM(count) AS n FROM faults WHERE slot > ? AND worker NOT IN ('web', 'iphone') AND place NOT GLOB 'stage *'",
+    "SELECT SUM(count) AS n FROM faults WHERE slot > ? AND worker NOT IN ('web', 'iphone') AND place NOT GLOB 'stage *' AND place NOT GLOB 'run *'",
   )
     .bind(now - HOUR_MS)
     .first<{ n: number | null }>();
@@ -87,6 +87,13 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
     .bind(now - KEEPER_LATE.saves * HOUR_MS)
     .first();
   if (saves) found.push({ what: "saves" });
+  // One run that failed is tried again by itself, or by the member who asked: several are not.
+  const runs = await env.KEEPER.prepare(
+    "SELECT SUM(count) AS n FROM faults WHERE place GLOB 'run *' AND slot > ?",
+  )
+    .bind(now - KEEPER_LATE.runsWithin * HOUR_MS)
+    .first<{ n: number | null }>();
+  if ((runs?.n ?? 0) >= KEEPER_LATE.runs) found.push({ what: "runs" });
   return found;
 }
 

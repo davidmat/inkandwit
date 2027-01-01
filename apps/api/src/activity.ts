@@ -271,6 +271,29 @@ export class Activities {
     };
   }
 
+  /**
+   * What each of these runs changed, oldest first, by run. A suggestion is left out: it is a card,
+   * which its answer shows as one.
+   */
+  async ofRuns(runs: string[]): Promise<Map<string, Activity[]>> {
+    const changes = new Map<string, Activity[]>();
+    if (!runs.length) return changes;
+    const { results } = await this.db
+      .prepare(
+        // From the runs to what they did, through the index made for it (decision 997).
+        `SELECT a.id, a.role, a.origin, a.action, a.target_type, a.target_id, a.summary, a.reason, a.undo, a.undone_at, a.created_at, a.run_id
+         FROM json_each(?2) j CROSS JOIN activities a INDEXED BY activities_run
+           ON a.user_id = ?1 AND a.run_id = j.value
+         WHERE a.user_id = ?1 AND a.run_id IS NOT NULL AND a.action <> 'propose_acquisition'
+         ORDER BY a.created_at, a.id`,
+      )
+      .bind(this.userId, JSON.stringify(runs))
+      .all<ActivityRow & { run_id: string }>();
+    for (const row of results)
+      changes.set(row.run_id, [...(changes.get(row.run_id) ?? []), toActivity(row)]);
+    return changes;
+  }
+
   async get(id: string): Promise<Activity | null> {
     const row = await this.row(id);
     return row ? toActivity(row) : null;

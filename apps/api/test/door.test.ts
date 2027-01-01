@@ -33,7 +33,7 @@ import { libraryOf } from "../src/store/remote";
 import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { upsertVector, vectorId } from "../src/vectors";
-import { faux } from "./agent";
+import { answersPlainly, faux } from "./agent";
 import { QUERIES as ASKED, BODIES } from "./bodies";
 import { StandInFeeds } from "./feeds";
 import {
@@ -587,6 +587,15 @@ const aListing = () => {
 };
 const PAPER = samplePaper();
 const AT_WORK: Record<string, AtWork> = {
+  // A question whose run fails is an error, so the model has an answer to give.
+  webmcpAsk: {
+    ready: async () => {
+      answersPlainly();
+      return {};
+    },
+    again: answersPlainly,
+    after: () => faux.setResponses([]),
+  },
   makeSource: {
     ready: async () => {
       aListing();

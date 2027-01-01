@@ -132,6 +132,7 @@ const JSON_COLUMNS = new Set([
   "evidence",
   "media_places",
   "moment",
+  "outside_sources",
   "rects",
   "refs",
   "settings",

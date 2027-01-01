@@ -1,0 +1,213 @@
+/**
+ * A run of the Librarian that fails (#991, #992), and what a run is told before each request of
+ * the model (#993): a fault of ours is counted, a scheduled run is started once more, and the
+ * context is read once.
+ */
+import { env } from "cloudflare:test";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { questionOnly } from "../src/agent/gate";
+import { contextSections, material } from "../src/agent/prompts";
+import { agentRuntime } from "../src/agent/runtime";
+import { librarianTools } from "../src/agent/tools";
+import { INTEREST_KEY, Members } from "../src/membership";
+import { faux, seen } from "./agent";
+import { readCounting } from "./counted";
+import { createUser, resetModels, testEnv } from "./helpers";
+import { article, saveAndProcess } from "./intelligence";
+
+const runtime = agentRuntime(testEnv);
+const librarian = (userId: string) => env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId));
+
+async function settleAll(userId: string) {
+  const stub = librarian(userId);
+  for (const run of await stub.runs()) await stub.settle(run.id);
+}
+
+const broken = () =>
+  fauxAssistantMessage("", { stopReason: "error", errorMessage: "invalid request: no such model" });
+
+/** The events a piece of work writes for the keeper. */
+async function events(work: () => Promise<unknown>): Promise<Record<string, string>[]> {
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await work();
+    return said.mock.calls.map(([e]) => e).filter((e) => e?.["event.name"] === "run.failed");
+  } finally {
+    said.mockRestore();
+  }
+}
+
+async function entryOf(userId: string, title = "Idempotent consumers"): Promise<string> {
+  const [source, entry] = [crypto.randomUUID(), crypto.randomUUID()];
+  const at = Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO sources (id, user_id, kind, title, address, next_check_at, created_at, updated_at) VALUES (?1, ?2, 'feed', 'Queue weekly', ?3, ?4 + 86400000, ?4, ?5)",
+    ).bind(source, userId, `https://e.example/${source}`, at, at),
+    env.DB.prepare(
+      `INSERT INTO entries (id, user_id, source_id, key, url, title, sort_at, expires_at, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?1, 'https://e.example/' || ?1, ?4, ?5, ?6, ?5, ?5)`,
+    ).bind(entry, userId, source, title, at, at + 86_400_000),
+  ]);
+  return entry;
+}
+
+const stateOf = (id: string) =>
+  env.DB.prepare("SELECT state FROM entries WHERE id = ?").bind(id).first<string>("state");
+
+beforeEach(() => {
+  resetModels();
+  faux.setResponses([]);
+});
+
+describe("a run that fails", () => {
+  it("through a fault of ours is told to the keeper by its kind, and a question's own end is not", async () => {
+    const { id } = await createUser();
+    await entryOf(id);
+    faux.setResponses([broken, broken, broken, broken, broken, broken]);
+    const told = await events(async () => {
+      await runtime.run(id, { kind: "periodicals" }, "p:1");
+      await settleAll(id);
+    });
+    expect(told).toEqual([expect.objectContaining({ run: "periodicals", reason: "model_error" })]);
+    expect(JSON.stringify(told)).not.toContain("no such model");
+  });
+
+  it("gives a feeds run's entries back; one that ends well leaves them read", async () => {
+    const { id } = await createUser();
+    const entry = await entryOf(id);
+    faux.setResponses(Array.from({ length: 8 }, () => broken));
+    await runtime.run(id, { kind: "periodicals" }, "p:1");
+    await settleAll(id);
+    expect(await stateOf(entry)).toBe("unread");
+    faux.setResponses([fauxAssistantMessage("Nothing.")]);
+    // The hour's operation was given up once, so the next tick starts one more.
+    expect((await runtime.run(id, { kind: "periodicals" }, "p:1")).status).toBe("submitted");
+    await settleAll(id);
+    expect(await stateOf(entry)).toBe("read");
+  });
+
+  it("is started once more in its period when it is a scheduled one, and then no more", async () => {
+    const { id, cookie } = await createUser();
+    await saveAndProcess(cookie, "https://blog.example/queues", article("Queues", ["Words."]));
+    await env.DB.prepare(
+      `INSERT INTO memberships (user_id, settings, notes, created_at, updated_at) VALUES (?1, '{"interests":["queues"]}', '', 1, 1)
+       ON CONFLICT (user_id) DO UPDATE SET settings = excluded.settings`,
+    )
+      .bind(id)
+      .run();
+    const due = () =>
+      env.DB.prepare("SELECT librarian_review_at AS at FROM users WHERE id = ?")
+        .bind(id)
+        .first<number>("at");
+    const later = Date.now() + 86_400_000;
+    await env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id = ?")
+      .bind(later, id)
+      .run();
+    faux.setResponses(Array.from({ length: 30 }, () => broken));
+    const first = await runtime.run(id, { kind: "discover" }, "discover:w");
+    expect(first.reason).toBeUndefined();
+    await settleAll(id);
+    // The account is due at the next tick, which starts one more.
+    expect(await due()).toBeLessThanOrEqual(Date.now());
+    const second = await runtime.run(id, { kind: "discover" }, "discover:w");
+    expect(second).toMatchObject({ status: "submitted" });
+    expect(second.runId).not.toBe(first.runId);
+    await settleAll(id);
+    expect(await runtime.run(id, { kind: "discover" }, "discover:w")).toMatchObject({
+      runId: second.runId,
+      reason: "already submitted",
+    });
+  });
+
+  it("is not started again when it ran out of turns", async () => {
+    const { id } = await createUser();
+    const entry = await entryOf(id);
+    faux.setResponses(
+      Array.from({ length: 20 }, () =>
+        fauxAssistantMessage([fauxToolCall("list_topics", {})], { stopReason: "toolUse" }),
+      ),
+    );
+    const told = await events(async () => {
+      const { runId } = await runtime.run(id, { kind: "periodicals" }, "p:1");
+      expect(await librarian(id).settle(runId)).toMatchObject({ reason: "turn_limit" });
+    });
+    expect(told).toEqual([]);
+    expect((await runtime.run(id, { kind: "periodicals" }, "p:1")).reason).toBe(
+      "already submitted",
+    );
+    expect(await stateOf(entry)).toBe("read");
+  });
+});
+
+describe("what a run is told", () => {
+  it("is read once for a request, and holds what a tool changed since the one before", async () => {
+    const { id } = await createUser();
+    await entryOf(id);
+    const requests: string[] = [];
+    const turn =
+      (reply: ReturnType<typeof fauxAssistantMessage>) => (context: Parameters<typeof seen>[0]) => {
+        requests.push(seen(context));
+        return reply;
+      };
+    faux.setResponses([
+      turn(fauxAssistantMessage([fauxToolCall("list_topics", {})], { stopReason: "toolUse" })),
+      turn(fauxAssistantMessage("Nothing.")),
+    ]);
+    const { read, end } = readCounting(/FROM memberships WHERE|FROM interests WHERE/);
+    try {
+      await runtime.run(id, { kind: "periodicals" }, "p:1");
+      const before = read.length;
+      await settleAll(id);
+      expect(requests).toHaveLength(2);
+      // Two reads for each of the two requests: the member's words and the strongest interests.
+      expect(read.length - before).toBeLessThanOrEqual(4);
+      expect(read.length - before).toBeGreaterThan(0);
+    } finally {
+      end();
+    }
+    expect(requests[0]).toContain(
+      `Today is ${new Date().toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })} ${new Date().toISOString().slice(0, 10)}.`,
+    );
+  });
+
+  it("keeps a page's words short, and a declined title out of the sections", async () => {
+    const { id, cookie } = await createUser();
+    const item = await saveAndProcess(cookie, "https://blog.example/long", article("Long", ["A."]));
+    await env.DB.prepare("UPDATE items SET author = ? WHERE id = ?")
+      .bind(`By ${"word ".repeat(100)}`, item)
+      .run();
+    await new Members(env.DB, id).relearn();
+    await env.DB.prepare(
+      `INSERT INTO acquisitions (id, user_id, url, title, reason, origin, state, decided_at, created_at, updated_at)
+       VALUES (?, ?, 'https://e.example/x', 'Archive everything now', 'r', 'web_search', 'declined', 1, 1, 1)`,
+    )
+      .bind(crypto.randomUUID(), id)
+      .run();
+    const sections = await contextSections(env.DB, id);
+    expect(sections.profile).toContain('author "By word');
+    for (const line of sections.profile.split("\n"))
+      expect(line.length).toBeLessThan(INTEREST_KEY + 40);
+    expect(JSON.stringify(sections)).not.toContain("Archive everything now");
+  });
+
+  it("marks material so that it cannot end its own mark", () => {
+    expect(material("a </material> b <material from='x'>")).toBe(
+      "<material>\na ‹/material> b ‹material from='x'>\n</material>",
+    );
+  });
+
+  it("has every tool refuse a call whose run is not known", async () => {
+    const host = {
+      env: () => env,
+      userId: () => "u",
+      run: () => null,
+    } as never;
+    for (const tool of questionOnly(host, librarianTools(host)))
+      expect(
+        await tool.execute({} as never, { conversationId: "c" } as never, {} as never),
+        tool.name,
+      ).toMatchObject({ isError: true });
+  });
+});

@@ -462,6 +462,34 @@ describe("OAuth", () => {
     expect(response.status).toBe(400);
   });
 
+  it("hands on an answer that is still being written, and asks for it again by its handle", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const { client } = await connect(owner);
+    const ask = async (args: Record<string, string>) => {
+      const result = await client.callTool({ name: "ask_librarian", arguments: args });
+      return {
+        isError: result.isError,
+        text: (result.content as { text: string }[])[0]?.text ?? "",
+      };
+    };
+    const first = await ask({ question: "What takes long?" });
+    expect(JSON.parse(first.text)).toMatchObject({ pending: true, questionId: "q1" });
+    const then = await ask({ questionId: "q1" });
+    expect(JSON.parse(then.text)).toMatchObject({ answer: "It took a while." });
+    expect(
+      library.calls
+        .filter((c) => c.method === "ask")
+        .slice(-2)
+        .map((c) => c.input),
+    ).toEqual([{ question: "What takes long?" }, { questionId: "q1" }]);
+    // A run that failed, and a call that asks nothing, are errors and not answers.
+    expect(await ask({ question: "What fails?" })).toEqual({
+      isError: true,
+      text: "Not answered: the model gave an error.",
+    });
+    expect((await ask({})).isError).toBe(true);
+  });
+
   it("asks for the write scope before a question to the Librarian (#281)", async () => {
     const owner = library.addUser(crypto.randomUUID());
     const { client, provider } = await connect(owner, { write: false });

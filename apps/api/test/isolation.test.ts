@@ -16,6 +16,7 @@ import { AssistantService } from "../src/assistant-service";
 import { useLinkWeb } from "../src/link-check";
 import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
+import { answersPlainly } from "./agent";
 import { BODIES, QUERIES } from "./bodies";
 import {
   call,
@@ -155,6 +156,8 @@ describe("every library stays private", () => {
       const path = pathFor(o, library);
       if (path === null) continue;
       const sent = BODIES[o.id]?.(library);
+      // A question whose run fails is a 502, so the model has an answer to give.
+      if (o.id === "webmcpAsk") answersPlainly();
       const names = o.path.includes("{") || sent?.outcome === "not found";
       const response = await call(
         path + (QUERIES[o.id]?.(library) ?? ""),

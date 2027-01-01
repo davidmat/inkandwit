@@ -29,6 +29,10 @@ agentHost.env = {
   },
 };
 
+/** Has the model answer this many requests with one sentence, for a test of what is around it. */
+export const answersPlainly = (times = 20) =>
+  faux.setResponses(Array.from({ length: times }, () => fauxAssistantMessage("Nothing yet.")));
+
 /** One recorded model turn: tool calls, or a final answer. */
 export type RecordedTurn =
   | { tools: { name: string; arguments: Record<string, unknown> }[] }

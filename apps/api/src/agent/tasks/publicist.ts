@@ -24,6 +24,14 @@ import type { RunReceipt } from "../runtime";
 const MATERIAL_PER_RUN = 40;
 const DAY = 24 * 3600_000;
 
+/** Makes the account due for pitches at the next tick, for a run that failed (decision 1811). */
+export async function pitchesAgain(host: Pick<TaskHost, "env" | "userId">): Promise<void> {
+  await registerOf(host.env().DB)
+    .prepare("UPDATE users SET publicist_pitch_at = ? WHERE id = ?")
+    .bind(now(), host.userId())
+    .run();
+}
+
 /**
  * The Publicist looks for pitches (decision 51): as many as the last week's reading and
  * highlighting earns, from publishable material only. A quiet week earns none, and no model is

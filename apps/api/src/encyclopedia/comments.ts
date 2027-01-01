@@ -16,6 +16,7 @@ import type {
   PageComment,
 } from "@library/schema";
 import { changeRow } from "../changes";
+import { dayStart } from "../fair-use";
 import { newId, now } from "../util";
 
 interface CommentRow {
@@ -43,6 +44,14 @@ export interface NewComment {
   body: string;
   passage?: { quote: string; prefix: string; suffix: string } | undefined;
 }
+
+/**
+ * What outside assistants may comment in a day, all of them together (decision 1816): each comment
+ * is a run the owner pays for. The owner's own are not counted.
+ */
+export const ASSISTANT_COMMENTS_A_DAY = 40;
+/** An assistant's comment past that number: nothing of it was written. */
+export class EnoughComments extends Error {}
 
 export class Comments {
   constructor(
@@ -178,11 +187,17 @@ export class Comments {
     const at = now();
     const id = newId();
     const mark = input.kind === "mark" ? (input.mark ?? "key") : null;
-    await this.db.batch([
+    const writes = this.db.batch([
       this.db
         .prepare(
+          // An assistant's comments are counted in the statement that stores one (decision 1816).
+          // Past the day's number the row has no state, which the table refuses, and with it all
+          // the batch would write.
           `INSERT INTO page_comments (id, user_id, page_id, kind, mark, quote, prefix, suffix, body, author, origin, state, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+             CASE WHEN ?10 = 'owner' OR (SELECT COUNT(*) FROM page_comments
+               WHERE user_id = ?2 AND author = 'assistant' AND created_at >= ?13) < ?14 THEN 'open' END,
+             ?12, ?12`,
         )
         .bind(
           id,
@@ -197,7 +212,8 @@ export class Comments {
           author,
           origin ? JSON.stringify(origin) : null,
           at,
-          at,
+          dayStart(at),
+          ASSISTANT_COMMENTS_A_DAY,
         ),
       this.message(id, author, input.body, null, at),
       changeRow(this.db, this.userId, "page_comment", id, {
@@ -213,6 +229,13 @@ export class Comments {
       }),
       ...(extra?.(id, at) ?? []),
     ]);
+    try {
+      await writes;
+    } catch (error) {
+      if (/NOT NULL constraint failed: page_comments\.state/.test(String(error)))
+        throw new EnoughComments();
+      throw error;
+    }
     return (await this.get(id)) as PageComment;
   }
 

@@ -378,13 +378,22 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Ask the Librarian",
       description:
-        "Ask the user's Librarian a question about their library. The answer cites items, highlights and Encyclopedia pages as [item:<id>], [highlight:<id>] or [page:<id>]; anything it adds from outside the library is returned apart, as `outside`. The user sees the exchange in their Chat, under your name. It is a question only: the Librarian never archives, files or deletes anything because you asked. It can take a minute.",
-      inputSchema: z.object({ question: z.string().trim().min(1).max(4000) }),
+        "Ask the user's Librarian a question about their library. The answer cites items, highlights and Encyclopedia pages as [item:<id>], [highlight:<id>] or [page:<id>]; anything it adds from outside the library is returned apart, as `outside`. The user sees the exchange in their Chat, under your name. It is a question only: the Librarian never archives, files or deletes anything because you asked. An answer that takes longer than about 40 seconds comes back as `pending` with a `questionId`: call ask_librarian again with that questionId, and no question, until it gives the answer. Never ask the question anew.",
+      inputSchema: z.object({
+        question: z.string().trim().min(1).max(4000).optional(),
+        questionId: z
+          .string()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("In place of a question: the one whose answer was still pending"),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       scopeChallenge: writeScope,
     },
-    async ({ question }, ctx) => {
-      const result = await library.ask(who(ctx), { question });
+    async ({ question, questionId }, ctx) => {
+      if (!question && !questionId) return failure("Not answered: give a question.");
+      const result = await library.ask(who(ctx), questionId ? { questionId } : { question });
       return refused(result) ? failure(`Not answered: ${result.error}.`) : reply(result);
     },
   );

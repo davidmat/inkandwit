@@ -79,7 +79,8 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
 | Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
 | Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
-| Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
+| The Librarian's runs keep failing | Five runs or more of the Librarian or the Publicist failed in the last 24 hours through a fault of ours (decision 1810) | **Health** in the portal, which names the kind of run and why; then the models on the portal's **AI** page and the provider's own status |
+| Many errors | 25 or more within an hour that nobody caught, those of the web app, failed saves and failed runs not counted | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |
 

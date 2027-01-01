@@ -77,6 +77,7 @@ describe("bindings", () => {
       "0078_flags_set_at.sql",
       "0079_run_cache.sql",
       "0080_x_read_short.sql",
+      "0081_chat_answers.sql",
     ]);
   });
 

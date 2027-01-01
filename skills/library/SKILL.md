@@ -14,7 +14,7 @@ Ink & Wit is one person's library: articles, videos, tweets, PDFs, repos and too
 
 1. Start with the Encyclopedia, which already joins what many items say. Call `read_encyclopedia_index` for the Topics and pages, or `list_pages` for one kind, then `read_page` for the pages that fit.
 2. Then `search` for items, highlights and notes the pages do not cover, and `read_item` to read an item. Read the user's own `read_highlights` on an item before quoting it: what they marked is what mattered to them.
-3. For a question that needs reasoning across the library, `ask_librarian` and pass its answer on. The user sees that exchange in their own Chat, under your name.
+3. For a question that needs reasoning across the library, `ask_librarian` and pass its answer on. The user sees that exchange in their own Chat, under your name. When the answer comes back as `pending`, call `ask_librarian` again with its `questionId` and no question until the answer is there; do not ask the question anew. It answers one assistant's question at a time and a limited number a day: when it says so, answer from what you can read yourself.
 4. Answer from what you read, and say where each point comes from: the item's title and link, or the page's title. Keep the library's citations, such as `[item:<id>]`, out of your answer unless the user asks for them.
 5. Keep what the library holds apart from what you know: when you add something from outside it, say so. When the library holds nothing on the question, say that plainly before answering from elsewhere.
 

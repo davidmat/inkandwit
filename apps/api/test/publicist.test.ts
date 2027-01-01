@@ -466,6 +466,8 @@ describe("pitch volume", () => {
         return { runId: "", status: "skipped" as const };
       },
       ask: async () => ({ answer: "", citations: [], outside: null }),
+      follow: async () => null,
+      answering: async () => false,
       draft: async () => {
         throw new Error("not expected");
       },

@@ -47,7 +47,13 @@ export const WebMcpCommented = z.object({ commentId: z.string() });
 export type WebMcpCommented = z.infer<typeof WebMcpCommented>;
 
 /** Body of `POST /webmcp/ask`: a question for the Librarian, shown in the owner's Chat. */
-export const WebMcpAsk = z.object({ question: z.string().trim().min(1).max(2000) });
+/** A question, or the `questionId` of one whose answer was still being written. */
+export const WebMcpAsk = z
+  .object({
+    question: z.string().trim().min(1).max(2000).optional(),
+    questionId: z.string().min(1).max(100).optional(),
+  })
+  .refine((asked) => asked.question !== undefined || asked.questionId !== undefined);
 export type WebMcpAsk = z.infer<typeof WebMcpAsk>;
 
 /** The name the browser's agent goes by in Chat and in the activity log. */

@@ -96,6 +96,9 @@ export interface SearchFilters {
   topic?: string | undefined;
   collection?: string | undefined;
   kind?: SearchKind | undefined;
+  /** Only what belongs to an item saved from this moment on, or before this one. */
+  savedFrom?: number | undefined;
+  savedBefore?: number | undefined;
   /**
    * Leaves out results from items marked "do not process" before the limit is counted (decision
    * 734). Only the ranked candidates are looked at, so a library where many marked items rank
@@ -254,7 +257,12 @@ async function describeHit(
   q: string,
   filters: SearchFilters,
 ): Promise<Omit<SearchResult, "matchedBy" | "score"> | null> {
-  const itemFilter = filters.type || filters.topic || filters.collection;
+  const itemFilter =
+    filters.type ||
+    filters.topic ||
+    filters.collection ||
+    filters.savedFrom !== undefined ||
+    filters.savedBefore !== undefined;
   if (hit.kind === "page") {
     if (itemFilter) return null;
     const row = await db
@@ -344,6 +352,14 @@ async function describeHit(
       "EXISTS (SELECT 1 FROM collection_items c WHERE c.user_id = i.user_id AND c.item_id = i.id AND c.collection_id = ? AND c.deleted_at IS NULL)",
     );
     params.push(filters.collection);
+  }
+  if (filters.savedFrom !== undefined) {
+    conditions.push("i.created_at >= ?");
+    params.push(filters.savedFrom);
+  }
+  if (filters.savedBefore !== undefined) {
+    conditions.push("i.created_at < ?");
+    params.push(filters.savedBefore);
   }
   const item = await db
     .prepare(`SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")}`)

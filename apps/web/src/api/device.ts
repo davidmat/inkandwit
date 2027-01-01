@@ -8,6 +8,7 @@ import {
   PushDeviceList,
   PushKey,
   PushTest,
+  type WebMcpAsk,
   type WebMcpComment,
   WebMcpCommented,
   type WebMcpHighlight,
@@ -32,7 +33,7 @@ export interface DeviceApi {
   webmcpHighlight(itemId: string, body: WebMcpHighlight): Promise<WebMcpHighlighted>;
   webmcpNote(itemId: string, body: WebMcpNote): Promise<WebMcpNoted>;
   webmcpComment(pageId: string, body: WebMcpComment): Promise<WebMcpCommented>;
-  webmcpAsk(question: string): Promise<LibrarianAnswer>;
+  webmcpAsk(body: WebMcpAsk): Promise<LibrarianAnswer>;
 }
 
 export const deviceApi = ({ client, id }: Core): DeviceApi => ({
@@ -74,9 +75,7 @@ export const deviceApi = ({ client, id }: Core): DeviceApi => ({
       await unwrap(client.POST("/webmcp/pages/{id}/comments", { ...id(pageId), body: json(body) })),
     );
   },
-  async webmcpAsk(question) {
-    return LibrarianAnswer.parse(
-      await unwrap(client.POST("/webmcp/ask", { body: json({ question }) })),
-    );
+  async webmcpAsk(body) {
+    return LibrarianAnswer.parse(await unwrap(client.POST("/webmcp/ask", { body: json(body) })));
   },
 });

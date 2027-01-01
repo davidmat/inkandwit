@@ -6,6 +6,7 @@
  * is left out.
  */
 import { AppFault, ClientError } from "@library/schema";
+import { isRunFault, RUN_KINDS } from "@library/schema/logs";
 import { ROUTE_WORDS } from "./routes";
 
 /** Errors that are alike are one row for every ten minutes. */
@@ -81,11 +82,13 @@ function placeOf(event: TraceItem["event"]): string {
 const status = (event: TraceItem["event"]) =>
   event && "response" in event ? (event.response?.status ?? 0) : 0;
 
+const RUNS = new Set<string>(RUN_KINDS);
 const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect", "visual"]);
 
 /**
  * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
- * stage of a save that failed through a fault of ours, and what the web app and the iPhone app met.
+ * stage of a save or a run of an agent role that failed through a fault of ours, and what the web
+ * app and the iPhone app met.
  * Each field is checked again here, because what a browser or a phone sent is a stranger's word.
  */
 function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
@@ -96,6 +99,9 @@ function eventFaults(item: TraceItem, base: { at: number; release: string }): Fa
     const stage = event.stage;
     if (event["event.name"] === "stage.failed" && typeof stage === "string" && STAGES.has(stage))
       faults.push({ ...base, worker: "api", place: `stage ${stage}`, kind: "failed", frame: "" });
+    const { run, reason } = event;
+    if (event["event.name"] === "run.failed" && RUNS.has(run as string) && isRunFault(reason))
+      faults.push({ ...base, worker: "api", place: `run ${run}`, kind: reason, frame: "" });
     if (event["event.name"] === "web.error") {
       const seen = ClientError.safeParse(event);
       // The build is in the file's name; the API's own release says nothing of the web app.

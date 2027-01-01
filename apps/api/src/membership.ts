@@ -43,12 +43,22 @@ function connectorSections(): Membership["connectorSections"] {
 
 const INTEREST_COLUMNS = "id, kind, key, learned, evidence, adjustment, correction, updated_at";
 
+/** The longest key the profile learns, in characters: a byline is a page's own words, of any length. */
+export const INTEREST_KEY = 60;
+
+/** An author's name as the profile keeps it, which a page's byline is compared with. */
+export const authorKey = (author: string | null): string | null =>
+  author?.replace(/\s+/g, " ").trim().slice(0, INTEREST_KEY).trim() || null;
+
 const clamp = (value: number) => Math.max(-1, Math.min(1, value));
 
 /** The weight the Librarian uses: the owner's correction when set, else learned plus adjustment. */
 export function interestWeight(row: Pick<InterestRow, "learned" | "adjustment" | "correction">) {
   return row.correction ?? clamp(row.learned + row.adjustment);
 }
+
+/** SQL: how strongly a line counts, for or against (`interestWeight`). */
+const STRENGTH = "ABS(COALESCE(correction, MAX(-1, MIN(1, learned + adjustment))))";
 
 function toInterest(row: InterestRow): Interest {
   return {
@@ -135,18 +145,19 @@ export class Members {
   }
 
   async get(): Promise<Membership> {
-    const [row, rest] = await Promise.all([
-      this.db
-        .prepare("SELECT settings, notes, updated_at FROM memberships WHERE user_id = ?")
-        .bind(this.userId)
-        .first<MembershipRow>(),
-      librarianRest(this.db, this.userId),
-    ]);
+    const [words, rest] = await Promise.all([this.words(), librarianRest(this.db, this.userId)]);
+    return { ...words, rest, connectorSections: connectorSections() };
+  }
+
+  /** What the member set and wrote, which is all a run's prompt needs. */
+  async words(): Promise<Pick<Membership, "settings" | "notes" | "updatedAt">> {
+    const row = await this.db
+      .prepare("SELECT settings, notes, updated_at FROM memberships WHERE user_id = ?")
+      .bind(this.userId)
+      .first<MembershipRow>();
     return {
       settings: MembershipSettings.parse(row ? JSON.parse(row.settings) : {}),
-      rest,
       notes: row?.notes ?? "",
-      connectorSections: connectorSections(),
       updatedAt: row?.updated_at ?? null,
     };
   }
@@ -213,6 +224,18 @@ export class Members {
     return results
       .map(toInterest)
       .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight) || a.key.localeCompare(b.key));
+  }
+
+  /** The lines that weigh most either way, as `interests` orders them, for a run's prompt. */
+  async strongest(limit: number): Promise<Interest[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${INTEREST_COLUMNS} FROM interests WHERE user_id = ?1 AND ${STRENGTH} >= 0.05
+         ORDER BY ${STRENGTH} DESC, key LIMIT ?2`,
+      )
+      .bind(this.userId, limit)
+      .all<InterestRow>();
+    return results.map(toInterest);
   }
 
   async interest(kind: InterestKind, key: string): Promise<InterestRow | null> {
@@ -330,7 +353,7 @@ export class Members {
     for (const row of results) {
       const weight = EVENT_WEIGHTS[row.event];
       if (weight === undefined) continue;
-      add("author", row.author, weight);
+      add("author", authorKey(row.author), weight);
       add("site", siteOf(row.site), weight);
       for (const topic of row.topics?.split("\u001f") ?? []) add("topic", topic, weight);
     }

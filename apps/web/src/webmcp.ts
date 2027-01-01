@@ -266,15 +266,22 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
     {
       name: "ask_librarian",
       description:
-        "Asks the owner's Librarian a question about their library. The answer cites the library; the exchange is shown in the owner's Chat. A question only: it changes nothing.",
+        "Asks the owner's Librarian a question about their library. The answer cites the library; the exchange is shown in the owner's Chat. A question only: it changes nothing. An answer that takes long comes back as pending with a questionId: call this again with that questionId and no question.",
       inputSchema: {
         type: "object",
-        properties: { question: string("The question.") },
-        required: ["question"],
+        properties: {
+          question: string("The question."),
+          questionId: string("In place of a question: the one whose answer was still pending."),
+        },
       },
       annotations: { untrustedContentHint: true },
       async execute(input) {
-        const answer = await api.webmcpAsk(text(input.question, "question"));
+        const answer = await api.webmcpAsk(
+          input.questionId
+            ? { questionId: text(input.questionId, "questionId") }
+            : { question: text(input.question, "question") },
+        );
+        if (answer.pending) return { pending: true, questionId: answer.questionId };
         return {
           answer: answer.answer,
           outsideTheLibrary: answer.outside,

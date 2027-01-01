@@ -18,8 +18,8 @@ import {
   type WebMcpSaved,
 } from "@library/schema";
 import { Hono } from "hono";
-import { AgentBudgetRefused, agentRuntime } from "./agent/runtime";
-import { AssistantActions } from "./assistant";
+import { AgentBudgetRefused, agentRuntime, NotAnswered } from "./agent/runtime";
+import { AssistantActions, COMMENTS_ENOUGH } from "./assistant";
 import type { AppEnv } from "./auth";
 import { refuseSave, savingRefused } from "./rate-limits";
 
@@ -88,7 +88,8 @@ webmcp.post("/pages/:id/comments", async (c) => {
     },
     input.reason,
   );
-  if ("error" in result) return c.json({ error: result.error }, 404);
+  if ("error" in result)
+    return c.json({ error: result.error }, result.error === COMMENTS_ENOUGH ? 429 : 404);
   return c.json({ commentId: result.commentId } satisfies WebMcpCommented, 201);
 });
 
@@ -97,12 +98,16 @@ webmcp.post("/ask", async (c) => {
   const input = await body(c.req.raw, WebMcpAsk);
   if (!input) return c.json({ error: "ask a question" }, 400);
   try {
-    const answer = await agentRuntime(c.env).ask(c.var.userId, input.question, {
-      name: WEBMCP_AGENT_NAME,
-    });
+    const answer = await agentRuntime(c.env).ask(
+      c.var.userId,
+      input.questionId ? { questionId: input.questionId } : { question: input.question as string },
+      // The browser's agent has no connection of its own: it is known by its name.
+      { name: WEBMCP_AGENT_NAME, client: null },
+    );
     return c.json(answer);
   } catch (error) {
     if (error instanceof AgentBudgetRefused) return c.json({ error: error.message }, 429);
+    if (error instanceof NotAnswered) return c.json({ error: error.message }, 502);
     throw error;
   }
 });
