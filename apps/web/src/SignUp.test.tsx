@@ -48,7 +48,7 @@ describe("creating an account without an invitation", () => {
   it("says that new accounts are closed before anything is typed, with the other way in", async () => {
     const { unmount } = render(<SignUp api={offering(false)} />);
     const ask = await screen.findByRole("link", { name: "Ask for an invitation" });
-    expect(ask.getAttribute("href")).toBe("https://inkandwit.app/#invitation");
+    expect(ask.getAttribute("href")).toBe(`${config.siteUrl}/#invitation`);
     expect(screen.queryByLabelText("Your e-mail address")).toBeNull();
     unmount();
     // An offer that cannot be read closes nothing.

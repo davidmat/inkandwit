@@ -121,6 +121,9 @@ export function Home({
   );
 }
 
+/** This environment's support page, as the API names it in the same sentences (`members.ts`). */
+const HELP = `${config.siteUrl.replace("https://", "")}/support`;
+
 /**
  * What the sign-in card says after a round trip to Google that signed nobody in (decision 816).
  * A member who deleted their own account is asked whether to keep it instead.
@@ -130,9 +133,9 @@ export function googleSaid({ outcome, until }: GoogleReturn): string | null {
     case "unknown":
       return "No account opens with that Google account. Sign in with your passkey, or choose the Google account you added in Membership. If you were invited, open the link in your invitation first.";
     case "paused":
-      return "This account is paused. Get help at inkandwit.app/support.";
+      return `This account is paused. Get help at ${HELP}.`;
     case "closed":
-      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. If that is a mistake, get help at inkandwit.app/support.`;
+      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. If that is a mistake, get help at ${HELP}.`;
     case "invite":
       return "That invitation no longer works: it was used or withdrawn, or it is too old. If somebody invited you, ask them for a new one.";
     case "off":

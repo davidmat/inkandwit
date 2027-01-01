@@ -9,6 +9,8 @@ export const config = {
   appName: import.meta.env.VITE_APP_NAME || "Ink & Wit",
   /** The admin portal's address (decision 762), for the link an admin follows to it. */
   adminUrl: import.meta.env.VITE_ADMIN_URL ?? "http://localhost:8792",
+  /** The landing site's address in this environment: its request slip and its support page. */
+  siteUrl: import.meta.env.VITE_SITE_URL ?? "http://localhost:5175",
   /** Chrome's WebMCP origin-trial token for this environment's web host, when it has one. */
   webmcpTrialToken: import.meta.env.VITE_WEBMCP_TRIAL_TOKEN,
   /** Screens cross-fade (decision 522); the screens harness turns it off. */

@@ -9,11 +9,12 @@
 import { SIGN_UP_MINUTES } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
 import type { Api } from "./api";
+import { config } from "./config";
 import { continueTo, onTheWayTo } from "./Home";
 import { TermsLine } from "./Terms";
 
-/** The request slip on the landing page, the same for every environment as the terms are. */
-export const ASK_FOR_INVITATION = "https://inkandwit.app/#invitation";
+/** The request slip on this environment's landing page, so a try on staging asks staging. */
+export const ASK_FOR_INVITATION = `${config.siteUrl}/#invitation`;
 
 const LASTS = SIGN_UP_MINUTES === 60 ? "an hour" : `${SIGN_UP_MINUTES} minutes`;
 
