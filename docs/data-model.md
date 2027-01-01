@@ -39,8 +39,8 @@ Of the last three only `src` and `url` are always there (decision 1041). No file
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
 | Collection | Manual grouping, changed only by the owner | name; "not for publication" flag; many-to-many with Item |
-| Topic | Automatic grouping | name, description; many-to-many with Item; maintained by the system; has a Page of kind Topic |
-| Tag | Automatic keyword | many-to-many with Item |
+| Topic | Automatic grouping | name, description (what belongs in it, written when it is made); many-to-many with Item, each with who set it or took it off (`set_by`: enrichment, librarian or assistant, decision 1840); maintained by the system; has a Page of kind Topic |
+| Tag | Automatic keyword | many-to-many with Item, with `set_by` as for a Topic |
 
 ## Encyclopedia
 

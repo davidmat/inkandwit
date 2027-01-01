@@ -30,6 +30,16 @@ export const readerScreens: Screen[] = [
     },
   },
   {
+    // Why there is no summary, and the way to try again (#1034).
+    name: "reader-no-summary",
+    path: "/items/ns1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Details" }).click();
+      await page.getByRole("button", { name: "Summarise" }).waitFor();
+    },
+  },
+  {
     // A highlight in the details is its words and one More menu (decision 835).
     name: "reader-highlight-menu",
     path: "/items/a1",
@@ -154,6 +164,7 @@ export const readerTitles: Title[] = [
   ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
+  ["/items/ns1", "Notes from a small print shop · Library · Ink & Wit"],
   // No title was found for it: the reader's heading is the site's name.
   ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
   [

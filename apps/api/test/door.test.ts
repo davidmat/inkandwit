@@ -972,6 +972,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /items/:id/highlights":
         "the highlight is handed to the queue, to be indexed and linked",
       "POST /notes": "indexNoteLater hands the note to the queue",
+      "PATCH /items/:id": "enrichNow hands an item that may be read again to the queue",
+      "POST /items/:id/enrich": "enrichNow hands the item to the queue",
       "PATCH /notes/:id": "indexNoteLater hands the note to the queue",
       "POST /pages/:id/comments": "askAboutComment asks the member's Librarian to answer",
       "POST /comments/:id/replies": "askAboutComment asks the member's Librarian to answer",

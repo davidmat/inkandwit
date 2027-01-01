@@ -4,6 +4,7 @@
  * stored (decision 214: every sentence cites; decision 231: English, quotes in their own
  * language). Kept pure so the same rules run in tests, in the tools and in the API.
  */
+import { joinShortForms } from "@library/ai";
 import type { CitationType } from "@library/schema";
 
 /** A citation mark in a body: `[item:<id>]`, `[highlight:<id>]` or `[note:<id>]`. */
@@ -129,6 +130,19 @@ const SENTENCE_END = new RegExp(
   "u",
 );
 
+/**
+ * The sentences of one line, each with the citation marks after it. The one place that says where
+ * a sentence of a page ends, so that what cites each sentence and what checks it agree. An initial
+ * or a short form ("A.B. Dick", "Dr. Who") ends none.
+ */
+export const splitSentences = (line: string): string[] =>
+  joinShortForms(
+    line
+      .split(SENTENCE_END)
+      .map((part) => part.trim())
+      .filter(Boolean),
+  );
+
 /** Every sentence of a body: headings are skipped, list markers and quote markers taken off. */
 export function sentencesOf(body: string): Sentence[] {
   const out: Sentence[] = [];
@@ -139,8 +153,7 @@ export function sentencesOf(body: string): Sentence[] {
       .trim();
     if (!line || /^#{1,6}\s/.test(line) || /^(?:-{3,}|\*{3,})$/.test(line)) continue;
     if (FIGURE_LINE.test(line)) continue;
-    for (const part of line.split(SENTENCE_END)) {
-      const text = part.trim();
+    for (const text of splitSentences(line)) {
       // A fragment with no words (a lone citation, punctuation) is not a sentence.
       if ((text.replace(CITATION, "").match(/\p{L}/gu) ?? []).length < 3) continue;
       out.push({ text, refs: citationsIn(text) });
@@ -374,7 +387,7 @@ export function withoutSources(body: string, gone: Set<string>): string {
         continue;
       }
       const kept: string[] = [];
-      for (const part of line.split(SENTENCE_END)) {
+      for (const part of splitSentences(line)) {
         const refs = citationsIn(part);
         const remaining = refs.filter((r) => !gone.has(refKey(r)));
         if (refs.length && !remaining.length) continue;

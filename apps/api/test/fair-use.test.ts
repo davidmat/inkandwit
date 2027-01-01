@@ -74,9 +74,11 @@ const enrichmentOf = async (cookie: string, item: string) =>
 
 const PAGE_A = article("Link rot", [
   "Archiving a snapshot of every saved page matters, because half of all cited links stop working.",
+  "What was read once should still be there when it is looked for again years later.",
 ]);
 const PAGE_B = article("Archives", [
   "Archiving a snapshot of every saved page is the defence against link rot in a library.",
+  "An archive keeps what its reader cared about, whatever happens to the site it came from.",
 ]);
 
 describe("fair use", () => {

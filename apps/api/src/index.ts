@@ -42,6 +42,7 @@ import {
   type HighlightCreated,
   InterestCorrection,
   type InterestProfile,
+  type Item,
   ItemCollections,
   type ItemHighlights,
   type ItemList,
@@ -568,7 +569,11 @@ api.put("/items/:id/shelf", async (c) => {
       resurfaceRelated(c.env.DB, c.var.userId, item.id, "finished").catch(() => []),
     );
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
-  if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
+  if (
+    item.shelf === "reading" &&
+    visualPassAutomatic(item) &&
+    (item.enrichment === "done" || (item.enrichment === "skipped" && !item.doNotProcess))
+  )
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
   // What plays in its body gets its transcripts too, and its figures their descriptions, once
   // extraction is past.
@@ -730,7 +735,7 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
-  if (item.enrichment === "done" || item.enrichment === "failed")
+  if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
   return c.body(null, 202);
@@ -1064,13 +1069,39 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
 api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).update(
+  const library = new Library(c.env.DB, c.var.userId);
+  const item = await library.update(
     c.req.param("id"),
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
-  return item ? c.json(item) : c.json({ error: "not found" }, 404);
+  if (!item) return c.json({ error: "not found" }, 404);
+  // No longer "do not process": it is summarised now (decision 1842). Asked of the item as it is,
+  // so a request that failed after the mark was taken off does the rest when it comes again.
+  if (body.data.doNotProcess === false && (await waitsForSummary(library, item))) {
+    await enrichNow(c.env, library, item.id);
+    return c.json((await library.getItem(item.id)) ?? item);
+  }
+  return c.json(item);
 });
+
+/** Whether an item that may be read by a model has no summary and none on its way. */
+async function waitsForSummary(library: Library, item: Item): Promise<boolean> {
+  if (item.doNotProcess || item.status !== "ready") return false;
+  if (item.enrichment === "skipped") return true;
+  if (item.enrichment !== "pending") return false;
+  const job = await library.jobStatus(item.id, "enrich");
+  return job !== "queued" && job !== "running";
+}
+
+async function enrichNow(env: Env, library: Library, itemId: string): Promise<void> {
+  await env.DB.batch(library.enrichAgain(itemId));
+  await env.INGEST.send({
+    stage: "enrich",
+    userId: library.userId,
+    itemId,
+  } satisfies PipelineMessage);
+}
 
 /** Summary, key points, "why this matters to you", tags and Topics of an item. */
 api.get("/items/:id/enrichment", async (c) => {
@@ -1087,16 +1118,7 @@ api.post("/items/:id/enrich", async (c) => {
   if (!item) return c.json({ error: "not found" }, 404);
   if (item.doNotProcess) return c.json({ error: "the item is marked do not process" }, 409);
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
-  const at = Date.now();
-  await c.env.DB.batch([
-    ...library.itemUpdate(item.id, { enrichment: "pending" }, at),
-    library.jobRow(item.id, "enrich", "queued", at),
-  ]);
-  await c.env.INGEST.send({
-    stage: "enrich",
-    userId: c.var.userId,
-    itemId: item.id,
-  } satisfies PipelineMessage);
+  await enrichNow(c.env, library, item.id);
   return c.body(null, 202);
 });
 

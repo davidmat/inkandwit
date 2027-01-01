@@ -745,7 +745,7 @@ export class Library {
       }
       const blocks = withTranscript(stored.blocks, src, transcript);
       const text = contentText(blocks);
-      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const enrich = item.do_not_process !== 1;
       const place = item.reading_offset
         ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
         : item.reading_offset;
@@ -790,7 +790,7 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
-      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      const enrich = !item.doNotProcess;
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         appendToItemIndex(this.db, this.userId, itemId, description),
@@ -926,11 +926,12 @@ export class Library {
     const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
     const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
     const held = places.filter((place) => addresses.has(place.src));
-    // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
+    // Enrichment runs once per item; an item marked "do not process" is never sent to a model. One
+    // that was passed over for want of words, or while it was marked, has its turn now.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
         ? "skipped"
-        : state?.enrichment === "pending" || state?.enrichment === "failed"
+        : state && state.enrichment !== "done"
           ? "pending"
           : null;
     const settled = content.type
@@ -1025,6 +1026,14 @@ export class Library {
     });
     if (statements.length > 0) await this.db.batch(statements);
     return this.getItem(itemId);
+  }
+
+  /** Statements that have the item enriched (again); the caller sends the message. */
+  enrichAgain(itemId: string, at = now()): D1PreparedStatement[] {
+    return [
+      ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+      this.jobRow(itemId, "enrich", "queued", at),
+    ];
   }
 
   /**

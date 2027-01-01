@@ -281,6 +281,10 @@ export class FakeVectors {
     return { mutationId: "fake" };
   }
 
+  async getByIds(ids: string[]) {
+    return [...this.vectors.values()].filter((v) => ids.includes(v.id));
+  }
+
   async query(values: number[], options: { topK?: number; namespace?: string }) {
     const matches = [...this.vectors.values()]
       .filter((v) => (v.namespace ?? "") === (options.namespace ?? ""))

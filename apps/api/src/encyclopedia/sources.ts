@@ -5,23 +5,24 @@
  * It is in its summary's language: English since decision 550, the item's own for summaries an
  * older prompt wrote that the `summaries` job has not rewritten yet (decisions 256 and 551).
  */
+import { plainLine } from "@library/ai";
 import { accountOpenIn } from "../members";
 import { EncyclopediaActions, retryOnPageChange } from "./actions";
 import { sourcePageInsert } from "./pending";
-import { problemCount } from "./text";
+import { problemCount, splitSentences } from "./text";
 
 /** A text with the citation mark after each of its sentences. */
 export function citeEach(text: string, mark: string): string {
-  return text
-    .trim()
-    .split(/(?<=[.!?…][)"”’»]*)\s+(?=[\p{Lu}\p{N}"“‘«(])/u)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  return splitSentences(text.trim())
     .map((s) => `${s} ${mark}`)
     .join(" ");
 }
 
-/** A source page's body: the item's summary and key points, each sentence citing the item. */
+/**
+ * A source page's body: the item's summary and key points, each sentence citing the item. They are
+ * a model's words, so each is one plain line here: a mark of emphasis or a line break in one would
+ * otherwise leave a sentence without its citation (#1033).
+ */
 export function sourcePageBody(
   itemId: string,
   summary: string | null,
@@ -29,8 +30,9 @@ export function sourcePageBody(
 ): string {
   const mark = `[item:${itemId}]`;
   const parts: string[] = [];
-  if (summary?.trim()) parts.push(`## Summary\n\n${citeEach(summary, mark)}`);
-  const points = keyPoints.map((p) => p.trim()).filter(Boolean);
+  const lead = plainLine(summary ?? "");
+  if (lead) parts.push(`## Summary\n\n${citeEach(lead, mark)}`);
+  const points = keyPoints.map(plainLine).filter(Boolean);
   if (points.length)
     parts.push(`## Key points\n\n${points.map((p) => `- ${citeEach(p, mark)}`).join("\n")}`);
   return parts.join("\n\n");
@@ -76,7 +78,8 @@ async function writeSourcePageOnce(db: D1Database, userId: string, itemId: strin
     item.summary ? (JSON.parse(item.summary) as string) : null,
     item.points ? (JSON.parse(item.points) as string[]) : [],
   );
-  if (body === page.body && title === page.title) return;
+  // An item without a summary has no source page (decision 1842): the row made at save waits.
+  if (body === page.body && (!body || title === page.title)) return;
   const { problems, sources } = await actions.check(body, { english: false, style: false });
   // The body is built to pass; anything else is a bug worth failing the stage for.
   if (problemCount(problems))
@@ -117,6 +120,14 @@ export async function backfillSourcePages(db: D1Database, limit = 100): Promise<
     )
     .bind(limit)
     .all<{ user_id: string; item_id: string }>();
-  for (const row of results) await writeSourcePage(db, row.user_id, row.item_id);
-  return results.length;
+  let written = 0;
+  for (const row of results)
+    try {
+      await writeSourcePage(db, row.user_id, row.item_id);
+      written++;
+    } catch (error) {
+      // One page that cannot be written does not hold up the rest (#1033).
+      console.error("a source page could not be written", error);
+    }
+  return written;
 }

@@ -135,7 +135,8 @@ export function plain(text: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// summarise: the old set's 15 corpus pages, and 9 more across languages and categories
+// summarise: the old set's 15 corpus pages, 9 more across languages and categories, two texts too
+// long to send whole, and two with something of the member's own beside them
 
 const SUMMARISE_PAGES = [
   "wikipedia-bloom-filter",
@@ -149,6 +150,31 @@ const SUMMARISE_PAGES = [
   "wikipedia-nl-dijkstra",
 ];
 
+/** Pages past the text a gist is written from (decision 1841), with what only their ends say. */
+const LONG_PAGES: Record<string, string[]> = {
+  "dwarkesh-karpathy-interview": ["education"],
+  "gwern-spaced-repetition": ["spaced repetition"],
+};
+
+/** What is near a page in the member's library: about another thing, or about the same. */
+const BESIDE: { slug: string; near: string[]; ties?: string[]; untied?: string[] }[] = [
+  {
+    slug: "paulgraham-maker-schedule",
+    near: [
+      "A passage they highlighted in “Sourdough at home”: “The starter is ready when it doubles within four hours.”",
+      "A saved item: “A history of stencil duplicators”",
+    ],
+    untied: ["sourdough", "starter", "stencil"],
+  },
+  {
+    slug: "wikipedia-raft",
+    near: [
+      "A passage they highlighted in “Paxos made simple”: “The Paxos algorithm, when presented in plain English, is very simple.”",
+    ],
+    ties: ["Paxos"],
+  },
+];
+
 function summarise(paths: Paths): Dataset<"summarise"> {
   const old = readJson<{ cases: SummariseCase[] }>(join(paths.sets, "summarise.json")).cases;
   const added: SummariseCase[] = SUMMARISE_PAGES.map((slug) => {
@@ -160,11 +186,33 @@ function summarise(paths: Paths): Dataset<"summarise"> {
       expect: { language: page.language, mentions: [] },
     };
   });
+  const more = [
+    ...Object.entries(LONG_PAGES).map(([slug, mentions]) => ({
+      slug,
+      id: `${slug}-long`,
+      mentions,
+    })),
+    ...BESIDE.map((c) => ({ ...c, id: `${c.slug}-beside`, mentions: [] })),
+  ].map(({ slug, id, mentions, ...beside }): SummariseCase => {
+    const page = readPage(paths.corpus, slug);
+    const { near, ties, untied } = beside as Partial<(typeof BESIDE)[number]>;
+    return {
+      id,
+      item: { title: page.title, url: page.url, type: "article", text: page.markdown },
+      owner: { topics: [], recent: [], ...(near ? { near } : {}) },
+      expect: {
+        language: page.language,
+        mentions,
+        ...(ties ? { ties } : {}),
+        ...(untied ? { untied } : {}),
+      },
+    };
+  });
   return dataset(
     "summarise",
-    "Corpus pages to summarise: the item's text is the page's expected Markdown. Scored on checks (valid reply, language, key points, addressed to the owner, phrases where given) and the judge.",
+    "Corpus pages to summarise: the item's text is the page's expected Markdown. Scored on checks (valid reply, language, key points, no word on who the reader is, a tie to something of theirs only when it is about the same thing, phrases where given) and the judge.",
     null,
-    [...old, ...added],
+    [...old, ...added, ...more],
   );
 }
 
@@ -461,7 +509,7 @@ function decide(paths: Paths): Dataset<"decide"> {
   const { cases } = readJson<{ cases: DecideCase[] }>(join(paths.sets, "decide.json"));
   return dataset(
     "decide",
-    "Bounded choices from enrichment, linking and concept filing, stored as the inputs production code turns into questions.",
+    "Bounded choices from enrichment (whether a new Topic is there under another name included), linking and concept filing, stored as the inputs production code turns into questions.",
     null,
     cases,
   );

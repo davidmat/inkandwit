@@ -131,6 +131,40 @@ describe("scoring one case", () => {
     expect(meter.costMicroEur).toBe(4800);
   });
 
+  it("summarise: a tie to something of theirs counts only when it is about the same (#1030)", async () => {
+    const lineFor = async (id: string, whyItMatters: string) => {
+      const c = sets.summarise.cases.find((x) => x.id === id);
+      if (!c) throw new Error("case missing");
+      const runner: Runner = async () =>
+        say(
+          JSON.stringify({
+            summary: "It says what the text is about, in a line.",
+            keyPoints: ["One of the points", "Two of the points", "Three of the points"],
+            whyItMatters,
+            language: "en",
+            tags: [],
+            topics: [],
+          }),
+        );
+      const { models } = modelsWith("summarise", chat("@cf/test/cand"), runner);
+      return (await scoreCase("summarise", c, ctx("summarise", models))).parts;
+    };
+    const apart = "paulgraham-maker-schedule-beside";
+    expect(await lineFor(apart, "As a baker, this fits your sourdough.")).toMatchObject({
+      plain: 0,
+      unforced: 0,
+    });
+    expect(await lineFor(apart, "It gives a rule for where to put meetings.")).toMatchObject({
+      plain: 1,
+      unforced: 1,
+    });
+    const same = "wikipedia-raft-beside";
+    expect(await lineFor(same, "It is easier to follow than “Paxos made simple”.")).toMatchObject({
+      tied: 1,
+    });
+    expect(await lineFor(same, "It lists the steps of an election.")).toMatchObject({ tied: 0 });
+  });
+
   it("summarise: a reply in the wrong language loses that check", async () => {
     const c = sets.summarise.cases.find((x) => x.id === "wikipedia-fr-tri-rapide");
     if (!c) throw new Error("case missing");

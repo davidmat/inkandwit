@@ -50,6 +50,16 @@ export function ItemDetails({
     }
   }
 
+  /** Tries a summary that could not be made once more. */
+  async function summarise() {
+    try {
+      await api.enrich(item.id);
+      onItem(await api.getItem(item.id));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function dismiss(link: Link) {
     try {
       await api.dismissLink(link.id);
@@ -80,6 +90,9 @@ export function ItemDetails({
             </p>
           )}
         </section>
+      )}
+      {enrichment && !enrichment.summary && !pending && item.status === "ready" && (
+        <NoSummary item={item} onSummarise={summarise} />
       )}
       {enrichment && (enrichment.topics.length > 0 || enrichment.tags.length > 0) && (
         <p className="rail-topics">
@@ -152,5 +165,31 @@ export function ItemDetails({
         </label>
       </fieldset>
     </section>
+  );
+}
+
+/** Why an item has no summary, and the button where another try can help (#1034). */
+function NoSummary({ item, onSummarise }: { item: Item; onSummarise: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  if (item.doNotProcess)
+    return <p className="muted">No summary: this is marked “Do not process”.</p>;
+  if (item.enrichment === "skipped")
+    return <p className="muted">There is too little text here to summarise.</p>;
+  if (item.enrichment !== "failed") return null;
+  return (
+    <div className="rail-section">
+      <p className="muted">The summary could not be made.</p>
+      <button
+        type="button"
+        className="small"
+        disabled={asking}
+        onClick={() => {
+          setAsking(true);
+          void onSummarise().finally(() => setAsking(false));
+        }}
+      >
+        Summarise
+      </button>
+    </div>
   );
 }

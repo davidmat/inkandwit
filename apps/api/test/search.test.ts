@@ -24,9 +24,11 @@ const GO = article("Errors are values", [
 ]);
 const RUST = article("Ownership", [
   "Rust ownership rules decide when memory is freed in a programming language without a garbage collector.",
+  "Each value has one owner, and it goes away when its owner does.",
 ]);
 const FRENCH = article("Recherche dichotomique", [
   "La recherche dichotomique divise l'intervalle de recherche par deux à chaque étape.",
+  "Elle demande un tableau trié et trouve la valeur en peu de comparaisons.",
 ]);
 
 describe("search", () => {

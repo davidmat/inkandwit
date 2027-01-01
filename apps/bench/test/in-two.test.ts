@@ -65,7 +65,8 @@ describe("a summary in two calls", () => {
     expect(asked).toHaveLength(2);
     expect(said(asked[0])).toContain("PASSAGE-OF-THE-ITEM");
     expect(said(asked[0])).not.toMatch(/OWNER-|owner/i);
-    expect(said(asked[1])).toContain("OWNER-TOPIC");
+    // The member's Topics say who they are, and are not put to it (decision 1843).
+    expect(said(asked[1])).not.toContain("OWNER-TOPIC");
     expect(said(asked[1])).toContain("OWNER-HIGHLIGHT");
     expect(said(asked[1])).toContain("A rooftop hive needs water close by.");
     expect(said(asked[1])).not.toContain("PASSAGE-OF-THE-ITEM");

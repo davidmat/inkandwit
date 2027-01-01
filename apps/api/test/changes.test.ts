@@ -119,7 +119,7 @@ describe("change log", () => {
           /UPDATE (items|collections|pages|activities|acquisitions) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at) = [^,]*? WHERE/g,
         ) ?? [];
       // Changes no row: where it finds one it breaks its batch, NULL being refused there
-      // (`contentUnchanged` and `placesUnchanged` in library.ts).
+      // (`contentUnchanged` and `placesUnchanged` in library.ts, `topicsKnown` in enrichment.ts).
       const checks = text.match(/UPDATE (contents SET blocks|items SET url) = NULL WHERE/g) ?? [];
       if (writes.length === 0) continue;
       expect(file).toMatch(
