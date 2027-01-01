@@ -1097,6 +1097,9 @@ final class ScreensTests: XCTestCase {
     }
 
     func testTheIconsMenuOpensWhereItSays() {
+        // XCTest waits a minute at each press for the home screen to rest, which it does not while an
+        // icon's menu is open.
+        executionTimeAllowance = 600
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
