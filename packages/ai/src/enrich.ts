@@ -5,9 +5,8 @@
  * score, and which proposed tags and existing Topics fit.
  */
 import { z } from "zod";
-import { type CascadeAnswer, cascade } from "./cascade.ts";
+import { type CascadeAnswer, cascade, thresholdsOf } from "./cascade.ts";
 import type { ChatMessage, Models, Questions } from "./models.ts";
-import thresholds from "./thresholds.json" with { type: "json" };
 
 /** Characters of the item's text sent to models. Enough for the gist of a long article. */
 export const TEXT_LIMIT = 24_000;
@@ -217,7 +216,7 @@ export async function decideEnrichment(
   const result = await cascade(models, {
     state,
     questions,
-    thresholds: enrichmentThresholds(questions),
+    thresholds: thresholdsOf(questions),
     escalateTo: "summarise",
     priority: "essential",
     escalationPriority: "optional",
@@ -236,15 +235,6 @@ export async function decideEnrichment(
     escalated: result.escalated,
     reduced: result.reduced,
   };
-}
-
-function enrichmentThresholds(questions: Questions): { default: number } & Record<string, number> {
-  const map: { default: number } & Record<string, number> = { default: thresholds.default };
-  for (const name of Object.keys(questions)) {
-    const kind = name.replace(/_\d+$/, "") as keyof typeof thresholds;
-    map[name] = thresholds[kind] ?? thresholds.default;
-  }
-  return map;
 }
 
 /** The text an item's vector is made from: what it is about, not all of it. */

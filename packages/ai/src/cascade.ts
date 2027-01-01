@@ -12,7 +12,29 @@ import {
   type Question,
   type Questions,
 } from "./models.ts";
+import thresholds from "./thresholds.json" with { type: "json" };
 import type { Priority, Workload } from "./workloads.ts";
+
+/** The kind of question a name asks: `related_0` and `related_1` are both `related`. */
+export const questionKind = (name: string): string => name.replace(/_\d+$/, "");
+
+/** The confidence a question of this name needs for its answer to be accepted. */
+export function thresholdOf(name: string): number {
+  const kind = questionKind(name);
+  return Object.hasOwn(thresholds, kind)
+    ? thresholds[kind as keyof typeof thresholds]
+    : thresholds.default;
+}
+
+/** The threshold of every question, as a cascade takes them. */
+export function thresholdsOf(questions: Questions): { default: number } & Record<string, number> {
+  const map: { default: number } & Record<string, number> = { default: thresholds.default };
+  for (const name of Object.keys(questions)) map[name] = thresholdOf(name);
+  return map;
+}
+
+/** Tokens the generative model may take to answer this many questions. */
+export const escalationTokens = (questions: number) => 200 + 60 * questions;
 
 export interface CascadeAnswer extends Answer {
   /** Which kind of model settled the answer. */
@@ -74,7 +96,7 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
       request.escalateTo,
       escalationMessages(request.state, subset),
       escalationPriority,
-      { maxTokens: 200 + 60 * uncertain.length, check: (value) => Escalated.parse(value) },
+      { maxTokens: escalationTokens(uncertain.length), check: (value) => Escalated.parse(value) },
     );
   } catch (error) {
     // Spending crossed the line between the check above and the call (other calls at once).

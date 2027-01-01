@@ -34,6 +34,10 @@ const DecisionModel = z.object({
   caseField: z.enum(["input", "state"]),
 });
 
+/** What an embedding model's own card tells it about a search, where it embeds one apart (#988). */
+export const QUERY_INSTRUCTION =
+  "Given a web search query, retrieve relevant passages that answer the query";
+
 const EmbeddingModel = z.object({
   model: z.string().min(1),
   /** Workers AI's `{ text: [] }` request, or the OpenAI-style `{ input: [], dimensions }`. */

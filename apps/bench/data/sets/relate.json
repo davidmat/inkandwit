@@ -183,43 +183,5 @@
       "b": "Git branches are lightweight movable pointers to commits.",
       "relation": null
     }
-  ],
-  "concepts": [
-    {
-      "id": "fail-fast",
-      "title": "Fail fast around unhealthy dependencies",
-      "passages": [
-        "A circuit breaker wraps a remote call and, after a number of failures, trips so that further calls fail immediately instead of waiting.",
-        "Netflix's Hystrix library stops calling a failing dependency and returns a fallback until the dependency recovers.",
-        "Retries should use exponential backoff with jitter so that clients do not retry in lockstep and overload a recovering service."
-      ]
-    },
-    {
-      "id": "unscalable",
-      "title": "Do things that don't scale",
-      "passages": [
-        "Founders should do things that don't scale at the start, such as recruiting users manually.",
-        "Stripe's founders would install their product on a new user's laptop on the spot rather than send a link.",
-        "Of the 200 startups we funded, the ones that recruited their first users one by one were far more likely to reach product-market fit."
-      ]
-    },
-    {
-      "id": "edit-distance",
-      "title": "Edit distance",
-      "passages": [
-        "An edit distance measures how different two strings are by counting the operations needed to transform one into the other.",
-        "La distance de Levenshtein est égale au nombre minimal de caractères qu'il faut supprimer, insérer ou remplacer pour passer d'une chaîne à l'autre.",
-        "Spell checkers suggest dictionary words within an edit distance of one or two from the misspelled word."
-      ]
-    },
-    {
-      "id": "sqlite-production",
-      "title": "SQLite in production",
-      "passages": [
-        "Many production web applications run on SQLite with WAL mode and handle thousands of writes per second.",
-        "After we moved the database to SQLite on the same machine, median request latency fell from 40 ms to 3 ms, because there was no network round trip.",
-        "Back up SQLite with the online backup API or VACUUM INTO rather than copying the file while it is being written."
-      ]
-    }
   ]
 }

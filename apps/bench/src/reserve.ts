@@ -5,11 +5,14 @@
  */
 import {
   DESCRIBE_MAX_TOKENS,
+  escalationTokens,
   estimateTokens,
+  explanationTokens,
   GIST_TOKENS,
   RECIPE_MAX_TOKENS,
   REPAIR_MAX_TOKENS,
   THINKING_ROOM,
+  TRANSCRIPT_TOKENS,
   type Usage,
   WHY_TOKENS,
   type WorkloadConfig,
@@ -18,7 +21,9 @@ import {
 import { candidateCost } from "./candidate";
 import type { BenchWorkload, CaseOf, SharedOf } from "./cases";
 import type { BenchConfig } from "./config";
-import { JUDGED } from "./scoring";
+import { VERDICT_TOKENS, VERDICT_TRIES } from "./execute";
+import type { PlantedPair } from "./judge";
+import { JUDGED, SHELF_ANSWER_TOKENS } from "./scoring";
 
 /** Room for what the bench adds around a case (system prompts, rubric, JSON). */
 const OVERHEAD = 2_000;
@@ -48,12 +53,13 @@ export function highestUsage<W extends BenchWorkload>(
         output: GIST_TOKENS + WHY_TOKENS + 2 * THINKING_ROOM,
       };
     case "relate":
-      // A concept page is one call of up to 1,500 tokens; a pair is two calls, the question (300)
-      // and the explanation (550), each sending the pair (#280). The explanation is asked for
-      // once more when it cannot be read (decision 1802).
-      return (c as CaseOf["relate"]).kind === "concept"
-        ? { input: text + OVERHEAD, output: 1_500 + THINKING_ROOM }
-        : { input: 3 * (text + OVERHEAD), output: 1_400 + 3 * THINKING_ROOM };
+      // Two calls, the questions and the explanation, each sending the pair (#280). Either may be
+      // asked for once more when it cannot be read (decision 1802). Through the cascade the same
+      // two follow the decision model's call, which the margin covers.
+      return {
+        input: 4 * (text + OVERHEAD),
+        output: 2 * (escalationTokens(2) + explanationTokens(1)) + 4 * THINKING_ROOM,
+      };
     case "repair":
       return { input: text + OVERHEAD, output: REPAIR_MAX_TOKENS + THINKING_ROOM };
     case "recipe":
@@ -68,7 +74,7 @@ export function highestUsage<W extends BenchWorkload>(
       return {
         input:
           text + OVERHEAD + estimateTokens(JSON.stringify((shared as SharedOf["agent"]).shelf)),
-        output: 800 + THINKING_ROOM,
+        output: SHELF_ANSWER_TOKENS + THINKING_ROOM,
       };
     case "decide":
       return { input: text + OVERHEAD, output: 0 };
@@ -77,7 +83,10 @@ export function highestUsage<W extends BenchWorkload>(
     case "websearch":
       return { input: 1, output: 0 };
     case "watch":
-      return { input: WATCH_MAX_SECONDS * VIDEO_TOKENS_PER_SECOND, output: 60_000 + THINKING_ROOM };
+      return {
+        input: WATCH_MAX_SECONDS * VIDEO_TOKENS_PER_SECOND,
+        output: TRANSCRIPT_TOKENS + THINKING_ROOM,
+      };
     case "transcribe": {
       const t = c as CaseOf["transcribe"];
       if ("text" in t) {
@@ -90,11 +99,31 @@ export function highestUsage<W extends BenchWorkload>(
   return { input: text + OVERHEAD, output: 4_000 };
 }
 
-/** The judge's call on one reply: the reference (cut at 24,000 characters) and the reply. */
+/**
+ * The judge's calls on one reply: the reference (cut at 24,000 characters) and the reply, asked
+ * again once when the verdict cannot be read.
+ */
 export const JUDGE_USAGE: Usage = {
-  input: (24_000 + 8_000) / 4 + 1_000,
-  output: 400 + THINKING_ROOM,
+  input: VERDICT_TRIES * ((24_000 + 8_000) / 4 + 1_000),
+  output: VERDICT_TRIES * (VERDICT_TOKENS + THINKING_ROOM),
 };
+
+/** What asking a judge about its planted pairs may cost, in micro-euros (#1050). */
+export function judgeCheckCost(
+  pairs: PlantedPair[],
+  price: { input: number; output: number },
+  eurPerUsd: number,
+): number {
+  const input = pairs.reduce(
+    (sum, p) => sum + 2 * (estimateTokens(p.reference) + 1_000) + estimateTokens(p.fair + p.faulty),
+    0,
+  );
+  const usage = {
+    input: VERDICT_TRIES * input,
+    output: VERDICT_TRIES * 2 * pairs.length * (VERDICT_TOKENS + THINKING_ROOM),
+  };
+  return Math.ceil(usdCost(price, usage, eurPerUsd) * MARGIN);
+}
 
 /** Euros, in micro-euros, of a call priced in dollars per million. */
 export function usdCost(

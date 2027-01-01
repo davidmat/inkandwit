@@ -7,25 +7,47 @@ import {
   AI_EFFORTS,
   type AiCatalogueModel,
   type AiModelKind,
+  type AiScore,
   type AiSetting,
   type AiWorkload,
   aiTakesEffort,
 } from "@library/schema";
 
+/** Scores closer than this are not a difference a bench run can show (docs/test-bench.md). */
+export const NOISE = 0.03;
+
 /**
- * A workload's models, best first: by the workload's measured score, then the unscored ones by
- * price (decision 400).
+ * A workload's models, best first (decision 400): those whose scores are too close to tell apart
+ * come cheapest first, and the unscored ones last, by price.
  */
 export function rankedModels(
   catalogue: AiCatalogueModel[],
   kind: AiModelKind,
   workload: AiWorkload,
 ): AiCatalogueModel[] {
-  const score = (m: AiCatalogueModel) => m.scores?.[workload] ?? -1;
+  const score = (m: AiCatalogueModel) => m.scores?.[workload]?.score ?? -1;
   const cost = (m: AiCatalogueModel) => m.price.input + m.price.output;
-  return catalogue
+  const left = catalogue
     .filter((m) => m.kind === kind)
     .sort((a, b) => score(b) - score(a) || cost(a) - cost(b));
+  const ranked: AiCatalogueModel[] = [];
+  while (left[0]) {
+    const top = score(left[0]);
+    const tied = left.filter((m) => top - score(m) < NOISE).length;
+    ranked.push(...left.splice(0, tied).sort((a, b) => cost(a) - cost(b)));
+  }
+  return ranked;
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** A score with what it rests on: how many cases, when, and whether the app still asks the same. */
+function scoreWords(score: AiScore, workload: AiWorkload): string {
+  const cases = `${score.cases} ${workload === "agent" ? "questions without tools" : "cases"}`;
+  return [
+    `${score.score.toFixed(2)} on ${cases}, ${DAY.format(Date.parse(score.date))}`,
+    ...(score.older ? ["measured on an older prompt"] : []),
+  ].join(", ");
 }
 
 const dollars = (n: number) => `$${n < 1 ? Number(n.toPrecision(2)) : Number(n.toFixed(2))}`;
@@ -34,7 +56,7 @@ const dollars = (n: number) => `$${n < 1 ? Number(n.toPrecision(2)) : Number(n.t
 export function modelOption(m: AiCatalogueModel, workload: AiWorkload): string {
   const score = m.scores?.[workload];
   const parts = [`${m.label} (${m.provider})`];
-  parts.push(score === undefined ? "not scored" : `scored ${score.toFixed(2)}`);
+  parts.push(score === undefined ? "not scored" : scoreWords(score, workload));
   if (m.kind === "search") parts.push(`${dollars(m.price.input / 1000)} per 1,000 searches`);
   else if (m.kind === "speech") parts.push(`${dollars((m.price.input * 3600) / 1e6)} per hour`);
   else if (m.price.output > 0)

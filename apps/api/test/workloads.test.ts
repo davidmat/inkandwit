@@ -1,8 +1,9 @@
 import { env } from "cloudflare:test";
-import { EFFORTS, NO_TEXT_KEPT, takesEffort, WORKLOADS } from "@library/ai";
+import { CLOUDFLARE_AI_GATEWAY_MODELS } from "@earendil-works/pi-ai/providers/cloudflare-ai-gateway.models";
+import { EFFORTS, NO_TEXT_KEPT, PROMPTS, takesEffort, WORKLOADS } from "@library/ai";
 import { AI_EFFORTS, aiTakesEffort } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { catalogue } from "../src/admin";
+import { catalogue, measuredToday } from "../src/admin";
 import { agentKnows } from "../src/agent/metering";
 import { workloadConfig } from "../src/ai";
 
@@ -20,6 +21,45 @@ describe("workload aliases", () => {
     expect(AI_EFFORTS).toEqual(EFFORTS);
     for (const model of catalogue.map((m) => m.model))
       expect(aiTakesEffort(model), model).toBe(takesEffort(model));
+  });
+
+  it("the catalogue's prices are the ones pi-ai knows, for the models both name (#990)", () => {
+    const known = new Map(
+      Object.values(CLOUDFLARE_AI_GATEWAY_MODELS).map((m) => [m.id.replaceAll(".", "-"), m.cost]),
+    );
+    let compared = 0;
+    for (const { model, kind, price } of catalogue) {
+      const cost =
+        kind === "chat" ? known.get(model.split("/").at(-1)?.replaceAll(".", "-") ?? "") : null;
+      if (!cost || model.startsWith("@cf/")) continue;
+      compared++;
+      const { tiers = [], ...rates } = cost;
+      const { above, ...own } = price;
+      expect(own, model).toEqual(rates);
+      const [tier] = tiers;
+      expect(above, model).toEqual(
+        tier && {
+          tokens: tier.inputTokensAbove,
+          input: tier.input,
+          output: tier.output,
+          cacheRead: tier.cacheRead,
+          cacheWrite: tier.cacheWrite,
+        },
+      );
+    }
+    expect(compared).toBeGreaterThanOrEqual(4);
+  });
+
+  it("a score of the catalogue says when the app asks something else today (#990)", () => {
+    expect(measuredToday("summarise", `set+${PROMPTS.summarise}`)).toBe(true);
+    expect(measuredToday("summarise", `set+${PROMPTS.summarise}/a judge`)).toBe(true);
+    expect(measuredToday("summarise", "set+older")).toBe(false);
+    expect(measuredToday("summarise", "unrecorded")).toBe(false);
+    for (const { model, scores = {} } of catalogue)
+      for (const [workload, score] of Object.entries(scores))
+        expect(score.older === true, `${model}, ${workload}`).toBe(
+          !measuredToday(workload as "summarise", score.version),
+        );
   });
 
   it("no model identifier appears in application code", () => {

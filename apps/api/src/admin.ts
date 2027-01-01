@@ -12,6 +12,7 @@ import {
   applySettings,
   CallTimedOut,
   faultStatus,
+  PROMPTS,
   settingOf,
   WORKLOAD_KIND,
   type Workload,
@@ -52,9 +53,32 @@ import { memberLimits, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
 import { newId, now, randomToken } from "./util";
 
+/** Whether a score's version, `<dataset>+<prompt>[/judge]`, names the prompt of today. */
+export const measuredToday = (workload: Workload, version: string): boolean =>
+  version.split("/")[0]?.split("+")[1] === PROMPTS[workload];
+
+/**
+ * The models the portal offers, each score marked when its prompt is not the one the app uses
+ * today (#990).
+ */
 export const catalogue = z
   .object({ models: z.array(AiCatalogueModel) })
-  .parse(catalogueFile).models;
+  .parse(catalogueFile)
+  .models.map((model) =>
+    model.scores
+      ? {
+          ...model,
+          scores: Object.fromEntries(
+            Object.entries(model.scores).map(([workload, score]) => [
+              workload,
+              measuredToday(workload as Workload, score.version)
+                ? score
+                : { ...score, older: true },
+            ]),
+          ),
+        }
+      : model,
+  );
 
 /** Whether an account may change settings that apply to every account. */
 export async function isAdmin(db: D1Database, userId: string): Promise<boolean> {
@@ -257,7 +281,15 @@ export async function restartReembed(env: Env, actor: Actor): Promise<void> {
 /** Where a change of model came from: the admin portal, or a bench run (decision 338). */
 export type SettingSource =
   | { via: "admin" }
-  | { via: "bench"; runId: string; score: number; cases: number; datasetVersion: string };
+  | {
+      via: "bench";
+      runId: string;
+      score: number;
+      cases: number;
+      datasetVersion: string;
+      /** How it compared with the model in use, in the bench's words (#1051). */
+      comparison?: string;
+    };
 
 /**
  * Writes a workload's setting (null: back to the default) and records the change in

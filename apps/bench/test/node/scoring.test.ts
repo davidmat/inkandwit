@@ -387,17 +387,160 @@ describe("scoring one case", () => {
     expect((await scoreCase("describe", d, ctx("describe", m2))).parts.keywords).toBe(1);
   });
 
-  it("relate: a pair that should not be linked, and a concept page's citations", async () => {
-    const pair = sets.relate.cases.find((x) => x.kind === "pair" && x.relation === null);
-    const concept = sets.relate.cases.find((x) => x.kind === "concept");
-    if (!pair || concept?.kind !== "concept") throw new Error("cases missing");
+  it("watch: a transcript of a third of a talk scores far under one of all of it (#1055)", async () => {
+    const w = sets.watch.cases.find((c) => c.seconds);
+    if (!w?.seconds) throw new Error("case missing");
+    const score = async (until: number, broken = false) => {
+      const reply = JSON.stringify({
+        language: "en",
+        segments: [
+          { start: 0, end: 10, text: w.mentions.join(" ") },
+          { start: until - 10, end: until, text: "and so on" },
+        ],
+      });
+      const { models } = modelsWith(
+        "watch",
+        { kind: "video", model: "google/v", protocol: "gemini", price: { input: 1, output: 1 } },
+        async () => ({
+          candidates: [{ content: { parts: [{ text: broken ? reply.slice(0, -2) : reply }] } }],
+        }),
+      );
+      return scoreCase("watch", w, ctx("watch", models));
+    };
+    expect((await score(w.seconds)).score).toBe(1);
+    const third = await score(w.seconds / 3);
+    expect(third.score).toBeLessThan(0.4);
+    expect(third.note).toMatch(/stops \d+% into the talk/);
+    expect((await score(w.seconds, true)).parts.whole).toBe(0);
+  });
+
+  it("websearch: a question about a subject is answered by two good sites (#1055)", async () => {
+    const c = sets.websearch.cases.find((x) => x.id === "topic-passkeys");
+    if (!c) throw new Error("case missing");
+    const run = async (urls: string[]) => {
+      const { models } = modelsWith(
+        "websearch",
+        { kind: "search", model: "exa", limit: 8, price: { input: 1, output: 0 } },
+        async () => ({ items: urls.map((url) => ({ url, title: url })) }),
+      );
+      return (await scoreCase("websearch", c, ctx("websearch", models))).score;
+    };
+    expect(
+      await run(["https://passkeys.dev/docs", "https://support.apple.com/x", "https://a.example/"]),
+    ).toBe(1);
+    expect(await run(["https://passkeys.dev/docs", "https://notpasskeys.dev/x"])).toBe(0.5);
+    expect(await run(["https://a.example/"])).toBe(0);
+  });
+
+  it("relate: a pair that should not be linked", async () => {
+    const pair = sets.relate.cases.find((x) => x.relation === null);
+    if (!pair) throw new Error("case missing");
     const { models } = modelsWith("relate", chat("@cf/test/cand"), async () =>
       say(JSON.stringify({ related_0: { answer: false } })),
     );
     expect((await scoreCase("relate", pair, ctx("relate", models))).score).toBe(1);
-    const page = concept.passages.map((_, i) => `A claim [${i + 1}].`).join(" ");
-    const { models: m2 } = modelsWith("relate", chat("@cf/test/cand"), async () => say(page));
-    expect((await scoreCase("relate", concept, ctx("relate", m2))).score).toBe(1);
+  });
+
+  it("relate: through the app's cascade, the decision model is asked first (#1054)", async () => {
+    const pair = sets.relate.cases.find((x) => x.relation === null);
+    if (!pair) throw new Error("case missing");
+    const asked: string[] = [];
+    const { models } = modelsWith("relate", chat("@cf/test/cand"), async (model) => {
+      asked.push(model);
+      // Sure that the two have nothing to do with each other, so no other model is asked.
+      return { answers: { related_0: { value: false, confidence: 0.99 } } };
+    });
+    const outcome = await scoreCase("relate", pair, {
+      ...ctx("relate", models),
+      cascade: true,
+    });
+    expect(asked[0]).toBe("@cf/test/decider");
+    expect(outcome).toBeDefined();
+  });
+
+  it("decide: counts what the app would take as it is, by kind of question (#1054)", async () => {
+    const c = sets.decide.cases.find((x) => x.kind === "links");
+    if (!c) throw new Error("case missing");
+    expect(sets.decide.cases.every((x) => x.kind === "links" || x.kind === "enrichment")).toBe(
+      true,
+    );
+    const { models } = modelsWith(
+      "decide",
+      {
+        kind: "decision",
+        model: "@cf/test/decider",
+        caseField: "state",
+        price: { input: 1, output: 0 },
+      },
+      async () => ({
+        answers: Object.fromEntries(
+          Object.entries(c.expected).map(([name, value]) => [name, { value, confidence: 0.99 }]),
+        ),
+      }),
+    );
+    const { parts } = await scoreCase("decide", c, ctx("decide", models));
+    expect(parts["asked.related"]).toBeGreaterThan(0);
+  });
+});
+
+describe("a provider that does not answer (#1049)", () => {
+  const down = Object.assign(new Error("Service unavailable"), { status: 503 });
+  const c = sets.repair.cases[0];
+  if (!c) throw new Error("case missing");
+
+  it("leaves the case out of the scores, and a second try that answers does not", async () => {
+    const { models } = modelsWith("repair", chat("@cf/test/cand"), async () => {
+      throw down;
+    });
+    expect(await scoreCase("repair", c, ctx("repair", models))).toMatchObject({
+      status: "unavailable",
+      note: "the provider did not answer (503)",
+    });
+    let calls = 0;
+    const { models: m2 } = modelsWith("repair", chat("@cf/test/cand"), async () => {
+      if (++calls === 1) throw down;
+      return say(c.anchors.join("\n\n"));
+    });
+    expect(await scoreCase("repair", c, ctx("repair", m2))).toMatchObject({
+      status: "ok",
+      score: 1,
+    });
+  });
+
+  it("is not a model whose answer cannot be used, or a request that is refused", async () => {
+    for (const fault of [
+      new Error("no answer in it"),
+      Object.assign(new Error("Bad request"), { status: 400 }),
+    ]) {
+      const { models } = modelsWith("repair", chat("@cf/test/cand"), async () => {
+        throw fault;
+      });
+      expect((await scoreCase("repair", c, ctx("repair", models))).status).toBe("failed");
+    }
+  });
+
+  it("leaves a query out when its documents could not be embedded for an outage", async () => {
+    const q = sets.embed.cases[0];
+    if (!q) throw new Error("case missing");
+    const { models } = modelsWith(
+      "embed",
+      {
+        kind: "embedding",
+        model: "@cf/test/embedder",
+        protocol: "workers-ai",
+        dimensions: 3,
+        minSimilarity: 0.5,
+        price: { input: 1, output: 0 },
+      },
+      async () => ({ data: [[1, 0, 0]] }),
+    );
+    const at = (documentVectors: null | undefined) =>
+      scoreCase("embed", q, {
+        ...ctx("embed", models),
+        ...(documentVectors === null ? { documentVectors } : {}),
+      });
+    expect((await at(null)).status).toBe("unavailable");
+    expect((await at(undefined)).status).toBe("failed");
   });
 });
 

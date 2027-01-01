@@ -1745,12 +1745,15 @@ describe("the pages", () => {
     const cookie = await signIn();
     const html = await (await get("/models", cookie)).text();
     const summarise = html.slice(html.indexOf('id="summarise"'), html.indexOf('id="agent"'));
+    expect(summarise).toContain("0.91 on 24 cases, 9 December, measured on an older prompt");
     // Ranked by the workload's score, then the unscored ones by price.
     expect(
       [...summarise.matchAll(/<option value="([^"]+)"[^>]*>[^<]* · /g)].map((m) => m[1]),
     ).toEqual(["anthropic/haiku", "anthropic/sonnet", "mistral/small"]);
     expect(summarise).toContain('<option value="anthropic/sonnet" selected');
-    expect(summarise).toContain("Haiku (Anthropic) · scored 0.95 · $1 in, $5 out per M tokens");
+    expect(summarise).toContain(
+      "Haiku (Anthropic) · 0.95 on 24 cases, 9 December · $1 in, $5 out per M tokens",
+    );
     expect(summarise).toContain("Now: Sonnet · the default");
     expect(summarise).not.toContain("Reset to the default");
     // The Librarian's model takes no fallback, and one that is not on the list says so.

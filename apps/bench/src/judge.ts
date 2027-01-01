@@ -6,7 +6,7 @@
 import { type ChatMessage, parseJsonReply } from "@library/ai";
 
 /** Bumped whenever a rubric or the judge's prompt changes. */
-export const JUDGE_VERSION = "judge@1";
+export const JUDGE_VERSION = "judge@2";
 
 export type JudgedWorkload = "summarise" | "describe" | "agent";
 
@@ -65,6 +65,7 @@ export function judgeMessages(
       role: "system",
       content: [
         `You grade ${rubric.name}. Mark each criterion from 0 (fails it) to 4 (fully meets it), judging only from the reference material given.`,
+        "What the marks mean: 4, nothing to hold against it on that criterion; 2, a reader would notice the fault and still be served; 0, it misleads the reader or misses the point. Give 1 or 3 in between. An invented fact, a missing main point or padding is never a 4.",
         `Criteria:\n${criteria}`,
         `Reply with one JSON object only: {"marks": {${Object.keys(rubric.criteria)
           .map((k) => `"${k}": 0-4`)
@@ -95,4 +96,25 @@ export function parseVerdict(workload: JudgedWorkload, text: string): Verdict {
     marks,
     reason: typeof reply.reason === "string" ? reply.reason.slice(0, 500) : "",
   };
+}
+
+/**
+ * A pair of answers made by hand to ask a judge about before its marks count (#1050): the same
+ * answer twice, once with one fault planted in it.
+ */
+export interface PlantedPair {
+  id: string;
+  workload: JudgedWorkload;
+  /** What is wrong with the second answer, for the page. */
+  fault: string;
+  reference: string;
+  fair: string;
+  faulty: string;
+}
+
+/** The planted pairs as the deploy built them, with the version of the judge's whole setting. */
+export interface PlantedSet {
+  /** A hash of the pairs, the rubrics and the judge's prompt: a check is kept under it. */
+  version: string;
+  pairs: PlantedPair[];
 }

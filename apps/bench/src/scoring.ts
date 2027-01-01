@@ -1,16 +1,20 @@
 /**
  * Scoring one case (docs/test-bench.md, "Scoring"; decision 335). Every case gets a score from 0
  * to 1, the parts it is made of, and the output to show beside the other models'. A model call
- * that fails is an outcome too ("failed", score 0), so the comparison counts failures; material
- * the bench could not load is "unavailable" and leaves the case out of the scores.
+ * whose answer cannot be used is an outcome too ("failed", score 0), so the comparison counts
+ * failures. Material the bench could not load, and a provider that did not answer, are "unavailable"
+ * and leave the case out of the scores (decision 1806).
  */
 import {
   BudgetRefused,
-  conceptQuestions,
+  CallTimedOut,
   DESCRIBE_INSTRUCTIONS,
   enrichmentQuestions,
   escalationMessages,
+  escalationTokens,
   explainMessages,
+  explanationTokens,
+  faultStatus,
   findQuote,
   GIST_TOKENS,
   Gist,
@@ -23,7 +27,10 @@ import {
   type Models,
   parseExplanations,
   parseJsonReply,
+  passing,
+  proposeLinks,
   type Questions,
+  questionKind,
   RECIPE_MAX_TOKENS,
   RENDITION_LISTS,
   REPAIR_MAX_TOKENS,
@@ -32,12 +39,12 @@ import {
   recipeMessages,
   STARTER_RELATION_TYPES,
   SUMMARY_WORDS,
+  thresholdOf,
   WHY_TOKENS,
   WHY_WORDS,
   Why,
   watchTranscript,
   whyMessages,
-  writeConceptPage,
 } from "@library/ai";
 import { type PageEntry, readRecipe, runRecipe } from "@library/sources/recipe";
 import type {
@@ -87,8 +94,13 @@ export interface ScoreContext<W extends BenchWorkload> {
   /** Marks a reply against the workload's rubric; null in a run without a judge. */
   judge: ((workload: JudgedWorkload, reference: string, reply: string) => Promise<Verdict>) | null;
   media: Media;
-  /** embed: the documents' vectors, made once per model before the queries. */
-  documentVectors?: number[][];
+  /**
+   * embed: the documents' vectors, made once per model before the queries; null when the model's
+   * provider did not answer.
+   */
+  documentVectors?: number[][] | null;
+  /** relate: the pair goes through the app's own cascade, the decision model in use in front. */
+  cascade?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -105,6 +117,11 @@ export function reason(error: unknown): string {
 function failed(error: unknown, output = ""): Outcome {
   // A refused budget is not the model's failure; the run stops on it (see run.ts).
   if (error instanceof BudgetRefused) throw error;
+  // Told by the answer's status and never by its words: an outage says nothing about the model.
+  if (passing(error) || error instanceof CallTimedOut)
+    error = new Unavailable(
+      `the provider did not answer (${faultStatus(error) ?? "no answer in time"})`,
+    );
   if (error instanceof Unavailable)
     return {
       status: "unavailable",
@@ -167,8 +184,7 @@ export function decideQuestions(c: DecideCase): { state: string; questions: Ques
       c.topics,
       { topics: c.ownerTopics ?? [] },
     );
-  if (c.kind === "links") return linkQuestions(c.source, c.candidates, STARTER_RELATION_TYPES);
-  return conceptQuestions(c.passage, c.concepts);
+  return linkQuestions(c.source, c.candidates, STARTER_RELATION_TYPES);
 }
 
 async function decide(c: DecideCase, ctx: ScoreContext<"decide">): Promise<Outcome> {
@@ -180,16 +196,28 @@ async function decide(c: DecideCase, ctx: ScoreContext<"decide">): Promise<Outco
     return failed(error);
   }
   const wrong: string[] = [];
+  // How the app would use the answers: it takes those at or over their threshold and asks the
+  // generative model about the rest (`cascade`). Counted by kind, so a run can add them up.
+  const counts: Record<string, number> = {};
+  const count = (name: string, by = 1) => {
+    counts[name] = (counts[name] ?? 0) + by;
+  };
   const right = Object.entries(c.expected).map(([name, expected]) => {
     const answer = answers[name];
     const correct = answer !== undefined && answer.value === expected;
     if (!correct) wrong.push(`${name}: expected ${String(expected)}, got ${String(answer?.value)}`);
+    const kind = questionKind(name);
+    count(`asked.${kind}`);
+    if (answer && answer.confidence >= thresholdOf(name)) {
+      count(`sure.${kind}`);
+      count(`right.${kind}`, correct ? 1 : 0);
+    }
     return correct ? 1 : 0;
   });
   const accuracy = mean(right);
   return ok(
     accuracy,
-    { accuracy },
+    { accuracy, ...counts },
     JSON.stringify(answers),
     wrong.length ? wrong.join("; ") : null,
   );
@@ -227,6 +255,8 @@ export async function embedDocuments(
 
 async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome> {
   const documents = ctx.shared.documents;
+  if (ctx.documentVectors === null)
+    return failed(new Unavailable("the provider did not answer for the documents"));
   if (!ctx.documentVectors) return failed(new Error("the documents could not be embedded"));
   let query: number[];
   try {
@@ -381,7 +411,10 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
   );
 }
 
-/** Half checks, half judge; without a judge (or when it fails) the checks alone. */
+/**
+ * Half checks, half judge; without a judge the checks alone. So too when the judge gave no verdict:
+ * the case then has none, and is left out of every judged mean (`compare.ts`).
+ */
 async function judged<W extends BenchWorkload>(
   ctx: ScoreContext<W>,
   workload: JudgedWorkload,
@@ -402,7 +435,7 @@ async function judged<W extends BenchWorkload>(
       checks,
       { ...parts, checks },
       output,
-      [note, `judge failed: ${reason(error)}`].filter(Boolean).join("; "),
+      [note, `no verdict: ${reason(error)}`].filter(Boolean).join("; "),
     );
   }
   const score = (1 - weight) * checks + weight * verdict.score;
@@ -417,36 +450,45 @@ async function judged<W extends BenchWorkload>(
 
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The pair as the app links it (`proposeLinks`): the decision model in use first, this model for
+ * what it is not sure of and for the explanation, and a link only when its quotes are really
+ * there. So the score is of the two models together.
+ */
+async function throughCascade(
+  c: RelateCase,
+  ctx: ScoreContext<"relate">,
+  source: LinkSource,
+  target: LinkCandidate,
+): Promise<Outcome> {
+  let link: Awaited<ReturnType<typeof proposeLinks>>["links"][number] | undefined;
+  try {
+    link = (await proposeLinks(ctx.models, source, [target], ctx.shared.relationTypes)).links[0];
+  } catch (error) {
+    return failed(error);
+  }
+  const got = link?.relationType ?? "no link";
+  const right = (link?.relationType ?? null) === c.relation;
+  return ok(
+    // A link of the wrong kind between passages that are related is half right.
+    right ? 1 : link && c.relation !== null ? 0.5 : 0,
+    { classification: right ? 1 : 0, escalated: link?.decidedBy === "generative" ? 1 : 0 },
+    link ? `${got}\n${link.explanation}` : got,
+    right ? null : `expected ${c.relation ?? "no link"}, got ${got}`,
+  );
+}
+
 async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outcome> {
   const relationTypes = ctx.shared.relationTypes;
-  if (c.kind === "concept") {
-    let body = "";
-    try {
-      body = await writeConceptPage(
-        ctx.models,
-        { title: c.title, description: "" },
-        c.passages.map((quote, i) => ({ id: `${c.id}-${i}`, quote, note: null, itemTitle: null })),
-      );
-    } catch (error) {
-      return failed(error);
-    }
-    const cited =
-      c.passages.filter((_, i) => body.includes(`[${i + 1}]`)).length / c.passages.length;
-    return ok(
-      cited,
-      { citations: cited },
-      body,
-      cited < 1 ? `cited ${Math.round(cited * 100)}% of passages` : null,
-    );
-  }
   const source: LinkSource = { quote: c.a, note: null, itemTitle: null };
   const target: LinkCandidate = { kind: "highlight", id: c.id, title: null, text: c.b };
+  if (ctx.cascade) return throughCascade(c, ctx, source, target);
   const { state, questions } = linkQuestions(source, [target], relationTypes);
   let reply: Record<string, { answer: unknown } | undefined>;
   let text = "";
   try {
     text = await ctx.models.chat("relate", escalationMessages(state, questions), "standard", {
-      maxTokens: 300,
+      maxTokens: escalationTokens(Object.keys(questions).length),
       whole: true,
     });
     reply = parseJsonReply(text) as Record<string, { answer: unknown }>;
@@ -474,7 +516,7 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
         "relate",
         explainMessages(source, [{ pair: 0, relation: name, target }]),
         "standard",
-        { maxTokens: 550 },
+        { maxTokens: explanationTokens(1) },
       ),
     ).links.find((l) => l.pair === 0);
     if (entry) {
@@ -532,14 +574,31 @@ async function repair(c: RepairCase, ctx: ScoreContext<"repair">): Promise<Outco
 // ---------------------------------------------------------------------------------------------
 
 async function watch(c: WatchCase, ctx: ScoreContext<"watch">): Promise<Outcome> {
-  let text = "";
+  let heard: Awaited<ReturnType<typeof watchTranscript>>;
   try {
-    text = (await watchTranscript(ctx.models, c.url, "standard")).cues.map((q) => q.text).join(" ");
+    heard = await watchTranscript(ctx.models, c.url, "standard");
   } catch (error) {
     return failed(error);
   }
+  const text = heard.cues.map((q) => q.text).join(" ");
   const { share, missing } = coverage(text, c.mentions);
-  return ok(share, { mentions: share }, text, missingNote(missing));
+  // How far into the talk the transcript goes. A tenth of a talk may be applause and credits.
+  const end = Math.max(0, ...heard.cues.map((q) => q.end));
+  const reach = c.seconds ? Math.min(1, end / (0.9 * c.seconds)) : null;
+  // The phrases of a talk fall where they fall, so a transcript that stops early can hold them
+  // all: the score is of the phrases in the part of the talk that was written down.
+  return ok(
+    share * (reach ?? 1) * (heard.partial && reach === null ? 0.5 : 1),
+    { mentions: share, ...(reach === null ? {} : { reach }), whole: heard.partial ? 0 : 1 },
+    text,
+    [
+      reach !== null && reach < 1 ? `stops ${Math.round(reach * 90)}% into the talk` : null,
+      heard.partial ? "the reply broke off" : null,
+      missingNote(missing),
+    ]
+      .filter(Boolean)
+      .join("; ") || null,
+  );
 }
 
 /** Word error rate: word-level edit distance over the reference's length. */
@@ -647,7 +706,17 @@ async function websearch(c: WebSearchCase, ctx: ScoreContext<"websearch">): Prom
   } catch (error) {
     return failed(error);
   }
-  const expected = comparableUrl(c.expectUrl);
+  const list = results.map((r) => `${r.title}\n${r.url}`).join("\n\n");
+  const hostOf = (url: string) => comparableUrl(url).split("/")[0] ?? "";
+  if (c.sites) {
+    // A subject has no one right page: two good sites among the results are enough.
+    const found = c.sites.filter((site) =>
+      results.some((r) => hostOf(r.url) === site || hostOf(r.url).endsWith(`.${site}`)),
+    ).length;
+    const score = Math.min(1, found / Math.min(2, c.sites.length));
+    return ok(score, { sites: found }, list, found ? null : "none of the sites that answer it");
+  }
+  const expected = comparableUrl(c.expectUrl ?? "");
   const host = expected.split("/")[0];
   const rank = results.findIndex((r) => comparableUrl(r.url) === expected);
   const site = results.some((r) => comparableUrl(r.url).split("/")[0] === host);
@@ -655,7 +724,7 @@ async function websearch(c: WebSearchCase, ctx: ScoreContext<"websearch">): Prom
   return ok(
     score,
     { found: rank >= 0 ? 1 : 0, site: site ? 1 : 0 },
-    results.map((r) => `${r.title}\n${r.url}`).join("\n\n"),
+    list,
     rank >= 0
       ? null
       : site
@@ -666,7 +735,13 @@ async function websearch(c: WebSearchCase, ctx: ScoreContext<"websearch">): Prom
 
 // ---------------------------------------------------------------------------------------------
 
-/** The Librarian's answering rules for the shelf, as the old evaluation set asked them. */
+/** Tokens a closed-book answer may take: the questions ask for a sentence or two. */
+export const SHELF_ANSWER_TOKENS = 800;
+
+/**
+ * A question with the whole shelf in the prompt and no tools: a quick check that a model answers
+ * from what it is given. It is not the Librarian, whose prompt, tools and runs are the app's (#1056).
+ */
 export function agentMessages(
   shelf: { id: string; title: string; text: string }[],
   question: string,
@@ -686,7 +761,7 @@ async function agent(c: AgentCase, ctx: ScoreContext<"agent">): Promise<Outcome>
   let text = "";
   try {
     text = await ctx.models.chat("agent", agentMessages(shelf, c.question), "standard", {
-      maxTokens: 800,
+      maxTokens: SHELF_ANSWER_TOKENS,
     });
   } catch (error) {
     return failed(error);

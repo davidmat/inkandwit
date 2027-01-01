@@ -24,6 +24,7 @@ import { WORKLOADS } from "@library/ai";
 import { repairInput } from "@library/extractor/server";
 import { parseFeed } from "@library/sources";
 import { pageOutline } from "@library/sources/recipe";
+import { fingerprints } from "../src/asked";
 import type {
   AgentCase,
   BenchWorkload,
@@ -39,7 +40,14 @@ import type {
   WatchCase,
   WebSearchCase,
 } from "../src/cases";
-import { JUDGE_VERSION, type JudgedWorkload, RUBRICS } from "../src/judge";
+import {
+  JUDGE_VERSION,
+  type JudgedWorkload,
+  judgeMessages,
+  type PlantedPair,
+  type PlantedSet,
+  RUBRICS,
+} from "../src/judge";
 import { comparableUrl } from "../src/scoring";
 
 type Built = { [W in BenchWorkload]: Dataset<W> };
@@ -171,7 +179,10 @@ function summarise(paths: Paths): Dataset<"summarise"> {
 // ---------------------------------------------------------------------------------------------
 // repair: pages that fit one reply, scored on anchors (issue #78)
 
-/** Expected Markdown longer than this does not fit one 4,000-token reply. */
+/**
+ * Expected Markdown longer than this is left out: an answer has room for more
+ * (`REPAIR_MAX_TOKENS`), and a longer page would say the same for a higher price.
+ */
 export const REPAIR_MAX_MARKDOWN = 10_000;
 const REPAIR_CASES = 24;
 
@@ -371,28 +382,18 @@ function describe(paths: Paths, slugs: string[]): Dataset<"describe"> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// websearch: questions a corpus page answers
+// websearch: pages a person remembers, and questions about a subject (#1055)
 
 const WEBSEARCH_PAGES = [
   "martinfowler-circuit-breaker",
   "paulgraham-do-things-that-dont-scale",
-  "paulgraham-maker-schedule",
-  "joel-test",
   "joelonsoftware-leaky-abstractions",
-  "joelonsoftware-unicode",
   "lexi-lambda-parse-dont-validate",
-  "programming-sucks",
-  "worse-is-better",
   "kalzumeus-falsehoods-names",
-  "russcox-regexp1",
   "go-errors-are-values",
   "jalammar-transformer",
-  "colah-lstm",
-  "lilianweng-attention",
   "brandur-idempotency-keys",
   "stratechery-aggregation",
-  "wikipedia-bloom-filter",
-  "wikipedia-raft",
   "use-the-index-luke-btree",
 ];
 
@@ -403,11 +404,12 @@ function websearch(paths: Paths): Dataset<"websearch"> {
     const site = new URL(page.url).hostname.replace(/^www\./, "").split(".")[0] ?? "";
     return { id: slug, query: `${page.title} ${site}`, expectUrl: page.url };
   });
+  const topics = readJson<{ cases: WebSearchCase[] }>(join(paths.data, "websearch.json")).cases;
   return dataset(
     "websearch",
-    "Searches for the title of a well-known corpus page; the page is the expected result.",
+    "Half are searches for a well-known corpus page, which is the expected result; half are questions about a subject, which two good sites among the results answer.",
     null,
-    cases,
+    [...cases, ...topics],
   );
 }
 
@@ -461,7 +463,7 @@ function decide(paths: Paths): Dataset<"decide"> {
   const { cases } = readJson<{ cases: DecideCase[] }>(join(paths.sets, "decide.json"));
   return dataset(
     "decide",
-    "Bounded choices from enrichment, linking and concept filing, stored as the inputs production code turns into questions.",
+    "Bounded choices from enrichment and linking, stored as the inputs production code turns into questions.",
     null,
     cases,
   );
@@ -470,18 +472,13 @@ function decide(paths: Paths): Dataset<"decide"> {
 function relate(paths: Paths): Dataset<"relate"> {
   const set = readJson<{
     relationTypes: { key: string; name: string; definition: string }[];
-    cases: { id: string; a: string; b: string; relation: string | null }[];
-    concepts: { id: string; title: string; passages: string[] }[];
+    cases: RelateCase[];
   }>(join(paths.sets, "relate.json"));
-  const cases: RelateCase[] = [
-    ...set.cases.map((c): RelateCase => ({ ...c, kind: "pair" })),
-    ...set.concepts.map((c): RelateCase => ({ ...c, kind: "concept" })),
-  ];
   return dataset(
     "relate",
-    "Passage pairs to classify and explain with exact quotes, and concept pages to write with citations.",
+    "Passage pairs to classify and explain with exact quotes.",
     { relationTypes: set.relationTypes },
-    cases,
+    set.cases,
   );
 }
 
@@ -503,7 +500,7 @@ function watch(paths: Paths): Dataset<"watch"> {
   const { cases } = readJson<{ cases: WatchCase[] }>(join(paths.data, "watch.json"));
   return dataset(
     "watch",
-    "Public talks on YouTube transcribed by the video model; scored on phrases each talk says.",
+    "Public talks on YouTube transcribed by the video model; scored on phrases each talk says and, where its length is known, on how far into it the transcript goes.",
     null,
     cases,
   );
@@ -548,6 +545,17 @@ export function buildDatasets(paths: Paths = repositoryPaths()): Built {
   };
 }
 
+/**
+ * The pairs a judge is tried on before its marks count (#1050). Their version covers everything
+ * the judge is given besides an answer, so a changed rubric has every judge tried again.
+ */
+export function buildPlanted(paths: Paths = repositoryPaths()): PlantedSet {
+  const pairs = readJson<PlantedPair[] | { pairs: PlantedPair[] }>(join(paths.data, "judge.json"));
+  const list = Array.isArray(pairs) ? pairs : pairs.pairs;
+  const prompts = (Object.keys(RUBRICS) as JudgedWorkload[]).map((w) => judgeMessages(w, "", ""));
+  return { version: version({ judge: JUDGE_VERSION, prompts, list }), pairs: list };
+}
+
 /** Every workload the app has, so a new workload without a dataset fails here and in the test. */
 export function missingDatasets(built: Partial<Built>): string[] {
   return WORKLOADS.filter((w) => !(w in built));
@@ -566,7 +574,7 @@ function copyStatic(assets: string) {
   copyFileSync(font, join(assets, "fonts", "bricolage-grotesque-latin-opsz-normal.woff2"));
 }
 
-function main() {
+async function main() {
   const assets = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "assets");
   copyStatic(assets);
   const out = join(assets, "datasets");
@@ -574,17 +582,20 @@ function main() {
   const built = buildDatasets();
   const missing = missingDatasets(built);
   if (missing.length) throw new Error(`no dataset for ${missing.join(", ")}`);
-  const index: Record<string, { version: string; cases: number }> = {};
-  for (const [workload, set] of Object.entries(built)) {
-    writeFileSync(join(out, `${workload}.json`), JSON.stringify(set));
-    index[workload] = { version: set.version, cases: set.cases.length };
+  const prompts = await fingerprints();
+  const index: Record<string, { version: string; prompt: string; cases: number }> = {};
+  for (const [workload, set] of Object.entries(built) as [BenchWorkload, Dataset][]) {
+    const prompt = prompts[workload];
+    writeFileSync(join(out, `${workload}.json`), JSON.stringify({ ...set, prompt }));
+    index[workload] = { version: set.version, prompt, cases: set.cases.length };
   }
   writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 1));
+  writeFileSync(join(out, "judge.json"), JSON.stringify(buildPlanted()));
   console.log(
     Object.entries(index)
-      .map(([w, i]) => `${w}: ${i.cases} cases (${i.version})`)
+      .map(([w, i]) => `${w}: ${i.cases} cases (${i.version}+${i.prompt})`)
       .join("\n"),
   );
 }
 
-if (process.argv[1] && /datasets\.(ts|mjs)$/.test(process.argv[1])) main();
+if (process.argv[1] && /datasets\.(ts|mjs)$/.test(process.argv[1])) await main();

@@ -8,13 +8,23 @@ import type { BenchApi, BenchSource } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RECHECK_MS, sessionCookie, sha256Hex, stateCookie } from "../src/auth";
 import type { Dataset } from "../src/cases";
+import { compared } from "../src/compare";
 import { benchConfig } from "../src/config";
+import { datasetIndex, loadDataset, loadPlanted } from "../src/datasets";
 import { app } from "../src/index";
 import { benchMedia } from "../src/media";
 import type { Plan } from "../src/plan";
 import { type RunContext, runBench, runCase, type Steps } from "../src/run";
 import { RunRequestInput } from "../src/start";
-import { createRun, finishRun, getRun, requestStop, summaries } from "../src/store";
+import {
+  createRun,
+  finishRun,
+  getRun,
+  history,
+  JudgeChecks,
+  requestStop,
+  scoredRows,
+} from "../src/store";
 import { BASE, chat } from "./node/fixtures";
 
 const ORIGIN = env.BENCH_ORIGIN;
@@ -79,6 +89,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM reservations"),
     env.DB.prepare("DELETE FROM spend"),
     env.DB.prepare("DELETE FROM runs"),
+    env.DB.prepare("DELETE FROM judge_checks"),
   ]);
 });
 
@@ -218,6 +229,7 @@ function context(runner: Runner, overrides: Partial<RunContext> = {}): RunContex
     ai: env.AI,
     bench: { ...benchConfig(env), parallel: 2 },
     dataset: (async () => REPAIR) as RunContext["dataset"],
+    planted: () => loadPlanted(env),
     runner: () => runner,
     library: () => library,
     now: () => Date.now(),
@@ -251,7 +263,13 @@ async function newRun(
       })),
     },
     base: BASE,
-    datasets: { repair: { version: REPAIR.version, cases: REPAIR.cases.length } },
+    datasets: {
+      repair: {
+        version: REPAIR.version,
+        prompt: (await datasetIndex(env)).repair?.prompt ?? "",
+        cases: REPAIR.cases.length,
+      },
+    },
     judged: false,
     judgeModel: null,
   };
@@ -266,6 +284,16 @@ async function newRun(
   return id;
 }
 
+/** What the run's page shows of one workload. */
+async function standingsOf(id: string, workload: "repair" | "agent" | "embed" = "repair") {
+  const plan = (await getRun(env.DB, id))?.plan;
+  const keys = plan?.workloads[workload]?.map((c) => c.key) ?? [];
+  return compared((await scoredRows(env.DB, id)).get(workload) ?? [], keys, {
+    asked: plan?.judged ?? false,
+    check: plan ? (await JudgeChecks.read(env.DB)).of(plan, workload) : null,
+  }).standings;
+}
+
 describe("a run", () => {
   it("runs every case on every model, scores it, and spends what the calls cost", async () => {
     const calls: string[] = [];
@@ -276,7 +304,7 @@ describe("a run", () => {
     expect(run?.status).toBe("done");
     expect(run?.casesDone).toBe(12);
     expect(names).toContain("repair · @cf/test/good · page-3");
-    const rows = await summaries(env.DB, id);
+    const rows = await standingsOf(id);
     const good = rows.find((r) => r.modelKey === "@cf/test/good");
     const weak = rows.find((r) => r.modelKey === "@cf/test/chat");
     expect(good?.score).toBe(1);
@@ -416,7 +444,7 @@ describe("a run", () => {
       throw new Error("provider is down");
     };
     await runBench(context(failing), id, steps());
-    const rows = await summaries(env.DB, id);
+    const rows = await standingsOf(id);
     expect(rows.every((r) => r.failed === 6 && r.score === 0)).toBe(true);
     expect((await getRun(env.DB, id))?.status).toBe("done");
   });
@@ -483,6 +511,99 @@ describe("a run", () => {
     const run = await getRun(env.DB, id);
     expect(run?.status).toBe("failed");
     expect(run?.note).toContain("dataset changed");
+  });
+});
+
+/** A run of `agent` on the whole set, marked by a judge that marks as `mark` says. */
+async function judgedRun(mark: (reply: string, n: number) => number | Error): Promise<{
+  id: string;
+  asked: () => number;
+  names: string[];
+}> {
+  const set = await loadDataset(env, "agent");
+  let n = 0;
+  const criteria = ["answers", "grounded", "useful"];
+  const judge: Runner = async (_model, body) => {
+    const text =
+      (body as { messages: { content: string }[] }).messages
+        .at(-1)
+        ?.content.split("Reply to grade:")[1] ?? "";
+    const given = mark(text, n++);
+    if (given instanceof Error) throw given;
+    return {
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              marks: Object.fromEntries(criteria.map((k) => [k, given])),
+              reason: "Because.",
+            }),
+          },
+        },
+      ],
+      usage: { prompt_tokens: 100, completion_tokens: 10 },
+    };
+  };
+  const candidate: Runner = async () => ({
+    response: "The shelf does not say.",
+    usage: { prompt_tokens: 100, completion_tokens: 10 },
+  });
+  const id = crypto.randomUUID();
+  const names: string[] = [];
+  await runBench(
+    context(candidate, {
+      dataset: (async () => set) as unknown as RunContext["dataset"],
+      runner: (role) => (role === "judge" ? judge : candidate),
+    }),
+    id,
+    steps(names),
+    {
+      workloads: { agent: { models: [], typed: "" } },
+      budgetEur: 20,
+      judged: true,
+    },
+  );
+  return { id, asked: () => n, names };
+}
+
+describe("the judge of a run (#1048, #1050)", () => {
+  it("is asked about its planted faults once, and one that marks all alike is not relied on", async () => {
+    const first = await judgedRun(() => 4);
+    const cases = (await loadDataset(env, "agent")).cases.length;
+    expect(first.names).toContain("check the judge · agent");
+    // Two answers for each of the six pairs, and one for each case.
+    expect(first.asked()).toBe(12 + cases);
+    const second = await judgedRun(() => 4);
+    expect(second.asked()).toBe(cases);
+
+    const plan = (await getRun(env.DB, first.id))?.plan;
+    if (!plan) throw new Error("no run");
+    const check = (await JudgeChecks.read(env.DB)).of(plan, "agent");
+    expect(check).toMatchObject({ planted: 6, caught: 0 });
+    expect(check?.missed).toHaveLength(6);
+    const cookie = await signIn();
+    const shown = await (
+      await request(`/runs/${first.id}`, { headers: { Cookie: cookie } })
+    ).text();
+    expect(shown).toContain("caught 0 of 6 planted faults");
+    expect(shown).toContain("compared on the checks alone");
+  });
+
+  it("counts when it marks the faulty answers lower", async () => {
+    const faulty = (await loadPlanted(env)).pairs.map((p) => p.faulty);
+    const { id } = await judgedRun((reply) => (faulty.some((f) => reply.includes(f)) ? 1 : 4));
+    const plan = (await getRun(env.DB, id))?.plan;
+    if (!plan) throw new Error("no run");
+    expect((await JudgeChecks.read(env.DB)).of(plan, "agent")).toEqual({
+      planted: 6,
+      caught: 6,
+      missed: [],
+    });
+    const [row] = await standingsOf(id, "agent");
+    expect(row?.settled).toBe(row?.cases);
+    expect(row?.judged).toBe(row?.score);
+    const past = await history(env.DB);
+    expect(past[0]).toMatchObject({ workload: "agent", unmarked: 0 });
   });
 });
 
@@ -656,13 +777,159 @@ describe("the site", () => {
         userId: "owner",
         workload: "repair",
         setting: chat("@cf/test/good", { input: 1, output: 1 }),
-        source: { runId: id, score: 1, cases: 6, datasetVersion: "v-test" },
+        source: {
+          runId: id,
+          score: 1,
+          cases: 6,
+          datasetVersion: `v-test+${(await datasetIndex(env)).repair?.prompt}`,
+          comparison: "better on 6 of 6 cases, by 0.500 ± 0.000",
+        },
       },
     ]);
     // The baseline is already the default.
     expect(
       (await post(`/runs/${id}/w/repair/default`, cookie, { key: "@cf/test/chat" })).status,
     ).toBe(404);
+  });
+
+  it("offers no default from a run that asked with an older prompt, and says so (#1052)", async () => {
+    const cookie = await signIn();
+    const id = await newRun(5);
+    await runBench(context(fakeModel([])), id, steps());
+    await env.DB.prepare(
+      "UPDATE runs SET plan = json_set(plan, '$.datasets.repair.prompt', 'older') WHERE id = ?",
+    )
+      .bind(id)
+      .run();
+    const get = async (path: string) => request(path, { headers: { Cookie: cookie } });
+    const shown = await (await get(`/runs/${id}`)).text();
+    expect(shown).not.toContain("Make default");
+    expect(shown).toContain("Measured with an older prompt");
+    expect((await get(`/runs/${id}/w/repair/default?key=%40cf%2Ftest%2Fgood`)).status).toBe(404);
+    expect(await (await get("/workloads")).text()).toContain("v-test+older (older prompt");
+  });
+
+  it("sets two runs of a workload side by side, case by case (#1051)", async () => {
+    const cookie = await signIn();
+    const [a, b] = [await newRun(5), await newRun(5)];
+    await runBench(context(fakeModel([])), a, steps());
+    // In the second run the weaker model keeps both anchors too.
+    await runBench(
+      context(async (_model, body, workload, route) =>
+        fakeModel([])("@cf/test/good", body, workload, route),
+      ),
+      b,
+      steps(),
+    );
+    const get = async (path: string) => request(path, { headers: { Cookie: cookie } });
+    expect(await (await get(`/runs/${b}/w/repair`)).text()).toContain(`<option value="${a}"`);
+    const text = await (await get(`/compare?a=${a}&b=${b}&w=repair`)).text();
+    expect(text).toContain("better on 6 of 6 cases");
+    expect(text).toContain("tied: these 6 cases show no difference");
+    expect(text).toContain("page-3");
+    expect(text).toContain("+0.500");
+    expect((await get(`/compare?a=${a}&b=${b}&w=watch`)).status).toBe(404);
+    expect((await get(`/compare?a=none&b=${b}&w=repair`)).status).toBe(404);
+  });
+
+  it("keeps the fallback in use when a model is made the default, unless it is dropped (#1053)", async () => {
+    const cookie = await signIn();
+    const set = await loadDataset(env, "summarise");
+    const id = crypto.randomUUID();
+    const keys = ["@cf/test/chat", "@cf/test/good"];
+    await createRun(env.DB, {
+      id,
+      userId: "owner",
+      plan: {
+        workloads: {
+          summarise: keys.map((model, i) => ({ key: model, setting: chat(model), baseline: !i })),
+        },
+        base: BASE,
+        datasets: {
+          summarise: { version: set.version, prompt: set.prompt ?? "", cases: 1 },
+        },
+        judged: false,
+        judgeModel: null,
+      },
+      budget: 1_000_000,
+      casesTotal: 2,
+      at: Date.now(),
+    });
+    for (const key of keys)
+      await env.DB.prepare(
+        `INSERT INTO results (run_id, workload, model_key, case_id, status, score, parts, output, note,
+           verdict, input_tokens, output_tokens, cost_micro_eur, bench_micro_eur, latency_ms, created_at)
+         VALUES (?, 'summarise', ?, 'c', 'ok', 1, '{}', '', NULL, NULL, 1, 1, 1, 0, 1, 0)`,
+      )
+        .bind(id, key)
+        .run();
+    await finishRun(env.DB, id, "done", Date.now());
+    const page = await (
+      await request(`/runs/${id}/w/summarise/default?key=%40cf%2Ftest%2Fgood`, {
+        headers: { Cookie: cookie },
+      })
+    ).text();
+    // Every field that will be written is on the page.
+    for (const word of ["@cf/test/fallback", "Fallback", "Price", "Leave out the fallback"])
+      expect(page).toContain(word);
+    const path = `/runs/${id}/w/summarise/default`;
+    expect((await post(path, cookie, { key: "@cf/test/good" })).status).toBe(303);
+    await post(path, cookie, { key: "@cf/test/good", "drop-fallback": "on" });
+    expect(library.defaults.map((d) => d.setting)).toEqual([
+      { ...chat("@cf/test/good"), fallback: "@cf/test/fallback" },
+      chat("@cf/test/good"),
+    ]);
+  });
+
+  it("gives an embedding model the cut-off its own results suggest (#1053)", async () => {
+    const cookie = await signIn();
+    const set = await loadDataset(env, "embed");
+    const id = crypto.randomUUID();
+    const embedding = (model: string) => ({
+      kind: "embedding" as const,
+      model,
+      protocol: "workers-ai" as const,
+      dimensions: 3,
+      minSimilarity: 0.5,
+      price: { input: 1, output: 0 },
+    });
+    const keys = ["@cf/test/embedder", "@cf/test/embedder-two"];
+    await createRun(env.DB, {
+      id,
+      userId: "owner",
+      plan: {
+        workloads: {
+          embed: keys.map((key, i) => ({ key, setting: embedding(key), baseline: !i })),
+        },
+        base: BASE,
+        datasets: { embed: { version: set.version, prompt: set.prompt ?? "", cases: 1 } },
+        judged: false,
+        judgeModel: null,
+      },
+      budget: 1_000_000,
+      casesTotal: 2,
+      at: Date.now(),
+    });
+    for (const key of keys)
+      await env.DB.prepare(
+        `INSERT INTO results (run_id, workload, model_key, case_id, status, score, parts, output, note,
+           verdict, input_tokens, output_tokens, cost_micro_eur, bench_micro_eur, latency_ms, created_at)
+         VALUES (?, 'embed', ?, 'q1', 'ok', 1, ?, '', NULL, NULL, 1, 1, 1, 0, 1, 0)`,
+      )
+        .bind(
+          id,
+          key,
+          JSON.stringify({ "similarity.relevant.min": 0.437, "similarity.other.max": 0.2 }),
+        )
+        .run();
+    await finishRun(env.DB, id, "done", Date.now());
+    const shown = await (await request(`/runs/${id}`, { headers: { Cookie: cookie } })).text();
+    expect(shown).toContain("0.43: 0 of 1 right passages fall under it");
+    await post(`/runs/${id}/w/embed/default`, cookie, { key: "@cf/test/embedder-two" });
+    expect(library.defaults[0]?.setting).toMatchObject({
+      model: "@cf/test/embedder-two",
+      minSimilarity: 0.43,
+    });
   });
 
   it("keeps only the hash of a session token", async () => {

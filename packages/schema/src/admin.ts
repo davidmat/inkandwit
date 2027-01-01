@@ -101,6 +101,27 @@ export const AiSetting = z.discriminatedUnion("kind", [
 ]);
 export type AiSetting = z.infer<typeof AiSetting>;
 
+/** A model's score on a workload, with the run it was measured in (#990). */
+export const AiScore = z
+  .object({
+    /** From 0 to 1. */
+    score: z.number().min(0).max(1),
+    cases: z.number().int().positive(),
+    /** Cases without an answer that could be used; absent for runs from before the bench. */
+    failed: z.number().int().nonnegative().optional(),
+    run: z.string().min(6),
+    date: z.iso.date(),
+    /**
+     * What it was measured with, `<dataset>+<prompt>` as the bench writes it; `unrecorded` for a
+     * run from before prompts had a fingerprint.
+     */
+    version: z.string().min(1),
+    /** Set by the API: the app asks something else today than this score was measured with. */
+    older: z.boolean().optional(),
+  })
+  .strict();
+export type AiScore = z.infer<typeof AiScore>;
+
 /** A model the admin portal offers, from the catalogue in the API's configuration. */
 export const AiCatalogueModel = z.object({
   model: z.string(),
@@ -109,10 +130,10 @@ export const AiCatalogueModel = z.object({
   kind: AiModelKind,
   price: AiPrice,
   /**
-   * Measured quality per workload, from 0 to 1: the model test bench's latest run where there is
-   * one, else the older evaluations (decision 400). The portal ranks a workload's models by it.
+   * Measured quality per workload: the model test bench's latest run where there is one, else the
+   * older evaluations (decision 400). The portal ranks a workload's models by it.
    */
-  scores: z.partialRecord(z.enum(AI_WORKLOADS), z.number().min(0).max(1)).optional(),
+  scores: z.partialRecord(z.enum(AI_WORKLOADS), AiScore).optional(),
   note: z.string().optional(),
   caseField: z.enum(["input", "state"]).optional(),
   protocol: z.enum(["workers-ai", "openai", "gemini"]).optional(),

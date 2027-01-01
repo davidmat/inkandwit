@@ -101,6 +101,7 @@ export class BenchService extends WorkerEntrypoint<Env> implements BenchApi {
       score: source.score,
       cases: source.cases,
       datasetVersion: source.datasetVersion,
+      ...(source.comparison ? { comparison: source.comparison } : {}),
     });
     return { ok: true };
   }
