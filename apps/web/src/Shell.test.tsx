@@ -67,9 +67,10 @@ describe("Shell", () => {
 
   it("puts the page behind the drawer out of reach, and back when it closes (#865)", async () => {
     await renderShell("/");
-    const content = document.getElementById("content") as HTMLElement;
+    // The page itself: the notices beside it in `#content` stay in reach.
+    const page = document.querySelector("#content > :not(.notices-anchor)") as HTMLElement;
     const behind = () =>
-      [content, document.querySelector(".topbar"), document.querySelector(".tabbar")].map((el) =>
+      [page, document.querySelector(".topbar"), document.querySelector(".tabbar")].map((el) =>
         el?.hasAttribute("inert"),
       );
     expect(behind()).toEqual([false, false, false]);

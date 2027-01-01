@@ -4,6 +4,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_ANSWER, NOT_THERE, UNREACHABLE } from "./failures";
 import { Dialog, Failure, Menu, menuPlacement } from "./Layout";
+import { Notices } from "./Notices";
+import { clearNotices, notify } from "./notify";
 import { OFFLINE_MESSAGE } from "./offline-rules";
 
 afterEach(cleanup);
@@ -260,6 +262,29 @@ describe("Dialog", () => {
     expect(document.querySelector("[inert]")).toBeNull();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it("leaves the notices in reach, so one that comes from the dialog is heard (#863)", async () => {
+    const out = (el: Element) => el.closest("[inert]") !== null;
+    const page = (more: boolean) => (
+      <main>
+        <p>The page</p>
+        {more ? <p>Drawn since</p> : null}
+        <Notices />
+        <Dialog title="Rename" onClose={() => {}}>
+          <input aria-label="Name" />
+        </Dialog>
+      </main>
+    );
+    const { rerender } = render(page(false));
+    act(() => void notify({ text: "The name was not saved." }));
+    expect(out(screen.getByText("The name was not saved."))).toBe(false);
+    expect(out(screen.getByRole("button", { name: "Close the notice" }))).toBe(false);
+    expect(out(screen.getByText("The page"))).toBe(true);
+    // What the page draws while the dialog is open is behind it as well.
+    await act(async () => rerender(page(true)));
+    expect(out(screen.getByText("Drawn since"))).toBe(true);
+    act(() => clearNotices());
   });
 
   it("stays open on the Escape that cancels what an input method offers (#864)", () => {

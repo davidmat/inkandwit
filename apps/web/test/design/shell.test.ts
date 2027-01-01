@@ -520,9 +520,12 @@ describe("the keyboard keeps its place (#861, #862, #865)", () => {
     try {
       const more = phone.getByRole("button", { name: "More", exact: true });
       await more.click();
-      expect(await phone.locator("#content").getAttribute("inert")).toBe("");
+      // The page is out of reach, and the notices beside it are not.
+      const behind = phone.locator("#content > :not(.notices-anchor)").first();
+      expect(await behind.getAttribute("inert")).toBe("");
+      expect(await phone.locator("[inert] .notices, .notices[inert]").count()).toBe(0);
       await phone.keyboard.press("Escape");
-      expect(await phone.locator("#content").getAttribute("inert")).toBeNull();
+      expect(await behind.getAttribute("inert")).toBeNull();
       expect(await focused(phone)).toBe("More");
       // The scrim beside the sheet still closes it.
       await more.click();

@@ -12,22 +12,37 @@ const layers: Layer[] = [];
 let behind: Element[] = [];
 
 /**
- * What is never put out of reach: the regions that say things aloud would fall silent, and a
- * press on the scrim is how a phone's sheet is closed.
+ * What is never put out of reach: the regions that say things aloud would fall silent, a notice
+ * can come from the layer itself, and a press on the scrim is how a phone's sheet is closed.
  */
-const ALWAYS = "[data-said], .scrim, script, style, link";
+const ALWAYS = "[data-said], .notices, .scrim, script, style, link";
+
+/** What is drawn around those while a layer is open is put out of reach too. */
+const added = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => update());
+
+/** Puts an element out of reach, or what is around the part of it that never is. */
+function putAway(element: Element) {
+  if (element.hasAttribute("inert") || element.matches(ALWAYS)) return;
+  if (element.querySelector("[data-said], .notices")) {
+    added?.observe(element, { childList: true });
+    for (const child of element.children) putAway(child);
+    return;
+  }
+  element.setAttribute("inert", "");
+  behind.push(element);
+}
 
 function update() {
+  added?.disconnect();
   for (const element of behind) element.removeAttribute("inert");
   behind = [];
   const top = layers[layers.length - 1];
   if (!top) return;
   const root = top.root ?? document.body;
   for (let at = top.element; at !== root && at.parentElement; at = at.parentElement) {
+    added?.observe(at.parentElement, { childList: true });
     for (const other of at.parentElement.children) {
-      if (other === at || other.hasAttribute("inert") || other.matches(ALWAYS)) continue;
-      other.setAttribute("inert", "");
-      behind.push(other);
+      if (other !== at) putAway(other);
     }
   }
 }
