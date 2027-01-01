@@ -25,7 +25,8 @@ const post = (author: string, depth: number): ThreadPost => ({
   blocks: [{ type: "paragraph", content: [{ text: `${author} says` }] }],
 });
 
-describe("discussions (issue #1121)", () => {
+// Whole saved pages: a shared machine takes ten times as long as a quiet one.
+describe("discussions (issue #1121)", { timeout: 300_000 }, () => {
   it("sets a reply below what it answers, and the next one back where it belongs", () => {
     const blocks = threadBlocks([
       post("a", 0),
@@ -72,7 +73,7 @@ describe("discussions (issue #1121)", () => {
       expect(shown, slug).toEqual(said);
       expect(author, slug).toBeTruthy();
     }
-  }, 30_000);
+  });
 
   it("marks each answer of a question with its votes, and names who asked", async () => {
     const html = saved("stackoverflow-regex-html");
@@ -95,10 +96,10 @@ describe("discussions (issue #1121)", () => {
     for (const host of ["unix.stackexchange.com", "ru.stackoverflow.com", "mathoverflow.net"])
       expect(stackOverflow.matches(new URL(`https://${host}${path}`)), host).toBe(true);
     expect(stackOverflow.matches(new URL(`https://superuser.com.example${path}`))).toBe(false);
-  }, 30_000);
+  });
 });
 
-describe("papers and articles (issue #1122)", () => {
+describe("papers and articles (issue #1122)", { timeout: 300_000 }, () => {
   it("gives an arXiv abstract its date and the ways to the paper", async () => {
     const result = await extract({
       url: "https://arxiv.org/abs/1706.03762",

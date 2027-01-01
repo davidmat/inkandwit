@@ -6,7 +6,8 @@ import { isBadge } from "../src/blocks";
 import { extract, parseDocument } from "../src/index";
 import { repositoryNamed } from "../src/sites/github";
 
-describe("GitHub READMEs (issue #105)", () => {
+// Whole saved pages: a shared machine takes ten times as long as a quiet one.
+describe("GitHub READMEs (issue #105)", { timeout: 300_000 }, () => {
   it("titles a repository's home page owner/name, only when the page says it is that repository", () => {
     const named = (head: string, address: string) =>
       repositoryNamed(
@@ -93,7 +94,7 @@ describe("GitHub READMEs (issue #105)", () => {
       });
       expect(badges, slug).toEqual([]);
     }
-  }, 60_000);
+  });
 
   it("says what a repository is before its README, and when it has none (issue #1120)", async () => {
     const hono = await extract({

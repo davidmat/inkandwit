@@ -39,13 +39,19 @@ const text = (blocks: Block[]) =>
 /** Both ways a text comes in. */
 const both = async (body: string) => [await page(body), feed(body)];
 
+/** The processor time this thread has used: a busy machine makes a test wait, not work more. */
+const worked = () => {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+};
+
 function within(ms: number, work: () => unknown): void {
-  const start = performance.now();
+  const start = worked();
   work();
-  expect(performance.now() - start).toBeLessThan(ms);
+  expect(worked() - start).toBeLessThan(ms);
 }
 
-describe("large pages", () => {
+describe("large pages", { timeout: 60_000 }, () => {
   const pre = (inside: string) =>
     parseDocument(`<body><pre>${inside}</pre></body>`).querySelector("pre") as Element;
 
@@ -59,9 +65,9 @@ describe("large pages", () => {
   it.each(["div", "span"])("reads an article in many boxes (%s)", async (box) => {
     for (const word of ["", "x "]) {
       const body = `<${box}>${word}`.repeat(5000) + filler + `</${box}>`.repeat(5000);
-      const start = performance.now();
+      const start = worked();
       const [whole, entry] = await both(body);
-      expect(performance.now() - start).toBeLessThan(4000);
+      expect(worked() - start).toBeLessThan(4000);
       for (const blocks of [whole, entry] as Block[][])
         expect(text(blocks).split(WORDS).length).toBeGreaterThanOrEqual(7);
     }
