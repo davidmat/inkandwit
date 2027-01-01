@@ -6,6 +6,8 @@ final class StoreTests: XCTestCase {
     @MainActor
     func testStorePictures() {
         continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .portrait }
         // What it opens, what must be on it first, and the picture's name.
         for (arguments, words, name) in [
             ([], "Up next", "reading"),
@@ -15,6 +17,9 @@ final class StoreTests: XCTestCase {
             (["-place", "librarian", "-librarian", "encyclopedia"], "Street trees", "page"),
             (["-more", "card"], "Membership card of", "card"),
         ] as [([String], String, String)] {
+            // There the article has the list beside it, which is the same picture with more in it.
+            if isPad, name == "reading" { continue }
+            let opens = name == "page" || isPad && name == "feeds"
             let app = XCUIApplication()
             app.launchArguments = ["-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
             app.launch()
@@ -22,9 +27,9 @@ final class StoreTests: XCTestCase {
                 let found = app.descendants(matching: .any)
                     .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
                 XCTAssert(found.waitForExistence(timeout: 60), "\(name) shows nothing")
-                if name == "page" { found.tap() }
+                if opens { found.tap() }
             }
-            if words.isEmpty || name == "page" {
+            if words.isEmpty || opens {
                 let text = app.webViews.firstMatch.staticTexts.firstMatch
                 XCTAssert(text.waitForExistence(timeout: 60), "\(name) shows nothing")
             }
