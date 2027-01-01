@@ -202,6 +202,8 @@ export interface Api {
   savePlace(id: string, place: PlaceUpdate): Promise<void>;
   /** Records the opening; a resurfaced archived item comes back to Reading. */
   opened(id: string): Promise<Item>;
+  /** An Encyclopedia page is on screen. */
+  openedPage(id: string): Promise<void>;
   listHighlights(itemId: string): Promise<ItemHighlights>;
   createHighlight(
     itemId: string,
@@ -556,6 +558,9 @@ export function createApi(
     },
     async savePlace(itemId, place) {
       await unwrap(client.PUT("/items/{id}/media/place", { ...id(itemId), body: json(place) }));
+    },
+    async openedPage(pageId) {
+      await unwrap(client.POST("/pages/{id}/opened", id(pageId)));
     },
     async opened(itemId) {
       return Item.parse(await unwrap(client.POST("/items/{id}/opened", id(itemId))));

@@ -63,7 +63,7 @@ const HELD_ELSEWHERE: Record<string, Limit> = {
  */
 const FREE = new Set(
   `me setup listItems shelves upNext getItem updateItem deleteItem restoreItem getItemReport
-  reportItem endItemReport moveToShelf saveProgress savePlace opened getContent getFile getAsset
+  reportItem endItemReport moveToShelf saveProgress savePlace opened openedPage getContent getFile getAsset
   getLayout getMedia getEnrichment listHighlights getCaptureMedia deleteHighlight deleteNote
   listCollections createCollection getCollection updateCollection deleteCollection addToCollection
   removeFromCollection itemCollections setItemCollections itemLinks highlightLinks updateLink

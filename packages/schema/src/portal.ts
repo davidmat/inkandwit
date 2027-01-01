@@ -363,6 +363,50 @@ export interface PortalStatistics {
    * millionths of a euro, for everyone together.
    */
   month: { spentMicroEur: number; ceilingMicroEur: number };
+  /** Who comes back, whatever the period shown. Null when it could not be read. */
+  groups: PortalGroups | null;
+}
+
+/** Weeks since they joined that a group is followed for (decision 1280). */
+export const GROUP_WEEKS = 12;
+/** A group of fewer members is not shown: its figures would be about one or two people. */
+export const GROUP_SMALLEST = 5;
+/** What members are followed for, week by week: any use, a question in Chat, an opened page. */
+export const GROUP_USES = ["active", "librarian", "encyclopedia"] as const;
+export type GroupUse = (typeof GROUP_USES)[number];
+/** What a member reaches once: a save, a highlight, an Encyclopedia page, a question. */
+export const GROUP_FIRSTS = ["save", "highlight", "page", "question"] as const;
+export type GroupFirst = (typeof GROUP_FIRSTS)[number];
+
+/** The members who joined in one month. */
+export interface PortalGroup {
+  /** The first moment of the month, UTC; 0 for every group together. */
+  month: number;
+  /** Everyone who joined, with those who left since. */
+  members: number;
+  /** Of these, whose account was deleted. */
+  gone: number;
+  /** One entry a week since they joined, the first week first. */
+  weeks: ({
+    /** Whose week it has come to. */
+    members: number;
+    /** Whether it is over for the whole group, those who are still to come to it included. */
+    ended: boolean;
+  } & Record<GroupUse, number>)[];
+  firsts: Record<GroupFirst, number>;
+}
+
+export interface PortalGroups {
+  /** With the months too small to show, when those hold enough members together. */
+  everyone: PortalGroup | null;
+  /** The newest first. */
+  months: PortalGroup[];
+  /** Months with too few members to show. */
+  hidden: number;
+  /** Members of these months in no figure, because their library is not in a store of its own. */
+  elsewhere: number;
+  /** This month so far, without the admin: who used the app, and what their calls cost. */
+  cost: { members: number; microEur: number };
 }
 
 /**

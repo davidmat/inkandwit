@@ -1160,6 +1160,12 @@ api.get("/pages/:id", async (c) => {
   return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
 });
 
+/** The page is on screen. A read of it is no sign of that: the app reads ahead, and again. */
+api.post("/pages/:id/opened", async (c) => {
+  const there = await new Encyclopedia(c.env.DB, c.var.userId).recordOpened(c.req.param("id"));
+  return there ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+});
+
 /**
  * The owner comments on a passage or a whole page (a Topic through its Topic page). The owner
  * never edits a page: the Librarian answers the comment with a revision and a reply (decision 216).
