@@ -11,10 +11,12 @@ import { clickSave, launch, type Session } from "./browser.ts";
 async function connectPage(session: Session): Promise<Page> {
   const isConnect = (page: Page) =>
     /^chrome-extension:\/\/[a-p]{32}\/connect\.html$/.test(page.url());
-  return (
+  const page =
     session.context.pages().find(isConnect) ??
-    (await session.context.waitForEvent("page", { predicate: isConnect }))
-  );
+    (await session.context.waitForEvent("page", { predicate: isConnect }));
+  // Its button is in the page before its script is: a click in between does nothing.
+  await page.waitForLoadState();
+  return page;
 }
 
 async function connect(session: Session): Promise<Page> {

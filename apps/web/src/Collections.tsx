@@ -3,14 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useAction } from "./action";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
-import {
-  CHANGED,
-  COLLECTIONS_CHANGED,
-  changedBy,
-  collectionsChanged,
-  libraryChanged,
-  SEEN_AGAIN,
-} from "./events";
+import { CHANGED, COLLECTIONS_CHANGED, changedBy, libraryChanged, SEEN_AGAIN } from "./events";
 import { Icon } from "./Icon";
 import { ActionRow, useItemActions, useSettled } from "./ItemActions";
 import { rowTitle } from "./ItemRow";
@@ -60,7 +53,6 @@ export function CollectionsPage({ api }: { api: Api }) {
     await run(async () => {
       await api.createCollection(name.trim());
       setName("");
-      collectionsChanged();
     });
   }
 
@@ -197,11 +189,9 @@ export function CollectionPage({
           label: "Undo",
           run: async () => {
             await api.restoreCollection(collectionId);
-            collectionsChanged();
           },
         },
       });
-      collectionsChanged();
       navigate("/collections");
     });
 
@@ -276,7 +266,6 @@ export function CollectionPage({
               onClose={() => setRenaming(false)}
               rename={async (name) => {
                 await api.updateCollection(collectionId, { name });
-                collectionsChanged();
                 await refresh();
               }}
             />

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askToAdd, cardsChanged, libraryChanged } from "./events";
+import { askToAdd, COLLECTIONS_CHANGED, cardsChanged, libraryChanged } from "./events";
 import { clearNotices, notify } from "./notify";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";
@@ -358,9 +358,14 @@ describe("Shell", () => {
     fireEvent.keyDown(document.body, { key: "/", isComposing: true });
     expect(navigate).not.toHaveBeenCalled();
     expect(await screen.findByText("Sync engines")).toBeTruthy();
-    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    // Another page is no reason to read them again (#860); a Collection that was used is.
     await act(async () => {
       view?.rerender(page("/encyclopedia"));
+    });
+    expect(a.listCollections).toHaveBeenCalledTimes(1);
+    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    await act(async () => {
+      window.dispatchEvent(new Event(COLLECTIONS_CHANGED));
     });
     expect(a.listCollections).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Sync engines")).toBeTruthy();

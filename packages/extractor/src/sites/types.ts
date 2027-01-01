@@ -7,6 +7,8 @@ export interface SiteResult {
   /** The item type the page is, when the site decides it (a YouTube video, an X thread). */
   type?: ItemType;
   author?: string;
+  /** When it was published, as the site writes it: `dayOf` reads it. */
+  published?: string;
   /**
    * The site's content is complete even when short (a one-line post, a video with no
    * description): skip the thin-result check that would hand the page to the generic extractors.

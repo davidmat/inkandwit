@@ -10,7 +10,7 @@ import type { AudioBlock, Block, Inline, Mark, VideoBlock } from "@library/schem
 import hljs from "highlight.js/lib/common";
 import katex from "katex";
 import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
-import { contentText, inlinesText } from "./text";
+import { blockText, contentText, inlinesText } from "./text";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -20,6 +20,11 @@ const MARK_TAGS: Record<Mark, string> = {
   sub: "sub",
   sup: "sup",
 };
+
+/** A letter of a script with a direction, and one of a script written from right to left. */
+const STRONG = /\p{L}/u;
+const RIGHT_TO_LEFT =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 
 /** Languages the highlighter knows, by any of their names. */
 export function knownLanguage(language: string | null): string | null {
@@ -74,6 +79,7 @@ class Renderer {
     switch (block.type) {
       case "paragraph": {
         const p = this.el("p");
+        p.dir = "auto";
         if (block.time) {
           // A transcript passage: its time is shown in the margin (by CSS, so it is not
           // selectable text) and a click on the passage plays from there (reader.ts).
@@ -87,6 +93,7 @@ class Renderer {
       }
       case "heading": {
         const h = this.el(`h${block.level}` as "h1");
+        h.dir = "auto";
         this.inlines(block.content, h);
         return h;
       }
@@ -124,6 +131,7 @@ class Renderer {
       }
       case "video": {
         const figure = this.el("figure", "reader-video");
+        if (block.start) figure.dataset.from = String(block.start);
         this.names(figure, block);
         const name = inlinesText(block.caption ?? []).trim();
         figure.append(videoPlayer(this.doc, block, safeImageSrc(block.poster), name));
@@ -140,10 +148,13 @@ class Renderer {
         this.transcript(block, figure);
         return figure;
       }
+      case "rule":
+        return this.el("hr", "reader-rule");
       case "embed":
         return embedCard(this.doc, block);
       case "list": {
         const list = this.el(block.ordered ? "ol" : "ul");
+        this.direction(list, block);
         if (block.ordered && block.start !== undefined && block.start !== 1)
           (list as HTMLOListElement).start = block.start;
         block.items.forEach((item, i) => {
@@ -156,6 +167,7 @@ class Renderer {
       }
       case "quote": {
         const quote = this.el("blockquote");
+        this.direction(quote, block);
         this.blocks(block.blocks, quote);
         return quote;
       }
@@ -170,6 +182,9 @@ class Renderer {
           row.cells.forEach((cell, c) => {
             if (c > 0) this.pos += 1; // "\t"
             const td = this.el(cell.header ? "th" : "td");
+            td.dir = "auto";
+            if (cell.colspan) td.colSpan = cell.colspan;
+            if (cell.rowspan) td.rowSpan = cell.rowspan;
             this.inlines(cell.content, td);
             tr.appendChild(td);
           });
@@ -186,9 +201,20 @@ class Renderer {
     }
   }
 
+  /**
+   * The direction of a list or a quotation, which draws its markers or its bar on the side its
+   * text begins. `auto` does not look into an element that has a `dir` of its own, as every block
+   * in it has, so the first strong letter is looked for here.
+   */
+  direction(element: HTMLElement, block: Block): void {
+    const strong = STRONG.exec(blockText(block))?.[0];
+    if (strong) element.dir = RIGHT_TO_LEFT.test(strong) ? "rtl" : "ltr";
+  }
+
   caption(content: Inline[] | undefined, figure: HTMLElement): void {
     if (!content) return;
     const caption = this.el("figcaption");
+    caption.dir = "auto";
     this.inlines(content, caption);
     figure.appendChild(caption);
   }
@@ -218,6 +244,7 @@ class Renderer {
 
   code(text: string, language: string | null): HTMLElement {
     const figure = this.el("figure", "reader-code");
+    figure.dir = "ltr";
     const bar = this.el("div", "reader-code-bar");
     bar.setAttribute("contenteditable", "false");
     bar.style.userSelect = "none";
@@ -268,6 +295,7 @@ class Renderer {
   math(element: HTMLElement, latex: string, displayMode: boolean): void {
     element.dataset.l = String(latex.length);
     element.title = latex;
+    element.dir = "ltr";
     try {
       // `maxSize` caps what `\rule` and sizing commands may draw, in em (#252).
       katex.render(latex, element, {

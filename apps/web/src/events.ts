@@ -20,16 +20,6 @@ export function changedBy(event: Event): Changed | null {
   return (event as CustomEvent<Changed | null>).detail ?? null;
 }
 
-/** Sent by the shell when the window is looked at again after it was away for a while. */
-export const SEEN_AGAIN = "library:seen-again";
-
-/** Sent after a Collection was made, removed or brought back, so lists of them follow (#876). */
-export const COLLECTIONS_CHANGED = "library:collections-changed";
-
-export function collectionsChanged() {
-  window.dispatchEvent(new Event(COLLECTIONS_CHANGED));
-}
-
 /** Sent after cards were seen, acted on or dismissed, so the sidebar's count of new cards follows. */
 export const CARDS_CHANGED = "library:cards-changed";
 
@@ -45,3 +35,15 @@ export const ADD = "library:add";
 export function askToAdd() {
   window.dispatchEvent(new Event(ADD));
 }
+
+/**
+ * Sent by the shell when the window is looked at again after a few seconds away (`visible.ts`):
+ * something may have been saved, read or moved elsewhere, so a page with a list reads it again.
+ */
+export const SEEN_AGAIN = "library:seen-again";
+
+/** Sent after a Collection was made, changed, removed or used, so the sidebar's list follows. */
+export const COLLECTIONS_CHANGED = "library:collections-changed";
+
+/** Sent once somebody signed in, here or again after their session had ended. */
+export const SIGNED_IN = "library:signed-in";

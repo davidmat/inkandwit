@@ -348,13 +348,14 @@ describe("rows still being read (#871)", () => {
     expect(slow.listItems).toHaveBeenCalledTimes(1);
     expect(slow.upNext).toHaveBeenCalledTimes(1);
 
-    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    // Hidden for an hour: no call at all, and one look at the row on coming back (#858).
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
-    await act(() => vi.advanceTimersByTimeAsync(40_000));
     const hidden = asked();
-    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000));
     expect(asked()).toBe(hidden);
-    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    expect(slow.listItems).toHaveBeenCalledTimes(1);
+    seen.mockRestore();
     await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     expect(asked()).toBe(hidden + 1);
   });

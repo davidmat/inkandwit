@@ -84,6 +84,8 @@ function toBlocks(node: RootContent): Block[] {
       }));
       return [{ type: "table", rows }];
     }
+    case "thematicBreak":
+      return [{ type: "rule" }];
     case "html":
       return node.value.trim()
         ? [{ type: "paragraph", content: [{ text: node.value.trim() }] }]
@@ -137,19 +139,47 @@ function phrasing(nodes: PhrasingContent[], marks: Mark[] = [], href?: string): 
   return out;
 }
 
-/** Renders blocks as Markdown. Links are dropped (their text is kept), as in the corpus convention. */
-export function blocksToMarkdown(blocks: Block[]): string {
+/** What Markdown that is kept holds, and Markdown that is compared with the corpus does not. */
+export interface MarkdownOptions {
+  /** Links with their addresses. */
+  links?: boolean;
+  /** Pictures, and a link to each video, recording and embed. */
+  media?: boolean;
+}
+
+/**
+ * Renders blocks as Markdown. Without options links keep their text alone and pictures and players
+ * their captions, as in the corpus convention.
+ */
+export function blocksToMarkdown(blocks: Block[], options: MarkdownOptions = {}): string {
   return blocks
-    .map((block) => blockToMarkdown(block))
+    .map((block) => blockToMarkdown(block, options))
     .filter(Boolean)
     .join("\n\n")
     .concat("\n");
 }
 
-function blockToMarkdown(block: Block): string {
+/** An address as Markdown takes it between the brackets of a link. */
+function address(href: string): string {
+  return /[\s()<>\\]/.test(href)
+    ? `<${href.replace(/\s/g, encodeURIComponent).replace(/[<>\\]/g, encodeURIComponent)}>`
+    : href;
+}
+
+/** Words as Markdown takes them in a link's square brackets, on one line. */
+const label = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\[\]*`_]/g, "\\$&");
+
+function blockToMarkdown(block: Block, options: MarkdownOptions): string {
+  const inlineMarkdown = (content: Inline[]) => inlinesMarkdown(content, options);
+  const link = (text: string, href: string) =>
+    options.media && /^https?:/i.test(href) ? `[${label(text)}](${address(href)})` : "";
   switch (block.type) {
     case "paragraph":
-      return inlineMarkdown(block.content);
+      return plainLines(inlineMarkdown(block.content));
     case "heading":
       return `${"#".repeat(block.level)} ${inlineMarkdown(block.content).replace(/\n/g, " ")}`;
     case "code": {
@@ -159,7 +189,7 @@ function blockToMarkdown(block: Block): string {
     case "math":
       return `$$\n${block.latex}\n$$`;
     case "quote":
-      return blocksToMarkdown(block.blocks)
+      return blocksToMarkdown(block.blocks, options)
         .trimEnd()
         .split("\n")
         .map((line) => (line ? `> ${line}` : ">"))
@@ -168,7 +198,7 @@ function blockToMarkdown(block: Block): string {
       return block.items
         .map((item, index) => {
           const marker = block.ordered ? `${(block.start ?? 1) + index}.` : "-";
-          const body = blocksToMarkdown(item).trimEnd();
+          const body = blocksToMarkdown(item, options).trimEnd();
           const indent = " ".repeat(marker.length + 1);
           return `${marker} ${body
             .split("\n")
@@ -183,32 +213,71 @@ function blockToMarkdown(block: Block): string {
       const shows = block.description
         ? inlineMarkdown([{ text: `Picture: ${block.description}`, marks: ["italic"] }])
         : "";
-      return [caption, shows].filter(Boolean).join("\n\n");
+      const image = link(block.alt, block.src);
+      return [image && `!${image}`, caption, shows].filter(Boolean).join("\n\n");
     }
     case "video":
-    case "audio":
-      return block.caption ? inlineMarkdown(block.caption) : "";
+    case "audio": {
+      const caption = block.caption ? inlineMarkdown(block.caption) : "";
+      const name = block.type === "video" ? "Video" : block.title?.trim() || "Recording";
+      return [link(name, block.src), caption].filter(Boolean).join("\n\n");
+    }
     case "table": {
       if (!block.rows.length) return "";
-      const width = Math.max(...block.rows.map((row) => row.cells.length));
+      // Markdown has no cell over two columns or rows: the others of its room are empty.
+      const grid = tableGrid(block.rows);
+      const width = Math.max(...grid.map((row) => row.length));
       const line = (cells: string[]) =>
         `| ${Array.from({ length: width }, (_, i) => cells[i] ?? "").join(" | ")} |`;
-      const rows = block.rows.map((row) =>
+      const rows = grid.map((row) =>
         line(
-          row.cells.map((cell) =>
-            inlineMarkdown(cell.content).replace(/\n/g, " ").replace(/\|/g, "\\|"),
-          ),
+          row.map((content) => inlineMarkdown(content).replace(/\n/g, " ").replace(/\|/g, "\\|")),
         ),
       );
       const [head, ...rest] = rows;
       return [head, `|${"---|".repeat(width)}`, ...rest].join("\n");
     }
     case "embed":
-      return "";
+      return link(block.title?.trim() || "Embedded page", block.url);
+    case "rule":
+      return "---";
   }
 }
 
-function inlineMarkdown(content: Inline[]): string {
+/** The most columns a table written as Markdown gets, whatever its cells say they stand over. */
+const MAX_COLUMNS = 200;
+
+/** A table's cells in the columns they stand in, with an empty one wherever one reaches over. */
+export function tableGrid(rows: TableRow[]): Inline[][][] {
+  /** For each column, how many more rows a cell above reaches down. */
+  const above: number[] = [];
+  return rows.map(({ cells }) => {
+    const row: Inline[][] = [];
+    const skip = () => {
+      for (; (above[row.length] ?? 0) > 0; row.push([])) (above[row.length] as number)--;
+    };
+    for (const cell of cells) {
+      skip();
+      for (let i = 0; i < (cell.colspan ?? 1) && (i === 0 || row.length < MAX_COLUMNS); i++) {
+        above[row.length] = (cell.rowspan ?? 1) - 1;
+        row.push(i === 0 ? cell.content : []);
+      }
+    }
+    skip();
+    return row;
+  });
+}
+
+/** Keeps a line of a paragraph that begins as a list, a heading or a quote would a paragraph's. */
+function plainLines(markdown: string): string {
+  return markdown
+    .replace(/^(\s*\d{1,9})([.)])(?=\s|$)/gm, "$1\\$2")
+    .replace(/^(\s*)([-+>]|#{1,6})(?=\s|$)/gm, "$1\\$2");
+}
+
+function inlinesMarkdown(content: Inline[], options: MarkdownOptions): string {
+  const inlineMarkdown = (part: Inline[]) => inlinesMarkdown(part, options);
+  const inlineParts = (part: Inline[]) => partsMarkdown(part, options);
   // A run of bold parts (a definition term) is wrapped once, so its italic parts and the spaces
   // between them stay inside the bold.
   const isBold = (part: Inline) =>
@@ -237,7 +306,7 @@ function inlineMarkdown(content: Inline[]): string {
   return inlineParts(content);
 }
 
-function inlineParts(content: Inline[]): string {
+function partsMarkdown(content: Inline[], { links }: MarkdownOptions): string {
   let out = "";
   for (const part of content) {
     if ("math" in part) {
@@ -269,6 +338,7 @@ function inlineParts(content: Inline[]): string {
     if (marks.includes("italic")) core = `*${core}*`;
     if (marks.includes("bold")) core = `**${core}**`;
     if (marks.includes("strike")) core = `~~${core}~~`;
+    if (links && part.href) core = `[${core.replace(/[[\]]/g, "\\$&")}](${address(part.href)})`;
     out += lead + core + trail;
   }
   return out.replace(/\*\*\*\*/g, "").replace(/(?<!\*)\*\*(?!\*)/g, "**");

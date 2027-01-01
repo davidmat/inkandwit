@@ -10,7 +10,8 @@
  *   previous version's files are kept too, so a window still on it can open a screen it had not
  *   loaded yet.
  * - Reads from the API go to the network first and are kept under the signed-in user's id;
- *   without a network the kept answer is used (part 3, decision 525). Only routes on the kept
+ *   without a network, or with one that does not answer for a few seconds (decision 1644), the
+ *   kept answer is used (part 3, decision 525). What is kept has ceilings (decision 1645). Only routes on the kept
  *   list are kept; the rest, streams and changes pass through. The user is learnt from `GET /me`: another user's
  *   copies are removed when someone else signs in, and every copy when the owner signs out.
  * - Pictures in an article are kept when their site allows a cross-origin read.
@@ -19,14 +20,27 @@
 /// <reference lib="webworker" />
 
 import {
+  ANSWER_WAIT_MS,
+  ANSWERS_LIMIT,
+  BYTES,
   FILE_LIMIT,
-  FILES_LIMIT,
+  FIRST_PAGE,
+  IMAGE_LIMIT,
+  IMAGES_BYTES_LIMIT,
   IMAGES_LIMIT,
+  isAbout,
   isFileRoute,
   isUserCache,
+  KEPT_AT,
+  KEPT_MARK,
   keptRoute,
+  makeRoom,
+  NOT_KEPT_MARK,
+  notAnAsset,
   OFFLINE_MESSAGE,
+  STALLED_WAIT_MS,
   userCaches,
+  WANTED_BYTES,
 } from "./offline-rules";
 import { flush, SYNC_TAG } from "./outbox";
 import { applyBadge, openFrom, readNotice } from "./push-notice";
@@ -58,13 +72,7 @@ if (__SW_OFF__) {
   });
 } else {
   self.addEventListener("install", (event) => {
-    event.waitUntil(
-      caches
-        .open(SHELL)
-        .then((cache) =>
-          cache.addAll(__SW_PRECACHE__.map((url) => new Request(url, { cache: "reload" }))),
-        ),
-    );
+    event.waitUntil(install());
   });
 
   self.addEventListener("activate", (event) => {
@@ -80,12 +88,30 @@ if (__SW_OFF__) {
   });
 
   self.addEventListener("message", (event) => {
-    const data = event.data as { type?: string; id?: unknown } | null;
+    const data = event.data as {
+      type?: string;
+      id?: unknown;
+      ids?: unknown;
+      urls?: unknown;
+    } | null;
     if (data?.type === "skip-waiting") void self.skipWaiting();
     // The app says who is signed in, and waits for the answer before reading ahead.
     if (data?.type === "signed-in" && typeof data.id === "string") {
-      event.waitUntil(signedIn(data.id).then(() => event.ports[0]?.postMessage("ok")));
+      const id = data.id;
+      event.waitUntil(
+        signedIn(id).then(() => {
+          event.ports[0]?.postMessage("ok");
+          return keepTheStart(id);
+        }),
+      );
     }
+    // The newest items of the Reading shelf: what is kept of them goes last.
+    if (data?.type === "reading" && Array.isArray(data.ids)) event.waitUntil(setReading(data.ids));
+    // The pictures of a text read ahead (#956).
+    if (data?.type === "pictures" && Array.isArray(data.urls))
+      event.waitUntil(picturesAhead(data.urls));
+    // The app changed something: a copy from before that is not shown while the network is slow.
+    if (data?.type === "changed") event.waitUntil(setChanged(Date.now()));
   });
 
   // Background Sync (decision 486): the outbox is sent with no page open, by the same code as in
@@ -166,6 +192,32 @@ if (__SW_OFF__) {
   });
 }
 
+/**
+ * Keeps this version's files. One with a hash in its name that an older version kept is copied
+ * from there, since the name says the content is the same (#952); only the rest is asked for.
+ */
+async function install(): Promise<void> {
+  const older: Cache[] = [];
+  for (const key of await caches.keys())
+    if (key.startsWith(PREFIX) && key !== SHELL) older.unshift(await caches.open(key));
+  const cache = await caches.open(SHELL);
+  const held = async (url: string) => {
+    if (!url.startsWith("/assets/")) return undefined;
+    for (const shell of older) {
+      const kept = await shell.match(url);
+      if (kept && !notAnAsset(url, kept)) return kept;
+    }
+    return undefined;
+  };
+  const missing: string[] = [];
+  for (const url of __SW_PRECACHE__) {
+    const kept = await held(url);
+    if (kept) await cache.put(url, kept);
+    else missing.push(url);
+  }
+  await cache.addAll(missing.map((url) => new Request(url, { cache: "reload" })));
+}
+
 /** Any screen of the app: the kept index.html, else the network. */
 async function navigation(request: Request): Promise<Response> {
   const shell = await (await caches.open(SHELL)).match("/");
@@ -184,9 +236,12 @@ async function file(request: Request, url: URL): Promise<Response> {
   for (const name of [SHELL, ...older, "library-pdf-reader"]) {
     if (!(await caches.has(name))) continue;
     const kept = await (await caches.open(name)).match(request);
-    if (kept) return kept;
+    if (kept && !notAnAsset(url.pathname, kept)) return kept;
   }
   const response = await fetch(request);
+  // A file of a version that is gone: the app's page stands in its place, and is never kept
+  // under its name (#949).
+  if (notAnAsset(url.pathname, response)) return new Response(null, { status: 404 });
   if (response.ok && url.pathname.startsWith("/assets/")) {
     const cache = await caches.open(SHELL);
     await cache.put(request, response.clone());
@@ -208,18 +263,68 @@ async function currentUser(): Promise<string | null> {
 /** Someone signed in: another user's copies go (decision 483). */
 async function signedIn(id: string) {
   if ((await currentUser()) === id) return;
+  // First of all: an answer on its way for the other user is then not kept again after them.
+  user = id;
+  reading = new Set();
   const mine = new Set<string>(userCaches(id));
   for (const key of await caches.keys()) {
     if (isUserCache(key) && !mine.has(key)) await caches.delete(key);
   }
-  user = id;
-  await (await caches.open(META)).put("/user", new Response(id));
+  const meta = await caches.open(META);
+  await meta.delete("/reading");
+  await meta.put("/user", new Response(id));
+}
+
+/** What a first start asks for. Without the account nothing opens offline. */
+const AT_START = [
+  "/me",
+  "/shelves",
+  "/collections",
+  "/sources",
+  "/bulletin",
+  "/up-next",
+  `/items?limit=${FIRST_PAGE}&shelf=reading`,
+];
+
+/**
+ * At a first visit the app had its first answers before this worker was there to keep them
+ * (#955), so what is missing of them is asked for once more.
+ */
+async function keepTheStart(id: string) {
+  const [answers] = userCaches(id);
+  for (const path of AT_START) {
+    const request = new Request(`${API}${path}`, { credentials: "include" });
+    if (await (await caches.open(answers)).match(request, { ignoreVary: true })) continue;
+    const response = await fetch(request).catch(() => null);
+    if (response?.ok) await keepAnswer(id, answers, request, response).catch(() => {});
+  }
+}
+
+// The newest items of the Reading shelf, as the app last read them ahead.
+let reading: Set<string> | undefined;
+
+async function readingNow(): Promise<Set<string>> {
+  if (!reading) {
+    const kept = await (await caches.open(META)).match("/reading");
+    reading = new Set(kept ? ((await kept.json()) as string[]) : []);
+  }
+  return reading;
+}
+
+async function setReading(ids: unknown[]) {
+  reading = new Set(ids.filter((id) => typeof id === "string"));
+  await (await caches.open(META)).put("/reading", Response.json([...reading]));
 }
 
 /** No one is signed in here any more: every kept answer, file and picture goes. */
 async function forgetUser() {
   user = null;
-  await (await caches.open(META)).delete("/user");
+  reading = new Set();
+  changedAt = 0;
+  const meta = await caches.open(META);
+  await meta.delete("/user");
+  await meta.delete("/reading");
+  await meta.delete("/changed");
   for (const key of await caches.keys()) if (isUserCache(key)) await caches.delete(key);
 }
 
@@ -233,9 +338,6 @@ async function signOut(request: Request): Promise<Response> {
   return response;
 }
 
-/** Header of the mark left for a file too large to keep. */
-const NOT_KEPT_MARK = "x-library-not-kept";
-
 function offline(): Response {
   return new Response(JSON.stringify({ error: OFFLINE_MESSAGE }), {
     status: 503,
@@ -243,22 +345,83 @@ function offline(): Response {
   });
 }
 
-/** An API read: the network, kept; else the kept answer; else "offline". */
+const pause = (ms: number) => new Promise<"slow">((resolve) => setTimeout(resolve, ms, "slow"));
+
+/** The network let a read wait and has answered nothing since: the next ones wait less. */
+let stalled = false;
+
+// When the app last changed something: a copy from before that is not shown as what is there.
+// Kept in a cache too, since the browser stops a worker that has nothing to do.
+let changedAt: number | undefined;
+
+async function lastChange(): Promise<number> {
+  if (changedAt === undefined) {
+    const kept = await (await caches.open(META)).match("/changed");
+    const at = kept ? Number(await kept.text()) : 0;
+    // A change may have been told while this was read.
+    changedAt ??= at;
+  }
+  return changedAt;
+}
+
+async function setChanged(at: number) {
+  changedAt = at;
+  await (await caches.open(META)).put("/changed", new Response(String(at)));
+}
+
+/** What is kept for a request, marked as such. */
+async function keptCopy(request: Request, after = 0): Promise<Response | null> {
+  const id = await currentUser();
+  if (!id) return null;
+  const [answers, files] = userCaches(id);
+  for (const name of [answers, files]) {
+    const kept = await (await caches.open(name)).match(request, { ignoreVary: true });
+    if (!kept || kept.headers.has(NOT_KEPT_MARK)) continue;
+    const at = Number(kept.headers.get(KEPT_AT) ?? 0);
+    if (after && at < after) return null;
+    const headers = new Headers(kept.headers);
+    headers.set(KEPT_MARK, String(at));
+    return new Response(kept.body, { status: 200, headers });
+  }
+  return null;
+}
+
+/**
+ * An API read: the network, kept; else the kept answer; else "offline". Where the network does
+ * not answer for a few seconds the kept answer is given, and the network's replaces the copy when
+ * it comes (decision 1644). With nothing kept the read waits, as does a file's.
+ */
 async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<Response> {
   const askedAs = await currentUser();
-  let response: Response;
-  try {
-    response = await readFromApi(request);
-  } catch {
-    const id = await currentUser();
-    if (!id) return offline();
-    const [answers, files] = userCaches(id);
-    for (const name of [answers, files]) {
-      const kept = await (await caches.open(name)).match(request, { ignoreVary: true });
-      if (kept && !kept.headers.has(NOT_KEPT_MARK)) return kept;
+  const answer: Promise<Response | null> = readFromApi(request).then(
+    (response) => {
+      stalled = false;
+      return arrived(event, request, url, askedAs, response);
+    },
+    () => null,
+  );
+  if (!isFileRoute(url.pathname)) {
+    const first = await Promise.race([answer, pause(stalled ? STALLED_WAIT_MS : ANSWER_WAIT_MS)]);
+    if (first === "slow") {
+      stalled = true;
+      const kept = await keptCopy(request, await lastChange());
+      if (kept) {
+        event.waitUntil(answer);
+        return kept;
+      }
     }
-    return offline();
   }
+  return (await answer) ?? (await keptCopy(request)) ?? offline();
+}
+
+/** What is done with an answer of the API before the app gets it. */
+async function arrived(
+  event: FetchEvent,
+  request: Request,
+  url: URL,
+  askedAs: string | null,
+  response: Response,
+): Promise<Response> {
   // The session ended (expired, or signed out elsewhere): what was kept for it must not be
   // served offline as if it were still signed in (#249). A late answer to a request made for an
   // earlier user leaves the user signed in since alone.
@@ -266,6 +429,9 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
     if (askedAs && askedAs === (await currentUser())) await forgetUser().catch(() => {});
     return response;
   }
+  // What is gone leaves the device too (#951).
+  if (response.status === 404 && askedAs && askedAs === (await currentUser()))
+    event.waitUntil(forgetThing(askedAs, url).catch(() => {}));
   if (!response.ok) return response;
   if (url.pathname === "/me") {
     const me = (await response
@@ -282,16 +448,54 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
       event.waitUntil(keepFile(id, files, request, response.clone()).catch(() => {}));
   } else if (response.headers.get("content-type")?.includes("json")) {
     // Keeping a copy never fails the read: a full device or an evicted cache only loses it.
-    const copy = response.clone();
-    event.waitUntil(
-      (async () => {
-        const cache = await caches.open(answers);
-        // Signed out while the answer came in: it is not kept (#249).
-        if ((await currentUser()) === id) await cache.put(request, copy);
-      })().catch(() => {}),
-    );
+    event.waitUntil(keepAnswer(id, answers, request, response.clone()).catch(() => {}));
   }
   return response;
+}
+
+async function keepAnswer(id: string, name: string, request: Request, response: Response) {
+  const body = await response.blob();
+  const cache = await caches.open(name);
+  // Signed out while the answer came in: it is not kept (#249).
+  if ((await currentUser()) !== id) return;
+  const headers = new Headers(response.headers);
+  headers.set(KEPT_AT, String(Date.now()));
+  await cache.put(request, new Response(body, { status: response.status, headers }));
+  // The count is looked at now and then, not at every answer.
+  if (++answersSinceTrim < TRIM_EVERY) return;
+  answersSinceTrim = 0;
+  const keys = await cache.keys();
+  let over = keys.length - ANSWERS_LIMIT;
+  if (over <= 0) return;
+  const newest = await readingNow();
+  // A copy kept again goes to the end, so the first ones are those not asked for the longest.
+  for (const key of keys) {
+    if (over <= 0) return;
+    if (isAbout(new URL(key.url).pathname, newest)) continue;
+    await cache.delete(key);
+    over--;
+  }
+}
+
+/** Removes what is kept of a thing that is not there any more, and for an item all that is its. */
+async function forgetThing(id: string, url: URL) {
+  const [answers, files] = userCaches(id);
+  const gone = new Set([url.pathname]);
+  if (/^\/items\/[^/]+$/.test(url.pathname)) {
+    // Its captures are files under their highlights' own addresses.
+    const kept = await (await caches.open(answers)).match(`${url.href}/highlights`, {
+      ignoreVary: true,
+    });
+    const held = (await kept?.json().catch(() => null)) as { highlights?: { id: string }[] } | null;
+    for (const highlight of held?.highlights ?? []) gone.add(`/highlights/${highlight.id}`);
+  }
+  for (const name of [answers, files]) {
+    const cache = await caches.open(name);
+    for (const key of await cache.keys()) {
+      const path = new URL(key.url).pathname;
+      if ([...gone].some((at) => path === at || path.startsWith(`${at}/`))) await cache.delete(key);
+    }
+  }
 }
 
 /**
@@ -309,36 +513,42 @@ async function readFromApi(request: Request): Promise<Response> {
   }
 }
 
-/** A file up to 25 MB, while the files take less than 500 MB in all. */
+/**
+ * A file up to 25 MB, while the files take less than 500 MB in all. At that ceiling the files of
+ * what is not on Reading any more make room (#951).
+ */
 async function keepFile(id: string, name: string, request: Request, response: Response) {
   const cache = await caches.open(name);
   // A file that is not kept leaves a mark, so reading ahead does not download it at every start;
-  // the mark is never served (see apiRead) and goes with the rest at sign-out or "Remove".
-  const notKept = async () => {
+  // the mark is never served (see keptCopy) and goes with the rest at sign-out or "Remove". One
+  // there was no room for says its size, and is tried again once it fits.
+  const notKept = async (why: Record<string, string>) => {
     if ((await currentUser()) === id)
-      await cache.put(
-        request,
-        new Response(null, { status: 204, headers: { [NOT_KEPT_MARK]: "1" } }),
-      );
+      await cache.put(request, new Response(null, { status: 204, headers: why }));
   };
   // A file that says it is too large is not read into memory first (#249).
   if (Number(response.headers.get("content-length") ?? 0) > FILE_LIMIT) {
     await response.body?.cancel().catch(() => {});
-    return notKept();
+    return notKept({ [NOT_KEPT_MARK]: "large" });
   }
   const body = await response.blob();
-  if (body.size > FILE_LIMIT) return notKept();
-  let total = 0;
-  for (const key of await cache.keys()) {
-    // The file's own earlier copy is replaced, so it does not count against the room left.
-    if (key.url === request.url) continue;
-    total += Number((await cache.match(key))?.headers.get("x-library-bytes") ?? 0);
-  }
-  if (total + body.size > FILES_LIMIT) return notKept();
+  if (body.size > FILE_LIMIT) return notKept({ [NOT_KEPT_MARK]: "large" });
+  const held: { url: string; bytes: number }[] = [];
+  // The file's own earlier copy is replaced, so it does not count against the room left.
+  for (const key of await cache.keys())
+    if (key.url !== request.url)
+      held.push({
+        url: key.url,
+        bytes: Number((await cache.match(key))?.headers.get(BYTES) ?? 0),
+      });
+  const going = makeRoom(held, body.size, await readingNow());
+  if (!going) return notKept({ [NOT_KEPT_MARK]: "room", [WANTED_BYTES]: String(body.size) });
   const headers = new Headers(response.headers);
-  headers.set("x-library-bytes", String(body.size));
+  headers.set(BYTES, String(body.size));
+  headers.set(KEPT_AT, String(Date.now()));
   // Signed out while the file came in: it is not kept (#249).
   if ((await currentUser()) !== id) return;
+  for (const url of going) await cache.delete(url);
   await cache.put(request, new Response(body, { status: 200, headers }));
 }
 
@@ -361,19 +571,59 @@ async function picture(event: FetchEvent, request: Request): Promise<Response> {
   }
 }
 
+/** A picture that was shown is kept when a text shows it, not a list. */
 async function keepPicture(clientId: string, cache: Cache, url: string) {
   const client = clientId ? await self.clients.get(clientId) : undefined;
   if (!client || !/^\/(items|periodicals\/entries)\//.test(new URL(client.url).pathname)) return;
+  await keepPictureAt(cache, url);
+}
+
+/** The pictures of a text that was read ahead, a few at a time. */
+async function picturesAhead(urls: unknown[]) {
+  const id = await currentUser();
+  if (!id) return;
+  const cache = await caches.open(userCaches(id)[2]);
+  const left = urls.filter((url): url is string => typeof url === "string" && !refused.has(url));
+  const next = async (): Promise<void> => {
+    const url = left.shift();
+    if (url === undefined || (await currentUser()) !== id) return;
+    if (!(await cache.match(url))) await keepPictureAt(cache, url).catch(() => {});
+    return next();
+  };
+  await Promise.all([next(), next(), next(), next()]);
+}
+
+async function keepPictureAt(cache: Cache, url: string) {
   try {
     const response = await fetch(url, { mode: "cors", credentials: "omit" });
-    if (!response.ok) return remember(url);
-    await cache.put(url, response);
-    // The count is looked at now and then, not on every picture.
+    if (!response.ok || Number(response.headers.get("content-length") ?? 0) > IMAGE_LIMIT) {
+      await response.body?.cancel().catch(() => {});
+      return remember(url);
+    }
+    const body = await response.blob();
+    if (body.size > IMAGE_LIMIT) return remember(url);
+    const headers = new Headers({
+      "content-type": response.headers.get("content-type") ?? body.type,
+      [BYTES]: String(body.size),
+    });
+    await cache.put(url, new Response(body, { headers }));
+    // What they take is looked at now and then, not on every picture.
     if (++keptSinceTrim < TRIM_EVERY) return;
     keptSinceTrim = 0;
-    const keys = await cache.keys();
-    for (const key of keys.slice(0, Math.max(0, keys.length - IMAGES_LIMIT)))
-      await cache.delete(key);
+    const kept: { key: Request; bytes: number }[] = [];
+    // One kept before sizes were written down counts as an ordinary picture.
+    for (const key of await cache.keys())
+      kept.push({
+        key,
+        bytes: Number((await cache.match(key))?.headers.get(BYTES) ?? 200_000),
+      });
+    let bytes = kept.reduce((sum, picture) => sum + picture.bytes, 0);
+    for (let at = 0; kept.length - at > IMAGES_LIMIT || bytes > IMAGES_BYTES_LIMIT; at++) {
+      const oldest = kept[at];
+      if (!oldest) break;
+      await cache.delete(oldest.key);
+      bytes -= oldest.bytes;
+    }
   } catch {
     // The site does not allow a cross-origin read: the picture's caption or text stands in, and
     // the worker does not ask again while it runs.
@@ -386,6 +636,7 @@ const refused = new Set<string>();
 const REFUSED_LIMIT = 2000;
 const TRIM_EVERY = 25;
 let keptSinceTrim = TRIM_EVERY;
+let answersSinceTrim = TRIM_EVERY;
 
 function remember(url: string) {
   if (refused.size >= REFUSED_LIMIT) refused.clear();

@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WHEN_NOT_HERE } from "./NotHere";
+import { loadAnew, WHEN_NOT_HERE } from "./NotHere";
 
 /** A small app: a shell, one page that is there and one that breaks while it is drawn. */
 function app(path: string) {
@@ -75,5 +75,26 @@ describe("what the router shows when it has no page (decision 906)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("a screen whose file is gone (#949)", () => {
+  const gone = new TypeError("Failed to fetch dynamically imported module: /assets/old.js");
+  afterEach(() => sessionStorage.clear());
+
+  it("loads the address anew, once", () => {
+    const reload = vi.fn();
+    expect(loadAnew(gone, reload)).toBe(true);
+    // The file is really missing: the second time the page says so.
+    expect(loadAnew(gone, reload)).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not for a page that broke, nor without a network", () => {
+    const reload = vi.fn();
+    expect(loadAnew(new TypeError("undefined is not a function"), reload)).toBe(false);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(loadAnew(gone, reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@ import { CHANGED, type Changed, changedBy, SEEN_AGAIN } from "./events";
 import { failureKind } from "./failures";
 import type { AllFilter, LibraryView } from "./Library";
 import { closeNotice, notify } from "./notify";
+import { whileVisible } from "./visible";
 
 /** Items read at a time, and added by each press of "Show more". */
 export const PAGE_SIZE = 50;
@@ -391,34 +392,27 @@ export function useLibraryList({
     const ids = waiting.split(" ");
     const since = Date.now();
     let wait = POLL_MS;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop = () => {};
     let over = false;
     let looking = false;
-    const again = () => {
-      if (over || document.hidden) return;
-      if (Date.now() - since >= POLL_EAGER_MS) wait = Math.min(wait * 2, POLL_SLOWEST_MS);
-      timer = setTimeout(tick, wait);
+    // Only while the window is seen, and once as its member comes back to it (#858).
+    const arm = () => {
+      stop = whileVisible(() => void tick(), wait);
     };
     const tick = async () => {
-      timer = undefined;
-      // Nobody is looking: the look that follows is when the tab is in front again.
-      if (document.hidden) return;
+      if (looking) return;
       looking = true;
       await lookAt(ids);
       looking = false;
-      again();
+      if (over || Date.now() - since < POLL_EAGER_MS || wait === POLL_SLOWEST_MS) return;
+      wait = Math.min(wait * 2, POLL_SLOWEST_MS);
+      stop();
+      arm();
     };
-    const onVisible = () => {
-      if (document.hidden || looking) return;
-      clearTimeout(timer);
-      void tick();
-    };
-    again();
-    document.addEventListener("visibilitychange", onVisible);
+    arm();
     return () => {
       over = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      stop();
     };
   }, [waiting, lookAt]);
 

@@ -18,6 +18,7 @@ import {
   UpNext,
 } from "@library/schema";
 import { type Core, json } from "./core";
+import { readRows } from "./readable";
 
 export interface LibraryApi {
   /** One shelf, every shelf (All, without `shelf`) or Deleted; newest save first. */
@@ -63,7 +64,12 @@ export interface LibraryApi {
 
 export const libraryApi = ({ client, id }: Core): LibraryApi => ({
   async listItems(page = {}) {
-    return ItemList.parse(await unwrap(client.GET("/items", { params: { query: page } })));
+    return readRows(
+      ItemList,
+      "items",
+      "listItems",
+      await unwrap(client.GET("/items", { params: { query: page } })),
+    );
   },
   async shelves() {
     return ShelfCounts.parse(await unwrap(client.GET("/shelves")));

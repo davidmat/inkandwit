@@ -2,6 +2,15 @@
 
 **Edsger Wybe Dijkstra** (Rotterdam, 11 mei 1930 – Nuenen, 6 augustus 2002) was een Nederlandse wiskundige en informaticus. Zijn werk was van groot belang voor de ontwikkeling van de informatica, met name op het gebied van gestructureerd programmeren. In 1972 werd hij onderscheiden met de A.M. Turing Award en in 2002 met de daarna naar hem vernoemde Dijkstraprijs.
 
+| Volledige naam | Edsger Wybe Dijkstra |
+|---|---|
+| Geboortedatum | 11 mei 1930 |
+| Geboorteplaats | Rotterdam |
+| Overlijdensdatum | 6 augustus 2002 |
+| Overlijdensplaats | Nuenen |
+| Vakgebied | wiskunde, informatica |
+| Bekend van | Dijkstra's algoritme |
+
 ## Biografie
 
 Dijkstra studeerde na het Gymnasium Erasmianum aan de Leidse universiteit, waar hij in 1951 zijn kandidaats haalde in wiskunde en natuurkunde, en in 1956 afstudeerde in de theoretische natuurkunde.

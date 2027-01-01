@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { CollectionPage, CollectionsPage } from "./Collections";
+import { COLLECTIONS_CHANGED } from "./events";
 import { ItemDetails } from "./ItemDetails";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
@@ -361,6 +362,8 @@ describe("Collections", () => {
       createCollection: vi.fn(async (name: string) => {
         const created = collection({ id: "c2", name });
         list = [created, ...list];
+        // The client says so after each change to a Collection (`api/core.ts`).
+        window.dispatchEvent(new Event(COLLECTIONS_CHANGED));
         return created;
       }),
     };

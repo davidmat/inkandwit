@@ -68,12 +68,32 @@ export const securityHeaders = (api: string, html: string): Record<string, strin
   "Strict-Transport-Security": "max-age=31536000",
 });
 
+/** A file whose name holds the hash of its content never changes: it is not asked about again. */
+export const FOR_GOOD = "public, max-age=31536000, immutable";
+
+/** Cloudflare reads at most 100 rules; three are spoken for. */
+export const ASSET_RULES = 90;
+
+/**
+ * The files under `/assets/` a browser may keep for good (#952), the largest first where there are
+ * more than there is room for. Each by its own name and never as `/assets/*`: for a name that is
+ * gone Cloudflare answers the app's page with 200, and under such a rule a browser would keep that
+ * page in the file's place for a year (#949).
+ */
+export function keptForGood(files: readonly { path: string; bytes: number }[]): string[] {
+  return files
+    .filter(({ path }) => /^\/assets\/.+-[\w-]{8}\.(js|mjs|css|woff2)$/.test(path))
+    .sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path))
+    .slice(0, ASSET_RULES)
+    .map(({ path }) => path);
+}
+
 /**
  * The `_headers` file. Every rule that matches a path is applied, in the order of the patterns'
  * bytes (so `/*` first), and a header named twice is joined, which for a content policy means
  * both hold: the worker's rule takes the page's policy off (`! `) before it gives its own.
  */
-export function headersFile(api: string, html: string): string {
+export function headersFile(api: string, html: string, assets: readonly string[] = []): string {
   const lines = Object.entries(securityHeaders(api, html)).map(
     ([name, value]) => `  ${name}: ${value}`,
   );
@@ -90,6 +110,7 @@ export function headersFile(api: string, html: string): string {
     APP_LINKS_PATH,
     "  Content-Type: application/json",
     "",
+    ...assets.flatMap((path) => [path, `  Cache-Control: ${FOR_GOOD}`, ""]),
   ].join("\n");
 }
 
@@ -107,10 +128,14 @@ export function headersPlugin(): Plugin {
       if (this.environment && this.environment.name !== "client") return;
       const page = bundle["index.html"];
       if (page?.type !== "asset") throw new Error("No index.html to write the headers for");
+      const files = Object.values(bundle).map((file) => ({
+        path: `/${file.fileName}`,
+        bytes: file.type === "chunk" ? file.code.length : file.source.length,
+      }));
       this.emitFile({
         type: "asset",
         fileName: "_headers",
-        source: headersFile(api, String(page.source)),
+        source: headersFile(api, String(page.source), keptForGood(files)),
       });
     },
   };

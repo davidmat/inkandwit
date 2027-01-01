@@ -485,7 +485,8 @@ describe("the keyboard keeps its place (#861, #862, #865)", () => {
       const row = page.locator("a.item-title").first();
       const title = (await row.textContent())?.trim();
       await row.press("Enter");
-      await expect.poll(() => said.textContent()).toContain(title);
+      // The item names its page once it was read, which a busy machine takes longer over.
+      await expect.poll(() => said.textContent(), { timeout: 15_000 }).toContain(title);
       await expect.poll(() => focused(page)).toBe("content");
       await page.keyboard.press("Tab");
       expect(await inMain(page)).toBe(true);
