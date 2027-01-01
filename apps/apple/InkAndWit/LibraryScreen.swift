@@ -106,7 +106,7 @@ final class ShelfModel {
         if view == .reading {
             // It is of every kind, and the list says it is of one.
             upNext = type == nil ? kept.upNext : []
-            isNew = items.isEmpty && kept.isEmpty
+            isNew = items.isEmpty && kept.isNew
         }
     }
 }
@@ -380,8 +380,10 @@ struct ShelfList: View {
         .onPaper()
         .refreshable {
             await app.library.refresh()
-            // Without rows the page itself says why.
-            if !model.items.isEmpty, let failure = app.library.failure { app.say(failure) }
+            // A page that was never read says why itself.
+            if app.library.isWhole || !model.items.isEmpty, let failure = app.library.failure {
+                app.say(failure)
+            }
         }
         .sensoryFeedback(.selection, trigger: picked) { before, now in before != nil && now != nil }
         .overlay { state }

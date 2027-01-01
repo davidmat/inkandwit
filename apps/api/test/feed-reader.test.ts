@@ -211,6 +211,21 @@ describe("the full article", () => {
     expect(fetched.filter((u) => u === entry?.url).length).toBe(tries);
   });
 
+  it("never shows a site's block page as the entry's text (#694)", async () => {
+    const { cookie } = await createUser();
+    const address = "https://blocking.example.com/feed";
+    await subscribed(cookie, address, excerptFeed(address));
+    const [entry] = await entries(cookie);
+    web[entry?.url ?? ""] = {
+      body: "<html><body><h1>Your access has been blocked</h1><p>Cloudflare Ray ID: a73045cafb6e5e16</p></body></html>",
+    };
+    const shown = EntryContent.parse((await content(cookie, entry?.id ?? "")).body);
+    expect(shown).toMatchObject({
+      origin: "feed",
+      pageError: "The site answered with a bot check instead of the page",
+    });
+  });
+
   it("refuses pages on private hosts and pages with less to read than the feed", async () => {
     const { cookie } = await createUser();
     const address = "https://local.example.com/feed";

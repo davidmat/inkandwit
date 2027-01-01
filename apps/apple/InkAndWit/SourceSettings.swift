@@ -160,6 +160,7 @@ struct SourceSettings: View {
             }
         } footer: {
             Text(source.address).groupWords().textSelection(.enabled)
+                .accessibilityLabel("Address").accessibilityValue(source.address)
         }
     }
 

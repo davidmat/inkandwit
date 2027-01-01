@@ -12,7 +12,15 @@ import {
   type Runner,
 } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
-import { botWall, EXTRACTOR_VERSION, extract, type Repair } from "@library/extractor/server";
+import {
+  blockedText,
+  botWall,
+  EXTRACTOR_VERSION,
+  extract,
+  isShortPage,
+  type Repair,
+} from "@library/extractor/server";
+import { contentText } from "@library/reader/text";
 import { captureOrigin, itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
@@ -423,6 +431,9 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     ],
     () => extract({ html, url: item.url, repair }),
   );
+  // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
+  const blocked = blockedText(contentText(result.blocks));
+  if (blocked) throw new StageSkipped(blockedMessage(item.url, blocked, snapshot.captureMethod));
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
   const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
   const { enrich } = await library.recordContent(item.id, {
@@ -830,11 +841,25 @@ async function xPostCapture(
   }
 }
 
+/** The ways a member hands over a page our server is not given. */
+const SAVE_IT_YOURSELF =
+  "Save it with the Chrome extension, or share it from Safari on your iPhone: both send the page as you see it, signed in.";
+
+/** The statuses a site refuses a visitor with, for good or until it is asked less. */
+const REFUSED = new Set([401, 403, 451]);
+const REFUSED_FOR_NOW = new Set([429, 503]);
+
+/** What an item says when the site refused our server in words no known wall uses. */
+function refusedMessage(url: string): string {
+  const site = new URL(url).hostname.replace(/^www\./, "");
+  return `${site} refused to give the Library's server the page. ${SAVE_IT_YOURSELF}`;
+}
+
 /** What a blocked item says: who blocked it, and how the owner can still save it. */
 export function blockedMessage(url: string, vendor: string, from: "client" | "server"): string {
   const site = new URL(url).hostname.replace(/^www\./, "");
   return from === "server"
-    ? `${site} answered the Library's server with a bot check (${vendor}) instead of the page. Save it with the Chrome extension, which sends the page as you see it, signed in.`
+    ? `${site} answered the Library's server with a bot check (${vendor}) instead of the page. ${SAVE_IT_YOURSELF}`
     : `The page was a bot check (${vendor}) when it was saved. Open it in the browser, pass the check, and save it again.`;
 }
 
@@ -894,17 +919,25 @@ export async function fetchPage(
     // Through the integrations gateway (decision 844), which throws while the admin has page
     // rendering switched off.
     const rendered = await renderPage(env, url);
-    if (rendered.html) {
-      const renderedWall = botWall(rendered.html);
-      if (!renderedWall) return rendered.html;
+    // A short page under a refusal's status is the site's refusal, in whatever words (decision
+    // 1380). A long one is kept: some sites answer a real page with such a status.
+    const site = rendered.html && isShortPage(rendered.html) ? (rendered.site ?? 200) : 200;
+    const renderedWall = rendered.html ? botWall(rendered.html) : null;
+    if (rendered.html && (renderedWall || !REFUSED_FOR_NOW.has(site))) {
+      if (!renderedWall && !REFUSED.has(site)) return rendered.html;
       // Both the plain fetch and a real browser met the wall: trying again will not help.
-      if (!html) throw new StageSkipped(blockedMessage(url, renderedWall, "server"));
+      if (!html)
+        throw new StageSkipped(
+          renderedWall ? blockedMessage(url, renderedWall, "server") : refusedMessage(url),
+        );
       return html;
     }
-    renderError = `Browser Rendering returned ${rendered.status}`;
+    renderError = rendered.html
+      ? `the site answered ${site}`
+      : `Browser Rendering returned ${rendered.status}`;
     // Rendering answered and could not load the page (not a rate limit or an outage): after a
     // wall from the plain fetch, trying again would only meet the wall again.
-    const transient = rendered.status === 429 || rendered.status >= 500;
+    const transient = rendered.html !== null || rendered.status === 429 || rendered.status >= 500;
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
