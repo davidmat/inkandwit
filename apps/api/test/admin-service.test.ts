@@ -522,6 +522,7 @@ const CALLS: Record<
   openReview: (api, token) => api.openReview(token),
   closeReview: (api, token) => api.closeReview(token),
   jobs: (api, token) => api.jobs(token),
+  jobRuns: (api, token) => api.jobRuns(token, "periodicals"),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   stores: (api, token) => api.stores(token),
   // The admin's own library: the next group would be other tests' members.
@@ -749,6 +750,7 @@ describe("the audit log", () => {
       "appVersions",
       "review",
       "jobs",
+      "jobRuns",
       "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
@@ -1548,6 +1550,7 @@ describe("what the portal can see", () => {
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
+      jobRuns: await api.jobRuns(token, "periodicals"),
       audit: await api.audit(token),
       runJob: await api.runJob(token, "periodicals"),
     });
@@ -1650,6 +1653,9 @@ describe("what the portal can see", () => {
     expect(figures[integrationFigures("rendering").failed]?.at(-1)).toBeGreaterThanOrEqual(1);
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
+      "could not read [address] for [text] at [site]",
+    );
+    expect((answers.jobRuns as { runs: { error: string | null }[] }).runs[0]?.error).toBe(
       "could not read [address] for [text] at [site]",
     );
   });
