@@ -55,7 +55,7 @@ export async function compile(host: TaskHost, operationId: string): Promise<RunR
     host.kv.delete(TAKING);
     throw error;
   }
-  // A run with this operation id already exists and covers its own material, not host.
+  // A run with this operation id already exists and covers its own material, not this.
   if (receipt.reason === "already submitted")
     await givePendingBack(env.DB, userId, plan.pendingIds, takenAt, { count: false });
   host.kv.delete(TAKING);
