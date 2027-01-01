@@ -174,6 +174,8 @@ final class ReaderPage: NSObject {
         view.accessibilityIdentifier = "reader"
         // A text shorter than the screen is pulled too.
         view.scrollView.alwaysBounceVertical = true
+        // The bar says the title and what is left: the text does not show through behind them.
+        view.scrollView.topEdgeEffect.style = .hard
         view.isFindInteractionEnabled = true
         view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(dragged))
         let twice = UITapGestureRecognizer(target: self, action: #selector(pressedTwice))
