@@ -2,6 +2,16 @@
 import type { Screen, Title } from "../screen.ts";
 
 export const readerScreens: Screen[] = [
+  {
+    // A change the library did not take: the notice stays, with the reason (decision 827).
+    name: "reader-refused",
+    path: "/items/a1",
+    states: ["refused"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Mark as read", exact: true }).first().click();
+      await page.getByText(/Your library is being moved/).waitFor();
+    },
+  },
   { name: "reader-article", path: "/items/a1", states: ["ready", "loading", "error", "offline"] },
   {
     name: "reader-link",
