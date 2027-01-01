@@ -158,6 +158,7 @@ final class ScreensTests: XCTestCase {
             ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Delete your account"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
+            ("invitations", "sam@example.com"), ("runs", "Pages written"), ("phone", "Read ahead"),
         ] {
             let more = open(["-more", place], dark: dark)
             XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
@@ -642,6 +643,39 @@ final class ScreensTests: XCTestCase {
         fact.swipeRight()
         fact.tap()
         XCTAssert(app.navigationBars["Correct"].waitForExistence(timeout: 15))
+    }
+
+    func testAnInvitationIsSentAndWithdrawn() {
+        let app = open(["-more", "invitations"])
+        let field = app.textFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Send invitation"].isEnabled)
+        field.tap()
+        field.typeText("lea@example.com")
+        app.buttons["Send invitation"].tap()
+        let row = text(app, "lea@example.com, Open until")
+        XCTAssert(row.waitForExistence(timeout: 15), "the invitation is not in the list")
+        XCTAssert(text(app, "You have no invitations left.").exists)
+        row.swipeLeft()
+        app.buttons["Withdraw"].firstMatch.tap()
+        XCTAssert(text(app, "lea@example.com, Withdrawn").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "You have 1 invitation left.").exists)
+    }
+
+    func testWhatIsKeptOnThePhoneIsRemoved() {
+        let app = open(["-more", "phone"])
+        let remove = app.buttons["Remove kept files"].firstMatch
+        XCTAssert(remove.waitForExistence(timeout: 60))
+        // The demo library reads its texts ahead as the app opens.
+        let isThere = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: remove)
+        if XCTWaiter.wait(for: [isThere], timeout: 10) != .completed {
+            app.swipeDown()
+            XCTAssert(remove.isEnabled, "nothing is kept")
+        }
+        remove.tap()
+        app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex.last?.tap()
+        XCTAssert(text(app, "Removed.").waitForExistence(timeout: 15))
+        XCTAssertFalse(remove.isEnabled)
     }
 
     func testAnInterestIsAddedAsARow() {

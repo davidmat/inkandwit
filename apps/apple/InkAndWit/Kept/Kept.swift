@@ -16,7 +16,7 @@ struct WaitingEdit {
 /// the API last gave them, with the member's own changes that wait made on top; the texts to read without a
 /// connection; and those changes, in the order they were made.
 final class Kept {
-    private let database: Database
+    let database: Database
     /// The change that is on its way: it is neither replaced nor sent again meanwhile.
     var sending: Int?
     /// The drafts whose words went on in another one, by the id they had (`Settled.apart`).

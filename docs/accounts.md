@@ -31,7 +31,7 @@ The person opens the link, types their name and creates a passkey, or continues 
 
 ## A member's invitations
 
-Every member has a few invitations to give, as early Gmail did (decision 808). In the web app, under Membership, **Invitations** says how many are left and takes an e-mail address. The invitation is e-mailed and works like the admin's: once, for 14 days. It says which member it is from, by the name they go by, in quotation marks after the app's own words; a name that does not look like one (it is long, or has a link or punctuation in it) is left out, and the message then says it is from a member. A member never sees the link.
+Every member has a few invitations to give, as early Gmail did (decision 808). In the web app and the iPhone app, under Membership, **Invitations** says how many are left and takes an e-mail address. The invitation is e-mailed and works like the admin's: once, for 14 days. It says which member it is from, by the name they go by, in quotation marks after the app's own words; a name that does not look like one (it is long, or has a link or punctuation in it) is left out, and the message then says it is from a member. A member never sees the link.
 
 The list there shows what the member sent and what became of it. **Withdraw** closes an open invitation. One that is withdrawn or expires comes back to the member's supply; one that was used is spent.
 

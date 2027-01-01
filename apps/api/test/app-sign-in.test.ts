@@ -3,10 +3,10 @@
  * one-time code with the secret it was made for, and the app's own session as a bearer token.
  */
 import { env } from "cloudflare:test";
-import { AppSession, ExtensionConnections, Me, SaveResponse } from "@library/schema";
+import { AppSession, ExtensionConnections, Me, MyInvites, SaveResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { APP_SESSION_TTL_MS, appScheme } from "../src/app-sign-in";
-import { base64url } from "../src/util";
+import { base64url, randomToken, sha256Hex } from "../src/util";
 import { call, createUser, WEB_ORIGIN } from "./helpers";
 
 const VERIFIER = "a-secret-of-the-app-that-is-long-enough-to-be-one";
@@ -193,5 +193,39 @@ describe("the app's session", () => {
     expect((await withToken(one)).status).toBe(401);
     expect((await withToken(two)).status).toBe(200);
     expect((await call("/me", { cookie })).status).toBe(200);
+  });
+
+  it("sends and withdraws a member's invitation, which the extension's token cannot (decision 1452)", async () => {
+    const { cookie, id } = await createUser("Invites from the phone");
+    await env.DB.prepare("UPDATE users SET invites_granted = 1 WHERE id = ?").bind(id).run();
+    const token = await connect(cookie);
+    const ask = (bearer: string, path: string, method: string, body?: unknown) =>
+      call(path, {
+        method,
+        headers: { Authorization: `Bearer ${bearer}` },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const email = `from-the-phone-${id.toLowerCase()}@example.test`;
+    const sent = await ask(token, "/invites", "POST", { email });
+    expect(sent.status).toBe(201);
+    const mine = MyInvites.parse(await sent.json());
+    expect(mine).toMatchObject({ left: 0, invites: [{ email, state: "open" }] });
+    const withdrawn = await ask(token, `/invites/${mine.invites[0]?.id}`, "DELETE");
+    expect(MyInvites.parse(await withdrawn.json())).toMatchObject({
+      left: 1,
+      invites: [{ state: "withdrawn" }],
+    });
+    expect((await ask(token, "/librarian/runs", "GET")).status).toBe(200);
+
+    // The same account's session as the extension holds one.
+    const extension = randomToken();
+    const at = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, client) VALUES (?, ?, ?, ?, 'extension')",
+    )
+      .bind(await sha256Hex(extension), id, at, at + 60_000)
+      .run();
+    expect((await ask(extension, "/me", "GET")).status).toBe(200);
+    expect((await ask(extension, "/invites", "POST", { email })).status).toBe(403);
   });
 });

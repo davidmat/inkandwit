@@ -813,6 +813,35 @@ nonisolated struct ItemType: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct LibrarianRun: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var kind: String
+    var status: String
+    var model: String?
+    var startedAt: Double
+    var finishedAt: Double
+    var items: Double
+    var revisions: Double
+    var pages: Double
+    var sentences: Double
+    var support: Double?
+    var unsupported: Double
+    var churn: Double?
+    var contradictions: Double
+}
+
+nonisolated struct LibrarianRunList: Codable, Hashable, Sendable {
+    var runs: [LibrarianRun]
+    var last30Days: LibrarianRunListLast30Days
+}
+
+nonisolated struct LibrarianRunListLast30Days: Codable, Hashable, Sendable {
+    var runs: Double
+    var items: Double
+    var support: Double?
+    var unsupported: Double
+}
+
 nonisolated struct ListedCollection: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
@@ -890,6 +919,37 @@ nonisolated struct MembershipSettings: Codable, Hashable, Sendable {
     var pushNotifications: Bool
     var connectors: [String: [String: String]]
     var publicist: PublicistSettings
+}
+
+nonisolated struct MyInvite: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var email: String
+    var createdAt: Double
+    var expiresAt: Double
+    var state: MyInviteState
+}
+
+nonisolated struct MyInviteState: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let open = MyInviteState(rawValue: "open")
+    static let used = MyInviteState(rawValue: "used")
+    static let expired = MyInviteState(rawValue: "expired")
+    static let withdrawn = MyInviteState(rawValue: "withdrawn")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct MyInvites: Codable, Hashable, Sendable {
+    var invites: [MyInvite]
+    var left: Int
 }
 
 nonisolated struct Note: Codable, Hashable, Sendable, Identifiable {

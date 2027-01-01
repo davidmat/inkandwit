@@ -98,6 +98,8 @@
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
             case ("POST", "activity", "undo"): return takeBack(parts[1])
+            case ("POST", "invites", _): return invite(body?["email"] as? String ?? "")
+            case ("DELETE", "invites", _): return withdraw(invite: parts[1])
             case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
@@ -425,6 +427,28 @@
             page.comments.insert(comment, at: 0)
             answers["/pages/\(id)"] = json(page)
             return (json(comment), 201)
+        }
+
+        private func invite(_ email: String) -> (Data, Int) {
+            guard var mine = held(MyInvites.self, "/invites") else { return (Data(), 404) }
+            let now = milliseconds()
+            mine.left -= 1
+            mine.invites.insert(
+                MyInvite(
+                    id: "mi\(mine.invites.count + 1)", email: email, createdAt: now,
+                    expiresAt: now + 14 * 86_400_000, state: .open), at: 0)
+            answers["/invites"] = json(mine)
+            return (json(mine), 201)
+        }
+
+        private func withdraw(invite id: String) -> (Data, Int) {
+            guard var mine = held(MyInvites.self, "/invites"),
+                let at = mine.invites.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            mine.left += 1
+            mine.invites[at].state = .withdrawn
+            answers["/invites"] = json(mine)
+            return (json(mine), 200)
         }
 
         private func takeBack(_ id: String) -> (Data, Int) {

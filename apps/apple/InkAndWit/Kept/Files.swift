@@ -85,12 +85,12 @@ final class Files {
         "\(Int(version)).\(kind)"
     }
 
-    private func homes() -> [URL] {
+    func homes() -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
             ?? []
     }
 
-    private func size(of home: URL) -> Int {
+    func size(of home: URL) -> Int {
         let files = try? FileManager.default.contentsOfDirectory(
             at: home, includingPropertiesForKeys: [.fileSizeKey])
         return (files ?? []).reduce(0) { total, file in
