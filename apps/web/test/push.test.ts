@@ -101,7 +101,10 @@ describe("push notifications", () => {
       const list = page.getByRole("list", { name: "Devices that receive notifications" });
       await list.getByText("Safari on iPhone").waitFor();
       await list.getByRole("button", { name: "Send a test" }).first().click();
-      await page.getByText("A test was sent to Safari on iPhone.").waitFor();
+      await page
+        .getByRole("region", { name: "This device" })
+        .getByText("A test was sent to Safari on iPhone.")
+        .waitFor();
       expect(
         app.calls.some((c) => c.method === "POST" && c.path === "/push/devices/push-1/test"),
       ).toBe(true);

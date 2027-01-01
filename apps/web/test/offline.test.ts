@@ -367,7 +367,10 @@ describe("offline reading", () => {
       .poll(() => page.locator(".offline-copies p").first().textContent())
       .toMatch(/(KB|MB|GB) kept on this device/);
     await page.getByRole("button", { name: "Remove offline copies" }).click();
-    await page.getByText("Offline copies removed.").waitFor();
+    await page
+      .getByRole("region", { name: "This device" })
+      .getByText("Offline copies removed.")
+      .waitFor();
     expect(await keptPaths(page)).toEqual([]);
     // The app itself stays.
     expect(Object.keys(await cached(page)).some((k) => k.startsWith("library-shell-"))).toBe(true);
