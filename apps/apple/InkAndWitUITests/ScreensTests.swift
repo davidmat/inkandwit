@@ -613,8 +613,8 @@ final class ScreensTests: XCTestCase {
         XCTAssert(read.waitForExistence(timeout: 15), "no menu on a row")
         sleep(1)
         picture("peek", dark: false)
-        // The top of the screen is beside the preview, and puts it away.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        // The edge of the screen is beside the preview, and puts it away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssert(read.waitForNonExistence(timeout: 15))
         // A card of Up next has the same menu.
         app.cells.firstMatch.buttons.firstMatch.press(forDuration: 1.5)
