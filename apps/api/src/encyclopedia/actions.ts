@@ -26,8 +26,8 @@ import {
   passagesIn,
   problemCount,
   refKey,
-  sentencesOf,
   replaceSection,
+  sentencesOf,
 } from "./text";
 
 /** Pages saved from Chat (decision 270): the owner's question and the answer as given. */

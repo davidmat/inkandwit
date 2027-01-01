@@ -160,7 +160,7 @@ describe("sentences to check (decision 1832)", () => {
       { sentence: expect.stringContaining("Gardeners"), why: "wording" },
     ]);
     expect((await t.page(sound)).doubts).toEqual([]);
-    expect(page.citations[0]?.passages[0]).toMatchObject({
+    expect(page.citations[0]?.passages?.[0]).toMatchObject({
       quote: expect.stringContaining("keeps the original text"),
       verbatim: true,
     });

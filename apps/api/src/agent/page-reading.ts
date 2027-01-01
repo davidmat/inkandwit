@@ -54,7 +54,9 @@ function sourcesOf(page: Page, before: string, part: string, withheld: Set<strin
       // For an item, the passages its sentences here rest on; they share the room of one quote.
       const says = [
         ...new Set(
-          c.passages.slice(from, from + count(part, mark)).flatMap((p) => (p ? [p.quote] : [])),
+          (c.passages ?? [])
+            .slice(from, from + count(part, mark))
+            .flatMap((p) => (p ? [p.quote] : [])),
         ),
       ].join(" … ");
       return {

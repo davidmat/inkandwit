@@ -3764,8 +3764,7 @@ export interface components {
             updatedAt: number;
             body: string;
             citations: components["schemas"]["PageCitation"][];
-            /** @default null */
-            doubts: components["schemas"]["PageDoubt"][] | null;
+            doubts?: components["schemas"]["PageDoubt"][] | null;
             links: components["schemas"]["PageLink"][];
             notes: components["schemas"]["Note"][];
             comments: components["schemas"]["PageComment"][];
@@ -3791,8 +3790,7 @@ export interface components {
                 hasMedia: boolean;
                 description: string | null;
             } | null;
-            /** @default [] */
-            passages: ({
+            passages?: ({
                 quote: string;
                 verbatim: boolean;
             } | null)[];
@@ -3810,8 +3808,7 @@ export interface components {
             author: "owner" | "assistant";
             origin: components["schemas"]["ActivityOrigin"] | null;
             state: components["schemas"]["CommentState"];
-            /** @default null */
-            waits: components["schemas"]["CommentWaits"] | null;
+            waits?: components["schemas"]["CommentWaits"] | null;
             messages: components["schemas"]["CommentMessage"][];
             moves: components["schemas"]["CommentMove"][];
             createdAt: number;

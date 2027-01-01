@@ -81,8 +81,9 @@ export const PageCitation = z.object({
    * (decision 1838), or null when none was found. `verbatim` says it stands so in the item's text,
    * where a reader can be opened at it; otherwise it is one of the item's key points. Empty for a
    * highlight or note, which is its own passage, and for a page written before this.
+   * Missing in an answer kept from before the field was there, as `doubts` is.
    */
-  passages: z.array(z.object({ quote: z.string(), verbatim: z.boolean() }).nullable()).default([]),
+  passages: z.array(z.object({ quote: z.string(), verbatim: z.boolean() }).nullable()).optional(),
 });
 export type PageCitation = z.infer<typeof PageCitation>;
 
@@ -206,8 +207,8 @@ export const PageComment = z.object({
   author: z.enum(["owner", "assistant"]),
   origin: ActivityOrigin.nullable(),
   state: CommentState,
-  /** Null once it is answered. The default is for an answer kept from before the field was there. */
-  waits: CommentWaits.nullable().default(null),
+  /** Null once it is answered; missing in an answer kept from before the field was there. */
+  waits: CommentWaits.nullable().optional(),
   messages: z.array(CommentMessage),
   /** The moves the Librarian made on items for this comment, oldest first. */
   moves: z.array(CommentMove),
@@ -240,7 +241,7 @@ export const Page = PageSummary.extend({
    * The sentences code found reason to check, until the Librarian looked at them again; null while
    * the page was not looked at yet, as one written before this and a source page.
    */
-  doubts: z.array(PageDoubt).nullable().default(null),
+  doubts: z.array(PageDoubt).nullable().optional(),
   links: z.array(PageLink),
   /** The owner's notes on the page: kept apart, never rewritten and never shown to a model. */
   notes: z.array(Note),

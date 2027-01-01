@@ -6222,7 +6222,6 @@
             }
           },
           "doubts": {
-            "default": null,
             "anyOf": [
               {
                 "type": "array",
@@ -6304,7 +6303,6 @@
           "updatedAt",
           "body",
           "citations",
-          "doubts",
           "links",
           "notes",
           "comments",
@@ -6407,7 +6405,6 @@
             ]
           },
           "passages": {
-            "default": [],
             "type": "array",
             "items": {
               "anyOf": [
@@ -6442,8 +6439,7 @@
           "quote",
           "shelf",
           "asOf",
-          "capture",
-          "passages"
+          "capture"
         ],
         "additionalProperties": false
       },
@@ -6523,7 +6519,6 @@
             "$ref": "#/components/schemas/CommentState"
           },
           "waits": {
-            "default": null,
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CommentWaits"
@@ -6564,7 +6559,6 @@
           "author",
           "origin",
           "state",
-          "waits",
           "messages",
           "moves",
           "createdAt",
