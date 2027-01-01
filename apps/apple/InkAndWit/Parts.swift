@@ -84,9 +84,45 @@ extension View {
     func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
 }
 
+/// A row that leads out of the app, to the browser: to the web app, where the member is signed in,
+/// or to one of our public pages.
+struct WebRow: View {
+    let words: String
+    let address: URL
+    @Environment(\.openURL) private var openURL
+
+    init(_ words: String, _ address: URL) {
+        self.words = words
+        self.address = address
+    }
+
+    init(_ page: SitePage) {
+        words = page.words
+        address = page.address
+    }
+
+    var body: some View {
+        Button {
+            openURL(address)
+        } label: {
+            HStack(spacing: 8) {
+                Text(words).foregroundStyle(Ink.ink)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Ink.inkMuted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
 /// What the app says after something was done, over every page, for a few seconds.
 struct NoticeBar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
         ZStack {
@@ -107,7 +143,7 @@ struct NoticeBar: View {
                 .frame(minHeight: 52)
                 .floating()
                 .padding(.horizontal, 16)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(isStill ? AnyTransition.opacity : .move(edge: .bottom).combined(with: .opacity))
                 .task(id: notice.id) {
                     AccessibilityNotification.Announcement(notice.words).post()
                     guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
@@ -116,6 +152,11 @@ struct NoticeBar: View {
             }
         }
         .animation(.snappy, value: app.notice?.id)
+        // The one place that says it, so what is done feels the same wherever it is done.
+        .sensoryFeedback(trigger: app.notice?.id) { _, now in
+            guard now != nil, let notice = app.notice else { return nil }
+            return notice.kind == .done ? .success : .error
+        }
     }
 }
 

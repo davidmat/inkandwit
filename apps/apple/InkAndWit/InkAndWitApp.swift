@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -12,6 +13,9 @@ struct InkAndWitApp: App {
             screen
                 .environment(model)
                 .tint(Ink.ink.color)
+                .onContinueUserActivity(CSSearchableItemActionType) { found in
+                    Doorbell.shared.item = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                }
                 #if DEBUG
                     // The night's pictures: the tests cannot count on the simulator's own switch.
                     .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
@@ -45,7 +49,7 @@ struct InkAndWitApp: App {
                     phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif
-        return AppModel()
+        return AppModel(index: SystemIndex())
     }
 }
 
@@ -53,13 +57,17 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if app.isSignedIn, !app.isAllowed {
-            PermissionView()
-        } else if app.isSignedIn {
-            Tabs(library: app.library).id(app.member)
-        } else {
-            SignInView()
+        ZStack {
+            if app.isSignedIn, !app.isAllowed {
+                PermissionView().transition(.opacity)
+            } else if app.isSignedIn {
+                Tabs(library: app.library).id(app.member).transition(.opacity)
+            } else {
+                SignInView().transition(.opacity)
+            }
         }
+        .animation(.smooth, value: app.isSignedIn)
+        .animation(.smooth, value: app.isAllowed)
     }
 }
 
@@ -70,6 +78,9 @@ struct Tabs: View {
     @Environment(\.scenePhase) private var phase
     @State private var place = Tabs.first
     @State private var librarian: LibrarianModel
+    /// What is shown was read since the app was last opened. Notification Centre or a call over the
+    /// app is no reason to read all of it again.
+    @State private var isFresh = false
 
     init(library: Library) { _librarian = State(wrappedValue: LibrarianModel(library: library)) }
 
@@ -93,15 +104,18 @@ struct Tabs: View {
                 SearchScreen()
             }
         }
+        .listeningBar()
         .environment(librarian)
-        // The account's sheet has its own, over what it covers.
+        // The account's sheet and an item's details have their own, over what they cover.
         .overlay(alignment: .bottom) {
-            if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
+            if !app.showsAccount, !app.isCovered {
+                NoticeBar().padding(.bottom, app.listening == nil ? 64 : 124)
+            }
         }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }
         .task(id: phase) {
-            guard phase == .active else { return }
+            guard phase == .active, !isFresh else { return }
             if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
@@ -110,6 +124,8 @@ struct Tabs: View {
             if librarian.bulletin.failure == nil {
                 app.notifications.show(badge: librarian.bulletin.fresh)
             }
+            // Left before it was all read, it is read when the member is back.
+            if !Task.isCancelled { isFresh = true }
         }
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
@@ -118,6 +134,31 @@ struct Tabs: View {
             guard let way else { return }
             Doorbell.shared.way = nil
             go(way)
+        }
+        .task(id: phase) {
+            // The list comes first: a web view is made on the same thread that draws it.
+            guard phase == .active, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            ReaderPage.prepare()
+        }
+        .onChange(of: phase) { _, phase in
+            guard phase == .background else { return }
+            isFresh = false
+            ReaderPage.letGoOfReady()
+            Task { await app.finish() }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification)
+        ) { _ in
+            ReaderPage.letGoOfReady()
+            app.library.makeRoom()
+        }
+        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
+            guard item != nil else { return }
+            app.isAdding = false
+            app.showsAccount = false
+            // Its list opens it.
+            place = .reading
         }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear { librarian.chat.leave() }

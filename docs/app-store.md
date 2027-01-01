@@ -8,7 +8,7 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 |---|---|---|
 | The app names the AI companies that receive what a member reads, and asks for a yes before anything is sent | 5.1.2(i) | Built (decision 1126) |
 | The privacy policy, the terms and support are one press away in the app | 5.1.1(i), 1.5 | Built: on the sign-in page and in Membership, with the [support page](https://inkandwit.app/support) |
-| Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Built: Membership, Delete your account |
+| Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Built: the account sheet, Membership, Delete your account |
 | Notifications work, or are not shown | 2.1 | Built: they are not shown until the environment can send them; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
 | Version 1.0, looked at on an iPad too | 2.1 | Built |
 | A user name and a password with which a reviewer gets in | 2.1(a) | Built ([#659](https://github.com/davidmat/inkandwit/issues/659)). The owner opens it just before sending a version in ([The way in for the reviewer](#the-way-in-for-the-reviewer)) |
@@ -118,10 +118,10 @@ The user name and the password go in their own fields, never on this page. The t
 >
 > What to try: open an article in Reading and select words to highlight them; share a page from Safari to Ink & Wit; read an entry in Feeds; open the Librarian for the Bulletin, Chat and the Encyclopedia.
 >
-> AI: before anything is sent, the app names the companies that process a member's content and asks for permission. It can be taken back in Membership.
+> AI: before anything is sent, the app names the companies that process a member's content and asks for permission. It can be taken back in the account sheet, under AI and your library.
 >
 > Content: a member saves pages for their own reading, as with a read-later app. A library is private, and no member can see or reach another. YouTube videos play in YouTube's own player and are not downloaded. Posts from X are read through its official API.
 >
-> Account deletion: Membership, Delete your account.
+> Account deletion: the person sign at the top, Membership, Delete your account.
 >
 > The app is free and sells nothing.

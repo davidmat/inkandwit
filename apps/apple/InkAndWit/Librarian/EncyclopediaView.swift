@@ -5,6 +5,7 @@ import SwiftUI
 struct EncyclopediaView: View {
     @Environment(LibrarianModel.self) private var librarian
     @Environment(\.scenePhase) private var phase
+    @FocusState private var isFinding: Bool
 
     private var model: EncyclopediaModel { librarian.encyclopedia }
 
@@ -17,6 +18,7 @@ struct EncyclopediaView: View {
                 finder(index).paperRow().listRowSeparator(.hidden)
             }
             if model.isListing {
+                if let kind = model.kind { chosen(kind) }
                 pages
             } else if let index = model.index {
                 home(index)
@@ -25,6 +27,8 @@ struct EncyclopediaView: View {
         .listStyle(.plain)
         .onPaper()
         .scrollDismissesKeyboard(.immediately)
+        // A kind is chosen to look through its pages, which the keyboard would cover.
+        .onChange(of: model.kind) { isFinding = false }
         .overlay { state }
         .refreshable {
             await model.load()
@@ -43,6 +47,7 @@ struct EncyclopediaView: View {
             TextField("Find a page", text: Bindable(model).words)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
+                .focused($isFinding)
             if !model.words.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
                     .labelStyle(.iconOnly)
@@ -77,12 +82,37 @@ struct EncyclopediaView: View {
         }
     }
 
+    /// The kind that is listed, by its name, and the way back to all of them: the sign in the field
+    /// alone would only say that something is left out.
+    private func chosen(_ kind: String) -> some View {
+        Beside(alignment: .firstTextBaseline) {
+            Text(model.name(of: kind)).font(.heading).foregroundStyle(Ink.ink)
+                .accessibilityAddTraits(.isHeader)
+            if let count = model.found?.count {
+                Text("\(count) \(count == 1 ? "page" : "pages")").font(.meta)
+                    .foregroundStyle(Ink.inkMuted)
+            }
+            Spacer(minLength: 0)
+            Button("All pages") { model.kind = nil }.buttonStyle(QuietButton())
+        }
+        .paperRow()
+        .listRowSeparator(.hidden)
+    }
+
+    /// A question for Chat about what no page is named after. Words half typed there are kept.
+    private func ask() {
+        if librarian.chat.draft.trimmed.isEmpty {
+            librarian.chat.draft = "What does my library say about \(model.words.trimmed)?"
+        }
+        librarian.place = .chat
+    }
+
     /// A row and no section's header: a plain list keeps a wide gap around one, as above Up next.
-    private func heading(_ words: String) -> some View {
+    private func heading(_ words: String, isFirst: Bool = false) -> some View {
         Text(words)
             .font(.heading)
             .foregroundStyle(Ink.ink)
-            .padding(.top, 12)
+            .padding(.top, isFirst ? 0 : 12)
             .accessibilityAddTraits(.isHeader)
             .paperRow()
             .listRowSeparator(.hidden)
@@ -90,7 +120,7 @@ struct EncyclopediaView: View {
 
     @ViewBuilder private func home(_ index: EncyclopediaIndex) -> some View {
         if !index.recent.isEmpty {
-            heading("Recent changes")
+            heading("Recent changes", isFirst: true)
             ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
                 PageRow(page: changed.page, said: said(changed))
             }
@@ -137,10 +167,15 @@ struct EncyclopediaView: View {
                     ].compactMap { $0 }.joined(separator: " · "))
             }
             if found.isEmpty {
-                Text("No page has this in its name. Search looks through what the pages say.")
-                    .foregroundStyle(Ink.inkMuted)
-                    .paperRow()
-                    .listRowSeparator(.hidden)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No page has this in its name. Search looks through what the pages say.")
+                        .foregroundStyle(Ink.inkMuted)
+                    if !model.words.trimmed.isEmpty {
+                        Button("Ask the Librarian", action: ask).buttonStyle(QuietButton())
+                    }
+                }
+                .paperRow()
+                .listRowSeparator(.hidden)
             }
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.loadPages() }

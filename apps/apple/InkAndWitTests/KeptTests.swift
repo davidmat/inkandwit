@@ -316,6 +316,52 @@ struct KeptTests {
         return (app, store)
     }
 
+    @Test func theLibraryIsReadAgainOnlyWhenAConnectionCameBack() async throws {
+        let server = Server()
+        server.save("a")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        let asked = server.asked.count { $0.path == "/sync" }
+        // iOS says where the connection stands as soon as it is asked, and with every change of it.
+        await app.network(isThere: true)
+        await app.network(isThere: true)
+        #expect(server.asked.count { $0.path == "/sync" } == asked)
+        await app.network(isThere: false)
+        await app.network(isThere: true)
+        #expect(server.asked.count { $0.path == "/sync" } > asked)
+    }
+
+    @Test func aRecordingEndsWhenItsItemIsReadOrArchived() async throws {
+        let server = Server()
+        server.save("a")
+        server.save("b")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        let heard = try #require(app.library.kept.item("a"))
+        let other = try #require(app.library.kept.item("b"))
+        let sound = URL(string: "https://example.com/a.mp3")!
+        app.listen(to: Player(.audio(sound), title: "A", artist: ""), of: heard)
+        app.move(other, to: .done)
+        app.move(heard, to: .reference)
+        #expect(app.listening != nil)
+        app.move([try #require(app.library.kept.item("a")), other], to: .stacks)
+        #expect(app.listening == nil)
+    }
+
+    @Test func whatWasJustDoneIsSentWhenTheAppIsLeft() async throws {
+        let server = Server()
+        server.save("a")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        try app.library.make(.place(item: "a", offset: 12, fraction: 0.3, page: nil))
+        await app.finish()
+        #expect(server.items["a"]?.readingOffset == 12)
+        #expect(!app.library.hasWaiting)
+    }
+
     @Test func severalItemsAreMovedWithOneUndo() async throws {
         let server = Server()
         server.save("a")
@@ -375,6 +421,38 @@ struct KeptTests {
         #expect(app.library.kept.searches.isEmpty)
     }
 
+    /// What the iPhone's search was told, in place of it.
+    private actor Told: PhoneIndex {
+        private(set) var titles: [String: String] = [:]
+        func add(_ things: [Findable]) { for thing in things { titles[thing.id] = thing.title } }
+        func remove(_ ids: [String]) { for id in ids { titles[id] = nil } }
+        func clear() { titles = [:] }
+    }
+
+    @Test func theIPhonesSearchFollowsTheLibraryAndIsEmptiedAtSigningOut() async throws {
+        let server = Server()
+        server.save("a")
+        server.save("b")
+        let told = Told()
+        let store = SessionStore(service: "test.\(UUID())")
+        #expect(store.write("app.secret"))
+        let app = AppModel(
+            api: API(base: URL(string: "https://api.example")!, transport: server), store: store,
+            waiting: nil, kept: try open(), permission: .given(), index: told)
+        defer { store.delete() }
+        await app.refresh()
+        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.keys.sorted() == ["a", "b"])
+        app.delete(try #require(app.library.kept.item("a")))
+        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.keys.sorted() == ["b"])
+        await app.signOut()
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.isEmpty)
+    }
+
     @Test func thePermissionForAIEndsWithTheSession() async throws {
         let server = Server()
         server.save("a")
@@ -402,6 +480,7 @@ struct KeptTests {
         #expect(Permission(settings: settings).isGiven, "the share sheet reads it there")
         await app.signOut()
         #expect(!app.isAllowed)
+        #expect(!app.hasEnded, "who signs out knows why")
         #expect(!Permission(settings: settings).isGiven)
     }
 
@@ -418,6 +497,7 @@ struct KeptTests {
         server.instead = { _ in (#"{"error":"sign in first"}"#, 401) }
         await app.library.sync()
         #expect(!app.isSignedIn)
+        #expect(app.hasEnded, "the page for signing in says why it is there")
         let kept = try open()
         #expect(kept.items(limit: 9).isEmpty)
         #expect(kept.waiting().count == 1)

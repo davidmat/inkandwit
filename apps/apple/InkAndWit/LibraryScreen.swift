@@ -24,9 +24,32 @@ enum LibraryView: String, CaseIterable, Identifiable {
         case .done: "What you mark as read is kept here."
         case .stacks: "What you archive, or leave untouched for 30 days, is kept here and stays searchable."
         case .reference: "Repos, tools and pages you use rather than read go here."
-        case .all: "Nothing saved yet."
+        case .all: "Everything you save is listed here."
         }
     }
+
+    var emptyTitle: String {
+        switch self {
+        case .reading: "Nothing to read"
+        case .done: "Nothing read yet"
+        case .stacks: "Nothing archived"
+        case .reference: "Nothing kept as reference"
+        case .all: "Nothing saved yet"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .reading: "book"
+        case .done: "checkmark.circle"
+        case .stacks: "archivebox"
+        case .reference: "books.vertical"
+        case .all: "tray"
+        }
+    }
+
+    /// Whether what is saved can land here at once. The other views fill from this one.
+    var takesNew: Bool { self == .reading || self == .reference || self == .all }
 }
 
 /// One view's list, as much of it as was scrolled to.
@@ -38,10 +61,18 @@ final class ShelfModel {
     private(set) var items: [Item] = []
     private(set) var upNext: [UpNextEntry] = []
     private(set) var hasMore = false
+    /// The library holds nothing at all: a new member's.
+    private(set) var isNew = false
 
     init(_ view: LibraryView) { self.view = view }
 
-    var isProcessing: Bool { items.contains(where: \.isProcessing) }
+    /// The items that are still being read by the API.
+    var processing: [String] { items.filter(\.isProcessing).map(\.id) }
+
+    /// Whether the end of what was read is near, so that the next rows are there before it is.
+    func isNearEnd(_ item: Item) -> Bool {
+        hasMore && items.suffix(15).contains { $0.id == item.id }
+    }
 
     /// Reads the list again from the phone, as long as it was, so nothing the member scrolled to
     /// goes away.
@@ -53,7 +84,10 @@ final class ShelfModel {
         let found = kept.items(view.shelf, limit: length + 1)
         items = Array(found.prefix(length))
         hasMore = found.count > length
-        if view == .reading { upNext = kept.upNext }
+        if view == .reading {
+            upNext = kept.upNext
+            isNew = items.isEmpty && kept.isNew
+        }
     }
 }
 
@@ -106,6 +140,12 @@ struct LibraryScreen: View {
                 .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
                 .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
         }
+        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
+            guard let item, shelves[0] == .reading else { return }
+            Doorbell.shared.item = nil
+            picked = nil
+            path = [item]
+        }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
             model.read(app.library.kept)
@@ -114,7 +154,10 @@ struct LibraryScreen: View {
 
     @ViewBuilder private var list: some View {
         if shelves.count > 1 {
-            ShelfList(model: model, picked: $picked).switchBar { picker.disabled(picked != nil) }
+            // A list of its own for each view, so that each opens at its top.
+            ShelfList(model: model, picked: $picked)
+                .id(view)
+                .switchBar { picker.disabled(picked != nil) }
         } else {
             ShelfList(model: model, picked: $picked)
         }
@@ -167,11 +210,12 @@ private struct PickedToolbar: ToolbarContent {
             Button("Stop selecting", systemImage: "xmark") { picked = nil }.barSign()
         }
         ToolbarItem(placement: .bottomBar) { button(moves.first) }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
         if moves.count > 1 {
+            // A flexible space between the two gives way to nothing, and their glass runs together.
+            ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { button(moves.last) }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
         }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItem(placement: .bottomBar) {
             Menu("More", systemImage: "ellipsis") {
                 ForEach(others) { move in
@@ -217,8 +261,9 @@ struct LibraryToolbar: ToolbarContent {
     }
 }
 
-/// How often a list with an item that is still being read is read again.
-private let processingPoll = Duration.seconds(3)
+/// How long a list waits before it asks again for an item that is still being read: most are ready
+/// within seconds, and one that waits for hours is asked for now and then.
+private let processingWaits: [Duration] = [3, 3, 5, 10, 30].map { .seconds($0) }
 
 struct ShelfList: View {
     let model: ShelfModel
@@ -244,7 +289,7 @@ struct ShelfList: View {
                         .foregroundStyle(Ink.ink)
                         .padding(.horizontal, Theme.margin)
                         .accessibilityAddTraits(.isHeader)
-                    UpNextStrip(entries: model.upNext)
+                    UpNextStrip(entries: model.upNext) { filed = $0 }
                 }
                 .paperRow()
                 .listRowSeparator(.hidden)
@@ -256,6 +301,7 @@ struct ShelfList: View {
             }
             ForEach(model.items) { item in
                 row(item)
+                    .onAppear { if model.isNearEnd(item) { model.more(app.library.kept) } }
             }
             if model.hasMore {
                 ProgressView()
@@ -270,11 +316,22 @@ struct ShelfList: View {
         .listStyle(.plain)
         .environment(\.editMode, .constant(picked == nil ? .inactive : .active))
         .onPaper()
-        .refreshable { await app.library.refresh() }
+        .refreshable {
+            await app.library.refresh()
+            // A page that was never read says why itself.
+            if app.library.isWhole || !model.items.isEmpty, let failure = app.library.failure {
+                app.say(failure)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: picked) { before, now in before != nil && now != nil }
         .overlay { state }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
-        .task(id: model.isProcessing) {
-            while model.isProcessing, (try? await Task.sleep(for: processingPoll)) != nil {
+        .task(id: model.processing) {
+            var asked = 0
+            while !model.processing.isEmpty {
+                let wait = processingWaits[min(asked, processingWaits.count - 1)]
+                guard (try? await Task.sleep(for: wait)) != nil else { return }
+                asked += 1
                 await app.library.sync()
             }
         }
@@ -282,12 +339,20 @@ struct ShelfList: View {
 
     /// The one state a list shows while it has no rows.
     @ViewBuilder private var state: some View {
-        if model.items.isEmpty {
-            if app.library.isWhole {
-                NothingHere(
-                    title: model.view == .reading ? "Nothing to read" : "Nothing here",
-                    symbol: model.view == .reference ? "books.vertical" : "book",
-                    words: model.view.empty)
+        // What came back from the Archive is up next, and can be all there is.
+        if model.items.isEmpty, model.upNext.isEmpty {
+            if app.library.isWhole, model.isNew {
+                WelcomeView()
+            } else if app.library.isWhole {
+                ContentUnavailableView {
+                    Label(model.view.emptyTitle, systemImage: model.view.symbol)
+                } description: {
+                    Text(model.view.empty).foregroundStyle(Ink.inkMuted)
+                } actions: {
+                    if model.view.takesNew {
+                        Button("Add a link") { app.isAdding = true }.buttonStyle(PaleButton())
+                    }
+                }
             } else if let failure = app.library.failure {
                 FailureView(failure: failure) { await app.library.refresh() }
             } else {
@@ -300,8 +365,11 @@ struct ShelfList: View {
         NavigationLink(value: item.id) {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
+        // A press picks the row then, and opens nothing.
+        .navigationLinkIndicatorVisibility(picked == nil ? .automatic : .hidden)
         .paperRow()
         .topLine(item.id != model.items.first?.id)
+        .endLine(item.id != model.items.last?.id || model.hasMore)
         .swipeActions(edge: .leading) {
             if let move = item.shelf.moves.first { button(item, move).tint(Ink.action.color) }
         }
@@ -310,23 +378,20 @@ struct ShelfList: View {
                 button(item, .archive).tint(Ink.inkMuted.color)
             }
         }
-        .contextMenu {
-            ForEach(item.shelf.moves) { button(item, $0) }
-            Button("Collections…", systemImage: "square.stack") { filed = item }
-            if let url = URL(string: item.url), !item.isUpload {
-                ShareLink(item: url)
-                Link(destination: url) { Label("Open the original", systemImage: "safari") }
-            }
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                app.delete(item)
-            }
-        }
+        .modifier(ItemMenu(item: item) { filed = $0 })
     }
 
     private func button(_ item: Item, _ move: Move) -> some View {
         Button(move.words, systemImage: move.symbol) {
             app.move(item, to: move.shelf)
         }
+    }
+}
+
+extension View {
+    /// The line under a row of a plain list, which the last one goes without: nothing is under it.
+    func endLine(_ isShown: Bool) -> some View {
+        listRowSeparator(isShown ? .automatic : .hidden, edges: .bottom)
     }
 }
 
@@ -369,6 +434,7 @@ struct UpNextStrip: View {
     /// As wide as the words ask for, and never so wide that the next box is out of sight.
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 270
     let entries: [UpNextEntry]
+    let file: (Item) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -376,6 +442,8 @@ struct UpNextStrip: View {
                 ForEach(entries, id: \.rank) { entry in
                     NavigationLink(value: entry.item.id) { card(entry) }
                         .buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 26))
+                        .modifier(ItemMenu(item: entry.item, reason: entry.reason, file: file))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

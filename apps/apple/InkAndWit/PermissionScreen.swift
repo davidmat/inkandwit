@@ -8,17 +8,14 @@ struct PermissionView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(
+                CompanyRows(
+                    words:
                         "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies."
-                    )
-                    .listRowBackground(Color.clear)
-                }
-                CompanyRows()
+                )
                 Section {
-                    Link("Privacy policy", destination: SitePage.privacy.address).rowAction()
+                    WebRow(.privacy)
                 } footer: {
-                    Text("You can take this back at any time, under Membership.").groupWords()
+                    Text("You can take this back at any time, in your account.").groupWords()
                 }
                 .raisedRows()
             }
@@ -27,7 +24,7 @@ struct PermissionView: View {
             // Rows never show through around the buttons.
             .scrollEdgeEffectStyle(.hard, for: .bottom)
             .navigationTitle("AI and your library")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 12) {
                     Button {
@@ -36,7 +33,7 @@ struct PermissionView: View {
                         Text("Allow").onFill().frame(maxWidth: .infinity)
                     }
                     .prominentGlass()
-                    SignOutButton(words: "Don’t allow, sign out", isDestructive: false)
+                    SignOutButton(words: "Don’t allow, sign out", isDestructive: false, asks: false)
                         .buttonStyle(.glass)
                 }
                 .controlSize(.large)
@@ -51,11 +48,8 @@ struct PermissionView: View {
 struct PermissionScreen: View {
     var body: some View {
         Form {
-            Section {
-                Text("You allowed Ink & Wit to send parts of your library to these companies.")
-                    .listRowBackground(Color.clear)
-            }
-            CompanyRows()
+            CompanyRows(
+                words: "You allowed Ink & Wit to send parts of your library to these companies.")
             Section {
                 SignOutButton(words: "Take back and sign out", sends: false)
             } footer: {
@@ -74,6 +68,9 @@ struct PermissionScreen: View {
 }
 
 private struct CompanyRows: View {
+    /// What the list is about, over it.
+    let words: String
+
     var body: some View {
         Section {
             ForEach(Company.all) { company in
@@ -83,20 +80,29 @@ private struct CompanyRows: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+        } header: {
+            Text(words)
+                .font(.body).foregroundStyle(Ink.ink).textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 8)
         }
         .raisedRows()
     }
 }
 
-/// Signs out, and asks first when something done offline would be lost with it.
+/// Signs out, and asks first: the library leaves the phone with it, and so does what was done
+/// offline and could not be sent.
 struct SignOutButton: View {
     var words = "Sign out"
     var isDestructive = true
     /// Whether what was done offline is sent on the way out.
     var sends = true
+    /// Whether it asks also when nothing would be lost.
+    var asks = true
 
     @Environment(AppModel.self) private var app
     @State private var isLeaving = false
+    @State private var isAsking = false
     @State private var unsaved = 0
 
     var body: some View {
@@ -104,23 +110,36 @@ struct SignOutButton: View {
             isLeaving = true
             Task {
                 unsaved = await app.stillWaiting(sending: sends)
-                if unsaved == 0 { await app.signOut() }
+                if unsaved == 0, !asks { await app.signOut() } else { isAsking = true }
             }
         } label: {
-            Text(words).frame(maxWidth: isDestructive ? nil : .infinity)
+            HStack(spacing: 8) {
+                Text(words)
+                if isLeaving, !isAsking { ProgressView() }
+            }
+            .frame(maxWidth: isDestructive ? nil : .infinity)
         }
-        .alert(
-            unsaved == 1
-                ? "Something you did offline is not saved yet."
-                : "\(unsaved) things you did offline are not saved yet.",
-            isPresented: Binding(get: { unsaved > 0 }, set: { if !$0 { unsaved = 0 } })
-        ) {
-            Button("Sign out and delete", role: .destructive) { Task { await app.signOut() } }
+        // Before the alert, whose own buttons would be disabled with it.
+        .disabled(isLeaving)
+        .alert(question, isPresented: $isAsking) {
+            Button(unsaved == 0 ? "Sign out" : "Sign out and delete", role: .destructive) {
+                Task { await app.signOut() }
+            }
             Button("Stay signed in", role: .cancel) { isLeaving = false }
         } message: {
-            Text("Ink & Wit saves them when you open it with a connection.")
+            Text(
+                unsaved == 0
+                    ? "Your library leaves this iPhone and stays in your account."
+                    : "Ink & Wit saves them when you open it with a connection.")
         }
         .foregroundStyle(isDestructive ? Ink.danger : Ink.ink)
-        .disabled(isLeaving)
+    }
+
+    private var question: String {
+        switch unsaved {
+        case 0: "Sign out on this iPhone?"
+        case 1: "Something you did offline is not saved yet."
+        default: "\(unsaved) things you did offline are not saved yet."
+        }
     }
 }

@@ -13,6 +13,10 @@ export declare function extract(input: ExtractInput): Promise<Extraction>;
 export declare function repairInput(html: string, limit?: number): string;
 /** The bot-protection vendor whose wall (captcha, interstitial) this page is, or null. */
 export declare function botWall(html: string): string | null;
+/** The same for the text an extractor found on a page. */
+export declare function blockedText(text: string): string | null;
+/** Whether a page says little enough to be a site's refusal and not an article. */
+export declare function isShortPage(html: string): boolean;
 export declare const DEFUDDLE_VERSION: string;
 export declare const READABILITY_VERSION: string;
 /** An entry's feed HTML as canonical blocks (Feeds, decision 431). */

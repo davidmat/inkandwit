@@ -55,8 +55,13 @@ final class ScreensTests: XCTestCase {
         app.buttons["Close"].tap()
 
         app.buttons["Account"].tap()
-        XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 15))
+        XCTAssert(text(app, "Writing desk").waitForExistence(timeout: 15))
+        sleep(1)
         picture("account", dark: dark)
+        for _ in 0..<3 where !app.buttons["Sign out"].exists { app.swipeUp(velocity: .slow) }
+        XCTAssert(app.buttons["Sign out"].exists, "no way to sign out")
+        sleep(1)
+        picture("account-end", dark: dark)
         app.buttons["Close"].tap()
 
         openArticle(app)
@@ -150,7 +155,7 @@ final class ScreensTests: XCTestCase {
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
             ("desk", "Why now"), ("draft", " characters"),
-            ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Member since"),
+            ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Delete your account"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
         ] {
@@ -188,7 +193,7 @@ final class ScreensTests: XCTestCase {
     func testSignedOut() {
         for dark in [false, true] {
             let app = XCUIApplication()
-            app.launchArguments = ["-night", dark ? "YES" : "NO"]
+            app.launchArguments = ["-night", dark ? "YES" : "NO", "-still", "YES"]
             app.launch()
             XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
             picture("signed-out", dark: dark)
@@ -230,6 +235,50 @@ final class ScreensTests: XCTestCase {
         other.buttons["Don’t allow, sign out"].tap()
         XCTAssert(other.buttons["Sign in"].waitForExistence(timeout: 30))
         XCTAssert(other.links["Privacy policy"].exists || other.buttons["Privacy policy"].exists)
+    }
+
+    func testANewMemberIsToldHowToFillTheLibrary() {
+        for dark in [false, true] {
+            let app = open(["-new", "YES"], dark: dark)
+            XCTAssert(text(app, "Welcome to your library").waitForExistence(timeout: 60))
+            sleep(1)
+            picture("new-member", dark: dark)
+            app.segmentedControls.buttons["Archive"].tap()
+            XCTAssert(text(app, "Nothing archived").waitForExistence(timeout: 15))
+            app.segmentedControls.buttons["Unread"].tap()
+            app.buttons["Add a link or a file"].tap()
+            XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
+            app.terminate()
+        }
+    }
+
+    /// A row that leads out of the app, over the account sheet: the App Store asks for this one.
+    func testDeletingTheAccountLeadsToTheWebApp() {
+        let app = open(["-more", "membership"])
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Delete your account'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        for _ in 0..<3 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        row.tap()
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssert(browser.wait(for: .runningForeground, timeout: 30), "the browser did not open")
+        browser.terminate()
+    }
+
+    func testSigningOutIsAskedFirst() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Account"].tap()
+        XCTAssert(text(app, "Writing desk").waitForExistence(timeout: 15))
+        for _ in 0..<3 where !app.buttons["Sign out"].exists { app.swipeUp(velocity: .slow) }
+        app.buttons["Sign out"].tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 15))
+        app.alerts.buttons["Stay signed in"].tap()
+        XCTAssert(app.buttons["Sign out"].isEnabled)
+        app.buttons["Sign out"].tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 15))
+        app.alerts.buttons["Sign out"].tap()
+        XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 30))
     }
 
     func testReadIsASwipeWithUndo() {
@@ -311,6 +360,47 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
     }
 
+    func testASourceIsSetUpAndAFeedIsMade() {
+        let app = open(["-place", "periodicals", "-sources", "YES"])
+        let settings = app.buttons["Settings of Quanta Magazine"]
+        XCTAssert(settings.waitForExistence(timeout: 60))
+        settings.tap()
+        let name = app.textFields["Name"]
+        XCTAssert(name.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "there is nothing to save yet")
+        picture("source-settings", dark: false)
+        name.tap()
+        name.typeText("Quanta")
+        app.buttons["Save"].tap()
+        let renamed = app.buttons["Settings of Quanta"]
+        XCTAssert(renamed.waitForExistence(timeout: 15), "the new name is not in the list")
+        // The rest of the row still chooses the source.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Quanta, '")).firstMatch.tap()
+        let which = app.buttons["Sources: Quanta"]
+        XCTAssert(which.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("feeds-source", dark: false)
+        app.segmentedControls.buttons["Saved"].tap()
+        XCTAssert(text(app, "Nothing saved yet").waitForExistence(timeout: 15))
+        picture("feeds-saved", dark: false)
+        app.terminate()
+
+        let none = open(
+            ["-place", "periodicals", "-sources", "YES", "-subscribe", "no-feed.example.org"])
+        let add = none.buttons["Subscribe"].firstMatch
+        XCTAssert(add.waitForExistence(timeout: 60))
+        add.tap()
+        let make = none.buttons["Make a feed from this page"]
+        XCTAssert(make.waitForExistence(timeout: 30))
+        picture("subscribe-none", dark: false)
+        make.tap()
+        let made = none.buttons["Subscribe to Notes from the engineering team"]
+        XCTAssert(made.waitForExistence(timeout: 30))
+        made.tap()
+        // It was the only one, so the sheet closes and says so.
+        XCTAssert(text(none, "Subscribed to Notes from").waitForExistence(timeout: 15))
+    }
+
     func testTheNextEntryIsAPullAway() {
         let app = open(["-place", "periodicals"])
         let title = "Mathematicians find a new kind of tiling"
@@ -323,6 +413,15 @@ final class ScreensTests: XCTestCase {
                 .firstMatch.waitForExistence(timeout: 30)
         }
         XCTAssert(shown(title))
+        // What comes next is named at the end of the text, so a step is known by what left.
+        XCTAssert(
+            app.webViews.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'Prompt injection is still unsolved'")
+            ).firstMatch.waitForExistence(timeout: 15), "the end of the text does not name the next")
+        let gone = { (words: String) in
+            app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
+                .firstMatch.waitForNonExistence(timeout: 30)
+        }
         sleep(2)
         func pull(from: Double, to: Double) {
             reader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
@@ -334,7 +433,8 @@ final class ScreensTests: XCTestCase {
         pull(from: 0.6, to: 0.52)
         XCTAssert(shown(title))
         pull(from: 0.75, to: 0.2)
-        XCTAssert(shown("Prompt injection is still unsolved"), "the next entry did not come")
+        XCTAssert(gone(title), "the next entry did not come")
+        XCTAssert(shown("Prompt injection is still unsolved"))
         sleep(1)
         pull(from: 0.25, to: 0.8)
         XCTAssert(shown(title), "the entry before did not come")
@@ -342,6 +442,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["More"].tap()
         XCTAssertFalse(app.buttons["Previous article"].isEnabled)
         app.buttons["Next article"].tap()
+        XCTAssert(gone(title))
         XCTAssert(shown("Prompt injection is still unsolved"))
         // The way back is to the list, not to the entry before.
         app.navigationBars.buttons.firstMatch.tap()
@@ -387,8 +488,8 @@ final class ScreensTests: XCTestCase {
     }
 
     /// The text can be there for VoiceOver and not be painted, which only a picture tells. Twenty
-    /// openings in one launch were all painted; the two blank ones were the first after a launch,
-    /// which the walk's `isPainted` holds. So a few are enough here.
+    /// openings in one launch were all painted; the blank ones were the first after a launch, which the
+    /// test below looks at. So a few are enough here.
     func testTheTextIsPaintedEachTimeItIsOpened() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
@@ -408,6 +509,35 @@ final class ScreensTests: XCTestCase {
             XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
         }
         XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
+    }
+
+    /// The first text after a launch was now and then blank, and only the first. An even launch opens
+    /// it at once, an odd one when a web view was made ready for it. `TEST_RUNNER_LAUNCHES=30` looks
+    /// harder than the run of every day.
+    func testTheFirstTextAfterALaunchIsPainted() {
+        let launches = ProcessInfo.processInfo.environment["LAUNCHES"].flatMap(Int.init) ?? 4
+        var blank: [String] = []
+        for launch in 1...launches {
+            let app = open()
+            XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+            if launch % 2 == 1 { sleep(3) }
+            openArticle(app)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            if !isPainted {
+                picture("blank-\(launch)", dark: false)
+                sleep(3)
+                let waited = isPainted
+                app.webViews.firstMatch.swipeUp()
+                sleep(1)
+                blank.append("\(launch) (after 3 s: \(waited), after a scroll: \(isPainted))")
+            }
+            app.terminate()
+        }
+        XCTAssert(
+            blank.isEmpty,
+            "nothing was painted at \(blank.count) of \(launches) launches: "
+                + blank.joined(separator: ", "))
     }
 
     /// Whether the middle of the screen shows anything but one colour.
@@ -455,6 +585,28 @@ final class ScreensTests: XCTestCase {
         picture("search-recent", dark: false)
         app.buttons["agents"].firstMatch.tap()
         XCTAssert(text(app, "Your note").waitForExistence(timeout: 15))
+    }
+
+    func testPressingAndHoldingSaysWhatAnItemHolds() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        // The summaries are read ahead once the list is there.
+        sleep(8)
+        let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
+        rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
+        // The system names the menu to a test and not the preview over it: that is on the picture.
+        let read = app.buttons["Mark as read"].firstMatch
+        XCTAssert(read.waitForExistence(timeout: 15), "no menu on a row")
+        sleep(1)
+        picture("peek", dark: false)
+        // The edge of the screen is beside the preview, and puts it away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssert(read.waitForNonExistence(timeout: 15))
+        // A card of Up next has the same menu.
+        app.cells.firstMatch.buttons.firstMatch.press(forDuration: 1.5)
+        XCTAssert(
+            app.buttons["Mark as read"].firstMatch.waitForExistence(timeout: 15),
+            "no menu on a card of Up next")
     }
 
     func testACardIsDiscussedAndTheAnswerKept() {
@@ -521,6 +673,17 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Recent changes"].waitForNonExistence(timeout: 15))
         app.buttons["Clear"].tap()
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+        // A kind that is chosen is named over its pages, with the way back.
+        app.buttons["Kind of page"].tap()
+        let concepts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Concept ('"))
+            .firstMatch
+        XCTAssert(concepts.waitForExistence(timeout: 15))
+        concepts.tap()
+        let all = app.buttons["All pages"]
+        XCTAssert(all.waitForExistence(timeout: 15))
+        picture("encyclopedia-kind", dark: false)
+        all.tap()
+        XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {
@@ -582,6 +745,41 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+        // Words alone come back with Undo, so nothing is asked first.
+        app.buttons["Remove highlight"].tap()
+        XCTAssert(text(app, "Highlight removed.").waitForExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        app.buttons["Details"].tap()
+        let marked = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Researchers'"))
+        for _ in 0..<5 where !marked.firstMatch.exists { app.swipeUp() }
+        XCTAssert(marked.firstMatch.exists, "the highlight did not come back")
+    }
+
+    func testTheBarStepsAsideAndALinkIsSaved() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        let read = app.buttons["Mark as read"]
+        XCTAssert(read.waitForExistence(timeout: 15))
+        sleep(2)
+        let reader = app.webViews.firstMatch
+        // A flick down at the top stays in this text.
+        reader.swipeDown()
+        reader.swipeUp()
+        XCTAssert(read.waitForNonExistence(timeout: 15), "the bar stays over the text")
+        sleep(1)
+        picture("reader-on", dark: false)
+        reader.swipeDown()
+        XCTAssert(read.waitForExistence(timeout: 15), "the bar did not come back")
+
+        let link = reader.links.firstMatch
+        for _ in 0..<6 where !(link.exists && link.isHittable) { reader.swipeUp(velocity: .slow) }
+        XCTAssert(link.isHittable, "no link in the text")
+        link.press(forDuration: 1.5)
+        let save = app.buttons["Save to your library"]
+        XCTAssert(save.waitForExistence(timeout: 15), "no menu on the link")
+        picture("link", dark: false)
+        save.tap()
+        XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
     }
 
     func testAPictureIsLookedAtAndCapturedAndWordsAreFound() {
@@ -605,6 +803,8 @@ final class ScreensTests: XCTestCase {
         app.buttons["More"].tap()
         app.buttons["Find in the text"].tap()
         XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 15), "no bar to find with")
+        // The bar comes up with the keyboard, and is another one while it moves.
+        sleep(2)
         app.searchFields.firstMatch.typeText("pattern")
         sleep(2)
         picture("find", dark: false)
@@ -664,6 +864,28 @@ final class ScreensTests: XCTestCase {
         XCTAssert(play.waitForExistence(timeout: 15))
     }
 
+    func testARecordingGoesOnAfterItsPage() {
+        let app = open(["-item", "rec1"])
+        let line = text(app, "When the second colour")
+        XCTAssert(line.waitForExistence(timeout: 60))
+        sleep(2)
+        line.tap()
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+        let stop = app.buttons["Stop listening"]
+        XCTAssert(stop.waitForExistence(timeout: 15), "it ended with its page")
+        XCTAssert(app.buttons["Pause"].exists)
+        sleep(1)
+        picture("listening", dark: false)
+        text(app, " left").tap()
+        XCTAssert(line.waitForExistence(timeout: 30), "the bar does not lead to the page")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 15), "it stopped on the way back")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        XCTAssert(stop.waitForNonExistence(timeout: 15))
+    }
+
     func testAnItemIsPutInACollection() {
         let app = open(["-item", "a1"])
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
@@ -711,6 +933,86 @@ final class ScreensTests: XCTestCase {
         XCTAssert(row.exists, "no row among \(app.buttons.allElementsBoundByIndex.map(\.label))")
         row.tap()
         XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
+    }
+
+    func testADraftIsDeletedOnceAsked() {
+        let app = open(["-more", "desk"])
+        let row = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'Software that leaves you alone'")
+        ).firstMatch
+        for _ in 0..<6 where !(row.waitForExistence(timeout: 10) && row.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        row.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Cancel"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssert(row.exists, "the row went before the question was answered")
+        row.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Delete draft"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Delete draft"].tap()
+        XCTAssert(row.waitForNonExistence(timeout: 15))
+    }
+
+    func testACollectionIsMadeRenamedAndRemovedInTheList() {
+        let app = open(["-more", "collections"])
+        let new = app.buttons["New Collection"]
+        XCTAssert(new.waitForExistence(timeout: 60))
+        new.tap()
+        let create = app.alerts.buttons["Create"]
+        XCTAssert(create.waitForExistence(timeout: 15))
+        XCTAssertFalse(create.isEnabled, "one without a name can be made")
+        app.alerts.textFields.firstMatch.typeText("Urban trees")
+        XCTAssert(create.isEnabled)
+        create.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Urban trees'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 15))
+
+        row.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Rename…"].waitForExistence(timeout: 15))
+        picture("collection-menu", dark: false)
+        app.buttons["Rename…"].tap()
+        XCTAssert(app.alerts.buttons["Rename"].waitForExistence(timeout: 15))
+        app.alerts.textFields.firstMatch.typeText(" and shade")
+        app.alerts.buttons["Rename"].tap()
+        let renamed = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Urban trees and shade'")
+        ).firstMatch
+        XCTAssert(renamed.waitForExistence(timeout: 15))
+
+        renamed.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Remove Collection"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Remove Collection"].tap()
+        XCTAssert(renamed.waitForNonExistence(timeout: 15))
+    }
+
+    func testAWrongAddressIsSaidAndCleared() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Add"].tap()
+        let field = app.textFields["Paste a link"]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.typeText("trees\n")
+        XCTAssert(text(app, "That is not a web address.").waitForExistence(timeout: 15))
+        picture("add-refused", dark: false)
+        app.buttons["Clear"].tap()
+        XCTAssert(text(app, "That is not a web address.").waitForNonExistence(timeout: 15))
+        field.typeText("example.org/trees\n")
+        XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
+    }
+
+    func testWhatIsFoundHasItsMenuAndGoesWhenDeleted() {
+        let app = open(["-place", "search", "-search", "agents"])
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'undo button'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        row.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 15), "no menu on a result")
+        app.buttons["Delete"].tap()
+        XCTAssert(row.waitForNonExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        XCTAssert(row.waitForExistence(timeout: 15))
     }
 
     func testASettingIsSavedOrGivenUp() {

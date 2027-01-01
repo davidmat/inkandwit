@@ -49,11 +49,13 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **The same Article, from a link:** one item under the Article's title, with its cover, its whole text and links one paragraph to a line, short title-like lines as headings, and its pictures and videos in the gaps X leaves in the text, in X's order (decision 672). X's API gives an Article as plain text, so lists, quotes and embedded posts stay plain paragraphs, and a picture is in the right place only when X's gaps and its list of pictures match.
 
-**A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check, an item that says which site blocked the server and asks you to save it with the extension.
+**A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check or refused the server, an item that says which site it was and asks you to save it from your own browser: with the extension, or from Safari on an iPhone.
 
 ## Saving from a phone
 
-There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/inkandwit/issues/226)). Paywalled pages and pages behind a sign-in are the ones to save again from Chrome on a computer (below).
+The iPhone app saves a page shared from Safari as Safari shows it, signed in, as the extension does (decision 1104). When you share the same page again from Safari, it replaces what the server fetched, in the same item. Shared from any other app, it is a link.
+
+There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/inkandwit/issues/226)). Paywalled pages and pages behind a sign-in are the ones to share from Safari to the iPhone app, or to save again from Chrome on a computer (below).
 
 A post is read from X once and kept for every member, so the save of a post somebody already saved asks X nothing. The admin sets how many posts X is asked for in a day for one member (200 unless changed, [Accounts](accounts.md#fair-use)); past that number, a link to a post that is not kept yet is read as the page anybody is served, which is often an empty shell, until the next day. The extension is not affected: it saves the page as you see it.
 

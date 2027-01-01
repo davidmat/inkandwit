@@ -1,20 +1,26 @@
 import SwiftUI
 
+/// What a list of entries holds, as in the web app.
+enum EntryView: String, CaseIterable, Identifiable {
+    case unread, all, saved
+    var id: Self { self }
+}
+
 /// The entries of Feeds as a list shows them: of all sources, of a folder or of one source.
 @Observable
 final class PeriodicalsModel {
     static let page = 50
 
     private(set) var scope = Kept.Scope.all
-    private(set) var showsAll = false
+    private(set) var view = EntryView.unread
     private(set) var entries: [Entry] = []
     private(set) var sources: [SyncSource] = []
     private(set) var unread: [String: Int] = [:]
     private(set) var hasMore = false
 
-    func show(_ scope: Kept.Scope, all: Bool, _ kept: Kept) {
+    func show(_ scope: Kept.Scope, _ view: EntryView, _ kept: Kept) {
         self.scope = scope
-        showsAll = all
+        self.view = view
         begin(kept)
     }
 
@@ -30,6 +36,11 @@ final class PeriodicalsModel {
 
     func more(_ kept: Kept) { read(kept, entries.count + Self.page) }
 
+    /// Whether what follows this entry is to be read already, so that nobody scrolls into the end.
+    func isNearEnd(_ id: String) -> Bool {
+        hasMore && entries.suffix(15).contains { $0.id == id }
+    }
+
     private func read(_ kept: Kept, _ length: Int) {
         sources = kept.sources
         unread = kept.unread()
@@ -39,7 +50,8 @@ final class PeriodicalsModel {
             entries = []
         }
         let found = kept.entries(
-            scope, unread: !showsAll, beside: entries.map(\.id), limit: length + 1)
+            scope, unread: view == .unread, saved: view == .saved, beside: entries.map(\.id),
+            limit: length + 1)
         entries = Array(found.prefix(length))
         hasMore = found.count > length
     }
@@ -78,8 +90,24 @@ final class PeriodicalsModel {
         }
     }
 
+    /// The one source the list is of, when it is of one.
+    var only: SyncSource? {
+        guard case .source(let id) = scope else { return nil }
+        return sources.first { $0.id == id }
+    }
+
+    private func isInside(_ source: SyncSource) -> Bool {
+        switch scope {
+        case .all: true
+        case .source(let id): source.id == id
+        case .folder(let folder): source.folder == folder
+        }
+    }
+
     /// A source that was just subscribed to is read by the API in a moment.
     var isChecking: Bool { sources.contains { $0.status == .pending } }
+    /// One of those the list is of.
+    var isCheckingHere: Bool { sources.contains { $0.status == .pending && isInside($0) } }
 }
 
 /// Where the reader of an entry is in the way back.
@@ -90,13 +118,13 @@ struct EntryPlace: Hashable {
 struct PeriodicalsScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = PeriodicalsModel()
-    @State private var showsSources = PeriodicalsScreen.opensSources
+    @State private var sheet = PeriodicalsScreen.first
     @State private var asksAll = false
 
     var body: some View {
         NavigationStack {
             list
-                .switchBar { if !model.sources.isEmpty { unreadOrAll } }
+                .switchBar { if !model.sources.isEmpty { views } }
                 .navigationTitle("Feeds")
                 .toolbarTitleDisplayMode(.inlineLarge)
                 .toolbar {
@@ -112,10 +140,13 @@ struct PeriodicalsScreen: View {
                 .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
         .onChange(of: app.changes, initial: true) { model.read(app.library.kept) }
-        .sheet(isPresented: $showsSources) { SourcesSheet(model: model) }
+        .sheet(item: $sheet) { SourcesSheet(model: model, path: $0.path) }
         .task(id: model.isChecking) {
-            while model.isChecking, (try? await Task.sleep(for: .seconds(5))) != nil {
+            // Most are read in seconds; one that takes long is asked about less and less often.
+            var pause = Duration.seconds(3)
+            while model.isChecking, (try? await Task.sleep(for: pause)) != nil {
                 await app.library.sync()
+                pause = min(pause * 1.5, .seconds(60))
             }
         }
     }
@@ -127,7 +158,13 @@ struct PeriodicalsScreen: View {
                     .paperRow()
                     .listRowSeparator(.hidden)
             }
-            ForEach(model.entries) { entry in row(entry) }
+            ForEach(model.entries) { entry in
+                row(entry)
+                    .topLine(entry.id != model.entries.first?.id)
+                    .onAppear {
+                        if model.isNearEnd(entry.id) { model.more(app.library.kept) }
+                    }
+            }
             if model.hasMore {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -139,38 +176,56 @@ struct PeriodicalsScreen: View {
         }
         .listStyle(.plain)
         .onPaper()
-        .refreshable {
-            await app.library.refresh()
-            model.begin(app.library.kept)
-        }
+        .refreshable { await refresh() }
         .overlay { state }
+    }
+
+    /// Reads what is new. The list of one source asks the source itself, which is otherwise read once
+    /// an hour. That there is no connection is said, since the list itself looks the same.
+    private func refresh() async {
+        var unchecked: Error?
+        if let source = model.only {
+            do { try await app.library.check(source) } catch { unchecked = error }
+        }
+        await app.library.refresh()
+        model.begin(app.library.kept)
+        // A page that was never read says why itself.
+        guard app.library.isWhole || !model.entries.isEmpty else { return }
+        if let failure: Error = app.library.failure ?? unchecked { app.say(failure) }
     }
 
     /// Which sources the list is of.
     private var which: some View {
         Button {
-            showsSources = true
+            sheet = .sources
         } label: {
-            LabeledContent("Sources") {
-                HStack(spacing: 6) {
-                    Text(model.name).lines(1)
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(model.name).font(.heading).foregroundStyle(Ink.ink).lines(1)
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Ink.inkMuted)
                 }
-                .foregroundStyle(Ink.link)
+                if let trouble = model.only?.trouble, !model.entries.isEmpty {
+                    Text(trouble).font(.meta).foregroundStyle(Ink.danger)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityLabel("Sources: \(model.name)")
+        .accessibilityValue(model.only?.trouble ?? "")
     }
 
-    private var unreadOrAll: some View {
+    private var views: some View {
         Picker(
             "Entries",
             selection: Binding(
-                get: { model.showsAll },
-                set: { model.show(model.scope, all: $0, app.library.kept) })
+                get: { model.view },
+                set: { model.show(model.scope, $0, app.library.kept) })
         ) {
-            Text(unreadWords).tag(false)
-            Text("All").tag(true)
+            Text(unreadWords).tag(EntryView.unread)
+            Text("All").tag(EntryView.all)
+            Text("Saved").tag(EntryView.saved)
         }
     }
 
@@ -218,14 +273,13 @@ struct PeriodicalsScreen: View {
     @ViewBuilder private var state: some View {
         if model.entries.isEmpty {
             if app.library.isWhole {
+                let empty = nothing
                 ContentUnavailableView {
-                    Label(emptyTitle, systemImage: "newspaper")
+                    Label(empty.title, systemImage: empty.symbol)
                 } description: {
-                    Text(emptyWords).foregroundStyle(Ink.inkMuted)
+                    Text(empty.words).foregroundStyle(Ink.inkMuted)
                 } actions: {
-                    if model.sources.isEmpty {
-                        Button("Subscribe") { showsSources = true }.buttonStyle(FilledButton())
-                    }
+                    way
                 }
             } else if let failure = app.library.failure {
                 FailureView(failure: failure) { await app.library.refresh() }
@@ -235,27 +289,55 @@ struct PeriodicalsScreen: View {
         }
     }
 
-    private var emptyTitle: String {
-        if model.sources.isEmpty { return "No subscriptions yet" }
-        return model.showsAll || model.isChecking ? "No entries yet" : "You have read everything"
+    /// What can be done about an empty list.
+    @ViewBuilder private var way: some View {
+        if model.sources.isEmpty {
+            Button("Subscribe") { sheet = .subscribe }.buttonStyle(FilledButton())
+        } else if model.view == .saved || model.isCheckingHere {
+            EmptyView()
+        } else if let source = model.only, source.trouble != nil {
+            Button("Its settings") { sheet = .settings(source.id) }.buttonStyle(PaleButton())
+        } else if model.view == .unread {
+            Button("Show all entries") { model.show(model.scope, .all, app.library.kept) }
+                .buttonStyle(PaleButton())
+        }
     }
 
-    private var emptyWords: String {
+    private var nothing: (title: String, symbol: String, words: String) {
         if model.sources.isEmpty {
-            return
+            return (
+                "No subscriptions yet", "newspaper",
                 "Subscribe to feeds and sites, and read what they publish here. Entries leave after 30 days unless you save them."
+            )
         }
-        if model.isChecking {
-            return "A new subscription is being read. Its entries appear here in a moment."
+        if model.view == .saved {
+            return (
+                "Nothing saved yet", "tray.and.arrow.down",
+                "Swipe an entry to the left to save it. It becomes an item in your library."
+            )
         }
-        return model.showsAll
-            ? "New ones appear here after the next check."
-            : "Entries leave 30 days after they arrive unless you save them."
+        if model.isCheckingHere {
+            return (
+                "No entries yet", "newspaper",
+                "A new subscription is being read. Its entries appear here in a moment."
+            )
+        }
+        if let trouble = model.only?.trouble {
+            return ("This source could not be read", "exclamationmark.triangle", trouble)
+        }
+        if model.view == .all {
+            return ("No entries yet", "newspaper", "New ones appear here after the next check.")
+        }
+        return (
+            "You have read everything", "checkmark.circle",
+            "Entries leave 30 days after they arrive unless you save them."
+        )
     }
 
     private func row(_ entry: Entry) -> some View {
         NavigationLink(value: EntryPlace(id: entry.id)) {
-            EntryRow(entry: entry, source: model.source(of: entry)?.name)
+            EntryRow(
+                entry: entry, source: model.source(of: entry), isInSource: model.only != nil)
         }
         .paperRow()
         .swipeActions(edge: .leading) { readButton(entry).tint(Ink.action.color) }
@@ -269,6 +351,15 @@ struct PeriodicalsScreen: View {
                 ShareLink(item: url)
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }
             }
+            if model.only == nil, let source = model.source(of: entry) {
+                Button("Only \(source.name)", systemImage: "line.3.horizontal.decrease") {
+                    model.show(.source(source.id), model.view, app.library.kept)
+                }
+            }
+        } preview: {
+            Peek(
+                name: entry.name, line: entry.meta(source: model.source(of: entry)?.name),
+                words: entry.summary)
         }
     }
 
@@ -283,12 +374,27 @@ struct PeriodicalsScreen: View {
         Button("Save", systemImage: "tray.and.arrow.down") { app.save(entry) }
     }
 
-    /// The pictures open the sources at once.
-    private static var opensSources: Bool {
+    /// What the sheet opens at.
+    private enum Sheet: Hashable, Identifiable {
+        case sources, subscribe, settings(String)
+        var id: Self { self }
+
+        var path: [SourcePlace] {
+            switch self {
+            case .sources: []
+            case .subscribe: [.subscribe]
+            case .settings(let source): [.settings(source)]
+            }
+        }
+    }
+
+    /// The pictures open the sources at once: `-sources YES`, and `-source src1` the settings of one.
+    private static var first: Sheet? {
         #if DEBUG
-            UserDefaults.standard.bool(forKey: "sources")
+            if let source = UserDefaults.standard.string(forKey: "source") { return .settings(source) }
+            return UserDefaults.standard.bool(forKey: "sources") ? .sources : nil
         #else
-            false
+            nil
         #endif
     }
 }
@@ -310,29 +416,47 @@ extension AppModel {
 
 struct EntryRow: View {
     let entry: Entry
-    let source: String?
+    let source: SyncSource?
+    /// In the list of one source, whose name no row repeats.
+    var isInSource = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                // As on the web: pink says there is something new, and what was read steps back.
-                if !entry.isRead {
-                    Circle().fill(Ink.pink).frame(width: 9, height: 9)
-                        .accessibilityElement().accessibilityLabel("Unread")
+            HStack(alignment: .center, spacing: 6) {
+                if isInSource {
+                    Text(entry.metaInSource(source?.name)).lines(1)
+                } else {
+                    SourceIcon(source?.name ?? entry.sourceTitle ?? "", source?.iconUrl)
+                    Text(entry.meta(source: source?.name)).lines(1)
                 }
-                Text(entry.meta(source: source)).lines(1)
                 if entry.isSaved { Text("Saved").foregroundStyle(Ink.success) }
             }
             .font(.meta)
             .foregroundStyle(Ink.inkMuted)
-            Text(entry.name)
-                .font(.rowTitle)
+            title
                 .foregroundStyle(entry.isRead ? Ink.inkMuted : Ink.ink)
-                .lines(3)
-            if let summary = entry.summary {
+                // As in a list of mail the dot stands in the margin, so every line begins at the
+                // same place. Pink says there is something new, and what was read steps back.
+                .overlay(alignment: .leadingFirstTextBaseline) {
+                    if !entry.isRead {
+                        Circle().fill(Ink.pink).frame(width: 8, height: 8)
+                            .offset(x: -12, y: -2)
+                            .accessibilityElement().accessibilityLabel("Unread")
+                    }
+                }
+            if entry.title != nil, let summary = entry.summary {
                 Text(summary).font(.meta).foregroundStyle(Ink.inkMuted).lines(2)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// A post without a title is its own words.
+    @ViewBuilder private var title: some View {
+        if entry.title == nil, let summary = entry.summary {
+            Text(summary).font(.body).lines(4)
+        } else {
+            Text(entry.name).font(.rowTitle).lines(3)
+        }
     }
 }

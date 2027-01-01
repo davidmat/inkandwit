@@ -73,8 +73,8 @@ enum Theme {
     }
 }
 
-/// A printed card, for the two things that are one: the welcome and the mark on the share
-/// sheet. Paper, a line around it and the hard offset (docs/design-system.md).
+/// A printed card, for the welcome alone. Paper, a line around it and the hard offset
+/// (docs/design-system.md).
 struct RisoCard: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20)

@@ -8,6 +8,8 @@ final class AccessTests: XCTestCase {
     private static let screens: [(name: String, arguments: [String], words: String)] = [
         ("reading", [], "Up next"),
         ("periodicals", ["-place", "periodicals"], "Prompt injection"),
+        ("sources", ["-place", "periodicals", "-sources", "YES"], "Add a list from another reader"),
+        ("source-settings", ["-place", "periodicals", "-source", "src1"], "Open entries as"),
         ("bulletin", ["-place", "librarian", "-librarian", "bulletin"], "Two of your sources"),
         ("chat", ["-place", "librarian", "-librarian", "chat"], "small, replaceable tools"),
         ("encyclopedia", ["-place", "librarian", "-librarian", "encyclopedia"], "Recent changes"),
@@ -15,7 +17,8 @@ final class AccessTests: XCTestCase {
         ("reader", ["-item", "a1"], "Seventy years"),
         ("page", ["-place", "librarian", "-librarian", "encyclopedia"], "built around a model"),
         ("failed", ["-item", "f1"], "Not read"),
-        ("more-membership", ["-more", "membership"], "Member since"),
+        ("more-membership", ["-more", "membership"], "Delete your account"),
+        ("new-member", ["-new", "YES"], "Welcome to your library"),
         ("more-librarian", ["-more", "librarian"], "How bold it may be"),
         ("more-about", ["-more", "about"], "a book on urban trees"),
         ("more-desk", ["-more", "desk"], "Why now"),
