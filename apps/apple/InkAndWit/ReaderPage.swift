@@ -93,9 +93,12 @@ final class ReaderPage: NSObject {
     let pull = Pull()
     var on = ReaderAsk()
 
-    let view: SelectableWebView
+    /// Made when it is first shown: SwiftUI makes a reader's page anew each time the screen under it
+    /// is drawn, and keeps only the first.
+    private(set) lazy var view = makeView()
     private let api: API
-    private var isReady = false
+    private var surface: Surface?
+    private var isReady: Bool { surface?.isReady ?? false }
     /// What is drawn, kept to draw it again when iOS took the page's process away.
     private var drawn: (content: String, head: PageHead, layout: String?)?
     /// The PDF whose pages are shown.
@@ -104,27 +107,30 @@ final class ReaderPage: NSObject {
     private weak var navigation: UINavigationController?
     /// The highlight a link led to, brought into sight once the text is drawn.
     var opensAt: String?
-    private var loading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    /// The handler comes first: a web view takes what it asks only when it is made.
-    static func make(api: API) -> ReaderPage {
-        let handler = Handler()
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.setURLSchemeHandler(handler, forURLScheme: scheme)
-        configuration.userContentController.add(handler, name: "reader")
-        let page = ReaderPage(api: api, configuration: configuration)
-        handler.page = page
-        page.view.navigationDelegate = page
-        page.view.load(URLRequest(url: home))
-        return page
+    static func make(api: API) -> ReaderPage { ReaderPage(api: api) }
+
+    private init(api: API) { self.api = api }
+
+    // MARK: The web view, ready before it is asked for
+
+    /// A web view with the reader's page loaded and no text in it, for the next text that is opened:
+    /// starting one takes longer than drawing most texts.
+    private static var ready: Surface?
+
+    static func prepare() {
+        if ready == nil { ready = Surface() }
     }
 
-    private init(api: API, configuration: WKWebViewConfiguration) {
-        self.api = api
-        view = SelectableWebView(frame: .zero, configuration: configuration)
-        super.init()
+    /// A page at rest holds memory that iOS counts as the app's.
+    static func letGoOfReady() { ready = nil }
+
+    private func makeView() -> SelectableWebView {
+        let surface = Self.ready ?? Surface()
+        Self.ready = nil
+        self.surface = surface
+        surface.page = self
+        let view = surface.view
         view.isOpaque = false
         view.backgroundColor = Ink.paper.ui
         view.scrollView.backgroundColor = Ink.paper.ui
@@ -136,6 +142,20 @@ final class ReaderPage: NSObject {
         #if DEBUG
             view.isInspectable = true
         #endif
+        // One that was ready said so before it had a page to say it to.
+        if surface.isReady { begin() }
+        // Once this text is open, the next web view is made ready.
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if UIApplication.shared.applicationState == .active { Self.prepare() }
+        }
+        return view
+    }
+
+    /// The page is loaded, and takes a text.
+    private func begin() {
+        dress()
+        drawNow()
     }
 
     /// Lets go of the screen it was on, which holds it: a reader that was left goes away.
@@ -285,10 +305,7 @@ final class ReaderPage: NSObject {
     fileprivate func said(_ body: Any) {
         guard let said = body as? [String: Any] else { return }
         switch said["type"] as? String {
-        case "ready":
-            isReady = true
-            dress()
-            drawNow()
+        case "ready": begin()
         case "place":
             guard let offset = said["offset"] as? Int, let fraction = said["fraction"] as? Double
             else { return }
@@ -332,30 +349,6 @@ final class ReaderPage: NSObject {
     }
 
     // MARK: What the page loads
-
-    fileprivate func start(_ task: any WKURLSchemeTask) {
-        let key = ObjectIdentifier(task)
-        guard let url = task.request.url else { return }
-        loading[key] = Task { [weak self] in
-            let found = await self?.file(at: url)
-            // Stopped: WebKit no longer takes an answer for it.
-            guard let self, loading.removeValue(forKey: key) != nil else { return }
-            guard let (data, type) = found else {
-                task.didFailWithError(URLError(.fileDoesNotExist))
-                return
-            }
-            let response = HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": type, "Content-Length": String(data.count)])!
-            task.didReceive(response)
-            task.didReceive(data)
-            task.didFinish()
-        }
-    }
-
-    fileprivate func stop(_ task: any WKURLSchemeTask) {
-        loading.removeValue(forKey: ObjectIdentifier(task))?.cancel()
-    }
 
     /// Asks a site for a picture as the page does: without cookies, and without saying where it stands.
     private static let sites: URLSession = {
@@ -401,6 +394,12 @@ final class ReaderPage: NSObject {
             else { return nil }
             return (picture, "image/jpeg")
         }
+        return Self.own(url)
+    }
+
+    /// One of the page's own files, which are in the app.
+    private static func own(_ url: URL) -> (Data, String)? {
+        let path = url.path(percentEncoded: true)
         let name = url.lastPathComponent
         guard path == "/\(name)",
             let file = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "Reader"),
@@ -427,37 +426,91 @@ final class ReaderPage: NSObject {
         return text.contains("<svg") ? "image/svg+xml" : nil
     }
 
-    /// Between WebKit, which holds what it calls, and the page, which holds the web view: held
-    /// weakly here, so a reader that was left goes away.
-    private final class Handler: NSObject, WKScriptMessageHandler, WKURLSchemeHandler {
+    /// A web view that has the reader's page, and what WebKit asks and tells of it. It is made before
+    /// there is a text for it. WebKit holds what it calls, so the page is held weakly here, and the web
+    /// view by the page: a reader that was left goes away.
+    private final class Surface {
+        let view: SelectableWebView
+        private let ear = Ear()
+
+        var isReady: Bool { ear.isReady }
+        var page: ReaderPage? {
+            get { ear.page }
+            set { ear.page = newValue }
+        }
+
+        init() {
+            // The ear comes first: a web view takes what it asks only when it is made.
+            let configuration = WKWebViewConfiguration()
+            configuration.allowsInlineMediaPlayback = true
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.setURLSchemeHandler(ear, forURLScheme: ReaderPage.scheme)
+            configuration.userContentController.add(ear, name: "reader")
+            view = SelectableWebView(frame: .zero, configuration: configuration)
+            view.navigationDelegate = ear
+            view.load(URLRequest(url: ReaderPage.home))
+        }
+    }
+
+    private final class Ear: NSObject, WKScriptMessageHandler, WKURLSchemeHandler,
+        WKNavigationDelegate
+    {
         weak var page: ReaderPage?
+        private(set) var isReady = false
+        private var loading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
         func userContentController(
             _ controller: WKUserContentController, didReceive message: WKScriptMessage
         ) {
             // Only the app's own page speaks, not a player framed in it.
             guard message.frameInfo.isMainFrame else { return }
+            if (message.body as? [String: Any])?["type"] as? String == "ready" { isReady = true }
             page?.said(message.body)
         }
 
-        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) { page?.start(task) }
-        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) { page?.stop(task) }
-    }
-}
+        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+            let key = ObjectIdentifier(task)
+            guard let url = task.request.url else { return }
+            loading[key] = Task { [weak self] in
+                let found: (Data, String)?
+                if let page = self?.page {
+                    found = await page.file(at: url)
+                } else {
+                    found = ReaderPage.own(url)
+                }
+                // Stopped: WebKit no longer takes an answer for it.
+                guard let self, loading.removeValue(forKey: key) != nil else { return }
+                guard let (data, type) = found else {
+                    task.didFailWithError(URLError(.fileDoesNotExist))
+                    return
+                }
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": type, "Content-Length": String(data.count)])!
+                task.didReceive(response)
+                task.didReceive(data)
+                task.didFinish()
+            }
+        }
 
-extension ReaderPage: WKNavigationDelegate {
-    /// The page stays the reader: a link is told to Swift, and only a player loads in its frame.
-    func webView(
-        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
-    ) async -> WKNavigationActionPolicy {
-        guard let frame = action.targetFrame else { return .cancel }
-        if frame.isMainFrame { return action.request.url == Self.home ? .allow : .cancel }
-        return .allow
-    }
+        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+            loading.removeValue(forKey: ObjectIdentifier(task))?.cancel()
+        }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        isReady = false
-        webView.load(URLRequest(url: Self.home))
+        /// The page stays the reader: a link is told to Swift, and only a player loads in its frame.
+        func webView(
+            _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            guard let frame = action.targetFrame else { return .cancel }
+            if frame.isMainFrame { return action.request.url == ReaderPage.home ? .allow : .cancel }
+            return .allow
+        }
+
+        /// iOS took the page's process away: it is loaded again, and says when it is ready.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            isReady = false
+            webView.load(URLRequest(url: ReaderPage.home))
+        }
     }
 }
 
