@@ -110,13 +110,21 @@ function lines({ now, dataRequests, openReports, waitingRequests }: PortalOvervi
       "Statistics",
     );
 
-  if (dataRequests.waiting)
+  if (dataRequests === null)
+    unknown(
+      "Whether requests about personal data wait could not be read.",
+      "/data-requests",
+      "Data requests",
+    );
+  else if (dataRequests.waiting)
     (dataRequests.overdue ? wrong : waits)(
       `${dataRequests.waiting === 1 ? "1 request about personal data waits" : `${dataRequests.waiting} requests about personal data wait`} for your answer${dataRequests.overdue ? `, ${dataRequests.overdue} past the day it was due` : ""}.`,
       "/data-requests",
       "Data requests",
     );
-  if (openReports)
+  if (openReports === null)
+    unknown("Whether pages are shared could not be read.", "/reports", "Reports");
+  else if (openReports)
     waits(
       openReports === 1
         ? "1 page is shared to have a problem looked at."
@@ -124,7 +132,9 @@ function lines({ now, dataRequests, openReports, waitingRequests }: PortalOvervi
       "/reports",
       "Reports",
     );
-  if (waitingRequests)
+  if (waitingRequests === null)
+    unknown("Whether requests for an invitation wait could not be read.", "/requests", "Requests");
+  else if (waitingRequests)
     waits(
       waitingRequests === 1
         ? "1 request for an invitation waits for your answer."

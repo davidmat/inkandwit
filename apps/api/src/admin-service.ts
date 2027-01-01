@@ -89,28 +89,22 @@ import {
   setFeedPaused,
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
-import { portalNow, portalWaiting } from "./admin-now";
+import { portalNow, portalWaiting, portalWaits } from "./admin-now";
 import { portalSharedWork, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { portalAppVersions, setOldestApp } from "./app-versions";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
-import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
+import { answerDataRequest, listDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
-import {
-  approveRequest,
-  declineRequest,
-  listRequests,
-  setRequestsOpen,
-  waitingRequests,
-} from "./invite-requests";
+import { approveRequest, declineRequest, listRequests, setRequestsOpen } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
-import { listReports, openReports, readReport, readReportCopy } from "./reports";
+import { listReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
 import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
@@ -282,8 +276,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         leaving: number;
         open_invites: number;
       }>();
-    const jobs = await portalJobs(this.env.DB);
-    const reembed = await reembedProgress(this.env.DB);
+    const [jobs, reembed, limits, waits, wrong, log] = await Promise.all([
+      portalJobs(this.env.DB),
+      reembedProgress(this.env.DB),
+      memberLimits(this.env.DB),
+      portalWaits(this.env, at),
+      portalNow(this.env, actor.id, at),
+      auditPage(this.env.DB, undefined, 8),
+    ]);
     return {
       members: counts?.members ?? 0,
       signedUp: counts?.signed_up ?? 0,
@@ -291,14 +291,12 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       paused: counts?.paused ?? 0,
       leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
-      memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
-      waitingRequests: await waitingRequests(this.env.DB),
-      openReports: await openReports(this.env, at),
-      dataRequests: await waitingDataRequests(this.env.DB, at),
+      memberCeiling: limits.memberCeiling,
+      ...waits,
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
-      now: await portalNow(this.env, actor.id, at),
-      latest: (await auditPage(this.env.DB, undefined, 8)).entries,
+      now: wrong,
+      latest: log.entries,
     };
   }
 

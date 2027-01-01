@@ -3,7 +3,7 @@
  * wrong now (#745), the page a sign-in goes back to (#748), and times as ages (#749).
  */
 import { env } from "cloudflare:test";
-import type { PortalNow } from "@library/schema";
+import { isRefused, type PortalNow } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { stateCookie } from "../src/auth";
 import { age, minute } from "../src/format";
@@ -135,6 +135,18 @@ describe("what is wrong now", () => {
     expect(title).toBe("All is well");
     expect(lines).toEqual([]);
     expect(block).toContain("The keeper looked just now.");
+  });
+
+  it("says so when what waits for an answer could not be counted", async () => {
+    const { library, token, get } = await signedIn();
+    const whole = await library.overview(token);
+    if (isRefused(whole)) throw new Error("refused");
+    library.overview = async () =>
+      ({ ...whole, waitingRequests: null, openReports: null, dataRequests: null }) as never;
+    const page = await get("/");
+    expect(page.status).toBe(200);
+    const said = needs(await page.text()).lines.map(({ says }) => says);
+    expect(said.filter((says) => says.startsWith("Not known"))).toHaveLength(3);
   });
 
   it("says what could not be read, and still opens", async () => {

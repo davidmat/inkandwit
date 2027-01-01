@@ -30,6 +30,9 @@ const DAY_MS = 86_400_000;
 /** The longest a page of the portal waits for one part. */
 const PATIENCE_MS = 3000;
 
+/** The same for a count of the menu, which every page waits for: a number is not worth more. */
+const MENU_PATIENCE_MS = 500;
+
 /** One part, or null when it failed or took too long. */
 export async function part<T>(
   what: string,
@@ -62,11 +65,11 @@ const stuckLetters = async (db: D1Database) =>
 /** The counts of the menu. */
 export async function portalWaiting(env: Env, at = now()): Promise<PortalWaiting> {
   const [requests, reports, data, troubles, stuck] = await Promise.all([
-    part("requests", () => waitingRequests(env.DB)),
-    part("reports", () => openReports(env, at)),
-    part("data requests", () => waitingDataRequests(env.DB, at)),
-    part("the keeper", () => keeperTroubles(env)),
-    part("failed work", () => stuckLetters(env.DB)),
+    part("requests", () => waitingRequests(env.DB), MENU_PATIENCE_MS),
+    part("reports", () => openReports(env, at), MENU_PATIENCE_MS),
+    part("data requests", () => waitingDataRequests(env.DB, at), MENU_PATIENCE_MS),
+    part("the keeper", () => keeperTroubles(env), MENU_PATIENCE_MS),
+    part("failed work", () => stuckLetters(env.DB), MENU_PATIENCE_MS),
   ]);
   return {
     requests,
@@ -133,6 +136,16 @@ async function monthSpend(db: D1Database, at: number): Promise<NonNullable<Porta
       .first<{ micro_eur: number }>(),
   ]);
   return { spentEur: (month?.micro_eur ?? 0) / 1_000_000, ceilingEur: settings.ceilingEur };
+}
+
+/** What waits for an answer, for the Overview: each count, or null when it could not be read. */
+export async function portalWaits(env: Env, at = now()) {
+  const [requests, reports, data] = await Promise.all([
+    part("requests", () => waitingRequests(env.DB)),
+    part("reports", () => openReports(env, at)),
+    part("data requests", () => waitingDataRequests(env.DB, at)),
+  ]);
+  return { waitingRequests: requests, openReports: reports, dataRequests: data };
 }
 
 /** What is wrong now, for the top of the Overview. */

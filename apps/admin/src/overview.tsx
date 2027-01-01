@@ -50,7 +50,7 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
           <a href="/requests">Requests</a>
         </div>
       ) : null}
-      {overview.dataRequests.waiting ? (
+      {overview.dataRequests?.waiting ? (
         <div class="card stat">
           <b>{overview.dataRequests.waiting}</b>
           {overview.dataRequests.waiting === 1 ? "member's request" : "requests"} about personal

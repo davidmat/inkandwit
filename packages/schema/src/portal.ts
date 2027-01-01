@@ -685,12 +685,12 @@ export interface PortalOverview {
   openInvites: number;
   /** The ceiling on members: no invite is made once members and open invites reach it. */
   memberCeiling: number;
-  /** Requests for an invitation that wait for an answer. */
-  waitingRequests: number;
+  /** Requests for an invitation that wait for an answer. Null, as the next two, when not read. */
+  waitingRequests: number | null;
   /** Pages members shared with the admin that are still shared. */
-  openReports: number;
+  openReports: number | null;
   /** What members asked about their data and nobody answered yet, and how many are past their day. */
-  dataRequests: { waiting: number; overdue: number };
+  dataRequests: { waiting: number; overdue: number } | null;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */

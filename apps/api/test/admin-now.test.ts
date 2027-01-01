@@ -178,6 +178,29 @@ describe("what is wrong now (decision 1550)", () => {
     ]);
   });
 
+  it("opens when what waits for an answer cannot be read, and says so for that alone", async () => {
+    const { token } = await signedIn();
+    keeperSays();
+    const DB = new Proxy(env.DB, {
+      get(db, name) {
+        const value = Reflect.get(db, name);
+        if (name !== "prepare") return typeof value === "function" ? value.bind(db) : value;
+        return (sql: string) => {
+          if (sql.includes("invite_requests")) throw new Error("no such table");
+          return db.prepare(sql);
+        };
+      },
+    });
+    const broken = { ...testEnv, DB } as Env;
+    const overview = await new AdminService(ctx as unknown as ExecutionContext, broken).overview(
+      token,
+    );
+    if (isRefused(overview)) throw new Error("refused");
+    expect(overview.waitingRequests).toBeNull();
+    expect(overview.openReports).not.toBeNull();
+    expect(overview.dataRequests).not.toBeNull();
+  });
+
   it("waits for no part longer than it has patience", async () => {
     expect(await part("a silent Worker", () => new Promise(() => {}), 20)).toBeNull();
     expect(await part("a good one", async () => 3, 20)).toBe(3);
@@ -202,6 +225,14 @@ describe("the menu's counts (decision 1551)", () => {
     expect(after?.reports).toBe(before.reports);
     expect(after?.dataRequests).toBe(before.dataRequests);
     expect(after?.health).toBe(before.health + 2);
+  });
+
+  it("keep no page waiting for a keeper that hangs", async () => {
+    useKeeper({ health: () => new Promise(() => {}) });
+    const began = Date.now();
+    const counts = await portalWaiting(testEnv);
+    expect(Date.now() - began).toBeLessThan(2000);
+    expect(counts.requests).not.toBeNull();
   });
 
   it("ask the keeper once a minute at most, and do without it when it is away", async () => {
