@@ -27,12 +27,30 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Every branch, for the scan.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           # It would look for pnpm, which package.json names and nothing here needs.
           package-manager-cache: false
+      # A pull request's own check reads main and that pull request (secret-scan.yml, decision 1539).
+      # This run stays green whatever is found: the script writes it into the issue.
+      - name: Scan every branch for secrets
+        id: scan
+        run: |
+          code=0
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose --no-banner --exit-code 3 \
+            --log-opts="--diff-merges=first-parent --all" || code=$?
+          case $code in
+            0) echo "found=no" ;;
+            3) echo "found=yes" ;;
+            *) echo "::warning::The branches could not be scanned for secrets" >&2 ;;
+          esac >> "$GITHUB_OUTPUT"
       # The script needs no package, so nothing is installed.
       - run: node scripts/watch.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SECRETS_FOUND: ${{ steps.scan.outputs.found }}

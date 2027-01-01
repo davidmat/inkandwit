@@ -29,8 +29,7 @@ The store's API cannot create an item, so the first version goes in by hand.
 3. **The item.** In the dashboard, choose **New item** and upload that zip. Then fill in the tabs from the sections below: **Store listing**, **Privacy** and **Distribution** (visibility **Unlisted**). Choose **Submit for review**.
 4. **The IDs.** Note the item's ID (on the item's page and in its address) and the publisher ID (the dashboard's **Account** page).
 5. **The service account.** In the [Google Cloud console](https://console.cloud.google.com/), create a project (or use one), search for "Chrome Web Store API" and enable it. Under IAM & Admin, Service Accounts, create a service account; it needs no role. Open it, Keys, Add key, JSON: a key file downloads. Copy the service account's e-mail address into the dashboard's **Account** page, under service accounts.
-6. **GitHub.** In the repository's Settings, Secrets and variables, Actions, add:
-   - the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT`: the whole JSON key file;
+6. **GitHub.** In the repository's [Settings, Environments, production](https://github.com/davidmat/inkandwit/settings/environments), add the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT`, the whole JSON key file ([why there](security.md#where-each-secret-lives)). In Settings, Secrets and variables, Actions, under **Variables**, add:
    - the variable `CHROME_WEB_STORE_PUBLISHER_ID`: the publisher ID;
    - the variable `CHROME_WEB_STORE_ITEM_ID`: the item's ID.
 

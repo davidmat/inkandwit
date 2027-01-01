@@ -7,15 +7,18 @@
  *   node scripts/create-invite.ts token <staging|production>
  *     On your computer: prints a new link to keep, and the hash to paste into the
  *     "Create first invite" workflow.
- *   node scripts/create-invite.ts insert <staging|production> <wrangler.jsonc> <hash> [passkey [account]]
+ *   node scripts/create-invite.ts insert <staging|production> <wrangler.jsonc> <hash> [purpose [ending]]
  *     In that workflow: stores the hash as a one-day invite, only if the environment has no
- *     account yet. With `passkey`, it is a link that adds a passkey to the account of that name,
- *     or to the admin's account when no name is given, and it is stored only if that account exists.
+ *     account yet. With `passkey`, it is a link that adds a passkey to the admin's account, and with
+ *     `passkey-member` to the account whose id is in INVITE_ACCOUNT, which ends in `ending`. It is
+ *     stored only if that account exists. Nobody's name is typed or printed: a run's inputs and its
+ *     log are there for everybody to read (decision 1535).
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parse } from "jsonc-parser";
+import { TEST_ACCOUNT } from "./backup-run.ts";
 
 export const FIRST_INVITE_DAYS = 1;
 
@@ -52,8 +55,8 @@ function quoted(value: string): string {
 }
 
 /**
- * The statement that stores a passkey link for one existing account: the one named `account`, or
- * the admin's. It adds nothing unless exactly one open account matches.
+ * The statement that stores a passkey link for one existing account: the one with the id `account`,
+ * or the admin's. It adds nothing unless exactly one open account matches.
  */
 export function passkeyInviteSql(
   tokenHash: string,
@@ -64,7 +67,9 @@ export function passkeyInviteSql(
   if (!isTokenHash(tokenHash)) throw new Error("Not a SHA-256 hash (64 lowercase hex characters)");
   const id = randomUUID();
   const expiresAt = now + days * 86_400_000;
-  const match = account?.trim() ? `u.name = ${quoted(account.trim())}` : "u.admin = 1";
+  if (account !== undefined && !/^[0-9A-Za-z-]{8,64}$/.test(account))
+    throw new Error("INVITE_ACCOUNT holds no account id");
+  const match = account ? `u.id = '${account}'` : "u.admin = 1";
   // An open account only: a paused or leaving one would get a link that the API then refuses.
   const live = `FROM users u WHERE u.paused_at IS NULL AND ${match}`;
   return `INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) SELECT '${id}', '${tokenHash}', 'Passkey link', ${now}, ${expiresAt}, u.id ${live} AND (SELECT COUNT(*) ${live}) = 1;`;
@@ -95,8 +100,20 @@ export function memberInviteSql(
   return `INSERT INTO invites (id, token_hash, note, created_at, expires_at) SELECT '${id}', '${tokenHash}', ${note}, ${now}, ${expiresAt} WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1) AND NOT EXISTS (SELECT 1 FROM users WHERE name = ${quoted(account.trim())}) AND NOT EXISTS (SELECT 1 FROM invites WHERE note = ${note} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ${now});`;
 }
 
+/**
+ * The account of the secret INVITE_ACCOUNT. A secret stays until it is changed, so the end of the id
+ * is typed for each run: a link into the account of the time before is no slip to make.
+ */
+export function accountOf(secret: string, ending: string): string {
+  const account = secret.trim();
+  if (!account) throw new Error("Put the account's id in the environment's secret INVITE_ACCOUNT");
+  if (ending.trim().length !== 4 || !account.endsWith(ending.trim()))
+    throw new Error("The last four characters are not those of the id in INVITE_ACCOUNT");
+  return account;
+}
+
 const USAGE =
-  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash> [first | passkey [account] | member <account>]";
+  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash> [first | passkey | passkey-member <ending> | member]";
 
 function main() {
   const [mode, environment, ...rest] = process.argv.slice(2);
@@ -108,13 +125,15 @@ function main() {
     console.log(`Paste this into the "Create first invite" workflow:\n\n  ${tokenHash}\n`);
     return;
   }
-  const [configPath, tokenHash, purpose = "first", account] = rest;
+  const [configPath, tokenHash, purpose = "first", ending = ""] = rest;
   if (mode !== "insert" || !configPath || !tokenHash) throw new Error(USAGE);
-  if (purpose !== "first" && purpose !== "passkey" && purpose !== "member") throw new Error(USAGE);
-  const passkey = purpose === "passkey";
+  if (!["first", "passkey", "passkey-member", "member"].includes(purpose)) throw new Error(USAGE);
+  const passkey = purpose.startsWith("passkey");
+  const account =
+    purpose === "passkey-member" ? accountOf(process.env.INVITE_ACCOUNT ?? "", ending) : undefined;
   const member = purpose === "member";
   const statement = member
-    ? memberInviteSql(environment, tokenHash, Date.now(), account ?? "")
+    ? memberInviteSql(environment, tokenHash, Date.now(), TEST_ACCOUNT)
     : passkey
       ? passkeyInviteSql(tokenHash, Date.now(), account)
       : firstInviteSql(tokenHash, Date.now());
@@ -141,9 +160,9 @@ function main() {
   if (changes !== 1)
     throw new Error(
       member
-        ? `${environment} has no admin yet, or an open account named ${account} exists already.`
+        ? `${environment} has no admin yet, or the test account or an invite for it exists already.`
         : passkey
-          ? `${environment} has no single account ${account ? "of that name" : "with admin rights"}.`
+          ? `${environment} has no single account ${account ? "of that id that is open" : "with admin rights"}.`
           : `${environment} already has an account: make invites in its admin portal instead.`,
     );
   console.log(
