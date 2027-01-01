@@ -328,6 +328,7 @@ describe("the save card (#774, #778, #779)", () => {
       type: "article",
       url,
       shelf: "stacks",
+      html: undefined,
       title: "Kept elsewhere",
       blocks: [],
       extractor: { name: "none", version: "0" },
