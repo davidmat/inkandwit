@@ -50,17 +50,17 @@ nonisolated struct AskIntent: AppIntent {
     }
 }
 
-/// Saves as the share sheet does, without the app coming to the front.
-nonisolated struct SaveLinkIntent: AppIntent {
+/// Saves as the share sheet does, without the app coming to the front. It is not called `nonisolated`
+/// as the others are: the compiler refuses that word over a property with a wrapper.
+struct SaveLinkIntent: AppIntent {
     static let title: LocalizedStringResource = "Save a link"
     static let description = IntentDescription("Saves a page, a video or a post to your library.")
     static let supportedModes: IntentModes = .background
-    static var parameterSummary: some ParameterSummary { Summary("Save \(\.$link)") }
 
     @Parameter(title: "Link") var link: URL
 
     /// Why nothing was saved, in the app's words.
-    struct Refusal: Error, CustomLocalizedStringResourceConvertible {
+    nonisolated struct Refusal: Error, CustomLocalizedStringResourceConvertible {
         var words: String
         var localizedStringResource: LocalizedStringResource { "\(words)" }
     }
