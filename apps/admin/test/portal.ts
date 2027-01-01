@@ -22,7 +22,8 @@ export async function signedIn() {
   return {
     library,
     token: session.token,
-    get: (path: string) => ask(path, { headers: { Cookie: cookie } }),
+    get: (path: string, headers: Record<string, string> = {}) =>
+      ask(path, { headers: { Cookie: cookie, ...headers } }),
     post: (path: string, form: Record<string, string> = {}) =>
       ask(path, {
         method: "POST",

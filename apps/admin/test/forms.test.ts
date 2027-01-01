@@ -3,9 +3,12 @@
  * done (#740), a refusal keeps what was typed and has the status of its kind (#741, #743), and a
  * page for an error says only what is true (#742).
  */
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DONE, doneWords } from "../src/done";
+import { app } from "../src/index";
 import { FIELD_WORDS } from "../src/written";
+import { Library } from "./library";
 import { signedIn } from "./portal";
 
 const FAIR_USE = {
@@ -96,6 +99,17 @@ describe("after a change", () => {
       expect(html, query).not.toContain("notice done");
       expect(html, query).not.toContain("hacked");
     }
+  });
+
+  it("says nothing for a link from elsewhere or a typed address, which did not do it", async () => {
+    const portal = await signedIn();
+    const told = async (from: string) =>
+      (await (await portal.get("/members?done=removed", { "Sec-Fetch-Site": from })).text())
+        // The notice, and not the words of a member's row.
+        .includes("The account is closed. It is deleted for good");
+    expect(await told("same-origin")).toBe(true);
+    for (const from of ["none", "same-site", "cross-site"])
+      expect(await told(from), from).toBe(false);
   });
 });
 
@@ -209,6 +223,25 @@ describe("a form sent after the session ended", () => {
     expect(html).toContain("ada@example.test</textarea>");
     // The form had begun to be taken, so nothing is promised about it.
     expect(html).not.toContain("Nothing was sent or changed");
+  });
+
+  it("is answered with the same page when what was sent is no form", async () => {
+    const answer = await app.request(
+      new URL("/invites", env.ADMIN_ORIGIN).href,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "multipart/form-data",
+          Origin: new URL(env.ADMIN_ORIGIN).origin,
+        },
+        body: "no form",
+      },
+      { ...env, LIBRARY: new Library() } as unknown as Env,
+    );
+    expect(answer.status).toBe(401);
+    const html = await answer.text();
+    expect(html).toContain("<h1>Your session has ended</h1>");
+    expect(html).not.toContain("What you typed");
   });
 
   it("has words for every field a person types in, on every page", async () => {

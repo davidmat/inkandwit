@@ -4,14 +4,15 @@
  * person typed is ever in an address. `Layout` says them once, and the fragment opens the page at
  * the row or the card the change was made to, which the stylesheet marks (`:target`).
  */
+import { REMOVAL_GRACE_DAYS } from "@library/schema";
+
 const counted = (one: string, many: string) => (n: number) =>
   n === 1 ? `1 ${one}` : `${new Intl.NumberFormat("en-GB").format(n)} ${many}`;
 
 export const DONE = {
   paused: "The account is paused.",
   resumed: "The account is open again.",
-  removed:
-    "The account is closed. It is deleted for good in 30 days, and can be reopened until then.",
+  removed: `The account is closed. It is deleted for good in ${REMOVAL_GRACE_DAYS} days, and can be reopened until then.`,
   restored: "The account is reopened, with all of it.",
   "invitations-set": "The member's invitations are set.",
   "google-on": "Signing in with Google is on.",
