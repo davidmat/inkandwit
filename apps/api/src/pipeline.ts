@@ -683,12 +683,14 @@ export async function handleBatch(
         continue;
       }
       if (final) {
-        if (isMistake(error)) stageFault(stage);
-        await library.recordFailure(body.itemId, stage, reason, target, !lasting);
-        // Without a transcript the item is still enriched from what its page said.
-        if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
-        if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
-        if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        // Not when its item was moved to Deleted meanwhile: the stage waits, and nothing follows.
+        if (await library.recordFailure(body.itemId, stage, reason, target, !lasting)) {
+          if (isMistake(error)) stageFault(stage);
+          // Without a transcript the item is still enriched from what its page said.
+          if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
+          if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
+          if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        }
         message.ack();
       } else {
         await library.releaseAfterError(body.itemId, stage, reason, target);
@@ -804,14 +806,9 @@ export async function stalledStages(
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
       // Its runs died: out of time, out of memory, or cut off.
+      const reason = `it did not finish in ${job.attempts} attempts`;
+      if (!(await library.recordFailure(itemId, stage, reason, job.target_id, true))) continue;
       stageFault(stage);
-      await library.recordFailure(
-        itemId,
-        stage,
-        `it did not finish in ${job.attempts} attempts`,
-        job.target_id,
-        true,
-      );
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)
         await giveUpTranscript(env, library, itemId, job.target_id);

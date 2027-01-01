@@ -535,6 +535,40 @@ describe("stalled stages", () => {
     }
   });
 
+  it("tells no fault and starts nothing for an item that went to Deleted while its stage ran (#822)", async () => {
+    const user = await createUser();
+    for (const stage of ["snapshot", "transcribe"] as const) {
+      for (const deleted of [true, false]) {
+        clearQueue();
+        const itemId = await waiting(user.cookie);
+        clearQueue();
+        await env.DB.prepare(
+          `INSERT OR REPLACE INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '', 'queued', 0, 1, 1)`,
+        )
+          .bind(crypto.randomUUID(), user.id, itemId, stage)
+          .run();
+        // A mistake of ours in the middle of the run, on the message's last try.
+        const broken = async (): Promise<never> => {
+          if (deleted)
+            await env.DB.prepare("UPDATE items SET deleted_at = 1 WHERE id = ?").bind(itemId).run();
+          throw new ReferenceError("pages is not defined");
+        };
+        const claim = vi.spyOn(Library.prototype, "claim").mockImplementation(broken);
+        const message = { stage, userId: user.id, itemId } as const;
+        let ran: string[] = [];
+        const told = await faults(async () => {
+          queued.push(message);
+          ran = (await drainQueue(noFetch, MAX_ATTEMPTS)).map(({ body }) => body.stage);
+        });
+        claim.mockRestore();
+        expect(told.length > 0, `${stage} ${deleted}`).toBe(!deleted);
+        // A failed transcript is followed by the summary, and one that waits by nothing.
+        expect(ran).toEqual(stage === "transcribe" && !deleted ? [stage, "enrich"] : [stage]);
+      }
+    }
+  });
+
   it("ends the summary of an item marked do not process, whatever the sweeps (#822)", async () => {
     const user = await createUser();
     const itemId = await saveAndProcess(
