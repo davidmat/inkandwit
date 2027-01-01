@@ -524,7 +524,7 @@ extension Font {
 
 /// The app's mark, the wordmark's ampersand (decision 1300), as `scripts/icons.ts` draws it.
 nonisolated struct Mark: Shape {
-    /// Its outline and its two holes, each a ring of points in a square of 64 by 64.
+    /// Its outline and its holes, each a ring of points in a square of 64 by 64.
     static let rings: [[CGPoint]] = MARK.split(separator: "Z").map { ring in
         ring.split { $0 == "M" || $0 == "L" }.compactMap { point in
             let numbers = point.split(separator: " ").compactMap { Double($0) }
