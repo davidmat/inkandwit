@@ -26,12 +26,11 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   ...store("links", "relation_types", "search_index", "search_entries"),
   // Feeds.
   ...store("sources", "entries", "entry_contents", "acquisitions"),
-  // The Encyclopedia, and the pages before it.
+  // The Encyclopedia.
   ...store("pages", "page_revisions", "page_citations", "page_links", "page_kinds"),
   ...store("page_comments", "page_comment_messages", "encyclopedia_pending"),
-  ...store("concept_pages", "concept_page_versions", "concept_page_highlights"),
   // The Librarian and the Publicist.
-  ...store("chat_messages", "cards", "bulletin_entries", "owner_memories", "interests"),
+  ...store("chat_messages", "cards", "owner_memories", "interests"),
   ...store("pitches", "drafts"),
   // What happened in the library: the change log the phone reads from, the activity log that
   // undoes, what was opened and read.
@@ -78,6 +77,19 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Posts on X, kept once for every member who saved one (decision 667).
   ...shared("x_captures", "x_capture_posts", "x_capture_claims"),
 ]);
+
+/**
+ * Tables that were emptied and that no statement of the app names any more (decision 1910): the
+ * Encyclopedia's pages and the Bulletin's entries from before December 2026. The next release
+ * drops them, and until then a restore puts nothing back into them. They have no place, no period
+ * and no part in an export or a removal, since they hold nothing.
+ */
+export const LEAVING: readonly string[] = [
+  "bulletin_entries",
+  "concept_page_highlights",
+  "concept_page_versions",
+  "concept_pages",
+];
 
 /** The tables of one place, by name. */
 export const tablesOf = (place: Place): string[] =>

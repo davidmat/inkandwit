@@ -526,6 +526,28 @@ describe("one member", () => {
     expect(await numbered(ann.id)).toBe(1);
   });
 
+  it("gets nothing back in a table that is about to be dropped (decision 1910)", async () => {
+    const ann = await aMember("Ann");
+    await insert("bulletin_entries", {
+      id: id(),
+      user_id: ann.id,
+      kind: "insight",
+      body: "From before",
+      refs: "[]",
+      created_at: 1,
+      updated_at: 1,
+    });
+    // As a backup from before the tables were emptied, which is still a good one.
+    const manifest = await backup();
+    expect(manifest.chunks.bulletin_entries).toHaveLength(1);
+    await db.prepare("DELETE FROM bulletin_entries").run();
+    await db.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+    await put({ kind: "member", member: ann.id, backup: manifest.id });
+    const now = await everythingOf(ann.id);
+    expect(now.snapshots).toHaveLength(1);
+    expect(now.bulletin_entries).toBeUndefined();
+  });
+
   it("gets the library of that day in place of a damaged one, which is kept", async () => {
     const ann = await aMember("Ann");
     const before = await everythingOf(ann.id);
