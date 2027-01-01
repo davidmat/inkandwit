@@ -172,6 +172,7 @@ export async function rollBack(
       running.map((now) => now?.commit ?? null),
     ));
   // Every version is found before anything is changed.
+  // `deployable` ignores paging: the answer is every version that can still go live, the newest 100.
   const targets = await Promise.all(
     WORKERS.map(async (worker) => {
       const list = await again(deps, () =>
