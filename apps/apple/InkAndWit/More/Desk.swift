@@ -139,6 +139,7 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
         }

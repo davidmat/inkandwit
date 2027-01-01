@@ -5,6 +5,8 @@ struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = SearchScreen.first
     @State private var attempt = 0
+    @State private var wasAsked = false
+    @FocusState private var isTyping: Bool
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
@@ -39,6 +41,7 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
+            .readableRows()
             .onPaper()
             .scrollDismissesKeyboard(.immediately)
             .overlay { state(isEmpty: found.isEmpty) }
@@ -53,6 +56,12 @@ struct SearchScreen: View {
             .searchScopes($model.ask.scope) {
                 Text("All").tag(SearchKind?.none)
                 ForEach(SearchKind.scopes, id: \.self) { Text($0.plural).tag(Optional($0)) }
+            }
+            .searchFocused($isTyping)
+            .onChange(of: app.searches, initial: true) { before, now in
+                // Also when it is this key that brought the tab up for the first time.
+                if now > 0, before != now || !wasAsked { isTyping = true }
+                wasAsked = true
             }
             .onSubmit(of: .search) { model.remember(app.library) }
         }
@@ -173,7 +182,7 @@ struct SearchScreen: View {
     // MARK: What was found
 
     private static let local =
-        "Without a connection, only titles, highlights, notes and the texts on this iPhone are searched."
+        "Without a connection, only titles, highlights, notes and the texts on this \(ThisDevice.name) are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure = model.failure {

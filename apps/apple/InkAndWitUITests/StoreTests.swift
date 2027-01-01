@@ -1,8 +1,7 @@
 import XCTest
 
 /// The App Store's pictures (scripts/store-demo.ts, `screenshots/store/`), drawn on the two sizes of
-/// iPhone Apple asks for. The same walk on an iPad shows that the app works there, in the iPhone's
-/// window.
+/// iPhone and the one of iPad that Apple asks for.
 final class StoreTests: XCTestCase {
     @MainActor
     func testStorePictures() {

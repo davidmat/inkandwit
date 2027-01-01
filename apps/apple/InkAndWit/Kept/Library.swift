@@ -273,10 +273,10 @@ final class Library {
     private func sayWhatWasLost() {
         if kept.isSomethingLost, !isLossSaid {
             isLossSaid = true
-            say("The library on this iPhone was damaged and is read again. Something you did without a connection may be lost.")
+            say("The library on this \(ThisDevice.name) was damaged and is read again. Something you did without a connection may be lost.")
         } else if kept.isHomeless, !isHomelessSaid {
             isHomelessSaid = true
-            say("This iPhone could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
+            say("This \(ThisDevice.name) could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
         }
     }
 
@@ -719,7 +719,7 @@ extension URLError {
 
 extension Failure {
     static let phoneFull = Failure(
-        words: "This iPhone could not keep that. It may be full.", status: 0)
+        words: "This \(ThisDevice.name) could not keep that. It may be full.", status: 0)
 
     /// It may go well in a while, with nothing changed here.
     var canPass: Bool {

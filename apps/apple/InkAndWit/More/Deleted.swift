@@ -103,6 +103,7 @@ private struct DeletedPage: View {
                     }
                 }
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
             .overlay {

@@ -5,7 +5,10 @@ import Foundation
 /// it leaves with the library and no other member is led to it.
 @Observable
 final class Standing {
-    enum Tab: String, Codable { case reading, reference, periodicals, librarian, search }
+    enum Tab: String, Codable { case reading, reference, periodicals, librarian, search
+        /// Places of the sidebar alone, which an iPad has.
+        case collections, desk, deleted
+    }
 
     private struct Held: Codable {
         var tab: Tab
@@ -23,7 +26,9 @@ final class Standing {
     private var open: [Tab: [LibraryPlace]] = [:]
     /// The text that is read in the place of the one its list opened: the way back does not change
     /// with a step, and what is brought back does.
-    @ObservationIgnored private var stepped: [String: String] = [:]
+    private var stepped: [String: String] = [:]
+    /// Goes up with each opening from a list that stands beside the text.
+    private(set) var opened = 0
     /// What was brought back, until the library was read again and says that it is all still there.
     @ObservationIgnored private var broughtBack: [Tab: [LibraryPlace]] = [:]
 
@@ -39,6 +44,16 @@ final class Standing {
 
     /// The reader went on to another text of its list.
     func step(from first: String, to id: String) { stepped[first] = id }
+
+    /// What is read in the first place of a tab.
+    func shown(on tab: Tab) -> String? { self[tab].first.map { stepped[$0.id] ?? $0.id } }
+
+    /// Opens a place from the list beside it, in place of what was open there.
+    func open(_ place: LibraryPlace, on tab: Tab) {
+        stepped[place.id] = nil
+        self[tab] = [place]
+        opened += 1
+    }
 
     /// Leads to a place from outside, over nothing that was open there.
     func go(to tab: Tab, _ places: [LibraryPlace] = []) {

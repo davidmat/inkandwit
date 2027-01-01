@@ -1,0 +1,36 @@
+name: iPad try
+# Only on this branch, while the iPad's layout is made. Taken away before it is merged.
+on:
+  push:
+    branches: [claude/project-thread-rpjav3]
+    paths: [apps/apple/TRY]
+permissions:
+  contents: write
+concurrency:
+  group: ipad-try
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: claude/project-thread-rpjav3
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter '@library/apple...' --filter '@library/web...'
+      - run: pnpm --filter @library/apple build
+      - run: node apps/apple/scripts/xcode-test.ts --pictures $(cat apps/apple/TRY)
+      - name: Commit the pictures
+        if: always()
+        run: |
+          git add apps/apple/screenshots/pad-* apps/apple/screenshots/store/ipad 2>/dev/null || git add apps/apple/screenshots/pad-* || exit 0
+          git diff --cached --quiet && exit 0
+          git checkout -q -- apps/apple/screenshots || true
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Draw the iPad's screens"
+          git pull -q --rebase origin claude/project-thread-rpjav3
+          git push origin HEAD:claude/project-thread-rpjav3

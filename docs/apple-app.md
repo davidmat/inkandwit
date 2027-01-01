@@ -1,6 +1,6 @@
 # The iPhone app
 
-A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1119). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight for the owner's own testers. What is left before it is published is on [App Store](app-store.md).
+A native app for the iPhone and the iPad, in SwiftUI, on the same API as the web app (epic [#58](https://github.com/davidmat/inkandwit/issues/58), decisions 1100 to 1119). The Mac app follows from the same code. It is in no store yet: it runs in the simulator, on the owner's phone once it is signed on the owner's Mac, and through TestFlight for the owner's own testers. What is left before it is published is on [App Store](app-store.md).
 
 ## What it does
 
@@ -59,6 +59,15 @@ The account sheet, behind the button at the top left of every tab, opens with th
 - **Settings** has a row for the Librarian, the Publicist, what the Librarian knows about the member, notifications and AI. A settings screen sends only what was changed, when Save is pressed. The interest profile opens in the web app.
 - **On this iPhone**, among the settings, says how much is kept to read without a connection (texts, entries of Feeds, pages of the Encyclopedia, PDFs, pictures), and what is read ahead. **Remove kept files** lets go of all that the API can give again: the library, highlights, notes and changes that wait to be sent stay (decision 1453, `Kept/Room.swift`). The recordings the member kept stay too: they are listed there by name with their size, and a swipe removes one (decision 1435).
 - **Membership** leads to **Invitations** (how many are left, one to send, and a swipe to withdraw one nobody used, decision 1452) and **The Librarian’s runs**, both with the web app's words; to everything about the account itself, in the web app (its address, ways to sign in, export, connections, deleting it); and to the privacy policy, the terms and support. They open in the browser. A row that leads out of the app ends in an arrow.
+
+### On an iPad
+
+The same app has an iPad's whole screen, both ways up and in a window of any size ([#728](https://github.com/davidmat/inkandwit/issues/728), decisions 1570 to 1574). In a narrow window it is the iPhone's layout. Nothing of this shows on an iPhone.
+
+- **The tabs** are a bar at the top, or a sidebar when its button is pressed. The sidebar also has Collections, the Writing desk and Deleted, which an iPhone has in the account sheet, and the account at its foot (decision 1572).
+- **Reading, Reference and Feeds** have their list and, beside it, the text that is open (`Columns.swift`, decision 1571). The row of that text is marked, also when it was stepped to with a pull. Making the window narrow puts the text over its list and loses nothing of it.
+- **Details** of an item or a page open in a popover beside their button. Lists and conversations that have the screen to themselves are as wide as they are read well, in its middle (`Pad.swift`, decision 1574).
+- **A keyboard** reaches every action of a list and of the reader (`Keys.swift`, decision 1573). The menus **Text**, **List** and **Go** hold them, at the top of the screen and while Command is held; what cannot be done at that moment is pale there. The web app's keys work too: `/` searches, `n` adds, `z` undoes, `j` and `k` go to the next and the previous text. A new action of a list or the reader gets a case of `Key`, with its place in a menu: a test fails when two have the same keys or one has no menu.
 
 ### Where it opens
 
@@ -236,7 +245,7 @@ The tests and the pictures use the demo library, which is made from the web app'
 
 Two of the tests look at the app as not everybody has it (`AccessTests`, decision 1133): one draws the main screens in large accessibility text (`large-…` in the pictures), and one has Apple's accessibility audit go over them, for contrast, pressable sizes, names and text that does not grow. What the audit says of the system's own controls and of what lies under a bar is passed over, each with its reason in the test; cut-off text is looked for in the pictures. A new row that sets things beside each other uses `Beside`, and limits its lines with `.lines`, so that large text keeps its room.
 
-The same label draws the App Store's pictures, in `apps/apple/screenshots/store/`, in the two sizes Apple asks for (`medium`, 1206 by 2622 pixels, and `large`, 1320 by 2868), and the same screens on an iPad. They show a library of made-up works (`scripts/store-demo.ts`, `-demo YES -store YES`), because Apple asks for the rights to everything in a picture: never put a real title, person or publication there.
+The same label draws the App Store's pictures, in `apps/apple/screenshots/store/`, in the three sizes Apple asks for (`medium`, 1206 by 2622 pixels, `large`, 1320 by 2868, and `ipad`, 2064 by 2752). They show a library of made-up works (`scripts/store-demo.ts`, `-demo YES -store YES`), because Apple asks for the rights to everything in a picture: never put a real title, person or publication there.
 
 On a Mac with Xcode 26 or later:
 

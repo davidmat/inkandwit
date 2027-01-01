@@ -131,30 +131,22 @@ struct PeriodicalsScreen: View {
     @State private var sheet = PeriodicalsScreen.first
     @State private var asksAll = false
     @State private var words = ""
+    @Environment(\.hasRoom) private var hasRoom
 
     var body: some View {
         @Bindable var standing = app.standing
-        NavigationStack(path: $standing[.periodicals]) {
-            list
-                .reportsBars()
-                .switchBar { if !model.sources.isEmpty { views } }
-                .navigationTitle("Feeds")
-                .toolbarTitleDisplayMode(.inlineLarge)
-                .searchable(text: $words, prompt: "Titles and sources")
-                .toolbar {
-                    if !model.sources.isEmpty {
-                        ToolbarItem(placement: .topBarTrailing) { readAll }
-                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    }
-                    LibraryToolbar()
+        Group {
+            if ThisDevice.isPad {
+                Columns(tab: .periodicals, nothing: ("Choose an entry to read", "newspaper")) {
+                    feed
+                } place: {
+                    opened($0)
                 }
-                .navigationDestination(for: LibraryPlace.self) { place in
-                    if case .entry(let id) = place {
-                        EntryScreen(id: id, order: model)
-                    } else {
-                        place.screen
-                    }
+            } else {
+                NavigationStack(path: $standing[.periodicals]) {
+                    feed.navigationDestination(for: LibraryPlace.self) { opened($0) }
                 }
+            }
         }
         .onChange(of: words) { model.look(for: words, app.library.kept) }
         .onChange(of: app.changes, initial: true) { model.read(app.library.kept) }
@@ -169,11 +161,68 @@ struct PeriodicalsScreen: View {
         }
     }
 
+    private var feed: some View {
+        list
+            .reportsBars()
+            .switchBar { if !model.sources.isEmpty { views } }
+            .navigationTitle("Feeds")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .searchable(text: $words, prompt: "Titles and sources")
+            .toolbar {
+                if !model.sources.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { readAll }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                LibraryToolbar()
+            }
+            .keys(keys, follows: [app.standing.shown(on: .periodicals) ?? "", model.name])
+    }
+
+    @ViewBuilder private func opened(_ place: LibraryPlace) -> some View {
+        if case .entry(let id) = place {
+            EntryScreen(id: id, order: model)
+        } else {
+            place.screen
+        }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys: [Key: Keys.Act] = [
+            .refresh: .init { Task { await refresh() } },
+            .sources: .init { sheet = .sources },
+        ]
+        guard !model.sources.isEmpty else { return keys }
+        keys[.readAll] = .init(isOn: model.unread(in: model.scope) > 0) { asksAll = true }
+        for (key, view) in zip(Key.views, EntryView.allCases) {
+            keys[key] = .init(words: view.rawValue.capitalized, isOn: view != model.view) {
+                model.show(model.scope, view, app.library.kept)
+            }
+        }
+        // From the entry that is open beside the list.
+        if let id = app.standing.shown(on: .periodicals),
+            let entry = model.entries.first(where: { $0.id == id })
+        {
+            keys[.older] = .init(isOn: id != model.entries.last?.id) {
+                app.markRead(model.unread(.older, entry, app.library.kept))
+            }
+            keys[.newer] = .init(isOn: id != model.entries.first?.id) {
+                app.markRead(model.unread(.newer, entry, app.library.kept))
+            }
+        }
+        return keys
+    }
+
+    /// Beside a text, what is chosen is the entry that is open.
+    private var selection: Binding<Set<String>>? {
+        ThisDevice.isPad ? app.beside(.periodicals, hasRoom: hasRoom) { .entry($0) } : nil
+    }
+
     private var list: some View {
-        List {
+        List(selection: selection) {
             if !model.sources.isEmpty {
                 which
                     .paperRow()
+                    .selectionDisabled()
                     .listRowSeparator(.hidden)
             }
             ForEach(model.entries) { entry in
@@ -355,7 +404,7 @@ struct PeriodicalsScreen: View {
     }
 
     private func row(_ entry: Entry) -> some View {
-        NavigationLink(value: LibraryPlace.entry(entry.id)) {
+        PlaceRow(place: .entry(entry.id)) {
             EntryRow(
                 entry: entry, source: model.source(of: entry), isInSource: model.only != nil)
         }

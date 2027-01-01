@@ -161,6 +161,7 @@ private struct CollectionsPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
             .overlay {
@@ -326,6 +327,7 @@ private struct CollectionPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
             .overlay {

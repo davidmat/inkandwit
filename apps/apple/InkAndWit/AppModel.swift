@@ -22,6 +22,8 @@ final class AppModel {
     let library: Library
     let notifications: Notifications
     let standing = Standing()
+    /// What a keyboard can do on the screens that are shown.
+    let keys = Keys()
     private let store: SessionStore
     private let isDemo: Bool
     private let waiting: Waiting?
@@ -58,6 +60,8 @@ final class AppModel {
     /// A sheet says the notices itself, over what it covers.
     var isCovered = false
     var showsAccount = false
+    /// Goes up each time Search is asked for with a key, and its field is then typed in.
+    private(set) var searches = 0
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
@@ -218,7 +222,7 @@ final class AppModel {
             notice = Notice(words: "Saved to \((saved.shelf ?? .reading).place).")
             await library.sync()
         } catch let failure as Failure where failure.isOffline && keepLink(url.absoluteString) {
-            notice = Notice(words: "Kept on this iPhone. It is saved when you are online.")
+            notice = Notice(words: "Kept on this \(ThisDevice.name). It is saved when you are online.")
         } catch {
             say(error)
         }
@@ -249,6 +253,12 @@ final class AppModel {
     func say(_ error: Error) {
         guard !(error is CancellationError) else { return }
         notice = Notice(words: error.localizedDescription, kind: .failed)
+    }
+
+    /// Opens Search with its field ready.
+    func search() {
+        standing.tab = .search
+        searches += 1
     }
 
     // MARK: The Library's moves, the same wherever an item is listed
@@ -377,7 +387,7 @@ final class AppModel {
         await endWhatWasLeft()
         store.left.delete()
         guard store.write(session.token) else {
-            throw Failure(words: "This iPhone did not keep the sign-in. Try again.", status: 0)
+            throw Failure(words: "This \(ThisDevice.name) did not keep the sign-in. Try again.", status: 0)
         }
         // Whose library this is comes first: what another member kept here is deleted before
         // anything is shown.

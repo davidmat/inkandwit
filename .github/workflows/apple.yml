@@ -76,6 +76,7 @@ jobs:
             only: >-
               --short -skip-testing:InkAndWitTests -skip-testing:InkAndWitUITests/StoreTests
               -skip-testing:InkAndWitUITests/AccessTests
+              -skip-testing:InkAndWitUITests/PadTests
               -skip-testing:InkAndWitUITests/ScreensTests/testReadIsASwipeWithUndo
               -skip-testing:InkAndWitUITests/ScreensTests/testTheViewsOfReadingAndSelectingSeveral
               -skip-testing:InkAndWitUITests/ScreensTests/testAnEntryIsReadAndSaved
@@ -116,6 +117,12 @@ jobs:
             only: -only-testing:InkAndWitUITests/AccessTests/testScreensInLargeText
           - part: accessibility
             only: --once -only-testing:InkAndWitUITests/AccessTests/testAppleFindsNothingInItsAudit
+          - part: iPad
+            only: --device=ipad -only-testing:InkAndWitUITests/PadTests
+          - part: accessibility on an iPad
+            only: >-
+              --device=ipad --once
+              -only-testing:InkAndWitUITests/AccessTests/testAppleFindsNothingInItsAudit
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -136,8 +143,7 @@ jobs:
           path: apps/apple/screenshots
           if-no-files-found: ignore
 
-  # The App Store's pictures, on the two sizes Apple asks for, and the same walk on an iPad, where Apple
-  # may review an app made for the iPhone. Drawn only when asked for.
+  # The App Store's pictures, on the three sizes Apple asks for. Drawn only when asked for.
   store:
     name: The App Store's pictures (${{ matrix.device }})
     if: github.event.label.name == 'pictures'

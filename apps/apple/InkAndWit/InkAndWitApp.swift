@@ -23,6 +23,7 @@ struct InkAndWitApp: App {
                     .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
                 #endif
         }
+        .commands { InkCommands(app: model) }
         .backgroundTask(.appRefresh(Errand.name)) { [model] in await Errand.run(model) }
     }
 
@@ -129,8 +130,25 @@ struct Tabs: View {
             Tab(value: Standing.Tab.search, role: .search) {
                 SearchScreen().reportsBars()
             }
+            if ThisDevice.isPad {
+                TabSection("Library") {
+                    Tab("Collections", systemImage: "square.stack", value: Standing.Tab.collections) {
+                        SidebarPlace(place: .collections)
+                    }
+                    Tab("Writing desk", systemImage: "pencil.and.scribble", value: Standing.Tab.desk) {
+                        SidebarPlace(place: .desk)
+                    }
+                    Tab("Deleted", systemImage: "trash", value: Standing.Tab.deleted) {
+                        SidebarPlace(place: .deleted)
+                    }
+                }
+                .tabPlacement(.sidebarOnly)
+            }
         }
+        .asSidebar()
         .listeningBar()
+        .measuresRoom()
+        .background { BareKeys() }
         .environment(librarian)
         // The account's sheet and an item's details have their own, over what they cover.
         .overlay { if !app.showsAccount, !app.isCovered { NoticeOverBars() } }
