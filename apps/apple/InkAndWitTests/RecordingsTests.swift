@@ -57,8 +57,11 @@ struct RecordingsTests {
         loads.onEvent(.came(tag: tag, bytes: 5, all: 10))
         try arrive(tag)
         #expect(recordings.states.isEmpty && recordings.file("a") == nil)
-        // Asked for again, it is taken.
+        // Asked for again, it is taken, and is not the one that was stopped.
         try recordings.keep("a", from: address)
+        #expect(loads.begun[1].tag != tag)
+        loads.onEvent(.failed(tag: tag))
+        #expect(recordings.states["a"] == .coming(nil))
         try arrive(loads.begun[1].tag)
         #expect(recordings.states["a"] == .kept(10))
     }
@@ -67,13 +70,13 @@ struct RecordingsTests {
         try Recordings(folder: folder, downloads: loads).keep("a", from: address)
         try Recordings(folder: folder, downloads: loads).keep("b", from: address)
         let later = Loads()
-        later.left = loads.begun.map(\.tag) + ["somebody/c"]
+        later.left = loads.begun.map(\.tag) + ["somebody/c/1"]
         let recordings = Recordings(folder: folder, downloads: later)
         // Before the phone has said what is under way.
         later.onEvent(.arrived(tag: loads.begun[0].tag, file: try file(), status: 200, type: nil))
         while recordings.states["b"] == nil { await Task.yield() }
         #expect(recordings.states == ["a": .kept(10), "b": .coming(nil)])
-        #expect(later.cancelled == ["somebody/c"])
+        #expect(later.cancelled == ["somebody/c/1"])
     }
 
     @Test func whatIsNoRecordingOrTooLargeIsSaid() throws {

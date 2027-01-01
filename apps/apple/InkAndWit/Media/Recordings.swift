@@ -23,6 +23,9 @@ final class Recordings {
     /// Whose downloads these are: one that was begun before the member signed out is let go of when
     /// it arrives. It is in the folder, which goes then.
     @ObservationIgnored private var owner: String
+    /// The download each item waits for. One asked for again is another, which stopping the first
+    /// leaves alone.
+    @ObservationIgnored private var tags: [String: String] = [:]
     /// What the member stopped can still arrive, in the moment before the system hears of it.
     @ObservationIgnored private var stopped: Set<String> = []
 
@@ -46,6 +49,7 @@ final class Recordings {
             for tag in running {
                 if let item = own(tag) {
                     if states[item] == nil { states[item] = .coming(nil) }
+                    if !isKept(item), tags[item] == nil { tags[item] = tag }
                 } else {
                     downloads.cancel(tag)
                 }
@@ -84,22 +88,24 @@ final class Recordings {
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
         states[item] = .coming(nil)
-        stopped.remove(item)
-        downloads.begin(request, tag: tag(item))
+        let tag = "\(owner)/\(item)/\(UUID().uuidString)"
+        tags[item] = tag
+        downloads.begin(request, tag: tag)
     }
 
     /// Stops its download, or deletes it.
     func remove(_ item: String) {
-        if case .coming = states[item] { downloads.cancel(tag(item)) }
-        stopped.insert(item)
+        if let tag = tags.removeValue(forKey: item) {
+            downloads.cancel(tag)
+            stopped.insert(tag)
+        }
         states[item] = nil
         try? FileManager.default.removeItem(at: home(item))
     }
 
     func clear() {
-        for (item, state) in states {
-            if case .coming = state { downloads.cancel(tag(item)) }
-        }
+        for tag in tags.values { downloads.cancel(tag) }
+        tags = [:]
         states = [:]
         stopped = []
         owner = ""
@@ -145,6 +151,7 @@ final class Recordings {
                 try FileManager.default.moveItem(
                     at: file, to: home.appending(path: "recording.\(Self.ending(type, file))"))
                 states[item] = .kept(size)
+                tags[item] = nil
             } catch { fail(item) }
         case .failed(let tag):
             if let item = own(tag), !isKept(item) { fail(item) }
@@ -165,12 +172,10 @@ final class Recordings {
 
     // MARK: Names
 
-    private func tag(_ item: String) -> String { "\(owner)/\(item)" }
-
     /// The item of a download of this member's; nil for one begun for another.
     private func own(_ tag: String) -> String? {
-        let parts = tag.split(separator: "/", maxSplits: 1).map(String.init)
-        guard parts.count == 2, parts[0] == owner, !stopped.contains(parts[1]) else { return nil }
+        let parts = tag.split(separator: "/").map(String.init)
+        guard parts.count == 3, parts[0] == owner, !stopped.contains(tag) else { return nil }
         return parts[1]
     }
 
