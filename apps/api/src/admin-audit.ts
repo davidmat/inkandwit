@@ -15,10 +15,12 @@
  */
 import {
   type AuditEntry,
+  type AuditFind,
   type AuditPage,
   type AuditVia,
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
+  type PortalAdmin,
 } from "@library/schema";
 import { newId, now } from "./util";
 
@@ -133,42 +135,140 @@ function parsed(text: string | null): unknown {
   }
 }
 
-const entry = (row: Row): AuditEntry => ({
-  id: row.id,
-  at: row.created_at,
-  adminId: row.admin_id,
-  adminName: row.admin_name,
-  via: row.via,
-  action: row.action,
-  subject: row.subject,
-  before: parsed(row.before),
-  after: parsed(row.after),
-});
+/**
+ * The account a record is about: what it was done to, for the actions done to an account, and the
+ * member a data request was answered for.
+ */
+function accountOf(row: Row): string | null {
+  if (/^(member|review)\.|^store\.move$/.test(row.action)) return row.subject;
+  const member =
+    row.action === "data.answer" && (parsed(row.after) as { member?: unknown })?.member;
+  return typeof member === "string" ? member : null;
+}
 
 export const AUDIT_PAGE = 50;
 
+/** How far apart the order of the log and its times can be: a record waits for its batch. */
+const SKEW_MS = 60_000;
+
+const words = (value: unknown): value is string => typeof value === "string" && value !== "";
+
 /**
- * The log, newest first, in the order records were written. `before` is a page's `next`: the
- * place of its last record.
+ * Records of the log that were asked for, newest first, in the order they were written, with the
+ * names of the accounts they are about as they are now (#755). Each part of `find` is served by
+ * an index: the dates are turned into a stretch of the log, as wide as the clocks can differ, and
+ * only that stretch is read.
  */
-export async function auditPage(
+async function auditRows(
   db: D1Database,
-  before?: string,
-  limit = AUDIT_PAGE,
-): Promise<AuditPage> {
-  const cursor = /^\d{1,15}$/.test(before ?? "") ? Number(before) : Number.MAX_SAFE_INTEGER;
+  find: AuditFind,
+  limit: number,
+  before = Number.MAX_SAFE_INTEGER,
+): Promise<(AuditEntry & { seq: number })[]> {
+  const when: string[] = [];
+  const binds: (string | number)[] = [];
+  const add = (sql: string, ...values: (string | number)[]) => {
+    when.push(sql);
+    binds.push(...values);
+  };
+  // One upper bound: of two, the database would use one and read past the other.
+  if (Number.isFinite(find.to)) {
+    const to = Number(find.to);
+    add(
+      `created_at < ? AND seq < MIN(?, 1 + COALESCE(
+        (SELECT seq FROM admin_audit WHERE created_at < ? ORDER BY created_at DESC, seq DESC LIMIT 1), 0))`,
+      to,
+      before,
+      to + SKEW_MS,
+    );
+  } else add("seq < ?", before);
+  if (Number.isFinite(find.from)) {
+    const from = Number(find.from);
+    add(
+      `created_at >= ? AND seq >= COALESCE(
+        (SELECT seq FROM admin_audit WHERE created_at >= ? ORDER BY created_at, seq LIMIT 1), ?)`,
+      from,
+      from - SKEW_MS,
+      Number.MAX_SAFE_INTEGER,
+    );
+  }
+  if (words(find.action)) add("action = ?", find.action);
+  if (words(find.admin)) add("admin_id = ?", find.admin);
+  if (words(find.subject)) add("subject = ?", find.subject);
   const { results } = await db
     .prepare(
       `SELECT seq, id, admin_id, admin_name, via, action, subject, before, after, created_at
-       FROM admin_audit WHERE seq < ? ORDER BY seq DESC LIMIT ?`,
+       FROM admin_audit WHERE ${when.join(" AND ")} ORDER BY seq DESC LIMIT ?`,
     )
-    .bind(cursor, limit + 1)
+    .bind(...binds, limit)
     .all<Row>();
-  const page = results.slice(0, limit);
-  const last = page[page.length - 1];
+  const ids = [...new Set(results.flatMap((row) => accountOf(row) ?? []))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const named = await db
+      .prepare("SELECT u.id, u.name FROM json_each(?) j CROSS JOIN users u ON u.id = j.value")
+      .bind(JSON.stringify(ids))
+      .all<{ id: string; name: string }>();
+    for (const { id, name } of named.results) names.set(id, name);
+  }
+  return results.map((row) => {
+    const account = accountOf(row);
+    return {
+      seq: row.seq,
+      id: row.id,
+      at: row.created_at,
+      adminId: row.admin_id,
+      adminName: row.admin_name,
+      via: row.via,
+      action: row.action,
+      subject: row.subject,
+      before: parsed(row.before),
+      after: parsed(row.after),
+      about: account === null ? null : { id: account, name: names.get(account) ?? null },
+    };
+  });
+}
+
+const shown = ({ seq: _seq, ...entry }: AuditEntry & { seq: number }): AuditEntry => entry;
+
+/** The latest records that were asked for. */
+export async function auditEntries(
+  db: D1Database,
+  find: AuditFind,
+  limit: number,
+): Promise<AuditEntry[]> {
+  return (await auditRows(db, find, limit)).map(shown);
+}
+
+/** A page of the log. `before` is a page's `next`: the place of its last record. */
+export async function auditPage(
+  db: D1Database,
+  before?: string,
+  find: AuditFind = {},
+  limit = AUDIT_PAGE,
+): Promise<AuditPage> {
+  const cursor = /^\d{1,15}$/.test(before ?? "") ? Number(before) : undefined;
+  const [rows, admins] = await Promise.all([
+    auditRows(db, find, limit + 1, cursor),
+    // Everyone with a record, found from one id to the next, so that not every record is read.
+    db
+      .prepare(
+        `WITH RECURSIVE who(id) AS (
+           SELECT MIN(admin_id) FROM admin_audit
+           UNION ALL
+           SELECT (SELECT MIN(a.admin_id) FROM admin_audit a WHERE a.admin_id > who.id)
+           FROM who WHERE who.id IS NOT NULL)
+         SELECT who.id, (SELECT a.admin_name FROM admin_audit a WHERE a.admin_id = who.id
+           ORDER BY a.seq DESC LIMIT 1) AS name
+         FROM who WHERE who.id IS NOT NULL`,
+      )
+      .all<PortalAdmin>(),
+  ]);
+  const last = rows[limit - 1];
   return {
-    entries: page.map(entry),
-    next: results.length > limit && last ? String(last.seq) : null,
+    entries: rows.slice(0, limit).map(shown),
+    next: rows.length > limit && last ? String(last.seq) : null,
+    admins: admins.results.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 

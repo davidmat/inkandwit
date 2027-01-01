@@ -267,6 +267,7 @@ input[type="text"],
 input[type="email"],
 input[type="number"],
 input[type="search"],
+input[type="date"],
 select,
 textarea {
   font: 14px var(--system);
@@ -509,6 +510,7 @@ p.shared-note {
 .facts dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .shared-text {
   background: var(--paper);
@@ -661,4 +663,8 @@ form:target,
 }
 :target {
   scroll-margin-top: 96px;
+}
+/* The audit log: a change in words, and behind it the record as it is stored (#755). */
+.stored summary {
+  color: var(--link);
 }

@@ -5599,6 +5599,12 @@
               "null"
             ]
           },
+          "invitedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "number"
           },
@@ -5617,6 +5623,12 @@
               "null"
             ]
           },
+          "usedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revoked": {
             "type": "boolean"
           }
@@ -5627,10 +5639,12 @@
           "email",
           "sent",
           "invitedBy",
+          "invitedById",
           "createdAt",
           "expiresAt",
           "usedAt",
           "usedBy",
+          "usedById",
           "revoked"
         ],
         "additionalProperties": false

@@ -18,6 +18,7 @@ import type {
   AiSettings,
   Answer,
   AppOldest,
+  AuditFind,
   AuditPage,
   CreatedInvite,
   DeadLetters,
@@ -36,6 +37,7 @@ import type {
   ManagedFeedDetail,
   MemberChange,
   MemberLimits,
+  MembersFind,
   MovesAsked,
   OutsideReason,
   OutsideStore,
@@ -44,6 +46,7 @@ import type {
   PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
+  PortalMemberDetail,
   PortalMembers,
   PortalOverview,
   PortalReport,
@@ -62,7 +65,7 @@ import type {
   SignUpSettings,
   WebSearchTrial,
 } from "@library/schema";
-import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
+import { DATA_WORDS_MAX, MEMBER_CHANGES } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -78,7 +81,7 @@ import {
   setModel,
   tryWebSearch,
 } from "./admin";
-import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import { type Actor, auditEntries, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
 import { adminAtTheDoor, STATE } from "./admin-door";
 import {
   changeFeed,
@@ -90,6 +93,7 @@ import {
   setFeedPaused,
 } from "./admin-feeds";
 import { portalJobRuns, portalJobs, runJobNow } from "./admin-jobs";
+import { listMembers, memberDetail } from "./admin-members";
 import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
@@ -109,7 +113,7 @@ import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
 import { feedsApi } from "./made-feeds";
-import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
+import { changeMember, type MemberChanged, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
@@ -262,62 +266,19 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
-      latest: (await auditPage(this.env.DB, undefined, 8)).entries,
+      latest: await auditEntries(this.env.DB, {}, 8),
     };
   }
 
-  async members(token: string, from = 0): Promise<Answer<PortalMembers>> {
+  async members(token: string, from = 0, find?: MembersFind): Promise<Answer<PortalMembers>> {
     if (!(await this.#actor(token))) return REFUSED;
-    const at = now();
-    const skip = Number.isSafeInteger(Number(from)) && Number(from) > 0 ? Number(from) : 0;
-    const total = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
-      n: number;
-    }>();
-    // The account only: nothing here reads a library.
-    const { results } = await this.env.DB.prepare(
-      `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
-         u.email, u.email_verified_at, u.invites_granted,
-         (SELECT COUNT(*) FROM invites i WHERE i.created_by = u.id AND i.from_supply = 1
-            AND i.user_id IS NULL AND i.revoked_at IS NULL
-            AND (i.used_at IS NOT NULL OR i.expires_at > ?1)) AS invites_held,
-         (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
-         (SELECT COUNT(*) FROM identities g WHERE g.user_id = u.id AND g.provider = 'google') AS google,
-         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
-       FROM users u ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
-    )
-      .bind(at, MEMBERS_PAGE, skip)
-      .all<{
-        id: string;
-        name: string;
-        admin: number;
-        created_at: number;
-        paused_at: number | null;
-        paused_by: "admin" | "member" | null;
-        removal_at: number | null;
-        email: string | null;
-        email_verified_at: number | null;
-        invites_granted: number;
-        invites_held: number;
-        passkeys: number;
-        google: number;
-        last_sign_in: number | null;
-      }>();
-    const members = results.map((row) => ({
-      id: row.id,
-      name: row.name,
-      admin: row.admin === 1,
-      state: stateOf(row),
-      closedBy: row.paused_by,
-      removalAt: row.removal_at,
-      joinedAt: row.created_at,
-      passkeys: row.passkeys,
-      google: row.google > 0,
-      lastSignInAt: row.last_sign_in,
-      email: row.email,
-      emailVerified: row.email_verified_at !== null,
-      invitesLeft: Math.max(0, row.invites_granted - row.invites_held),
-    }));
-    return { total: total?.n ?? 0, from: skip, members };
+    return listMembers(this.env.DB, Number(from), find ?? {});
+  }
+
+  async member(token: string, id: string): Promise<Answer<PortalMemberDetail | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const found = await memberDetail(this.env, String(id));
+    return "error" in found ? failed(found) : found;
   }
 
   async changeMember(
@@ -361,9 +322,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in set ? failed(set) : set;
   }
 
-  async fairUse(token: string, from = 0): Promise<Answer<PortalFairUse>> {
+  async fairUse(token: string, from = 0, held = false): Promise<Answer<PortalFairUse>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return fairUseFigures(this.env.DB, now(), Number(from));
+    return fairUseFigures(this.env.DB, now(), { from: Number(from), held: held === true });
   }
 
   async setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>> {
@@ -726,9 +687,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in asked ? failed(asked) : asked;
   }
 
-  async audit(token: string, before?: string): Promise<Answer<AuditPage>> {
+  async audit(token: string, before?: string, find?: AuditFind): Promise<Answer<AuditPage>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return auditPage(this.env.DB, typeof before === "string" ? before : undefined);
+    return auditPage(this.env.DB, typeof before === "string" ? before : undefined, find ?? {});
   }
 
   async recordOutsideRead(

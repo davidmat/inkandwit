@@ -18,6 +18,7 @@ import {
 import type { FC } from "hono/jsx";
 import { size } from "./format";
 import { When } from "./layout";
+import { MemberLink } from "./member-link";
 import { STAGES } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
@@ -95,7 +96,9 @@ export const ReportsPage: FC<{ reports: PortalReport[] }> = ({ reports }) => (
                 <td>
                   <Day at={report.createdAt} />
                 </td>
-                <td>{report.member.name}</td>
+                <td>
+                  <MemberLink {...report.member} />
+                </td>
                 <td class="shared-page">
                   <a href={`/reports/${encodeURIComponent(report.id)}`}>
                     {report.title?.trim() || report.url}
@@ -146,7 +149,7 @@ export const ReportPage: FC<{ report: PortalReportDetail }> = ({ report }) => {
           </p>
           <h1 class="shared-title">{report.title?.trim() || report.url}</h1>
           <p class="lede">
-            Shared by {report.member.name} on <When at={report.createdAt} />, until{" "}
+            Shared by <MemberLink {...report.member} /> on <When at={report.createdAt} />, until{" "}
             <When at={report.until} />. Opening this page was written to the audit log.
           </p>
         </div>

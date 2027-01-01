@@ -21,7 +21,7 @@ type Place = keyof PortalStores["places"];
  * asked for, though the account says `moving` only once the queue has taken the move up. So a
  * press is seen at once, and the button it came from is not offered a second time.
  */
-const PLACE_SQL = `CASE WHEN u.store = 'shared' AND EXISTS
+export const PLACE_SQL = `CASE WHEN u.store = 'shared' AND EXISTS
   (SELECT 1 FROM store_moves m WHERE m.user_id = u.id AND m.ended_at IS NULL)
   THEN 'moving' ELSE u.store END`;
 

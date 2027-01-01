@@ -132,9 +132,9 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #60385835":
     "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #57bf7abf":
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #a690f909":
     "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #9c550f0c":
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #2163bfb5":
     "admin",
   "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #a4117598":
     "secret",
@@ -222,7 +222,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "removal",
   "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":
     "removal",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #25ebfeff":
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #42b2cd0e":
     "admin",
   "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoke #960f3d7d":
     "admin",
