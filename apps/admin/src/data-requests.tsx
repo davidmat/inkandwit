@@ -6,7 +6,7 @@
  */
 import { DATA_WORDS_MAX, type DataRequestKind, type PortalDataRequest } from "@library/schema";
 import type { FC } from "hono/jsx";
-import { When } from "./pages";
+import { When } from "./layout";
 
 const ASKS: Record<DataRequestKind, { name: string; how: string }> = {
   access: {
