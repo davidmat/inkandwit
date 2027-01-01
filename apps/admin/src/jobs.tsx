@@ -8,6 +8,8 @@ import {
   SCHEDULE_MS,
 } from "@library/schema";
 import type { FC } from "hono/jsx";
+import { minute } from "./format";
+import { Fresh } from "./fresh";
 import { When } from "./layout";
 import { duration } from "./statistics";
 import { JOBS } from "./words";
@@ -32,9 +34,11 @@ const byWhom = (run: JobRun) =>
   run.trigger === "cron" ? "on schedule" : `by ${run.by ?? "an admin"}`;
 
 /** When the schedule runs next: every step has its turn at each quarter of an hour. */
-const NextTick: FC<{ now: number }> = ({ now }) => (
-  <When at={Math.ceil((now + 1) / SCHEDULE_MS) * SCHEDULE_MS} />
-);
+const NextTick: FC<{ now: number }> = ({ now }) => {
+  // Written out, never as an age: a minute before it, `When` would call it "just now".
+  const at = Math.ceil((now + 1) / SCHEDULE_MS) * SCHEDULE_MS;
+  return <time datetime={new Date(at).toISOString()}>{minute(at)}</time>;
+};
 
 /** The box of a job's marks, in pixels: a bar for each run and room between them. */
 const MARK = { width: 6, step: 9, height: 28, least: 3 };
@@ -96,9 +100,11 @@ const LastRun: FC<{ job: JobName; run: JobRun | null }> = ({ job, run }) => {
 
 export const JobsPage: FC<{
   jobs: JobState[];
+  /** Whether the page was asked to keep itself up to date. */
+  live?: boolean;
   now: number;
   error?: { job: string; message: string };
-}> = ({ jobs, error, now }) => (
+}> = ({ jobs, live = false, error, now }) => (
   <>
     <header class="head">
       <div>
@@ -108,10 +114,11 @@ export const JobsPage: FC<{
           safe to run twice. An error's text is shown without addresses, site names or quoted words;
           the whole text is in the Worker's log.
         </p>
+        <Fresh path="/jobs" live={live} busy={jobs.some((job) => job.active)} />
       </div>
     </header>
     <section class="table-wrap" aria-label="Background jobs" tabindex={0}>
-      <table>
+      <table class="stacked">
         <thead>
           <tr>
             <th scope="col">Job</th>
@@ -142,16 +149,17 @@ export const JobsPage: FC<{
                     </p>
                   ) : null}
                 </td>
-                <td>
+                <td data-label="Latest runs">
                   <Marks name={job.name} runs={state.recent} />
                 </td>
-                <td>
+                <td class="actions-cell">
                   {state.active ? (
                     <span class="chip" role="status">
                       {state.active.status === "running" ? "Running…" : "Queued…"}
                     </span>
                   ) : (
                     <form method="post" action={`/jobs/${state.job}/run`}>
+                      {live ? <input type="hidden" name="live" value="1" /> : null}
                       <button type="submit" aria-label={`Run now: ${job.name}`}>
                         Run now
                       </button>
@@ -190,7 +198,9 @@ export const JobPage: FC<{ page: JobRuns; failed: boolean; first: boolean; now: 
       <header class="head">
         <div>
           <p class="muted">
-            <a href="/jobs">Background jobs</a>
+            <a class="alone" href="/jobs">
+              Background jobs
+            </a>
           </p>
           <h1>{job.name}</h1>
           <p class="lede">
@@ -208,7 +218,7 @@ export const JobPage: FC<{ page: JobRuns; failed: boolean; first: boolean; now: 
       </header>
       {page.runs.length ? (
         <section class="table-wrap" aria-label="Runs" tabindex={0}>
-          <table>
+          <table class="stacked">
             <thead>
               <tr>
                 <th scope="col">Began</th>
@@ -226,16 +236,16 @@ export const JobPage: FC<{ page: JobRuns; failed: boolean; first: boolean; now: 
                   <td>
                     <When at={run.startedAt ?? run.queuedAt} />
                   </td>
-                  <td>
+                  <td data-label="How it ended">
                     <span class={ENDED[run.status].chip}>{ENDED[run.status].said}</span>
                   </td>
-                  <td class="num">
+                  <td class="num" data-label="Took">
                     {run.startedAt !== null && run.finishedAt !== null
                       ? duration(run.finishedAt - run.startedAt)
                       : "–"}
                   </td>
-                  <td>{byWhom(run)}</td>
-                  <td>
+                  <td data-label="Asked for">{byWhom(run)}</td>
+                  <td data-label="What it said">
                     {run.status === "ok" || run.status === "failed"
                       ? outcome(page.job, run)
                       : "not finished yet"}

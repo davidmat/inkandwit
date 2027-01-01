@@ -5,6 +5,7 @@ import { library, type PortalEnv } from "../auth";
 import { doneAt } from "../done";
 import { HealthPage } from "../health";
 import { need, page, statusOf } from "../route";
+import { isSure } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -33,6 +34,9 @@ routes.get("/app-health", (c) => healthPage(c));
 routes.post("/letters/:kind/:answer{resend|drop}", async (c) => {
   const api = library(c.env);
   const { kind, answer } = c.req.param();
+  // What is deleted here is gone for good.
+  if (answer === "drop" && !isSure(await c.req.parseBody()))
+    return c.redirect("/app-health#letters", 303);
   const done = need(
     answer === "resend"
       ? await api.resendLetters(c.var.token, kind)

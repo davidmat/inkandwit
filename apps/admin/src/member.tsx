@@ -150,7 +150,7 @@ export const MemberPage: FC<{
           {PLACES[library.place]}
           {library.moveAskedAt === null ? null : (
             <>
-              , asked for on <When at={library.moveAskedAt} />
+              , asked for <When at={library.moveAskedAt} />
             </>
           )}
           .

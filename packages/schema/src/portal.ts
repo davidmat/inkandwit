@@ -13,7 +13,7 @@ import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobRuns, JobState } from "./jobs";
-import type { KeeperHealth } from "./keeper";
+import type { KeeperHealth, Trouble } from "./keeper";
 import type { DataRequest, DataRequestKind } from "./library";
 import type { SharedFigures } from "./shared-work";
 
@@ -21,6 +21,22 @@ import type { SharedFigures } from "./shared-work";
 export interface PortalAdmin {
   id: string;
   name: string;
+}
+
+/**
+ * What waits for an admin, for the menu beside every page: counts alone. Null where a count could
+ * not be made, so that the page it is on still opens.
+ */
+export interface PortalWaiting {
+  requests: number | null;
+  reports: number | null;
+  dataRequests: number | null;
+  /** What the keeper finds wrong, and one more when work that failed waits for the admin. */
+  health: number | null;
+}
+/** Who is at the portal, as every page asks, with what waits. */
+export interface PortalVisit extends PortalAdmin {
+  waiting: PortalWaiting;
 }
 
 /** A portal session, as `signIn` starts it. The token is the cookie's value, given this once. */
@@ -396,6 +412,11 @@ export interface PortalStatistics {
   /** One value a day for every figure counted in the period. A figure never counted is absent. */
   figures: Record<string, number[]>;
   /**
+   * The period of the same length before this one (#766): each figure added up over its days, and
+   * the members there were on its last day. Null unless every one of its days was counted whole.
+   */
+  before: { sums: Record<string, number>; members: number } | null;
+  /**
    * What this calendar month has cost so far and the ceiling the admin set for a month, both in
    * millionths of a euro, for everyone together.
    */
@@ -699,6 +720,33 @@ export interface PortalSharedWork {
   figures: SharedFigures[];
 }
 
+/** How long a service has to fail without one good answer before the Overview names it. */
+export const FAILING_NAMED_MS = 3600_000;
+
+/** What the platform limits, where it is near (`CAPACITY_NEAR`, and `CAPACITY_DECIDE`). */
+export type NearLimit = "database" | "vectors" | "members" | "stores";
+
+/**
+ * What is wrong now, for the top of the Overview (decision 1550): what the pages of the portal say
+ * each for itself, as counts and the app's own names. A part is null when it could not be read.
+ */
+export interface PortalNow {
+  /** What the keeper finds wrong, without the work that failed, which `letters` counts. */
+  troubles: Trouble[] | null;
+  /** When the keeper looked; null when it did not answer. */
+  lookedAt: number | null;
+  /** Services that are on and have failed at every call for `FAILING_NAMED_MS`. */
+  failing: { id: Integration; since: number }[] | null;
+  /** The month's spending against the ceiling for everyone. */
+  spend: { spentEur: number; ceilingEur: number } | null;
+  /** Messages the queue gave up on that are no longer tried again. */
+  letters: number | null;
+  /** Libraries whose move into a store failed. */
+  failedMoves: number | null;
+  /** Limits that are near. For `stores`: how many are near what one holds, of how many. */
+  limits: { what: NearLimit; used: number; limit: number }[] | null;
+}
+
 /** The numbers on the portal's first page. */
 export interface PortalOverview {
   /** Accounts that are not leaving: open and paused ones. */
@@ -713,16 +761,17 @@ export interface PortalOverview {
   openInvites: number;
   /** The ceiling on members: no invite is made once members and open invites reach it. */
   memberCeiling: number;
-  /** Requests for an invitation that wait for an answer. */
-  waitingRequests: number;
+  /** Requests for an invitation that wait for an answer. Null, as the next two, when not read. */
+  waitingRequests: number | null;
   /** Pages members shared with the admin that are still shared. */
-  openReports: number;
+  openReports: number | null;
   /** What members asked about their data and nobody answered yet, and how many are past their day. */
-  dataRequests: { waiting: number; overdue: number };
+  dataRequests: { waiting: number; overdue: number } | null;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
   reembedding: boolean;
+  now: PortalNow;
   /** The latest records of the audit log. */
   latest: AuditEntry[];
 }
@@ -733,8 +782,11 @@ export interface AdminApi {
    * the ticket is not valid or its account is no longer an admin.
    */
   signIn(ticket: string, state: string): Promise<PortalSession | null>;
-  /** Who a session belongs to; null when it is unknown, over, or no longer an admin's. */
-  session(token: string): Promise<PortalAdmin | null>;
+  /**
+   * Who a session belongs to, with what waits for them; null when it is unknown, over, or no
+   * longer an admin's.
+   */
+  session(token: string): Promise<PortalVisit | null>;
   signOut(token: string): Promise<void>;
 
   overview(token: string): Promise<Answer<PortalOverview>>;
@@ -774,6 +826,8 @@ export interface AdminApi {
 
   /** Statistics from the daily roll-up, for the last `days` days through today (at most 90). */
   statistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
+  /** The same figures for a file, which is written into the audit log. */
+  downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
 
   /** The services of the integrations gateway: each one's switch, state and figures. */
   integrations(token: string): Promise<Answer<PortalIntegration[]>>;
@@ -797,7 +851,8 @@ export interface AdminApi {
   dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
 
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
-  feeds(token: string): Promise<Answer<ManagedFeed[]>>;
+  /** Every feed made from a page; `away` when the Worker that keeps them does not answer. */
+  feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>>;
   feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
   /** What a recipe finds on the feed's page as it is now. Changes nothing. */
   previewFeed(token: string, id: string, recipe: unknown): Promise<Answer<FeedPreview | Failed>>;
@@ -986,6 +1041,7 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "downloadStatistics",
   "health",
   "letters",
   "resendLetters",

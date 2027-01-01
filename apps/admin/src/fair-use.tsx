@@ -176,9 +176,13 @@ export const FairUsePage: FC<{
           : `Something waits for ${fairUse.held || "no"} accounts now.`}
       </span>
       {held ? (
-        <a href="/fair-use">Show every account</a>
+        <a class="alone" href="/fair-use">
+          Show every account
+        </a>
       ) : fairUse.held ? (
-        <a href="/fair-use?held=1">Show only those held back</a>
+        <a class="alone" href="/fair-use?held=1">
+          Show only those held back
+        </a>
       ) : null}
     </p>
     <section class="table-wrap" aria-label="Fair use by member" tabindex={0}>

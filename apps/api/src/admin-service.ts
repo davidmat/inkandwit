@@ -41,7 +41,6 @@ import type {
   MovesAsked,
   OutsideReason,
   OutsideStore,
-  PortalAdmin,
   PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
@@ -57,6 +56,7 @@ import type {
   PortalSignUp,
   PortalStatistics,
   PortalStores,
+  PortalVisit,
   PortalWays,
   RefusalKind,
   Refused,
@@ -67,7 +67,6 @@ import type {
 } from "@library/schema";
 import { DATA_WORDS_MAX, MEMBER_CHANGES } from "@library/schema";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import {
   aiSettings,
   createInvite,
@@ -85,7 +84,8 @@ import { type Actor, auditEntries, auditPage, auditRecord, recordOutsideRead } f
 import { adminAtTheDoor, STATE } from "./admin-door";
 import {
   changeFeed,
-  NO_FEED,
+  managedFeed,
+  managedFeeds,
   previewFeed,
   removeFeed,
   repairFeed,
@@ -94,28 +94,22 @@ import {
 } from "./admin-feeds";
 import { portalJobRuns, portalJobs, runJobNow } from "./admin-jobs";
 import { listMembers, memberDetail } from "./admin-members";
+import { portalNow, portalWaiting, portalWaits } from "./admin-now";
 import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { portalAppVersions, setOldestApp } from "./app-versions";
-import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
-import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
+import { type AppEnv, forgetSessions } from "./auth";
+import { answerDataRequest, listDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
-import {
-  approveRequest,
-  declineRequest,
-  listRequests,
-  setRequestsOpen,
-  waitingRequests,
-} from "./invite-requests";
+import { approveRequest, declineRequest, listRequests, setRequestsOpen } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
-import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
-import { listReports, openReports, readReport, readReportCopy } from "./reports";
+import { listReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
 import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
@@ -214,9 +208,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return { token, admin, expiresAt };
   }
 
-  async session(token: string): Promise<PortalAdmin | null> {
+  async session(token: string): Promise<PortalVisit | null> {
     const actor = await this.#actor(token);
-    return actor ? { id: actor.id, name: actor.name } : null;
+    return actor
+      ? { id: actor.id, name: actor.name, waiting: await portalWaiting(this.env) }
+      : null;
   }
 
   async signOut(token: string): Promise<void> {
@@ -231,7 +227,8 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   }
 
   async overview(token: string): Promise<Answer<PortalOverview>> {
-    if (!(await this.#actor(token))) return REFUSED;
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
     const at = now();
     const counts = await this.env.DB.prepare(
       `SELECT
@@ -251,8 +248,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         leaving: number;
         open_invites: number;
       }>();
-    const jobs = await portalJobs(this.env.DB);
-    const reembed = await reembedProgress(this.env.DB);
+    const [jobs, reembed, limits, waits, wrong, log] = await Promise.all([
+      portalJobs(this.env.DB),
+      reembedProgress(this.env.DB),
+      memberLimits(this.env.DB),
+      portalWaits(this.env, at),
+      portalNow(this.env, actor.id, at),
+      auditEntries(this.env.DB, {}, 8),
+    ]);
     return {
       members: counts?.members ?? 0,
       signedUp: counts?.signed_up ?? 0,
@@ -260,13 +263,12 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       paused: counts?.paused ?? 0,
       leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
-      memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
-      waitingRequests: await waitingRequests(this.env.DB),
-      openReports: await openReports(this.env, at),
-      dataRequests: await waitingDataRequests(this.env.DB, at),
+      memberCeiling: limits.memberCeiling,
+      ...waits,
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
-      latest: await auditEntries(this.env.DB, {}, 8),
+      now: wrong,
+      latest: log,
     };
   }
 
@@ -350,6 +352,17 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return statistics(this.env.DB, days);
   }
 
+  async downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const figures = await statistics(this.env.DB, days);
+    // A file leaves the portal, so it leaves a record, and there is no file without one.
+    await auditRecord(this.env.DB, actor, "statistics.download", null, {
+      after: { days: figures.days.length },
+    }).run();
+    return figures;
+  }
+
   async integrations(token: string): Promise<Answer<PortalIntegration[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return portalIntegrations(this.env);
@@ -390,14 +403,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in gone ? failed(gone) : gone;
   }
 
-  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+  async feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return feedsApi(this.env).list();
+    return managedFeeds(this.env);
   }
 
   async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+    return managedFeed(this.env, String(id));
   }
 
   async previewFeed(

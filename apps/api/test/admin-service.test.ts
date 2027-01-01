@@ -464,6 +464,7 @@ const CALLS: Record<
   setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
   setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
   statistics: (api, token) => api.statistics(token, 30),
+  downloadStatistics: (api, token) => api.downloadStatistics(token, 30),
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
@@ -549,7 +550,7 @@ describe("a portal session", () => {
 
   it("opens every method for its admin", async () => {
     const { admin, token } = await signedIn();
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
     for (const [name, make] of Object.entries(CALLS))
       expect(isRefused(await make(service(), token)), name).toBe(false);
   });
@@ -600,7 +601,7 @@ describe("a portal session", () => {
     expect(invitesAfter?.n).toBe((invitesBefore?.n ?? 0) + 1);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM ai_settings").first()).toEqual({ n: 0 });
     expect(queued.filter((m) => (m as { stage: string }).stage === "job")).toEqual([]);
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
   });
 
   it("ends at once when the account loses the role or is removed", async () => {
@@ -1296,7 +1297,8 @@ describe("the audit log", () => {
       gateway.webSearchStatus = 200;
     }
     const search = (await auditOf(admin.id)).filter((e) => e.action === "websearch.try");
-    expect(search.map((e) => e.after)).toEqual([{ query: "message queue backpressure" }]);
+    expect(search.map((e) => [e.subject, e.before, e.after])).toEqual([["ceramic", null, null]]);
+    expect(JSON.stringify(await auditOf(admin.id))).not.toContain("backpressure");
   });
 
   it("shows why a search failed without an address or a key from the error", () => {

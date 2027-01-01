@@ -68,18 +68,24 @@ a {
 .shell {
   display: flex;
   flex-wrap: wrap;
+  /* On a phone the page follows the menu's line, however short it is. */
+  align-content: flex-start;
   min-height: 100vh;
 }
+/* The menu (#744) stands beside the page and stays there while the page scrolls; in a short window
+   it scrolls by itself. Under 720 pixels it is one line on top, which opens the list. */
 .side {
   flex: 1 1 200px;
   max-width: 240px;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
   background: var(--paper);
   border-right: 1px solid var(--hairline);
   color: var(--ink);
-  padding: 24px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  padding: 24px 16px 16px;
 }
 .side .brand {
   font-size: 22px;
@@ -90,18 +96,40 @@ a {
 .side .sub {
   font-size: 13px;
   color: var(--ink-muted);
-  padding: 0 14px 18px;
+  padding: 0 14px 14px;
 }
 .side a {
-  display: block;
-  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
   border-radius: 999px;
   color: var(--ink);
   text-decoration: none;
 }
+.side a:hover {
+  background: var(--hairline);
+}
+.side a[aria-current="page"] {
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 700;
+}
+.side p {
+  margin: 14px 14px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .side .who {
-  margin-top: auto;
-  padding: 14px;
+  margin-top: 16px;
+  padding: 14px 14px 8px;
   border-top: 1px solid var(--hairline);
   font-size: 13px;
   color: var(--ink-muted);
@@ -112,12 +140,91 @@ a {
   font-size: 16px;
 }
 .side form {
-  padding: 0 14px;
+  padding: 8px 14px;
 }
-.side a[aria-current="page"] {
+/* How many things wait behind a line of the menu: the one bright thing in it. */
+.count {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: var(--on-pink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+.menu[open] > summary {
+  margin: 0;
+}
+.menu .here b {
+  margin-right: 4px;
+  color: var(--ink);
+  font-size: 17px;
+}
+.menu .opens {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.menu .opens::after {
+  content: "▾";
+}
+.menu[open] .opens::after {
+  content: "▴";
+}
+/* On a wide screen the list is open whatever the element says, and its line is not needed. A
+   browser that cannot do that keeps the line, which opens the list there too. */
+@supports selector(::details-content) {
+  @media (min-width: 721px) {
+    .menu::details-content {
+      content-visibility: visible;
+    }
+    .menu > summary {
+      display: none;
+    }
+  }
+}
+/* The first stop of the Tab key, seen only when it has the keyboard. */
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 4;
+  padding: 10px 18px;
+  border-radius: 999px;
   background: var(--action);
   color: var(--on-action);
   font-weight: 700;
+}
+.skip:focus {
+  position: fixed;
+  top: 12px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 main {
   flex: 999 1 560px;
@@ -127,6 +234,9 @@ main {
   flex-direction: column;
   gap: 24px;
   max-width: 1200px;
+}
+main:focus {
+  outline: none;
 }
 h1 {
   margin: 0;
@@ -267,6 +377,7 @@ input[type="text"],
 input[type="email"],
 input[type="number"],
 input[type="search"],
+input[type="url"],
 input[type="date"],
 select,
 textarea {
@@ -555,47 +666,20 @@ p.shared-note {
   h1 {
     font-size: 32px;
   }
-  /* On a phone the menu is a band of links across the top, so the page starts on the first
-     screen. */
+  /* One line on top, which stays in reach and opens the list over the page's width. */
   .side {
+    flex: 1 0 100%;
     max-width: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 14px 10px;
-    gap: 4px;
-  }
-  .side .brand {
-    padding: 0 8px 0 12px;
-  }
-  .side .sub {
-    /* The rest of the first line, so the links start on the second. */
-    flex: 1 0 calc(100% - 150px);
-    padding: 0 12px 0 0;
+    height: auto;
+    max-height: 100dvh;
+    z-index: 3;
+    padding: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
   }
   .side .brand,
   .side .sub {
-    margin-bottom: 8px;
-  }
-  .side a {
-    padding: 6px 12px;
-  }
-  .side .who {
-    flex: 1 0 100%;
-    margin-top: 8px;
-    padding: 10px 12px 2px;
-  }
-  .side .who b {
-    display: inline;
-    font-size: 13px;
-    margin-left: 4px;
-  }
-  .side form {
-    padding: 0 12px;
-  }
-  .side form button {
-    padding: 4px 14px;
-    font-size: 13px;
+    display: none;
   }
 }
 .actions {
@@ -606,6 +690,35 @@ p.shared-note {
 }
 .actions form {
   margin: 0;
+}
+/* The box to tick before what cannot be taken back (#762). */
+.sure {
+  margin: 0 0 8px;
+}
+.sure label {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+form.row > .sure {
+  flex-basis: 100%;
+  margin: 0;
+}
+details.set .sure {
+  max-width: 260px;
+}
+/* Statistics: the way to each heading, and what a figure is beside the period before (#766). */
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.range {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
 }
 /* Members: a row's controls are in sight at 1,024 pixels and wider (#750). A long name or address
    breaks wherever it must, and a time over two lines, before a control leaves the frame. */
@@ -643,6 +756,7 @@ main > .done {
   order: -1;
   position: sticky;
   top: 12px;
+  /* Under the menu's line, where there is one. */
   z-index: 1;
   margin: 0;
   font-weight: 700;
@@ -663,6 +777,181 @@ form:target,
 }
 :target {
   scroll-margin-top: 96px;
+}
+@media (max-width: 720px) {
+  main > .done {
+    top: 69px;
+  }
+  tr:target,
+  form:target,
+  .card:target,
+  :target {
+    scroll-margin-top: 152px;
+  }
+}
+/* The top of the Overview (#745): a line for each thing that is wrong or waits. */
+.needs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.needs p {
+  margin: 0;
+}
+.needs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.needs li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+.needs .chip {
+  justify-self: start;
+}
+@media (max-width: 720px) {
+  .needs li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .needs .says {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.drawn {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+/* A time of the last week reads as its age; its exact time is its title, which a finger cannot
+   ask for, so there it stands beside it. */
+.age {
+  cursor: help;
+}
+@media (hover: none) {
+  .age::after {
+    content: " (" attr(title) ")";
+    color: var(--ink-muted);
+    font-size: 12px;
+  }
+}
+/* A table whose rows are blocks on a phone (#746): the first cell is the row's heading, each other
+   one is a line with its column's name from `data-label`, and `actions-cell` is the row's foot. */
+@media (max-width: 720px) {
+  table.stacked,
+  table.stacked tbody,
+  table.stacked tr,
+  table.stacked td {
+    display: block;
+  }
+  table.stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table.stacked tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  table.stacked td {
+    max-width: none;
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  table.stacked td.num {
+    text-align: left;
+  }
+  table.stacked td:first-child {
+    font-size: 16px;
+  }
+  table.stacked td[data-label] {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 12px;
+  }
+  table.stacked td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  table.stacked td.actions-cell {
+    padding-top: 10px;
+  }
+}
+/* A finger (#746, as decision 788 has it in the app): what is pressed is 44 pixels tall and as far
+   from its neighbour as a finger needs, and a field is set at 16 pixels, under which iOS zooms the
+   page to it. */
+@media (pointer: coarse) {
+  button,
+  .button,
+  td button,
+  td .button,
+  details.set summary,
+  main summary,
+  .side a,
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  td button,
+  td .button {
+    padding: 8px 16px;
+    font-size: 15px;
+  }
+  input[type="text"],
+  input[type="email"],
+  input[type="number"],
+  input[type="search"],
+  input[type="url"],
+  input[type="date"],
+  form.inline input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  form.inline input[type="number"] {
+    width: 5.5rem;
+  }
+  main summary {
+    padding: 11px 0;
+  }
+  label:has(> input[type="checkbox"], > input[type="radio"]) {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .side a {
+    padding: 8px 14px;
+  }
+  p:has(> a.alone) {
+    /* The letters of a heading under it reach over its line. */
+    margin: 0 0 6px;
+  }
+  /* A link that stands by itself; one in a sentence is text. */
+  a.alone,
+  a.address,
+  .pager a,
+  .needs a,
+  .stat > a,
+  td > a,
+  td > strong > a,
+  th > a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 /* The audit log: a change in words, and behind it the record as it is stored (#755). */
 .stored summary {

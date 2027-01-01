@@ -4,6 +4,7 @@ import { AppVersionsPage } from "../app-versions";
 import { library, type PortalEnv } from "../auth";
 import { doneAt } from "../done";
 import { need, page, statusOf, typedIn } from "../route";
+import { isSure, NOT_SURE } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -20,7 +21,12 @@ routes.get("/iphone-app", async (c) =>
 routes.post("/iphone-app", async (c) => {
   const form = await typedIn(c);
   const api = library(c.env);
-  const set = need(await api.setOldestApp(c.var.token, form.oldest ?? ""));
+  const oldest = (form.oldest ?? "").trim();
+  // Serving every version shuts nobody out, so it asks for no tick.
+  const set =
+    oldest && !isSure(form)
+      ? ({ error: NOT_SURE, kind: "refused" } as const)
+      : need(await api.setOldestApp(c.var.token, oldest));
   if (!isFailed(set)) return c.redirect(doneAt("/iphone-app", "oldest-set"), 303);
   const versions = need(await api.appVersions(c.var.token));
   return page(
