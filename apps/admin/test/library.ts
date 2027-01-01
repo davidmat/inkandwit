@@ -878,7 +878,7 @@ export class Library implements AdminApi {
   }
   async repeatSharedRemovals(token: string) {
     return this.#call(token, "repeatSharedRemovals", [], () =>
-      this.shared ? { told: 3 } : { error: "Shared work does not answer. Try again later." },
+      this.shared ? { told: 3 } : no("away", "Shared work does not answer. Try again later."),
     );
   }
   async models(token: string) {
