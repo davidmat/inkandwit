@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en" vocab="https://schema.org/" data-area="blog" data-page="/blog/2013/03/use-mathml-today-with-css-fallback/" data-inputpath="blog/2013/03/use-mathml-today-with-css-fallback/index.md" class="post-page use-disqus supports-atproperty supports-registerproperty" style="--scrolltop: 0;"><head>
+	<meta charset="UTF-8"><title>
+		Use MathML today, with CSS fallback! • Lea Verou</title>
+	<meta property="og:title" content="
+		Use MathML today, with CSS fallback! • Lea Verou">
+	<meta name="twitter:title" content="
+		Use MathML today, with CSS fallback! • Lea Verou">
+
+	<link rel="shortcut icon" href="../../../../mark.svg">
+	<link rel="canonical" href="https://lea.verou.me/blog/2013/03/use-mathml-today-with-css-fallback/">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<meta name="author" content="Lea Verou">
+	
+
+	
+
+	<link rel="stylesheet" href="../../../../assets/style.css">
+	
+
+	<link rel="alternate" type="application/atom+xml" title="Lea Verou • Feed" href="../../../../feed.xml">
+	<script src="../../../../assets/global.js" type="module"></script>
+
+	<meta property="og:type" content="article">
+		<meta property="article:author" content="Lea Verou">
+		<meta property="article:published_time" content="2013-03-21">
+			
+
+		<meta property="article:tag" content="Blog"><meta property="article:tag" content="Tips"><meta property="article:tag" content="CSS"><meta property="article:tag" content="Fallback"><meta property="article:tag" content="Mathml">
+
+	
+	
+
+	
+
+	
+<script src="https://leaverou.disqus.com/embed.js" data-timestamp="1798817638769"></script><script src="https://leaverou.disqus.com/count-data.js?1=2041%20https%3A%2F%2Flea.verou.me%2F%3Fp%3D2041"></script><script async="" id="dsq_recs_scr" src="https://leaverou.disqus.com/recommendations.js"></script><script src="https://c.disquscdn.com/next/embed/alfie_v4.63f1ab6d6b9d5807dc0c94ef3fe0b851.js" async="" charset="UTF-8"></script><script src="https://d-code.liadm.com/did-0049.min.js" async="" charset="UTF-8"></script></head>
+<body class="language-css ">
+
+<header class="monitor-in-view in-view">
+	<div class="site-meta">
+		<a href="../../../../" class="site-logo">
+			<img property="image" src="../../../../mark.svg" alt="">
+			<span class="site-title" title="Life at the bleeding edge (of the Web)">
+				Lea Verou<span class="phd">, PhD</span>
+			</span>
+		</a>
+		<div class="social gt-md"><a class="twitter" href="http://twitter.com/leaverou" target="_blank" rel="me" aria-label="Twitter" style="--color: #1DA1F2"><i class="icon" style="--icon: var(--icon-twitter)"></i></a><a class="github" href="https://github.com/leaverou" target="_blank" rel="me" aria-label="GitHub" style="--color: #333"><i class="icon" style="--icon: var(--icon-github)"></i></a><a class="bluesky" href="https://bsky.app/profile/lea.verou.me" target="_blank" rel="me" aria-label="BlueSky" style="--color: #1DA1F2"><i class="icon" style="--icon: var(--icon-bluesky)"></i></a><a class="mastodon" href="https://front-end.social/@leaverou" target="_blank" rel="me" aria-label="Mastodon" style="--color: rgb(99 100 255)"><i class="icon" style="--icon: var(--icon-mastodon)"></i></a><a class="linkedin" href="https://www.linkedin.com/in/leaverou/" target="_blank" rel="me" aria-label="LinkedIn" style="--color: #0A66C2"><i class="icon" style="--icon: var(--icon-linkedin-in)"></i></a><a class="dribbble" href="https://dribbble.com/leaverou" target="_blank" rel="me" aria-label="Dribbble" style="--color: #ea4c89"><i class="icon" style="--icon: var(--icon-dribbble)"></i></a>
+</div>
+		<nav class="gt-md">
+
+
+
+<a href="/./">Home</a>
+
+
+
+
+<a href="/blog/" class="selected">Blog</a>
+
+
+
+
+<a href="/consulting/">Consulting</a>
+
+
+
+
+<a href="/specs/">Specs</a>
+
+
+
+
+<a href="/projects/">Open Source</a>
+
+
+
+
+<a href="/speaking/">Speaking</a>
+
+
+
+
+<a href="/publications/">Publications</a>
+
+
+
+
+<a href="/press/">Press</a>
+
+
+
+
+<a href="/about/">About</a>
+
+
+
+
+</nav>
+		<a href="#nav" class="🍔 lt-md icon" style="--icon: var(--icon-burger-solid)"></a>
+	</div>
+	<div class="page-meta">
+		
+			<h1>
+				<span property="name">
+					
+						Use MathML today, with CSS fallback!
+					
+				</span>
+			</h1>
+		
+		
+		
+		<div class="meta">
+			
+	
+	
+	
+
+	<time class="metabit dt-published" datetime="2013-03-21">21 March 2013</time>
+
+	
+
+	
+	<span class="metabit reading-time" title="606 words">2 min read</span>
+
+	<span class="metabit disqus-comment-count comment-count" data-disqus-identifier="2041 https://lea.verou.me/?p=2041">28</span>
+	<script id="dsq-count-scr" src="https://leaverou.disqus.com/count.js" async=""></script>
+
+	
+
+<span class="metabit broken-page">
+	<a href="https://github.com/leaverou/blog/issues/new?template=broken-page.yml&amp;amp;amp;title=Broken%20page:%20Use%20MathML%20today%2C%20with%20CSS%20fallback!&amp;amp;amp;url=https://lea.verou.me/blog/2013/03/use-mathml-today-with-css-fallback/&amp;amp;oldurl=https://lea0.verou.me/2013/03/use-mathml-today-with-css-fallback/" target="_blank">Report broken page</a>
+</span>
+
+		</div>
+		
+	</div>
+</header>
+
+<main>
+
+
+
+
+
+
+
+
+
+
+
+<div class="metabit tags">
+	
+	
+
+
+<a href="/blog/tags/css" title="aka CSS3, 74 posts with this tag" class="tag">
+CSS</a>, 
+	
+	
+
+
+<a href="/blog/tags/tips" title="53 posts with this tag" class="tag">
+Tips</a>, 
+	
+	
+
+
+<a href="/blog/tags/fallback" title="2 posts with this tag" class="tag">
+Fallback</a>, 
+	
+	
+
+
+<span class="tag orphan" title="Only one post with this tag">Mathml</span>
+	
+</div>
+
+
+
+<p>These days, I’m working on the slides for <a href="http://lea.verou.me/speaking">my next talk</a>, “The humble border-radius”. It will be about how much work is put into CSS features that superficially look as simple as border-radius, as well as what advances are in store for it in <a href="http://dev.w3.org/csswg/css4-background">CSS Backgrounds &amp; Borders 4</a> (of which I’m an editor). It will be fantastic and you should come, but this post is not about my talk.</p>
+<p>As you may know, my slides <a href="http://github.com/LeaVerou/CSSS">are made with HTML, CSS &amp; JavaScript</a>. At some point, I wanted to insert an equation to show how border-top-left-radius (as an example) shrinks proportionally when the sum of radii on the top side exceeds the width of the element. I don’t like LaTeX because it produces bitmap images that don’t scale and is inaccessible. The obvious open standard to use was <a href="http://www.w3.org/TR/MathML/">MathML</a>, and it can even be directly embedded in HTML5 without all the XML cruft, just like SVG. I had never written MathML before, but after a bit of reading and poking around existing samples, I managed to write the following MathML code:</p>
+<pre class="language-markup" tabindex="0"><code class="language-markup"><span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>math</span> <span class="token attr-name">display</span><span class="token attr-value"><span class="token punctuation attr-equals">=</span><span class="token punctuation">"</span>block<span class="token punctuation">"</span></span><span class="token punctuation">&gt;</span></span>
+    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mrow</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>msub</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>r<span class="token entity named-entity" title="′">&amp;prime;</span><span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>top-left<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>msub</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span>=<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>min<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span>(<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>msub</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>r<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mrow</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>top-left<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mrow</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>msub</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span>,<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>width<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span><span class="token entity named-entity" title="×">&amp;times;</span><span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mfrac</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mrow</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>msub</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>r<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>top-left<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>msub</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mrow</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mrow</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>msub</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>r<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>top-left<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>msub</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span>+<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>msub</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>r<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mi</span><span class="token punctuation">&gt;</span></span>top-right<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mi</span><span class="token punctuation">&gt;</span></span>
+                <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>msub</span><span class="token punctuation">&gt;</span></span>
+            <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mrow</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mfrac</span><span class="token punctuation">&gt;</span></span>
+        <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>mo</span><span class="token punctuation">&gt;</span></span>)<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mo</span><span class="token punctuation">&gt;</span></span>
+    <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>mrow</span><span class="token punctuation">&gt;</span></span>
+<span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>math</span><span class="token punctuation">&gt;</span></span></code></pre>
+<p>I was very proud of myself. My first MathML equation! It’s actually pretty simple when you get the hang of it: <code class="language-css">&lt;mi&gt;</code> is for identifiers, <code class="language-css">&lt;mo&gt;</code> for operators and those are used everywhere. For more complex stuff, there’s <code class="language-css">&lt;mfrac&gt;</code> for fractions (along with <code class="language-css">&lt;mrow&gt;</code> to denote the rows), <code class="language-css">&lt;msqrt&gt;</code> for square roots and so on.</p>
+<p>It looked very nice on Firefox, especially after I applied Cambria Math to it instead of the default Times-ish font:</p>
+<p><a href="images/mathml-firefox.png"><img src="images/mathml-firefox.png" alt="MathML native support in Firefox"></a> <a href="images/mathml-chrome-withcss.png"></a></p>
+<p>However, I soon realized that as awesome as MathML might be, <a href="http://docs.webplatform.org/wiki/mathml#Compatibility">not not all browsers had seen the light</a>. IE10 and Chrome are the most notable offenders. It looked like an unreadable mess in Chrome:</p>
+<p><a href="images/mathml-chrome-nocss.png"><img src="images/mathml-chrome-nocss.png" alt="MathML in Chrome, with no CSS fallback"></a></p>
+<p>There are libraries to make it work cross-browser, the most popular of which is <a href="http://www.mathjax.org/">MathJax</a>. However, this was pretty big for my needs, I just wanted <strong>one</strong> simple equation in <strong>one</strong> goddamn slide. It would be like using a chainsaw to cut a slice of bread!</p>
+<p>The solution I decided to go with was to use <a href="http://modernizr.com">Modernizr</a> to detect MathML support, since apparently <a href="https://github.com/Modernizr/Modernizr/blob/master/feature-detects/mathml.js">it’s not simple at all</a>. Then, I used the <code class="language-css">.no-mathml</code> class in conjunction with selectors that target the MathML elements, to mimic proper styling with simple CSS. It’s not a complete CSS library by any means, I just covered what I needed for that particular equation and tried to write it in a generic way, so that if I need it in future equations, I only have to <em>add</em> rules. Here’s a screenshot of the result in Chrome:</p>
+<p><a href="images/mathml-chrome-withcss.png"><img src="images/mathml-chrome-withcss.png" alt="MathML in Chrome with CSS fallback"></a></p>
+<p>It doesn’t look as good as Firefox, but it’s decent. You can see the CSS rules I used in the following Dabblet:</p>
+<iframe src="https://dabblet.com/gist/5214646" height="500" width="100%"></iframe>
+<p>Obviously it’s not a complete MathML-to-CSS library, if one is even possible, but it works well for my use case. If I have to use more MathML features, I’d write more CSS rules. The intention of this post is not to provide a CSS framework to use as a MathML fallback, but to show you a solution you could adapt to your needs. Hope it helps!</p>
+
+
+<footer>
+	
+	<div class="row centered post-ctas">
+		<h2 class="h3">Enjoyed this post?</h2>
+		<div class="cta-container">
+			<small>Want more like it?</small>
+			<a href="https://ko-fi.com/leaverou" target="_blank" class="cta large sponsor">Pay what you want</a>
+		</div>
+		<div class="cta-container">
+			<small>Something resonated?</small>
+			<a href="/consulting/" class="cta large work-with-me secondary">Work with me</a>
+		</div>
+	</div>
+	
+	<div class="meta">
+
+<span class="metabit broken-page">
+	<a href="https://github.com/leaverou/blog/issues/new?template=broken-page.yml&amp;amp;amp;title=Broken%20page:%20Use%20MathML%20today%2C%20with%20CSS%20fallback!&amp;amp;amp;url=https://lea.verou.me/blog/2013/03/use-mathml-today-with-css-fallback/&amp;amp;oldurl=https://lea0.verou.me/2013/03/use-mathml-today-with-css-fallback/" target="_blank">Report broken page</a>
+</span>
+
+			
+			
+	
+	
+	
+	
+
+
+<div class="metabit tags">
+	
+	
+
+
+<a href="/blog/tags/css" title="aka CSS3, 74 posts with this tag" class="tag">
+CSS</a>, 
+	
+	
+
+
+<a href="/blog/tags/tips" title="53 posts with this tag" class="tag">
+Tips</a>, 
+	
+	
+
+
+<a href="/blog/tags/fallback" title="2 posts with this tag" class="tag">
+Fallback</a>, 
+	
+	
+
+
+<span class="tag orphan" title="Only one post with this tag">Mathml</span>
+	
+</div>
+
+
+	<a href="https://github.com/LeaVerou/blog/edit/main/2013/03/use-mathml-today-with-css-fallback/index.md" class="metabit edit-page">Edit post on GitHub</a>
+
+		
+	</div>
+
+	
+		
+		
+		
+		<div class="prev-next">
+			<a href="/blog/2013/03/ios-6-switch-style-checkboxes-with-pure-css/" class="prev">iOS 6 switch style checkboxes with pure CSS</a>
+			<a href="/blog/2013/03/easily-center-text-vertically-with-svg/" class="next">Easily center text vertically, with SVG!</a>
+		</div>
+		
+	
+</footer>
+
+
+
+
+
+<div id="disqus_recommendations" style="margin-bottom: 12px;"><iframe id="dsq-app277" name="dsq-app277" allowtransparency="true" frameborder="0" scrolling="no" tabindex="0" title="Disqus" allow="autoplay 'src' https://www.youtube.com https://youtube.com https://m.youtube.com https://youtu.be https://www.youtube-nocookie.com" width="100%" src="https://disqus.com/recommendations/?base=default&amp;f=leaverou&amp;t_u=https%3A%2F%2Flea.verou.me%2Fblog%2F2013%2F03%2Fuse-mathml-today-with-css-fallback%2F&amp;t_d=%0A%09%09%09%09%0A%09%09%09%09%09%0A%09%09%09%09%09%09Use%20MathML%20today%2C%20with%20CSS%20fallback!%0A%09%09%09%09%09%0A%09%09%09%09%0A%09%09%09&amp;t_t=%0A%09%09%09%09%0A%09%09%09%09%09%0A%09%09%09%09%09%09Use%20MathML%20today%2C%20with%20CSS%20fallback!%0A%09%09%09%09%09%0A%09%09%09%09%0A%09%09%09#version=485da9e707bd1933b8ee13823842fdd3" style="width: 100% !important; border-width: medium !important; border-style: none !important; border-color: currentcolor !important; border-image: none !important; overflow: hidden !important; height: 270px !important; display: inline !important; box-sizing: border-box !important;" horizontalscrolling="no" verticalscrolling="no"></iframe></div><div id="disqus_thread"><iframe id="dsq-app8488" name="dsq-app8488" allowtransparency="true" frameborder="0" scrolling="no" tabindex="0" title="Disqus" allow="autoplay 'src' https://www.youtube.com https://youtube.com https://m.youtube.com https://youtu.be https://www.youtube-nocookie.com" width="100%" src="https://disqus.com/embed/comments/?base=default&amp;f=leaverou&amp;t_i=2041%20https%3A%2F%2Flea.verou.me%2F%3Fp%3D2041&amp;t_u=https%3A%2F%2Flea.verou.me%2F2013%2F03%2Fuse-mathml-today-with-css-fallback%2F&amp;t_d=%0A%09%09%09%09%0A%09%09%09%09%09%0A%09%09%09%09%09%09Use%20MathML%20today%2C%20with%20CSS%20fallback!%0A%09%09%09%09%09%0A%09%09%09%09%0A%09%09%09&amp;t_t=%0A%09%09%09%09%0A%09%09%09%09%09%0A%09%09%09%09%09%09Use%20MathML%20today%2C%20with%20CSS%20fallback!%0A%09%09%09%09%09%0A%09%09%09%09%0A%09%09%09&amp;s_o=default#version=97cdf0ae0b81b2ff4e1edb1a65f0b613" style="width: 1px !important; min-width: 100% !important; border-width: medium !important; border-style: none !important; border-color: currentcolor !important; border-image: none !important; overflow: hidden !important; height: 5526px !important;" horizontalscrolling="no" verticalscrolling="no"></iframe></div>
+<script>
+	/**
+	 *  RECOMMENDED CONFIGURATION VARIABLES: EDIT AND UNCOMMENT
+	 *  THE SECTION BELOW TO INSERT DYNAMIC VALUES FROM YOUR
+	 *  PLATFORM OR CMS.
+	 *
+	 *  LEARN WHY DEFINING THESE VARIABLES IS IMPORTANT:
+	 *  https://disqus.com/admin/universalcode/#configuration-variables
+	 */
+
+	var disqus_config = function () {
+		// Replace PAGE_URL with your page's canonical URL variable
+		this.page.url = 'https://lea.verou.me/2013/03/use-mathml-today-with-css-fallback/';
+
+		// Replace PAGE_IDENTIFIER with your page's unique identifier variable
+		this.page.identifier = "2041 https://lea.verou.me/?p=2041";
+	};
+
+	(function() {  // REQUIRED CONFIGURATION VARIABLE: EDIT THE SHORTNAME BELOW
+		var d = document, s = d.createElement('script');
+
+		// IMPORTANT: Replace EXAMPLE with your forum shortname!
+		s.src = 'https://leaverou.disqus.com/embed.js';
+
+		s.setAttribute('data-timestamp', +new Date());
+		(d.head || d.body).appendChild(s);
+	})();
+</script>
+
+
+
+
+</main>
+
+<footer>
+	<section class="social">
+		<h4>Social Me</h4><a class="twitter" href="http://twitter.com/leaverou" target="_blank" rel="me" aria-label="Twitter" style="--color: #1DA1F2"><i class="icon" style="--icon: var(--icon-twitter)"></i></a><a class="github" href="https://github.com/leaverou" target="_blank" rel="me" aria-label="GitHub" style="--color: #333"><i class="icon" style="--icon: var(--icon-github)"></i></a><a class="bluesky" href="https://bsky.app/profile/lea.verou.me" target="_blank" rel="me" aria-label="BlueSky" style="--color: #1DA1F2"><i class="icon" style="--icon: var(--icon-bluesky)"></i></a><a class="mastodon" href="https://front-end.social/@leaverou" target="_blank" rel="me" aria-label="Mastodon" style="--color: rgb(99 100 255)"><i class="icon" style="--icon: var(--icon-mastodon)"></i></a><a class="linkedin" href="https://www.linkedin.com/in/leaverou/" target="_blank" rel="me" aria-label="LinkedIn" style="--color: #0A66C2"><i class="icon" style="--icon: var(--icon-linkedin-in)"></i></a><a class="dribbble" href="https://dribbble.com/leaverou" target="_blank" rel="me" aria-label="Dribbble" style="--color: #ea4c89"><i class="icon" style="--icon: var(--icon-dribbble)"></i></a>
+</section>
+	<nav id="nav">
+		<h4>About me</h4>
+		
+
+
+
+<a href="/./">Home</a>
+
+
+
+
+<a href="/blog/" class="selected">Blog</a>
+
+
+
+
+<a href="/consulting/">Consulting</a>
+
+
+
+
+<a href="/specs/">Specs</a>
+
+
+
+
+<a href="/projects/">Open Source</a>
+
+
+
+
+<a href="/speaking/">Speaking</a>
+
+
+
+
+<a href="/publications/">Publications</a>
+
+
+
+
+<a href="/press/">Press</a>
+
+
+
+
+<a href="/about/">About</a>
+
+
+
+
+<a href="https://github.com/leaverou/lea.verou.me" target="&quot;_blank&quot;">Repo</a>
+
+
+
+	</nav>
+
+	<small>
+		<a href="../../../../credits/#licensing" title="Licensing details" class="copyright">©2009–2026 Lea Verou</a>
+		<span class="credits">Powered by <a href="https://11ty.dev/">Eleventy</a>, <a href="https://netlify.com">Netlify</a>, and <a href="../../../../credits/">more</a></span>
+		<a href="#" class="to-top">
+			<span class="long-text">To the top</span>
+			<span class="short-text">Up</span>
+			<span class="arrow" aria-hidden="true">↑</span>
+		</a>
+	</small>
+</footer>
+
+
+
+<script async="" id="netlify-rum-container" src="/.netlify/scripts/rum" data-netlify-rum-site-id="93948a06-0877-4861-a637-9910c89f6436" data-netlify-deploy-branch="main" data-netlify-deploy-context="production" data-netlify-cwv-token="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzaXRlX2lkIjoiOTM5NDhhMDYtMDg3Ny00ODYxLWE2MzctOTkxMGM4OWY2NDM2IiwiYWNjb3VudF9pZCI6IjU4ZjMzNmVjYzRkOWNjNDhmMmZiYzAwZSIsImRlcGxveV9pZCI6IjZiMzYzNjg2OTQyY2VmYTM1Mzc3NmRjMSIsImlzcyI6Im5ldGxpZnkifQ.Fwi-SWG92ynWX1CtpsgZ0LqlRb3-OJRT1mO3NvMiQi0"></script>
+<iframe style="display: none;"></iframe><iframe style="display: none;"></iframe><iframe id="li_sync_frame" title="data" src="https://i.liadm.com/sync-container?duid=8592afb1233d--01mb8y5vhjdhrzrakd01yybm9s&amp;ds=did-0049&amp;euns=1&amp;s=&amp;version=v3.21.0&amp;cd=.verou.me&amp;pv=bd76da9a-7d11-4aa1-a62d-f3d27d6c950f" style="opacity: 0; width: 0px; height: 0px; border: 0px; position: absolute; top: 0px; left: 0px; z-index: -1000;"></iframe></body></html>
