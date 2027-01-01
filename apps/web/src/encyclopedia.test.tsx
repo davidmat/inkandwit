@@ -147,8 +147,8 @@ const PAGE: Page = {
   notes: [note],
   comments: [comment],
   revisions: [
-    { revision: 2, cause: "comment", activityId: "a2", createdAt: 2 },
-    { revision: 1, cause: "compile", activityId: "a1", createdAt: 1 },
+    { revision: 2, cause: "comment", activityId: "a2", reason: null, createdAt: 2 },
+    { revision: 1, cause: "compile", activityId: "a1", reason: null, createdAt: 1 },
   ],
   item: null,
   topicItems: [],

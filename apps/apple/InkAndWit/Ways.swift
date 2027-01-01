@@ -20,6 +20,8 @@ final class Doorbell {
     /// What the Librarian is asked, when Siri or a shortcut took the question.
     private(set) var question: String?
 
+    func search(for words: String) { search = SearchAsk(words: words) }
+
     func ask(_ question: String) {
         self.question = question
         way = .ask
@@ -37,6 +39,7 @@ final class Doorbell {
         place = nil
         search = nil
         question = nil
+        words = nil
     }
 }
 

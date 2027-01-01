@@ -2,6 +2,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import { contentText } from "@library/reader";
 import type {
+  ActivityList,
   Block,
   CardList,
   ChatHistory,
@@ -17,8 +18,10 @@ import type {
   ItemMedia,
   ItemReportState,
   ItemsOfTopic,
+  LibrarianRunList,
   Link,
   LinkList,
+  MyInvites,
   OwnerMemoryList,
   Page,
   PageList,
@@ -311,6 +314,7 @@ export const DEMO = {
     "/sources/make": F.MADE,
     "/bulletin": { cards: [...F.CARDS, F.QUOTED_CARD], next: null } satisfies CardList,
     "/bulletin?history=true": { cards: F.PAST_CARDS, next: null } satisfies CardList,
+    "/activity": { activities: F.ACTIVITY, next: null } satisfies ActivityList,
     "/chat": { messages: F.CHAT, keepDays: 7 } satisfies ChatHistory,
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,
@@ -330,6 +334,8 @@ export const DEMO = {
     "/items?limit=200&view=deleted": { items: F.DELETED, next: null } satisfies ItemList,
     "/pitches": { pitches: F.PITCHES } satisfies PitchList,
     "/drafts": { drafts: F.DRAFTS } satisfies DraftList,
+    "/invites": F.MY_INVITES satisfies MyInvites,
+    "/librarian/runs": F.LIBRARIAN_RUNS satisfies LibrarianRunList,
     "/membership": F.MEMBERSHIP,
     "/push/key": { publicKey: null, apps: true } satisfies PushKey,
     "/push/devices": { devices: [] } satisfies PushDeviceList,

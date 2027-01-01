@@ -411,6 +411,16 @@ const bridge = {
     return Boolean(mark);
   },
 
+  /** Brings a heading of an Encyclopedia page to the top, by its place among them. */
+  heading(index: number): void {
+    const heading = text.querySelectorAll<HTMLElement>("h2")[index];
+    if (!page || !heading) return;
+    // Who listens to the page goes on from there too.
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start", behavior: isStill() ? "auto" : "smooth" });
+  },
+
   /** Pauses what plays in the text: something else in the app began. */
   pause(): void {
     for (const media of text.querySelectorAll<HTMLMediaElement>("audio, video")) media.pause();

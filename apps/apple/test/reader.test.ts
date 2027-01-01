@@ -29,6 +29,7 @@ type Bridge = {
     region(on: boolean): void;
     play(id: string, at: number, src: string | null): boolean;
     foot(name: string | null): void;
+    heading(index: number): void;
     said(second: number | null): void;
     passages(): { passages: Passage[]; at: number };
     reading(passage: { start: number; end: number } | null): void;
@@ -330,6 +331,21 @@ it("hands a video of YouTube, a line of a transcript and a picture to Swift", as
     await page.evaluate((src) => (window as unknown as Bridge).inkAndWit.play("h", 30, src), src),
   ).toBe(true);
   expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
+});
+
+it("brings a heading of an Encyclopedia page to the top", async () => {
+  const demo = JSON.parse((await file("Demo/demo.json")).toString());
+  const { title, body, citations } = demo.answers["/pages/pg2"];
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await draw({ title, page: { body, citations } });
+  const heading = page.locator("#text h2").nth(1);
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.heading(1));
+  expect(await heading.evaluate((it) => it.getBoundingClientRect().top)).toBeCloseTo(16, 0);
+  expect(await heading.evaluate((it) => it === document.activeElement)).toBe(true);
+  // One that is not there leaves the page where it is.
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.heading(99));
+  expect(await heading.evaluate((it) => it.getBoundingClientRect().top)).toBeCloseTo(16, 0);
+  await page.emulateMedia({ reducedMotion: null });
 });
 
 it("hands a picture of an entry and a figure of an Encyclopedia page to Swift", async () => {

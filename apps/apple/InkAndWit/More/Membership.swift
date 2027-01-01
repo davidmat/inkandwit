@@ -70,19 +70,24 @@ final class MembershipModel {
     }
 }
 
-/// The account's own affairs, which the member sees to in the web app, and our public pages.
+/// The member's invitations and the Librarian's runs, the account's own affairs, which the member
+/// sees to in the web app, and our public pages.
 struct MembershipScreen: View {
     /// By their names in the web app.
     private static let onTheWeb = [
         ("account", "Your e-mail address and ways to sign in"),
         ("data", "Your data"),
-        ("invitations", "Invitations"),
         ("connections", "Extension and assistants"),
-        ("runs", "The Librarian’s runs"),
     ]
 
     var body: some View {
         List {
+            Section {
+                ForEach([MorePlace.invitations, .runs], id: \.self) { place in
+                    NavigationLink(value: place) { Text(place.words) }
+                }
+            }
+            .raisedRows()
             Section {
                 ForEach(Self.onTheWeb, id: \.0) { id, words in
                     WebRow(words, Self.address(id))

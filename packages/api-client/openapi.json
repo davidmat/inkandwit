@@ -6684,6 +6684,12 @@
               "null"
             ]
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "number"
           }
@@ -6692,6 +6698,7 @@
           "revision",
           "cause",
           "activityId",
+          "reason",
           "createdAt"
         ],
         "additionalProperties": false

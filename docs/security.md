@@ -65,7 +65,7 @@ It names no site in its manifest and reads a page only when its member presses t
 
 ### The iPhone app
 
-It signs in on the web app's own page and gets a session of its own, a bearer token kept in that phone's Keychain and listed in Membership, which opens no change to the account (`app-sign-in.test.ts`). The code that comes back to the app works once, for two minutes, and only with the secret of the app that asked, so another app that claims the same address scheme gains nothing. The page the reader draws in never holds the session, and its content policy lets it call no API ([The iPhone app](apple-app.md)).
+It signs in on the web app's own page and gets a session of its own, a bearer token kept in that phone's Keychain and listed in Membership, which opens no change to the account; it can send the member's invitations, within their supply and the day's limit (decision 1452, `app-sign-in.test.ts`). The code that comes back to the app works once, for two minutes, and only with the secret of the app that asked, so another app that claims the same address scheme gains nothing. The page the reader draws in never holds the session, and its content policy lets it call no API ([The iPhone app](apple-app.md)).
 
 Its share sheet reads only what a member shares with it, and reaches the same session through a Keychain group of the app's own. A link shared without a connection waits in the app's own folder on the phone, under the member who shared it: nobody else who signs in there gets it, and signing out deletes it (`ShareTests.swift`).
 

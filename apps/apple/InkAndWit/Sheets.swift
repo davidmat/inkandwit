@@ -32,6 +32,7 @@ struct AccountSheet: View {
                     }
                     Section(named: "Settings") {
                         ForEach(membership.parts) { row(.part($0)) }
+                        row(.phone)
                     }
                     Section {
                         row(.membership)

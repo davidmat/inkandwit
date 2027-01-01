@@ -108,6 +108,7 @@ extension Item {
 
 extension String {
     nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    nonisolated var firstLarge: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// Why a page or a feed was not read, without the number a site answered with, which says nothing to a reader.

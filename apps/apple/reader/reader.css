@@ -88,6 +88,10 @@ body {
   line-height: var(--leading);
 }
 /* An Encyclopedia page is the Librarian's: its text is set as the article's, its numbers are not. */
+#text.page h2 {
+  scroll-margin-top: 16px;
+  outline: none;
+}
 #text.page :is(p, ul) {
   margin: 0 0 1em;
   overflow-wrap: break-word;

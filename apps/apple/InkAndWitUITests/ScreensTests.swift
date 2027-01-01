@@ -172,6 +172,7 @@ final class ScreensTests: XCTestCase {
             ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Delete your account"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
+            ("invitations", "sam@example.com"), ("runs", "Pages written"), ("phone", "Read ahead"),
         ] {
             let more = open(["-more", place], dark: dark)
             XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
@@ -736,6 +737,41 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.navigationBars["Correct"].waitForExistence(timeout: 15))
     }
 
+    func testAnInvitationIsSentAndWithdrawn() {
+        let app = open(["-more", "invitations"])
+        let field = app.textFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Send invitation"].isEnabled)
+        field.tap()
+        field.typeText("lea@example.com")
+        app.buttons["Send invitation"].tap()
+        let row = text(app, "lea@example.com, Open until")
+        XCTAssert(row.waitForExistence(timeout: 15), "the invitation is not in the list")
+        XCTAssert(text(app, "You have no invitations left.").exists)
+        row.swipeLeft()
+        app.buttons["Withdraw"].firstMatch.tap()
+        XCTAssert(text(app, "lea@example.com, Withdrawn").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "You have 1 invitation left.").exists)
+    }
+
+    func testWhatIsKeptOnThePhoneIsRemoved() {
+        let app = open(["-more", "phone"])
+        let remove = app.buttons["Remove kept files"].firstMatch
+        XCTAssert(remove.waitForExistence(timeout: 60))
+        // The demo library reads its texts ahead as the app opens.
+        let isThere = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: remove)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [isThere], timeout: 60), .completed, "what came is not counted")
+        remove.tap()
+        XCTAssert(text(app, "Remove what is kept on this").waitForExistence(timeout: 15))
+        sleep(1)
+        // The button behind the question has the same name, and cannot be pressed now.
+        app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex
+            .first(where: \.isHittable)?.tap()
+        XCTAssert(text(app, "Removed.").waitForExistence(timeout: 15))
+        XCTAssertFalse(remove.isEnabled)
+    }
+
     func testAnInterestIsAddedAsARow() {
         let app = open(["-more", "librarian"])
         let field = app.descendants(matching: .any)
@@ -774,6 +810,56 @@ final class ScreensTests: XCTestCase {
         picture("encyclopedia-kind", dark: false)
         all.tap()
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+    }
+
+    func testWhatTheLibrarianChangedIsReadAndTakenBack() {
+        let app = open(["-place", "librarian"])
+        XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
+        let changes = app.buttons["What the Librarian changed"]
+        for _ in 0..<12 where !(changes.exists && changes.isHittable) { app.swipeUp() }
+        changes.tap()
+        XCTAssert(app.navigationBars["Changes"].waitForExistence(timeout: 15))
+        let archived = text(app, "Archived “Ten predictions for the browser in 2027”")
+        XCTAssert(archived.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("changes", dark: false)
+        // A morning of one page's upkeep is one row, which opens.
+        text(app, "10 times").tap()
+        XCTAssert(text(app, "Revised “Agent scaffolding” (Planning)").waitForExistence(timeout: 15))
+        picture("changes-open", dark: false)
+        archived.swipeLeft()
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssert(text(app, "Undone: Archived").waitForExistence(timeout: 15))
+        picture("changes-undone", dark: false)
+    }
+
+    func testAPageShowsItsContentsAndItsRevisions() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI agents'")).firstMatch
+        for _ in 0..<6 where !(page.exists && page.isHittable) { app.swipeUp() }
+        page.tap()
+        let contents = app.buttons["Contents"]
+        XCTAssert(contents.waitForExistence(timeout: 60))
+        sleep(2)
+        contents.tap()
+        sleep(1)
+        picture("page-contents", dark: false)
+        let heading = app.buttons["How they are built"].firstMatch
+        XCTAssert(heading.waitForExistence(timeout: 15))
+        heading.tap()
+        // The title has gone up, so the bar says it.
+        XCTAssert(app.navigationBars["AI agents"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("page-heading", dark: false)
+
+        app.buttons["Details"].tap()
+        let revisions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Revisions'"))
+            .firstMatch
+        XCTAssert(text(app, "Your notes").waitForExistence(timeout: 15))
+        for _ in 0..<20 where !(revisions.exists && revisions.isHittable) { app.swipeUp() }
+        revisions.tap()
+        XCTAssert(text(app, "Two sections said the same").waitForExistence(timeout: 15))
+        picture("page-revisions", dark: false)
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {

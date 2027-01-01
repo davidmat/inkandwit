@@ -108,10 +108,11 @@ final class Standing {
 }
 
 extension LibraryPlace {
-    /// The id of what it shows; the cards that left the board have none.
+    /// The id of what it shows; the cards that left the board have none, nor has the log of changes as a whole.
     var id: String {
         switch self {
         case .item(let id, _), .page(let id), .entry(let id), .collection(let id): id
+        case .changes(let id): id ?? ""
         case .history: ""
         }
     }
@@ -133,7 +134,7 @@ extension LibraryPlace {
         // Kept when they were opened (decision 1110), and let go when the API no longer has them.
         case .page(let id): kept.last("page:\(id)", as: Page.self) != nil
         case .collection(let id): kept.last("collection:\(id)", as: CollectionDetail.self) != nil
-        case .history: true
+        case .history, .changes: true
         }
     }
 }
