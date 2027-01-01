@@ -32,6 +32,8 @@ export declare function withRoomForDrawings(blocks: Block[], length?: number): B
 export declare function blockWords(blocks: Block[]): number;
 /** Blocks as Markdown to read; links keep their text and lose their address. */
 export declare function blocksToMarkdown(blocks: Block[]): string;
+/** Markdown as canonical blocks. */
+export declare function markdownToBlocks(markdown: string): Block[];
 export declare const EXTRACTOR_VERSION: string;
 
 /** A run of an X post's text; `href` when it is a link (decision 116). */
