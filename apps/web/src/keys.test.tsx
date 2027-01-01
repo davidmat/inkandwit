@@ -72,7 +72,16 @@ describe("the one gate for the app's keys (#864)", () => {
   it("is asked by the shell, the Library and Feeds", async () => {
     const a = api();
     const navigate = vi.fn();
-    const sources = [{ id: "s1", title: "A feed", url: "https://example.com/feed", unreadCount: 0, status: "ok", kind: "rss" }];
+    const sources = [
+      {
+        id: "s1",
+        title: "A feed",
+        url: "https://example.com/feed",
+        unreadCount: 0,
+        status: "ok",
+        kind: "rss",
+      },
+    ];
     a.sources = vi.fn(async () => ({ sources })) as never;
     for (const [what, page, key, happened] of [
       ["the shell", null, "/", () => navigate.mock.calls.length],
