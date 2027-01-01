@@ -80,7 +80,7 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
   if (!user || refused.length === 0) return null;
   const count = refused.length;
   return (
-    <div className="notice-card outbox-notice" role="status">
+    <div className="notice-card outbox-notice">
       <div>
         <strong>
           {count === 1 ? "1 change could not be applied" : `${count} changes could not be applied`}

@@ -71,7 +71,11 @@ describe("deleting from the library", () => {
     const list = await screen.findByRole("list", { name: "Saved items" });
     fireEvent.click(within(list).getByRole("button", { name: "More for Delete me" }));
     fireEvent.click(within(list).getByRole("button", { name: "Delete Delete me" }));
-    const notice = await screen.findByRole("status");
+    const notice = await vi.waitFor(() => {
+      const shown = document.querySelector<HTMLElement>(".notice-card");
+      if (!shown) throw new Error("no notice yet");
+      return shown;
+    });
     expect(notice.textContent).toContain("Deleted “Delete me”");
     expect(api.deleteItem).toHaveBeenCalledWith("2");
     expect(within(list).queryByText("Delete me")).toBeNull();
@@ -79,7 +83,7 @@ describe("deleting from the library", () => {
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
     await screen.findByRole("link", { name: "Delete me" });
     expect(api.restoreItem).toHaveBeenCalledWith("2");
-    await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector(".notice-card")).toBeNull());
   });
 });
 

@@ -14,6 +14,7 @@ import { DropZone } from "./DropZone";
 import { askToAdd, CHANGED, libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { ItemRow, rowTitle } from "./ItemRow";
+import { forPage } from "./keys";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import { Welcome } from "./Setup";
@@ -432,18 +433,6 @@ export function primaryMove(shelf: Shelf) {
   return movesFor(shelf)[0];
 }
 
-/** True when a key press is meant for a field, not a shortcut. */
-function typing(event: KeyboardEvent) {
-  const target = event.target;
-  return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    (target instanceof Element &&
-      !!target.closest("input, textarea, select, [contenteditable='true'], [role='dialog']"))
-  );
-}
-
 /**
  * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
  * (Unread, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
@@ -659,7 +648,7 @@ export function Library({
   // biome-ignore lint/correctness/useExhaustiveDependencies: move reads the latest items.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (typing(event) || !list.current) return;
+      if (!forPage(event) || !list.current) return;
       if (!["j", "k", "e", "a"].includes(event.key)) return;
       const rows = [...list.current.querySelectorAll<HTMLElement>(":scope > li")];
       const inside = rows.findIndex((row) => row.contains(document.activeElement));

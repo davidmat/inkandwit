@@ -30,6 +30,7 @@ import { DataRequestsSection } from "./DataRequests";
 import { DeleteAccountSection } from "./DeleteAccount";
 import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
+import { setShortcuts, useShortcuts } from "./keys";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
@@ -568,6 +569,34 @@ const PERIODICALS_SHORTCUTS: [string, string][] = [
   ["r", "Check for new entries"],
   ["Escape", "Back to the list (on a phone)"],
 ];
+
+/** The shortcuts, with the switch that turns those of one character off (#864). */
+function ShortcutsSection() {
+  const on = useShortcuts();
+  return (
+    <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
+      <h2 id="shortcuts">Keyboard shortcuts</h2>
+      <p className="muted">They work anywhere except while typing in a field.</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(event) => setShortcuts(event.target.checked)}
+        />{" "}
+        <span>
+          Use shortcuts of a single key
+          <small className="muted">
+            Turn them off if speech input or a stray key sets them off. Escape, Enter and the arrow
+            keys still work. Saved on this browser.
+          </small>
+        </span>
+      </label>
+      <ShortcutList shortcuts={SHORTCUTS} />
+      <h3>In Feeds</h3>
+      <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
+    </section>
+  );
+}
 
 function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
   return (
@@ -1156,15 +1185,7 @@ export function MembershipPage({
         <div id="reading-section">
           <ReadingSetting />
         </div>
-        {keys ? (
-          <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
-            <h2 id="shortcuts">Keyboard shortcuts</h2>
-            <p className="muted">They work anywhere except while typing in a field.</p>
-            <ShortcutList shortcuts={SHORTCUTS} />
-            <h3>In Feeds</h3>
-            <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
-          </section>
-        ) : null}
+        {keys ? <ShortcutsSection /> : null}
       </>
     ),
   };
