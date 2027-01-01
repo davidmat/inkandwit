@@ -267,7 +267,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
 /** A page's text is mostly found when a result holds this share of its words. */
 const MOST = 0.5;
 /** Characters of a page the repair model is given at most; a longer page is not repaired. */
-const REPAIR_INPUT_LIMIT = 200_000;
+export const REPAIR_INPUT_LIMIT = 200_000;
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
