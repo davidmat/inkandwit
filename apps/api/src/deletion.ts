@@ -6,7 +6,7 @@
  */
 import type { Item, SyncedEntity } from "@library/schema";
 import { passingPrefix } from "./account-removal";
-import { changeRow } from "./changes";
+import { changeRow, changeRows } from "./changes";
 import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "./library";
 import { addStored } from "./storage";
@@ -176,7 +176,9 @@ export class Deletion {
     const back = { ...row, deleted_at: null, updated_at: at };
     const { id: _id, ...itemFields } = rowItem(back);
     // The change log gets every restored row whole, as a client dropped it on the delete.
-    const changes = [changeRow(this.db, this.userId, "item", itemId, itemFields)];
+    const changes: Parameters<typeof changeRows>[2] = [
+      { entity: "item", id: itemId, fields: itemFields },
+    ];
     for (const table of CASCADE) {
       const entity = ENTITY[table];
       if (!entity) continue;
@@ -185,8 +187,7 @@ export class Deletion {
         .prepare(`SELECT * FROM ${table} WHERE ${where}`)
         .bind(...values)
         .all<Record<string, unknown> & { id: string }>();
-      for (const found of results)
-        changes.push(changeRow(this.db, this.userId, entity, found.id, rowFields(found)));
+      for (const found of results) changes.push({ entity, id: found.id, fields: rowFields(found) });
     }
     // Every statement after this one may take for granted that the item is in Deleted with the
     // stamp read above: when it is not, this one fails (an error SQLite raises only then) and
@@ -211,7 +212,7 @@ export class Deletion {
       this.db
         .prepare("UPDATE items SET deleted_at = NULL, updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, this.userId, itemId),
-      ...changes,
+      ...changeRows(this.db, this.userId, changes),
     );
     return { item: toItem(back), statements };
   }
