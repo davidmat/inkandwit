@@ -411,6 +411,7 @@ describe("offline reading", () => {
         "/encyclopedia",
         "/desk",
         "/bulletin",
+        "/collections",
       ]) {
         await page.goto(`${app.origin}${path}`);
         await page.locator("main h1, main h2, main li").first().waitFor();

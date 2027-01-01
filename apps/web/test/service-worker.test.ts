@@ -4,7 +4,7 @@
  * times (two versions and one with the service worker off) and served from a local server that
  * can switch between them, as a deploy does; the API is a stand-in on another port.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -407,6 +407,17 @@ describe("the service worker", () => {
     );
     expect(again).toEqual([]);
     await context.close();
+  });
+
+  it("keeps the libraries of others in files whose names the app's own do not change (#952)", () => {
+    const vendors = (dir: string) =>
+      readdirSync(join(dir, "assets"))
+        .filter((file) => /^(framework|katex|highlight)-.+\.js$/.test(file))
+        .sort();
+    // Every build here has another commit written into the app's own files.
+    expect(vendors(dirs.a)).toHaveLength(3);
+    expect(vendors(dirs.b)).toEqual(vendors(dirs.a));
+    expect(vendors(dirs.c)).toEqual(vendors(dirs.a));
   });
 
   it("removes itself and its caches when a build turns it off", async () => {
