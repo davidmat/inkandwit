@@ -2,11 +2,12 @@
  * Builds the app and runs its tests in a simulator, on a Mac with Xcode: the "iPhone app" workflow
  * runs it, and so can you.
  *
- *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [-only-testing:... | -skip-testing:...]
+ *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [--once | --short] [-only-testing:... | -skip-testing:...]
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
  * `--pictures` writes what the UI tests photographed to `screenshots/`. The device is a plain
- * iPhone, or one of the two the App Store takes its pictures from, or an iPad.
+ * iPhone, or one of the two the App Store takes its pictures from, or an iPad. `--once` does not try a failed
+ * test again, for one whose answer is the same each time. `--short` gives each test five minutes.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -53,10 +54,13 @@ function simulator(): Device {
 }
 
 function annotate(title: string, lines: string[]): void {
-  const text = lines.join("\n").slice(0, 60_000);
+  const text = lines.join("\n");
   console.log(`${title}\n${text}`);
-  if (process.env.GITHUB_ACTIONS === "true") {
-    const escaped = text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  if (process.env.GITHUB_ACTIONS !== "true") return;
+  // GitHub keeps 4,096 characters of an annotation, and ten annotations of a step.
+  for (let from = 0; from < Math.min(text.length, 16_000); from += 4000) {
+    const part = text.slice(from, from + 4000);
+    const escaped = part.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
     console.log(`::error title=${title}::${escaped}`);
   }
 }
@@ -103,13 +107,18 @@ const run = spawn(
     ...process.argv.filter((argument) => /^-(only|skip)-testing:/.test(argument)),
     // Once more for a test that failed, in an app started anew: a hosted Mac now and then stops
     // answering for a minute, in a screenshot or a press. What is broken fails both times.
-    ...[
-      "-retry-tests-on-failure",
-      "-test-iterations",
-      "2",
-      "-test-repetition-relaunch-enabled",
-      "YES",
-    ],
+    // With `--once`, a test that hangs fails and says what it found until then, before GitHub stops
+    // the job.
+    ...(process.argv.includes("--once")
+      ? ["-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "1500"]
+      : ["-retry-tests-on-failure", "-test-iterations", "2"].concat(
+          "-test-repetition-relaunch-enabled",
+          "YES",
+        )),
+    // A test that hangs is stopped and named, where it would hold up all the others.
+    ...(process.argv.includes("--short")
+      ? ["-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "300"]
+      : []),
     ...["-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"],
   ],
   { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
@@ -122,7 +131,9 @@ const code = await new Promise<number | null>((done) => run.on("close", done));
 
 if (code !== 0) {
   const lines = output.join("").split("\n");
-  const errors = [...new Set(lines.filter((line) => /(^|\s)error:/.test(line)))];
+  // Not what the system writes about its own services while the app runs.
+  const ours = lines.filter((line) => /(^|\s)error:/.test(line) && !/ InkAndWit\[\d+/.test(line));
+  const errors = [...new Set(ours)];
   annotate("The build or its tests failed", errors.length ? errors : lines.slice(-40));
 }
 try {

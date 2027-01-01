@@ -805,6 +805,23 @@ final class Kept {
         try? database.run("DELETE FROM lasts WHERE name = ?", .text(name))
     }
 
+    // MARK: Searches
+
+    /// What the member looked for last on this phone, the newest first. It goes nowhere else, and
+    /// leaves with the library when they sign out.
+    var searches: [String] { last("searches", as: [String].self) ?? [] }
+
+    func remember(search: String) throws {
+        let others = searches.filter { $0.caseInsensitiveCompare(search) != .orderedSame }
+        try keep(Array(([search] + others).prefix(8)), as: "searches")
+    }
+
+    /// One of them, or all.
+    func forget(search: String?) {
+        let left = search.map { gone in searches.filter { $0 != gone } } ?? []
+        if left.isEmpty { forget("searches") } else { try? keep(left, as: "searches") }
+    }
+
     // MARK: Drafts
 
     /// The member's drafts as they were last read, with what they wrote since. Nil before that.

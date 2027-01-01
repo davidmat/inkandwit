@@ -359,6 +359,22 @@ struct KeptTests {
         #expect(kept.me == nil)
     }
 
+    @Test func theLastSearchesStayOnThePhoneUntilSigningOut() async throws {
+        let server = Server()
+        let (app, _) = signedIn(server, try open())
+        await app.refresh()
+        for search in ["trees", "", "undo", "Trees"] { app.library.remember(search: search) }
+        #expect(app.library.kept.searches == ["Trees", "undo"])
+        for number in 1...9 { app.library.remember(search: "\(number)") }
+        #expect(app.library.kept.searches.count == 8)
+        app.library.kept.forget(search: "9")
+        #expect(app.library.kept.searches.first == "8")
+        await app.signOut()
+        #expect(try open().searches.isEmpty)
+        app.library.remember(search: "nobody's")
+        #expect(app.library.kept.searches.isEmpty)
+    }
+
     @Test func thePermissionForAIEndsWithTheSession() async throws {
         let server = Server()
         server.save("a")

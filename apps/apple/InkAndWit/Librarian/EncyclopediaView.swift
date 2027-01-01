@@ -43,7 +43,6 @@ struct EncyclopediaView: View {
             TextField("Find a page", text: Bindable(model).words)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
-                .accessibilityLabel("Find a page by its name")
             if !model.words.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
                     .labelStyle(.iconOnly)
@@ -182,9 +181,9 @@ struct PageRow: View {
     var body: some View {
         NavigationLink(value: LibraryPlace.page(page.id)) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(page.title).font(.rowTitle).foregroundStyle(Ink.ink).lineLimit(2)
+                Text(page.title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
                 if !isShort, !page.summary.isEmpty {
-                    Text(page.summary).font(.meta).foregroundStyle(Ink.inkReading).lineLimit(3)
+                    Text(page.summary).font(.meta).foregroundStyle(Ink.inkReading).lines(3)
                 }
                 if !said.isEmpty {
                     Text(said).font(.meta).foregroundStyle(Ink.inkMuted)

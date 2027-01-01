@@ -37,13 +37,19 @@ final class ShareModel {
         api.token = token
     }
 
+    /// A link by itself. Any other address is no page to save.
+    func save(_ link: URL) async {
+        let isPage = ["http", "https"].contains(link.scheme?.lowercased())
+        await save(isPage ? .page(url: link.absoluteString, html: nil) : .nothing)
+    }
+
     func save(_ shared: Shared) async {
         guard api.token != nil else {
-            state = .refused("Open Ink & Wit and sign in first, then share this again.")
+            state = .refused("Open Ink & Wit and sign in first, then try again.")
             return
         }
         guard isAllowed else {
-            state = .refused("Open Ink & Wit and allow it to use AI first, then share this again.")
+            state = .refused("Open Ink & Wit and allow it to use AI first, then try again.")
             return
         }
         do {
@@ -61,7 +67,7 @@ final class ShareModel {
             {
                 state = .waiting
             } else if failure.status == 401 {
-                state = .refused("Your sign-in ended. Open Ink & Wit and sign in, then share this again.")
+                state = .refused("Your sign-in ended. Open Ink & Wit and sign in, then try again.")
             } else {
                 state = .refused(failure.words)
             }

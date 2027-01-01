@@ -201,6 +201,8 @@ private struct ItemReader: View {
     @State private var isWithoutPlayer = false
     /// The picture that was pressed.
     @State private var picture: PressedPicture?
+    /// What was captured of it, kept once the picture is out of the way.
+    @State private var captured: (capture: NewCapture, withNote: Bool)?
     @State private var isCapturing = false
     /// The highlight a link led to, until it was opened.
     @State private var led: String?
@@ -209,11 +211,6 @@ private struct ItemReader: View {
         var item: Item
         var address: URL
         var id: String { item.id }
-    }
-
-    private struct PressedPicture {
-        var src: String
-        var alt: String
     }
 
     init(id: String, highlight: String?, steps: Steps, library: Library) {
@@ -275,14 +272,17 @@ private struct ItemReader: View {
             .fullScreenCover(item: $browsed) { browsed in
                 BrowserSheet(item: browsed.item, address: browsed.address) { Task { await again() } }
             }
-            .confirmationDialog(
-                "Picture",
-                isPresented: Binding(get: { picture != nil }, set: { if !$0 { picture = nil } }),
-                presenting: picture
-            ) { picture in
-                let capture = NewCapture(kind: .image, source: picture.src, alt: picture.alt)
-                Button("Capture") { keep(capture) }
-                Button("Capture and add note") { keep(capture, withNote: true) }
+            .fullScreenCover(item: $picture) {
+                guard let (capture, withNote) = captured else { return }
+                captured = nil
+                keep(capture, withNote: withNote)
+            } content: { pressed in
+                PictureScreen(picture: pressed, page: page) { withNote in
+                    captured = (
+                        NewCapture(kind: .image, source: pressed.src, alt: pressed.alt), withNote
+                    )
+                    picture = nil
+                }
             }
     }
 
@@ -300,10 +300,13 @@ private struct ItemReader: View {
             ContentUnavailableView {
                 Label("Not read", systemImage: "exclamationmark.triangle")
             } description: {
-                Text(item.whyFailed)
-                if let address, Browser.isPage(address) {
-                    Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                Group {
+                    Text(item.whyFailed)
+                    if let address, Browser.isPage(address) {
+                        Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                    }
                 }
+                .foregroundStyle(Ink.inkMuted)
             } actions: {
                 if let address, Browser.isPage(address) {
                     Button("Open the page") { browsed = Browsed(item: item, address: address) }
@@ -311,6 +314,7 @@ private struct ItemReader: View {
                     Button("Try again") { retry(item) }.buttonStyle(QuietButton())
                 }
             }
+            .scrolledIfLong()
         } else {
             ProgressView(waiting)
         }
@@ -375,6 +379,7 @@ private struct ItemReader: View {
                 .disabled(model.item == nil)
             Menu("More", systemImage: "ellipsis") {
                 StepButtons(steps: steps)
+                if model.content != nil, model.pdf == nil || !showsPages { FindButton(page: page) }
                 if model.pdf != nil {
                     Picker("Show", selection: $showsPages) {
                         Text("The pages").tag(true)

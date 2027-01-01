@@ -48,13 +48,33 @@ struct ShareTests {
         #expect(door.asked[0].value(forHTTPHeaderField: "Authorization") == "Bearer app.secret")
     }
 
+    /// As the action "Save a link" of the Shortcuts app does.
+    @Test func savesALinkByItselfAndNothingThatIsNoPage() async {
+        let door = StandIn { _ in (saved, 202) }
+        let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
+        await model.save(URL(string: "https://example.com/a")!)
+        #expect(model.state == .saved("Saved to Reading."))
+        #expect(body(door.asked[0]) == ["url": "https://example.com/a"])
+        await model.save(URL(string: "mailto:ada@example.com")!)
+        #expect(model.state == .refused("There is nothing in this that Ink & Wit can save."))
+        #expect(door.asked.count == 1)
+    }
+
+    /// What `Info.plist` names is what the app answers to.
+    @Test func theIconsMenuLeadsSomewhere() throws {
+        let items = try #require(
+            Bundle.main.object(forInfoDictionaryKey: "UIApplicationShortcutItems") as? [[String: Any]])
+        let ways = items.compactMap { ($0["UIApplicationShortcutItemType"] as? String).flatMap(WayIn.init) }
+        #expect(ways == [.add, .search, .ask])
+    }
+
     @Test func nothingIsSentBeforeTheMemberAllowsAI() async {
         let waiting = waiting()
         let model = ShareModel(token: "app.secret", isAllowed: false, waiting: waiting)
         await model.save(.page(url: "https://example.com/a", html: nil))
         #expect(
             model.state
-                == .refused("Open Ink & Wit and allow it to use AI first, then share this again."))
+                == .refused("Open Ink & Wit and allow it to use AI first, then try again."))
     }
 
     @Test func savesByItsAddressAPageTheAPIFindsTooLarge() async {
@@ -73,7 +93,7 @@ struct ShareTests {
         let door = StandIn { _ in (saved, 202) }
         let model = ShareModel(api: api(door), token: nil, isAllowed: true, waiting: waiting())
         await model.save(.page(url: "https://example.com/a", html: nil))
-        #expect(model.state == .refused("Open Ink & Wit and sign in first, then share this again."))
+        #expect(model.state == .refused("Open Ink & Wit and sign in first, then try again."))
         #expect(door.asked.isEmpty)
         #expect(await waiting().save(with: api(door), for: "ada").saved == 0)
     }

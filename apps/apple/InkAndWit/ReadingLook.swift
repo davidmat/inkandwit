@@ -67,3 +67,12 @@ struct LookButton: View {
             .onChange(of: look) { page.dress() }
     }
 }
+
+/// Finds words in the text, from a reader's More.
+struct FindButton: View {
+    let page: ReaderPage
+
+    var body: some View {
+        Button("Find in the text", systemImage: "text.magnifyingglass") { page.find() }
+    }
+}
