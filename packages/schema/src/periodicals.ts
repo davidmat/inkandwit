@@ -191,6 +191,11 @@ export const Entry = z.object({
   expiresAt: z.number(),
   createdAt: z.number(),
   updatedAt: z.number(),
+  /**
+   * Its place in the list, newest first and then by `id`: the day it was published, or its arrival
+   * where that is not known (decision 1680). Missing only in answers kept from before it was sent.
+   */
+  sortAt: z.number().optional(),
 });
 export type Entry = z.infer<typeof Entry>;
 
@@ -218,6 +223,8 @@ export const EntryQuery = z.object({
   source: z.string().optional(),
   /** Only the Sources in this folder. */
   folder: z.string().min(1).max(100).optional(),
+  /** Only the Entries whose title or Source holds each of these words (decision 1688). */
+  q: z.string().max(200).optional(),
   view: EntryView.default("all"),
   state: EntryState.optional(),
   before: z.string().optional(),
@@ -298,7 +305,14 @@ export const EntriesRead = z.union([MarkTheseRead, MarkAllRead]);
 export type EntriesRead = z.infer<typeof EntriesRead>;
 
 /** Answer of `POST /entries/read`. */
-export const MarkedRead = z.object({ marked: z.number().int().nonnegative() });
+export const MarkedRead = z.object({
+  marked: z.number().int().nonnegative(),
+  /**
+   * Which ones a whole list's marking took, so that it can be undone; left out past
+   * `MAX_ENTRIES_READ` of them (decision 1687).
+   */
+  ids: z.array(z.string()).optional(),
+});
 export type MarkedRead = z.infer<typeof MarkedRead>;
 
 /** Body of `PATCH /sources/:id`: a null or empty title or folder clears it. */
@@ -310,6 +324,37 @@ export const SourceUpdate = z
   })
   .partial();
 export type SourceUpdate = z.infer<typeof SourceUpdate>;
+
+/**
+ * Body of `POST /sources/folder`: every Source of a folder gets the folder's new name, or leaves it
+ * where the name is null or empty (decision 1689). A folder is only the name its Sources carry.
+ */
+export const FolderUpdate = z.object({
+  folder: z.string().min(1).max(100),
+  name: z.string().max(100).nullable(),
+});
+export type FolderUpdate = z.infer<typeof FolderUpdate>;
+
+/** Answer of `POST /sources/folder`: how many Sources were in it. */
+export const FolderUpdated = z.object({ sources: z.number().int().nonnegative() });
+export type FolderUpdated = z.infer<typeof FolderUpdated>;
+
+/**
+ * Body of `POST /sources/check`: one Source, the Sources of a folder, or all of them (decision
+ * 1681).
+ */
+export const CheckSources = z.object({
+  source: z.string().min(1).max(100).optional(),
+  folder: z.string().min(1).max(100).optional(),
+});
+export type CheckSources = z.infer<typeof CheckSources>;
+
+/**
+ * Answer of `POST /sources/check`: the Sources whose check was asked for. One checked a few
+ * minutes ago is left out, unless it was asked for by name.
+ */
+export const SourcesChecked = z.object({ sources: z.array(z.string()) });
+export type SourcesChecked = z.infer<typeof SourcesChecked>;
 
 /** Query of `POST /sources/import` and `GET /sources/export`: the connector whose list it is. */
 export const SourceListQuery = z.object({ kind: z.string().min(1).max(40) });

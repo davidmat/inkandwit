@@ -109,6 +109,8 @@ const OVERLAYS = [
   '.popover[aria-label="Image"]',
   // A notice, at the foot of the page for a few seconds (decision 827).
   ".notice-card",
+  // The panel beside what is selected in a text: pressing anywhere else puts it away (#928).
+  ".floating.popover",
 ].join(", ");
 
 /** The controls on the page a 44 pixel finger cannot hit, each with what stopped it. */

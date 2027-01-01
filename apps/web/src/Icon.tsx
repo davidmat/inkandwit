@@ -19,6 +19,7 @@ const PATHS = {
   check: "M5 12l5 5 9-10",
   archive: "M4 7h16M5 7v12h14V7M10 11h4",
   info: "M12 11v5M12 8h.01M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0",
+  refresh: "M20 5v5h-5M4 19v-5h5M19.4 10A8 8 0 0 0 6 6.6L4 9M4.6 14A8 8 0 0 0 18 17.4l2-2.4",
   highlight: "M5 19h6M14 4l6 6-9 9H5v-6z",
 } as const;
 

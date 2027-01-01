@@ -6,6 +6,7 @@ import { hideVideoPoster, markCaptured, PdfView } from "@library/reader";
 import type { Highlight, Item, ItemContent, Note } from "@library/schema";
 import { type RefObject, useEffect } from "react";
 import type { Api } from "./api";
+import { onMarked } from "./events";
 import { OUTBOX_SENT } from "./outbox";
 import type { View } from "./reading-place";
 
@@ -50,6 +51,7 @@ export function useShownMarks({
   }, [itemType, itemUrl, content, viewReady]);
 
   // Changes made offline were sent: the highlights and notes take their real ids (decision 484).
+  // Or the browser's agent marked the item, or one of its marks was undone (decision 1864).
   useEffect(() => {
     const reload = () =>
       void api.listHighlights(itemId).then(
@@ -60,7 +62,11 @@ export function useShownMarks({
         () => {},
       );
     window.addEventListener(OUTBOX_SENT, reload);
-    return () => window.removeEventListener(OUTBOX_SENT, reload);
+    const deaf = onMarked(itemId, reload);
+    return () => {
+      window.removeEventListener(OUTBOX_SENT, reload);
+      deaf();
+    };
   }, [api, itemId, setHighlights, setNotes]);
 
   // Images the owner captured are marked in the content.

@@ -116,6 +116,9 @@ const stillRead = (kind: string, now: string[]) =>
   (kind === "integer" && now.includes("number")) ||
   (kind.startsWith('"') && now.includes("string"));
 
+/** What a list or a record holds: it is read only where the list itself is there. */
+const held = (place: string) => /(\[\]|\{\})$/.test(place);
+
 /** The object a field is in: `Item` for `Item.title`. */
 const holder = (place: string) => /^(.*)\.[^.]+$/.exec(place)?.[1];
 
@@ -127,12 +130,12 @@ const holder = (place: string) => /^(.*)\.[^.]+$/.exec(place)?.[1];
 export function breaks(before: Shape, now: Shape): { place: string; why: string }[] {
   const found: { place: string; why: string }[] = [];
   const say = (place: string, why: string) => found.push({ place, why });
-  for (const [place, held] of Object.entries(now)) {
+  for (const [place, holds] of Object.entries(now)) {
     const was = before[place];
     const at = holder(place);
-    const { mayLack, kinds } = read(held);
+    const { mayLack, kinds } = read(holds);
     if (was === undefined) {
-      if (at && before[at] !== undefined && !mayLack && !place.includes(" /"))
+      if (at && before[at] !== undefined && !mayLack && !held(place) && !place.includes(" /"))
         say(place, "is new and has no default, so an answer from before it cannot be read");
       continue;
     }

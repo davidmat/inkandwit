@@ -42,6 +42,11 @@ describe("what is kept for reading offline", () => {
       expect(keptRoute(path), path).toBe(false);
   });
 
+  it("keeps the list of pages, and not what was found in it by name", () => {
+    expect(keptRoute("/pages", new URLSearchParams("kind=concept"))).toBe(true);
+    expect(keptRoute("/pages", new URLSearchParams("q=rot"))).toBe(false);
+  });
+
   it("has decided for every read in the contract", () => {
     const reads = CONTRACT.filter((op) => op.method === "get").map((op) => op.path);
     expect(reads.filter((path) => !classified(path))).toEqual([]);

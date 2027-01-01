@@ -38,6 +38,7 @@ import {
   WEB_ORIGIN,
 } from "./helpers";
 import { mailTo, tokenIn } from "./mail";
+import { EVERYTHING, openEverything } from "./opened";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
@@ -919,9 +920,11 @@ describe("Google as a way to sign in, in Membership", () => {
         await sha256Hex((sam.browser.session ?? "").replace("__Host-session=", "")),
       )
       .run();
+    const open = await openEverything(sam.id);
     const removed = await sam.browser.delete("/membership/google");
     expect(removed.status).toBe(200);
     expect(SignInWays.parse(await removed.json())).toMatchObject({ google: null });
+    expect(await open()).toEqual([]);
     forgetSessions();
     expect((await withGoogle.get("/me")).status).toBe(401);
     expect((await sam.browser.get("/me")).status).toBe(200);

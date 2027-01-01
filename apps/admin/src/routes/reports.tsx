@@ -2,7 +2,7 @@ import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
 import { copyName, ReportGonePage, ReportPage, ReportsPage } from "../reports";
-import { need, page } from "../route";
+import { need, page, statusOf } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -16,7 +16,7 @@ routes.get("/reports/:id", async (c) => {
   const report = need(await library(c.env).report(c.var.token, c.req.param("id")));
   if (isFailed(report))
     return page(c, "Reports", "reports", <ReportGonePage message={report.error} />, {
-      status: 404,
+      status: statusOf(report),
     });
   return page(
     c,
@@ -33,7 +33,7 @@ routes.post("/reports/:id/copy", async (c) => {
   const copy = need(await library(c.env).reportCopy(c.var.token, id));
   if (isFailed(copy))
     return page(c, "Reports", "reports", <ReportGonePage message={copy.error} />, {
-      status: 404,
+      status: statusOf(copy),
     });
   return c.body(copy.bytes, 200, {
     "Content-Type": "application/octet-stream",

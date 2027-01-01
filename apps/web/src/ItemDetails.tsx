@@ -88,7 +88,14 @@ export function ItemDetails({
       {enrichment && (enrichment.topics.length > 0 || enrichment.tags.length > 0) && (
         <p className="rail-topics">
           {enrichment.topics.map((t) => (
-            <a key={t.id} href={`/topics/${encodeURIComponent(t.id)}`}>
+            <a
+              key={t.id}
+              href={
+                t.pageId
+                  ? `/encyclopedia/${encodeURIComponent(t.pageId)}`
+                  : `/topics/${encodeURIComponent(t.id)}`
+              }
+            >
               {t.name}
             </a>
           ))}

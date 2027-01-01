@@ -2,7 +2,7 @@ import type { Block, Highlight, Item, ItemContent, ItemReport, Note } from "@lib
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { CHANGED } from "./events";
+import { CHANGED, marked } from "./events";
 import {
   hideRepeatedTitle,
   ItemPage,
@@ -341,6 +341,21 @@ describe("item page", () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(api.createHighlight).not.toHaveBeenCalled();
     expect(screen.getByRole("toolbar", { name: "Selection" })).toBeTruthy();
+  });
+
+  it("shows what the browser's agent highlighted without a reload, and drops it on undo (#1046)", async () => {
+    let highlights: Highlight[] = [];
+    const api = fakeApi({ listHighlights: vi.fn(async () => ({ highlights, notes: [] })) });
+    const reader = await open(api);
+    const drawn = () => reader.querySelector("mark")?.textContent;
+    highlights = [highlight({ id: "h1", position: { start: 38, end: 52 } })];
+    act(() => marked("another"));
+    expect(api.listHighlights).toHaveBeenCalledTimes(1);
+    act(() => marked("item1"));
+    await vi.waitFor(() => expect(drawn()).toBe("oldest program"));
+    highlights = [];
+    act(() => marked("item1"));
+    await vi.waitFor(() => expect(drawn()).toBeUndefined());
   });
 
   it("makes one highlight when the button is released twice before the first is stored", async () => {

@@ -682,7 +682,7 @@ describe("Chat", () => {
         ],
         keepDays: 7,
       })),
-      bulletin: vi.fn(async () => ({ cards: [card()], next: null })),
+      card: vi.fn(async () => card()),
       actOnCard,
     };
     render(<ChatPage api={api} cardId="c1" />);
