@@ -37,7 +37,7 @@ export async function portalStores(db: D1Database, admin: string): Promise<Porta
     db.prepare("SELECT COUNT(*) AS n FROM store_moves WHERE ended_at IS NULL"),
     db.prepare(
       `SELECT m.reason, COUNT(*) AS n FROM store_moves m JOIN users u ON u.id = m.user_id
-       WHERE m.state = 'failed' AND u.store = 'shared' AND u.removal_at IS NULL
+       WHERE m.state = 'failed' AND u.store <> 'own' AND u.removal_at IS NULL
        GROUP BY m.reason`,
     ),
     db.prepare(`SELECT ${PLACE_SQL} AS store FROM users u WHERE u.id = ?`).bind(admin),
