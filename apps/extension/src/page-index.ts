@@ -1,28 +1,37 @@
 /**
- * Which pages are in the library: a map from page key (packages/schema, urls.ts) to item, kept in
- * extension storage and brought up to date from the API's change log. The extension can then tell
- * whether a page is saved without sending the address of every page the owner visits to the API
- * (decision 119).
+ * Which pages are in the library: a map from page to item, kept in extension storage and brought
+ * up to date from the API's change log. The extension can then tell whether a page is saved
+ * without sending the address of every page the owner visits to the API (decision 119).
+ *
+ * A page is kept as a short hash of its key (packages/schema, urls.ts), not as its address
+ * (decision 1475): the list is a fraction of the size, far under the 10 MB Chrome gives an
+ * extension, and nobody who opens this computer's files reads from it what was saved.
  */
-import { pageKey } from "@library/schema";
+import { pageKey } from "@library/schema/urls";
 import { api } from "./api";
 
 interface IndexState {
   cursor: number;
-  /** Page key to item ID. */
+  /** The hash of a page's key to its item's ID. */
   pages: Record<string, string>;
-  /** Item ID to page key, to forget a page when its item is deleted. */
-  items: Record<string, string>;
   syncedAt: number;
 }
 
 const KEY = "pageIndex";
+/** The list before decision 1475, by address: dropped, and read again from the API. */
+const OLD = (state: unknown): boolean => typeof state === "object" && !!state && "items" in state;
 /** How stale the index may be before a lookup pulls the change log again. */
 const MAX_AGE_MS = 30_000;
 
+/** 72 bits of SHA-256 in 12 characters: two pages of one library never share it in practice. */
+export async function pageHash(url: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pageKey(url)));
+  return btoa(String.fromCharCode(...new Uint8Array(digest).slice(0, 9)));
+}
+
 async function load(): Promise<IndexState> {
   const stored = (await chrome.storage.local.get(KEY))[KEY] as IndexState | undefined;
-  return stored ?? { cursor: 0, pages: {}, items: {}, syncedAt: 0 };
+  return stored && !OLD(stored) ? stored : { cursor: 0, pages: {}, syncedAt: 0 };
 }
 
 async function store(state: IndexState): Promise<void> {
@@ -56,24 +65,25 @@ export function sync(): Promise<IndexState> {
     const state = await load();
     for (;;) {
       const page = await api.changes(state.cursor);
+      const deleted = new Set<string>();
       for (const change of page.changes) {
         if (change.entity !== "item") continue;
-        if (change.op === "delete") {
-          const key = state.items[change.id];
-          // The page may have been saved again since, as another item: that one stays.
-          if (key && state.pages[key] === change.id) delete state.pages[key];
-          delete state.items[change.id];
-        } else if (typeof change.fields.url === "string") {
-          const key = pageKey(change.fields.url);
-          state.pages[key] = change.id;
-          state.items[change.id] = key;
+        if (change.op === "delete") deleted.add(change.id);
+        else if (typeof change.fields.url === "string") {
+          deleted.delete(change.id);
+          state.pages[await pageHash(change.fields.url)] = change.id;
         }
       }
+      // By the item, so a page saved again since as another item stays.
+      if (deleted.size)
+        for (const [page, item] of Object.entries(state.pages))
+          if (deleted.has(item)) delete state.pages[page];
       state.cursor = page.cursor;
       if (!page.more) break;
     }
     state.syncedAt = Date.now();
-    if (started === generation) await store(state);
+    // With no room for the list, what was read still answers this lookup.
+    if (started === generation) await store(state).catch(() => {});
     return state;
   }).finally(() => {
     if (syncing === pull) syncing = null;
@@ -86,22 +96,37 @@ export function sync(): Promise<IndexState> {
 export async function lookup(url: string): Promise<string | null> {
   let state = await load();
   if (Date.now() - state.syncedAt > MAX_AGE_MS) state = await sync();
-  return state.pages[pageKey(url)] ?? null;
+  return state.pages[await pageHash(url)] ?? null;
 }
 
-/** Records a save at once, before the change log is pulled again. */
+/** How long an act on a page waits to hear whether the page is saved already. */
+const KNOWN_WAIT_MS = 1000;
+
+/**
+ * The same for an act that cannot wait or fail for it (#781): what the list on this computer says
+ * when the API is slow or does not answer. A first pull of a long history can take minutes.
+ */
+export async function known(url: string): Promise<string | null> {
+  const stored = async () => (await load()).pages[await pageHash(url)] ?? null;
+  const fresh = lookup(url).catch(() => null);
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), KNOWN_WAIT_MS));
+  return (await Promise.race([fresh, late])) ?? (await stored().catch(() => null));
+}
+
+/**
+ * Records a save at once, before the change log is pulled again. It never fails the save it
+ * records: with no room left in the extension's storage, the page is only not known here (#781).
+ */
 export function remember(url: string, itemId: string): Promise<void> {
   const started = generation;
   return serially(async () => {
     if (started !== generation) return;
     const state = await load();
-    const key = pageKey(url);
-    state.pages[key] = itemId;
-    state.items[itemId] = key;
+    state.pages[await pageHash(url)] = itemId;
     // Forgotten while the index was read: nothing goes back (#268).
     if (started !== generation) return;
     await store(state);
-  });
+  }).catch(() => {});
 }
 
 /**

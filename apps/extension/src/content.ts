@@ -4,12 +4,20 @@
  * page, shows the confirmation, draws the page's existing highlights, and turns selections into
  * new highlights.
  */
-import type { Collection, Highlight, HighlightCreated, Note } from "@library/schema";
+import type {
+  Collection,
+  Highlight,
+  HighlightCreated,
+  ItemType,
+  Note,
+  Shelf,
+} from "@library/schema";
 import { capturePage } from "./capture";
 import { WEB_URL } from "./config";
+import { NO_ANSWER, NOT, RELOAD } from "./failures";
 import { findOnPage, paint, readPageText, selectorForRange } from "./live-text";
-import type { Command, PageHighlights, Reply, Request } from "./messages";
-import { PageUi, selectionEnd } from "./ui";
+import type { Captured, Command, PageHighlights, PageRequest, Reply } from "./messages";
+import { PageUi, SHELVES, selectionEnd } from "./ui";
 
 // The script can be injected again into a page that already has it (see background.ts).
 const marker = "__libraryExtension";
@@ -25,9 +33,12 @@ if (!scope[marker]) {
   }
 }
 
-async function request<T>(message: Request): Promise<T> {
-  const reply = (await chrome.runtime.sendMessage(message)) as Reply<T> | undefined;
-  if (!reply) throw new Error("no reply from the extension");
+async function request<T>(message: PageRequest): Promise<T> {
+  // Chrome's own words for a script that outlived its extension are not for a member (#772).
+  const reply = (await chrome.runtime.sendMessage(message).catch(() => {
+    throw new Error(RELOAD);
+  })) as Reply<T> | undefined;
+  if (!reply) throw new Error(NO_ANSWER);
   if (!reply.ok) throw Object.assign(new Error(reply.error), { status: reply.status });
   return reply.value;
 }
@@ -37,6 +48,16 @@ const connectAction = {
   label: "Connect",
   onClick: () => void request({ type: "connect" }).catch(() => {}),
 };
+
+/** How long a page saved a moment ago may take to be ready for a highlight, and how often to ask. */
+const READY_WAIT_MS = 60_000;
+const READY_RETRY_MS = 2000;
+
+/** "Saved to Reading"; a video and a thread say what they are. */
+function savedTitle(type: ItemType, shelf: Shelf | null): string {
+  const what = type === "video" ? "Video saved" : type === "tweet" ? "Thread saved" : "Saved";
+  return `${what} to ${shelf ? SHELVES[shelf] : "Ink & Wit"}`;
+}
 
 function start(): void {
   const ui = new PageUi(document);
@@ -143,88 +164,186 @@ function start(): void {
       }
       const range = selection.getRangeAt(0);
       if (ui.contains(range.commonAncestorContainer)) return;
-      ui.showHighlightButton(selectionEnd(selection, x), () => void highlight(range));
+      ui.showHighlightButton(selectionEnd(selection, x), () => highlight(range));
     }, 0);
   });
 
-  const highlight = async (range: Range) => {
-    const current = itemId;
-    if (!current || !document.body) return;
+  /** The selection kept for a highlight from the menu or the keyboard (#775). */
+  let held: ReturnType<typeof selectorForRange> = null;
+
+  const highlight = (range: Range) => {
+    if (!document.body) return;
     const selector = selectorForRange(readPageText(document.body, ui.host), range);
-    if (!selector) return;
-    try {
-      const created = await request<HighlightCreated>({
-        type: "create-highlight",
-        itemId: current,
-        ...selector,
-      });
-      highlights = [...highlights, created.highlight];
-      document.getSelection()?.removeAllRanges();
-      draw();
-    } catch (error) {
-      const status = (error as { status?: number }).status;
-      ui.showMessage(
-        status === 409
-          ? "This page is still being processed. Try again in a moment."
-          : status === 422
-            ? "That passage is not in the saved copy of this page."
-            : `Could not highlight: ${(error as Error).message}`,
-      );
+    if (itemId && selector) void send(itemId, selector);
+  };
+
+  /** Makes a highlight of the page's item, and waits for an item that is still being read. */
+  const send = async (
+    target: string,
+    selector: { quote: string; prefix: string; suffix: string },
+  ): Promise<Highlight | null> => {
+    const until = Date.now() + READY_WAIT_MS;
+    for (let told = false; ; ) {
+      try {
+        const { highlight } = await request<HighlightCreated>({
+          type: "create-highlight",
+          itemId: target,
+          ...selector,
+        });
+        // The page may have moved on to another address while it waited.
+        if (itemId === target) {
+          highlights = [...highlights, highlight];
+          document.getSelection()?.removeAllRanges();
+          draw();
+        }
+        return highlight;
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (status === 409 && Date.now() < until) {
+          if (!told) ui.showMessage("This page is still being read. The highlight follows.");
+          told = true;
+          await new Promise((resolve) => setTimeout(resolve, READY_RETRY_MS));
+          continue;
+        }
+        const reason =
+          status === 409
+            ? "This page is still being read. Try again in a moment."
+            : status === 422
+              ? "That passage is not in the saved copy of this page."
+              : (error as Error).message;
+        ui.showMessage(`${NOT.highlight} ${reason}`, {
+          failed: true,
+          ...(status === 401 ? { action: connectAction } : {}),
+        });
+        return null;
+      }
     }
   };
 
+  /**
+   * Keeps a card's note: the first one is added, later edits change it rather than add another
+   * (#268). Each card writes its own, and its saves run one after another, so an edit made while
+   * the first is on its way changes that note.
+   */
+  const noteOn = (target: "item" | "highlight", targetId: string) => {
+    let noteId: string | null = null;
+    let saves: Promise<unknown> = Promise.resolve();
+    return (body: string) => {
+      const save = saves.then(async () => {
+        noteId = noteId
+          ? (await request<Note>({ type: "edit-note", noteId, body })).id
+          : (await request<Note>({ type: "add-note", target, targetId, body })).id;
+      });
+      saves = save.catch(() => {});
+      return save;
+    };
+  };
+
+  const openHref = (id: string) => `${WEB_URL}/items/${encodeURIComponent(id)}`;
+  const done = (respond: (reply: Reply<undefined>) => void) =>
+    // Answered at once: a command left without an answer reads as undelivered (#268).
+    respond({ ok: true, value: undefined });
+
   chrome.runtime.onMessage.addListener((command: Command, _sender, respond) => {
     switch (command.type) {
+      case "saving":
+        ui.showWorking("Saving…");
+        done(respond);
+        return false;
       case "capture":
-        capturePage(ui.host).then(
-          (html) =>
-            respond(
-              html
-                ? ({ ok: true, value: html } satisfies Reply<string>)
-                : // Too large to send: the server fetches the page by its address.
-                  ({ ok: false, error: "the page is too large to send" } satisfies Reply<string>),
-            ),
-          (error: Error) => respond({ ok: false, error: error.message } satisfies Reply<string>),
-        );
+        // A thread on X is scrolled through to be read, which the card says (#778).
+        capturePage(ui.host, () => ui.showWorking("Reading the thread…"))
+          .then((html) => {
+            respond({ ok: true, value: { html } } satisfies Reply<Captured>);
+          })
+          .catch((error: Error) =>
+            respond({ ok: false, error: error.message } satisfies Reply<Captured>),
+          )
+          .finally(() => ui.stillWorking("Saving…"));
         return true;
       case "saved": {
         itemId = command.itemId;
         const saved = command.itemId;
-        // Each card writes its own note (#268): a page saved again starts a new one. Its saves run
-        // one after another, so an edit made while the first is on its way changes that note.
-        let noteId: string | null = null;
-        let noteSaves: Promise<unknown> = Promise.resolve();
-        ui.showConfirmation({
-          title:
-            command.itemType === "video"
-              ? "Video saved to Ink & Wit"
-              : command.itemType === "tweet"
-                ? "Thread saved to Ink & Wit"
-                : "Saved to Ink & Wit",
-          collections: command.collections,
-          suggested: command.suggested ?? [],
-          selected: command.collectionIds,
-          dismissAfterMs: command.dismissAfterMs,
-          openHref: `${WEB_URL}/items/${encodeURIComponent(saved)}`,
-          onCollections: async (collectionIds) => {
-            await request({ type: "set-collections", itemId: saved, collectionIds });
-          },
-          onCreateCollection: (name) => request<Collection>({ type: "create-collection", name }),
-          // The first note is added; later edits change it rather than add another (#268).
-          onNote: (body) => {
-            const save = noteSaves.then(async () => {
-              noteId = noteId
-                ? (await request<Note>({ type: "edit-note", noteId, body })).id
-                : (await request<Note>({ type: "add-note", itemId: saved, body })).id;
-            });
-            noteSaves = save.catch(() => {});
-            return save;
-          },
+        const { kept, shelf, byAddress } = command;
+        ui.showCard({
+          itemId: saved,
+          title: kept ? "Already in your library" : savedTitle(command.itemType, shelf),
+          line: kept
+            ? shelf && `It is in ${SHELVES[shelf]}.`
+            : byAddress === "too-large"
+              ? "Saved by its address. This page was too large to send as you see it."
+              : byAddress === "unread"
+                ? "Saved by its address. This page could not be read as you see it."
+                : null,
+          // A page kept before is where its member put it: only a new one is offered a move.
+          ...(!kept && shelf
+            ? {
+                shelf: {
+                  on: shelf,
+                  title: (to: Shelf) => savedTitle(command.itemType, to),
+                  move: (to: Shelf) => request<void>({ type: "move", itemId: saved, shelf: to }),
+                },
+              }
+            : {}),
+          openHref: openHref(saved),
+          onNote: noteOn("item", saved),
         });
         void load();
-        // Answered at once: a command left without an answer reads as undelivered (#268).
-        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
+        done(respond);
         return false;
+      }
+      case "collections": {
+        const { itemId: filed } = command;
+        ui.addCollections(filed, {
+          collections: command.collections,
+          suggested: command.suggested,
+          selected: command.collectionIds,
+          onCollections: async (collectionIds) => {
+            await request({ type: "set-collections", itemId: filed, collectionIds });
+          },
+          onCreateCollection: (name) => request<Collection>({ type: "create-collection", name }),
+        });
+        done(respond);
+        return false;
+      }
+      case "focus-card":
+        respond({ ok: true, value: ui.focusCard(command.connected) } satisfies Reply<boolean>);
+        return false;
+      case "hold-selection": {
+        const selection = document.getSelection();
+        held =
+          document.body && selection && !selection.isCollapsed && selection.rangeCount > 0
+            ? selectorForRange(readPageText(document.body, ui.host), selection.getRangeAt(0))
+            : null;
+        ui.hideHighlightButton();
+        respond({ ok: true, value: held !== null } satisfies Reply<boolean>);
+        return false;
+      }
+      case "highlight-held": {
+        const selector = held;
+        held = null;
+        if (!selector) {
+          respond({ ok: true, value: false } satisfies Reply<boolean>);
+          return false;
+        }
+        const target = command.itemId;
+        void (async () => {
+          // The page's other highlights first, so that this one joins them.
+          await load();
+          itemId = target;
+          const made = await send(target, selector);
+          // A card its member is writing in stays; the highlight is on the page to see.
+          if (made && ui.busy()) ui.showMessage("Highlighted.");
+          else if (made)
+            ui.showCard({
+              itemId: target,
+              title: "Highlighted",
+              openHref: openHref(target),
+              onNote: noteOn("highlight", made.id),
+            });
+          respond({ ok: true, value: made !== null } satisfies Reply<boolean>);
+        })();
+        return true;
       }
       case "image-alt": {
         const image = Array.from(document.images).find(
@@ -234,17 +353,24 @@ function start(): void {
         return false;
       }
       case "captured":
-        ui.showMessage(command.message, command.connect ? connectAction : undefined);
-        if (command.ok) void load();
-        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
+        ui.showMessage(command.message);
+        void load();
+        done(respond);
         return false;
-      case "save-failed":
-        ui.showMessage(command.reason, command.connect ? connectAction : undefined);
-        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
+      case "told":
+        ui.showMessage(command.message);
+        done(respond);
+        return false;
+      case "failed":
+        ui.showMessage(command.message, {
+          failed: true,
+          ...(command.connect ? { action: connectAction } : {}),
+        });
+        done(respond);
         return false;
       case "refresh-highlights":
         void load();
-        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
+        done(respond);
         return false;
     }
   });

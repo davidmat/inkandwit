@@ -61,7 +61,9 @@ A page a member saved can hold words meant for the assistant that reads it. What
 
 ### The extension
 
-It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). Its service worker takes messages from two places (`card.test.ts`, decision 1472). Its own Connect page alone may send what touches the connection: `redeem`, `connection`, `disconnect` and `save-waiting`, known by the sender's id and address. The script in a web page may send what a page needs: its highlights, a highlight, a note, a move between shelves, Collections, and opening the Connect page. Anything of the first kind from a page is refused.
+
+What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
 ### The iPhone app
 

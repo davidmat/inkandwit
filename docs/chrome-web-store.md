@@ -53,27 +53,30 @@ From then on, a version that changes the extension goes to the store after each 
 
 > Ink & Wit is a private reading library for the articles, videos, threads, PDFs and tools you want to come back to. Read widely. Think for yourself. This extension is how pages get into it from Chrome.
 >
-> Save: click the toolbar button or press Alt+Shift+S. The page is saved as you see it, including pages you are signed in to. A card confirms the save and lets you file it in Collections and add a note.
+> Save: click the toolbar button or press Alt+Shift+S. The page is saved as you see it, including pages you are signed in to. A card confirms the save and lets you choose its shelf, file it in Collections and add a note.
 >
-> Highlight where you read: select a passage on a saved page and choose Highlight. Highlights you made in Ink & Wit's reader show on the page too, and the extension lists any it can no longer find after the page changed.
+> Highlight where you read: select a passage, right-click it and choose "Highlight in Ink & Wit", or press Alt+Shift+H. On a page you have just saved, the Highlight button appears beside what you select. Highlights you made in Ink & Wit's reader show on the page too, and the extension lists any it can no longer find after the page changed.
 >
 > Capture images: right-click an image and choose "Capture image to Ink & Wit".
 >
 > The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. An account is free, at inkandwit.app.
+
+The last sentence is true once anybody can make an account on production (decision 1254). Until the owner has opened sign-up, it reads: "Membership is by invitation for now; you can ask for one at inkandwit.app."
 
 **Images:**
 
 | Store field | File in `apps/extension/store/` |
 |---|---|
 | Store icon, 128 by 128 | `icon-128.png` |
-| Screenshot 1, 1280 by 800 | `screenshot-1-save.png`: a page just saved, with Collections and a note |
-| Screenshot 2 | `screenshot-2-highlight.png`: a selected passage with the Highlight button |
-| Screenshot 3 | `screenshot-3-highlights-return.png`: the highlight shown when the page is opened again |
+| Screenshot 1, 1280 by 800 | `screenshot-1-save.png`: "Save the page you are on, in one click" |
+| Screenshot 2 | `screenshot-2-highlight.png`: "Highlight a passage where you read it" |
+| Screenshot 3 | `screenshot-3-capture.png`: "Capture an image with a right-click" |
+| Screenshot 4 | `screenshot-4-connect.png`: "Connect it once to your own library" |
 | Small promo tile, 440 by 280 | `promo-small-440x280.png` |
 
-The screenshots show the built extension on a demo page, against the tests' stand-in API. `pnpm --filter @library/extension store-assets` draws all of them again (decision 503); run it after changing the extension's interface and commit the files.
+Each screenshot shows the built extension at work under one line that says what it shows, on a demo page and against the tests' stand-in API. `pnpm --filter @library/extension store-assets` draws all of them again (decision 503); run it after changing the extension's interface and commit the files.
 
-**Official URL:** none. **Homepage URL:** `https://inkandwit.app`. **Support URL:** none.
+**Official URL:** none. **Homepage URL:** `https://inkandwit.app`. **Support URL:** `https://inkandwit.app/support` (decision 1250).
 
 ## Privacy tab
 
@@ -85,10 +88,10 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 | Permission | Why the extension needs it |
 |---|---|
-| `activeTab` | When the user clicks the toolbar button, presses its shortcut or chooses "Capture image to Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image they chose. Nothing is read from a tab the user has not acted on. |
+| `activeTab` | When the user clicks the toolbar button, presses a shortcut of the extension, or chooses "Capture image to Ink & Wit" or "Highlight in Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image or passage they chose. Nothing is read from a tab the user has not acted on. |
 | `scripting` | Adds the extension's script to the tab the user acted on, through `activeTab`. It never runs on a page by itself. |
-| `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image, and "Connect or disconnect" to the menu of the toolbar button. |
-| `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
+| `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image, "Highlight in Ink & Wit" to the menu of a selected passage, and "Connect or disconnect" to the menu of the toolbar button. |
+| `storage` | Keeps the extension's session and the list of the user's saved pages, each as a short code made from its address, on the user's computer. |
 
 The manifest names no site, so the dashboard shows no **Host permission justification** field and no host permission notice (decision 507). If the field is still there with old text, the dashboard is showing an older package: upload the new one, and the field goes.
 
@@ -110,9 +113,9 @@ The manifest names no site, so the dashboard shows no **Host permission justific
 ## Distribution tab
 
 - **Payments:** free.
-- **Visibility:** Unlisted.
+- **Visibility:** Unlisted. That was chosen while membership was by invitation (decision 500): the app itself sends a member to the item. Whether it becomes public once sign-up is open is the owner's choice, made here and nowhere in the code.
 - **Regions:** all regions.
 
 ## Review
 
-Google reviews every version, which can take several days. The store treats every match pattern in a manifest as a host permission, even a single one for the extension's own API, and then warns that "Due to the Host Permission, your extension may require an in-depth review". The manifest therefore names no site at all (decisions 505 to 507): pages are reached through `activeTab`, and the API by ordinary cross-origin requests with the extension's own session. `apps/extension/build.ts` refuses to build a manifest that names a site, and `apps/extension/test/store.test.ts` checks the built store manifest. A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.
+Google reviews every version, which can take several days. The store treats every match pattern in a manifest as a host permission, even a single one for the extension's own API, and then warns that "Due to the Host Permission, your extension may require an in-depth review". The manifest therefore names no site at all (decisions 505 to 507): pages are reached through `activeTab`, and the API by ordinary cross-origin requests with the extension's own session. `apps/extension/build.ts` refuses to build a manifest that names a site, and `apps/extension/test/store.test.ts` checks the built store manifest. A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted (in the Actions cache, which drops what was not read for seven days; its daily run reads the record), so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.

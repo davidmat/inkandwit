@@ -19,8 +19,6 @@ let session: Session;
 
 beforeAll(async () => {
   session = await launch();
-  // Short enough to watch the confirmation go away within a test.
-  await session.worker.evaluate(() => chrome.storage.local.set({ dismissAfterMs: 1500 }));
   session.api.addCollection("Reading group");
   session.api.addCollection("Work");
 });
@@ -82,7 +80,9 @@ describe("saving", () => {
       await expect.poll(() => card.isVisible()).toBe(true);
       const chips = card.locator("button.chip");
       // Said in words, not with a dashed line: a dash means something is not here (decision 793).
-      expect(await chips.allTextContents()).toEqual(["Work · suggested", "Reading group"]);
+      await expect
+        .poll(() => chips.allTextContents())
+        .toEqual(["Work · suggested", "Reading group"]);
       expect(await chips.first().getAttribute("class")).toBe("chip suggested");
       expect(await chips.first().getAttribute("aria-pressed")).toBe("false");
       // Chosen, it is the member's own and no longer a suggestion.
@@ -109,9 +109,9 @@ describe("saving", () => {
     const card = ui(page).locator(".confirmation");
     await expect.poll(() => card.isVisible()).toBe(true);
     // The name stays on one line (docs/brand.md): its spaces do not break.
-    await expect.poll(() => card.textContent()).toContain("Saved to Ink\u00a0&\u00a0Wit");
+    await expect.poll(() => card.textContent()).toContain("Saved to Reading");
     const chips = card.locator("button.chip");
-    expect(await chips.allTextContents()).toEqual(["Reading group", "Work"]);
+    await expect.poll(() => chips.allTextContents()).toEqual(["Reading group", "Work"]);
     // Few Collections: the field names a new one, and nothing on the card is dashed.
     const field = card.locator("input.collection");
     expect(await field.getAttribute("placeholder")).toBe("New Collection");
@@ -166,7 +166,7 @@ describe("saving", () => {
     await expect.poll(() => chips.allTextContents()).toEqual(["Reading group", "Work", "Bridges"]);
     expect(await card.locator("button.new").isVisible()).toBe(false);
     await card.locator("textarea").fill("Read with the maintenance story.");
-    await page.waitForTimeout(2000); // longer than the dismissal delay
+    await page.waitForTimeout(5500); // longer than the dismissal delay
     expect(await card.isVisible()).toBe(true);
 
     // Leaving it saves the note and lets it go.
@@ -419,7 +419,7 @@ describe("saving", () => {
       expect(await count.textContent()).toBe("No Collection has that name yet.");
       session.api.refuseCollections = true;
       await card.locator("button.new").click();
-      await expect.poll(() => card.locator(".status").textContent()).toContain("Could not save");
+      await expect.poll(() => card.locator(".status").textContent()).toContain("Not saved.");
       expect(await field.inputValue()).toBe("Zettelkasten");
       session.api.refuseCollections = false;
       await card.locator("button.new").click();
@@ -457,7 +457,7 @@ describe("saving", () => {
     await clickSave(session, page);
     const card = ui(page).locator(".confirmation");
     await expect.poll(() => card.count()).toBe(1);
-    await expect.poll(() => card.count(), { timeout: 5000 }).toBe(0);
+    await expect.poll(() => card.count(), { timeout: 8000 }).toBe(0);
     await page.close();
   });
 });
@@ -515,6 +515,9 @@ describe("X threads", () => {
       )?.[1] ?? "null",
     ) as { posts: { id: string }[] };
     expect(captured.posts.map((post) => post.id.slice(-2))).toEqual(["01", "02", "03", "04"]);
+    await expect
+      .poll(() => ui(page).locator(".confirmation").textContent())
+      .toContain("Thread saved to Reading");
     // The page is left where the owner was reading.
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
     await page.close();
@@ -553,7 +556,7 @@ describe("X threads", () => {
     expect(content).not.toContain("test before you touch");
     await expect
       .poll(() => ui(page).locator(".confirmation").textContent())
-      .toContain("Thread saved");
+      .toContain("Already in your library");
     await page.close();
   });
 });

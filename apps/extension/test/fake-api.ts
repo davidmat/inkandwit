@@ -12,16 +12,19 @@ import {
   type Block,
   type Collection,
   CreateCapture,
+  EXTENSION_CONNECTED_MESSAGE,
   EXTENSION_SIGN_IN_MESSAGE,
   type Highlight,
   itemTypeForUrl,
   type Note,
+  type Shelf,
 } from "@library/schema";
 
 export interface StoredItem {
   id: string;
   type: string;
   url: string;
+  shelf: Shelf;
   html: string | undefined;
   title: string | null;
   blocks: Block[];
@@ -55,6 +58,15 @@ export class FakeApi {
   capturesBusy = 0;
   /** How long `POST /notes`, `PATCH /notes/:id` and `GET /changes` wait before answering, as on a slow connection. */
   slowMs = 0;
+  /** How long `POST /items` and the calls for the card's Collections wait (#778). */
+  saveMs = 0;
+  collectionsMs = 0;
+  /** How many highlight requests answer 409 first, as for a page still being processed. */
+  highlightsBusy = 0;
+  /** While set, no call is answered: the connection drops, as with no network. */
+  down = false;
+  /** While set, every call to the API gets this answer, as from something in front of it. */
+  broken: { status: number; body: string } | null = null;
   /**
    * As the API (decision 507): with `requireSession`, a call needs the bearer token of a session
    * made by exchanging a code from the sign-in hand-off. Off by default, for the tests that are
@@ -63,6 +75,8 @@ export class FakeApi {
   requireSession = false;
   /** What `DELETE /extension/sessions` answers (#240). */
   endSessionStatus = 204;
+  /** While set, no code is exchanged for a session. */
+  refuseCodes = false;
   readonly sessions = new Set<string>();
   private readonly codes = new Map<string, string>();
   /** Static files served under /static/ (the reader harness). */
@@ -147,6 +161,16 @@ export class FakeApi {
       }
     }
 
+    const isFile = this.files.has(path);
+    if (this.down && !isFile) {
+      req.socket.destroy();
+      return;
+    }
+    if (this.broken && !isFile) {
+      res.writeHead(this.broken.status, { "Content-Type": "text/html" });
+      res.end(this.broken.body);
+      return;
+    }
     const file = this.files.get(path);
     if (file) {
       res.writeHead(200, { "Content-Type": file.type });
@@ -161,8 +185,11 @@ export class FakeApi {
       this.codes.set(code, target);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(`<!doctype html><title>Connect</title><p id="status">Connecting…</p><script>
+        addEventListener("message", (event) => {
+          if (event.origin === ${JSON.stringify(target)} && event.data.type === ${JSON.stringify(EXTENSION_CONNECTED_MESSAGE)})
+            document.getElementById("status").textContent = event.data.connected ? "Connected" : "Not connected";
+        });
         window.opener.postMessage(${JSON.stringify({ type: EXTENSION_SIGN_IN_MESSAGE, code })}, ${JSON.stringify(target)});
-        document.getElementById("status").textContent = "Connected";
       </script>`);
       return;
     }
@@ -170,7 +197,7 @@ export class FakeApi {
       const code = String((body as { code?: string } | undefined)?.code);
       const madeFor = this.codes.get(code);
       this.codes.delete(code);
-      if (!madeFor || madeFor !== origin)
+      if (this.refuseCodes || !madeFor || madeFor !== origin)
         return send(res, 403, { error: "This code is not valid." });
       const token = `token-${this.id("session")}-${"x".repeat(20)}`;
       this.sessions.add(token);
@@ -189,6 +216,15 @@ export class FakeApi {
       if (!token || !this.sessions.has(token)) return send(res, 401, { error: "sign in first" });
     }
 
+    if (method === "GET" && path === "/me") return send(res, 200, { id: "user-1", name: "Ada" });
+
+    const shelfOf = path.match(/^\/items\/([^/]+)\/shelf$/);
+    if (method === "PUT" && shelfOf) {
+      const item = this.items.get(shelfOf[1] as string);
+      if (!item) return send(res, 404, { error: "not found" });
+      item.shelf = (body as { shelf: Shelf }).shelf;
+      return send(res, 200, item);
+    }
     const collectionsOf = path.match(/^\/items\/([^/]+)\/collections$/);
     const contentOf = path.match(/^\/items\/([^/]+)\/content$/);
     const highlightsOf = path.match(/^\/items\/([^/]+)\/highlights$/);
@@ -229,26 +265,39 @@ export class FakeApi {
       return send(res, 201, { highlight, note: null });
     }
     if (method === "POST" && path === "/items") {
+      if (this.saveMs) await wait(this.saveMs);
       const { url: pageUrl, html } = body as { url: string; html?: string };
       // Like the API (#266): the page saved again is the item it already is.
-      const kept = html ? [...this.items.values()].find((item) => item.url === pageUrl) : undefined;
-      if (kept) return send(res, 202, { id: kept.id, type: kept.type, status: "ready" });
+      const kept = [...this.items.values()].find((item) => item.url === pageUrl);
+      if (kept)
+        return send(res, 202, {
+          id: kept.id,
+          type: kept.type,
+          status: "ready",
+          shelf: kept.shelf,
+        });
       const id = this.id("item");
       const result = html ? await extract({ html, url: pageUrl }) : null;
       const item: StoredItem = {
         id,
         type: result?.type ?? itemTypeForUrl(pageUrl),
         url: pageUrl,
+        shelf: "reading",
         html,
         title: result?.title ?? null,
         blocks: result?.blocks ?? [],
         extractor: result?.extractor ?? { name: "none", version: "0" },
       };
       this.items.set(id, item);
-      return send(res, 202, { id, type: itemTypeForUrl(pageUrl), status: "queued" });
+      return send(res, 202, {
+        id,
+        type: itemTypeForUrl(pageUrl),
+        status: "queued",
+        shelf: item.shelf,
+      });
     }
     if (method === "GET" && path === "/changes") {
-      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
+      if (this.slowMs) await wait(this.slowMs);
       const cursor = Number(url.searchParams.get("cursor") ?? "0");
       const all = [...this.items.values()].map((item, i) => ({
         cursor: i + 1,
@@ -262,6 +311,7 @@ export class FakeApi {
       return send(res, 200, { changes, cursor: changes.at(-1)?.cursor ?? cursor, more: false });
     }
     if (method === "GET" && path === "/collections") {
+      if (this.collectionsMs) await wait(this.collectionsMs);
       return send(res, 200, {
         // The list says how many items each holds (decision 837).
         collections: this.collections.map((collection) => ({
@@ -285,15 +335,18 @@ export class FakeApi {
       return send(res, 200, { collectionIds: this.memberships.get(itemId) ?? [] });
     }
     if (method === "POST" && path === "/notes") {
-      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
+      if (this.slowMs) await wait(this.slowMs);
       const {
         targetType,
         targetId,
         body: text,
-      } = body as { targetType: "item"; targetId: string; body: string };
+      } = body as { targetType: "item" | "highlight"; targetId: string; body: string };
       const note: Note = {
         id: this.id("note"),
-        itemId: targetId,
+        itemId:
+          targetType === "item"
+            ? targetId
+            : (this.highlights.find((h) => h.id === targetId)?.itemId ?? ""),
         targetType,
         targetId,
         body: text,
@@ -305,7 +358,7 @@ export class FakeApi {
     }
     const noteOf = /^\/notes\/([^/]+)$/.exec(path);
     if (method === "PATCH" && noteOf) {
-      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
+      if (this.slowMs) await wait(this.slowMs);
       const note = this.notes.find((n) => n.id === noteOf[1]);
       if (!note) return send(res, 404, { error: "not found" });
       note.body = (body as { body: string }).body;
@@ -329,6 +382,10 @@ export class FakeApi {
           highlights: this.highlights.filter((h) => h.itemId === item.id),
           notes: this.notes.filter((n) => n.itemId === item.id),
         });
+      if (this.highlightsBusy > 0) {
+        this.highlightsBusy--;
+        return send(res, 409, { error: "the item is still being processed" });
+      }
       // As in apps/api/src/index.ts.
       const {
         quote,
@@ -370,6 +427,8 @@ export class FakeApi {
     send(res, 404, { error: `no route for ${method} ${path}` });
   }
 }
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });
