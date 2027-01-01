@@ -1,3 +1,9 @@
+# mozilla/readability
+
+A standalone version of the readability lib
+
+JavaScript · Apache-2.0 license · 11.6k stars
+
 # Readability.js
 
 A standalone version of the readability library used for Firefox Reader View.

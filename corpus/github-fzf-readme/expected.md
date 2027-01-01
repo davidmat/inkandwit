@@ -1,3 +1,11 @@
+# junegunn/fzf
+
+🌸 A command-line fuzzy finder
+
+Go · MIT license · 85.0k stars · junegunn.github.io/fzf/
+
+Topics: bash, cli, fish, fzf, go, neovim, tmux, unix, vim, zsh
+
 fzf is a general-purpose command-line fuzzy finder and an interactive terminal toolkit.
 
 Whether you're selecting files, browsing command history, previewing data, navigating complex datasets with fuzzy matching, or creating custom menus and workflows, fzf provides the building blocks to turn shell scripts into rich terminal applications.
