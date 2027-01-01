@@ -2,12 +2,12 @@
  * Builds the app and runs its tests in a simulator, on a Mac with Xcode: the "iPhone app" workflow
  * runs it, and so can you.
  *
- *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [--once] [-only-testing:... | -skip-testing:...]
+ *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [--once | --short] [-only-testing:... | -skip-testing:...]
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
  * `--pictures` writes what the UI tests photographed to `screenshots/`. The device is a plain
  * iPhone, or one of the two the App Store takes its pictures from, or an iPad. `--once` does not try a failed
- * test again, for one whose answer is the same each time.
+ * test again, for one whose answer is the same each time. `--short` gives each test five minutes.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -115,6 +115,10 @@ const run = spawn(
           "-test-repetition-relaunch-enabled",
           "YES",
         )),
+    // A test that hangs is stopped and named, where it would hold up all the others.
+    ...(process.argv.includes("--short")
+      ? ["-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "300"]
+      : []),
     ...["-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"],
   ],
   { cwd: root, stdio: ["ignore", "pipe", "inherit"] },

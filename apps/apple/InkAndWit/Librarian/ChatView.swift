@@ -140,8 +140,8 @@ private func dayWords(_ time: Double) -> String {
 
 private struct MessageView: View {
     let message: ChatMessage
-    /// The newest answer with sources. What can be done with an answer stands under the newest one; an older one has it in its menu,
-    /// so that a long talk is not full of the same words (decision 1134).
+    /// The newest answer with sources. What can be done with an answer stands under it; an older one
+    /// has it in its menu, so that a long talk is not full of the same words (decision 1134).
     let isLast: Bool
 
     @Environment(AppModel.self) private var app
