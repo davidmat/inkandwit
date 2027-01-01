@@ -1,5 +1,5 @@
 /** What the member marked and wrote in an item: its captures, its highlights and its notes. */
-import { formatTime } from "@library/reader";
+import { formatTime } from "@library/reader/text";
 import type { Highlight, Item, Note } from "@library/schema";
 import { useState } from "react";
 import type { Api } from "./api";

@@ -1,5 +1,5 @@
-/** What the page does with the drawn text itself: its repeated title, its pictures and its links. */
-import type { ImageTarget, LinkTarget } from "./ReaderPanels";
+/** What the page does with the drawn text itself: its repeated title and its links. */
+import type { LinkTarget } from "./ReaderPanels";
 
 /**
  * Most pages open with their own title, which the reader already shows above the text: the
@@ -16,24 +16,10 @@ export function hideRepeatedTitle(root: HTMLElement, title: string | null) {
 }
 
 /**
- * Offers what is pressed in the text: a picture to capture (decision 217), a link to add to the
- * Library or to open. Returns what stops it.
+ * Offers a link that is pressed in the text: to add to the Library, or to open. Returns what stops
+ * it.
  */
-export function offerWhatIsPressed(
-  root: HTMLElement,
-  offer: { image: (target: ImageTarget) => void; link: (target: LinkTarget) => void },
-): () => void {
-  const onImageClick = (event: Event) => {
-    const target = event.target as HTMLElement;
-    if (!(target instanceof HTMLImageElement) || !target.closest(".reader-image")) return;
-    // A drawing is held in the text itself, and has no address a capture could name.
-    if (target.closest(".reader-drawing")) return;
-    offer.image({
-      src: target.getAttribute("src") ?? target.src,
-      alt: target.alt,
-      element: target,
-    });
-  };
+export function offerLinks(root: HTMLElement, offer: (target: LinkTarget) => void): () => void {
   // Clicking a link offers to add it to the Library or to open it in a new tab, instead of
   // leaving the item. A click with a modifier key, or on a link within the page, is the
   // browser's; a link inside a highlight opens the highlight (the reading view sees to that).
@@ -57,12 +43,10 @@ export function offerWhatIsPressed(
       selected.getRangeAt(0).intersectsNode(link)
     )
       return;
-    offer.link({ url: link.href, element: link });
+    offer({ url: link.href, element: link });
   };
-  root.addEventListener("click", onImageClick);
   root.addEventListener("click", onLinkClick);
   return () => {
-    root.removeEventListener("click", onImageClick);
     root.removeEventListener("click", onLinkClick);
   };
 }

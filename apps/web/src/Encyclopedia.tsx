@@ -5,7 +5,8 @@
  * comments and their threads, the owner's own notes, and its revisions. The owner never edits a
  * page: a comment asks the Librarian to revise it.
  */
-import { formatTime, type PagePart, pageLines, pagePassage } from "@library/reader";
+import { type PagePart, pageLines, pagePassage } from "@library/reader/page";
+import { formatTime } from "@library/reader/text";
 import type {
   CommentKind,
   CommentMark,

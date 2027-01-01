@@ -7,7 +7,7 @@
  * cleanup of a layout effect while the page is still in the document, before any other effect has
  * put the view away, so the place can still be measured then.
  */
-import { PdfView, type ReaderView } from "@library/reader";
+import { PAINTED, PdfView, type ReaderView } from "@library/reader";
 import type { Item } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Api } from "./api";
@@ -132,9 +132,12 @@ export function useReadingPlace({
     };
     for (const hand of HANDS) window.addEventListener(hand, letGo, { passive: true });
     document.addEventListener("load", onLoad, true);
+    // Code and formulas that were painted after the text was drawn may be taller than before.
+    document.addEventListener(PAINTED, onLoad);
     return () => {
       for (const hand of HANDS) window.removeEventListener(hand, letGo);
       document.removeEventListener("load", onLoad, true);
+      document.removeEventListener(PAINTED, onLoad);
     };
   }, [article]);
 

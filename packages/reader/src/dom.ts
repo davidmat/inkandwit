@@ -217,10 +217,10 @@ export function paint(
     marks.push(mark);
   };
   const todo: Piece[] = [];
-  for (const leaf of leaves(root)) {
-    const start = leafStart(leaf);
-    if (start >= position.end) break;
-    if (start + leafLength(leaf) <= position.start) continue;
+  const all = leaves(root);
+  for (let i = Math.max(0, lastStarting(all, position.start)); i < all.length; i++) {
+    const leaf = all[i] as HTMLElement;
+    if (leafStart(leaf) >= position.end) break;
     for (const piece of pieces(leaf))
       if (piece.end > position.start && piece.start < position.end && piece.end > piece.start)
         todo.push(piece);
@@ -266,25 +266,82 @@ export function paint(
   return marks;
 }
 
-/** Removes a highlight's marks, leaving the content as it was. */
-export function unpaint(root: HTMLElement, id: string): void {
-  for (const mark of Array.from(root.querySelectorAll<HTMLElement>(`mark[data-highlight]`))) {
-    if (mark.dataset.highlight !== id) continue;
-    const parent = mark.parentNode as Node;
+/** Takes marks away, leaving the content as it was. */
+export function unwrap(marks: HTMLElement[]): void {
+  for (const mark of marks) {
+    const parent = mark.parentNode;
+    if (!parent) continue;
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
     parent.removeChild(mark);
     parent.normalize();
   }
 }
 
+/** Removes a highlight's marks, by its id. */
+export function unpaint(root: HTMLElement, id: string): void {
+  unwrap(
+    Array.from(root.querySelectorAll<HTMLElement>("mark[data-highlight]")).filter(
+      (mark) => mark.dataset.highlight === id,
+    ),
+  );
+}
+
+/** The last of these leaves that starts at or before an offset; -1 when none does. */
+function lastStarting(all: HTMLElement[], offset: number): number {
+  let low = 0;
+  let high = all.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (leafStart(all[middle] as HTMLElement) <= offset) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
+}
+
 /** The leaf holding a text-model offset (the last one starting at or before it). */
 export function leafAt(root: HTMLElement, offset: number): HTMLElement | null {
-  let found: HTMLElement | null = null;
-  for (const leaf of leaves(root)) {
-    if (leafStart(leaf) > offset) break;
-    found = leaf;
+  const all = leaves(root);
+  return all[lastStarting(all, offset)] ?? null;
+}
+
+/** The DOM point of a text-model offset: where a selection that begins or ends there stands. */
+function pointAt(root: HTMLElement, offset: number, bias: "start" | "end"): [Node, number] | null {
+  // An end that is also the start of the next text belongs to the text before it.
+  const leaf = leafAt(root, bias === "end" ? offset - 1 : offset);
+  if (!leaf) return null;
+  for (const { node, start, end, atom } of pieces(leaf)) {
+    if (bias === "start" ? offset >= end : offset > end) continue;
+    if (!atom) return [node, Math.max(0, offset - start)];
+    const parent = node.parentNode as Node;
+    const at = Array.from(parent.childNodes).indexOf(node as ChildNode);
+    return [parent, bias === "start" ? at : at + 1];
   }
-  return found;
+  return [leaf, leaf.childNodes.length];
+}
+
+/**
+ * Changes the marks in the text and keeps what is selected: taking a mark away moves the words in
+ * it, and a selection that starts there would lose them (#899).
+ */
+export function keepSelection(root: HTMLElement, change: () => void): void {
+  const selection = root.ownerDocument.getSelection();
+  const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  const inside = range && root.contains(range.startContainer) && root.contains(range.endContainer);
+  const before = inside ? rangeToPosition(root, range) : null;
+  if (!selection || !range || !before) {
+    change();
+    return;
+  }
+  const isBackward =
+    selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
+  change();
+  const now = selection.rangeCount ? rangeToPosition(root, selection.getRangeAt(0)) : null;
+  if (now?.start === before.start && now.end === before.end) return;
+  const start = pointAt(root, before.start, "start");
+  const end = pointAt(root, before.end, "end");
+  if (!start || !end) return;
+  const [anchor, focus] = isBackward ? [end, start] : [start, end];
+  selection.setBaseAndExtent(...anchor, ...focus);
 }
 
 /** Whether an element is in a transcript that is folded away. */

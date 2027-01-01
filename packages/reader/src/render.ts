@@ -7,10 +7,10 @@
  * model and whose inside is not model text. Separators between blocks are in the model only.
  */
 import type { AudioBlock, Block, Inline, Mark, VideoBlock } from "@library/schema";
-import hljs from "highlight.js/lib/common";
-import katex from "katex";
+import { paintCode, paintMath } from "./painters";
 import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
 import { contentText, inlinesText } from "./text";
+import { formatTime } from "./time";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -20,19 +20,6 @@ const MARK_TAGS: Record<Mark, string> = {
   sub: "sub",
   sup: "sup",
 };
-
-/** Languages the highlighter knows, by any of their names. */
-export function knownLanguage(language: string | null): string | null {
-  if (!language) return null;
-  return hljs.getLanguage(language) ? language : null;
-}
-
-/** Highlighted HTML for code whose text content is exactly `text`. */
-export function highlightCode(text: string, language: string | null): string | null {
-  const known = knownLanguage(language);
-  if (!known) return null;
-  return hljs.highlight(text, { language: known, ignoreIllegals: true }).value;
-}
 
 export interface RenderOptions {
   /** Copies a code block's text. Defaults to the async clipboard API. */
@@ -257,9 +244,7 @@ class Renderer {
       // A label such as "shell script" is kept, but only a single word can be a class name.
       if (/^[\w+#.-]+$/.test(language)) code.classList.add(`language-${language}`);
     }
-    const html = highlightCode(text, language);
-    if (html === null) code.textContent = text;
-    else code.innerHTML = html;
+    paintCode(code, text, language);
     pre.appendChild(this.leaf(code, text.length));
     figure.append(bar, pre);
     // Its diagram is drawn once the text is on the page (diagrams.ts).
@@ -270,18 +255,7 @@ class Renderer {
   math(element: HTMLElement, latex: string, displayMode: boolean): void {
     element.dataset.l = String(latex.length);
     element.title = latex;
-    try {
-      // `maxSize` caps what `\rule` and sizing commands may draw, in em (#252).
-      katex.render(latex, element, {
-        displayMode,
-        throwOnError: false,
-        output: "htmlAndMathml",
-        maxSize: 20,
-        maxExpand: 500,
-      });
-    } catch {
-      element.textContent = latex;
-    }
+    paintMath(element, latex, displayMode);
   }
 
   inlines(content: Inline[], parent: HTMLElement): void {
@@ -319,15 +293,6 @@ class Renderer {
     });
     return this.leaf(outer, part.text.length);
   }
-}
-
-/** A time in seconds as m:ss, or h:mm:ss from an hour. */
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
 /** Renders blocks into a fragment of `doc`. Returns it with the length of its text model. */

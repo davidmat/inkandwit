@@ -1,8 +1,52 @@
 import type { Item, Shelf } from "@library/schema";
 import { Menu } from "./Layout";
 import { notify } from "./notify";
-import { READING_SIZES, READING_WIDTHS, useReadingText } from "./Reading";
+import { READING_PAGES, READING_SIZES, READING_WIDTHS, useReadingText } from "./Reading";
 import { shareOut } from "./share";
+
+/** A choice in the menu, which stays open to see what it does. */
+function MenuChoice<T extends string>({
+  name,
+  shown = name,
+  className,
+  choices,
+  chosen,
+  onChoose,
+}: {
+  name: string;
+  shown?: string;
+  className?: string;
+  choices: [T, string][];
+  chosen: T;
+  onChoose: (value: T) => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset.
+    <div
+      className={className ? `menu-choice ${className}` : "menu-choice"}
+      role="group"
+      aria-label={name}
+    >
+      <span aria-hidden="true">{shown}</span>
+      <span className="segmented">
+        {choices.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className="small"
+            aria-pressed={chosen === value}
+            onClick={(event) => {
+              event.stopPropagation();
+              onChoose(value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
 
 /** What the reader's bar has no room for, and what is asked for seldom: the item's More menu. */
 export function ReaderMenu({
@@ -75,46 +119,32 @@ export function ReaderMenu({
       {item.status === "ready" ? (
         <>
           <hr />
-          {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
-          <div className="menu-choice" role="group" aria-label="Text size">
-            <span aria-hidden="true">Text</span>
-            <span className="segmented">
-              {READING_SIZES.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="small"
-                  aria-pressed={readingText.size === value}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setReadingText({ size: value });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </span>
-          </div>
-          {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
-          <div className="menu-choice lines" role="group" aria-label="Lines">
-            <span aria-hidden="true">Lines</span>
-            <span className="segmented">
-              {READING_WIDTHS.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="small"
-                  aria-pressed={readingText.width === value}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setReadingText({ width: value });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </span>
-          </div>
+          {item.type === "pdf" ? (
+            <MenuChoice
+              name="Pages"
+              className="lines"
+              choices={READING_PAGES}
+              chosen={readingText.pages}
+              onChoose={(pages) => setReadingText({ pages })}
+            />
+          ) : (
+            <>
+              <MenuChoice
+                name="Text size"
+                shown="Text"
+                choices={READING_SIZES}
+                chosen={readingText.size}
+                onChoose={(size) => setReadingText({ size })}
+              />
+              <MenuChoice
+                name="Lines"
+                className="lines"
+                choices={READING_WIDTHS}
+                chosen={readingText.width}
+                onChoose={(width) => setReadingText({ width })}
+              />
+            </>
+          )}
           <hr />
         </>
       ) : null}

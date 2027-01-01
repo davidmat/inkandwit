@@ -33,12 +33,6 @@ export {
 } from "./pdf-view";
 export { isLong, type LongRecording, type MediaTime } from "./played";
 export { FRAME_REFERRER, hearPlayer } from "./players";
-export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
-export {
-  formatTime,
-  highlightCode,
-  knownLanguage,
-  type RenderOptions,
-  renderBlocks,
-} from "./render";
+export { PAINTED, type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
+export { type RenderOptions, renderBlocks } from "./render";
 export * from "./text";

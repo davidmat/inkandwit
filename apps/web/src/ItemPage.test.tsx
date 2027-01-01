@@ -201,7 +201,10 @@ describe("item page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "On sums" })).toBeTruthy();
     expect(reader.querySelector("h2")?.textContent).toBe("Why sums matter");
     expect(reader.querySelector("pre code")?.textContent).toBe(CODE);
-    expect(reader.querySelector("pre .hljs-keyword")?.textContent).toBe("def");
+    // Its colours come with the highlighter, which is loaded for a text that holds code (#896).
+    await vi.waitFor(() =>
+      expect(reader.querySelector("pre .hljs-keyword")?.textContent).toBe("def"),
+    );
     expect(within(reader).getByRole("button", { name: "Copy python code" })).toBeTruthy();
     expect(api.opened).toHaveBeenCalledWith("item1");
   });
@@ -675,9 +678,9 @@ describe("item page", () => {
 
     fireEvent.click(within(lost).getByRole("button", { name: "More for this highlight" }));
     expect(names(lost).slice(1)).toEqual([
-      "Add note",
       "Copy",
       "Copy with source",
+      "Add note",
       "Delete highlight",
     ]);
     fireEvent.click(within(lost).getByRole("button", { name: "Delete highlight" }));
@@ -1277,7 +1280,7 @@ describe("reader states (milestone 15)", () => {
   it("opens with the text as this browser's reader left it (#385)", async () => {
     localStorage.setItem(READING_SIZE_KEY, "small");
     localStorage.setItem(READING_WIDTH_KEY, "wide");
-    expect(readReadingText()).toEqual({ size: "small", width: "wide" });
+    expect(readReadingText()).toEqual({ size: "small", width: "wide", pages: "sheet" });
     // What `main.tsx` does at the start, before anything is drawn.
     applyReadingText(readReadingText(), { store: false });
     expect(document.documentElement.dataset).toMatchObject({
@@ -1295,7 +1298,7 @@ describe("reader states (milestone 15)", () => {
     // A value nobody offers is read as the default.
     localStorage.setItem(READING_SIZE_KEY, "huge");
     localStorage.setItem(READING_WIDTH_KEY, "");
-    expect(readReadingText()).toEqual({ size: "medium", width: "narrow" });
+    expect(readReadingText()).toEqual({ size: "medium", width: "narrow", pages: "sheet" });
   });
 
   it("names each fact under the title as a piece of its own, with no dot written between them (#385)", async () => {

@@ -7,19 +7,21 @@
 import type { PageRect, PdfLayout } from "@library/schema";
 import { type Heading, offsetAtTop, rangeToPosition, scrollToOffset } from "./dom";
 import { type Area, blockAt } from "./layout";
-import { drawPageHighlights, PdfTextLayer } from "./pdf";
+import { drawPageHighlights, PAGE_WIDTH, PdfTextLayer } from "./pdf";
+import { chooseRegion } from "./pdf-region";
 import { describe, type Selector } from "./text";
 
 /**
  * Draws one page into a canvas `width` CSS pixels wide. `destroy`, when there is one, lets go of
  * the document (#275). `part`, when there is one, draws only a part of the page, for a page that
- * is enlarged: then the whole page would be `width` pixels wide.
+ * is enlarged: then the whole page would be `width` pixels wide. One that drew the page but for a
+ * picture on it answers "partly", and the page says so.
  */
 export type PageRenderer = ((
   page: number,
   canvas: HTMLCanvasElement,
   width: number,
-) => Promise<void>) & {
+) => Promise<unknown>) & {
   destroy?: () => void;
   part?: (page: number, canvas: HTMLCanvasElement, width: number, area: Area) => Promise<void>;
 };
@@ -33,6 +35,8 @@ interface Detail {
 
 /** How long an enlarged page keeps still before it is drawn sharp. */
 const ENLARGED_MS = 150;
+/** How long the column keeps its new width before the pages are drawn at it. */
+const RESIZED_MS = 150;
 /** How much is drawn beyond what is in sight, as a share of it, so that a small drag stays sharp. */
 const BEYOND = 0.25;
 
@@ -52,10 +56,21 @@ export interface PdfViewOptions {
 }
 
 export class PdfView {
-  private readonly pages: { box: HTMLElement; layer: PdfTextLayer; overlay: HTMLElement }[] = [];
+  private readonly pages: {
+    box: HTMLElement;
+    canvas: HTMLCanvasElement;
+    layer: PdfTextLayer;
+    overlay: HTMLElement;
+  }[] = [];
   private shown: PdfHighlight[] = [];
   private readonly observer: IntersectionObserver | null;
-  private readonly rendered = new Set<number>();
+  /** The pages that are drawn or being drawn, each with the size it is drawn at. */
+  private readonly rendered = new Map<number, string>();
+  /** The width of a page, in pixels: the column's. */
+  private width: number;
+  private readonly resized: ResizeObserver | null;
+  private redrawing: ReturnType<typeof setTimeout> | undefined;
+  private stopRatio = () => {};
   private readonly details = new Map<number, Detail>();
   /** Goes up with each look at what is enlarged, so a drawing that comes late is left out. */
   private look = 0;
@@ -96,7 +111,8 @@ export class PdfView {
     const doc = root.ownerDocument;
     root.classList.add("pdf-document");
     root.replaceChildren();
-    const width = root.clientWidth || 800;
+    this.width = root.clientWidth || 800;
+    root.style.setProperty(PAGE_WIDTH, `${this.width}px`);
     layout.pages.forEach((page, index) => {
       const box = doc.createElement("div");
       box.className = "pdf-page";
@@ -107,10 +123,9 @@ export class PdfView {
       const overlay = doc.createElement("div");
       overlay.className = "pdf-highlights";
       const layer = new PdfTextLayer(doc, layout, index, text);
-      layer.fit((width * page.height) / page.width, width);
       box.append(canvas, overlay, layer.element);
       root.appendChild(box);
-      this.pages.push({ box, layer, overlay });
+      this.pages.push({ box, canvas, layer, overlay });
     });
     // Pages are drawn as they come near the screen, so long documents open at once.
     const View = doc.defaultView?.IntersectionObserver;
@@ -129,6 +144,10 @@ export class PdfView {
     if (this.observer) for (const { box } of this.pages) this.observer.observe(box);
     else for (let i = 0; i < this.pages.length; i++) this.draw(i);
     root.addEventListener("click", this.onClick);
+    const Resized = doc.defaultView?.ResizeObserver;
+    this.resized = Resized ? new Resized(() => this.fit()) : null;
+    this.resized?.observe(root);
+    this.watchRatio();
     if (render.part) {
       const window = doc.defaultView;
       for (const event of ["resize", "scroll"])
@@ -173,7 +192,7 @@ export class PdfView {
           canvas.style.width = `${area.w * 100}%`;
           canvas.style.height = `${area.h * 100}%`;
           // Under the highlights and the words, over the page's own picture.
-          box.querySelector("canvas")?.after(canvas);
+          this.pages[index]?.canvas.after(canvas);
           this.details.set(index, { canvas, area, scale: seen.scale });
         },
         () => {},
@@ -191,25 +210,93 @@ export class PdfView {
     canvas.width = canvas.height = 0;
   }
 
+  private get size(): string {
+    return `${this.width}@${this.root.ownerDocument.defaultView?.devicePixelRatio ?? 1}`;
+  }
+
+  /**
+   * The column is wider or narrower: the words follow at once, since their size hangs on one value,
+   * and the pages on screen are drawn again once the width keeps still (#895).
+   */
+  private fit(): void {
+    const width = this.root.clientWidth;
+    if (!width || width === this.width) return;
+    this.width = width;
+    this.root.style.setProperty(PAGE_WIDTH, `${width}px`);
+    this.drawAgain();
+  }
+
+  private drawAgain(): void {
+    clearTimeout(this.redrawing);
+    this.redrawing = setTimeout(() => {
+      for (const index of [...this.rendered.keys()]) this.draw(index);
+      if (!this.details.size) return;
+      // What was drawn sharp over an enlarged page was of its old size.
+      for (const index of [...this.details.keys()]) this.blur(index);
+      this.sharpen();
+    }, RESIZED_MS);
+  }
+
+  /** The browser's zoom, or another screen, has more or fewer points to a pixel. */
+  private watchRatio(): void {
+    const window = this.root.ownerDocument.defaultView;
+    if (!window?.matchMedia) return;
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const onChange = () => {
+      this.stopRatio();
+      this.watchRatio();
+      this.drawAgain();
+    };
+    query.addEventListener?.("change", onChange);
+    this.stopRatio = () => query.removeEventListener?.("change", onChange);
+  }
+
+  /**
+   * Draws a page at the size it has, into a canvas of its own: what is shown of it stays until the
+   * new picture is there, and two drawings never share a canvas.
+   */
   private draw(index: number): void {
-    if (this.rendered.has(index)) return;
-    this.rendered.add(index);
     const page = this.pages[index];
-    const canvas = page?.box.querySelector("canvas");
-    if (!page || !canvas) return;
-    void this.render(index, canvas, page.box.clientWidth || this.root.clientWidth || 800).then(
-      () => {
-        // It was let go of while it was being drawn.
-        if (!this.rendered.has(index)) canvas.width = canvas.height = 0;
+    const { size } = this;
+    if (!page || this.rendered.get(index) === size) return;
+    this.rendered.set(index, size);
+    page.layer.stretch();
+    const canvas = page.box.ownerDocument.createElement("canvas");
+    void this.render(index, canvas, this.width).then(
+      (how) => {
+        // It was let go of, or has another size, since.
+        if (this.rendered.get(index) !== size) {
+          canvas.width = canvas.height = 0;
+          return;
+        }
+        const old = page.canvas;
+        page.canvas = canvas;
+        old.replaceWith(canvas);
+        old.width = old.height = 0;
+        this.say(page.box, how === "partly" ? "Part of this page could not be drawn." : null);
       },
-      () => this.rendered.delete(index),
+      () => {
+        if (this.rendered.get(index) !== size) return;
+        this.rendered.delete(index);
+        this.say(page.box, "This page could not be drawn.");
+      },
     );
   }
 
+  /** Says on a page what is missing from it: white alone reads as an empty page (#894). */
+  private say(box: HTMLElement, words: string | null): void {
+    box.querySelector(".pdf-failed")?.remove();
+    if (!words) return;
+    const line = box.ownerDocument.createElement("p");
+    line.className = "pdf-failed";
+    line.textContent = words;
+    box.append(line);
+  }
+
   private letGo(index: number): void {
-    if (!this.rendered.delete(index)) return;
-    const canvas = this.pages[index]?.box.querySelector("canvas");
-    if (canvas) canvas.width = canvas.height = 0;
+    const page = this.pages[index];
+    if (!this.rendered.delete(index) || !page) return;
+    page.canvas.width = page.canvas.height = 0;
   }
 
   /** The selector for the current selection, if it is in the PDF's text. */
@@ -229,84 +316,27 @@ export class PdfView {
   }
 
   /**
-   * Lets the owner drag a rectangle on a page to capture that region (decision 217). `done` gets
-   * the region as fractions of the page, and the region drawn as a PNG (null when the page is not
-   * drawn yet). Escape or `cancelRegion` stops it.
+   * Lets the owner choose a region of a page to capture (decision 217): `chooseRegion` has the
+   * ways. `done` gets the region as fractions of the page, and the region drawn as a PNG (null when
+   * the page is not drawn yet). Escape or `cancelRegion` stops it.
    */
   captureRegion(
     done: (rect: PageRect, image: { mediaType: "image/png"; data: string } | null) => void,
     cancelled?: () => void,
   ): void {
     this.cancelRegion();
-    const doc = this.root.ownerDocument;
-    this.root.classList.add("capturing");
-    let start: { page: number; box: HTMLElement; x: number; y: number } | null = null;
-    let marquee: HTMLElement | null = null;
-    const at = (box: HTMLElement, event: PointerEvent) => {
-      const r = box.getBoundingClientRect();
-      const clamp = (n: number) => Math.min(1, Math.max(0, n));
-      return {
-        x: clamp((event.clientX - r.left) / (r.width || 1)),
-        y: clamp((event.clientY - r.top) / (r.height || 1)),
-      };
-    };
-    const down = (event: PointerEvent) => {
-      const box = (event.target as HTMLElement).closest<HTMLElement>(".pdf-page");
-      if (!box || !this.root.contains(box)) return;
-      event.preventDefault();
-      start = { page: Number(box.dataset.page), box, ...at(box, event) };
-      marquee = doc.createElement("div");
-      marquee.className = "pdf-marquee";
-      box.appendChild(marquee);
-    };
-    const place = (event: PointerEvent) => {
-      if (!start || !marquee) return null;
-      const end = at(start.box, event);
-      const rect = {
-        page: start.page,
-        x: Math.min(start.x, end.x),
-        y: Math.min(start.y, end.y),
-        w: Math.abs(end.x - start.x),
-        h: Math.abs(end.y - start.y),
-      };
-      Object.assign(marquee.style, {
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.w * 100}%`,
-        height: `${rect.h * 100}%`,
-      });
-      return rect;
-    };
-    const up = (event: PointerEvent) => {
-      const rect = place(event);
-      const box = start?.box;
-      marquee?.remove();
-      start = null;
-      if (!rect || !box || rect.w < 0.01 || rect.h < 0.01) return;
-      this.cancelRegion();
-      const round = (n: number) => Math.round(n * 10000) / 10000;
-      done(
-        { page: rect.page, x: round(rect.x), y: round(rect.y), w: round(rect.w), h: round(rect.h) },
-        cropCanvas(box.querySelector("canvas"), rect),
-      );
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      this.cancelRegion();
-      cancelled?.();
-    };
-    this.root.addEventListener("pointerdown", down);
-    this.root.addEventListener("pointermove", place);
-    this.root.addEventListener("pointerup", up);
-    doc.addEventListener("keydown", key);
-    this.stopRegion = () => {
-      this.root.removeEventListener("pointerdown", down);
-      this.root.removeEventListener("pointermove", place);
-      this.root.removeEventListener("pointerup", up);
-      doc.removeEventListener("keydown", key);
-      marquee?.remove();
-      this.root.classList.remove("capturing");
-    };
+    this.stopRegion = chooseRegion(
+      this.root,
+      this.pages.map(({ box }) => box),
+      (rect) => {
+        this.cancelRegion();
+        done(rect, cropCanvas(this.pages[rect.page]?.canvas ?? null, rect));
+      },
+      () => {
+        this.cancelRegion();
+        cancelled?.();
+      },
+    );
   }
 
   private stopRegion: (() => void) | null = null;
@@ -361,6 +391,10 @@ export class PdfView {
     }));
   }
 
+  get pageCount(): number {
+    return this.pages.length;
+  }
+
   /** The page at the top of the window, from 0: the PDF's reading position. */
   pageAtTop(top = 0): number {
     const index = this.pages.findIndex(({ box }) => box.getBoundingClientRect().bottom > top);
@@ -378,6 +412,10 @@ export class PdfView {
   destroy(): void {
     this.cancelRegion();
     this.observer?.disconnect();
+    this.resized?.disconnect();
+    this.stopRatio();
+    clearTimeout(this.redrawing);
+    this.rendered.clear();
     clearTimeout(this.settling);
     this.look += 1;
     const window = this.root.ownerDocument.defaultView;

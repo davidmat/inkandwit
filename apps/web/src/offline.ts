@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { config } from "./config";
 import { isUserCache, READING_AHEAD } from "./offline-rules";
+import { pdfFilesAt } from "./PdfView";
 
 export { OFFLINE_MESSAGE } from "./offline-rules";
 
@@ -38,15 +39,24 @@ let running: Promise<number> | null = null;
  * service worker keeps the answers. Answers with how many items it read.
  */
 /**
- * PDF.js's worker (over 500 KB, so the service worker keeps it only once used) is kept with the
- * first PDF read ahead, so a PDF opens offline before one was ever opened online.
+ * PDF.js's worker and its decoders for scanned pages (which the service worker keeps only once
+ * used) are kept with the first PDF read ahead, so a PDF opens offline before one was ever opened
+ * online. The character maps of Japanese, Chinese and Korean files are not: there are 170 of them,
+ * and which one a file names is known only once it is opened.
  */
 async function keepPdfReader(): Promise<void> {
   const { default: url } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  const { version } = await import("pdfjs-dist");
+  const needs = [
+    url,
+    ...["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"].map(
+      (name) => `${pdfFilesAt(version)}/wasm/${name}`,
+    ),
+  ];
   const cache = await caches.open("library-pdf-reader");
-  if (await cache.match(url)) return;
+  if ((await Promise.all(needs.map((need) => cache.match(need)))).every(Boolean)) return;
   for (const old of await cache.keys()) await cache.delete(old);
-  await cache.add(url);
+  await cache.addAll(needs);
 }
 
 /** Tells the service worker who is signed in, so what it keeps is kept under their id. */

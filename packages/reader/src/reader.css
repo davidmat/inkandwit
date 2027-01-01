@@ -1,12 +1,12 @@
-@import "katex/dist/katex.min.css";
-
-/* Reading view, with KaTeX's stylesheet for math. */
+/* Reading view. KaTeX's stylesheet comes with KaTeX (lazy.ts), or beside this one (with-math.css). */
 
 .reader {
   --reader-text: #1f2328;
   --reader-muted: #59636e;
   --reader-rule: #d1d9e0;
   --reader-code-bg: #f6f8fa;
+  --reader-ground: var(--paper, #fff);
+  --reader-accent: var(--link, #2449c9);
   --reader-highlight: rgba(255, 212, 0, 0.42);
   --reader-highlight-note: rgba(255, 179, 0, 0.55);
   color: var(--reader-text);
@@ -22,6 +22,8 @@
     --reader-muted: #9198a1;
     --reader-rule: #3d444d;
     --reader-code-bg: #151b23;
+    --reader-ground: var(--paper, #0d1117);
+    --reader-accent: var(--link, #8fb8ff);
     --reader-highlight: rgba(255, 212, 0, 0.3);
     --reader-highlight-note: rgba(255, 179, 0, 0.45);
   }
@@ -266,10 +268,9 @@
   width: max-content;
 }
 
-/* A drawing kept from the page, and a diagram drawn from its source (decisions 1059 and 1060): made
-   for a light page, so it stands on paper in both themes. */
-.reader .reader-drawing img,
-.reader .reader-diagram img {
+/* A drawing kept from the page (decision 1059): made for a light page, so it stands on paper in both
+   themes. */
+.reader .reader-drawing img {
   background: #fff;
   box-sizing: border-box;
   color-scheme: light;
@@ -277,8 +278,16 @@
   padding: 0.75rem;
 }
 
+/* A diagram the reader draws from its source is drawn in the page's own colours, by day and by
+   night (diagrams.ts). */
+.reader .reader-diagram img {
+  box-sizing: border-box;
+  cursor: default;
+  padding: 0.75rem;
+}
+
 .reader .reader-diagram {
-  background: #fff;
+  background: var(--reader-ground);
   border-radius: 0 0 5px 5px;
 }
 
@@ -517,8 +526,12 @@
   pointer-events: none;
 }
 
+/* The face its runs are measured in (`stretch` in pdf.ts), whatever the page around it is set in. */
 .pdf-text-layer span {
   color: transparent;
+  font-family: sans-serif;
+  font-weight: 400;
+  letter-spacing: 0;
   line-height: 1;
   position: absolute;
   transform-origin: 0 0;
@@ -529,14 +542,15 @@
   background: rgba(0, 96, 223, 0.3);
 }
 
+/* A page of a PDF is white by night too, so its marks are the day's in both themes. */
 .pdf-highlight {
-  background: var(--reader-highlight, rgba(255, 213, 79, 0.45));
+  background: var(--reader-sheet-mark, #ffc4de);
   mix-blend-mode: multiply;
   position: absolute;
 }
 
 .pdf-highlight.has-note {
-  border-bottom: 2px solid rgba(180, 120, 0, 0.8);
+  border-bottom: 2px solid var(--reader-sheet-note, #c2266b);
 }
 
 /* Capturing a region of a PDF page (decision 217): drag a rectangle; text is not selectable. */
@@ -550,6 +564,21 @@
   user-select: none;
 }
 
+.pdf-failed {
+  background: #fff;
+  color: #3a3a3a;
+  font:
+    400 0.9375rem / 1.4 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  inset: 0 0 auto;
+  margin: 0;
+  padding: 1rem;
+  position: absolute;
+  text-align: center;
+}
+
 .pdf-marquee {
   border: 2px dashed var(--reader-capture, #d6337a);
   pointer-events: none;
@@ -559,6 +588,11 @@
 /* An image in the content that the owner captured. A drawing is not captured. */
 .reader .reader-image:not(.reader-drawing) img {
   cursor: pointer;
+}
+
+.reader .reader-image img:focus-visible {
+  outline: 3px solid var(--focus, #1f6feb);
+  outline-offset: 3px;
 }
 
 .reader .reader-image.captured img {

@@ -10,7 +10,8 @@ import {
   type Selector,
   wordsToRead,
 } from "@library/reader";
-import "@library/reader/reader.css";
+import "@library/reader/lazy";
+import "@library/reader/text.css";
 import {
   type Highlight,
   type Item,
@@ -53,7 +54,7 @@ import { useReaderKeys } from "./reader-keys";
 import { leftAt, POSITION_SAVE_MS, usePlayedPlace, useReadingPlace } from "./reading-place";
 import { useSelectionToHighlight } from "./selection";
 import { useShownMarks } from "./shown-marks";
-import { hideRepeatedTitle, offerWhatIsPressed } from "./text-body";
+import { hideRepeatedTitle, offerLinks } from "./text-body";
 import { usePageTitle } from "./title";
 import { useTranscripts } from "./transcripts";
 import { useMedia } from "./use-media";
@@ -73,9 +74,8 @@ const PROGRESS_LABEL: Record<Exclude<Item["progress"], "unread">, string> = {
 };
 
 /**
- * The reading view of one item, with its highlights and notes. A PDF shows its original pages; a
- * video or audio item its player above the transcript. `renderPdf` draws PDF pages (replaced in
- * tests, where there is no canvas).
+ * The reading view of one item, with its highlights and notes: a PDF's own pages, a video's player
+ * above its transcript. `renderPdf` draws the pages (replaced in tests, which have no canvas).
  */
 export function ItemPage({
   api,
@@ -128,8 +128,7 @@ export function ItemPage({
   const articleRef = useRef<HTMLDivElement>(null);
   const loaded = item !== null;
   const isMedia = item?.type === "video" || item?.type === "audio";
-  // Where the reader is in the text is kept by the hook that holds its view; video and audio keep
-  // where their own player is instead.
+  // The place in the text. Video and audio keep where their own player is instead.
   const { viewRef, take, giveBack, openAt } = useReadingPlace({
     api,
     itemId,
@@ -138,7 +137,7 @@ export function ItemPage({
     onSaved: setItem,
   });
   const mediaRef = useRef<MediaHandle | null>(null);
-  // The latest highlights, for click handlers set up once per render of the content.
+  // The latest highlights, for handlers that are set up once for a drawn text.
   const highlightsRef = useRef<Highlight[]>([]);
   highlightsRef.current = highlights;
   /** Plays what a highlight was said or seen in: a player in the text, or the item's own. */
@@ -300,7 +299,7 @@ export function ItemPage({
       const time = highlightsRef.current.find((h) => h.id === id)?.time;
       if (time) playFrom(id, time.start);
     };
-    const stopClicks = offerWhatIsPressed(root, { image: setImageTarget, link: setLinkTarget });
+    const stopLinks = offerLinks(root, setLinkTarget);
     let view: ReaderView | PdfView | null = null;
     let cancelled = false;
     let renderer: PageRenderer | null = null;
@@ -315,6 +314,7 @@ export function ItemPage({
           renderer = render;
           view = new PdfView(root, layout, contentText(drawn.blocks), render, {
             onHighlightClick,
+            letsGo: true,
           });
           take(view, passage ? null : restoreOffset);
           setViewReady((n) => n + 1);
@@ -323,6 +323,13 @@ export function ItemPage({
     } else {
       view = new ReaderView(root, drawn.blocks, {
         onHighlightClick,
+        // A picture that is pressed, or chosen with the keyboard, is offered for capture (decision 217).
+        onImagePress: (element) =>
+          setImageTarget({
+            src: element.getAttribute("src") ?? element.src,
+            alt: element.alt,
+            element,
+          }),
         onTimeClick: (seconds) => mediaRef.current?.seek(seconds),
         onGetTranscript: (src) => askTranscript.current(src),
         onCaptureMoment: (src, at) => captureMomentOf.current(src, at),
@@ -337,7 +344,7 @@ export function ItemPage({
     return () => {
       cancelled = true;
       giveBack();
-      stopClicks();
+      stopLinks();
       view?.destroy();
       renderer?.destroy?.();
       setRecordings([]);
@@ -708,7 +715,8 @@ export function ItemPage({
     <article
       className="reader-page"
       // A video is watched before it is read: its page is wider than a column of text (decision 836).
-      data-kind={item.type === "video" ? "video" : undefined}
+      // So is a PDF: its page is a sheet of paper, with a column of its own on it (decision 1672).
+      data-kind={item.type === "video" ? "video" : isPdf ? "pdf" : undefined}
       // An item with no text yet, or none at all, has no details to open: its page is the
       // column an article's is, so its bar and its title stand where a reader's do (decision 907).
       data-details={
@@ -723,6 +731,7 @@ export function ItemPage({
             article={articleRef}
             words={words}
             drawn={viewReady}
+            {...(isPdf ? { view: viewRef } : {})}
             also={lineWhenAway}
           />
         ) : (
@@ -957,7 +966,9 @@ export function ItemPage({
           className="floating"
           style={{ bottom: "1.5rem", padding: "0.5rem 0.9rem" }}
         >
-          Drag a rectangle on a page to capture it. Esc cancels.
+          {phone
+            ? "Drag a rectangle on a page, or press two of its corners."
+            : "Drag a rectangle on a page, or press two of its corners. With the keyboard, the arrows move a frame, Shift and the arrows size it, and Enter captures it. Esc cancels."}
         </p>
       )}
 

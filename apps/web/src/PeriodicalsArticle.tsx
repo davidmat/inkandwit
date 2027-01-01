@@ -8,6 +8,7 @@ import {
   withoutShown,
   youtubeId,
 } from "@library/reader";
+import "@library/reader/lazy";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";

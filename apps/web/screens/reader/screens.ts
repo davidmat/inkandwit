@@ -143,6 +143,74 @@ export const readerScreens: Screen[] = [
       await page.getByRole("dialog", { name: "Report a problem" }).waitFor();
     },
   },
+  {
+    // A PDF's own pages, wider than a column of text, with a highlight and one that has a note.
+    name: "reader-pdf",
+    path: "/items/p1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".pdf-page canvas[width]").first().waitFor();
+    },
+  },
+  {
+    // A region of a page, chosen with the keyboard: the frame, and what the keys do.
+    name: "reader-pdf-region",
+    path: "/items/p1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".pdf-page canvas[width]").first().waitFor();
+      const capture = page.getByRole("button", { name: "Capture a region" });
+      if (!(await capture.isVisible()))
+        await page.getByRole("button", { name: "More for this item" }).click();
+      await capture.click();
+      await page.keyboard.press("ArrowDown");
+      await page.locator(".pdf-marquee").waitFor();
+    },
+  },
+  {
+    // Words selected in a text, with Highlight beside them.
+    name: "reader-selection",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      const words = page.locator('[data-testid="reader"] p').nth(1);
+      await words.evaluate((element) => document.getSelection()?.selectAllChildren(element));
+      await page.getByRole("toolbar", { name: "Selection" }).waitFor();
+    },
+  },
+  {
+    // A picture in a text, chosen with the keyboard: what it offers.
+    name: "reader-image",
+    path: "/items/e1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-image img").first().press("Enter");
+      await page.getByRole("button", { name: "Capture image" }).first().waitFor();
+    },
+  },
+  {
+    // The end of a text: that it was reached, and the next one of the list it was opened from.
+    name: "reader-end",
+    path: "/items/a3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator(".next-item").waitFor();
+    },
+  },
+  // A page that is still being read.
+  { name: "reader-waiting", path: "/items/q1", states: ["ready"] },
+  {
+    // Deleted from its own page, with the way back.
+    name: "reader-deleted",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this item" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+    },
+  },
   // A page that is shared with the admin says so under its title, with the way to stop.
   { name: "reader-shared", path: "/items/a2", states: ["ready"] },
   { name: "item-not-found", path: "/items/none", states: ["ready"] },

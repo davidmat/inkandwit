@@ -750,6 +750,23 @@
   margin: 6px 0 0;
 }
 
+/* A PDF (decision 1672): its page is a sheet with margins and columns of its own, so it is wider than
+   a column of text, and as wide as the window has room where the member chose Full width. Beside the
+   details the sheet keeps the room, and they take their least. */
+.reader-page[data-kind="pdf"] {
+  --column: 920px;
+}
+
+:root[data-reading-pages="full"] .reader-page[data-kind="pdf"] {
+  --column: 100%;
+}
+
+@media (min-width: 1280px) {
+  .reader-page[data-kind="pdf"] .reader-layout {
+    grid-template-columns: minmax(0, var(--column)) 260px;
+  }
+}
+
 /* Details are asked for (iPad round, #352): closed, the page is the text alone; open, a column
    beside it where there is room for both, otherwise a sheet over the right edge. */
 .content > .reader-page[data-details="closed"] {

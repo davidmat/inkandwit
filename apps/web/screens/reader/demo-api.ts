@@ -3,6 +3,7 @@
 import { type BlockTranscript, type ItemReport, REPORT_DAYS } from "@library/schema";
 import type { ReaderApi } from "../../src/api/reader.ts";
 import * as F from "../fixtures.ts";
+import { PAPER, PAPER_FILE, PAPER_HIGHLIGHTS, PAPER_LAYOUT, PAPER_NOTES } from "./paper.ts";
 import { data, fail, found, never, ok, state } from "../state.ts";
 
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
@@ -49,8 +50,8 @@ export const readerDemo: ReaderApi = {
     return ok(undefined);
   },
   requestVisualPass: () => ok(undefined),
-  layout: () => ok({ pages: [] }),
-  file: () => fail(),
+  layout: (id) => ok(id === "p1" ? PAPER_LAYOUT : { pages: [] }),
+  file: (id) => (id === "p1" ? ok(PAPER_FILE.slice().buffer as ArrayBuffer) : fail()),
   itemReport: (id) => ok(shares.get(id) ?? null),
   reportItem: (id, note) => {
     const report: ItemReport = {
@@ -76,7 +77,7 @@ export const readerDemo: ReaderApi = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : id === "p1" ? PAPER : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
@@ -87,7 +88,9 @@ export const readerDemo: ReaderApi = {
     ok(
       id === "a1" && state !== "empty"
         ? { highlights: F.HIGHLIGHTS, notes: F.NOTES }
-        : { highlights: [], notes: [] },
+        : id === "p1"
+          ? { highlights: PAPER_HIGHLIGHTS, notes: PAPER_NOTES }
+          : { highlights: [], notes: [] },
     ),
   createHighlight: (itemId, body) =>
     ok({
