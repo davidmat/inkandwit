@@ -42,6 +42,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 Milestone 1 creates the workspace scripts. Find them in the root `package.json`; update this section only with what a reader could not learn from that file.
 
 - `pnpm bootstrap` installs, `pnpm dev` runs the API (port 8787, local D1 migrated first) and web app (port 5173), `pnpm test` tests, `pnpm check` lints and type-checks.
+- A pull request runs the tasks that read what it changed (decision 1530): a test, type check or build that reads a file outside its own package needs that path under its task in `turbo.json`, which `scripts/turbo-inputs.test.ts` checks.
 - After changing `apps/api/wrangler.jsonc`, run `pnpm --filter @library/api typegen` and commit the regenerated `worker-configuration.d.ts`.
 - `apps/api/wrangler.jsonc` holds `PROVISIONED_IN_CI` for staging and production D1 IDs on purpose: the deploy job fills them in. Never commit real IDs.
 - A new D1 `database_name` in `apps/api/wrangler.jsonc` makes the next deploy create that database, empty; with a line in `MOVES` (`scripts/move-database.ts`, decisions 410 and 1073) it is a copy of the old one instead. Change it only to move the database on purpose, in `apps/keeper/wrangler.jsonc` too.
