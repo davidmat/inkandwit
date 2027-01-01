@@ -41,7 +41,7 @@ final class AppModel {
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
-    /// The recording that plays while its page is not open.
+    /// What is listened to while its page is not open.
     private(set) var listening: Listening?
     var isAdding = false
     /// A sheet says the notices itself, over what it covers.
@@ -72,6 +72,9 @@ final class AppModel {
             hasEnded = wasSignedIn
         }
         library.say = { [weak self] words in
+            self?.notice = Notice(words: words, kind: .failed)
+        }
+        library.recordings.say = { [weak self] words in
             self?.notice = Notice(words: words, kind: .failed)
         }
     }
@@ -184,22 +187,22 @@ final class AppModel {
     // MARK: What is listened to
 
     /// A recording goes on when its page is left; what played before it is let go.
-    func listen(to player: Player, of item: Item) {
+    func listen(to sound: any Sound, of item: Item) {
         endListening()
-        listening = Listening(item: item, player: player)
+        listening = Listening(item: item, sound: sound)
     }
 
     /// Ends it. `another` begins in its place, so the sound stays with the app.
     func endListening(another: Bool = false) {
-        listening?.player.stop(another: another)
+        listening?.sound.stop(another: another)
         listening = nil
     }
 
-    /// Gives the recording back to its page, which is open again.
-    func takeBack(_ item: String) -> Player? {
+    /// Gives it back to its page, which is open again.
+    func takeBack(_ item: String) -> (any Sound)? {
         guard let listening, listening.item.id == item else { return nil }
         self.listening = nil
-        return listening.player
+        return listening.sound
     }
 
     /// Something a member asked for did not work: said where notices are, as the app's sentence.

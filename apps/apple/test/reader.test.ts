@@ -7,6 +7,7 @@ import type { Block } from "@library/schema";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Drawn, Said } from "../reader/reader.ts";
+import type { Passage } from "../reader/spoken.ts";
 
 const file = (path: string) => readFile(new URL(`../InkAndWit/${path}`, import.meta.url));
 const TYPES: Record<string, string> = {
@@ -29,6 +30,8 @@ type Bridge = {
     play(id: string, at: number, src: string | null): boolean;
     foot(name: string | null): void;
     said(second: number | null): void;
+    passages(): { passages: Passage[]; at: number };
+    reading(passage: { start: number; end: number } | null): void;
   };
   said: Said[];
 };
@@ -512,4 +515,27 @@ it("hands the code of a listing to Swift, which has the clipboard", async () => 
   await page.getByRole("button", { name: "Copy code" }).click();
   expect(await said()).toContainEqual({ type: "copy", text: "git init" });
   await expect.poll(() => page.locator(".reader-copy").textContent()).toBe("Copied");
+});
+
+it("says what a voice reads from the place on the screen, and marks the paragraph", async () => {
+  await fresh();
+  const top = await page.evaluate(() => (window as unknown as Bridge).inkAndWit.passages());
+  expect(top.at).toBe(0);
+  expect(top.passages.length).toBeGreaterThan(3);
+  const last = top.passages.at(-1) as Passage;
+  const mark = (passage: Passage | null) =>
+    page.evaluate((it) => (window as unknown as Bridge).inkAndWit.reading(it), passage);
+  await mark(last);
+  expect(await page.locator("#text .said").count()).toBe(1);
+  expect(await page.locator("#text .said").textContent()).toContain(last.words.slice(0, 20));
+  await mark(null);
+  expect(await page.locator("#text .said").count()).toBe(0);
+  // Opened at a place, it begins with that paragraph, wherever the screen could scroll to.
+  const offset = last.start;
+  await page.evaluate((it) => (window as unknown as Bridge).inkAndWit.draw(it), {
+    ...drawn,
+    offset,
+  });
+  const there = await page.evaluate(() => (window as unknown as Bridge).inkAndWit.passages());
+  expect(there.at).toBe(offset);
 });

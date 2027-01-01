@@ -9,6 +9,7 @@ import {
   fileName,
   hideVideoPoster,
   isLong,
+  leafAt,
   type MediaTime,
   markCaptured,
   type PageRenderer,
@@ -23,6 +24,7 @@ import {
 } from "@library/reader";
 import type { Block, Enclosure, Item, MediaPlace, PageRect, PdfLayout } from "@library/schema";
 import { drawPage, type PageBody, selectedPassage } from "./page";
+import { type Passage, passages } from "./spoken";
 
 /** How long the page keeps still before its place is told, so it is saved once for a scroll. */
 const SETTLE_MS = 800;
@@ -328,23 +330,22 @@ const bridge = {
     );
     const line =
       second === null ? null : lines.findLast(({ dataset }) => Number(dataset.start) <= second);
-    if (line === spoken) return;
-    const before = spoken;
-    before?.classList.remove("said");
-    spoken = line ?? null;
-    if (!line) return;
-    line.classList.add("said");
-    const isSeen = (it: HTMLElement) => {
-      const { top, bottom } = it.getBoundingClientRect();
-      return bottom > 0 && top < window.innerHeight;
-    };
-    if (!before || !isSeen(before) || !document.getSelection()?.isCollapsed) return;
-    const { top, bottom } = line.getBoundingClientRect();
-    if (top >= 0 && bottom <= window.innerHeight * 0.7) return;
-    window.scrollBy({
-      top: top - window.innerHeight * 0.25,
-      behavior: isStill() ? "auto" : "smooth",
-    });
+    follow(line ?? null);
+  },
+
+  /** What a voice says of the text, and the place on the screen, where it begins. */
+  passages(): { passages: Passage[]; at: number } {
+    // Not touched since it was opened at a place, it is still at that one.
+    const at = hold && shown?.offset ? shown.offset : window.scrollY > 0 ? view?.offsetAtTop() : 0;
+    return { passages: passages(shown?.blocks ?? []), at: at ?? 0 };
+  },
+
+  /** Marks the paragraph a voice reads, as a line of a transcript is; null when none is read. */
+  reading(passage: { start: number; end: number } | null): void {
+    // On the pages of a PDF nothing is marked: the words lie over a picture there.
+    if (!(view instanceof ReaderView)) return;
+    const leaf = passage && passage.end > passage.start ? leafAt(text, passage.start) : null;
+    follow(leaf?.closest<HTMLElement>("p, h1, h2, h3, h4, h5, h6, figure, .reader-table") ?? leaf);
   },
 
   note(words: string | null, url: string | null = null): void {
@@ -443,9 +444,30 @@ const bridge = {
 };
 window.inkAndWit = bridge;
 
-/** The line of the transcript that is being said. */
+/** The line of the transcript, or the paragraph, that is being said. */
 let spoken: HTMLElement | null = null;
 const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Marks what is said now, and keeps it in sight when what was said before it was. */
+function follow(line: HTMLElement | null): void {
+  if (line === spoken) return;
+  const before = spoken;
+  before?.classList.remove("said");
+  spoken = line;
+  if (!line) return;
+  line.classList.add("said");
+  const isSeen = (it: HTMLElement) => {
+    const { top, bottom } = it.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight;
+  };
+  if (!before || !isSeen(before) || !document.getSelection()?.isCollapsed) return;
+  const { top, bottom } = line.getBoundingClientRect();
+  if (top >= 0 && bottom <= window.innerHeight * 0.7) return;
+  window.scrollBy({
+    top: top - window.innerHeight * 0.25,
+    behavior: isStill() ? "auto" : "smooth",
+  });
+}
 
 /** Once the browser had its turn to paint it. Should that never be told, the sign still goes. */
 function tellDrawn(): void {

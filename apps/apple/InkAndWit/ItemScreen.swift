@@ -186,6 +186,14 @@ final class ItemModel {
         }
     }
 
+    /// Keeps how far the text was read aloud, as if it was read there.
+    var hears: (_ offset: Int, _ fraction: Double) -> Void {
+        { [id, library, weak self] offset, fraction in
+            try? library.make(.place(item: id, offset: offset, fraction: fraction, page: nil))
+            self?.read()
+        }
+    }
+
     /// Where a video or a recording in the text is. A place is kept of what is ten minutes or
     /// longer (decision 1055), and what was played to its end starts over.
     func heard(_ src: String, _ at: Double, of length: Double) {
@@ -243,6 +251,8 @@ private struct ItemReader: View {
     /// What plays: the item itself, or a video of its text.
     @State private var player: Player?
     @State private var isWithoutPlayer = false
+    /// The voice that reads the text, once it was asked for.
+    @State private var spoken: Spoken?
     /// The picture that was pressed.
     @State private var picture: PressedPicture?
     /// What was captured of it, kept once the picture is out of the way.
@@ -272,6 +282,7 @@ private struct ItemReader: View {
         overlaid
             .task {
                 listen()
+                takeVoiceBack()
                 await model.load()
             }
             .task(id: model.item?.status == .ready) { await openPlayer() }
@@ -296,6 +307,10 @@ private struct ItemReader: View {
     private var screen: some View {
         VStack(spacing: 0) {
             if let player { panel(player) }
+            if let spoken {
+                SpokenPanel(spoken: spoken) { endVoice() }
+                    .modifier(Reading(spoken: spoken, page: page))
+            }
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .steps(steps, pull: page.pull)
         }
@@ -351,7 +366,7 @@ private struct ItemReader: View {
     @ViewBuilder private var text: some View {
         if model.content != nil {
             ReaderText(page: page)
-                .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
+                .ignoresSafeArea(edges: player == nil && spoken == nil ? .all : [.horizontal, .bottom])
                 .safeAreaInset(edge: .bottom) {
                     if isCapturing { capturing } else { original }
                 }
@@ -455,6 +470,10 @@ private struct ItemReader: View {
             Menu("More", systemImage: "ellipsis") {
                 StepButtons(steps: steps)
                 if model.content != nil, model.pdf == nil || !showsPages { FindButton(page: page) }
+                if model.content != nil, model.item?.isMedia == false, spoken == nil {
+                    Button("Listen", systemImage: "headphones") { Task { await listenToText() } }
+                        .disabled(!page.paint.isThere)
+                }
                 if model.pdf != nil {
                     Picker("Show", selection: $showsPages) {
                         Text("The pages").tag(true)
@@ -470,6 +489,7 @@ private struct ItemReader: View {
                         }
                     }
                     Button("Collections…", systemImage: "square.stack") { showsCollections = true }
+                    KeepButton(item: item)
                     reportButton
                     Button("Delete", systemImage: "trash", role: .destructive) {
                         if app.delete(item) { dismiss() }
@@ -505,13 +525,15 @@ private struct ItemReader: View {
         // Who is done with a recording does not go on listening to it.
         player?.stop()
         player = nil
+        endVoice()
         dismiss()
     }
 
     private func listen() {
         page.view.uiDelegate = page
         page.onPlace = { [weak model] in
-            model?.place($0)
+            // While a voice reads, the place is where it reads and not where the screen stands.
+            if spoken?.isPlaying != true { model?.place($0) }
             if pageAt != $0.page { pageAt = $0.page }
         }
         page.onReadingOn = { isOn in withAnimation(.snappy) { isReadingOn = isOn } }
@@ -523,6 +545,7 @@ private struct ItemReader: View {
         page.on.time = { player?.play(from: $0) }
         page.on.playing = {
             player?.pause()
+            spoken?.pause()
             app.endListening(another: true)
         }
         page.on.video = { play($0, $1, from: $2) }
@@ -596,24 +619,40 @@ private struct ItemReader: View {
         }
         let linked = model.highlights.first { $0.id == led }?.capture?.at
         // It went on while its page was away.
-        if let player = app.takeBack(item.id) {
+        if let player = app.takeBack(item.id) as? Player {
             player.onStart = starts
             self.player = player
             if let linked { player.play(from: linked) }
             led = nil
             return
         }
-        let found = try? await app.library.api.media(item.id)
-        guard !Task.isCancelled, player == nil else { return }
-        guard let what = found?.player.flatMap({ Player.What($0) }) else {
-            isWithoutPlayer = true
-            return
+        let what: Player.What
+        // One that is kept on the phone plays from there, with or without a connection.
+        if item.type == .audio, let file = app.library.recordings.file(item.id) {
+            what = .audio(file)
+        } else {
+            let found = try? await app.library.api.media(item.id)
+            guard !Task.isCancelled, player == nil else { return }
+            guard let asked = found?.player.flatMap({ Player.What($0) }) else {
+                isWithoutPlayer = true
+                return
+            }
+            what = asked
         }
         led = nil
         player = Player(
             what, own: what.address.flatMap { app.library.api.ownFile($0, of: item.id) },
             title: item.name, artist: item.author ?? item.place, from: linked ?? item.resumesAt,
             onPlace: model.keepsPlace, onStart: starts)
+        if let player { await showPicture(for: player) }
+    }
+
+    /// The first picture of the text stands for what is listened to on the lock screen.
+    private func showPicture(for sound: any Sound) async {
+        guard let content = model.content, let src = firstPicture(in: content),
+            let picture = await page.picture(at: src)
+        else { return }
+        sound.picture = picture
     }
 
     /// One thing plays at a time: what begins here stops the text's players and what was listened to.
@@ -624,8 +663,9 @@ private struct ItemReader: View {
         }
     }
 
-    /// A recording that plays goes on; anything else ends with its page.
+    /// A recording or a voice that plays goes on; anything else ends with its page.
     private func leavePlayer() {
+        leaveVoice()
         defer { player = nil }
         guard let player else { return }
         if Listening.isOffered, player.src == nil, player.isRecording, player.isPlaying,
@@ -645,6 +685,7 @@ private struct ItemReader: View {
             return
         }
         player?.stop()
+        endVoice(another: true)
         player = Player(
             .youtube(id), src: src, title: model.item?.name ?? "", artist: "", from: second,
             starts: true,
@@ -655,6 +696,60 @@ private struct ItemReader: View {
         player.stop()
         self.player = nil
         Task { await openPlayer() }
+    }
+
+    // MARK: A voice that reads the text
+
+    /// Reads the text aloud from the paragraph at the top of the screen.
+    private func listenToText() async {
+        guard let item = model.item, let (text, at) = await page.passages(), spoken == nil else {
+            app.notice = Notice(words: "There is no text here to listen to.", kind: .failed)
+            return
+        }
+        let words = text.passages.map(\.words).joined(separator: " ")
+        guard let voice = Voice.ofPhone(for: item.language, words: words) else {
+            app.notice = Notice(
+                words: "This iPhone has no voice for the language of this text. Settings, Accessibility has more voices.",
+                kind: .failed)
+            return
+        }
+        // From here the place is the voice's, also over one that was still to be kept.
+        model.settle()
+        // A video of the text is out of the way first, and its panel with it.
+        player?.stop(another: true)
+        player = nil
+        let made = Spoken(
+            text, from: at, voice: voice.id, title: item.name, artist: item.author ?? item.place,
+            onPlace: model.hears, onStart: starts)
+        spoken = made
+        made.play()
+        await showPicture(for: made)
+    }
+
+    /// It went on while its page was away.
+    private func takeVoiceBack() {
+        guard app.listening?.sound is Spoken, let found = app.takeBack(model.id) as? Spoken else {
+            return
+        }
+        found.onStart = starts
+        spoken = found
+    }
+
+    private func leaveVoice() {
+        defer { spoken = nil }
+        guard let spoken else { return }
+        if Listening.isOffered, spoken.isPlaying, let item = app.library.kept.item(model.id) {
+            spoken.onStart = {}
+            app.listen(to: spoken, of: item)
+        } else {
+            spoken.stop(another: app.listening != nil)
+        }
+    }
+
+    private func endVoice(another: Bool = false) {
+        spoken?.stop(another: another)
+        spoken = nil
+        page.reads(nil)
     }
 
     /// Plays what a highlight was said or seen in; nil for one that has no time.
@@ -731,6 +826,19 @@ private struct Following: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: second) { page.said(at: second.map(Double.init)) }
+    }
+}
+
+/// Marks the paragraph a voice reads. A view of its own, for the same reason.
+private struct Reading: ViewModifier {
+    let spoken: Spoken
+    let page: ReaderPage
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: spoken.index, initial: true) { page.reads(spoken.passage) }
+            // Come back to, the text is drawn after this.
+            .onChange(of: page.paint.isThere) { page.reads(spoken.passage) }
     }
 }
 

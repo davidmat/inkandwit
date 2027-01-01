@@ -153,6 +153,103 @@ struct MediaTests {
         #expect(clock(.nan) == "0:00")
     }
 
+    // MARK: A voice
+
+    private final class Silent: Speaker {
+        var onWord: (Int, Int) -> Void = { _, _ in }
+        var onEnd: (Int) -> Void = { _ in }
+        var said: [(words: String, number: Int)] = []
+        var stops = 0
+
+        func say(_ words: String, number: Int, voice: String, speed: Double) {
+            said.append((words, number))
+        }
+        func stop() {
+            said = []
+            stops += 1
+        }
+    }
+
+    private let spokenText = SpokenText([
+        SpokenPart(start: 0, end: 20, words: "The first paragraph."),
+        SpokenPart(start: 21, end: 42, words: "The second paragraph."),
+        SpokenPart(start: 43, end: 60, words: "And the last one."),
+    ])
+
+    @Test func aVoiceReadsOnAndKeepsItsParagraph() {
+        let voice = Silent()
+        var places: [Int] = []
+        var ends: [Double] = []
+        let spoken = Spoken(
+            spokenText, from: 21, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { offset, fraction in
+                places.append(offset)
+                ends.append(fraction)
+            })
+        spoken.play()
+        // The next one is given too, so the voice never falls silent between them.
+        #expect(voice.said.map(\.words) == ["The second paragraph.", "And the last one."])
+        voice.onWord(voice.said[0].number, 11)
+        spoken.pause()
+        #expect(!spoken.isPlaying && voice.said.isEmpty)
+        // It goes on at the word it stopped at.
+        spoken.play()
+        #expect(voice.said.first?.words == "paragraph.")
+        let old = voice.said[0].number
+        voice.onEnd(old)
+        #expect(spoken.index == 2 && places.last == 43)
+        // What was said before tells nothing of what is said now.
+        voice.onEnd(old)
+        #expect(spoken.index == 2)
+        voice.onEnd(voice.said[1].number)
+        #expect(!spoken.isPlaying && spoken.index == 0)
+        #expect(places.last == 60 && ends.last == 1)
+        spoken.stop()
+    }
+
+    @Test func aVoiceGoesBackAndOnByAParagraph() {
+        let voice = Silent()
+        let spoken = Spoken(
+            spokenText, from: 0, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { _, _ in })
+        spoken.back()
+        #expect(spoken.index == 0 && voice.said.isEmpty)
+        spoken.play()
+        spoken.on()
+        #expect(voice.said.first?.words == "The second paragraph.")
+        spoken.back()
+        #expect(spoken.index == 0)
+        spoken.on()
+        spoken.on()
+        spoken.on()
+        #expect(spoken.index == 2 && voice.said.count == 1)
+        spoken.stop()
+    }
+
+    @Test func theRateOfAVoiceGrowsWithTheSpeed() {
+        let rates = Player.speeds.map(SystemSpeaker.rate)
+        #expect(rates == rates.sorted() && Set(rates).count == rates.count)
+        #expect(SystemSpeaker.rate(1) == 0.5)
+    }
+
+    @Test func whatBeginsEndsTheVoiceThatIsListenedTo() throws {
+        let server = Server()
+        server.save("a")
+        let app = AppModel(
+            api: API(base: URL(string: "https://api.example")!, transport: server),
+            store: SessionStore(service: "listening"), demo: true, kept: Kept.inMemory(),
+            files: .temporary())
+        let voice = Silent()
+        let spoken = Spoken(
+            spokenText, from: 0, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { _, _ in })
+        spoken.play()
+        app.listen(to: spoken, of: try #require(server.items["a"]))
+        #expect(app.takeBack("b") == nil)
+        app.endListening(another: true)
+        #expect(!spoken.isPlaying && app.listening == nil)
+    }
+
     // MARK: Places
 
     @Test func onlyTheLastPlaceOfEachIsSent() async throws {

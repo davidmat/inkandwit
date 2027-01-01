@@ -962,6 +962,46 @@ final class ScreensTests: XCTestCase {
         XCTAssert(stop.waitForNonExistence(timeout: 15))
     }
 
+    func testAnArticleIsListenedTo() {
+        for dark in [false, true] {
+            let app = open(["-item", "a1"], dark: dark)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            app.buttons["More"].tap()
+            app.buttons["Listen"].tap()
+            XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30), "nothing is read aloud")
+            sleep(1)
+            picture("spoken", dark: dark)
+            if dark { return app.terminate() }
+            app.buttons["On a paragraph"].tap()
+            app.navigationBars.buttons.firstMatch.tap()
+            let stop = app.buttons["Stop listening"]
+            XCTAssert(stop.waitForExistence(timeout: 15), "it ended with its page")
+            text(app, " left").tap()
+            XCTAssert(app.buttons["On a paragraph"].waitForExistence(timeout: 30))
+            XCTAssert(app.buttons["Pause"].exists, "it stopped on the way back")
+            app.buttons["Stop listening"].tap()
+            XCTAssert(app.buttons["On a paragraph"].waitForNonExistence(timeout: 15))
+            app.terminate()
+        }
+    }
+
+    func testARecordingIsKeptAndStopped() {
+        let app = open(["-item", "rec1"])
+        XCTAssert(app.buttons["Play"].waitForExistence(timeout: 60))
+        picture("recording-panel", dark: false)
+        app.buttons["More"].tap()
+        app.buttons["Keep on this iPhone"].tap()
+        sleep(1)
+        app.buttons["More"].tap()
+        let stop = app.buttons["Stop the download"]
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        sleep(1)
+        app.buttons["More"].tap()
+        XCTAssert(app.buttons["Keep on this iPhone"].waitForExistence(timeout: 15))
+    }
+
     func testAnItemIsPutInACollection() {
         let app = open(["-item", "a1"])
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))

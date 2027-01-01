@@ -478,6 +478,7 @@ struct ItemRow: View {
                     .lines(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let progress = item.shownProgress { ProgressLine(fraction: progress) }
+                KeptSign(item: item)
             }
         }
         .accessibilityElement(children: .combine)

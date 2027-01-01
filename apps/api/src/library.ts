@@ -1009,21 +1009,15 @@ export class Library {
       if (value !== undefined && (before?.[flag] ?? 0) <= setAt) fields[flag] = value;
     }
     if (Object.keys(fields).length === 0) return item;
+    const isSet = {
+      notForPublication:
+        "UPDATE items SET not_for_publication_set_at = ? WHERE user_id = ? AND id = ?",
+      doNotProcess: "UPDATE items SET do_not_process_set_at = ? WHERE user_id = ? AND id = ?",
+    };
     await this.db.batch([
-      this.db
-        .prepare(
-          `UPDATE items SET
-             not_for_publication_set_at = CASE WHEN ?1 THEN ?3 ELSE not_for_publication_set_at END,
-             do_not_process_set_at = CASE WHEN ?2 THEN ?3 ELSE do_not_process_set_at END
-           WHERE user_id = ?4 AND id = ?5`,
-        )
-        .bind(
-          fields.notForPublication === undefined ? 0 : 1,
-          fields.doNotProcess === undefined ? 0 : 1,
-          setAt,
-          this.userId,
-          itemId,
-        ),
+      ...(Object.keys(fields) as (keyof typeof fields)[]).map((flag) =>
+        this.db.prepare(isSet[flag]).bind(setAt, this.userId, itemId),
+      ),
       ...this.itemUpdate(itemId, fields, at),
     ]);
     return { ...item, ...fields, updatedAt: at };
