@@ -30,11 +30,14 @@ final class AccessTests: XCTestCase {
             sleep(8)
             return app
         }
-        let there = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        XCTAssert(there.waitForExistence(timeout: 60), "\(arguments) shows nothing")
+        XCTAssert(self.words(words, in: app).waitForExistence(timeout: 60), "\(arguments) shows nothing")
         sleep(1)
         return app
+    }
+
+    private func words(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     /// The part of the screen between the bars, where nothing lies over what is read.
@@ -53,11 +56,14 @@ final class AccessTests: XCTestCase {
         _ issue: XCUIAccessibilityAuditIssue, _ between: ClosedRange<CGFloat>
     ) -> Bool {
         // It names no element where it only saw a spot on the screen: glass, or the membership card.
-        guard let element = issue.element else { return true }
+        guard let element = issue.element else {
+            return issue.auditType == .contrast || issue.auditType == .dynamicType
+        }
         // It calls every small system style "partially unsupported", because those stop shrinking
         // below the usual size. Text that does not grow at all has other words, and is a fault.
         if issue.auditType == .dynamicType { return issue.compactDescription.contains("partially") }
-        // What lies under a bar is read by scrolling it out from there.
+        // What lies under a bar is read by scrolling it out from there. The rows of a list are drawn
+        // alike, so those in the middle are judged for all of them.
         if issue.auditType == .contrast, !between.contains(element.frame.midY) { return true }
         // The button in the system's search field.
         if element.label == "Clear text" { return true }
@@ -75,6 +81,10 @@ final class AccessTests: XCTestCase {
             shot.name = "large-\(screen.name)-light"
             shot.lifetime = .keepAlways
             add(shot)
+            // The words that say the screen is there can be further down in large text, and are reached.
+            let sought = words(screen.words, in: app)
+            for _ in 0..<8 where !sought.exists { app.swipeUp() }
+            XCTAssert(sought.exists, "\(screen.name) never shows “\(screen.words)”")
             app.terminate()
         }
     }

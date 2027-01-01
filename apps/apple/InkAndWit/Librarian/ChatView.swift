@@ -11,6 +11,9 @@ struct ChatView: View {
 
     private var chat: ChatModel { librarian.chat }
 
+    /// A question asked after it, or an answer still being written, takes nothing away from it.
+    private var lastAnswer: String? { chat.messages?.last(where: \.isSourced)?.id }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
@@ -20,7 +23,7 @@ struct ChatView: View {
                         .foregroundStyle(Ink.inkMuted)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
-                    ForEach(day) { MessageView(message: $0, isLast: $0.id == days.last?.last?.id) }
+                    ForEach(day) { MessageView(message: $0, isLast: $0.id == lastAnswer) }
                 }
             }
             .padding(.horizontal, Theme.margin)
@@ -137,7 +140,7 @@ private func dayWords(_ time: Double) -> String {
 
 private struct MessageView: View {
     let message: ChatMessage
-    /// What can be done with an answer stands under the newest one; an older one has it in its menu,
+    /// The newest answer with sources. What can be done with an answer stands under the newest one; an older one has it in its menu,
     /// so that a long talk is not full of the same words (decision 1134).
     let isLast: Bool
 
@@ -230,18 +233,13 @@ private struct MessageView: View {
             Button("Copy", systemImage: "doc.on.doc") {
                 UIPasteboard.general.string = ChatText.plain(message.body)
             }
-            if canBeKept { Button("Save as a page", systemImage: "book.closed", action: keep) }
+            if message.canBeKept { Button("Save as a page", systemImage: "book.closed", action: keep) }
         } label: {
             MoreSign()
         }
         .tint(.secondary)
         .inSmallLine()
         .disabled(isSaving)
-    }
-
-    private var canBeKept: Bool {
-        message.pageId == nil && message.author == .librarian && message.status == .done
-            && !message.citations.isEmpty
     }
 
     private func keep() {
@@ -263,7 +261,7 @@ private struct MessageView: View {
         if let page = message.pageId {
             NavigationLink("Open its page", value: LibraryPlace.page(page))
                 .buttonStyle(QuietButton())
-        } else if canBeKept, isLast || isSaving {
+        } else if message.canBeKept, isLast || isSaving {
             Button(isSaving ? "Saving…" : "Save as a page", action: keep)
                 .buttonStyle(QuietButton())
                 .disabled(isSaving)
@@ -283,6 +281,15 @@ private struct MessageView: View {
     }
 
     private var sources: [ChatSource] { ChatSource.of(message.citations) }
+}
+
+extension ChatMessage {
+    /// An answer with sources can be kept as a page of the Encyclopedia, once.
+    fileprivate var canBeKept: Bool { pageId == nil && isSourced }
+
+    fileprivate var isSourced: Bool {
+        author == .librarian && status == .done && !citations.isEmpty
+    }
 }
 
 /// What an answer rests on, once for each item or page, however many of its highlights it cites.
