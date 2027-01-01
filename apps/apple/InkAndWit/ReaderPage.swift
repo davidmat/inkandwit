@@ -200,7 +200,10 @@ final class ReaderPage: NSObject {
                 reads(on: speed < 0 && view.scrollView.contentOffset.y > 0)
             }
         case .ended:
-            let way = pull.isReady ? pull.way : nil
+            var way = pull.isReady ? pull.way : nil
+            // A flick back to the top ends there: only a finger that slowed down asks for the text
+            // before.
+            if way == .before, pan.velocity(in: view).y > 500 { way = nil }
             pull.letGo()
             if let way { onStep(way) }
         case .cancelled, .failed: pull.letGo()
