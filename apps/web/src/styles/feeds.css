@@ -1,0 +1,640 @@
+/*
+ * Feeds (Periodicals.tsx).
+ */
+
+/* Feeds, the feed reader (epic #152, decisions 453 and 786). The panes are counted from the
+   room the page has beside the sidebar, not from the window (`data-panes`, set by
+   Periodicals.tsx): three from 1130 pixels (sources, entries, the open entry), two from 780
+   (entries and the entry, with the sources behind the list's title), and below that one pane at a
+   time. Each pane scrolls on its own; the article is the item reader, in a column of 520 pixels
+   or more. */
+.content > .periodicals {
+  margin-left: auto;
+  max-width: 1680px;
+}
+
+/* The panes run to the window's edges: the page gives most of its own margins to them. */
+@media (min-width: 801px) {
+  .content:has(> .periodicals) {
+    padding: 20px 24px 0;
+  }
+}
+
+/* A smaller title than other pages have, on one row with its actions: the panes need the height
+   (decision 787). */
+.periodicals .page-header {
+  margin-bottom: 12px;
+}
+
+.periodicals .page-header h1 {
+  font-size: var(--text-display-m);
+}
+
+/* With nothing subscribed the title's row holds no button (decision 901): it keeps the height
+   the buttons give it, so the title stands where it does on every other visit. */
+.periodicals .page-title {
+  min-height: 40px;
+}
+
+.periodicals > .empty {
+  margin-top: 20px;
+}
+
+.feed-panes {
+  border-top: 2px solid var(--hairline);
+  display: grid;
+  /* The window less what is above the panes: 20px, the title's row of 40px and 12px under it. */
+  height: calc(100dvh - 72px);
+  min-height: 520px;
+}
+
+/* The article is given 608 pixels first; the sources and the list share the rest, up to their
+   widest. */
+.periodicals[data-panes="3"] .feed-panes {
+  grid-template-columns:
+    clamp(200px, calc((100% - 608px) * 0.42), 248px)
+    clamp(280px, calc((100% - 608px) * 0.58), 340px)
+    minmax(0, 1fr);
+}
+
+.periodicals[data-panes="2"] .feed-panes {
+  grid-template-columns: clamp(280px, calc(100% - 584px), 340px) minmax(0, 1fr);
+}
+
+.feed-sources,
+.feed-list,
+.feed-article {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.feed-sources {
+  border-right: 1px solid var(--hairline);
+  padding: 12px 10px 24px 0;
+}
+
+.feed-list {
+  border-right: 1px solid var(--hairline);
+  padding: 12px 0 24px;
+}
+
+.feed-article {
+  padding: 0 32px 64px;
+}
+
+.periodicals[data-panes="2"] .feed-article {
+  padding: 0 24px 64px;
+}
+
+/* The sources in the list's pane, opened from the list's title. */
+.feed-list .feed-sources {
+  border: 0;
+  overflow: visible;
+  padding: 6px 10px 24px;
+}
+
+.feed-article-empty {
+  align-items: center;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.source-list {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.source-list > li:not(.folder),
+.folder-row {
+  align-items: center;
+  border-radius: 10px;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-list > li.current,
+.folder-row.current {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 2px var(--action);
+}
+
+.source-list.nested {
+  margin-left: 14px;
+}
+
+.source-pick {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  font-size: var(--text-label);
+  gap: 2px 6px;
+  min-width: 0;
+  padding: 7px 6px 7px 8px;
+  text-decoration: none;
+}
+
+/* A long name takes a second line rather than being cut (#376). */
+.source-pick .source-name {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  flex: 1;
+  font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.source-pick .source-status {
+  color: var(--ink-muted);
+  flex-basis: 100%;
+  font-size: var(--text-meta);
+}
+
+.source-pick .count {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-weight: 700;
+}
+
+.folder-toggle.icon-button {
+  border-color: transparent;
+  height: 28px;
+  margin: 0;
+  min-height: 0;
+  width: 28px;
+}
+
+.folder-toggle.icon-button:hover {
+  background: var(--paper-raised);
+}
+
+.folder-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.source-icon {
+  border-radius: 4px;
+  flex: none;
+  height: 16px;
+  object-fit: contain;
+  width: 16px;
+}
+
+.source-icon.letter {
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  display: inline-flex;
+  font: 800 var(--text-overline) / 1 var(--font-display);
+  justify-content: center;
+}
+
+.status-dot {
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.status-dot.failing {
+  background: var(--danger);
+}
+
+.source-list .menu-button {
+  border-color: transparent;
+  margin: 0;
+}
+
+/* With a pointer, a source's More button shows on hover or focus, in the place of its count, so
+   the name has the row (#376). Touch screens always show it. */
+@media (hover: hover) {
+  .source-list > li:not(.folder),
+  .source-list.nested > li {
+    position: relative;
+  }
+
+  .source-list li > .menu {
+    opacity: 0;
+    position: absolute;
+    right: 0;
+  }
+
+  .source-list li:hover > .menu,
+  .source-list li:focus-within > .menu,
+  .source-list li > .menu:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  .source-list li:hover > .source-pick .count,
+  .source-list li:focus-within > .source-pick .count,
+  .source-list li:has(> .menu [aria-expanded="true"]) > .source-pick .count {
+    visibility: hidden;
+  }
+
+  /* The count's place is as wide as the button that takes it. */
+  .source-list li:not(.folder) > .source-pick .count {
+    min-width: 20px;
+    text-align: right;
+  }
+}
+
+.feed-list-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 0 14px;
+}
+
+.feed-list-head h2 {
+  font-size: var(--text-title);
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list's title as a button that opens the sources, where they have no pane of their own. */
+.sources-toggle {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  font: inherit;
+  gap: 4px;
+  letter-spacing: inherit;
+  margin: 0 0 0 -8px;
+  max-width: calc(100% + 8px);
+  min-height: 36px;
+  padding: 0 6px 0 8px;
+}
+
+.sources-toggle .list-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sources-toggle svg {
+  flex: none;
+}
+
+.sources-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.feed-list .view-tabs {
+  margin: 10px 0 0;
+  padding: 0 10px;
+}
+
+.feed-list .empty,
+.feed-list .failure,
+.feed-list .loading {
+  margin: 16px 14px;
+}
+
+.entry-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entry-rows > li.entry-row {
+  border-bottom: 1px solid var(--hairline);
+  padding: 10px 14px 12px 24px;
+  position: relative;
+}
+
+.entry-row .meta {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  font-size: var(--text-meta);
+  gap: 6px;
+}
+
+.entry-row .entry-source {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-row .entry-age {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.entry-row .item-title {
+  color: var(--ink);
+  display: block;
+  font-size: var(--text-title);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 3px 0 2px;
+  text-decoration: none;
+}
+
+/* The whole row opens the entry. */
+.entry-row .item-title::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.entry-row .item-title:hover {
+  text-decoration: underline;
+}
+
+.entry-row.read .item-title {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.entry-row .unread-dot {
+  background: var(--pink);
+  border-radius: 50%;
+  height: 8px;
+  left: 9px;
+  position: absolute;
+  top: 34px;
+  width: 8px;
+}
+
+.entry-row.current {
+  background: var(--tint);
+  box-shadow: inset 4px 0 0 var(--action);
+}
+
+.entry-row .summary {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  font-size: var(--text-small);
+  margin: 0;
+  overflow: hidden;
+}
+
+.entry-row .entry-saved {
+  color: var(--success);
+  font-size: var(--text-meta);
+  font-weight: 700;
+}
+
+.entry-saved {
+  white-space: nowrap;
+}
+
+.more-rows {
+  margin: 12px 14px;
+}
+
+.feed-bar {
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: var(--z-part);
+}
+
+.feed-bar .icon-button {
+  height: 32px;
+  width: 32px;
+}
+
+/* A step with nowhere to go is a button, which would stand 36 tall beside links of 32. The rule
+   weighs what `.icon-button` does, so the size under a finger, further down, still wins. */
+:where(.feed-bar button).icon-button {
+  min-height: 32px;
+}
+
+.feed-bar button,
+.feed-bar .button {
+  margin: 0;
+}
+
+.feed-bar .button.small {
+  font-size: var(--text-meta);
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+/* Back to the list is for phones, where the list is its own screen. */
+.feed-back {
+  display: none;
+}
+
+.feed-article-header {
+  margin: 8px 0 20px;
+  max-width: var(--measure);
+}
+
+.feed-article-header h1 {
+  font-size: var(--text-display-s);
+  line-height: 1.15;
+  margin: 6px 0;
+}
+
+/* Where the entry is a page of its own (a phone, an upright tablet) its title is the reader's:
+   in a pane's size it stood two pixels over the first heading of its own text (#386). */
+.periodicals[data-panes="1"] .feed-article-header h1 {
+  font-size: var(--text-display-l);
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+}
+
+.feed-article-header h1 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.feed-article-header h1 a:hover {
+  text-decoration: underline;
+}
+
+.feed-article-header .meta-line {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  font-size: var(--text-label);
+  font-weight: 600;
+  gap: 6px;
+  margin: 0;
+}
+
+.feed-media {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+  max-width: var(--measure);
+}
+
+.feed-media audio,
+.feed-media video {
+  width: 100%;
+}
+
+.feed-files {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.feed-note {
+  margin: 0 0 16px;
+  max-width: var(--measure);
+}
+
+.feed-selection {
+  align-items: center;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  bottom: 12px;
+  box-shadow: var(--offset);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-label);
+  gap: 8px 12px;
+  margin-top: 16px;
+  max-width: var(--measure);
+  padding: 10px 14px;
+  position: sticky;
+}
+
+.import-report {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 0;
+}
+
+/* A source's name, and what became of it. A long answer goes under the name: beside it, it left
+   the name a column one letter wide on a phone (decision 909). */
+.import-report li {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.import-report .grow {
+  flex: 1 1 12rem;
+  min-width: min(12rem, 100%);
+  overflow-wrap: anywhere;
+}
+
+.import-report .refused {
+  color: var(--danger);
+}
+
+/* The sources found at an address (decision 1010): a tick beside each one's name, where it is and
+   its newest entries, one line each. A long list scrolls in its place, so the button stays near. */
+.found-sources {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 45vh;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.found-sources label:has(> input[type="checkbox"]) {
+  align-items: baseline;
+  font-weight: 400;
+  gap: 10px;
+}
+
+.found-sources input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.found-source {
+  flex: 1;
+  min-width: 0;
+}
+
+.found-address {
+  overflow-wrap: anywhere;
+}
+
+.found-sources .found-entry {
+  display: flex;
+  gap: 8px;
+}
+
+.found-entry > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found-entry > time {
+  flex: none;
+}
+
+/* One pane at a time: the list, or the open entry with Back, each a screen of its own. The page
+   scrolls, not the pane. */
+.periodicals[data-panes="1"] .feed-panes {
+  border-top: 0;
+  display: block;
+  height: auto;
+  min-height: 0;
+}
+
+.periodicals[data-panes="1"] .feed-sources,
+.periodicals[data-panes="1"] .feed-list,
+.periodicals[data-panes="1"] .feed-article {
+  border: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.periodicals[data-panes="1"] .feed-list {
+  padding: 0 0 48px;
+}
+
+.periodicals[data-panes="1"] .feed-list .feed-sources {
+  padding: 6px 0 24px;
+}
+
+/* Where the list is the page, what stands in its place starts at the page's edge, as on every
+   other page: the inset of a column among columns set it 14 pixels in. */
+.periodicals[data-panes="1"] .feed-list .empty,
+.periodicals[data-panes="1"] .feed-list .failure,
+.periodicals[data-panes="1"] .feed-list .loading {
+  margin-inline: 0;
+}
+
+/* On an upright tablet the article is the reader's column, in the middle of the page. */
+.periodicals[data-panes="1"] .feed-article {
+  margin: 0 auto;
+  max-width: var(--measure);
+  padding: 0 0 64px;
+}
+
+.periodicals[data-panes="1"].entry-open .feed-list,
+.periodicals[data-panes="1"].entry-open .page-header,
+.periodicals[data-panes="1"]:not(.entry-open) .feed-article {
+  display: none;
+}
+
+.periodicals[data-panes="1"] .feed-back {
+  display: inline-flex;
+}

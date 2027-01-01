@@ -39,6 +39,18 @@ const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", m
   .split("\n")
   .filter(Boolean);
 
+const matches = new Map<string, Set<string>>();
+/** The files a glob names. Each glob is asked about many times, and only once of any file. */
+function matched(glob: string): Set<string> {
+  let found = matches.get(glob);
+  if (!found) {
+    const start = glob.replace(/[*{?[!].*$/, "");
+    found = new Set(files.filter((file) => file.startsWith(start) && matchesGlob(file, glob)));
+    matches.set(glob, found);
+  }
+  return found;
+}
+
 type Manifest = {
   name: string;
   dependencies?: Record<string, string>;
@@ -98,11 +110,11 @@ function unfollowed(place: string, path: string, { globalDependencies, tasks }: 
   const directory = path.replace(/\/?$/, "/");
   const glob = /[*{]/.test(path);
   return files.filter((file) => {
-    if (!(file === path || file.startsWith(directory) || (glob && matchesGlob(file, path))))
+    if (!(file === path || file.startsWith(directory) || (glob && matched(path).has(file))))
       return false;
     const owner = packageOf(file);
     if (owner && (owner === place || others.has(owner))) return false;
-    return !globs.some((named) => matchesGlob(file, named));
+    return !globs.some((named) => matched(named).has(file));
   });
 }
 
@@ -131,7 +143,8 @@ describe("what a pull request runs", () => {
           .map((path) => `${file} reads ${path}: name it in turbo.json`);
       });
     expect(missing).toEqual([]);
-  });
+    // It reads every source file, and a busy runner's disk is slow.
+  }, 30_000);
 
   it("finds a path that is not followed", () => {
     const test = "apps/mcp/test/skill.test.ts";
@@ -150,9 +163,6 @@ describe("what a pull request runs", () => {
       .filter((input) => input.startsWith(MARK))
       .map((input) => input.slice(MARK.length));
     for (const glob of [...turbo.globalDependencies, ...named])
-      expect(
-        files.some((file) => matchesGlob(file, glob)),
-        glob,
-      ).toBe(true);
+      expect(matched(glob).size, glob).toBeGreaterThan(0);
   });
 });

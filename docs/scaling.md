@@ -27,6 +27,17 @@ Production on 20/12/2026: one member, thirteen days of real use.
 | Of which the `agent` workload | 19.39 euros (88%) |
 | Summaries, relations, decisions, embeddings together | 1.15 euros, about 2 cents an item |
 
+These figures are higher than what was paid: until decision 1590 (01/01/2027) a token the model read from its cache was booked at the price of a new one. How much higher was measured on staging on 01/01/2027, in the test account's library of 40 items, from the tokens each run keeps in `run_scores`:
+
+| Run | Runs | Prompt read from the cache | Cost, average | The same at the old price |
+|---|---|---|---|---|
+| A Chat answer | 5 | 60% | 0.043 euros | 0.075 |
+| A compile | 1 | 59% | 0.074 | 0.116 |
+| A feed reading, the cache still warm from another run | 1 | 71% | 0.014 | 0.029 |
+| A feed reading, the cache cold | 1 | none | 0.037 | 0.030 |
+
+Together these eight runs cost 62% of what they would have been booked at. A run of several steps reads its own beginning back and costs about 60% of the old figure; a run of one step with a cold cache costs a quarter more, because writing to the cache has a price and nothing reads it again. It is a small library and a handful of runs: it says which way the figures below are wrong and roughly how far, not what a member costs. Production's averages below, and the sums made from them further on, are still those booked before.
+
 Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a feed reading 0.05.
 
 The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).

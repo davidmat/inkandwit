@@ -5,9 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The job token reads the repository and nothing else (#253).
+# The job token only reads (#253).
 permissions:
   contents: read
+  issues: read # the issue that holds the deploys (decision 1532)
 
 concurrency:
   group: deploy

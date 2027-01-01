@@ -1,0 +1,677 @@
+/*
+ * Membership and Activity.
+ */
+
+/* Membership and Activity: sections on hairlines, a contents list,
+   quiet rows, and a save bar that says whether there is anything to save. */
+.settings-layout {
+  align-items: start;
+  display: grid;
+  gap: 40px;
+  grid-template-columns: 200px minmax(0, 720px);
+}
+
+.settings-contents {
+  position: sticky;
+  top: 24px;
+}
+
+.settings-contents ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-contents a {
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  display: block;
+  font-size: var(--text-label);
+  font-weight: 600;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+.settings-contents a:hover,
+.settings-contents a:focus-visible {
+  background: var(--tint);
+}
+
+/* The part that is shown (decision 826), marked as the source that is open in Feeds is. */
+.settings-contents a[aria-current="page"] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 2px var(--action);
+}
+
+/* A part starts where the list beside it does: its first section has no rule over it. */
+.settings-page .settings-part > :first-child,
+.settings-page .settings-part > form:first-child > fieldset:first-of-type,
+.settings-page .settings-part > div:first-child > fieldset {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Where a part is a page of its own, its name is the page's title: the heading of its first
+   section says the same and is not drawn. A part of two things named apart keeps both headings
+   (`own-heading`). */
+.settings-part.named > section:first-child:not(.own-heading) > h2:first-child,
+.settings-part.named > form:first-child > fieldset:first-of-type > legend {
+  border: 0;
+  clip-path: inset(50%);
+  float: none;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* Where the parts are a list of their own (a phone, an upright tablet): quiet rows on hairlines
+   under the card, each with a line on what is in it. */
+.settings-parts {
+  margin-top: 24px;
+}
+
+.settings-parts ul {
+  border-top: 1px solid var(--hairline);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-parts li {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.settings-parts a {
+  color: var(--ink);
+  display: grid;
+  gap: 2px;
+  padding: 12px 4px;
+  text-decoration: none;
+}
+
+.settings-parts strong {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: 800;
+}
+
+.settings-parts small {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+/* What a field or a heading means, under it (#390): a hint, so `--text-small` at the text's own
+   weight. At 12 pixels in medium it read as fine print beside the fields it explains. */
+.settings-page p > small,
+.settings-page label small {
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.settings-page fieldset,
+.settings-page .settings-section {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--hairline);
+  box-shadow: none;
+  margin: 0;
+  padding: 24px 0;
+  scroll-margin-top: 16px;
+}
+
+.settings-page fieldset {
+  display: grid;
+  gap: 14px;
+}
+
+/* Deleting the account: spaced as a fieldset is, and the button keeps its own width. */
+.settings-page .delete-account {
+  clear: both;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.settings-page .delete-account p {
+  margin: 0;
+}
+
+.settings-page .delete-account label {
+  width: 100%;
+}
+
+.settings-page legend,
+.settings-page .settings-section h2 {
+  float: left;
+  font-size: var(--text-heading);
+  font-weight: 800;
+  margin: 0 0 6px;
+  padding: 0;
+  width: 100%;
+}
+
+.settings-page .settings-section h2 {
+  float: none;
+}
+
+.settings-page legend + * {
+  clear: both;
+}
+
+.settings-page label {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-page label.check {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.settings-page fieldset p {
+  margin: 0;
+}
+
+.field-row,
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.field-row > .field {
+  flex: 1 1 200px;
+}
+
+/* A field that saves itself (decision 825): its label and control, and what became of its save,
+   said after the label's own words so nothing moves when it appears. */
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The words of a group of boxes, as a label's. */
+.field-words {
+  font-weight: 600;
+}
+
+.save-mark {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+/* What a box to tick means, under its words; the box stays on the words' line. */
+.settings-page label.check small.muted {
+  display: block;
+  font-weight: 400;
+}
+
+.settings-page label.check:has(small.muted) {
+  align-items: start;
+}
+
+.settings-page label.check:has(small.muted) input {
+  margin-top: 1px;
+}
+
+.settings-page fieldset .save-failure {
+  font-size: var(--text-small);
+  margin: 0;
+}
+
+/* A save that failed in a part that is not shown, said over the part that is (decision 826). */
+.save-failure.elsewhere {
+  font-size: var(--text-small);
+  margin: 0 0 16px;
+}
+
+.narrow-field input {
+  max-width: 10rem;
+}
+
+.settings-page #appearance-section fieldset label {
+  display: inline-flex;
+}
+
+.interest-rows,
+.activity-rows,
+.invitation-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.interest-row,
+.activity-row,
+.invitation-row {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 0;
+}
+
+.interest-row .grow,
+.activity-row .grow,
+.invitation-row .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.data-words {
+  display: block;
+  margin-top: 6px;
+  white-space: pre-line;
+}
+
+.invitation-rows + p {
+  margin-top: 12px;
+}
+
+/* What the Librarian knows about you, and the Librarian's runs (decision 510): a label column, the
+   text with its details under it, and the row's quiet actions or figure on the right. */
+.memory-rows,
+.run-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.memory-row,
+.run-row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  padding: 10px 0;
+}
+
+.run-row {
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+}
+
+.memory-text,
+.run-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.memory-text small,
+.run-when small {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+.memory-row.past .memory-text {
+  color: var(--ink-muted);
+}
+
+.memory-actions {
+  display: flex;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.memory-edit {
+  grid-column: 2 / -1;
+  margin-top: 0;
+}
+
+.run-when .chip {
+  align-self: flex-start;
+}
+
+.run-figures-caption {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.08em;
+  margin: 12px 0 0;
+  text-transform: uppercase;
+}
+
+/* Each figure is as wide as its words (decision 910): in four equal columns the caption of the
+   second, a sentence, stood in four short lines under its number. */
+.run-figures {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 6px 0 4px;
+}
+
+.run-figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 4.5rem;
+}
+
+.run-figures dt {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+.run-figures dd {
+  font-size: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  margin: 0;
+}
+
+/* An add form in settings keeps its field and buttons together on one line where they fit. */
+.settings-add input:not([type="checkbox"], [type="radio"], [type="date"]) {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+/* Two answers to one question (Want more, Want less): where the line is full they go to the next
+   one together (decision 910). */
+.settings-add-answers {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.settings-add-answers button {
+  margin: 0;
+}
+
+/* A form whose one field has its label in words above it (Invitations, E-mail address): the button
+   sits on the field's line, not the label's. */
+.settings-add.labelled {
+  align-items: flex-end;
+}
+
+.settings-add.labelled label {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 6px;
+  max-width: 26rem;
+  min-width: 0;
+}
+
+.settings-add.labelled label input {
+  width: 100%;
+}
+
+/* The address an account has, with its state beside it. */
+.account-email {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.invitations-left {
+  font-weight: 600;
+  margin: 14px 0 0;
+}
+
+/* Ways to sign in: a passkey's name over where it is kept, and the button to add one under the
+   list. Removing a passkey is asked about in its row, on a line of its own. */
+.passkey-name {
+  display: grid;
+  gap: 2px;
+}
+
+.passkey-add {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.passkey-add button {
+  margin: 0;
+}
+
+.passkey-ask {
+  align-items: center;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+/* An address keeps its line: on a narrow screen the state and the action go under it. */
+.invitation-row .grow {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
+  .memory-row,
+  .run-row {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .run-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .run-row .card-kind {
+    grid-column: 1 / -1;
+  }
+
+  .memory-actions {
+    grid-column: 2;
+  }
+
+  /* Sections reached from the contents list clear the top bar, which stays at the top. */
+  .settings-page .settings-section {
+    scroll-margin-top: 72px;
+  }
+}
+
+/* An interest (decision 825): its kind, its name over where it comes from, how much of it the
+   Librarian brings as a bar of five steps, and more or less of it. */
+.interest-row .card-kind {
+  flex: none;
+  width: 60px;
+}
+
+.interest-row .grow {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 2px;
+}
+
+.interest-row .segmented {
+  margin-left: auto;
+}
+
+.interest-bar {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.interest-bar span {
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  height: 14px;
+  width: 9px;
+}
+
+.interest-bar span.on {
+  background: var(--ink);
+}
+
+.interest-rows + .quiet-action {
+  margin-top: 8px;
+}
+
+.shortcut-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.shortcut-list > div {
+  align-items: baseline;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 7rem 1fr;
+}
+
+.shortcut-list dd {
+  margin: 0;
+}
+
+/* The activity log (decision 824): what was changed, and by whom, to choose from; then the log by
+   day. A day has a label, and several of one change to one thing on a day are one row that opens. */
+.activity-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  margin: 0 0 4px;
+}
+
+.activity-day > .activity-rows {
+  margin-top: 4px;
+}
+
+.activity-row .meta {
+  display: block;
+}
+
+.activity-fold summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: var(--text-small);
+  font-weight: 700;
+  margin-top: 4px;
+  width: fit-content;
+}
+
+.activity-fold summary:hover,
+.activity-fold details[open] > summary {
+  color: var(--ink);
+}
+
+.activity-fold .activity-rows {
+  border-left: 2px solid var(--hairline);
+  margin: 6px 0 0;
+  padding-left: 12px;
+}
+
+.activity-fold .activity-rows > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.activity-summary {
+  font-weight: 700;
+}
+
+.activity-row.undone .activity-summary {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.settings-page #appearance-section fieldset {
+  display: block;
+}
+
+/* A choice among a few on a page of settings (decision 910): its values side by side with the
+   chosen one filled, as in the reader's menu (decision 834). Here they are radio buttons, as a
+   form's choice is: the button itself is not drawn and lies over its value, so the value is what
+   is pressed and what holds the focus. */
+.segments {
+  display: inline-flex;
+  margin: 8px 0;
+}
+
+.segments label {
+  align-items: center;
+  border: 2px solid var(--line-control);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 var(--text-meta) / 1 var(--font-display);
+  justify-content: center;
+  margin: 0;
+  min-height: 30px;
+  padding: 0 12px;
+  position: relative;
+}
+
+.segments label:hover {
+  background: var(--tint);
+}
+
+.segments label + label {
+  border-left: 0;
+}
+
+.segments label:first-child {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.segments label:last-child {
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.segments label:has(input:checked) {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.segments label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: var(--z-part);
+}
+
+.segments input[type="radio"] {
+  appearance: none;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+/* A choice among a few in a fieldset of several things (Reading's text size and lines): its name,
+   then its values, joined as Appearance's are. */
+.settings-page .choice-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.settings-page .choice-row .choice-label {
+  font-weight: 600;
+  min-width: 6em;
+}
+
+/* On a phone a choice's name stands over its values, which then fit on one line (#390): beside
+   the name the third value fell to a line of its own. */
+@media (max-width: 800px) {
+  .settings-page .choice-row .choice-label {
+    flex-basis: 100%;
+  }
+}
