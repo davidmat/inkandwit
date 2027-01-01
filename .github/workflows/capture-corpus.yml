@@ -57,6 +57,8 @@ jobs:
         run: |
           # A branch from before these could be started by hand refuses; merging main in starts them.
           for workflow in ci.yml secret-scan.yml; do
-            gh workflow run "$workflow" --ref "$HEAD_REF" ||
-              echo "::warning::$workflow was not started on this branch. Merge main into it and push."
+            said=$(gh workflow run "$workflow" --ref "$HEAD_REF" 2>&1) && continue
+            echo "$said"
+            grep -q "does not have 'workflow_dispatch' trigger" <<< "$said" || exit 1
+            echo "::warning::$workflow cannot be started on this branch yet. Merge main into it and push."
           done
