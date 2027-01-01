@@ -409,10 +409,10 @@ describe("a post on Bluesky", () => {
 });
 
 it("saves no other post as an article its thread links to", () => {
-  const links = [LINK, `${SERVER}/@bob/50`, "https://essays.example/engines"];
+  const links = [LINK, `${SERVER}/@bob/113320000000000001`, "https://essays.example/@bob/2024"];
   expect(
     threadArticleLinks([
       { type: "paragraph", content: links.map((href) => ({ text: "a", href })) },
     ]).map(({ url }) => url),
-  ).toEqual(["https://essays.example/engines"]);
+  ).toEqual(["https://essays.example/@bob/2024"]);
 });

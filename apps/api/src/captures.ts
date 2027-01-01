@@ -17,6 +17,13 @@ const LINKS_TO = "rel-links-to";
 const X_HOSTS = /(^|\.)(x\.com|twitter\.com|twimg\.com)$/i;
 
 /**
+ * Whether an address is a Mastodon server's post without asking it: the address alone is a guess
+ * (`/@author/2024` may be an article), but the servers number posts by the time in milliseconds
+ * and 16 bits more, which is 17 digits or longer since 2016.
+ */
+const surelyPost = (url: URL) => (serverPost(url)?.length ?? 0) >= 17;
+
+/**
  * The articles a thread links to: web links in the author's own posts, not in quoted posts, in
  * the order they appear, without duplicates.
  */
@@ -32,7 +39,8 @@ export function threadArticleLinks(blocks: Block[]): { url: string; text: string
         continue;
       }
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-      if (X_HOSTS.test(url.hostname) || blueskyPost(url) || serverPost(url)) continue;
+      if (X_HOSTS.test(url.hostname)) continue;
+      if (blueskyPost(url) || surelyPost(url)) continue;
       url.hash = "";
       if (!found.has(url.href)) found.set(url.href, inline.text.trim());
     }
