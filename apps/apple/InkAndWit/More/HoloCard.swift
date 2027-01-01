@@ -228,7 +228,7 @@ private struct CardFront: View {
     private var since: Date { Date(timeIntervalSince1970: card.memberSince / 1000) }
 
     static func words(of card: MembershipCard) -> String {
-        if card.isBlank { return "A membership card of Ink & Wit, with room for your name." }
+        if card.isBlank { return "Membership card of Ink & Wit, with room for your name." }
         let since = Date(timeIntervalSince1970: card.memberSince / 1000)
         return """
             Membership card of \(card.name). \
