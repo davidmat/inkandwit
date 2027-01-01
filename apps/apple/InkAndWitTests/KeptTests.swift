@@ -349,6 +349,9 @@ struct KeptTests {
         server.isAway = true
         try app.library.make(.move(item: "a", shelf: .done))
         #expect(await app.stillWaiting() == 1, "asked about first")
+        server.isAway = false
+        #expect(await app.stillWaiting(sending: false) == 1, "taking the yes back sends nothing")
+        #expect(server.changes.isEmpty)
         await app.signOut()
         let kept = try open()
         #expect(kept.items(limit: 9).isEmpty)

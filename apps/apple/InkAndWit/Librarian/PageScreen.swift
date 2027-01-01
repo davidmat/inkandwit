@@ -47,8 +47,7 @@ private struct PageReader: View {
             .task(id: phase) {
                 guard phase == .active else { return }
                 listen()
-                await model.load()
-                await model.opened()
+                await open()
             }
             // The clock starts again with each comment and each reply.
             .task(id: Waiting(comments: model.waiting, isActive: phase == .active)) {
@@ -56,6 +55,12 @@ private struct PageReader: View {
             }
             .onChange(of: model.page, initial: true) { draw() }
             .onDisappear { page.quiet() }
+    }
+
+    /// Opens the page, and says so once it is there: at once, or when trying again found it.
+    private func open() async {
+        await model.load()
+        await model.opened()
     }
 
     private struct Waiting: Equatable {
@@ -67,7 +72,7 @@ private struct PageReader: View {
         if model.page != nil {
             ReaderWebView(page: page).ignoresSafeArea()
         } else if let failure = model.failure {
-            FailureView(failure: failure) { await model.load() }
+            FailureView(failure: failure) { await open() }
         } else {
             ProgressView("Loading…")
         }

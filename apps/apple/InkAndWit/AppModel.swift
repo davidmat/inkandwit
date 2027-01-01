@@ -247,11 +247,12 @@ final class AppModel {
         isSignedIn = true
     }
 
-    /// How many things done offline signing out would delete, once sending them was tried.
-    func stillWaiting() async -> Int {
+    /// How many things done offline signing out would delete, once sending them was tried. Who takes
+    /// their permission back has nothing sent any more: it is counted alone.
+    func stillWaiting(sending: Bool = true) async -> Int {
         while isSavingWaiting { try? await Task.sleep(for: .milliseconds(100)) }
         // Who has not said yes, or says no, has nothing sent on the way out.
-        if isAllowed {
+        if isAllowed, sending {
             await saveWaiting()
             await library.sync()
         }

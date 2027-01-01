@@ -59,7 +59,7 @@ jobs:
           path: apps/apple/screenshots
           if-no-files-found: ignore
 
-  # The App Store's pictures, on the size Apple asks for, and the same walk on an iPad, where Apple
+  # The App Store's pictures, on the two sizes Apple asks for, and the same walk on an iPad, where Apple
   # may review an app made for the iPhone. Drawn only when asked for.
   store:
     name: The App Store's pictures (${{ matrix.device }})
@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [max, ipad]
+        device: [max, medium, ipad]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5

@@ -179,6 +179,14 @@ struct MoreTests {
         #expect(desk.drafts["d"]?.body == "# Calmer\n\nIt asks little.")
         model.format = .linkedin
         #expect(model.body == "It asks little.")
+        desk.drafts["bare"] = draft("bare", "# Calm", at: 1)
+        desk.drafts["bare"]?.title = "Calm"
+        desk.drafts["bare"]?.format = .article
+        let bare = DraftModel(id: "bare", library: library)
+        await bare.load()
+        #expect(bare.text.isEmpty && !bare.isChanged)
+        bare.text = "It asks little."
+        #expect(bare.body == "# Calm\n\nIt asks little.")
         #expect(DraftText.underTitle("# Calmer still\n\nText", "Calmer") == nil)
     }
 

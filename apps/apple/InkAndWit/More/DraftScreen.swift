@@ -50,7 +50,10 @@ final class DraftModel {
         if title.isEmpty { title = saved.title }
         var body = isNumbered ? DraftText.stored(text, keys) : text
         // A post has no title in it.
-        if format == .article, let gap { body = "# \(title)\(gap)\(body)" }
+        if format == .article, let gap {
+            // Under a title that stood alone, the first words begin a paragraph of their own.
+            body = "# \(title)\(gap.isEmpty && !body.isEmpty ? "\n\n" : gap)\(body)"
+        }
         return Words(title: title, body: body, format: format)
     }
 

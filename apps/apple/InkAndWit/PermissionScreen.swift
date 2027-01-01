@@ -57,7 +57,7 @@ struct PermissionScreen: View {
             }
             CompanyRows()
             Section {
-                SignOutButton(words: "Take back and sign out")
+                SignOutButton(words: "Take back and sign out", sends: false)
             } footer: {
                 Text(
                     "Ink & Wit does not work without them, so taking it back signs this iPhone out. What you saved stays in your library. To have it deleted, delete your account under Membership."
@@ -92,6 +92,8 @@ private struct CompanyRows: View {
 struct SignOutButton: View {
     var words = "Sign out"
     var isDestructive = true
+    /// Whether what was done offline is sent on the way out.
+    var sends = true
 
     @Environment(AppModel.self) private var app
     @State private var isLeaving = false
@@ -101,7 +103,7 @@ struct SignOutButton: View {
         Button(role: isDestructive ? .destructive : nil) {
             isLeaving = true
             Task {
-                unsaved = await app.stillWaiting()
+                unsaved = await app.stillWaiting(sending: sends)
                 if unsaved == 0 { await app.signOut() }
             }
         } label: {
