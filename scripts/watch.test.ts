@@ -133,18 +133,47 @@ describe("looking at an environment", () => {
 });
 
 describe("the last deploy", () => {
-  const runs =
-    (...conclusions: string[]): GitHub =>
-    async () => ({
-      workflow_runs: conclusions.map((conclusion) => ({ conclusion, html_url: "https://run" })),
-    });
+  const PASSED = [
+    { name: "staging / Deploy to staging", conclusion: "success" },
+    { name: "production / Deploy to production", conclusion: "success" },
+  ];
+  const STORE = { name: "chrome-web-store / Publish the extension", conclusion: "failure" };
+  const github =
+    (conclusions: string[], jobs: { name: string; conclusion: string | null }[] = []): GitHub =>
+    async (_method, path) =>
+      path.includes("/jobs")
+        ? { jobs }
+        : {
+            workflow_runs: conclusions.map((conclusion, id) => ({
+              id,
+              conclusion,
+              html_url: "https://run",
+            })),
+          };
 
   it("counts when it ended by itself", async () => {
-    expect(await deploys(runs())).toEqual([]);
-    expect(await deploys(runs("success", "failure"))).toEqual([]);
-    expect(await deploys(runs("cancelled", "failure", "success"))).toMatchObject([
+    expect(await deploys(github([]))).toEqual([]);
+    expect(await deploys(github(["success", "failure"]))).toEqual([]);
+    expect(await deploys(github(["cancelled", "failure", "success"]))).toMatchObject([
       { key: "deploy", body: expect.stringContaining("https://run") },
     ]);
+  });
+
+  it("went through when only the extension's way to the store failed, and says that (#1224)", async () => {
+    expect(await deploys(github(["failure"], [...PASSED, STORE]))).toMatchObject([
+      { key: "extension-store", body: expect.stringContaining("https://run") },
+    ]);
+    const stopped = { name: "production / Deploy to production", conclusion: "failure" };
+    for (const jobs of [[stopped], [stopped, STORE], [{ ...stopped, conclusion: "timed_out" }]])
+      expect(await deploys(github(["failure"], jobs))).toMatchObject([{ key: "deploy" }]);
+  });
+
+  it("knows the store's job by the name the deploy gives it", () => {
+    const deploy = readFileSync(
+      new URL("../.github/workflows/deploy.yml", import.meta.url),
+      "utf8",
+    );
+    expect(deploy).toMatch(/^ {2}chrome-web-store:\n {4}needs: production$/m);
   });
 });
 

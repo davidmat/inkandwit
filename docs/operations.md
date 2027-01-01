@@ -88,6 +88,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | A page shared to have a problem looked at | Nobody opened it for three days | **Reports** in the portal |
 | A request for an invitation | It has waited for seven days | **Requests** in the portal |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
+| The extension in the store | The last deploy went live, and then the job that gives the extension to the Chrome Web Store failed (decision 1527) | That job's last lines; [Chrome Web Store](chrome-web-store.md) |
 | What is live | Something in production or staging runs another commit than `main`'s newest, no deploy waits or runs, no issue holds the deploys, and the merge is more than half an hour old. A deploy that was cancelled or cut at its time limit leaves it so, and so does a rollback of staging | The run it names; then start **Deploy** by hand, unless the rollback is meant to stay |
 | Chrome's trial token | The token in the web app's page ends within three weeks, has ended or cannot be read; without one the browser's own agent finds no tools | [Cloud setup](cloud-setup.md), section 6 |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |

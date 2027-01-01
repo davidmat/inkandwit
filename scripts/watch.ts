@@ -191,15 +191,35 @@ export async function look(
 
 export type GitHub = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
-/** Whether the last deploy that ended went through. */
+/** The last job of a deploy (`.github/workflows/deploy.yml`), which runs once production is live. */
+const STORE_JOB = "chrome-web-store";
+
+/**
+ * Whether the last deploy that ended went through. One whose only failure is the extension's way
+ * to the store did, so that is said instead (#1224, decision 1527).
+ */
 export async function deploys(github: GitHub): Promise<Alert[]> {
   const { workflow_runs: runs } = (await github(
     "GET",
     "/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=20",
-  )) as { workflow_runs: { conclusion: string; html_url: string }[] };
+  )) as { workflow_runs: { id: number; conclusion: string; html_url: string }[] };
   // One that was cancelled or skipped says nothing.
   const last = runs.find((run) => ["success", "failure", "timed_out"].includes(run.conclusion));
   if (!last || last.conclusion === "success") return [];
+  const { jobs } = (await github("GET", `/actions/runs/${last.id}/jobs?per_page=100`)) as {
+    jobs: { name: string; conclusion: string | null }[];
+  };
+  const failed = jobs.filter(
+    ({ conclusion }) => !["success", "skipped"].includes(conclusion ?? ""),
+  );
+  if (failed.length && failed.every(({ name }) => name.split(" / ")[0] === STORE_JOB))
+    return [
+      {
+        key: "extension-store",
+        title: "The extension did not reach the Chrome Web Store",
+        body: `What was merged is live, but the store was not given the newest extension, so it may serve an older one: ${last.html_url}. That job says what is missing (docs/chrome-web-store.md).`,
+      },
+    ];
   return [
     {
       key: "deploy",
