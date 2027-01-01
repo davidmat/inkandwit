@@ -1,3 +1,11 @@
+# simonw/sqlite-utils
+
+Python CLI utility and library for manipulating SQLite databases
+
+Python · Apache-2.0 license · 2.3k stars · sqlite-utils.datasette.io
+
+Topics: cli, click, datasette, datasette-io, datasette-tool, python, sqlite, sqlite-database
+
 # sqlite-utils
 
 Python CLI utility and library for manipulating SQLite databases.

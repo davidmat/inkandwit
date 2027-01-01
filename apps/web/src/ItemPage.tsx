@@ -31,11 +31,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
-import { libraryChanged } from "./events";
+import { libraryChanged, onMarked } from "./events";
 import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
 import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
+import { useModalLayer } from "./layer";
 import { MEDIA_POLL_MS, type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
@@ -184,6 +185,9 @@ export function ItemPage({
   const tight = useMedia("(max-width: 389px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
+  // As a sheet the details lie over the text and its bar, which are out of reach behind it (#865).
+  const sheet = useMedia("(max-width: 1279px)");
+  useModalLayer(railRef, detailsOpen && sheet, ".reader-page");
   const showDetails = useCallback((open: boolean) => {
     setDetailsOpen(open);
     storeDetailsOpen(open);
@@ -469,6 +473,7 @@ export function ItemPage({
   }, [itemType, itemUrl, content, viewReady]);
 
   // Changes made offline were sent: the highlights and notes take their real ids (decision 484).
+  // Or the browser's agent marked the item, or one of its marks was undone (decision 1864).
   useEffect(() => {
     const reload = () =>
       void api.listHighlights(itemId).then(
@@ -479,7 +484,11 @@ export function ItemPage({
         () => {},
       );
     window.addEventListener(OUTBOX_SENT, reload);
-    return () => window.removeEventListener(OUTBOX_SENT, reload);
+    const deaf = onMarked(itemId, reload);
+    return () => {
+      window.removeEventListener(OUTBOX_SENT, reload);
+      deaf();
+    };
   }, [api, itemId]);
 
   // Images the owner captured are marked in the content.

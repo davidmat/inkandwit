@@ -3,7 +3,16 @@ name: iPhone app
 # Builds the iPhone app and runs its tests in a simulator, when something it is made of changed
 # (decision 1101). It signs and publishes nothing. Add the `pictures` label to a pull request to
 # have the screens drawn again and committed to its branch (apps/apple/screenshots).
+#
+# The paths below are asked of the whole pull request, so a push that touches nothing of the app
+# would start every Mac again. What the app is made of is therefore hashed first, and the Macs are
+# left alone when exactly that passed before in the same pull request (decision 1538).
+#
+# A pull request that changes none of the app's own files (a fixture, the API's contract or the reader
+# of the web app) is tried on one Mac and not on all (decision 1601). Start this workflow by hand on
+# its branch to run every part.
 on:
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths:
@@ -24,17 +33,73 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  made-of:
+    name: See whether this app was tested before
+    if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.hash.outputs.key }}
+      passed: ${{ steps.before.outputs.cache-hit }}
+      own: ${{ steps.own.outputs.changed }}
+      reading-passed: ${{ steps.reading.outputs.cache-hit }}
+    steps:
+      # The commit of a pull request here is its merge into main, so its first parent is main.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # The demo library comes from the web app's fixtures, the reader's page and the models from the
+      # packages. Pictures and Markdown are in no build and no test of these.
+      - name: Hash what the app is made of
+        id: hash
+        run: |
+          set -o pipefail
+          hash=$(git ls-tree -r HEAD -- apps/apple apps/web/screens packages docs/design/riso-tokens.json \
+            package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .npmrc .nvmrc \
+            .github/workflows/apple.yml |
+            grep -vE $'\t(apps/apple/screenshots/|.*\\.md$)' | sha256sum | cut -d' ' -f1)
+          echo "key=iphone-app-passed-$hash" >> "$GITHUB_OUTPUT"
+      - name: Look for it among those that passed
+        id: before
+        uses: actions/cache/restore@v5
+        with:
+          path: passed.txt
+          key: ${{ steps.hash.outputs.key }}
+          lookup-only: true
+      # What `generate` writes from the API's contract is no change of the app's own: one part builds it.
+      - name: See whether the app's own files changed
+        id: own
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- apps/apple .github/workflows/apple.yml \
+            ':!apps/apple/Shared/Generated/Models.swift' ':!apps/apple/Shared/Generated/FaultNames.swift' \
+            ':!apps/apple/screenshots' ':!*.md')
+          echo "$changed"
+          if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Look for it among those whose reading passed
+        id: reading
+        uses: actions/cache/restore@v5
+        with:
+          path: passed.txt
+          key: reading-${{ steps.hash.outputs.key }}
+          lookup-only: true
+
   # The walks through every screen take most of the time, so each has a Mac of its own.
   test:
     name: Build and test in a simulator (${{ matrix.part }})
-    if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
+    needs: made-of
+    # The label draws the pictures again, and a start by hand runs every part, whatever passed before.
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.label.name == 'pictures' ||
+      (needs.made-of.outputs.own == 'true' && needs.made-of.outputs.passed != 'true')
     runs-on: macos-26
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: code and reading
+          - &reading
+            part: code and reading
             only: >-
               --short -only-testing:InkAndWitTests
               -only-testing:InkAndWitUITests/ScreensTests/testReadIsASwipeWithUndo
@@ -124,7 +189,7 @@ jobs:
             only: >-
               --device=ipad --once
               -only-testing:InkAndWitUITests/AccessTests/testAppleFindsNothingInItsAudit
-    steps:
+    steps: &steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
@@ -143,6 +208,51 @@ jobs:
           name: screenshots ${{ matrix.part }}
           path: apps/apple/screenshots
           if-no-files-found: ignore
+
+  # The one part for a pull request that changes none of the app's own files: it builds the app, runs the
+  # tests of its code on the new models and the demo library, and walks through the reader.
+  reading:
+    name: Build and test in a simulator (${{ matrix.part }} alone)
+    needs: made-of
+    if: >-
+      github.event_name == 'pull_request' && github.event.label.name != 'pictures' &&
+      needs.made-of.outputs.own != 'true' && needs.made-of.outputs.passed != 'true' &&
+      needs.made-of.outputs.reading-passed != 'true'
+    runs-on: macos-26
+    timeout-minutes: 50
+    strategy:
+      matrix:
+        include:
+          - *reading
+    steps: *steps
+
+  note-reading:
+    name: Note that this app's reading passed
+    needs: [made-of, reading]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_RUN_ID" > passed.txt
+      - uses: actions/cache/save@v5
+        with:
+          path: passed.txt
+          key: reading-${{ needs.made-of.outputs.key }}
+
+  # Every part of one run passed, one that is added later too: `needs.test` is a success only then, and
+  # never in a run that was cancelled.
+  note:
+    name: Note that this app passed
+    needs: [made-of, test]
+    if: needs.test.result == 'success' && needs.made-of.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_RUN_ID" > passed.txt
+      # The same path as above: it is a part of what a cache entry is found by.
+      - uses: actions/cache/save@v5
+        with:
+          path: passed.txt
+          key: ${{ needs.made-of.outputs.key }}
 
   # The App Store's pictures, on the three sizes Apple asks for. Drawn only when asked for.
   store:
@@ -182,6 +292,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write # starts the checks of the commit it pushes
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -194,6 +305,7 @@ jobs:
           merge-multiple: true
           path: apps/apple/screenshots
       - name: Commit them to the pull request's branch
+        id: commit
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -203,3 +315,19 @@ jobs:
             commit -m "Draw the iPhone app's screens"
           git pull --rebase origin "$HEAD_REF"
           git push origin "HEAD:$HEAD_REF"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # GitHub starts no workflow for a push made with a job's own token, and without the two checks
+      # main asks for the pull request could not merge (decision 1538).
+      - name: Check what was committed
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # A branch from before these could be started by hand refuses; merging main in starts them.
+          for workflow in ci.yml secret-scan.yml; do
+            said=$(gh workflow run "$workflow" --ref "$HEAD_REF" 2>&1) && continue
+            echo "$said"
+            grep -q "does not have 'workflow_dispatch' trigger" <<< "$said" || exit 1
+            echo "::warning::$workflow cannot be started on this branch yet. Merge main into it and push."
+          done

@@ -622,6 +622,7 @@ nonisolated struct Entry: Codable, Hashable, Sendable, Identifiable {
     var expiresAt: Double
     var createdAt: Double
     var updatedAt: Double
+    var sortAt: Double?
 }
 
 nonisolated struct EntryContent: Codable, Hashable, Sendable {
@@ -1388,6 +1389,7 @@ nonisolated struct SaveResponse: Codable, Hashable, Sendable, Identifiable {
     var type: ItemType
     var status: ItemStatus
     var shelf: Shelf?
+    var keptBefore: Bool?
 }
 
 nonisolated struct SearchKind: RawRepresentable, Codable, Hashable, Sendable {

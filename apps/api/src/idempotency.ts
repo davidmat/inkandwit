@@ -21,6 +21,8 @@ const ROUTES: [method: string, path: RegExp][] = [
   // Sent again after somebody undid the first, either would delete or bring back once more.
   ["DELETE", /^\/items\/[^/]+$/],
   ["POST", /^\/items\/[^/]+\/restore$/],
+  // Sent again, the item would count as opened twice.
+  ["POST", /^\/items\/[^/]+\/opened$/],
   // Sent again after its item was deleted, it would be saved once more.
   ["POST", /^\/entries\/[^/]+\/save$/],
   ["POST", /^\/items\/[^/]+\/highlights$/],
@@ -74,30 +76,30 @@ export const idempotency: MiddlewareHandler<AppEnv> = async (c, next) => {
     return c.json({ error: "the Idempotency-Key is empty or too long" }, 400);
   const db = c.env.DB;
   const user = c.var.userId;
-  const bodyHash = await sha256Hex(await c.req.text());
+  const bodyHash = await sha256Hex(await c.req.arrayBuffer());
   const at = now();
   // This request's claim: a request that ran past RUNNING_MS lost the key to a later one, and
   // must then neither settle nor drop the later one's row.
   const claim = crypto.randomUUID();
-  await db
-    .prepare("DELETE FROM idempotency_keys WHERE user_id = ? AND created_at < ?")
-    .bind(user, at - KEEP_MS)
-    .run();
-  // A row left running by a request that died is taken as failed.
-  await db
-    .prepare(
-      "DELETE FROM idempotency_keys WHERE user_id = ? AND key = ? AND state = 'running' AND created_at < ?",
-    )
-    .bind(user, key, at - RUNNING_MS)
-    .run();
-  const claimed = await db
-    .prepare(
-      `INSERT INTO idempotency_keys (user_id, key, method, path, body_hash, state, claim, created_at)
-       VALUES (?, ?, ?, ?, ?, 'running', ?, ?) ON CONFLICT (user_id, key) DO NOTHING`,
-    )
-    .bind(user, key, method, path, bodyHash, claim, at)
-    .run();
-  if (claimed.meta.changes !== 1) {
+  // One round trip: this is asked before every change of a reader's.
+  const [, , claimed] = await db.batch([
+    db
+      .prepare("DELETE FROM idempotency_keys WHERE user_id = ? AND created_at < ?")
+      .bind(user, at - KEEP_MS),
+    // A row left running by a request that died is taken as failed.
+    db
+      .prepare(
+        "DELETE FROM idempotency_keys WHERE user_id = ? AND key = ? AND state = 'running' AND created_at < ?",
+      )
+      .bind(user, key, at - RUNNING_MS),
+    db
+      .prepare(
+        `INSERT INTO idempotency_keys (user_id, key, method, path, body_hash, state, claim, created_at)
+         VALUES (?, ?, ?, ?, ?, 'running', ?, ?) ON CONFLICT (user_id, key) DO NOTHING`,
+      )
+      .bind(user, key, method, path, bodyHash, claim, at),
+  ]);
+  if (claimed?.meta.changes !== 1) {
     const row = await db
       .prepare(
         "SELECT method, path, body_hash, state, status, content_type, body, created_at FROM idempotency_keys WHERE user_id = ? AND key = ?",

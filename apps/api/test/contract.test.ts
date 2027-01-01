@@ -9,7 +9,12 @@ import { openApiDocument } from "@library/schema/openapi";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { app } from "../src/index";
-import { call, createUser } from "./helpers";
+import { useLinkWeb } from "../src/link-check";
+import { newVapidKey } from "../src/web-push";
+import { BODIES, QUERIES } from "./bodies";
+import { call, createUser, passkeyChecked, queued, settleBackground, testEnv } from "./helpers";
+import { seed } from "./isolation-seed";
+import { pathFor } from "./owned";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
@@ -131,6 +136,86 @@ describe("the API contract", () => {
       expect(parsed.success, `${o.path}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
       // What is really answered, which a schema that drops unknown fields would not show.
       expect([...fieldsOf(answer)].filter(namesMoney), o.path).toEqual([]);
+    }
+  });
+
+  /**
+   * What the library below cannot be asked for, and why: its answer is a refusal there. The
+   * tests of each route read its answer themselves.
+   */
+  const NOT_ASKED: Record<string, string> = {
+    getLayout: "its item is a page, not a PDF",
+    upload: "takes a file",
+    importSources: "takes a file",
+    savePlace: "its item's text holds no long recording",
+    createCapture: "its picture is on another site, which no test asks",
+    subscribe: "names a kind of source there is not",
+    restoreItem: "its item is not in Deleted",
+    actOnCard: "its card offers nothing to do",
+    saveChatAnswer: "its answer cites nothing",
+    declineAcquisition: "it was accepted a moment before",
+    changeEmail: "the address is hers already",
+    addPasskey: "takes what a browser signed",
+    requestDraft: "its pitch has no checks",
+    leaveMembership: "takes the member's own name",
+    removeGoogle: "no Google account opens it",
+    disconnectAssistant: "it was ended with the passkey removed before",
+    disconnectExtension: "its session ended with the passkey removed before",
+  };
+
+  // The web app's types and the iPhone app's models are made from these schemas, and an installed
+  // app is older than the API: an answer that lost a field would be found on a phone (#804).
+  it("answers every route in the shape it names, for a library that holds something", async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
+    try {
+      const environment = { ...testEnv, VAPID_KEY: await newVapidKey() };
+      const member = await createUser("Holds one of everything");
+      await passkeyChecked(member.id);
+      const library = await seed(member);
+      const wrong: string[] = [];
+      const refused: string[] = [];
+      // Reads first, then changes, and what takes a thing away last: each finds what it needs. The
+      // agent's highlight goes before the change that marks its item "do not process".
+      const order = (o: (typeof CONTRACT)[number]) => {
+        if (o.method === "get" || o.id === "webmcpHighlight") return 0;
+        return o.method === "delete" || o.id === "leaveMembership" ? 2 : 1;
+      };
+      const asked = CONTRACT.filter(
+        (o) => o.auth !== false && o.response !== null && typeof o.response === "object",
+      ).sort((a, b) => order(a) - order(b));
+      for (const o of asked) {
+        const sent = BODIES[o.id]?.(library);
+        const response = await call(
+          `${pathFor(o, library)}${QUERIES[o.id]?.(library) ?? ""}`,
+          {
+            method: o.method.toUpperCase(),
+            cookie: member.cookie,
+            redirect: "manual",
+            ...(sent && sent.body !== null ? { body: JSON.stringify(sent.body) } : {}),
+          },
+          environment,
+        );
+        if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) {
+          refused.push(
+            `${o.id}: ${response.status} ${(await response.clone().text()).slice(0, 90)}`,
+          );
+          await response.body?.cancel();
+          continue;
+        }
+        const answer = await response.json();
+        const parsed = (o.response as z.ZodType).safeParse(answer);
+        if (!parsed.success)
+          wrong.push(`${o.id}: ${JSON.stringify(parsed.error.issues).slice(0, 300)}`);
+        const money = [...fieldsOf(answer)].filter(namesMoney);
+        if (money.length) wrong.push(`${o.id} names ${money.join(", ")}`);
+      }
+      await settleBackground();
+      queued.length = 0;
+      expect(wrong).toEqual([]);
+      const ids = refused.map((line) => line.split(":")[0]).sort();
+      expect(ids, refused.join("\n")).toEqual(Object.keys(NOT_ASKED).sort());
+    } finally {
+      useLinkWeb(null);
     }
   });
 

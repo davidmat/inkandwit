@@ -83,6 +83,39 @@ async function settle(at: number): Promise<void> {
   while ((await rollUp(env.DB, at)).days > 0) {}
 }
 
+describe("the period before", () => {
+  it("is added up only when every day of it was counted whole", async () => {
+    const first = Date.UTC(1999, 2, 10);
+    const day = (n: number) => first + n * DAY;
+    const figure = (n: number, metric: string, value: number) =>
+      env.DB.prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)").bind(
+        day(n),
+        metric,
+        value,
+      );
+    const roll = (n: number, closed: number) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO stat_rolls (day, closed, rolled_at) VALUES (?, ?, ?)",
+      ).bind(day(n), closed, day(n) + DAY);
+    await env.DB.batch([
+      // The day before the two that are compared with, and the two shown.
+      figure(-1, "items.saved", 100),
+      figure(0, "items.saved", 3),
+      figure(1, "items.saved", 4),
+      figure(2, "items.saved", 50),
+      figure(0, "members", 5),
+      figure(1, "members", 6),
+      figure(2, "members", 9),
+      roll(0, 1),
+      roll(1, 0),
+    ]);
+    const earlier = async () => (await statistics(env.DB, 2, day(3) + HOUR)).before;
+    expect(await earlier()).toBeNull();
+    await roll(1, 1).run();
+    expect(await earlier()).toEqual({ sums: { "items.saved": 7, members: 11 }, members: 6 });
+  });
+});
+
 describe("the daily roll-up", () => {
   it("counts what happened in a day over every account, and names nobody", async () => {
     const day = Date.UTC(2001, 4, 20);

@@ -1,7 +1,8 @@
-/** The Overview: how many of each thing there are, and what waits for the admin. */
+/** The Overview: what is wrong or waits for the admin, and how many of each thing there are. */
 import type { PortalOverview } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { AuditTable } from "./audit";
+import { Needs } from "./needs";
 
 export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => (
   <>
@@ -15,6 +16,7 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
         </p>
       </div>
     </header>
+    <Needs overview={overview} />
     <div class="grid">
       <div class="card stat">
         <b>{overview.members}</b>
@@ -48,7 +50,7 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
           <a href="/requests">Requests</a>
         </div>
       ) : null}
-      {overview.dataRequests.waiting ? (
+      {overview.dataRequests?.waiting ? (
         <div class="card stat">
           <b>{overview.dataRequests.waiting}</b>
           {overview.dataRequests.waiting === 1 ? "member's request" : "requests"} about personal
@@ -88,7 +90,9 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
         <p class="muted">Nothing yet.</p>
       )}
       <p>
-        <a href="/audit">The whole log</a>
+        <a class="alone" href="/audit">
+          The whole log
+        </a>
       </p>
     </section>
   </>

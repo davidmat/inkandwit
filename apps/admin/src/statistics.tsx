@@ -96,6 +96,10 @@ const workloadName = (workload: string) =>
     ? "Posts read from X"
     : (FEATURES[workload as keyof typeof FEATURES]?.name ?? "Other");
 
+/** The days of the period that are over and were counted: today is still being added to. */
+const ended = (stats: Stats, values: number[]) =>
+  values.filter((_, day) => day < stats.days.length - 1 && counted(stats, day));
+
 /** The box the line is worked out in. The tile stretches it to its own width. */
 const SPARK = { width: 288, height: 48, pad: 6 };
 
@@ -104,6 +108,7 @@ const SPARK = { width: 288, height: 48, pad: 6 };
  * height says how much. Each day is a column to point at, which tells its value; the same numbers
  * are in the table of days. The drawing is stretched to its tile, so the dot is a line of no
  * length with a round end: a stroke keeps its width when the box is stretched, a circle would not.
+ * Under it is its scale: the lowest and the highest day that is over.
  */
 const Spark: FC<{
   stats: Stats;
@@ -119,36 +124,45 @@ const Spark: FC<{
   const last = values.length - 1;
   const day = (index: number) => DAY.format(stats.days[index] ?? 0);
   const label = `${what}, a day, ${day(0)} to ${day(last)}: from ${say(Math.min(...values))} to ${say(Math.max(...values))}, today ${say(values[last] ?? 0)} so far.`;
+  const whole = ended(stats, values);
   const now = { x1: x(last).toFixed(1), y1: y(values[last] ?? 0).toFixed(1) };
   return (
-    <svg
-      class="spark"
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={label}
-    >
-      <polyline
-        class="spark-line"
-        points={values.map((value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(" ")}
-      />
-      <line class="spark-ring" {...now} x2={now.x1} y2={now.y1} />
-      <line class="spark-now" {...now} x2={now.x1} y2={now.y1} />
-      {values.map((value, i) => (
-        <rect
-          class="spark-day"
-          x={Math.max(0, x(i) - step / 2).toFixed(1)}
-          y="0"
-          width={Math.max(2, step).toFixed(1)}
-          height={height}
-        >
-          <title>
-            {day(i)}: {say(value)}
-            {i === last ? " so far" : ""}
-          </title>
-        </rect>
-      ))}
-    </svg>
+    <>
+      <svg
+        class="spark"
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={label}
+      >
+        <polyline
+          class="spark-line"
+          points={values.map((value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(" ")}
+        />
+        <line class="spark-ring" {...now} x2={now.x1} y2={now.y1} />
+        <line class="spark-now" {...now} x2={now.x1} y2={now.y1} />
+        {values.map((value, i) => (
+          <rect
+            class="spark-day"
+            x={Math.max(0, x(i) - step / 2).toFixed(1)}
+            y="0"
+            width={Math.max(2, step).toFixed(1)}
+            height={height}
+          >
+            <title>
+              {day(i)}: {say(value)}
+              {i === last ? " so far" : ""}
+            </title>
+          </rect>
+        ))}
+      </svg>
+      {whole.length ? (
+        <div class="muted range">
+          <span>lowest {say(Math.min(...whole))}</span>
+          <span>highest {say(Math.max(...whole))}</span>
+        </div>
+      ) : null}
+    </>
   );
 };
 
@@ -158,6 +172,92 @@ const Tile: FC<{ value: string; children?: Child }> = ({ value, children }) => (
     {children}
   </div>
 );
+
+/**
+ * A figure beside the same one of the period before (#766). Two that read the same are the same:
+ * a change too small to show is none.
+ */
+const Against: FC<{ now: number; before: number | null; say?: (value: number) => string }> = ({
+  now,
+  before,
+  say = count,
+}) =>
+  before === null ? null : (
+    <div class="muted">
+      {say(now) === say(before)
+        ? "The same as before"
+        : `${now > before ? "Up" : "Down"} from ${say(before)}`}
+    </div>
+  );
+
+/** The headings of the page, which the line at its top leads to. */
+const CONTENTS: [id: string, name: string][] = [
+  ["comes-back", "Who comes back"],
+  ["members", "Members"],
+  ["iphone-app", "The iPhone app"],
+  ["libraries", "Libraries"],
+  ["pipeline", "The pipeline"],
+  ["librarian", "The Librarian"],
+  ["spend", "Spend"],
+  ["integrations", "Integrations"],
+  ["jobs", "Background jobs"],
+  ["capacity", "Capacity"],
+  ["days", "Day by day"],
+];
+
+/** The figures the headline tiles and the days add up, by what the page calls them. */
+const FAILED = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
+const SPEND = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend];
+const CALLS = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
+const RUN_PREFIX = "runs.";
+const isRun = (name: string) =>
+  name.startsWith(RUN_PREFIX) && !name.slice(RUN_PREFIX.length).includes(".");
+
+/** The columns of "Day by day", on the page and in its file. */
+const COLUMNS: { name: string; of: (figure: string) => boolean; money?: true }[] = [
+  { name: "Members", of: (figure) => figure === "members" },
+  { name: "Used their library", of: (figure) => figure === "members.active" },
+  { name: "Items saved", of: (figure) => figure === "items.saved" },
+  {
+    name: "Stages done",
+    of: (figure) => STAT_STAGES.some((stage) => figure === `pipeline.${stage}.done`),
+  },
+  { name: "Stages failed", of: (figure) => FAILED.includes(figure) },
+  { name: "Runs", of: isRun },
+  { name: "Calls booked", of: (figure) => CALLS.includes(figure) },
+  { name: "Spent", of: (figure) => SPEND.includes(figure), money: true },
+];
+
+/** The days of the period, newest first, with a value for each column; null when not counted. */
+function dayRows(stats: Stats): { at: number; soFar: boolean; values: number[] | null }[] {
+  const columns = COLUMNS.map((column) =>
+    together(stats, Object.keys(stats.figures).filter(column.of)),
+  );
+  return stats.days
+    .map((at, day) => ({
+      at,
+      soFar: day === stats.days.length - 1,
+      values: counted(stats, day) ? columns.map((values) => values[day] ?? 0) : null,
+    }))
+    .reverse();
+}
+
+/** "Day by day" as a file: the sums the page shows, and nothing else. An empty cell is not counted. */
+export function daysFile(stats: Stats): string {
+  const head = COLUMNS.map(({ name, money }) => (money ? `${name} (EUR)` : name));
+  const lines = dayRows(stats).map(({ at, soFar, values }) => [
+    new Date(at).toISOString().slice(0, 10),
+    values ? (soFar ? "so far" : "whole") : "no",
+    ...COLUMNS.map(({ money }, i) => {
+      const value = values?.[i];
+      if (value === undefined) return "";
+      return money ? (value / 1_000_000).toFixed(4) : String(Math.round(value));
+    }),
+  ]);
+  return [["Day (UTC)", "Counted", ...head], ...lines]
+    .map((line) => `${line.join(",")}\r\n`)
+    .join("");
+}
 
 /** A table of figures: what was counted, and its number. */
 const Figures: FC<{
@@ -432,15 +532,24 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
 }) => {
   const period = `In these ${days} days`;
   const last = stats.days.length - 1;
-  const ended = STAT_STAGES.flatMap((stage) => [
+  const attempted = STAT_STAGES.flatMap((stage) => [
     `pipeline.${stage}.done`,
     `pipeline.${stage}.failed`,
   ]);
-  const failed = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
+  const failed = FAILED;
   const runKinds = family(stats, "runs.").sort((a, b) => total(stats, b) - total(stats, a));
   const runs = sum(runKinds.map((name) => total(stats, name)));
-  const spend = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend];
-  const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
+  const spend = SPEND;
+  const calls = CALLS;
+  // The period before this one, or null when not every day of it was counted.
+  const earlier = stats.before;
+  const before = (of: (name: string) => boolean) =>
+    earlier &&
+    sum(
+      Object.entries(earlier.sums)
+        .filter(([name]) => of(name))
+        .map(([, value]) => value),
+    );
   // Every post X returned: to a member's save, and to the app's own reading.
   const posts = total(stats, "x.posts") + total(stats, UPKEEP.posts);
   const sound = total(stats, "transcribe.seconds");
@@ -462,7 +571,9 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     podcasts: null,
   };
   // A member's use of a day cannot be added over days: the same member is in each.
-  const active = of(stats, "members.active").filter((_, day) => day < last && counted(stats, day));
+  const active = ended(stats, of(stats, "members.active"));
+  const mean = active.length ? sum(active) / active.length : null;
+  const activeBefore = before((name) => name === "members.active");
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
   const versions = family(stats, APP_FIGURES.prefix).sort().reverse();
   const limits = limitsOf(stats);
@@ -516,11 +627,21 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
       ) : (
         <>
           <p class="muted">
-            A day is a day in UTC. Today is counted about once an hour, last at{" "}
+            A day is a day in UTC. Today is counted about once an hour, last{" "}
             <When at={stats.rolledAt} />, and a day's figures are final half an hour after it ends:
             they stay as they were when an account is deleted later. Each line below is one value a
-            day from {DAY.format(stats.days[0] ?? 0)} to today, and its dot is today so far.
+            day from {DAY.format(stats.days[0] ?? 0)} to today, and its dot is today so far.{" "}
+            {earlier
+              ? `“Up from” and “Down from” compare with the ${days} days before these.`
+              : `Nothing is compared with the ${days} days before these, since not every one of them was counted.`}
           </p>
+          <nav class="contents" aria-label="On this page">
+            {CONTENTS.map(([id, name]) => (
+              <a class="alone" href={`#${id}`}>
+                {name}
+              </a>
+            ))}
+          </nav>
           {limits.filter(near).map((limit) => (
             <p class="notice" role="status">
               <b>{limit.name}</b>: {limit.say(limit.used)} of {limit.say(limit.limit)},{" "}
@@ -539,10 +660,18 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             <Tile value={count(latest(stats, "members"))}>
               {plural(latest(stats, "members"), "member", "members")} now,{" "}
               {count(total(stats, "members.joined"))} joined in these {days} days
+              <Against now={latest(stats, "members")} before={earlier?.members ?? null} />
               <Spark stats={stats} values={of(stats, "members")} what="Members" />
             </Tile>
-            <Tile value={active.length ? (sum(active) / active.length).toFixed(1) : "–"}>
+            <Tile value={mean === null ? "–" : mean.toFixed(1)}>
               members used their library on an average day
+              {mean === null ? null : (
+                <Against
+                  now={mean}
+                  before={activeBefore === null ? null : activeBefore / days}
+                  say={(value) => value.toFixed(1)}
+                />
+              )}
               <Spark
                 stats={stats}
                 values={of(stats, "members.active")}
@@ -552,19 +681,34 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             <Tile value={count(total(stats, "items.saved"))}>
               {plural(total(stats, "items.saved"), "item", "items")} saved, of{" "}
               {count(latest(stats, "items"))} kept in every library together
+              <Against
+                now={total(stats, "items.saved")}
+                before={before((name) => name === "items.saved")}
+              />
               <Spark stats={stats} values={of(stats, "items.saved")} what="Items saved" />
             </Tile>
             <Tile value={euros(sum(spend.map((name) => total(stats, name))))}>
               spent on model calls and posts read from X
+              <Against
+                now={sum(spend.map((name) => total(stats, name)))}
+                before={before((name) => spend.includes(name))}
+                say={euros}
+              />
               <Spark stats={stats} values={together(stats, spend)} what="Spent" say={euros} />
             </Tile>
             <Tile value={count(runs)}>
               {plural(runs, "run", "runs")} of the Librarian and the Publicist,{" "}
               {count(total(stats, "runs.all.failed"))} of them failed
+              <Against now={runs} before={before(isRun)} />
               <Spark stats={stats} values={together(stats, runKinds)} what="Runs" />
             </Tile>
             <Tile value={count(sum(failed.map((name) => total(stats, name))))}>
-              of {count(sum(ended.map((name) => total(stats, name))))} stages of the pipeline failed
+              of {count(sum(attempted.map((name) => total(stats, name))))} stages of the pipeline
+              failed
+              <Against
+                now={sum(failed.map((name) => total(stats, name)))}
+                before={before((name) => failed.includes(name))}
+              />
               <Spark stats={stats} values={together(stats, failed)} what="Stages failed" />
             </Tile>
           </div>
@@ -590,10 +734,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                 ["Members now", count(latest(stats, "members"))],
                 ["Joined", count(total(stats, "members.joined"))],
                 ["Accounts deleted", count(total(stats, "members.removed"))],
-                [
-                  "Used their library, on an average day",
-                  active.length ? (sum(active) / active.length).toFixed(1) : "–",
-                ],
+                ["Used their library, on an average day", mean === null ? "–" : mean.toFixed(1)],
                 ["Used their library, on the busiest day", count(Math.max(0, ...active))],
               ]}
             />
@@ -861,7 +1002,9 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               </table>
             </section>
             <p>
-              <a href="/jobs">Each job's last run</a>
+              <a class="alone" href="/jobs">
+                Each job's last run
+              </a>
             </p>
           </section>
 
@@ -966,73 +1109,46 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
 
           <section aria-labelledby="days">
             <h2 id="days">Day by day</h2>
+            <form method="post" action="/statistics/download">
+              <input type="hidden" name="days" value={String(days)} />
+              <button type="submit">Download these {days} days as a file</button>
+            </form>
+            <p class="muted">
+              A CSV file with the figures of this table. That it was downloaded goes into the audit
+              log.
+            </p>
             <section class="table-wrap" aria-label="The figures of each day" tabindex={0}>
               <table>
                 <thead>
                   <tr>
                     <th scope="col">Day</th>
-                    <th scope="col" class="num">
-                      Members
-                    </th>
-                    <th scope="col" class="num">
-                      Used their library
-                    </th>
-                    <th scope="col" class="num">
-                      Items saved
-                    </th>
-                    <th scope="col" class="num">
-                      Stages done
-                    </th>
-                    <th scope="col" class="num">
-                      Stages failed
-                    </th>
-                    <th scope="col" class="num">
-                      Runs
-                    </th>
-                    <th scope="col" class="num">
-                      Calls booked
-                    </th>
-                    <th scope="col" class="num">
-                      Spent
-                    </th>
+                    {COLUMNS.map(({ name }) => (
+                      <th scope="col" class="num">
+                        {name}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.days
-                    .map((at, day) => ({ at, day }))
-                    .reverse()
-                    .map(({ at, day }) => {
-                      const on = (names: string[]) =>
-                        sum(names.map((name) => stats.figures[name]?.[day] ?? 0));
-                      return (
-                        <tr>
-                          <th scope="row">
-                            <time datetime={new Date(at).toISOString().slice(0, 10)}>
-                              {DAY.format(at)}
-                            </time>
-                            {day === last ? <span class="muted"> so far</span> : null}
-                          </th>
-                          {counted(stats, day) ? (
-                            <>
-                              <td class="num">{count(on(["members"]))}</td>
-                              <td class="num">{count(on(["members.active"]))}</td>
-                              <td class="num">{count(on(["items.saved"]))}</td>
-                              <td class="num">
-                                {count(on(STAT_STAGES.map((stage) => `pipeline.${stage}.done`)))}
-                              </td>
-                              <td class="num">{count(on(failed))}</td>
-                              <td class="num">{count(on(runKinds))}</td>
-                              <td class="num">{count(on(calls))}</td>
-                              <td class="num">{euros(on(spend))}</td>
-                            </>
-                          ) : (
-                            <td colspan={8} class="muted">
-                              Not counted yet
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
+                  {dayRows(stats).map(({ at, soFar, values }) => (
+                    <tr>
+                      <th scope="row">
+                        <time datetime={new Date(at).toISOString().slice(0, 10)}>
+                          {DAY.format(at)}
+                        </time>
+                        {soFar ? <span class="muted"> so far</span> : null}
+                      </th>
+                      {values ? (
+                        values.map((value, i) => (
+                          <td class="num">{COLUMNS[i]?.money ? euros(value) : count(value)}</td>
+                        ))
+                      ) : (
+                        <td colspan={COLUMNS.length} class="muted">
+                          Not counted yet
+                        </td>
+                      )}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </section>

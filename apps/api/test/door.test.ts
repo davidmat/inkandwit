@@ -250,7 +250,14 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
           { name: "9998_rebuild.sql", sql: rebuild },
           { name: "9999_losing.sql", sql: losing },
         ]),
-      ).toThrow("rows that point to nothing");
+      ).toThrow(
+        expect.objectContaining({
+          migration: "9999_losing.sql",
+          cause: expect.objectContaining({
+            message: expect.stringContaining("rows that point to nothing"),
+          }),
+        }),
+      );
       expect(schemaOf(state.storage)).not.toContain("9999_losing.sql");
       expect(everything()).toEqual(before);
     });
@@ -599,6 +606,15 @@ const AT_WORK: Record<string, AtWork> = {
       resetModels();
     },
   },
+  updateFolder: {
+    ready: async (alice, library) => {
+      await env.DB.prepare("UPDATE sources SET folder = 'Blogs' WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.source)
+        .run();
+      return {};
+    },
+    body: () => ({ folder: "Blogs", name: "Reading" }),
+  },
   deleteItem: { ready: inDeleted },
   restoreItem: { ready: inDeleted },
   savePlace: {
@@ -897,6 +913,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
       "POST /sources: check ack",
+      "POST /sources/check: check ack",
       "POST /sources/import: check ack",
       "POST /sources/{id}/check: check ack",
       `POST /entries/{id}/save: ${SAVED}`,
@@ -949,6 +966,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /webmcp/items": SAVING,
       "DELETE /notes/:id": "indexNoteLater hands the note to the queue, to take its vector away",
       "POST /sources/:id/check": "queueCheck hands the source to the queue",
+      "POST /sources/check": "queueChecks hands the sources to the queue",
+      "POST /sources/import": "queueChecks hands the new sources to the queue",
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
       "POST /links/check": "checksWithin asks the minute's limit, a binding",
       "POST /uploads": SAVING,
@@ -1550,15 +1569,17 @@ describe("the assistant's tools, for a library in a store", () => {
   /** What an assistant reads of a library: asked of the store once the library is there. */
   const READS: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     search: (c) => service.search(c.userId, { query: CANARY }),
+    listItems: (c) => service.listItems(c.userId, {}),
+    listTags: (c) => service.listTags(c.userId, {}),
     readItem: (c, a) => service.readItem(c.userId, { itemId: a.item }),
     readHighlights: (c, a) => service.readHighlights(c.userId, { itemId: a.item }),
-    listCollections: (c) => service.listCollections(c.userId),
+    listCollections: (c) => service.listCollections(c.userId, {}),
     readPage: (c, a) => service.readPage(c.userId, { pageId: a.page }),
     listPages: (c) => service.listPages(c.userId, {}),
     readIndex: (c) => service.readIndex(c.userId),
-    listAcquisitions: (c) => service.listAcquisitions(c.userId),
+    listAcquisitions: (c) => service.listAcquisitions(c.userId, {}),
     listCards: (c) => service.listCards(c.userId, {}),
-    listSources: (c) => service.listSources(c.userId),
+    listSources: (c) => service.listSources(c.userId, {}),
     listEntries: (c, a) => service.listEntries(c.userId, { sourceId: a.source }),
   };
   /**
@@ -1582,7 +1603,15 @@ describe("the assistant's tools, for a library in a store", () => {
       }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
-  const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+  const NOT_LIBRARY = [
+    "constructor",
+    "signIn",
+    "userActive",
+    "connectionEnded",
+    "userGone",
+    "fetch",
+    "actions",
+  ];
   const HELPERS = ["library"];
 
   it("names every method of the service", () => {

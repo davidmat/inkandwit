@@ -137,6 +137,25 @@ describe("a member's archives", () => {
     expect(files.get((name as string).replace(/md$/, "json"))).toContain('"blocks":"[broken"');
   });
 
+  it("keep the links and the pictures of an item's text", async () => {
+    const eve = await createUser("Eve");
+    const its = await seed(eve);
+    const blocks = [
+      {
+        type: "paragraph",
+        content: [{ text: "See " }, { text: "the paper", href: "https://arxiv.org/pdf/1" }],
+      },
+      { type: "image", src: "https://example.com/plot.png", alt: "A plot" },
+    ];
+    await env.DB.prepare("UPDATE contents SET blocks = ? WHERE item_id = ?")
+      .bind(JSON.stringify(blocks), its.item)
+      .run();
+    const files = await download(eve.cookie);
+    const name = [...files.keys()].find((n) => n.includes(its.item) && n.endsWith(".md"));
+    expect(files.get(name as string)).toContain("See [the paper](https://arxiv.org/pdf/1)");
+    expect(files.get(name as string)).toContain("![A plot](https://example.com/plot.png)");
+  });
+
   it("give a long title in any alphabet a name that every system takes", async () => {
     const eve = await createUser("Eve");
     const its = await seed(eve);
