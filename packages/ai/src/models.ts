@@ -164,8 +164,18 @@ export class Models {
     try {
       return await this.run(model, body, workload);
     } catch (error) {
-      if (error instanceof CallTimedOut)
-        await this.gate.record(workload, priority, most, costMicroEur(this.config, workload, most));
+      if (error instanceof CallTimedOut) {
+        try {
+          const cost = costMicroEur(this.config, workload, most);
+          await this.gate.record(workload, priority, most, cost);
+        } catch (unbooked) {
+          // What the caller is told is still that the call timed out.
+          console.warn("a call that timed out was not booked", {
+            workload,
+            error: (unbooked as Error).name,
+          });
+        }
+      }
       throw error;
     }
   }

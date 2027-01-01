@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { admits, budgetLevel, nextMonthStart, worse } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
 import { applySettings, costMicroEur, settingOf, type WorkloadConfig } from "../src/config.ts";
+import { CallTimedOut } from "../src/deadline.ts";
 import { decideEnrichment } from "../src/enrich.ts";
 import { findQuote, proposeLinks } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
@@ -931,5 +932,30 @@ describe("the admin's settings (decision 179)", () => {
     [{ candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }] }],
   ])("say that a reply of nothing ended at its limit: %j", (reply) => {
     expect(() => replyText(reply)).toThrow("the model's reply was cut off at its limit");
+  });
+});
+
+describe("a call that outlasted its deadline (decision 1515)", () => {
+  const late: Runner = async () => {
+    throw new CallTimedOut("a model");
+  };
+
+  it("is booked, and is still told as one that timed out when it cannot be", async () => {
+    const kept = gate();
+    const sound = new Uint8Array(160_000);
+    await expect(
+      new Models(config, late, kept.gate).transcribe(sound, "essential"),
+    ).rejects.toThrow(CallTimedOut);
+    expect(kept.recorded).toHaveLength(1);
+
+    const broken: Gate = {
+      admit: async () => true,
+      record: async () => {
+        throw new Error("the ledger is away");
+      },
+    };
+    await expect(new Models(config, late, broken).transcribe(sound, "essential")).rejects.toThrow(
+      CallTimedOut,
+    );
   });
 });

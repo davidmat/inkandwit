@@ -51,7 +51,7 @@ A feed that nobody ever read, because the member closed the dialog, is deleted a
 
 ### Politeness
 
-The site's `robots.txt` is read at most once a day and honoured, under the name `LibraryBot`. Only the rules for that name are kept, for a day, and of at most 2,000 sites (decision 1514). A page is asked for conditionally where the site allows it, goes through the same guard as every other fetch (public hosts only, 20 seconds, 3 MB), and is never opened in a browser to get around a refusal.
+The site's `robots.txt` is read at most once a day and honoured, under the name `LibraryBot`. Only the rules for that name are kept, for a day, and of at most 2,000 sites (decision 1514). A site whose rules for it come to more than 16 KB is taken to allow nothing. A page is asked for conditionally where the site allows it, goes through the same guard as every other fetch (public hosts only, 20 seconds, 3 MB), and is never opened in a browser to get around a refusal.
 
 ## In the admin portal
 
