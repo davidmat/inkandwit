@@ -466,7 +466,7 @@ describe("page rendering behind the gateway", () => {
     const first = await added("rendering", async () => {
       expect(
         await renderPage({ BROWSER: opened as never, DB: env.DB }, "https://example.com/"),
-      ).toEqual({ status: 200, html: page });
+      ).toEqual({ status: 200, html: page, site: null });
     });
     expect(first).toEqual({ calls: 1, failed: 0 });
     const limited = {
@@ -475,7 +475,7 @@ describe("page rendering behind the gateway", () => {
     const second = await added("rendering", async () => {
       expect(
         await renderPage({ BROWSER: limited as never, DB: env.DB }, "https://example.com/"),
-      ).toEqual({ status: 429, html: null });
+      ).toEqual({ status: 429, html: null, site: null });
     });
     expect(second).toEqual({ calls: 1, failed: 1 });
     expect(await state("rendering")).toMatchObject({ last_failure: "limited" });
@@ -489,7 +489,7 @@ describe("page rendering behind the gateway", () => {
     const third = await added("rendering", async () => {
       expect(
         await renderPage({ BROWSER: unopened as never, DB: env.DB }, "https://example.com/gone"),
-      ).toEqual({ status: 422, html: null });
+      ).toEqual({ status: 422, html: null, site: null });
     });
     expect(third).toEqual({ calls: 1, failed: 0 });
     expect(await state("rendering")).toMatchObject({ failing_since: null });

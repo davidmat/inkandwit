@@ -320,6 +320,20 @@ struct PeriodicalsTests {
         #expect(ids(library, .all, unread: true) == ["c1", "b1"])
     }
 
+    @Test func anotherAnswerUndoesNothingThatWasDoneAfterMarkingAll() async throws {
+        let server = filled()
+        server.save("a")
+        let library = server.library()
+        await library.sync()
+        server.isAway = true
+        try library.make(.move(item: "a", shelf: .done))
+        try library.make(.readEntries(source: nil, folder: "Science", before: 4))
+        try library.make(.readEntry(id: "b1", read: false))
+        let item = try #require(library.kept.item("a"))
+        try library.kept.settle(try #require(library.kept.next()), .item(item))
+        #expect(ids(library, .all, unread: true) == ["c1", "b1"])
+    }
+
     @Test func savingOfflineSavesLater() async throws {
         let server = filled()
         let library = server.library()

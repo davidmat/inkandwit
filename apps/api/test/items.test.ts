@@ -426,6 +426,25 @@ describe("saving", () => {
     });
   });
 
+  it("fails a block page set in the site's menus, and the member's own page then fills the item (#694)", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example-news.com/blocked-in-menus";
+    const blocked = `<html><head><title>Your access has been blocked</title></head><body><nav>${"<a href='/x'>Politics</a> ".repeat(200)}</nav><main><article><h1>Your access has been blocked</h1><p>Our site's security protections triggered a block. If you think this was in error, email us. Please include how you got to this webpage and the Cloudflare Ray ID located at the bottom of the page.</p><p>If you would like to inquire about permission to access our content, email us as well.</p><p>Cloudflare Ray ID: a73045cafb6e5e16</p></article></main></body></html>`;
+    const { id } = SaveResponse.parse(await (await save(cookie, { url })).json());
+    await drainQueue({ fetchPage: async () => blocked });
+    expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
+      status: "failed",
+      error: expect.stringMatching(/bot check \(Cloudflare\).*Safari on your iPhone/),
+    });
+    const again = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
+    expect(again.id).toBe(id);
+    await drainQueue();
+    expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
+      status: "ready",
+      title: "On saving things",
+    });
+  });
+
   it("is idempotent when a stage message is delivered twice", async () => {
     const { cookie } = await createUser();
     const { id } = SaveResponse.parse(

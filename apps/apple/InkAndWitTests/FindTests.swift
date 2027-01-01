@@ -231,6 +231,11 @@ struct FindTests {
         #expect(cost { model.show(.all, .saved, kept) } < most)
         #expect(model.entries.count == 50)
 
+        // A list held to one kind, also one the library holds nothing of, reads no more than it shows.
+        #expect(cost { _ = kept.items(.reading, limit: 51) } < most)
+        #expect(cost { _ = kept.items(.reading, type: .video, oldestFirst: true, limit: 51) } < most)
+        #expect(cost { _ = kept.items(type: .video, limit: 51) } < most)
+
         // Leaving the app: all of it is still to be told, and no step of it holds the screen long.
         try kept.tellAll()
         #expect(cost { _ = kept.untold(limit: PhoneSearch.batch) } < most)

@@ -276,12 +276,23 @@ final class SearchModel {
 
     /// What is found on the phone follows what the phone holds: its first reading may still run.
     func follow(_ library: Library) async {
-        if reach == .phone, results != nil, ask.isAsked { await searchPhone(ask, library) }
+        guard let results else { return }
+        if reach == .phone {
+            if ask.isAsked { await searchPhone(ask, library) }
+        } else {
+            hold(results, library)
+        }
     }
 
     private func take(_ found: [SearchResult], _ library: Library) {
-        held = Set(found.compactMap(\.itemId).filter { library.kept.item($0) != nil })
+        held = []
+        hold(found, library)
         results = found
+    }
+
+    /// Also what the phone came to hold after it was found.
+    private func hold(_ found: [SearchResult], _ library: Library) {
+        held.formUnion(found.compactMap(\.itemId).filter { library.kept.item($0) != nil })
     }
 
     /// What was found, without what was deleted since.

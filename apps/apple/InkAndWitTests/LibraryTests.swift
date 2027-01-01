@@ -38,6 +38,18 @@ struct LibraryTests {
         #expect(app.library.unsent == 0)
     }
 
+    @Test func aLibraryWhoseLastItemWasDeletedIsNoNewMembers() async throws {
+        let server = Server()
+        server.save("a")
+        let library = server.library()
+        #expect(library.kept.isNew)
+        await library.sync()
+        try library.make(.delete(item: "a"))
+        await library.sync()
+        #expect(library.kept.isEmpty)
+        #expect(!library.kept.isNew)
+    }
+
     @Test func aListGrowsAsItIsScrolledAndKeepsItsLengthWhenReadAgain() async throws {
         let server = Server()
         for number in 0..<(ShelfModel.page + 10) {

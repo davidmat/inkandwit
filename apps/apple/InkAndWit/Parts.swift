@@ -84,12 +84,11 @@ extension View {
     func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
 }
 
-/// A row that leads out of the app: to the browser, where the member is signed in to the web app, or
-/// to one of our public pages, which opens inside the app.
+/// A row that leads out of the app, to the browser: to the web app, where the member is signed in,
+/// or to one of our public pages.
 struct WebRow: View {
     let words: String
     let address: URL
-    var isInApp = false
     @Environment(\.openURL) private var openURL
 
     init(_ words: String, _ address: URL) {
@@ -100,12 +99,11 @@ struct WebRow: View {
     init(_ page: SitePage) {
         words = page.words
         address = page.address
-        isInApp = true
     }
 
     var body: some View {
         Button {
-            openURL(address, prefersInApp: isInApp)
+            openURL(address)
         } label: {
             HStack(spacing: 8) {
                 Text(words).foregroundStyle(Ink.ink)

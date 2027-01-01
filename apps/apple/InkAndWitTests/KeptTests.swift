@@ -332,6 +332,24 @@ struct KeptTests {
         #expect(server.asked.count { $0.path == "/sync" } > asked)
     }
 
+    @Test func aRecordingEndsWhenItsItemIsReadOrArchived() async throws {
+        let server = Server()
+        server.save("a")
+        server.save("b")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        let heard = try #require(app.library.kept.item("a"))
+        let other = try #require(app.library.kept.item("b"))
+        let sound = URL(string: "https://example.com/a.mp3")!
+        app.listen(to: Player(.audio(sound), title: "A", artist: ""), of: heard)
+        app.move(other, to: .done)
+        app.move(heard, to: .reference)
+        #expect(app.listening != nil)
+        app.move([try #require(app.library.kept.item("a")), other], to: .stacks)
+        #expect(app.listening == nil)
+    }
+
     @Test func whatWasJustDoneIsSentWhenTheAppIsLeft() async throws {
         let server = Server()
         server.save("a")
