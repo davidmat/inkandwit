@@ -109,6 +109,7 @@ struct SourcesSheet: View {
                 }
             }
             .raisedRows()
+            .modifier(NamesBesideIcons())
         }
         .foregroundStyle(Ink.ink)
         .onPaper()
@@ -504,5 +505,34 @@ struct SubscribeView: View {
         #else
             ""
         #endif
+    }
+}
+
+/// At the largest sizes the system runs a label's second line on under its icon, which breaks a name
+/// in two. Here it stays under the first. At every other size the labels are the system's.
+private struct NamesBesideIcons: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if size.isAccessibilitySize {
+            content.labelStyle(NameBesideIcon())
+        } else {
+            content
+        }
+    }
+}
+
+private struct NameBesideIcon: LabelStyle {
+    /// From the line the words stand on to the middle of a capital.
+    @ScaledMetric(relativeTo: .body) private var middle = 6
+    @ScaledMetric(relativeTo: .footnote) private var width = 24
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            configuration.icon
+                .frame(minWidth: width)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
+            configuration.title
+        }
     }
 }

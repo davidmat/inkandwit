@@ -112,9 +112,9 @@ struct WordsTests {
 
     @Test func saysHowLongAgo() {
         #expect(ago(20) == "just now")
-        #expect(ago(12 * 60) == "12 min ago")
-        #expect(ago(3 * 3600) == "3 h ago")
-        #expect(ago(2 * 86400) == "2 d ago")
+        #expect(ago(12 * 60) == "12\u{A0}min\u{A0}ago")
+        #expect(ago(3 * 3600) == "3\u{A0}h\u{A0}ago")
+        #expect(ago(2 * 86400) == "2\u{A0}d\u{A0}ago")
         #expect(!ago(30 * 86400).contains("ago"))
     }
 
