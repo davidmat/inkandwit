@@ -455,15 +455,13 @@ export const SummaryTable: FC<{
               ) : (
                 <th class="num">Score</th>
               )}
-              <th>Against the one in use</th>
+              <th class="against">Against the one in use</th>
               <th class="num">Cases</th>
               <th class="num">Failed</th>
               <th class="num">Unavailable</th>
               <th class="num">Cost</th>
               <th class="num">Per case</th>
               <th class="num">Median time</th>
-              <th class="num">Mean time</th>
-              <th />
             </tr>
           </thead>
           <tbody>
@@ -476,6 +474,18 @@ export const SummaryTable: FC<{
                     {candidate.key}{" "}
                     {candidate.baseline ? <span class="chip baseline">in use</span> : null}
                     {row?.best ? <span class="chip ok">best</span> : null}
+                    {canMakeDefault &&
+                    !candidate.baseline &&
+                    !candidate.cascade &&
+                    row?.cases === total &&
+                    of(baseline)?.cases === total ? (
+                      <a
+                        class="make"
+                        href={`/runs/${runId}/w/${workload}/default?key=${encodeURIComponent(candidate.key)}`}
+                      >
+                        Make default
+                      </a>
+                    ) : null}
                   </td>
                   {compared.asked ? (
                     <>
@@ -513,20 +523,6 @@ export const SummaryTable: FC<{
                   <td class="num">{eur(row?.cost ?? 0)}</td>
                   <td class="num">{row?.cases ? eur(Math.round(row.cost / row.cases)) : "–"}</td>
                   <td class="num">{ms(row?.medianMs ?? null)}</td>
-                  <td class="num">{ms(row?.meanMs ?? null)}</td>
-                  <td>
-                    {canMakeDefault &&
-                    !candidate.baseline &&
-                    !candidate.cascade &&
-                    row?.cases === total &&
-                    of(baseline)?.cases === total ? (
-                      <a
-                        href={`/runs/${runId}/w/${workload}/default?key=${encodeURIComponent(candidate.key)}`}
-                      >
-                        Make default
-                      </a>
-                    ) : null}
-                  </td>
                 </tr>
               );
             })}

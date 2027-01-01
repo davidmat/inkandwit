@@ -156,7 +156,7 @@ All model calls go through AI Gateway. Application code names a **workload alias
 | `embed` | Embeddings | Multilingual embedding model |
 | `agent` | Librarian and Publicist reasoning, including Chat and writing Encyclopedia pages | Top-tier generative |
 
-The defaults since 09/12/2026 (decisions 400 and 401): `summarise`, `relate` and `agent` on Claude Sonnet 5.5, `repair` and `describe` on Claude Haiku 5.5, `watch` on Gemini 3.7 Flash, `decide` on Clef, `embed` on Qwen3 Embedding, `transcribe` on Whisper and, since 25/12/2026, `websearch` on Ceramic (decision 972); `summarise`, `relate` and `repair` fall back to Mistral Small 3.1 on Workers AI. The admin portal lists each workload's models best first, by the scores in `apps/api/config/models.json`.
+The defaults since 09/12/2026 (decisions 400 and 401): `summarise`, `relate` and `agent` on Claude Sonnet 5.5, `repair` and `describe` on Claude Haiku 5.5, `watch` on Gemini 3.7 Flash, `decide` on Clef, `embed` on Qwen3 Embedding, `transcribe` on Whisper and, since 25/12/2026, `websearch` on Ceramic (decision 972); `summarise`, `relate` and `repair` fall back to Mistral Small 3.1 on Workers AI. The admin portal lists each workload's models best first, by the scores in `apps/api/config/models.json`; scores within 0.03 of each other go by price (decision 1809).
 
 **How hard a model thinks (decision 1801).** A chat workload's setting names a level (`effort`), sent to a model of Anthropic's and kept from any other. The Librarian may have a second one for Chat (`chatEffort`), whose answer a member is waiting for. A level changes once the test bench has measured it.
 

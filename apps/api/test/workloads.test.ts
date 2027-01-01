@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { CLOUDFLARE_AI_GATEWAY_MODELS } from "@earendil-works/pi-ai/providers/cloudflare-ai-gateway.models";
 import { EFFORTS, NO_TEXT_KEPT, PROMPTS, takesEffort, WORKLOADS } from "@library/ai";
 import { AI_EFFORTS, aiTakesEffort } from "@library/schema";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { catalogue, measuredToday } from "../src/admin";
 import { agentKnows } from "../src/agent/metering";
 import { workloadConfig } from "../src/ai";
@@ -15,6 +15,10 @@ import { workloadConfig } from "../src/ai";
 // decision 816), is no model: a model's name never follows one.
 const MODEL_ID =
   /@cf\/|(?<!@|\/auth\/|"\/)\b(openai|anthropic|google|typesafe|cloudflare|meta|mistral|qwen|baai)\/[\w.-]+|\bclaude-(opus|sonnet|haiku|fable)|\bgpt-\d|\bgemini-(\d|decision)|\bjev\b|\bclef\b|text-embedding-|\bbge-m3\b/i;
+
+// The harness is loaded when it is first asked for, and then transformed whole. In a run of these
+// few files nothing did that before, and on a busy runner it took longer than a test may.
+beforeAll(() => agentKnows(env, "none"), 90_000);
 
 describe("workload aliases", () => {
   it("the portal and the models know the same levels of thinking (decision 1801)", () => {

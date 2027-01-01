@@ -2495,7 +2495,7 @@ export interface components {
             kind: components["schemas"]["AiModelKind"];
             price: components["schemas"]["AiPrice"];
             scores?: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["AiScore"];
             };
             note?: string;
             /** @enum {string} */
@@ -2522,6 +2522,16 @@ export interface components {
                 cacheWrite?: number;
                 tokens: number;
             };
+        };
+        AiScore: {
+            score: number;
+            cases: number;
+            failed?: number;
+            run: string;
+            /** Format: date */
+            date: string;
+            version: string;
+            older?: boolean;
         };
         AiSetting: {
             /** @constant */
