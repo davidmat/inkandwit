@@ -22,7 +22,10 @@ export const readerDemo: ReaderApi = {
     data(
       {
         itemId: id,
-        player: { kind: "youtube", videoId: "durable-vid1" },
+        player:
+          id === "au1"
+            ? { kind: "audio", src: "https://media.example.org/quiet-half.mp3" }
+            : { kind: "youtube", videoId: "durable-vid1" },
         transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
@@ -88,7 +91,9 @@ export const readerDemo: ReaderApi = {
                 ? PAPER
                 : id === "e1"
                   ? F.BOOK
-                  : F.ARTICLE,
+                  : id === "au1"
+                    ? F.EPISODE
+                    : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),

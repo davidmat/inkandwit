@@ -198,6 +198,8 @@ export const readerScreens: Screen[] = [
       await page.locator(".next-item").waitFor();
     },
   },
+  // An episode: its player, and the transcript that plays from its times.
+  { name: "reader-audio", path: "/items/au1", states: ["ready"] },
   // A page that is still being read.
   { name: "reader-waiting", path: "/items/q1", states: ["ready"] },
   {
@@ -223,7 +225,9 @@ export const readerTitles: Title[] = [
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
   ["/items/p1", "Attention is all you need · Library · Ink & Wit"],
+  ["/items/a3", "Designing calm technology · Library · Ink & Wit"],
   ["/items/e1", "A Pattern Language · Library · Ink & Wit"],
+  ["/items/au1", "The quiet half of a print shop · Library · Ink & Wit"],
   ["/items/q1", "Saving a page from a slow site · Library · Ink & Wit"],
   // No title was found for it: the reader's heading is the site's name.
   ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],

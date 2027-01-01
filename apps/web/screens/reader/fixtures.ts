@@ -32,6 +32,20 @@ export const MIXED_ITEM = item({
   createdAt: NOW - 3 * HOUR,
 });
 
+/** An episode, left where its transcript is being read; in no list, only by address. */
+export const AUDIO_ITEM = item({
+  id: "au1",
+  type: "audio",
+  title: "The quiet half of a print shop",
+  author: "Shop Talk",
+  site: "media.example.org",
+  url: "https://media.example.org/quiet-half.mp3",
+  progress: "in_progress",
+  readingFraction: 0.3,
+  mediaPosition: 20,
+  createdAt: NOW - 5 * HOUR,
+});
+
 /** An article with drawings, diagram source, an embedded post and a gist (step 4 of that page). */
 export const DRAWN_ITEM = item({
   id: "mm2",
@@ -69,6 +83,19 @@ export const BOOK: Block[] = [
     src: PICTURE,
     alt: "A small house under a large sun",
     caption: [{ text: "A house one room deep gets the sun from both sides." }],
+  },
+  p("Three rooms, measured through one winter day, with the lamps off:"),
+  // Wider than a phone's column, and than the text's own where the details stand beside it.
+  {
+    type: "table",
+    rows: [
+      ["Room", "Windows", "Nine o'clock", "Noon", "Three o'clock", "Lamps on at"],
+      ["Kitchen", "East and south", "420 lux", "610 lux", "380 lux", "A quarter past four"],
+      ["Study", "North", "90 lux", "160 lux", "80 lux", "All day"],
+      ["Bedroom", "West", "110 lux", "210 lux", "340 lux", "Half past four"],
+    ].map((row, at) => ({
+      cells: row.map((text) => ({ header: at === 0, content: [{ text }] })),
+    })),
   },
   p(
     "Give each room daylight from two sides and the shadows soften. It costs a more wrinkled outline and a few more corners, and it is worth both.",
@@ -207,6 +234,15 @@ export const VIDEO: Block[] = [
   said(20, "An agent that forgets what it was doing is not much of an agent."),
   said(40, "So every step is written down before it runs, and every tool call can be replayed."),
   said(60, "That is the whole trick: a log, and tools that are safe to call twice."),
+];
+
+/** An episode's transcript. */
+export const EPISODE: Block[] = [
+  p("What a print shop does when the presses are off."),
+  { type: "heading", level: 2, content: [{ text: "Transcript" }] },
+  said(0, "People picture the drum turning. Most of the day it does not."),
+  said(20, "Most of the day is paper: counting it, drying it, and keeping it flat."),
+  said(40, "The ink is the loud half. Paper is the quiet half, and it decides the print."),
 ];
 
 export const ARTICLE: Block[] = [
