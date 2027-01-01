@@ -200,7 +200,8 @@ button.danger {
 }
 /* A button stays on one line, and on a wide screen a time does too. A table that still does not
    fit a narrow screen scrolls sideways. */
-td button {
+td button,
+td .button {
   white-space: nowrap;
 }
 @media (min-width: 721px) {
@@ -422,7 +423,8 @@ form.inline input[type="number"] {
   width: 4.5rem;
   padding: 3px 8px;
 }
-td button {
+td button,
+td .button {
   padding: 4px 12px;
   font-size: 13px;
 }
@@ -588,4 +590,31 @@ p.shared-note {
 }
 .actions form {
   margin: 0;
+}
+/* Members: a row's controls are in sight at 1,024 pixels and wider (#750). A long name or address
+   breaks wherever it must, and a time over two lines, before a control leaves the frame. */
+table.members .whose {
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+/* As wide as a date, so that it is broken only before its time. */
+table.members .when {
+  min-width: 96px;
+}
+table.members .when time {
+  white-space: normal;
+}
+details.set summary {
+  color: var(--link);
+  white-space: nowrap;
+}
+details.set[open] summary {
+  margin-bottom: 6px;
+}
+details.set form.inline {
+  flex-wrap: wrap;
+}
+/* A long word on a button ("Reopen the account") may take two lines here. */
+table.members td button {
+  white-space: normal;
 }
