@@ -1,3 +1,11 @@
+# benbjohnson/litestream
+
+Streaming replication for SQLite.
+
+Go · Apache-2.0 license · 14.9k stars · litestream.io
+
+Topics: replication, s3, sqlite
+
 # Litestream
 
 Litestream is a standalone disaster recovery tool for SQLite. It runs in the background, tracks changes in the SQLite write-ahead log, and replicates them incrementally to a local file or a supported remote storage backend.

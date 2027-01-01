@@ -27,7 +27,8 @@ import type { Librarian } from "../src/agent/pi";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { isoWeek, librarianSchedule } from "../src/agent/schedule";
-import { librarianTools, SEARCHES_PER_RUN } from "../src/agent/tools";
+import { SEARCHES_PER_RUN } from "../src/agent/suggest";
+import { librarianTools } from "../src/agent/tools";
 import { LibrarianActions } from "../src/librarian";
 import { Periodicals } from "../src/periodicals";
 import { AGE_AFTER_MS } from "../src/review";
@@ -204,7 +205,9 @@ describe("the agent runtime", () => {
     });
     for (const [file, text] of Object.entries(sources)) {
       if (
-        /\/agent\/(pi|tools|publicist|host|encyclopedia|cards|gate|output-limit)\.ts$/.test(file) ||
+        /\/agent\/(pi|tools|suggest|output|metering|publicist|host|tasks\/chat|encyclopedia|cards|gate|output-limit)\.ts$/.test(
+          file,
+        ) ||
         file.endsWith("/index.ts")
       )
         continue;
@@ -857,6 +860,8 @@ describe("Acquisitions", () => {
     const [acquisition] = (await json("/acquisitions", cookie, AcquisitionList)).acquisitions;
     expect(acquisition).toMatchObject({
       url: "https://papers.example/at-least-once",
+      // The title is the link's own words.
+      title: "the at-least-once paper",
       origin: "reference",
       highlightId: highlight.id,
       state: "pending",
@@ -901,6 +906,18 @@ describe("web search", () => {
     )
       .bind(newId(), userId, Date.now(), Date.now())
       .run();
+    const results = gateway.webResults as { items: unknown[] };
+    gateway.webResults = {
+      ...results,
+      items: [
+        ...results.items,
+        {
+          url: "https://queues.example/what-is-a-message-queue",
+          title: "What is a message queue?",
+          description: "A message queue holds work until somebody takes it.",
+        },
+      ],
+    };
     const requests = await recorded([
       { tools: [{ name: "search_web", arguments: { query: "message queue backpressure" } }] },
       {

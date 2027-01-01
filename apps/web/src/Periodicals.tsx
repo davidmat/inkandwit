@@ -19,6 +19,7 @@ import {
 } from "react";
 import { type Api, ApiError } from "./api";
 import { Icon } from "./Icon";
+import { forPage } from "./keys";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
@@ -60,23 +61,6 @@ const CONTENT_SETTINGS: { value: SourceContent; label: string; help: string }[] 
   { value: "feed", label: "Feed", help: "Always what the feed sends." },
   { value: "page", label: "Full page", help: "Always the page, as Ink & Wit reads it." },
 ];
-
-/** Keys that belong to fields, menus and dialogs, not to the reader. */
-function typing(event: KeyboardEvent) {
-  const target = event.target;
-  return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    (target instanceof HTMLElement && target.isContentEditable) ||
-    (target instanceof Element &&
-      !!target.closest(
-        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items",
-      ))
-  );
-}
 
 function readCollapsed(): string[] {
   try {
@@ -462,7 +446,7 @@ export function PeriodicalsPage({
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
-      if (typing(event) || subscribing || editing || confirmAll || imported) return;
+      if (!forPage(event) || subscribing || editing || confirmAll || imported) return;
       const key = event.key;
       if (pickingSource) {
         if (key === "Escape") {

@@ -769,10 +769,22 @@ describe("the pages", () => {
     );
     expect(called("setSharedRemoved")).toHaveLength(3);
 
+    const repeated = await post("/shared-work/repeat", cookie, {});
+    expect(repeated.status).toBe(303);
+    const told = repeated.headers.get("location") ?? "";
+    expect(told).toBe("/shared-work?done=removals-repeated&n=3");
+    expect(await (await get(told, cookie)).text()).toContain(
+      "3 removed addresses were told to shared work again.",
+    );
+    expect(called("repeatSharedRemovals")).toHaveLength(1);
+
     library.shared = null;
     expect(await (await get("/shared-work", cookie)).text()).toContain(
       "Shared work does not answer.",
     );
+    const unheard = await post("/shared-work/repeat", cookie, {});
+    expect(unheard.status).toBe(503);
+    expect(await unheard.text()).toContain("Shared work does not answer. Try again later.");
   });
 
   it("shows a feed with its recipe, and what a page says stays text", async () => {

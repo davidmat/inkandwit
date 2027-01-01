@@ -92,7 +92,7 @@ import {
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { listMembers, memberDetail } from "./admin-members";
-import { portalSharedWork, setSharedRemoved } from "./admin-shared";
+import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { portalAppVersions, setOldestApp } from "./app-versions";
@@ -494,6 +494,12 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return setSharedRemoved(this.env, actor, String(address), removed === true);
+  }
+
+  async repeatSharedRemovals(token: string): Promise<Answer<{ told: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return repeatSharedRemovals(this.env, actor);
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

@@ -57,6 +57,7 @@ function wrangler(args: string[], state: string): string {
   return execFileSync("pnpm", ["exec", "wrangler", ...args, "--local", "--persist-to", state], {
     cwd: apiDir,
     encoding: "utf8",
+    maxBuffer: 1 << 28,
   });
 }
 

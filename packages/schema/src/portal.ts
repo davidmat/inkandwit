@@ -828,6 +828,11 @@ export interface AdminApi {
     address: string,
     removed: boolean,
   ): Promise<Answer<{ removed: number } | Failed>>;
+  /**
+   * Tells shared work again about every address the audit log says was removed, for when its
+   * database was lost or made anew. Answers how many it was told. Safe to ask twice.
+   */
+  repeatSharedRemovals(token: string): Promise<Answer<{ told: number } | Failed>>;
 
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
@@ -987,6 +992,7 @@ export const ADMIN_API_METHODS = [
   "removeFeed",
   "sharedWork",
   "setSharedRemoved",
+  "repeatSharedRemovals",
   "models",
   "setModel",
   "resetModel",

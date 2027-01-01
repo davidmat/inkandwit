@@ -82,8 +82,8 @@ export type UndoStep =
       id: string;
       values: Record<string, string | number | null>;
       /**
-       * A page put back only while it is still at this revision: one revised since keeps the later
-       * revision (a page an item merge re-pointed, #262).
+       * The revision an item merge wrote in a page it re-pointed (#262): when that page was written
+       * again since, it alone is left as it is, and the rest of the merge is undone.
        */
       atRevision?: number;
     }
@@ -159,6 +159,18 @@ export function withoutLine(text: string, line: string): string {
   lines.splice(at, 1);
   return lines.join("\n");
 }
+
+/** Why an action was not undone. */
+export type UndoRefusal = "restore" | "gone" | "revised" | "unsourced";
+
+/** What a member is told about it, wherever they pressed Undo. */
+export const UNDO_REFUSED: Record<UndoRefusal, string> = {
+  restore: "restore the deleted item from Deleted to put these pages back",
+  gone: "What this would bring back was deleted for good.",
+  // A page that was written again since would lose that with it (decision 1591).
+  revised: "The page has newer changes, which this would take away too. It was left as it is.",
+  unsourced: "What this would bring back rests only on things that were deleted since.",
+};
 
 /** In the error a second undo of the same activity raises inside its batch. */
 const ALREADY_UNDONE = "already undone";
@@ -279,10 +291,7 @@ export class Activities {
    * in one transaction, writing change rows for every synced row it touches. With `env`, the pages
    * it touches are embedded again or lose their vectors to match their status.
    */
-  async undo(
-    id: string,
-    env?: Env,
-  ): Promise<Activity | "missing" | "already" | "restore" | "gone"> {
+  async undo(id: string, env?: Env): Promise<Activity | "missing" | "already" | UndoRefusal> {
     const row = await this.row(id);
     if (!row) return "missing";
     if (row.undone_at !== null) return "already";
@@ -316,6 +325,11 @@ export class Activities {
       .filter((s) => s.op === "remove" && s.table === "items")
       .map((s) => s.id);
     const at = now();
+    // A page is put back as a revision of its own, if nothing was written in it since.
+    const { pageUndoStatements, writesPage } = await import("./encyclopedia/undo");
+    const { pageChanged } = await import("./encyclopedia/actions");
+    const pageRevisions = await pageUndoStatements(this.db, this.userId, row, steps, at);
+    if (typeof pageRevisions === "string") return pageRevisions;
     // One batch, the claim first: of two undos at once, the second one's claim finds the activity
     // undone and fails (a JSON error SQLite raises only then), which rolls its whole batch back
     // (#263). Claim and steps commit together, so a crash between them cannot strand an activity.
@@ -326,6 +340,7 @@ export class Activities {
            updated_at = ? WHERE user_id = ? AND id = ?`,
         )
         .bind(at, at, this.userId, id),
+      ...pageRevisions,
     ];
     const touched = new Map<string, { table: UndoTable; id: string }>();
     for (const step of [...steps].reverse()) {
@@ -343,6 +358,8 @@ export class Activities {
       if (step.op === "restore_item") continue;
       if (step.op === "remove" && step.table === "items") continue;
       touched.set(`${step.table}:${step.id}`, step);
+      const putBack: boolean = writesPage(step);
+      if (putBack) continue;
       const scope = step.table === "memberships" ? "user_id = ?" : "user_id = ? AND id = ?";
       const keys = step.table === "memberships" ? [this.userId] : [this.userId, step.id];
       if (step.op === "remove_line") {
@@ -359,18 +376,12 @@ export class Activities {
       } else if (step.op === "set") {
         const columns = Object.keys(step.values).filter((c) => /^[a-z_]+$/.test(c));
         if (!columns.length) continue;
-        const guarded = step.table === "pages" && step.atRevision !== undefined;
         statements.push(
           this.db
             .prepare(
-              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}${guarded ? " AND revision = ?" : ""}`,
+              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}`,
             )
-            .bind(
-              ...columns.map((c) => step.values[c] ?? null),
-              at,
-              ...keys,
-              ...(guarded ? [step.atRevision] : []),
-            ),
+            .bind(...columns.map((c) => step.values[c] ?? null), at, ...keys),
         );
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
@@ -442,6 +453,8 @@ export class Activities {
         await this.db.batch(statements);
       } catch (error) {
         if (await lostClaim(error)) return "already";
+        // The page was written again between reading it and putting it back: nothing was done.
+        if (pageChanged(error)) return "revised";
         throw error;
       }
     }

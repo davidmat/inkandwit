@@ -1,6 +1,7 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { need, page, statusOf, typedIn } from "../route";
 import { SharedPage } from "../shared";
 
@@ -34,5 +35,17 @@ routes.post("/shared-work", async (c) => {
       };
   return page(c, "Shared work", "shared", <SharedPage shared={shared} {...said} />, {
     status: isFailed(done) ? statusOf(done) : 200,
+  });
+});
+
+// The removals told again, after shared work's own database was lost (decision 1512).
+routes.post("/shared-work/repeat", async (c) => {
+  const api = library(c.env);
+  const done = need(await api.repeatSharedRemovals(c.var.token));
+  if (!isFailed(done))
+    return c.redirect(doneAt("/shared-work", "removals-repeated", { n: done.told }), 303);
+  const shared = need(await api.sharedWork(c.var.token));
+  return page(c, "Shared work", "shared", <SharedPage shared={shared} error={done.error} />, {
+    status: statusOf(done),
   });
 });
