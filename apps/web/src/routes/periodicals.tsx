@@ -19,7 +19,11 @@ export const Route = createFileRoute("/periodicals")({
         api={api}
         place={place}
         navigate={(href, options) =>
-          void router.navigate({ href, resetScroll: !options?.keepScroll })
+          void router.navigate({
+            href,
+            resetScroll: !options?.keepScroll,
+            replace: !!options?.replace,
+          })
         }
       />
     );

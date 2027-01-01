@@ -8,6 +8,7 @@ import {
   EntryList,
   type EntryQuery,
   EntrySaved,
+  FolderUpdated,
   type MarkAllRead,
   MarkedRead,
   Source,
@@ -41,6 +42,10 @@ export interface FeedsApi {
   markEntryRead(id: string, read: boolean): Promise<Entry>;
   /** Marks a list's unread entries read, up to the newest one the list had loaded. */
   markAllRead(body: MarkAllRead): Promise<MarkedRead>;
+  /** Marks the entries it names, 500 at most, read or unread. */
+  markTheseRead(ids: string[], read: boolean): Promise<MarkedRead>;
+  /** Renames a folder, or takes it apart where the name is null (decision 1689). */
+  updateFolder(folder: string, name: string | null): Promise<FolderUpdated>;
   updateSource(id: string, update: SourceUpdate): Promise<Source>;
   /** Subscribes to every source in a connector's list file (OPML for feeds). */
   importSources(kind: string, file: File): Promise<SourceImport>;
@@ -102,6 +107,16 @@ export const feedsApi = ({ client, id }: Core): FeedsApi => ({
   },
   async markAllRead(body) {
     return MarkedRead.parse(await unwrap(client.POST("/entries/read", { body: json(body) })));
+  },
+  async markTheseRead(ids, read) {
+    return MarkedRead.parse(
+      await unwrap(client.POST("/entries/read", { body: json({ ids, read }) })),
+    );
+  },
+  async updateFolder(folder, name) {
+    return FolderUpdated.parse(
+      await unwrap(client.POST("/sources/folder", { body: json({ folder, name }) })),
+    );
   },
   async updateSource(sourceId, update) {
     return Source.parse(

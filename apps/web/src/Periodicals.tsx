@@ -1,4 +1,11 @@
-import type { ConnectorInfo, Entry, EntryView, ImportedSource, Source } from "@library/schema";
+import {
+  type ConnectorInfo,
+  type Entry,
+  type EntryView,
+  type ImportedSource,
+  MAX_ENTRIES_READ,
+  type Source,
+} from "@library/schema";
 import {
   type RefObject,
   useCallback,
@@ -10,15 +17,21 @@ import {
   useState,
 } from "react";
 import { type Api, ApiError } from "./api";
-import { EntryRow } from "./EntryRow";
+import { type EntryAct, EntryRow } from "./EntryRow";
 import { hasPlaceFor, merged, newIn, type Rows, reaches, withRow } from "./entry-list";
-import { unreadChanged } from "./events";
+import { libraryChanged, unreadChanged } from "./events";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
-import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
+import {
+  type ArticleActions,
+  PeriodicalsArticle,
+  SourceIcon,
+  sayEntrySaved,
+} from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
 import {
+  FolderDialog,
   ImportReport,
   SourceDialog,
   type SourceEdit,
@@ -45,6 +58,8 @@ export const LOOK_MS = 60_000;
 export const REFRESH_AFTER_MS = 4000;
 /** How many times that is done while some of the checks have not ended. */
 const REFRESH_ROUNDS = 3;
+/** A list is searched this long after the last key. */
+export const FIND_AFTER_MS = 300;
 /** A row this far from the window's ends is clear of the phone's bars. */
 const ROW_CLEAR = 96;
 /** An entry reached with the keyboard is read and marked once it was the open one this long. */
@@ -102,6 +117,19 @@ function sourcesOf(list: Place, sources: Source[]): Source[] {
 }
 const unreadOf = (sources: Source[]) => sources.reduce((n, s) => n + s.unreadCount, 0);
 const pendingOf = (sources: Source[]) => sources.filter((s) => s.status === "pending").length;
+
+/** What Mark all as read takes: a source, a folder or everything, and how it is said. */
+interface Scope {
+  source?: string;
+  folder?: string;
+  title: string;
+  unread: number;
+}
+
+/** What scrolls the list: its pane, or the page where the list is the page. */
+const listScroller = (): Element | null =>
+  document.querySelector('.periodicals:not([data-panes="1"]) .feed-list') ??
+  document.scrollingElement;
 
 const newEntries = (n: number) => `${n} new ${n === 1 ? "entry" : "entries"}`;
 
@@ -161,8 +189,11 @@ export function PeriodicalsPage({
 }: {
   api: Api;
   place: Place;
-  /** `keepScroll` leaves the window where it is scrolled to: the page puts it right itself. */
-  navigate: (href: string, options?: { keepScroll?: boolean }) => void;
+  /**
+   * `keepScroll` leaves the window where it is scrolled to: the page puts it right itself.
+   * `replace` makes no new step for the browser's back.
+   */
+  navigate: (href: string, options?: { keepScroll?: boolean; replace?: boolean }) => void;
 }) {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   /** Why the kinds of source could not be read: said where they are needed, in Subscribe. */
@@ -178,7 +209,8 @@ export function PeriodicalsPage({
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [opened, setOpened] = useState<Entry | null>(null);
   const [editing, setEditing] = useState<SourceEdit | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmAll, setConfirmAll] = useState<Scope | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Source | null>(null);
   const [imported, setImported] = useState<ImportedSource[] | "working" | null>(null);
   const importing = useRef(false);
@@ -200,10 +232,16 @@ export function PeriodicalsPage({
   const sourcesId = useId();
 
   // The list stays the same object while only the open entry changes.
-  const { source: listSource, folder: listFolder, view: listView } = place;
+  const { source: listSource, folder: listFolder, view: listView, q: listWords } = place;
   const list = useMemo<Place>(
-    () => ({ source: listSource, folder: listFolder, view: listView, entry: null }),
-    [listSource, listFolder, listView],
+    () => ({
+      source: listSource,
+      folder: listFolder,
+      view: listView,
+      entry: null,
+      ...(listWords ? { q: listWords } : {}),
+    }),
+    [listSource, listFolder, listView, listWords],
   );
 
   useEffect(() => rememberView(place.view), [place.view]);
@@ -233,6 +271,7 @@ export function PeriodicalsPage({
       view: list.view,
       ...(list.source ? { source: list.source } : {}),
       ...(list.folder ? { folder: list.folder } : {}),
+      ...(list.q ? { q: list.q } : {}),
     }),
     [list],
   );
@@ -391,9 +430,23 @@ export function PeriodicalsPage({
     loadSources().catch((e) => setSourcesError((e as Error).message));
   }, [loadConnectors, loadSources]);
 
+  // The list as it was before it was searched, with where it was scrolled to: clearing the words
+  // brings it back as it stood (decision 1688).
+  const aside = useRef<{ list: Place; rows: Rows; top: number } | null>(null);
+
   // A new list starts again, so a failure shows in place of the entries.
   const firstEntries = useCallback(async () => {
     setEntriesError(null);
+    const kept = aside.current;
+    if (!list.q) aside.current = null;
+    if (kept && sameList(kept.list, list)) {
+      nowShown.current = kept.rows;
+      setWaiting(null);
+      show(kept.rows);
+      requestAnimationFrame(() => listScroller()?.scrollTo?.({ top: kept.top }));
+      await loadEntries().catch(() => {});
+      return;
+    }
     setEntries(null);
     setNext(null);
     setWaiting(null);
@@ -403,7 +456,7 @@ export function PeriodicalsPage({
     } catch (e) {
       if (sameList(currentList.current, list)) setEntriesError((e as Error).message);
     }
-  }, [loadEntries, list]);
+  }, [loadEntries, list, show]);
   useEffect(() => {
     void firstEntries();
   }, [firstEntries]);
@@ -429,6 +482,10 @@ export function PeriodicalsPage({
 
   /** An entry changed: its row and the unread counts follow. */
   const changed = useCallback((entry: Entry, before?: Entry | null) => {
+    if (aside.current)
+      aside.current.rows.entries = aside.current.rows.entries.map((row) =>
+        row.id === entry.id ? entry : row,
+      );
     setEntries((rows) => rows?.map((row) => (row.id === entry.id ? entry : row)) ?? null);
     setOpened((open) => (open?.id === entry.id ? entry : open));
     const wasRead = before ? before.readAt !== null : null;
@@ -514,7 +571,9 @@ export function PeriodicalsPage({
   useEffect(() => {
     if (!opened || opened.id !== openId || opened.state === "expired") return;
     const shown = nowShown.current;
-    if (!entries || !shown || shown.entries.some((row) => row.id === opened.id)) return;
+    // A searched list holds what was found, and nothing else.
+    if (list.q || !entries || !shown) return;
+    if (shown.entries.some((row) => row.id === opened.id)) return;
     const here =
       (!list.source || opened.sourceId === list.source) &&
       (!list.folder || byId.get(opened.sourceId)?.folder === list.folder) &&
@@ -584,27 +643,143 @@ export function PeriodicalsPage({
     loadedAt,
     rows.reduce((n, e) => Math.max(n, e.createdAt), 0),
   );
-  async function markAllRead() {
-    setConfirmAll(false);
+  const listScope: Scope = {
+    ...(list.source ? { source: list.source } : {}),
+    ...(list.folder ? { folder: list.folder } : {}),
+    title: listTitle,
+    unread: unreadHere,
+  };
+  /** At once, since it can be undone; only more than Undo can name is asked about first. */
+  function askMarkAll(scope: Scope) {
+    if (scope.unread === 0 || newest === 0) return;
+    if (scope.unread > MAX_ENTRIES_READ) setConfirmAll(scope);
+    else void markAllRead(scope);
+  }
+  async function markAllRead({ source, folder }: Scope) {
+    setConfirmAll(null);
     await run(async () => {
-      const { marked } = await api.markAllRead({
+      const { marked, ids } = await api.markAllRead({
         before: newest,
-        ...(list.source ? { source: list.source } : {}),
-        ...(list.folder ? { folder: list.folder } : {}),
+        ...(source ? { source } : {}),
+        ...(folder ? { folder } : {}),
       });
-      const at = Date.now();
-      setEntries(
-        (all) =>
-          all?.map((e) =>
-            e.readAt === null && e.createdAt <= newest ? { ...e, readAt: at } : e,
-          ) ?? null,
-      );
-      setOpened((open) =>
-        open && open.readAt === null && open.createdAt <= newest ? { ...open, readAt: at } : open,
+      const named = ids && new Set(ids);
+      showRead(
+        (e) =>
+          named
+            ? named.has(e.id)
+            : e.readAt === null &&
+              e.createdAt <= newest &&
+              (!source || e.sourceId === source) &&
+              (!folder || byId.get(e.sourceId)?.folder === folder),
+        true,
       );
       await loadSources();
-      notify({ text: `${marked} ${marked === 1 ? "entry" : "entries"} marked as read` });
+      sayMarked(marked, ids ?? []);
     });
+  }
+
+  /** Shows rows, the open entry and the list behind a search as read or unread. */
+  function showRead(which: (entry: Entry) => boolean, read: boolean) {
+    const readAt = read ? Date.now() : null;
+    const marked = (e: Entry) => (which(e) ? { ...e, readAt } : e);
+    setEntries((all) => all?.map(marked) ?? null);
+    setOpened((open) => open && marked(open));
+    if (aside.current) aside.current.rows.entries = aside.current.rows.entries.map(marked);
+  }
+
+  /** Says how many were marked as read, with Undo where it is known which (decision 1687). */
+  function sayMarked(marked: number, ids: string[]) {
+    notify({
+      text: `${marked} ${marked === 1 ? "entry" : "entries"} marked as read`,
+      ...(ids.length
+        ? {
+            action: {
+              label: "Undo",
+              run: async () => {
+                await markThese(ids, false);
+                const back = new Set(ids);
+                showRead((e) => back.has(e.id), false);
+                await loadSources();
+                libraryChanged();
+              },
+            },
+          }
+        : {}),
+    });
+  }
+  async function markThese(ids: string[], read: boolean) {
+    for (let i = 0; i < ids.length; i += MAX_ENTRIES_READ)
+      await api.markTheseRead(ids.slice(i, i + MAX_ENTRIES_READ), read);
+  }
+
+  /** Marks the unread rows under one as read. */
+  async function markOlder(entry: Entry) {
+    const from = rows.findIndex((row) => row.id === entry.id);
+    const ids = rows.slice(from + 1).flatMap((row) => (row.readAt === null ? [row.id] : []));
+    if (from < 0 || !ids.length) return void notify({ text: "Nothing older here is unread" });
+    await markThese(ids, true);
+    const these = new Set(ids);
+    showRead((e) => these.has(e.id), true);
+    await loadSources();
+    sayMarked(ids.length, ids);
+  }
+
+  /** Takes a folder's sources out of it; Undo puts each back (decision 1689). */
+  async function takeApart(folder: string, members: Source[]) {
+    await api.updateFolder(folder, null);
+    if (list.folder === folder)
+      navigate(placeHref({ ...place, folder: null }), { keepScroll: true, replace: true });
+    await loadSources();
+    notify({
+      text: `${folder} was taken apart`,
+      action: {
+        label: "Undo",
+        run: async () => {
+          for (const { id } of members) await api.updateSource(id, { folder });
+          await loadSources();
+        },
+      },
+    });
+  }
+
+  // Finding in the list (decision 1688): the address holds the words, a moment after the last key.
+  const [words, setWords] = useState(list.q ?? "");
+  const [findOpen, setFindOpen] = useState(false);
+  const finding = findOpen || !!list.q;
+  const findButton = useRef<HTMLButtonElement>(null);
+  const sentWords = useRef(list.q ?? "");
+  const wordsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    // The browser's back, or another list: the field says what the address does.
+    const now = list.q ?? "";
+    if (now === sentWords.current) return;
+    sentWords.current = now;
+    setWords(now);
+  }, [list.q]);
+  useEffect(() => () => clearTimeout(wordsTimer.current), []);
+  function find(text: string) {
+    clearTimeout(wordsTimer.current);
+    const q = text.trim();
+    if (q === (list.q ?? "")) return;
+    if (!list.q && nowShown.current)
+      aside.current = { list, rows: nowShown.current, top: listScroller()?.scrollTop ?? 0 };
+    sentWords.current = q;
+    const { q: _, ...rest } = place;
+    navigate(placeHref(q ? { ...rest, q } : rest), { keepScroll: true, replace: true });
+  }
+  function typeWords(text: string) {
+    setWords(text);
+    clearTimeout(wordsTimer.current);
+    wordsTimer.current = setTimeout(() => findRef.current(text), FIND_AFTER_MS);
+  }
+  const findRef = useRef(find);
+  findRef.current = find;
+  function stopFinding() {
+    setWords("");
+    setFindOpen(false);
+    find("");
+    findButton.current?.focus();
   }
 
   /**
@@ -709,7 +884,7 @@ export function PeriodicalsPage({
   useLayoutEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
       if (typing(event) || usedOnThePage(event)) return;
-      if (subscribing || editing || leaving || confirmAll || imported) return;
+      if (subscribing || editing || renaming || leaving || confirmAll || imported) return;
       const key = event.key;
       if (pickingSource) {
         if (key === "Escape") {
@@ -746,7 +921,7 @@ export function PeriodicalsPage({
       if (event.repeat) return;
       if (key === "A" && event.shiftKey) {
         event.preventDefault();
-        if (unreadHere > 0 && newest > 0) setConfirmAll(true);
+        if (!list.q) askMarkAll(listScope);
         return;
       }
       if (key === "r") {
@@ -771,6 +946,24 @@ export function PeriodicalsPage({
       article.current[action]();
     };
   });
+  const actRef = useRef<(act: EntryAct, entry: Entry) => void>(() => {});
+  useLayoutEffect(() => {
+    actRef.current = (act, entry) =>
+      void run(async () => {
+        if (act === "older") return markOlder(entry);
+        if (act === "read") {
+          // Read by hand: an open entry marked unread stays so.
+          changed(await api.markEntryRead(entry.id, entry.readAt === null), entry);
+          return;
+        }
+        const saved = await api.saveEntry(entry.id);
+        changed(saved.entry, entry);
+        window.dispatchEvent(new Event("library:saved"));
+        sayEntrySaved(saved.itemId);
+      });
+  });
+  const onAct = useCallback((act: EntryAct, entry: Entry) => actRef.current(act, entry), []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => onKeyRef.current(event);
     document.addEventListener("keydown", onKey);
@@ -833,7 +1026,8 @@ export function PeriodicalsPage({
     await api.unsubscribe(source.id);
     setLeaving(null);
     const elsewhere = list.source === source.id;
-    if (elsewhere) navigate(placeHref({ ...list, source: null, entry: null }));
+    if (elsewhere)
+      navigate(placeHref({ source: null, folder: null, view: list.view, entry: null }));
     else if (opened?.sourceId === source.id) backToList();
     // Its rows and its line go at once; nothing is asked of a source that is gone (#903).
     setEntries((rows) => rows?.filter((row) => row.sourceId !== source.id) ?? null);
@@ -849,7 +1043,7 @@ export function PeriodicalsPage({
   }
 
   const sourceRow = (source: Source) => {
-    const href = placeHref({ ...list, source: source.id, folder: null, entry: null });
+    const href = placeHref({ source: source.id, folder: null, view: list.view, entry: null });
     const current = list.source === source.id;
     return (
       <li key={source.id} className={current ? "current" : undefined}>
@@ -901,7 +1095,7 @@ export function PeriodicalsPage({
     );
   };
 
-  const allHref = placeHref({ ...list, source: null, folder: null, entry: null });
+  const allHref = placeHref({ source: null, folder: null, view: list.view, entry: null });
 
   const sourcesPane = (
     // A click on a source closes the sources where they share the list's pane, also on the list
@@ -953,12 +1147,33 @@ export function PeriodicalsPage({
                   </button>
                   <a
                     className="source-pick"
-                    href={placeHref({ ...list, source: null, folder, entry: null })}
+                    href={placeHref({ source: null, folder, view: list.view, entry: null })}
                     aria-current={current ? "page" : undefined}
                   >
                     <span className="source-name">{folder}</span>
                     {count > 0 ? <Count n={count} /> : null}
                   </a>
+                  <Menu label={`More for ${folder}`}>
+                    <button type="button" onClick={() => setRenaming(folder)}>
+                      Rename…
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void run(() => takeApart(folder, members))}
+                    >
+                      Take apart
+                    </button>
+                    <button
+                      type="button"
+                      disabled={count === 0 || newest === 0}
+                      onClick={() => askMarkAll({ folder, title: folder, unread: count })}
+                    >
+                      Mark all as read
+                    </button>
+                    <button type="button" onClick={() => void check({ folder })}>
+                      Check now
+                    </button>
+                  </Menu>
                 </div>
                 {open ? (
                   <ul className="source-list nested" aria-label={folder}>
@@ -974,22 +1189,26 @@ export function PeriodicalsPage({
     </nav>
   );
 
-  const emptyList =
-    pendingOf(here) && list.view !== "saved" ? (
-      <Empty>A new subscription is being read. Its entries appear here in a moment.</Empty>
-    ) : list.view === "unread" ? (
-      <Empty>
-        You have read everything.{" "}
-        <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries
-        leave 30 days after they arrive unless you save them.
-      </Empty>
-    ) : list.view === "saved" ? (
-      <Empty>Nothing saved from here yet. Saved entries become items in your library.</Empty>
-    ) : list.source ? (
-      <Empty>No entries from this source yet. New ones appear here after its next check.</Empty>
-    ) : (
-      <Empty>No entries yet. New ones appear here after the next check.</Empty>
-    );
+  const emptyList = list.q ? (
+    <Empty>
+      Nothing here holds “{list.q}” in its title or source. What you saved is in{" "}
+      <a href={`/search?q=${encodeURIComponent(list.q)}`}>Search</a>.
+    </Empty>
+  ) : pendingOf(here) && list.view !== "saved" ? (
+    <Empty>A new subscription is being read. Its entries appear here in a moment.</Empty>
+  ) : list.view === "unread" ? (
+    <Empty>
+      You have read everything.{" "}
+      <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries leave
+      30 days after they arrive unless you save them.
+    </Empty>
+  ) : list.view === "saved" ? (
+    <Empty>Nothing saved from here yet. Saved entries become items in your library.</Empty>
+  ) : list.source ? (
+    <Empty>No entries from this source yet. New ones appear here after its next check.</Empty>
+  ) : (
+    <Empty>No entries yet. New ones appear here after the next check.</Empty>
+  );
 
   const listPane = (
     <div className="feed-list">
@@ -1026,34 +1245,73 @@ export function PeriodicalsPage({
             >
               <Icon name="refresh" size={18} />
             </button>
-            <button
-              type="button"
-              className="small"
-              disabled={unreadHere === 0 || newest === 0}
-              onClick={() => setConfirmAll(true)}
-            >
-              Mark all as read
-            </button>
+            {/* It takes the whole list, which a searched one does not show. */}
+            {list.q ? null : (
+              <button
+                type="button"
+                className="small"
+                disabled={unreadHere === 0 || newest === 0}
+                onClick={() => askMarkAll(listScope)}
+              >
+                Mark all as read
+              </button>
+            )}
           </div>
         )}
       </div>
       {pickingSource ? sourcesPane : null}
       {/* The entries stay in the page while a source is picked, so the list keeps its place. */}
       <div className="feed-entries" hidden={pickingSource}>
-        <nav className="view-tabs" aria-label="Entry views">
-          {VIEWS.map((v) => (
-            <a
-              key={v.view}
-              href={placeHref({ ...list, view: v.view, entry: null })}
-              aria-current={v.view === list.view ? "page" : undefined}
-            >
-              {v.label}
-              {v.view === "unread" && unreadHere > 0 ? (
-                <span className="count"> {unreadHere}</span>
-              ) : null}
-            </a>
-          ))}
-        </nav>
+        <div className="feed-views">
+          <nav className="view-tabs" aria-label="Entry views">
+            {VIEWS.map((v) => (
+              <a
+                key={v.view}
+                href={placeHref({ ...list, view: v.view, entry: null })}
+                aria-current={v.view === list.view ? "page" : undefined}
+              >
+                {v.label}
+                {v.view === "unread" && unreadHere > 0 ? (
+                  <span className="count"> {unreadHere}</span>
+                ) : null}
+              </a>
+            ))}
+          </nav>
+          <button
+            ref={findButton}
+            type="button"
+            className="icon-button"
+            aria-label={`Find in ${listTitle}`}
+            title="Find in this list"
+            aria-expanded={finding}
+            onClick={() => (finding ? stopFinding() : setFindOpen(true))}
+          >
+            <Icon name="search" size={18} />
+          </button>
+        </div>
+        {finding ? (
+          <search className="feed-find">
+            <label>
+              <span className="visually-hidden">Find in {listTitle}</span>
+              <input
+                // biome-ignore lint/a11y/noAutofocus: it was asked for with the button beside it.
+                autoFocus={findOpen}
+                type="search"
+                placeholder="Words of a title or a source"
+                maxLength={200}
+                autoComplete="off"
+                enterKeyHint="search"
+                value={words}
+                onChange={(event) => typeWords(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  stopFinding();
+                }}
+              />
+            </label>
+          </search>
+        ) : null}
         {/* In the page before it has words, so a screen reader hears them. */}
         <div role="status" className="new-entries">
           {waiting && shown ? (
@@ -1082,6 +1340,7 @@ export function PeriodicalsPage({
                   current={entry.id === openId}
                   source={source ? sourceName(source) : (entry.sourceTitle ?? "")}
                   iconUrl={source?.iconUrl ?? null}
+                  onAct={onAct}
                 />
               );
             })}
@@ -1181,7 +1440,7 @@ export function PeriodicalsPage({
           if (file) void importFile(file);
         }}
       />
-      {error && !subscribing && !editing ? <p role="alert">{error}</p> : null}
+      {error && !subscribing && !editing && !renaming ? <p role="alert">{error}</p> : null}
       {subscribing ? (
         <SubscribeDialog
           api={api}
@@ -1189,7 +1448,19 @@ export function PeriodicalsPage({
           problem={connectors.length ? null : connectorsError}
           onRetry={loadConnectors}
           onClose={() => setSubscribing(false)}
+          sources={sources ?? []}
           onSubscribed={loadSources}
+          onShow={(id) =>
+            navigate(
+              placeHref({
+                source: id,
+                folder: null,
+                // Nothing of a new source is saved yet.
+                view: list.view === "saved" ? "unread" : list.view,
+                entry: null,
+              }),
+            )
+          }
         />
       ) : null}
       {editingSource && editing ? (
@@ -1206,18 +1477,41 @@ export function PeriodicalsPage({
           }}
         />
       ) : null}
+      {renaming ? (
+        <FolderDialog
+          folder={renaming}
+          folders={folders.map(([name]) => name)}
+          onClose={() => setRenaming(null)}
+          onSave={async (name) => {
+            await api.updateFolder(renaming, name);
+            setRenaming(null);
+            setSources(
+              (all) =>
+                all?.map((s) => (s.folder === renaming ? { ...s, folder: name } : s)) ?? null,
+            );
+            if (collapsed.includes(renaming) && !collapsed.includes(name)) toggleFolder(name);
+            if (list.folder === renaming)
+              navigate(placeHref({ ...place, folder: name }), { keepScroll: true, replace: true });
+            await loadSources();
+          }}
+        />
+      ) : null}
       {confirmAll ? (
-        <Dialog title="Mark all as read" onClose={() => setConfirmAll(false)}>
+        <Dialog title="Mark all as read" onClose={() => setConfirmAll(null)}>
           <div className="stack-form">
             <p>
-              Mark {unreadHere} {unreadHere === 1 ? "entry" : "entries"} in {listTitle} as read?
-              Entries that arrive from now on stay unread.
+              Mark {confirmAll.unread} entries in {confirmAll.title} as read? That many cannot be
+              undone. Entries that arrive from now on stay unread.
             </p>
             <div className="page-actions">
-              <button type="button" onClick={() => setConfirmAll(false)}>
+              <button type="button" onClick={() => setConfirmAll(null)}>
                 Cancel
               </button>
-              <button type="button" className="primary" onClick={() => void markAllRead()}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void markAllRead(confirmAll)}
+              >
                 Mark as read
               </button>
             </div>

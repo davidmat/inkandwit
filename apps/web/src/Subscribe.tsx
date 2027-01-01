@@ -1,4 +1,4 @@
-import type { ConnectorInfo, SourceDiscovery } from "@library/schema";
+import type { ConnectorInfo, Source, SourceDiscovery } from "@library/schema";
 import { type FormEvent, useId, useState } from "react";
 import type { Api } from "./api";
 import { Dialog, Failure, Loading } from "./Layout";
@@ -19,17 +19,23 @@ export function SubscribeDialog({
   connectors,
   problem = null,
   onRetry,
+  sources,
   onClose,
   onSubscribed,
+  onShow,
 }: {
   api: Api;
   connectors: ConnectorInfo[];
   /** Why the kinds of source could not be read, and the way to try again. */
   problem?: string | null;
   onRetry?: () => void;
+  /** The subscriptions there are. */
+  sources: Source[];
   onClose: () => void;
   /** After each successful press: the subscriptions changed. */
   onSubscribed: () => Promise<unknown>;
+  /** Shows one source's list: the one just subscribed to, or the one there was (#915). */
+  onShow: (sourceId: string) => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -41,6 +47,10 @@ export function SubscribeDialog({
   const [asMade, setAsMade] = useState(false);
   /** The found sources ticked, by their place in the list. */
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
+  /** The source at this address that was followed before. */
+  const [already, setAlready] = useState<{ id: string; title: string } | null>(null);
+  const [folder, setFolder] = useState("");
+  const folderNames = useId();
   const connector = connectors.find((c) => c.kind === picked) ?? connectors[0];
 
   /** The form says something else now: what was found is no answer to it. */
@@ -48,6 +58,7 @@ export function SubscribeDialog({
     setValues(next);
     setDiscovery(null);
     setAsMade(false);
+    setAlready(null);
     setError(null);
   };
 
@@ -76,11 +87,17 @@ export function SubscribeDialog({
   /** Subscribes to each in turn; one that is refused stops there, and keeps its place and tick. */
   async function follow(choices: { settings: Record<string, string>; at?: number }[]) {
     if (!connector) return;
+    const known = new Map(sources.map((s) => [s.id, s]));
+    const into = folder.trim();
     let followed = 0;
+    let last: string | null = null;
     try {
       for (const { settings, at } of choices) {
         const source = await api.subscribe(connector.kind, settings);
+        // The API answers the subscription there was: nothing changed, which is worth a word.
+        if (known.has(source.id) && choices.length === 1) return follows(source.id, source.title);
         followed++;
+        last = source.id;
         if (at === undefined) continue;
         setDiscovery(
           (now) =>
@@ -90,17 +107,26 @@ export function SubscribeDialog({
             },
         );
         setTicked((now) => new Set([...now].filter((i) => i !== at)));
+        if (into) await api.updateSource(source.id, { folder: into });
       }
     } finally {
       // The page's own list shows what was added, also when a later one was refused.
       if (followed) await onSubscribed();
     }
     onClose();
+    if (last && choices.length === 1) onShow(last);
+  }
+
+  /** Nothing to do: it was followed before. Its name is the owner's own, where it is known. */
+  function follows(id: string, title: string | null) {
+    const mine = sources.find((s) => s.id === id)?.title;
+    setAlready({ id, title: mine ?? title ?? place });
   }
 
   async function run(what: "looking" | "making" | "subscribing", action: () => Promise<unknown>) {
     setDoing(what);
     setError(null);
+    setAlready(null);
     try {
       await action();
     } catch (e) {
@@ -122,6 +148,7 @@ export function SubscribeDialog({
         );
       const answer = await api.discoverSources(connector.kind, values);
       const itself = answer.sources.find((s) => s.self);
+      if (itself?.sourceId) return follows(itself.sourceId, itself.title);
       if (itself) return follow([{ settings: itself.settings }]);
       show(answer, false);
     });
@@ -144,6 +171,7 @@ export function SubscribeDialog({
   function outcome(): string {
     if (doing === "looking") return `Looking for ${connector?.finds}…`;
     if (doing === "making") return `Making a ${connector?.makes} of the page…`;
+    if (already) return `You already follow this: ${already.title}.`;
     if (!discovery) return "";
     if (asMade)
       return found.length
@@ -182,6 +210,10 @@ export function SubscribeDialog({
             <input
               type="text"
               inputMode={field.type === "url" ? "url" : "text"}
+              // An address is typed as it is: a phone's keyboard neither capitalises nor corrects it.
+              {...(field.type === "url"
+                ? { autoCapitalize: "none", autoCorrect: "off", spellCheck: false }
+                : {})}
               required={field.required}
               readOnly={busy}
               placeholder={field.placeholder}
@@ -211,8 +243,30 @@ export function SubscribeDialog({
             ))}
           </fieldset>
         ) : null}
+        {found.length && ticked.size ? (
+          <label>
+            Folder
+            <input
+              type="text"
+              maxLength={100}
+              list={folderNames}
+              readOnly={busy}
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+            />
+            <datalist id={folderNames}>
+              {[...new Set(sources.flatMap((s) => s.folder ?? []))].sort().map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <small>Leave it empty for none.</small>
+          </label>
+        ) : null}
         {/* Always there, so a screen reader hears what the look came to. */}
-        <p role="status" className={discovery && !found.length ? undefined : "visually-hidden"}>
+        <p
+          role="status"
+          className={already || (discovery && !found.length) ? undefined : "visually-hidden"}
+        >
           {outcome()}
         </p>
         {offersMaking ? (
@@ -224,6 +278,17 @@ export function SubscribeDialog({
         ) : null}
         {error && <p role="alert">{error}</p>}
         <div className="page-actions">
+          {already ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onShow(already.id);
+              }}
+            >
+              Show it
+            </button>
+          ) : null}
           <button
             type="submit"
             className="primary"

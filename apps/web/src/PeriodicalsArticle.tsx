@@ -16,6 +16,7 @@ import { Icon } from "./Icon";
 import { hideRepeatedTitle } from "./ItemPage";
 import { Failure, Loading, Menu } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
+import { notify } from "./notify";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -67,6 +68,15 @@ function Step({
       <Icon name={icon} size={18} />
     </button>
   );
+}
+
+/** An entry became an item, from its toolbar, its row or a key. */
+export function sayEntrySaved(itemId: string) {
+  notify({
+    name: "feeds-saved",
+    text: "Saved to your library",
+    link: { label: "Open", href: `/items/${itemId}` },
+  });
 }
 
 /**
@@ -275,6 +285,11 @@ export function PeriodicalsArticle({
     window.dispatchEvent(new Event("library:saved"));
     return saved.itemId;
   }, [api, entry, onEntry]);
+  /** Saved where it stands: what came of it is said, with the way to the item. */
+  const saveHere = useCallback(async () => {
+    const itemId = await save();
+    if (itemId) sayEntrySaved(itemId);
+  }, [save]);
   const openOriginal = useCallback(() => {
     if (entry) window.open(entry.url, "_blank", "noopener,noreferrer");
   }, [entry]);
@@ -306,7 +321,7 @@ export function PeriodicalsArticle({
 
   actions.current = {
     toggleRead,
-    save: () => void act(save),
+    save: () => void act(saveHere),
     openOriginal,
     toggleOrigin,
   };
@@ -343,7 +358,7 @@ export function PeriodicalsArticle({
                 Saved
               </small>
             ) : (
-              <button type="button" className="small primary" onClick={() => void act(save)}>
+              <button type="button" className="small primary" onClick={() => void act(saveHere)}>
                 Save
               </button>
             )}
@@ -356,7 +371,7 @@ export function PeriodicalsArticle({
                 Saved · <a href={saved}>Open in the library</a>
               </small>
             ) : (
-              <button type="button" className="small primary" onClick={() => void act(save)}>
+              <button type="button" className="small primary" onClick={() => void act(saveHere)}>
                 Save
               </button>
             )}

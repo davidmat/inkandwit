@@ -146,6 +146,8 @@ export function emptyApi(): Api {
       links: urls.map((url) => ({ url, source: null })),
     })),
     unsubscribe: vi.fn(async () => {}),
+    markTheseRead: vi.fn(async (ids) => ({ marked: ids.length })),
+    updateFolder: vi.fn(async () => ({ sources: 1 })),
     checkSources: vi.fn(async () => ({ sources: [] })),
     entries: vi.fn(async () => ({ entries: [], next: null })),
     saveEntry: fail("saveEntry"),

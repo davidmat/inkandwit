@@ -39,7 +39,7 @@ Feedbin is three panes: sources, the list of entries, and the article. What make
 | Feed icons | Yes | The icon the feed names, else the site's |
 | YouTube channels, podcasts | Read, not managed | A video entry shows the player, an audio or video enclosure the browser's player with the app's Back 15, On 30 and speed under it (decision 915); no playback position, no podcast section |
 | Recently read | No | The All view shows read entries for their 30 days |
-| Search and saved searches | No | Entries are not in the library's search until saved |
+| Search and saved searches | Search, since 01/01/2027 | The words of titles and sources, in the list on screen (decision 1688); no saved searches, and entries are not in the library's search until saved |
 | Actions (rules that star, mark read or notify) | No | The Librarian reads every entry and promotes its picks |
 | Newsletters by e-mail, Mastodon, sharing services, image proxy, themes and fonts | No | Out of scope; the reading settings are the item reader's |
 | Finding a site's feed with a choice of candidates | Yes, since 22/12/2026 | "Finding a site's feeds" below ([#153](https://github.com/davidmat/inkandwit/issues/153)) |
@@ -120,7 +120,8 @@ An entry has up to two versions: what the feed sent, and the page it links to, e
 
 - Opening an entry in the reader marks it read. Selecting it with the keyboard opens it, so it marks it read too.
 - "Mark as unread" and "Mark as read" on the open entry and on a row's menu. An entry marked unread by hand is not marked read again until it is opened anew.
-- "Mark all as read" for the current list (everything, a folder or a source), after a confirmation that names the count. It marks only entries that arrived before the list was loaded.
+- A row's menu marks the entry, saves it, marks the loaded rows under it as read ("Mark older as read") and opens the original, without opening the entry (decision 1687).
+- "Mark all as read" for the current list (everything, a folder or a source), at once and with Undo; more than 500 entries cannot be named for Undo, so those are asked about first, with the count. It marks only entries that arrived before the list was loaded.
 - Saving an entry marks it read.
 - An entry the keyboard only passes on its way is not marked read: it is once it has been the open one for a fifth of a second (decision 1685).
 - Three views: **Unread** (the default), **All** and **Saved**. The view is kept in the address (`?view=`), and the last one chosen is remembered on the device.
@@ -132,7 +133,7 @@ An entry has up to two versions: what the feed sent, and the page it links to, e
 ### Sources
 
 - **Name.** The owner can rename a source; the feed's own title is kept beside it and comes back when the name is cleared.
-- **Folder.** A source has at most one folder, a plain name. Folders group the sources list, show a combined unread count, can be collapsed, and can be picked like a source. A folder exists as long as a source names it.
+- **Folder.** A source has at most one folder, a plain name. Folders group the sources list, show a combined unread count, can be collapsed, and can be picked like a source. A folder exists as long as a source names it. A folder's menu: Rename (every source of it moves in one request), Take apart (with Undo), Mark all as read and Check now (decision 1689).
 - **Icon.** The icon the feed names, else `/favicon.ico` of the site. The address is stored on the source and the image is loaded by the browser, like the images in articles.
 - **Content setting**, as above.
 - **Import and export.** "Import OPML" takes an OPML file, subscribes to every feed in it that is not already subscribed, takes the outline's text as the name when it differs from the feed's title and the parent outline as the folder, and reports per feed: added, already subscribed, or refused with the reason. In the report a feed's name keeps its line, and a reason too long to stand beside it goes under it (decision 909). First checks run through the queue as for any new subscription. "Export OPML" downloads the subscriptions with their names and folders.
@@ -146,10 +147,11 @@ All through `CONTRACT` and the generated client, as for every route.
 
 | Route | What it does |
 |---|---|
-| `GET /entries` | Gains `view` (`unread`, `all`, `saved`; default `all`, so existing callers do not change) and `folder`. An entry gains `readAt`, `contentKind`, `image`, `sourceTitle` and `sortAt` (the time the list is ordered by, decision 1680); the answer gains `asOf`, the server's time |
+| `GET /entries` | Gains `view` (`unread`, `all`, `saved`; default `all`, so existing callers do not change), `folder` and `q` (each word is in the title or the source's name, decision 1688). An entry gains `readAt`, `contentKind`, `image`, `sourceTitle` and `sortAt` (the time the list is ordered by, decision 1680); the answer gains `asOf`, the server's time |
 | `GET /entries/{id}/content` | The entry's blocks. `origin` is `auto` (the default: the source's setting decides), `feed` or `page`. Answers the blocks, the origin served, the word count, whether the other version exists or can be made, the enclosures, and the reason when the page could not be read |
 | `POST /entries/{id}/read` | Body `{ "read": true }` or `false` |
-| `POST /entries/read` | Marks all as read: optional `source` or `folder`, and `before`, the `asOf` of the list's first page, so entries that arrive while the owner reads are not marked. Or `ids` (500 at most) with `read`, which marks exactly those, as read or as unread (decision 1443) |
+| `POST /entries/read` | Marks all as read: optional `source` or `folder`, and `before`, the `asOf` of the list's first page, so entries that arrive while the owner reads are not marked. Or `ids` (500 at most) with `read`, which marks exactly those, as read or as unread (decision 1443). Answers how many it marked and, for a whole list of 500 or fewer, their `ids` |
+| `POST /sources/folder` | Body `{ "folder", "name" }`: every source of the folder gets the new name, or leaves it where `name` is null (decision 1689) |
 | `POST /sources/check` | Checks sources now: one (`source`), a folder's (`folder`) or all of them, in one request. Answers the `sources` it asked for, which leaves out those checked in the last five minutes unless one was named (decision 1681) |
 | `PATCH /sources/{id}` | `title`, `folder`, `content` |
 | `POST /sources/import`, `GET /sources/export` | A connector's import and export, by `kind` |
@@ -205,6 +207,8 @@ Planned as four pull requests, each green on its own. It was built in three: PR 
 - **The list keeps its place** (decision 1680, `apps/web/src/entry-list.ts`). A list that is read again is merged into the one on screen: what is new goes where the API would list it and no row leaves. An entry opened by its address is put in its place in the list too, so next and previous work after a reload in Unread. Where the loaded rows do not reach the entry, next is the list's first row.
 - **What is new** (decision 1681). While the page is seen it reads the subscriptions each minute and when its window is looked at again. When the list on screen has more unread than before, "3 new entries" stands over the list and a press puts them in; an empty list fills by itself. The round arrow beside Mark all as read, and `r`, check the list's sources in one request and say what came. The sidebar's count is the page's own total while Feeds is open.
 - **A first check** is looked for after 3, 6, 12 seconds and so on up to a minute, for as long as the page is open (decision 1683).
+- **Finding in a list** (decision 1688). The magnifier beside the views opens a field that narrows the list on screen to the entries whose title or source holds each word. The address holds the words (`q`), and clearing them brings the list back with its rows and its place.
+- **Subscribe** says when an address is followed already and offers to show it; after one new subscription the page goes to that source's list. A folder can be chosen beside what was found.
 - **Back on a phone** leads to the list where it was left, with the row that was open in sight and in focus; an entry that opens takes the focus to its title (decision 1686). With more panes `j` and `k` take the focus along the list.
 - **Keys** are left to a player that has the focus and to a selection being extended with Shift, and a key held down repeats only the moves.
 - **The boundary test** counts `"feed"` only where it is used as a connector's kind, because the word also names an entry's feed version (decision 450).
@@ -219,6 +223,6 @@ Built after the epic ([#153](https://github.com/davidmat/inkandwit/issues/153), 
 
 ## Not in this epic
 
-Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool. The iPhone app came later ([#586](https://github.com/davidmat/inkandwit/issues/586), [The iPhone app](apple-app.md)).
+Search in the text of entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool. The iPhone app came later ([#586](https://github.com/davidmat/inkandwit/issues/586), [The iPhone app](apple-app.md)).
 
 When a site has no feed, Subscribe offers to make one from the page ([#154](https://github.com/davidmat/inkandwit/issues/154), [Generated feeds](generated-feeds.md)).

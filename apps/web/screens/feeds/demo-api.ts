@@ -29,7 +29,16 @@ export const feedsDemo: FeedsApi = {
   subscribe: () => fail(),
   // A site with a feed of posts, one of links that is followed already, and one of comments.
   discoverSources: (_kind, settings) =>
-    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+    ok(
+      settings.url?.includes("followed")
+        ? {
+            problem: null,
+            sources: F.DISCOVERY.sources.slice(1, 2).map((found) => ({ ...found, self: true })),
+          }
+        : settings.url?.includes("no-feed")
+          ? { problem: null, sources: [] }
+          : F.DISCOVERY,
+    ),
   // A site with no feed, and the one made of its page.
   makeSource: () => ok(F.MADE),
   unsubscribe: () => ok(undefined),
@@ -41,6 +50,10 @@ export const feedsDemo: FeedsApi = {
       (e) =>
         (!query.source || e.sourceId === query.source) &&
         (!query.folder || inFolder(e.sourceId)) &&
+        (query.q ?? "")
+          .toLowerCase()
+          .split(/\s+/)
+          .every((word) => `${e.title} ${e.sourceTitle}`.toLowerCase().includes(word)) &&
         (query.view === "unread"
           ? e.readAt === null
           : query.view === "saved"
@@ -72,7 +85,9 @@ export const feedsDemo: FeedsApi = {
     if (!found) return fail();
     return ok({ ...found, readAt: read ? F.NOW : null });
   },
-  markAllRead: () => ok({ marked: 3 }),
+  markAllRead: () => ok({ marked: 3, ids: F.ENTRIES.slice(0, 3).map((e) => e.id) }),
+  markTheseRead: (ids) => ok({ marked: ids.length }),
+  updateFolder: () => ok({ sources: 2 }),
   updateSource: () => fail(),
   importSources: () =>
     ok({

@@ -123,6 +123,62 @@ export function SourceDialog({
   );
 }
 
+/** A folder's new name; every source in it moves, all at once (decision 1689). */
+export function FolderDialog({
+  folder,
+  folders,
+  onClose,
+  onSave,
+}: {
+  folder: string;
+  folders: string[];
+  onClose: () => void;
+  onSave: (name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(folder);
+  const [error, setError] = useState<string | null>(null);
+  const to = name.replace(/\s+/g, " ").trim();
+  const heading = `Rename ${folder}`;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      setError(null);
+      if (to === folder) onClose();
+      else await onSave(to);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Dialog title={heading} onClose={onClose}>
+      <form className="stack-form" onSubmit={submit} aria-label={heading}>
+        <label>
+          Name
+          <input
+            type="text"
+            required
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {to !== folder && folders.includes(to) ? (
+            <small>There is a folder {to} already: the two become one.</small>
+          ) : null}
+        </label>
+        {error ? <p role="alert">{error}</p> : null}
+        <div className="page-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!to}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 const OUTCOME: Record<ImportedSource["outcome"], string> = {
   added: "Added",
   subscribed: "Already subscribed",

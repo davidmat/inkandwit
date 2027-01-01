@@ -8,7 +8,13 @@ import { UNREAD } from "./events";
 import { handleAppLinks } from "./links";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
-import { LOOK_MS, PeriodicalsPage, REFRESH_AFTER_MS, SETTLE_MS } from "./Periodicals";
+import {
+  FIND_AFTER_MS,
+  LOOK_MS,
+  PeriodicalsPage,
+  REFRESH_AFTER_MS,
+  SETTLE_MS,
+} from "./Periodicals";
 import { readPlace } from "./periodicals-place";
 import { emptyApi } from "./testing";
 
@@ -97,11 +103,12 @@ function server(posts: Entry[], sources: Source[] = [source()]) {
         unreadCount: held.posts.filter((e) => e.sourceId === s.id && e.readAt === null).length,
       })),
     })),
-    entries: vi.fn(async (query: { view?: string; source?: string } = {}) => ({
+    entries: vi.fn(async (query: { view?: string; source?: string; q?: string } = {}) => ({
       entries: held.posts.filter(
         (e) =>
           (query.view !== "unread" || e.readAt === null) &&
-          (!query.source || e.sourceId === query.source),
+          (!query.source || e.sourceId === query.source) &&
+          (e.title ?? "").toLowerCase().includes((query.q ?? "").toLowerCase()),
       ),
       next: null,
       asOf: 500,
@@ -117,6 +124,36 @@ function server(posts: Entry[], sources: Source[] = [source()]) {
         e.id === id ? { ...e, readAt: read ? 99 : null, updatedAt: 99 } : e,
       );
       return held.posts.find((e) => e.id === id) as Entry;
+    }),
+    markAllRead: vi.fn(async ({ folder }: { folder?: string }) => {
+      const inIt = new Set(
+        held.sources.filter((s) => !folder || s.folder === folder).map((s) => s.id),
+      );
+      const ids = held.posts.filter((e) => !e.readAt && inIt.has(e.sourceId)).map((e) => e.id);
+      await over.markTheseRead(ids, true);
+      return { marked: ids.length, ids };
+    }),
+    markTheseRead: vi.fn(async (ids: string[], read: boolean) => {
+      held.posts = held.posts.map((e) =>
+        ids.includes(e.id) ? { ...e, readAt: read ? 99 : null, updatedAt: 100 } : e,
+      );
+      return { marked: ids.length };
+    }),
+    saveEntry: vi.fn(async (id: string) => {
+      held.posts = held.posts.map((e) =>
+        e.id === id ? { ...e, state: "saved" as const, itemId: "item7", readAt: 99 } : e,
+      );
+      return { entry: held.posts.find((e) => e.id === id) as Entry, itemId: "item7" };
+    }),
+    updateFolder: vi.fn(async (folder: string, name: string | null) => {
+      held.sources = held.sources.map((s) => (s.folder === folder ? { ...s, folder: name } : s));
+      return { sources: 1 };
+    }),
+    updateSource: vi.fn(async (id: string, update: { folder?: string | null }) => {
+      held.sources = held.sources.map((s) =>
+        s.id === id ? { ...s, folder: update.folder ?? null } : s,
+      );
+      return held.sources.find((s) => s.id === id) as Source;
     }),
     checkSources: vi.fn(async () => ({ sources: held.sources.map((s) => s.id) })),
     unsubscribe: vi.fn(async (id: string) => {
@@ -410,5 +447,194 @@ describe("the sources (#908, #912, #953)", () => {
     await within(dialog).findByText("Not now");
     fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     await within(dialog).findByLabelText("Feed or site address");
+  });
+});
+
+/** Opens a menu by what it is of, and presses one of its lines. */
+async function choose(of: string, line: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `More for ${of}` }));
+  const menu = document.querySelector<HTMLElement>(".menu-items");
+  if (!menu) throw new Error("no menu is open");
+  fireEvent.click(within(menu).getByRole("button", { name: line }));
+}
+const undo = async () => fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+describe("a row's menu (#910)", () => {
+  it("marks and saves without opening, and the counts follow", async () => {
+    const { api, calls } = server([post(9), post(8)]);
+    render(<Periodicals api={api} />);
+    await loaded();
+    await choose("Post 9", "Mark as read");
+    await waitFor(() => expect(titles()).toEqual(["Post 9", "Unread: Post 8"]));
+    const all = within(screen.getByRole("list", { name: "Subscriptions" }));
+    await waitFor(() => expect(all.getAllByText("1")).toHaveLength(2));
+    await choose("Post 8", "Save");
+    const link = await screen.findByRole("link", { name: "Open" });
+    expect(link.getAttribute("href")).toBe("/items/item7");
+    expect(titles()).toEqual(["Post 9", "Post 8"]);
+    expect(address()).toBe("/periodicals");
+    expect(calls.entryContent).not.toHaveBeenCalled();
+  });
+
+  it("marks exactly the rows under it as read, and Undo brings them back", async () => {
+    const { api, calls } = server([post(9), post(8), post(7, { readAt: 5 }), post(6)]);
+    render(<Periodicals api={api} at="/periodicals?view=all" />);
+    await loaded();
+    await choose("Post 9", "Mark older as read");
+    await screen.findByText("2 entries marked as read");
+    expect(calls.markTheseRead.mock.calls).toEqual([[["e8", "e6"], true]]);
+    expect(titles()).toEqual(["Unread: Post 9", "Post 8", "Post 7", "Post 6"]);
+    await undo();
+    await waitFor(() =>
+      expect(titles()).toEqual(["Unread: Post 9", "Unread: Post 8", "Post 7", "Unread: Post 6"]),
+    );
+  });
+
+  it("marks all as read at once, with Undo", async () => {
+    const { api } = server([post(9), post(8)]);
+    render(<Periodicals api={api} />);
+    await loaded();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(titles()).toEqual(["Post 9", "Post 8"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await undo();
+    await waitFor(() => expect(titles()).toEqual(["Unread: Post 9", "Unread: Post 8"]));
+  });
+});
+
+describe("a folder's menu (#914)", () => {
+  const two = () =>
+    server(
+      [post(9), post(8, { sourceId: "s2" })],
+      [source({ folder: "Blogs" }), source({ id: "s2", title: "Other", folder: "News" })],
+    );
+
+  it("renames the folder in one request, and its list keeps showing", async () => {
+    const { api, calls } = two();
+    render(<Periodicals api={api} at="/periodicals/folders/Blogs?view=all" />);
+    await loaded();
+    await choose("Blogs", "Rename…");
+    const dialog = screen.getByRole("dialog", { name: "Rename Blogs" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " Good  blogs" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await screen.findByRole("list", { name: "Good blogs" });
+    expect(calls.updateFolder.mock.calls).toEqual([["Blogs", "Good blogs"]]);
+    expect(address()).toBe("/periodicals/folders/Good%20blogs?view=all");
+  });
+
+  it("takes it apart, with Undo, and marks only its own entries", async () => {
+    const { api, calls } = two();
+    render(<Periodicals api={api} at="/periodicals?view=all" />);
+    await loaded();
+    await choose("Blogs", "Mark all as read");
+    await waitFor(() => expect(titles()).toEqual(["Post 9", "Unread: Post 8"]));
+    expect(calls.markAllRead).toHaveBeenCalledWith({ before: 500, folder: "Blogs" });
+    clearNotices();
+    await choose("Blogs", "Take apart");
+    await screen.findByText("Blogs was taken apart");
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Blogs" })).toBeNull());
+    await undo();
+    await screen.findByRole("list", { name: "Blogs" });
+  });
+});
+
+describe("Subscribe (#915)", () => {
+  const FINDS = { ...FEED, finds: "feeds" as const };
+  const subscribeTo = async (address: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: "Subscribe…" }));
+    const field = await screen.findByLabelText<HTMLInputElement>("Feed or site address");
+    fireEvent.change(field, { target: { value: address } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Find feeds|Subscribe)$/ }));
+    return field;
+  };
+  const found = (over: object) => ({
+    settings: { address: "https://new.example/feed" },
+    title: "New one",
+    detail: "RSS",
+    latest: [],
+    self: false,
+    sourceId: null,
+    ...over,
+  });
+
+  it("says when it is followed already, and shows it", async () => {
+    const { api } = server([post(9)]);
+    const subscribe = vi.fn();
+    const discoverSources = async () => ({
+      problem: null,
+      sources: [found({ self: true, sourceId: "s1" })],
+    });
+    const connectors = async () => ({ connectors: [FINDS] });
+    render(<Periodicals api={{ ...api, connectors, subscribe, discoverSources }} />);
+    await loaded();
+    const field = await subscribeTo("fieldnotes.example.org/feed");
+    expect(field.getAttribute("autocapitalize")).toBe("none");
+    expect(field.getAttribute("autocorrect")).toBe("off");
+    await screen.findByText("You already follow this: Field Notes.");
+    expect(subscribe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Show it" }));
+    expect(address()).toBe("/periodicals/sources/s1?view=unread");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says so too where the connector cannot look first", async () => {
+    const { api } = server([post(9)]);
+    render(<Periodicals api={{ ...api, subscribe: async () => source() }} />);
+    await loaded();
+    await subscribeTo("fieldnotes.example.org/feed");
+    await screen.findByText("You already follow this: Field Notes.");
+  });
+
+  it("puts a new source in the folder chosen, and ends at its list", async () => {
+    const { api, held, calls } = server([post(9)], [source({ folder: "Blogs" })]);
+    const fresh = source({ id: "s9", title: "New one", status: "pending" });
+    const subscribe = vi.fn(async () => {
+      held.sources = [...held.sources, fresh];
+      return fresh;
+    });
+    const discoverSources = async () => ({ problem: null, sources: [found({})] });
+    const connectors = async () => ({ connectors: [FINDS] });
+    render(<Periodicals api={{ ...api, connectors, subscribe, discoverSources }} />);
+    await loaded();
+    await subscribeTo("new.example");
+    fireEvent.change(await screen.findByLabelText(/^Folder/), { target: { value: "Blogs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => expect(address()).toBe("/periodicals/sources/s9?view=unread"));
+    expect(calls.updateSource).toHaveBeenCalledWith("s9", { folder: "Blogs" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("finding in a list (#916)", () => {
+  it("narrows the list, keeps the words in the address, and brings the list back in its place", async () => {
+    const { api, calls } = server([post(9), post(8, { title: "On harbours" }), post(7)]);
+    render(<Periodicals api={api} at="/periodicals?view=unread" />);
+    await loaded();
+    fireEvent.click(await screen.findByRole("button", { name: "Find in All entries" }));
+    const field = screen.getByRole("searchbox", { name: "Find in All entries" });
+    fireEvent.change(field, { target: { value: "harb" } });
+    fireEvent.change(field, { target: { value: "harbour " } });
+    await pass(FIND_AFTER_MS);
+    await waitFor(() => expect(titles()).toEqual(["Unread: On harbours"]));
+    expect(address()).toBe("/periodicals?view=unread&q=harbour");
+    expect(calls.entries.mock.calls.filter(([q]) => q?.q)).toEqual([
+      [{ view: "unread", q: "harbour" }],
+    ]);
+    expect(moves).toHaveBeenLastCalledWith(expect.any(String), { keepScroll: true, replace: true });
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
+    await choose("On harbours", "Mark as read");
+    await waitFor(() => expect(titles()).toEqual(["On harbours"]));
+    fireEvent.keyDown(field, { key: "Escape" });
+    // All of it at once, the row that was read meanwhile with it, before the API answers again.
+    expect(titles()).toEqual(["Unread: Post 9", "On harbours", "Unread: Post 7"]);
+    expect(address()).toBe("/periodicals?view=unread");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("opens on the words of its address, and says when nothing holds them", async () => {
+    const { api } = server([post(9)]);
+    render(<Periodicals api={api} at="/periodicals?view=all&q=zeppelin" />);
+    await screen.findByText(/Nothing here holds “zeppelin”/);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("zeppelin");
   });
 });
