@@ -77,7 +77,8 @@ describe("a request's body", () => {
       expect(answer.status, op.id).toBe(413);
       expect(much.read(), op.id).toBeLessThan(cap + 256 * 1024);
     }
-    const page = await call("/items", { method: "POST", cookie, body: unsaid(41_000_000).body });
+    const past = unsaid(bodyCap("POST", "/items") + MAX_BODY);
+    const page = await call("/items", { method: "POST", cookie, body: past.body });
     expect(page.status).toBe(413);
   });
 
@@ -110,6 +111,21 @@ describe("a request's body", () => {
       cookie,
       body: JSON.stringify({ url: url("large"), html }),
       headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    expect(saved.status).toBe(202);
+    queued.length = 0;
+  });
+
+  it("of a page in a script of three bytes a character is taken, at the most characters", async () => {
+    const html = `<html><body><p>${"字".repeat(MAX_PAGE_HTML - 40)}</p></body></html>`;
+    const body = JSON.stringify({ url: `https://example.com/cjk-${crypto.randomUUID()}`, html });
+    const bytes = new TextEncoder().encode(body);
+    expect(bytes.byteLength).toBeGreaterThan(2 * MAX_PAGE_HTML);
+    const saved = await call("/items", {
+      method: "POST",
+      cookie,
+      body: bytes,
+      headers: { "Content-Length": String(bytes.byteLength) },
     });
     expect(saved.status).toBe(202);
     queued.length = 0;

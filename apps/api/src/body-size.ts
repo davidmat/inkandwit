@@ -19,9 +19,10 @@ export const MAX_LIST_FILE_BYTES = 2_000_000;
 
 /** The routes that take more. */
 export const LARGE_BODIES: Readonly<Record<string, number>> = {
-  // A page as the browser shows it, `MAX_PAGE_HTML` characters at most: nearly all of them are
-  // one byte, and twice that leaves room for the rest.
-  "POST /items": 2 * MAX_PAGE_HTML,
+  // A page as the browser shows it, `MAX_PAGE_HTML` characters at most. A character is three
+  // bytes at most (an emoji is four for two), and a quote or a line's end is two in JSON, so a
+  // page the schema takes is not too large here, whatever its script.
+  "POST /items": 3 * MAX_PAGE_HTML + MAX_BODY,
   // An image in base64, and the note with it.
   "POST /items/:id/captures": Math.ceil((MAX_CAPTURE_BYTES * 4) / 3) + MAX_BODY,
   // The file itself, which the route streams to storage and never holds.
