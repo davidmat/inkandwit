@@ -457,6 +457,27 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Your note").waitForExistence(timeout: 15))
     }
 
+    func testPressingAndHoldingSaysWhatAnItemHolds() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        // The summaries are read ahead once the list is there.
+        sleep(8)
+        let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
+        rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
+        let summary = text(app, "Methods that scale with computation")
+        XCTAssert(summary.waitForExistence(timeout: 15), "the preview holds no summary")
+        XCTAssert(app.buttons["Mark as read"].firstMatch.exists)
+        picture("peek", dark: false)
+        // The top of the screen is beside the preview, and puts it away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        XCTAssert(summary.waitForNonExistence(timeout: 15))
+        // A card of Up next has the same menu.
+        app.cells.firstMatch.buttons.firstMatch.press(forDuration: 1.5)
+        XCTAssert(
+            app.buttons["Mark as read"].firstMatch.waitForExistence(timeout: 15),
+            "no menu on a card of Up next")
+    }
+
     func testACardIsDiscussedAndTheAnswerKept() {
         let app = open(["-place", "librarian"])
         XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))

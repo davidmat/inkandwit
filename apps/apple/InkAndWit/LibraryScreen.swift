@@ -250,7 +250,7 @@ struct ShelfList: View {
                         .foregroundStyle(Ink.ink)
                         .padding(.horizontal, Theme.margin)
                         .accessibilityAddTraits(.isHeader)
-                    UpNextStrip(entries: model.upNext)
+                    UpNextStrip(entries: model.upNext) { filed = $0 }
                 }
                 .paperRow()
                 .listRowSeparator(.hidden)
@@ -316,17 +316,7 @@ struct ShelfList: View {
                 button(item, .archive).tint(Ink.inkMuted.color)
             }
         }
-        .contextMenu {
-            ForEach(item.shelf.moves) { button(item, $0) }
-            Button("Collections…", systemImage: "square.stack") { filed = item }
-            if let url = URL(string: item.url), !item.isUpload {
-                ShareLink(item: url)
-                Link(destination: url) { Label("Open the original", systemImage: "safari") }
-            }
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                app.delete(item)
-            }
-        }
+        .modifier(ItemMenu(item: item) { filed = $0 })
     }
 
     private func button(_ item: Item, _ move: Move) -> some View {
@@ -375,6 +365,7 @@ struct UpNextStrip: View {
     /// As wide as the words ask for, and never so wide that the next box is out of sight.
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 270
     let entries: [UpNextEntry]
+    let file: (Item) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -382,6 +373,8 @@ struct UpNextStrip: View {
                 ForEach(entries, id: \.rank) { entry in
                     NavigationLink(value: entry.item.id) { card(entry) }
                         .buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 26))
+                        .modifier(ItemMenu(item: entry.item, reason: entry.reason, file: file))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

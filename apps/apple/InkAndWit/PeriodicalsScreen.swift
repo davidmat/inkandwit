@@ -269,6 +269,10 @@ struct PeriodicalsScreen: View {
                 ShareLink(item: url)
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }
             }
+        } preview: {
+            Peek(
+                name: entry.name, line: entry.meta(source: model.source(of: entry)?.name),
+                words: entry.summary)
         }
     }
 

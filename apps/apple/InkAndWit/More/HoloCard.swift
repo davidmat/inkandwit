@@ -275,7 +275,7 @@ private struct CardFront: View {
             HStack(spacing: 4.5 * u) {
                 fact(card.items.formatted(), "Items", 6.4)
                 fact(card.highlights.formatted(), "Highlights", 6.4)
-                fact(card.pages.formatted(), "Encyclopedia pages", 6.4)
+                fact(card.pages.formatted(), "Pages", 6.4)
             }
         }
         .foregroundStyle(Ink.onPlate)
