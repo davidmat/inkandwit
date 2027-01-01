@@ -14,6 +14,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { KEEPER_LATE, KEEPER_WAITS, type Trouble, WAITING } from "../packages/schema/src/keeper.ts";
+import { heldBy } from "./github.ts";
 
 const domain = (environment: Environment) =>
   environment === "production" ? "inkandwit.app" : "stage.inkandwit.app";
@@ -205,7 +206,8 @@ async function commitOf(answer: Response, path: string): Promise<string | null> 
 /**
  * Whether what is live is `main`'s newest commit (#840). How the last deploy ended does not say:
  * one that was cancelled or cut at its time limit deploys nothing, and a rollback goes through.
- * While a deploy waits or runs, and for a while after a merge, there is nothing to say. A part
+ * While a deploy waits or runs, and for a while after a merge, there is nothing to say, and while
+ * an issue holds the deploys (decision 1532) that issue says why what is live is older. A part
  * that does not answer is named by `look`, and not here.
  */
 export async function live(
@@ -224,6 +226,7 @@ export async function live(
     "/actions/workflows/deploy.yml/runs?branch=main&per_page=20",
   )) as { workflow_runs: { status: string; head_sha: string; html_url: string }[] };
   if (runs.some((run) => run.status !== "completed")) return [];
+  if (await heldBy(github)) return [];
   const run = runs.find(({ head_sha }) => head_sha === head.sha);
   const alerts: Alert[] = [];
   for (const environment of ENVIRONMENTS) {

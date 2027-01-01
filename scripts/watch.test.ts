@@ -136,12 +136,14 @@ describe("what is live", () => {
   const later = new Date(merged.getTime() + GRACE_MS);
   const main =
     (...runs: { status: string; head_sha?: string }[]): GitHub =>
-    async (_method, path) =>
-      path === "/commits/main"
+    async (_method, path) => {
+      if (path.startsWith("/issues?")) return [];
+      return path === "/commits/main"
         ? { sha: head, commit: { committer: { date: merged.toISOString() } } }
         : {
             workflow_runs: runs.map((run) => ({ head_sha: head, html_url: "https://run", ...run })),
           };
+    };
   /** Every part on `head` but those whose address begins with one of these. */
   const parts = (...behind: string[]) =>
     (async (input: RequestInfo | URL) => {
@@ -178,6 +180,14 @@ describe("what is live", () => {
       expect(await live(main({ status }, ended), parts("https://"), now, later)).toEqual([]);
     const soon = new Date(later.getTime() - 1);
     expect(await live(main(ended), parts("https://"), now, soon)).toEqual([]);
+  });
+
+  it("says nothing while an issue holds the deploys after a rollback", async () => {
+    const held: GitHub = async (method, path) =>
+      path.startsWith("/issues?")
+        ? [{ number: 7, html_url: "https://issue" }]
+        : main(ended)(method, path);
+    expect(await live(held, parts("https://"), now, later)).toEqual([]);
   });
 
   it("leaves a part that does not answer to the other check", async () => {
