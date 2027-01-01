@@ -559,9 +559,16 @@ export interface ReportCopy {
 
 /**
  * How many members used a version of the iPhone app on a day (decision 1392): `app.ios.1.0 (12)`.
- * An app from before it named itself is counted as `unnamed`.
+ * An app from before it named itself is counted as `unnamed`. The app says its version itself, so a
+ * day counts `most` names at most and the rest together as `other`: nobody fills the table with
+ * versions that never were.
  */
-export const APP_FIGURES = { prefix: "app.ios.", unnamed: "unnamed" } as const;
+export const APP_FIGURES = {
+  prefix: "app.ios.",
+  unnamed: "unnamed",
+  other: "other",
+  most: 30,
+} as const;
 
 /** The oldest version of the iPhone app served, as an admin types it. Nothing serves every one. */
 export const AppOldestInput = z

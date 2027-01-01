@@ -108,14 +108,26 @@ export async function countVersion(
     db
       .prepare(
         `INSERT INTO stat_days (day, metric, value)
-         SELECT ?1, ?2, 1
+         SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM stat_days d WHERE d.day = ?1 AND d.metric = ?2)
+                      OR (SELECT COUNT(*) FROM stat_days d
+                          WHERE d.day = ?1 AND d.metric LIKE ?6) < ?7
+                    THEN ?2 ELSE ?8 END, 1
          WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = ?3 AND s.user_id = ?4
                          AND s.client = 'app' AND s.app_day IS NOT ?1)
            AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = ?4 AND s.client = 'app'
                              AND s.app_day = ?1 AND s.app_version = ?5)
          ON CONFLICT (day, metric) DO UPDATE SET value = value + 1`,
       )
-      .bind(day, `${APP_FIGURES.prefix}${name}`, hash, userId, name),
+      .bind(
+        day,
+        `${APP_FIGURES.prefix}${name}`,
+        hash,
+        userId,
+        name,
+        `${APP_FIGURES.prefix}%`,
+        APP_FIGURES.most,
+        `${APP_FIGURES.prefix}${APP_FIGURES.other}`,
+      ),
     db
       .prepare(
         `UPDATE sessions SET app_version = ?, app_day = ?
@@ -146,7 +158,7 @@ export async function portalAppVersions(db: D1Database, at = now()): Promise<Por
     db
       .prepare(
         `SELECT metric, MAX(day) AS day, MAX(value) AS most FROM stat_days
-         WHERE day > ?1 AND day <= ?2 AND metric LIKE ?3 GROUP BY metric ORDER BY day DESC, metric DESC`,
+         WHERE day > ?1 AND day <= ?2 AND metric LIKE ?3 GROUP BY metric ORDER BY day DESC, metric DESC LIMIT 100`,
       )
       .bind(dayStart(at) - DAYS_SHOWN * DAY_MS, at, `${APP_FIGURES.prefix}%`)
       .all<{ metric: string; day: number; most: number }>(),
