@@ -236,8 +236,9 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * When a store version was built: its fourth part is the number of commits `main` had (decision
- * 500), and `main` is one line, so it names a commit. The store's API gives no date. Null when the
- * history does not hold that commit.
+ * 500), and pull requests are squashed, so it names a commit of `main`, or one beside it where old
+ * history has a merge. The store's API gives no date. Null when the history does not hold that
+ * commit.
  */
 export function builtAt(version: string, git = gitLines): number | null {
   const count = Number(version.split(".")[3]);
@@ -252,7 +253,7 @@ export function builtAt(version: string, git = gitLines): number | null {
 
 /** The time of every commit of this checkout, oldest first. */
 const gitLines = (): string[] =>
-  execFileSync("git", ["log", "--reverse", "--format=%ct"], { encoding: "utf8" })
+  execFileSync("git", ["log", "--topo-order", "--reverse", "--format=%ct"], { encoding: "utf8" })
     .trim()
     .split("\n");
 
@@ -280,13 +281,14 @@ export function standing(
   if (!served || compareVersions(served, version) >= 0 || (options.submittedBefore && !waiting))
     return { line, warning: null };
   const built = (options.builtAt ?? builtAt)(served);
-  const days = built === null ? 0 : Math.floor(((options.now ?? Date.now()) - built) / DAY_MS);
+  const days = built === null ? null : Math.floor(((options.now ?? Date.now()) - built) / DAY_MS);
+  if (days !== null && days <= BEHIND_DAYS) return { line, warning: null };
+  // A version no commit counts, as a package uploaded by hand may have, is no reason for silence.
+  const age =
+    days === null ? "built on a day this history does not tell" : `built ${days} days ago`;
   return {
     line,
-    warning:
-      days > BEHIND_DAYS
-        ? `The Chrome Web Store serves version ${served}, built ${days} days ago, and main has a newer extension: see docs/chrome-web-store.md.`
-        : null,
+    warning: `The Chrome Web Store serves version ${served}, ${age}, and main has a newer extension: see docs/chrome-web-store.md.`,
   };
 }
 

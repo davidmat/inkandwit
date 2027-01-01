@@ -214,6 +214,10 @@ describe("what the store serves beside what main builds", () => {
     expect(late.line).toBe("The store serves version 0.4.0.157; main builds version 0.4.0.380.");
     expect(late.warning).toContain("version 0.4.0.157, built 18 days ago");
     expect(standing(status, "0.4.0.380", { now, builtAt: built(2) }).warning).toBeNull();
+    // A version this history does not count is still older than main's.
+    expect(standing(status, "0.4.0.380", { now, builtAt: () => null }).warning).toContain(
+      "built on a day this history does not tell",
+    );
     // Level with main, though the cache has forgotten that this build was submitted.
     expect(standing(status, "0.4.0.157", { now, builtAt: built(18) }).warning).toBeNull();
   });
