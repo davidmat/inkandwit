@@ -11,6 +11,8 @@ export interface Rendered {
   status: number;
   /** What the page showed; null when the service could not open it. */
   html: string | null;
+  /** The status the site itself answered the browser with; null when the service does not say. */
+  site: number | null;
 }
 
 /**
@@ -42,9 +44,17 @@ export function renderPage(env: Pick<Env, "BROWSER" | "DB">, url: string): Promi
         url,
         gotoOptions: { waitUntil: "networkidle2" },
       });
-      const body = (await rendered.json()) as { success: boolean; result?: string };
+      const body = (await rendered.json()) as {
+        success: boolean;
+        result?: string;
+        meta?: { status?: number };
+      };
       const opened = rendered.ok && body.success && body.result;
-      return { status: rendered.status, html: opened ? (body.result as string) : null };
+      return {
+        status: rendered.status,
+        html: opened ? (body.result as string) : null,
+        site: body.meta?.status ?? null,
+      };
     },
     { failed: (answer) => renderingFailure(answer.status) },
   );
