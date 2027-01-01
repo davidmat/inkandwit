@@ -252,16 +252,17 @@ final class ScreensTests: XCTestCase {
         }
     }
 
-    /// Over the account sheet, which is itself over the app.
-    func testAPublicPageOpensInsideTheApp() {
+    /// A row that leads out of the app, over the account sheet: the App Store asks for this one.
+    func testDeletingTheAccountLeadsToTheWebApp() {
         let app = open(["-more", "membership"])
-        let page = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Privacy policy'")).firstMatch
-        XCTAssert(text(app, "Delete your account").waitForExistence(timeout: 60))
-        for _ in 0..<3 where !page.isHittable { app.swipeUp(velocity: .slow) }
-        page.tap()
-        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 30), "no page over the sheet")
-        XCTAssertEqual(app.state, .runningForeground)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Delete your account'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        for _ in 0..<3 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        row.tap()
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssert(browser.wait(for: .runningForeground, timeout: 30), "the browser did not open")
+        browser.terminate()
     }
 
     func testSigningOutIsAskedFirst() {

@@ -53,7 +53,7 @@ The account sheet, behind the button at the top left of every tab, opens with th
 - **Writing desk** has the Publicist's pitches, each with its claims and what they rest on, **Write a starter draft** and **Not interested**, and the member's drafts. A draft saves itself while it is written; a source's mark shows as its number, as on the web (decision 838), and Copy and Share leave the marks out. A swipe to the left on a draft deletes it for good, after a question (decision 1321). **Mark published** records a link and posts nothing.
 - **Deleted** has what can still come back, with Restore on each row (an arrow back, or a swipe to the right) and, after a question, Delete permanently: a swipe to the left, a long press, or Empty for all of it.
 - **Settings** has a row for the Librarian, the Publicist, what the Librarian knows about the member, notifications and AI. A settings screen sends only what was changed, when Save is pressed. The interest profile opens in the web app.
-- **Membership** leads to everything about the account itself, in the web app (its address, ways to sign in, export, invitations, connections, the runs, deleting it), and to the privacy policy, the terms and support, which open inside the app. A row that leads out of the app ends in an arrow.
+- **Membership** leads to everything about the account itself, in the web app (its address, ways to sign in, export, invitations, connections, the runs, deleting it), and to the privacy policy, the terms and support. They open in the browser. A row that leads out of the app ends in an arrow.
 
 ## Notifications
 
