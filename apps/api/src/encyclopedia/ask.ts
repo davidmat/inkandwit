@@ -44,7 +44,7 @@ export async function askAgain(
       asked++;
     } catch (error) {
       console.error("Comment run failed", comment.id, error);
-      // Counted here, since the run that would count it never began.
+      // Counted here in case the run failed before it counted itself (`answerComment`).
       await comments.tried(comment.id, at);
     }
   }

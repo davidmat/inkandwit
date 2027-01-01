@@ -459,6 +459,25 @@ describe("a comment is always answered (decision 1836)", () => {
     expect(await t.comments.due(Date.now() + 3600_001)).toEqual([{ id: t.comment.id, tries: 0 }]);
   });
 
+  it("counts a run that began and then failed as one try", async () => {
+    const t = await asked("one-try");
+    const begun = {
+      run: async () => {
+        await t.comments.tried(t.comment.id);
+        throw new Error("broke after it began");
+      },
+    } as unknown as ReturnType<typeof agentRuntime>;
+    // Asked about an hour ago, so that it is due now.
+    await env.DB.prepare("UPDATE page_comments SET updated_at = ? WHERE id = ?")
+      .bind(Date.now() - 2 * 3600_000, t.comment.id)
+      .run();
+    await askAgain(testEnv, t.id, Date.now(), begun);
+    const row = await env.DB.prepare("SELECT tries FROM page_comments WHERE id = ?")
+      .bind(t.comment.id)
+      .first<{ tries: number }>();
+    expect(row?.tries).toBe(1);
+  });
+
   it("a day later while fair use holds the Librarian back, and says that it waits", async () => {
     const t = await asked("resting");
     await t.comments.rested(t.comment.id);

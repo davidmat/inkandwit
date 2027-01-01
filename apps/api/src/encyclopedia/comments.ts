@@ -287,13 +287,13 @@ export class Comments {
     ];
   }
 
-  /** The Librarian was asked about the comment. */
+  /** The Librarian was asked about the comment at `at`. A try counted since then is not counted again. */
   async tried(id: string, at = now()): Promise<void> {
     await this.db
       .prepare(
-        "UPDATE page_comments SET tried_at = ?, tries = tries + 1 WHERE user_id = ? AND id = ?",
+        "UPDATE page_comments SET tried_at = ?, tries = tries + 1 WHERE user_id = ? AND id = ? AND COALESCE(tried_at, -1) < ?",
       )
-      .bind(at, this.userId, id)
+      .bind(at, this.userId, id, at)
       .run();
   }
 
