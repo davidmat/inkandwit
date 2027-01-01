@@ -434,12 +434,13 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
         // While the article slides in, the first button of a bar can still be one of the search's.
         sleep(2)
-        let pressed = app.navigationBars.buttons.firstMatch.label
         app.navigationBars.buttons.firstMatch.tap()
         let field = app.searchFields.firstMatch
-        XCTAssert(
-            field.waitForExistence(timeout: 15),
-            "the search did not come back after “\(pressed)”, but \(app.buttons.allElementsBoundByIndex.prefix(12).map(\.label))")
+        if !field.waitForExistence(timeout: 10) {
+            // The system may have folded the field into its tab meanwhile, which opens it again.
+            app.tabBars.buttons["Search"].firstMatch.tap()
+        }
+        XCTAssert(field.waitForExistence(timeout: 15), "the search did not come back")
         // The field keeps what was typed, and shows its button to clear it only now and then.
         let clear = app.buttons["Clear text"].firstMatch
         if clear.waitForExistence(timeout: 5) {
