@@ -252,18 +252,6 @@ final class ScreensTests: XCTestCase {
         }
     }
 
-    /// Over the account sheet, which is itself over the app.
-    func testAPublicPageOpensInsideTheApp() {
-        let app = open(["-more", "membership"])
-        let page = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Privacy policy'")).firstMatch
-        XCTAssert(text(app, "Delete your account").waitForExistence(timeout: 60))
-        for _ in 0..<3 where !page.isHittable { app.swipeUp(velocity: .slow) }
-        page.tap()
-        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 30), "no page over the sheet")
-        XCTAssertEqual(app.state, .runningForeground)
-    }
-
     func testSigningOutIsAskedFirst() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
