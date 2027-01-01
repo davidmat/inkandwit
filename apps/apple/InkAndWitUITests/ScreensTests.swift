@@ -1021,6 +1021,29 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
     }
 
+    /// A search held to a Topic and to one kind of result, which its list says (#720).
+    func testASearchIsNarrowedToATopicAndAKind() {
+        let app = open(["-place", "search"])
+        let field = app.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        field.tap()
+        field.typeText("machine")
+        let offer = app.buttons["Only Machine learning"]
+        XCTAssert(offer.waitForExistence(timeout: 15))
+        picture("search-offer", dark: false)
+        offer.tap()
+        XCTAssert(text(app, "Filtered by: Machine learning").waitForExistence(timeout: 15))
+        field.typeText("agents")
+        let highlights = app.buttons["Highlights"].firstMatch
+        XCTAssert(highlights.waitForExistence(timeout: 15))
+        highlights.tap()
+        XCTAssert(text(app, "Filtered by: Highlights, Machine learning").waitForExistence(timeout: 15))
+        sleep(2)
+        picture("search-narrowed", dark: false)
+        app.buttons["Clear the filter"].tap()
+        XCTAssert(text(app, "Filtered by").waitForNonExistence(timeout: 15))
+    }
+
     func testWhatIsFoundHasItsMenuAndGoesWhenDeleted() {
         let app = open(["-place", "search", "-search", "agents"])
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'undo button'")).firstMatch

@@ -3,25 +3,22 @@ import SwiftUI
 /// Search over items, highlights, notes and the pages of the Encyclopedia.
 struct SearchScreen: View {
     @Environment(AppModel.self) private var app
-    @State private var words = Self.first
-    @State private var results: [SearchResult]?
-    @State private var failure: Failure?
+    @State private var model = SearchScreen.first
     @State private var attempt = 0
-    /// The API could not be reached, and these were found on the phone.
-    @State private var isLocal = false
     @State private var path = NavigationPath()
-    @State private var recent: [String] = []
-    /// The items of what was found that the phone held then: one it holds no more was deleted since.
-    @State private var held: Set<String> = []
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
     var body: some View {
         NavigationStack(path: $path) {
-            let found = shown
+            let found = model.shown(app.library)
             List {
-                if asked.isEmpty, !recent.isEmpty { earlier }
-                if isLocal, !found.isEmpty {
+                if model.ask.isNarrowed {
+                    NarrowedRow(to: model.ask.narrowedTo) { model.ask = model.ask.wide }
+                }
+                ForEach(model.offers) { offer($0) }
+                if !model.ask.isAsked, !model.ask.isNarrowed, !model.recent.isEmpty { earlier }
+                if model.reach == .phone, !found.isEmpty {
                     Text(Self.local)
                         .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
@@ -45,45 +42,89 @@ struct SearchScreen: View {
             .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
             .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
-            .searchable(text: $words, prompt: "Items, highlights, notes and pages")
-            .onSubmit(of: .search) { remember() }
+            .searchable(
+                text: $model.ask.words, tokens: $model.ask.tokens,
+                prompt: "Items, highlights, notes and pages"
+            ) { Label($0.words, systemImage: $0.symbol) }
+            .searchScopes($model.ask.kind) {
+                Text("All").tag(SearchKind?.none)
+                ForEach(SearchKind.scopes, id: \.self) { Text($0.plural).tag(Optional($0)) }
+            }
+            .onSubmit(of: .search) { model.remember(app.library) }
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
-        .onAppear { recent = app.library.kept.searches }
+        .onAppear { model.readRecent(app.library) }
         // A search that led somewhere is one to come back to.
-        .onChange(of: path.count) { before, now in if before == 0, now > 0 { remember() } }
-        .task(id: "\(attempt) \(words)") { await search() }
-        // What is found on the phone follows what the phone holds: its first reading may still run.
-        .onChange(of: app.changes) {
-            guard isLocal, results != nil else { return }
-            take(app.library.kept.search(words))
+        .onChange(of: path.count) { before, now in
+            if before == 0, now > 0 { model.remember(app.library) }
+        }
+        .task { await model.readPlaces(app.library) }
+        .task(id: Asked(ask: model.ask, attempt: attempt)) { await model.search(app.library) }
+        .onChange(of: app.changes) { model.follow(app.library) }
+        .onChange(of: Doorbell.shared.search, initial: true) { _, ask in
+            guard let ask else { return }
+            Doorbell.shared.search = nil
+            path = NavigationPath()
+            model.ask = ask
         }
     }
 
-    private var asked: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private struct Asked: Hashable {
+        var ask: SearchAsk
+        var attempt: Int
+    }
 
-    private var shown: [SearchResult] {
-        (results ?? []).filter { result in
-            guard let item = result.itemId, held.contains(item) else { return true }
-            return app.library.kept.item(item) != nil
+    // MARK: What it is narrowed to
+
+    /// Every kind, Topic and Collection, for who does not know a name to type.
+    private var narrow: some View {
+        Menu {
+            Picker("Kind", selection: $model.ask.type) {
+                Text("Any kind").tag(ItemType?.none)
+                ForEach(ItemType.kinds, id: \.self) { Text($0.plural).tag(Optional($0)) }
+            }
+            .pickerStyle(.menu)
+            places("Topic", model.topics, $model.ask.topic)
+            places("Collection", model.collections, $model.ask.collection)
+        } label: {
+            Label("Filter", systemImage: "line.3.horizontal.decrease")
+        }
+        .barSign()
+    }
+
+    @ViewBuilder private func places(
+        _ name: String, _ places: [SearchPlace], _ chosen: Binding<SearchPlace?>
+    ) -> some View {
+        if !places.isEmpty {
+            Picker(name, selection: chosen) {
+                Text("Any \(name)").tag(SearchPlace?.none)
+                ForEach(places, id: \.self) { Text($0.name).tag(Optional($0)) }
+            }
+            .pickerStyle(.menu)
         }
     }
 
-    private func take(_ found: [SearchResult]) {
-        held = Set(found.compactMap(\.itemId).filter { app.library.kept.item($0) != nil })
-        results = found
+    /// What was typed is the name of something the search can be held to.
+    private func offer(_ token: SearchToken) -> some View {
+        Button {
+            model.take(token)
+        } label: {
+            Label {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(token.words).foregroundStyle(Ink.ink)
+                    if let sort = token.sort { Text(sort).font(.meta).foregroundStyle(Ink.inkMuted) }
+                }
+            } icon: {
+                Image(systemName: token.symbol).foregroundStyle(Ink.action)
+            }
+        }
+        .paperRow()
+        .accessibilityLabel("Only \(token.words)")
     }
 
-    private func remember() {
-        app.library.remember(search: asked)
-        recent = app.library.kept.searches
-    }
-
-    private func forget(_ search: String?) {
-        app.library.kept.forget(search: search)
-        withAnimation { recent = app.library.kept.searches }
-    }
+    // MARK: The last searches
 
     /// What was looked for before, on this phone (decision 1135).
     @ViewBuilder private var earlier: some View {
@@ -91,48 +132,72 @@ struct SearchScreen: View {
             Text("Recent searches").font(.heading).foregroundStyle(Ink.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            Button("Clear") { forget(nil) }.buttonStyle(QuietButton())
+            Button("Clear") { withAnimation { model.forget(nil, app.library) } }
+                .buttonStyle(QuietButton())
                 .accessibilityLabel("Clear recent searches")
         }
         .paperRow()
         .listRowSeparator(.hidden)
-        ForEach(recent, id: \.self) { search in
+        ForEach(model.recent, id: \.self) { search in
             Button {
-                words = search
+                model.ask = search
             } label: {
                 Label {
-                    Text(search).foregroundStyle(Ink.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !search.words.isEmpty { Text(search.words).foregroundStyle(Ink.ink) }
+                        if search.isNarrowed {
+                            let narrowed = search.narrowedTo.joined(separator: " · ")
+                            Text(narrowed)
+                                .font(search.words.isEmpty ? .body : .meta)
+                                .foregroundStyle(search.words.isEmpty ? Ink.ink : Ink.inkMuted)
+                        }
+                    }
                 } icon: {
                     Image(systemName: "clock.arrow.circlepath").foregroundStyle(Ink.inkMuted)
                 }
             }
             .paperRow()
-            .topLine(search != recent.first)
-            .endLine(search != recent.last)
+            .topLine(search != model.recent.first)
+            .endLine(search != model.recent.last)
             .swipeActions {
-                Button("Remove", systemImage: "trash", role: .destructive) { forget(search) }
+                Button("Remove", systemImage: "trash", role: .destructive) {
+                    withAnimation { model.forget(search, app.library) }
+                }
             }
         }
     }
+
+    // MARK: What was found
 
     private static let local =
         "Without a connection, only titles, highlights and notes on this iPhone are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
-        if let failure {
+        if let failure = model.failure {
             FailureView(failure: failure) { attempt += 1 }
-        } else if results != nil, isEmpty {
-            if isLocal {
-                NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
-            } else {
-                ContentUnavailableView.search(text: words)
+        } else if !model.ask.isAsked {
+            if model.ask.isNarrowed {
+                NothingHere(
+                    title: "Search \(model.ask.kind?.plural.lowercased() ?? "your library")",
+                    symbol: "magnifyingglass", words: "Type the words to look for.")
+            } else if model.recent.isEmpty {
+                NothingHere(
+                    title: "Search your library", symbol: "magnifyingglass",
+                    words: "Items, your highlights and notes, and the pages of the Encyclopedia.")
             }
-        } else if results == nil, !asked.isEmpty {
+        } else if model.results == nil {
             ProgressView("Searching…")
-        } else if asked.isEmpty, recent.isEmpty {
-            NothingHere(
-                title: "Search your library", symbol: "magnifyingglass",
-                words: "Items, your highlights and notes, and the pages of the Encyclopedia.")
+        } else if isEmpty {
+            switch model.reach {
+            case .needsConnection:
+                NothingHere(
+                    title: "No connection", symbol: "wifi.slash",
+                    words: "A Topic or a Collection can be searched only with a connection.")
+            case .phone: NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
+            case .everything where model.ask.typed.isEmpty:
+                NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: "No item is in all of these.")
+            case .everything: ContentUnavailableView.search(text: model.ask.typed)
+            }
         }
     }
 
@@ -145,8 +210,8 @@ struct SearchScreen: View {
                 Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
             }
             // Found on the phone, an item has no words beside that line.
-            if !(isLocal && item != nil), !result.snippet.isEmpty {
-                Text(marked(result.snippet, asked))
+            if !(model.reach == .phone && item != nil), !result.snippet.isEmpty {
+                Text(marked(result.snippet, model.ask.typed))
                     .font(.label).foregroundStyle(Ink.inkReading).lines(4)
             }
         }
@@ -162,38 +227,13 @@ struct SearchScreen: View {
         }
     }
 
-    private func search() async {
-        let asked = self.asked
-        guard !asked.isEmpty else {
-            results = nil
-            failure = nil
-            return
-        }
-        // The member is still typing: one question for a word, not one for each letter.
-        guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
-        do {
-            let found = try await app.api.search(asked).results.filter { $0.place != nil }
-            guard !Task.isCancelled else { return }
-            take(found)
-            isLocal = false
-            failure = nil
-        } catch let error as Failure where error.isOffline {
-            guard !Task.isCancelled else { return }
-            take(app.library.kept.search(asked))
-            isLocal = true
-            failure = nil
-        } catch let error as Failure {
-            results = nil
-            failure = error
-        } catch {}
-    }
-
-    private static var first: String {
+    /// The tests and the pictures open it on a search: `-search agents`.
+    private static var first: SearchModel {
+        let model = SearchModel()
         #if DEBUG
-            UserDefaults.standard.string(forKey: "search") ?? ""
-        #else
-            ""
+            model.ask.words = UserDefaults.standard.string(forKey: "search") ?? ""
         #endif
+        return model
     }
 }
 
@@ -229,10 +269,22 @@ func marked(_ text: String, _ asked: String) -> AttributedString {
     return shown
 }
 
-extension SearchResult {
-    /// What it opens: a page, or the item it is of, at the highlight.
-    var place: LibraryPlace? {
-        if kind == .page { return .page(id) }
-        return itemId.map { .item($0, at: kind == .highlight ? id : nil) }
+/// The first row of a list that is held to something, with what it is held to and the way back.
+struct NarrowedRow: View {
+    let to: [String]
+    let clear: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Filtered by: \(to.joined(separator: ", "))")
+                .font(.meta).foregroundStyle(Ink.inkMuted)
+            Spacer(minLength: 8)
+            Button("Clear") { withAnimation { clear() } }
+                .buttonStyle(QuietButton())
+                .accessibilityLabel("Clear the filter")
+        }
+        .paperRow()
+        .listRowSeparator(.hidden)
+        .selectionDisabled()
     }
 }

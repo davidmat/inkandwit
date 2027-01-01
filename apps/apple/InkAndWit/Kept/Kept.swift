@@ -595,17 +595,24 @@ final class Kept {
     /// Whether nothing was ever saved, or nothing is left of it.
     var isEmpty: Bool { items(limit: 1).isEmpty }
 
-    func items(_ shelf: Shelf? = nil, limit: Int) -> [Item] {
+    /// One kind of thing alone when it is asked for, and the oldest save first when that is.
+    func items(
+        _ shelf: Shelf? = nil, type: ItemType? = nil, oldestFirst: Bool = false, limit: Int
+    ) -> [Item] {
+        var which = "deleted = 0"
+        var values: [Database.Value] = []
         if let shelf {
-            return seen(
-                \.seenItems,
-                "SELECT id, json FROM items WHERE shelf = ? AND deleted = 0 ORDER BY created DESC, id LIMIT ?",
-                [.text(shelf.rawValue), .whole(limit)])
+            which += " AND shelf = ?"
+            values.append(.text(shelf.rawValue))
         }
+        if let type {
+            which += " AND json_extract(CAST(json AS TEXT), '$.type') = ?"
+            values.append(.text(type.rawValue))
+        }
+        let order = oldestFirst ? "created, id DESC" : "created DESC, id"
         return seen(
-            \.seenItems,
-            "SELECT id, json FROM items WHERE deleted = 0 ORDER BY created DESC, id LIMIT ?",
-            [.whole(limit)])
+            \.seenItems, "SELECT id, json FROM items WHERE \(which) ORDER BY \(order) LIMIT ?",
+            values + [.whole(limit)])
     }
 
     func item(_ id: String) -> Item? {
@@ -903,23 +910,6 @@ final class Kept {
 
     func forget(_ name: String) {
         try? database.run("DELETE FROM lasts WHERE name = ?", .text(name))
-    }
-
-    // MARK: Searches
-
-    /// What the member looked for last on this phone, the newest first. It goes nowhere else, and
-    /// leaves with the library when they sign out.
-    var searches: [String] { last("searches", as: [String].self) ?? [] }
-
-    func remember(search: String) throws {
-        let others = searches.filter { $0.caseInsensitiveCompare(search) != .orderedSame }
-        try keep(Array(([search] + others).prefix(8)), as: "searches")
-    }
-
-    /// One of them, or all.
-    func forget(search: String?) {
-        let left = search.map { gone in searches.filter { $0 != gone } } ?? []
-        if left.isEmpty { forget("searches") } else { try? keep(left, as: "searches") }
     }
 
     // MARK: Drafts

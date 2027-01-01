@@ -140,6 +140,9 @@
             if path == "/search", UserDefaults.standard.bool(forKey: "away") {
                 throw URLError(.notConnectedToInternet)
             }
+            if path == "/search", let found = held(SearchResponse.self, path) {
+                return (json(narrowed(found, url)), 200)
+            }
             // Which version of an entry's text was asked for.
             if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
@@ -150,6 +153,19 @@
                 return (data, 200)
             }
             return (Data(#"{"error":"not found"}"#.utf8), 404)
+        }
+
+        /// Of what the demo finds for every word, the kind and the type that were asked for.
+        private func narrowed(_ found: SearchResponse, _ url: URL) -> SearchResponse {
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func asked(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            var found = found
+            found.results.removeAll { result in
+                if let kind = asked("kind"), result.kind.rawValue != kind { return true }
+                guard let type = asked("type") else { return false }
+                return items.first { $0.id == result.itemId }?.type.rawValue != type
+            }
+            return found
         }
 
         private var items: [Item] {

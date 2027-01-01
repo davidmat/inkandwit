@@ -777,6 +777,11 @@ nonisolated struct ItemType: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct ItemsOfTopic: Codable, Hashable, Sendable {
+    var topic: Topic
+    var items: [Item]
+}
+
 nonisolated struct ListedCollection: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
@@ -1413,6 +1418,17 @@ nonisolated struct Topic: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+}
+
+nonisolated struct TopicList: Codable, Hashable, Sendable {
+    var topics: [TopicListTopics]
+}
+
+nonisolated struct TopicListTopics: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
+    var description: String
+    var items: Int
 }
 
 nonisolated struct UpNext: Codable, Hashable, Sendable {

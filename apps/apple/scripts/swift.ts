@@ -47,6 +47,7 @@ export const ROOTS = [
   "ItemHighlights",
   "ItemList",
   "ItemMedia",
+  "ItemsOfTopic",
   "Me",
   "Membership",
   "MembershipCard",
@@ -62,6 +63,7 @@ export const ROOTS = [
   "SourceDiscovery",
   "SourceImport",
   "SyncPage",
+  "TopicList",
   "UpNext",
 ];
 
