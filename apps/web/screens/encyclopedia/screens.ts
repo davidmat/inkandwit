@@ -26,6 +26,23 @@ export const encyclopediaScreens: Screen[] = [
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   {
+    // What a page folds away, opened: its contents where there is one column, and its revisions
+    // with Undo on the latest (#931).
+    name: "encyclopedia-unfolded",
+    path: "/encyclopedia/pg2",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".page-contents").first().waitFor();
+      await page.evaluate(() => {
+        for (const fold of document.querySelectorAll<HTMLDetailsElement>(
+          "details.page-contents, details.revisions",
+        ))
+          fold.open = true;
+        document.querySelector("details.revisions")?.scrollIntoView({ block: "center" });
+      });
+    },
+  },
+  {
     // The owner's note on a page is its words and one More menu (decision 908). Where the page
     // has one column the notes open from its bar.
     name: "encyclopedia-note-menu",

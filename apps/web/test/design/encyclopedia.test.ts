@@ -66,7 +66,8 @@ describe("an Encyclopedia page keeps the member's own in reach (#366)", () => {
       expect(rail.written).toBe(2);
       expect(rail.notes).toBeGreaterThanOrEqual(rail.top);
       expect(rail.notesEnd).toBeLessThanOrEqual(rail.bottom);
-      expect(rail.sections.slice(0, 4)).toEqual([
+      expect(rail.sections.slice(0, 5)).toEqual([
+        "Contents",
         "Related pages",
         "Your notes",
         "Comments",

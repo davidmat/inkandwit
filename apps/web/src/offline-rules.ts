@@ -106,8 +106,12 @@ function pattern(template: string): RegExp {
 const KEPT_PATTERNS = KEPT.map(pattern);
 const NOT_KEPT_PATTERNS = NOT_KEPT.map(pattern);
 
-/** Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`. */
-export function keptRoute(path: string): boolean {
+/**
+ * Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`, nor what
+ * was found for words typed (`q`), which would leave a copy for every few letters.
+ */
+export function keptRoute(path: string, query?: URLSearchParams): boolean {
+  if (query?.has("q")) return false;
   return !NOT_KEPT_PATTERNS.some((p) => p.test(path)) && KEPT_PATTERNS.some((p) => p.test(path));
 }
 

@@ -137,6 +137,9 @@ interface ActivityRow {
   created_at: number;
 }
 
+/** What the log leads to, by the kind of thing (`targetType`), and where each is kept. */
+const OPENED = { item: "items", page: "pages", draft: "drafts" } as const;
+
 function toActivity(row: ActivityRow): Activity {
   return {
     id: row.id,
@@ -255,12 +258,34 @@ export class Activities {
       )
       .bind(this.userId, at, at, id, ...bind, limit + 1)
       .all<ActivityRow>();
-    const page = results.slice(0, limit).map(toActivity);
+    const page = await this.withThere(results.slice(0, limit).map(toActivity));
     const last = page.at(-1);
     return {
       activities: page,
       next: results.length > limit && last ? `${last.createdAt}.${last.id}` : null,
     };
+  }
+
+  /** Says of each change to an item, a page or a draft whether that can still be opened (#926). */
+  private async withThere(activities: Activity[]): Promise<Activity[]> {
+    const there = new Set<string>();
+    for (const [type, table] of Object.entries(OPENED)) {
+      const ids = [
+        ...new Set(activities.filter((a) => a.targetType === type).map((a) => a.targetId)),
+      ];
+      if (!ids.length) continue;
+      const { results } = await this.db
+        .prepare(
+          `SELECT t.id FROM json_each(?) j CROSS JOIN ${table} t ON t.id = j.value
+           WHERE t.user_id = ? AND t.deleted_at IS NULL`,
+        )
+        .bind(JSON.stringify(ids), this.userId)
+        .all<{ id: string }>();
+      for (const { id } of results) there.add(`${type}:${id}`);
+    }
+    return activities.map((a) =>
+      a.targetType in OPENED ? { ...a, there: there.has(`${a.targetType}:${a.targetId}`) } : a,
+    );
   }
 
   async get(id: string): Promise<Activity | null> {

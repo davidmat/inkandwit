@@ -16,6 +16,7 @@ import type {
   Page,
   PageCitation,
   PageComment,
+  PageRevision,
   PageSummary,
   Shelf,
 } from "@library/schema";
@@ -46,6 +47,7 @@ import { Popover } from "./Popover";
 import { appendNew, usePages } from "./paging";
 import { selectedWords } from "./passage";
 import { usePageTitle } from "./title";
+import { useMedia } from "./use-media";
 import { isoDay, Time } from "./when";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
@@ -131,27 +133,8 @@ const kindWord = (key: string) => capital(key.replaceAll("_", " "));
 /** How many pages a find shows at once: with more, the name typed so far says too little. */
 export const FOUND_SHOWN = 60;
 
-/** Letters as they are compared: no case, and no accent. */
-const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-/**
- * The pages whose name holds every word typed, those whose name begins with the words first and
- * otherwise in the order given (latest change first).
- */
-export function pagesNamed(pages: PageSummary[], words: string): PageSummary[] {
-  const typed = folded(words).split(/\s+/).filter(Boolean);
-  if (!typed.length) return [];
-  const whole = typed.join(" ");
-  const found = pages.filter((page) => {
-    const name = folded(page.title);
-    return typed.every((word) => name.includes(word));
-  });
-  const begins = (page: PageSummary) => (folded(page.title).startsWith(whole) ? 0 : 1);
-  return found
-    .map((page, at) => ({ page, at }))
-    .sort((a, b) => begins(a.page) - begins(b.page) || a.at - b.at)
-    .map(({ page }) => page);
-}
+/** How long typing has to rest before the pages with the name are asked for. */
+export const FIND_PAUSE_MS = 250;
 
 /** Where the home is, by its kind and what is typed in its field. */
 export function homeHref(kind: string | undefined, find: string): string {
@@ -160,21 +143,6 @@ export function homeHref(kind: string | undefined, find: string): string {
   if (find.trim()) query.set("find", asTyped(find));
   const text = query.toString();
   return text ? `/encyclopedia?${text}` : "/encyclopedia";
-}
-
-/** Every page's summary, a request of 200 at a time: what the field finds names in. */
-async function everyPage(api: Api): Promise<PageSummary[]> {
-  const all: PageSummary[] = [];
-  const asked = new Set<string>();
-  let before: string | undefined;
-  for (;;) {
-    const list = await api.pages({ limit: 200, ...(before ? { before } : {}) });
-    all.push(...list.pages);
-    // A cursor that comes twice would never end.
-    if (!list.next || asked.has(list.next)) return all;
-    asked.add(list.next);
-    before = list.next;
-  }
 }
 
 /**
@@ -212,31 +180,41 @@ export function EncyclopediaHome({
     sent.current = [];
     setWords(find);
   }, [find]);
+  /** Whether the words came from the keyboard: an address that brings its own is not waited for. */
+  const typing = useRef(false);
   const type = (typed: string) => {
+    typing.current = true;
     setWords(typed);
     if (!onFind) return;
     sent.current.push(typed);
     onFind(typed);
   };
   const finding = words.trim() !== "";
-  // Every page's name, read once the field is typed in.
-  const [every, setEvery] = useState<PageSummary[] | null>(null);
-  const [everyError, setEveryError] = useState<string | null>(null);
-  const [everyAttempt, setEveryAttempt] = useState(0);
-  const wanted = finding && every === null;
+  // The pages with the name typed: one request once typing rests (#932). What was found before
+  // stays until the answer is there, and an answer to older words is not shown.
+  const name = words.trim();
+  const [found, setFound] = useState<{ name: string; pages: PageSummary[] } | null>(null);
+  const [findError, setFindError] = useState<string | null>(null);
+  const [findAttempt, setFindAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was found was of another kind.
+  useEffect(() => setFound(null), [kind]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt asks again.
   useEffect(() => {
-    if (!wanted) return;
+    setFindError(null);
+    if (!name) return setFound(null);
     let current = true;
-    setEveryError(null);
-    everyPage(api).then(
-      (pages) => current && setEvery(pages),
-      (e: Error) => current && setEveryError(e.message),
-    );
+    const ask = () =>
+      api.pages({ q: name, limit: FOUND_SHOWN + 1, ...(kind ? { kind } : {}) }).then(
+        ({ pages }) => current && setFound({ name, pages }),
+        (e: Error) => current && setFindError(e.message),
+      );
+    const timer = setTimeout(() => void ask(), typing.current ? FIND_PAUSE_MS : 0);
+    typing.current = false;
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [api, wanted, everyAttempt]);
+  }, [api, name, kind, findAttempt]);
   const searchHref = `/search?${new URLSearchParams({ kind: "page", q: asTyped(words.trim()) })}`;
   const inText = useRef<HTMLAnchorElement>(null);
   const kinds = useRef<HTMLElement>(null);
@@ -332,10 +310,10 @@ export function EncyclopediaHome({
             </nav>
             {finding ? (
               <Found
-                words={words.trim()}
-                pages={every}
-                error={everyError}
-                onRetry={() => setEveryAttempt((n) => n + 1)}
+                words={name}
+                found={found}
+                error={findError}
+                onRetry={() => setFindAttempt((n) => n + 1)}
                 kind={kind}
                 kinds={index.kinds}
                 searchHref={searchHref}
@@ -549,7 +527,7 @@ function PageTiles({
 /** What the field found: the pages whose name holds what was typed, and the way into their text. */
 function Found({
   words,
-  pages,
+  found: answer,
   error,
   onRetry,
   kind,
@@ -558,7 +536,8 @@ function Found({
   inText,
 }: {
   words: string;
-  pages: PageSummary[] | null;
+  /** The latest answer, and the words it was asked with: while typing, older ones. */
+  found: { name: string; pages: PageSummary[] } | null;
   error: string | null;
   onRetry: () => void;
   kind: string | undefined;
@@ -567,9 +546,10 @@ function Found({
   inText: RefObject<HTMLAnchorElement | null>;
 }) {
   const kindName = kind ? (kinds.find((k) => k.key === kind)?.name ?? kind) : null;
-  const found = pages
-    ? pagesNamed(kind ? pages.filter((page) => page.kind === kind) : pages, words)
-    : null;
+  const settled = answer?.name === words;
+  // Nothing was found for the words before: whether the new ones find something is not known yet.
+  const found = answer && (settled || answer.pages.length) ? answer.pages : null;
+  const more = (found?.length ?? 0) > FOUND_SHOWN;
   const of = kindName ? `${kindName} pages` : "Pages";
   // The way from a page's name into what the pages say: Enter in the field presses it.
   const link = (
@@ -582,12 +562,10 @@ function Found({
       <h2>
         {of} named “{words}”
       </h2>
-      {found === null ? (
-        error ? (
-          <Failure message={error} onRetry={onRetry} />
-        ) : (
-          <Loading rows={4} />
-        )
+      {error ? (
+        <Failure message={error} onRetry={onRetry} />
+      ) : found === null ? (
+        <Loading rows={4} />
       ) : found.length === 0 ? (
         <Empty action={link}>
           No {kindName ? `${kindName} page` : "page"} has “{words}” in its name.
@@ -601,14 +579,16 @@ function Found({
       )}
       {/* Said to a screen reader as the list changes under the field. */}
       <p className="visually-hidden" role="status">
-        {found === null ? "" : `${found.length} ${found.length === 1 ? "page" : "pages"} found`}
+        {found === null || !settled || error
+          ? ""
+          : more
+            ? `More than ${FOUND_SHOWN} pages found`
+            : `${found.length} ${found.length === 1 ? "page" : "pages"} found`}
       </p>
       {found?.length === 0 ? null : (
         <p className="found-more">
-          {found && found.length > FOUND_SHOWN ? (
-            <span>
-              The first {FOUND_SHOWN} of {found.length}: more of the name narrows them.
-            </span>
+          {more && !error ? (
+            <span>The first {FOUND_SHOWN}: more of the name narrows them.</span>
           ) : null}
           {link}
         </p>
@@ -652,6 +632,10 @@ export function PageBody(props: PageBodyProps) {
   );
 }
 
+/** A citation's number by itself says nothing in a list of links: it is named by its source (#933). */
+const sourceName = (n: number, title: string | null | undefined) =>
+  title ? `Source ${n}: ${title}` : `Source ${n}`;
+
 /**
  * A page's text and its numbered Sources, apart, so the page can show the Sources in its rail
  * (milestone 15). Numbers follow the order sources are first cited in the text.
@@ -659,6 +643,8 @@ export function PageBody(props: PageBodyProps) {
 export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
   text: ReactNode;
   sources: ReactNode;
+  /** Its headings, each with the id it is found at. */
+  headings: { id: string; text: string }[];
 } {
   const order = new Map<string, number>();
   const byKey = new Map(citations.map((c) => [`${c.type}:${c.id}`, c]));
@@ -679,7 +665,11 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
           {at > 0 && typeof parts[at - 1] !== "string" ? <sup>,</sup> : null}
           <sup className="cite">
             {href ? (
-              <a href={href} title={source?.title ?? undefined}>
+              <a
+                href={href}
+                title={source?.title ?? undefined}
+                aria-label={sourceName(n, source?.title)}
+              >
                 {n}
               </a>
             ) : (
@@ -691,6 +681,7 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
     });
 
   const nodes: ReactNode[] = [];
+  const headings: { id: string; text: string }[] = [];
   for (const line of pageLines(body)) {
     const k = `n${nodes.length}`;
     if (line.type === "list")
@@ -702,8 +693,15 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
           ))}
         </ul>,
       );
-    else if (line.type === "heading") nodes.push(<h2 key={k}>{line.text}</h2>);
-    else if (line.type === "paragraph") nodes.push(<p key={k}>{inline(line.parts, k)}</p>);
+    else if (line.type === "heading") {
+      const id = `part-${headings.length + 1}`;
+      headings.push({ id, text: line.text });
+      nodes.push(
+        <h2 key={k} id={id}>
+          {line.text}
+        </h2>,
+      );
+    } else if (line.type === "paragraph") nodes.push(<p key={k}>{inline(line.parts, k)}</p>);
     else {
       const id = line.highlight;
       const source = byKey.get(`highlight:${id}`);
@@ -723,7 +721,15 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
           ) : null}
           <figcaption>
             {capture.description || source.quote || CAPTURE_NAME[capture.kind]}{" "}
-            <sup className="cite">{href ? <a href={href}>{n}</a> : n}</sup>
+            <sup className="cite">
+              {href ? (
+                <a href={href} aria-label={sourceName(n, source.title)}>
+                  {n}
+                </a>
+              ) : (
+                n
+              )}
+            </sup>
             {capture.kind === "video_moment" && at !== null && href ? (
               <>
                 {" "}
@@ -741,6 +747,7 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
   return {
     text: <div className="page-body prose">{nodes}</div>,
     sources: cited.length ? <Sources cited={cited} /> : null,
+    headings,
   };
 }
 
@@ -1207,10 +1214,27 @@ function TopicItems({ items }: { items: Item[] }) {
   );
 }
 
-/** How often a page with a comment waiting for the Librarian looks for the answer. */
-export const ANSWER_POLL_MS = 3000;
-/** How long the page keeps looking for an answer. */
-export const ANSWER_POLL_LIMIT_MS = 5 * 60_000;
+/**
+ * How long a page with a comment waiting for the Librarian waits before each look for the answer:
+ * soon at first, and then as often as the last of them for as long as it is on screen (#930).
+ */
+export const ANSWER_LOOKS_MS = [3_000, 5_000, 10_000, 30_000];
+
+/** From how many headings on a page lists them. */
+const CONTENTS_FROM = 3;
+
+/**
+ * The revision that can be taken back now: the latest change that stands. What is under it can be
+ * once it is undone (decision 1591), and what an undo wrote is no change of its own. The first
+ * revision is the page itself, and one a deletion made comes back with what was deleted.
+ */
+export function undoableRevision(page: Page): PageRevision | undefined {
+  if (page.status !== "active") return undefined;
+  const latest = page.revisions.find((r) => !r.undone && !(r.cause === "restore" && !r.activityId));
+  return latest?.activityId && latest.revision > 1 && latest.cause !== "deletion"
+    ? latest
+    : undefined;
+}
 
 /** One page of the Encyclopedia. */
 export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) {
@@ -1225,6 +1249,9 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   const commentField = useRef<HTMLTextAreaElement>(null);
   /** A passage is selected just now, by a finger or not: the panel beside it is shown. */
   const [selecting, setSelecting] = useState<"finger" | "pointer" | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  /** Where the rail is under the text, the contents are above it, folded. */
+  const narrow = useMedia("(max-width: 1100px)");
   /** The note whose field is open: its row's menu asks for it. */
   const [noting, setNoting] = useState<string | null>(null);
 
@@ -1259,10 +1286,10 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     if (there) void api.openedPage(pageId).catch(() => {});
   }, [api, pageId, there]);
 
-  // While a comment waits for the Librarian, look again every few seconds so its answer and the
-  // revised page appear without a reload.
-  // A failed look is ignored (the page stays as it is), a hidden tab skips its looks, and after a
-  // few minutes the page stops looking: a reload looks again.
+  // While a comment waits for the Librarian, look again, less often as time goes, so its answer and
+  // the revised page appear without a reload. A hidden page does not look, and looks at once when
+  // it is shown again or the connection is back, however long that took (#930). A failed look is
+  // ignored: the page stays as it is.
   // The comments waiting for an answer (new or reopened by a reply); a new one starts the clock again.
   const waiting =
     page?.comments
@@ -1271,13 +1298,26 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
       .join(" ") ?? "";
   useEffect(() => {
     if (!waiting) return;
-    const started = Date.now();
-    const timer = setInterval(() => {
-      if (Date.now() - started > ANSWER_POLL_LIMIT_MS) return clearInterval(timer);
-      if (document.hidden) return;
+    let looks = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      clearTimeout(timer);
+      const wait = ANSWER_LOOKS_MS[Math.min(looks++, ANSWER_LOOKS_MS.length - 1)];
+      timer = setTimeout(look, wait);
+    };
+    const look = () => {
+      if (document.hidden) return clearTimeout(timer);
       load().catch(() => {});
-    }, ANSWER_POLL_MS);
-    return () => clearInterval(timer);
+      next();
+    };
+    next();
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("online", look);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("online", look);
+    };
   }, [waiting, load]);
 
   // A selection inside the body becomes the passage the next comment is on. The document says
@@ -1321,6 +1361,19 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     setSelecting(null);
     commentField.current?.focus({ preventScroll: true });
     commentField.current?.form?.scrollIntoView?.({ block: "center" });
+  }
+
+  async function undoRevision(revision: PageRevision) {
+    if (!revision.activityId) return;
+    setUndoing(true);
+    try {
+      await api.undo(revision.activityId);
+      await refresh();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setUndoing(false);
+    }
   }
 
   async function saveNote(existing: Note | null, body: string) {
@@ -1391,6 +1444,21 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     ? pageParts({ body: page.body, citations: page.citations, mediaUrl: api.captureMediaUrl })
     : null;
 
+  // A page of three parts or more lists them, each leading to its heading (#931).
+  const contents =
+    parts && parts.headings.length >= CONTENTS_FROM ? (
+      <ol className="rail-links">
+        {parts.headings.map(({ id, text }) => (
+          <li key={id}>
+            <div>
+              <a href={`#${id}`}>{text}</a>
+            </div>
+          </li>
+        ))}
+      </ol>
+    ) : null;
+  const undoable = undoableRevision(page);
+
   // The text column with a rail (milestone 15). The comment box comes straight under the text,
   // and the rail puts what is the member's own first: related pages, their notes and the comment
   // threads, then the Sources and the revisions (decision 822).
@@ -1424,7 +1492,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               This page is retired
               {page.mergedInto ? (
                 <>
-                  : it was merged into <a href={pageHref(page.mergedInto)}>another page</a>
+                  : it was merged into{" "}
+                  <a href={pageHref(page.mergedInto)}>{page.mergedIntoTitle ?? "another page"}</a>
                 </>
               ) : (
                 ": nothing in the library supports it any more"
@@ -1440,6 +1509,12 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           {page.item ? (
             <SourceItem api={api} item={page.item} onChange={() => void refresh()} />
           ) : null}
+          {narrow && contents ? (
+            <details className="page-contents">
+              <summary>Contents</summary>
+              {contents}
+            </details>
+          ) : null}
           <div ref={bodyRef} className="generated">
             {parts ? parts.text : <Empty>The Librarian has not written this page yet.</Empty>}
           </div>
@@ -1452,21 +1527,31 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           {page.topicItems.length ? <TopicItems items={page.topicItems} /> : null}
         </div>
         <aside className="reader-rail" id="page-rail" aria-label="About this page">
+          {!narrow && contents ? (
+            <section aria-label="Contents" className="page-contents rail-section">
+              <h2 className="rail-heading">Contents</h2>
+              {contents}
+            </section>
+          ) : null}
           {groups.size ? (
             <nav aria-label="Related pages" className="page-links rail-section">
               <h2 className="rail-heading">Related</h2>
+              {/* Why two pages are related is the Librarian's sentence to the reader, so it is
+                  written out, not kept for a pointer that waits over the link (#933). */}
               {[...groups.entries()].map(([name, links]) => (
-                <p key={name}>
-                  <strong>{name}:</strong>{" "}
-                  {links.map((l, i) => (
-                    <span key={l.id}>
-                      {i ? ", " : ""}
-                      <a href={pageHref(l.page.id)} title={l.explanation}>
-                        {l.page.title}
-                      </a>
-                    </span>
-                  ))}
-                </p>
+                <section key={name} aria-label={name}>
+                  <h3>{name}</h3>
+                  <ul className="rail-links">
+                    {links.map((l) => (
+                      <li key={l.id}>
+                        <div>
+                          <a href={pageHref(l.page.id)}>{l.page.title}</a>
+                        </div>
+                        {l.explanation ? <small className="meta">{l.explanation}</small> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
             </nav>
           ) : null}
@@ -1548,6 +1633,20 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
                 {page.revisions.map((r) => (
                   <li key={r.revision}>
                     Revision {r.revision} · {CAUSES[r.cause] ?? r.cause} · <Time at={r.createdAt} />
+                    {r.undone ? " · undone" : null}
+                    {r.reason ? <small className="meta">{r.reason}</small> : null}
+                    {r === undoable ? (
+                      <button
+                        type="button"
+                        className="small"
+                        disabled={undoing}
+                        aria-busy={undoing || undefined}
+                        aria-label={`Undo revision ${r.revision}`}
+                        onClick={() => void undoRevision(r)}
+                      >
+                        Undo
+                      </button>
+                    ) : null}
                   </li>
                 ))}
               </ol>

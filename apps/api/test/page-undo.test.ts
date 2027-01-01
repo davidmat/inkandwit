@@ -74,6 +74,8 @@ describe("undoing a change to a page", () => {
     expect(without.body).toContain("Brokers keep messages");
     expect(without.revision).toBe(before.revision + 1);
     expect(without.revisions.map((r) => r.cause).slice(0, 2)).toEqual(["restore", "compile"]);
+    // A change taken back says so, and the one before it is the next to offer (#931).
+    expect(without.revisions.slice(1, 3).map((r) => r.undone)).toEqual([true, false]);
     expect(without.citations.map((c) => c.id).sort()).toEqual([t.queues, t.brokers].sort());
     expect((await t.undo(a.activityId)).status).toBe(200);
     expect((await t.page()).body).toBe(t.first);

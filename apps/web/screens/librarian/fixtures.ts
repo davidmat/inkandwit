@@ -225,7 +225,7 @@ export const CHAT: ChatMessage[] = [
       },
     ],
     outside:
-      "Event sourcing is the usual name for keeping every change as a record you can replay.",
+      "Event sourcing is the usual name for keeping every change as a record you can replay: see [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html).\n\n| Way of keeping | What undo costs |\n|---|---|\n| Every change as a record | One step back |\n| Only the last state | A copy from before |\n\n```\nundo(change.before)\n```",
     steps: ["Searched the library for “undo agents”", "Read Agent scaffolding"],
     createdAt: NOW - DAY - 2 * HOUR + 30_000,
   }),
@@ -312,6 +312,7 @@ const activity = (
   targetId: "s1",
   undoneAt: null,
   createdAt: NOW - 3 * HOUR,
+  there: true,
   ...over,
 });
 
@@ -382,6 +383,8 @@ export const ACTIVITY: Activity[] = [
     action: "tag",
     summary: "Tagged 3 items “local-first”",
     reason: "They share the Topic",
+    // One of them was deleted since: its row leads nowhere (#926).
+    there: false,
     undoneAt: NOW - 12 * HOUR,
     createdAt: NOW - 14 * HOUR,
   }),

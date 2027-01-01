@@ -2459,6 +2459,7 @@ export interface components {
             reason: string;
             undoneAt: number | null;
             createdAt: number;
+            there?: boolean;
         };
         /** @enum {string} */
         ActivityAbout: "library" | "encyclopedia" | "periodicals" | "writing";
@@ -3735,6 +3736,7 @@ export interface components {
             item: components["schemas"]["Item"] | null;
             topicItems: components["schemas"]["Item"][];
             mergedInto: string | null;
+            mergedIntoTitle?: string | null;
             generatedAt: number | null;
             createdAt: number;
         };
@@ -3808,6 +3810,7 @@ export interface components {
             kind?: string;
             topic?: string;
             topicId?: string;
+            q?: string;
             /** @default 50 */
             limit: number;
             before?: string;
@@ -3828,6 +3831,7 @@ export interface components {
             activityId: string | null;
             /** @default null */
             reason: string | null;
+            undone?: boolean;
             createdAt: number;
         };
         /** @enum {string} */
@@ -6936,6 +6940,7 @@ export interface operations {
                 kind?: string;
                 topic?: string;
                 topicId?: string;
+                q?: string;
                 limit?: number;
                 before?: string;
             };

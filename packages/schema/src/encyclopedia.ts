@@ -134,6 +134,8 @@ export const PageRevision = z.object({
    * is for an answer a browser kept from before the field was there.
    */
   reason: z.string().nullable().default(null),
+  /** That record was undone since. */
+  undone: z.boolean().optional(),
   createdAt: z.number(),
 });
 export type PageRevision = z.infer<typeof PageRevision>;
@@ -218,6 +220,8 @@ export const Page = PageSummary.extend({
   topicItems: z.array(Item),
   /** The page another was merged into, for a retired page. */
   mergedInto: z.string().nullable(),
+  /** That page's title; absent or null where there is none to open. */
+  mergedIntoTitle: z.string().nullable().optional(),
   generatedAt: z.number().nullable(),
   createdAt: z.number(),
 });
@@ -230,6 +234,11 @@ export const PageListQuery = z.object({
   topic: z.string().optional(),
   /** A Topic's own id, as an item and a card name it: its page alone. */
   topicId: z.string().optional(),
+  /**
+   * Words of a page's name, each from its start: the names that begin with them come first, then
+   * the latest changed. Such a list has no next page; more of the name narrows it.
+   */
+  q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().optional(),
 });

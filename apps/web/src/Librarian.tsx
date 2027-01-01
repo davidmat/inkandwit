@@ -707,7 +707,11 @@ function Message({
       ) : null}
       {body ? (
         <div aria-busy={working || undefined}>
-          <ChatText className="prose chat-text" text={plain(body)} />
+          <ChatText
+            className="prose chat-text"
+            text={plain(body)}
+            places={message.author === "librarian"}
+          />
         </div>
       ) : null}
       {working ? (
@@ -735,7 +739,7 @@ function Message({
       {message.outside ? (
         <aside className="chat-outside" aria-label="From outside the library">
           <strong>From outside the library</strong>
-          <p className="prose">{message.outside}</p>
+          <ChatText className="prose chat-text" text={message.outside} />
         </aside>
       ) : null}
       {message.cards.length ? (
@@ -1167,7 +1171,7 @@ function ActivityRow({
   return (
     <li className={activity.undoneAt ? "activity-row undone" : "activity-row"}>
       <div className="grow">
-        <div className="activity-summary">{activity.summary}</div>
+        <ActivitySummary activity={activity} summary={activity.summary} />
         <small className="meta">
           {/* Under its day's heading a change says its time of day (decision 824). */}
           <Time at={activity.createdAt} say="time" />
@@ -1199,6 +1203,26 @@ function ActivityRow({
   );
 }
 
+/** Where what a change was made to is opened, by the kind of thing. */
+const OPENED_AT: Record<string, string> = {
+  item: "/items/",
+  page: "/encyclopedia/",
+  draft: "/desk/drafts/",
+};
+
+/**
+ * What was changed, in one line, which leads to the thing itself while it is there to be opened
+ * (#926): whether a change was right is judged on the thing.
+ */
+function ActivitySummary({ activity, summary }: { activity: Activity; summary: string }) {
+  const place = activity.there ? OPENED_AT[activity.targetType] : undefined;
+  return (
+    <div className="activity-summary">
+      {place ? <a href={`${place}${encodeURIComponent(activity.targetId)}`}>{summary}</a> : summary}
+    </div>
+  );
+}
+
 /**
  * Several changes of one kind to one thing on one day, as one row (decision 824): what they have
  * in common, how many and between when, and each of them with its own reason and Undo when asked.
@@ -1220,7 +1244,7 @@ function ActivityFold({
   return (
     <li className={undone ? "activity-row activity-fold undone" : "activity-row activity-fold"}>
       <div className="grow">
-        <div className="activity-summary">{group.summary}</div>
+        <ActivitySummary activity={newest} summary={group.summary} />
         <small className="meta">
           {changes.length} times, {timeOfDay(oldest.createdAt)} to {timeOfDay(newest.createdAt)}
           {" · "}

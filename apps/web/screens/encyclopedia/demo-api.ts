@@ -9,14 +9,24 @@ export const encyclopediaDemo: EncyclopediaApi = {
   encyclopedia: () => data(F.ENCYCLOPEDIA, { kinds: [], topics: [], recent: [], total: 0 }),
   pageKinds: () => ok({ kinds: [] }),
   // One kind is a list with more behind it, as a library of some months has (#927).
-  pages: ({ kind, before } = {}) =>
+  // A name is found by the starts of its words, as the API finds it (#932).
+  pages: ({ kind, before, q } = {}) =>
     data(
-      kind
+      q
         ? {
-            pages: before ? [] : F.PAGES.filter((page) => page.kind === kind),
-            next: before ? null : "older",
+            pages: F.PAGES.filter(
+              (page) =>
+                (!kind || page.kind === kind) &&
+                ` ${page.title.toLowerCase()}`.includes(` ${q.toLowerCase()}`),
+            ),
+            next: null,
           }
-        : { pages: F.PAGES, next: null },
+        : kind
+          ? {
+              pages: before ? [] : F.PAGES.filter((page) => page.kind === kind),
+              next: before ? null : "older",
+            }
+          : { pages: F.PAGES, next: null },
       { pages: [], next: null },
     ),
   page: (id) =>

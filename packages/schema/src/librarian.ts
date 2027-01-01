@@ -62,6 +62,8 @@ export const Activity = z.object({
   reason: z.string(),
   undoneAt: z.number().nullable(),
   createdAt: z.number(),
+  /** In the log: whether the item, page or draft it was made to is still there to be opened. */
+  there: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof Activity>;
 

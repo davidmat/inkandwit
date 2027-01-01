@@ -206,6 +206,9 @@
           },
           "createdAt": {
             "type": "number"
+          },
+          "there": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6259,6 +6262,12 @@
               "null"
             ]
           },
+          "mergedIntoTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "generatedAt": {
             "type": [
               "number",
@@ -6660,6 +6669,10 @@
           "topicId": {
             "type": "string"
           },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
           "limit": {
             "default": 50,
             "type": "integer",
@@ -6739,6 +6752,9 @@
               "string",
               "null"
             ]
+          },
+          "undone": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "number"
@@ -12803,6 +12819,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {
