@@ -171,7 +171,7 @@ if (__SW_OFF__) {
         event.respondWith(signOut(request));
       } else if (
         request.method === "GET" &&
-        keptRoute(url.pathname) &&
+        keptRoute(url.pathname, url.searchParams) &&
         !request.headers.get("accept")?.includes("text/event-stream")
       ) {
         event.respondWith(apiRead(event, request, url));
