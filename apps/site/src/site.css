@@ -4,9 +4,9 @@
  * docs/design/riso-tokens.json; change them there first. Appearance follows the system: there is
  * no theme switch and no script.
  *
- * The landing page is treated as a poster (docs/brand.md, "Proportions": a cover or a poster may
- * flood a plate or a pink field). It prints in once on load and as it is scrolled, and then it is
- * still. All motion is at the end of this file, and none of it runs with "reduce motion" set.
+ * The landing page is a poster's cover over a quiet page (docs/brand.md, "Landing page", decision
+ * 1483): the cover prints itself once as it loads, one band is blue, and nothing moves on scroll.
+ * All motion is at the end of this file, and none of it runs with "reduce motion" set.
  */
 
 @import "@fontsource-variable/bricolage-grotesque/opsz.css";
@@ -52,7 +52,7 @@
   --sheet: 77.5rem;
   --print: 6px;
   --print-small: 4px;
-  --ticker: clamp(52px, 6.2vw, 84px);
+  --ticker: clamp(44px, 4vw, 56px);
 
   color-scheme: light;
 }
@@ -203,8 +203,8 @@ mark {
   }
 }
 
-/* The button. Pink is the page's one invitation; the closing band, itself pink, prints its
-   button in blue. */
+/* The button. Pink is the page's one invitation, on the cover; the same way in at the end is
+   blue, and asking for an invitation, the second way, is paper. */
 
 .button {
   align-items: center;
@@ -234,17 +234,7 @@ mark {
 
 .button-plate {
   background: var(--plate);
-  border-color: var(--on-pink);
-  box-shadow: 5px 5px 0 var(--on-pink);
   color: var(--on-plate);
-}
-
-.button-plate:hover {
-  box-shadow: 8px 8px 0 var(--on-pink);
-}
-
-.button-plate:active {
-  box-shadow: 1px 1px 0 var(--on-pink);
 }
 
 /* The cover: the full lockup, as large as the sheet allows, inside the frame of a printed sheet
@@ -484,8 +474,7 @@ mark {
   text-wrap: balance;
 }
 
-/* The running band: the places in the building, in ink on paper with a pink dot between
-   them (decision 1200). */
+/* The running band: the places in the building, in ink on paper. */
 
 .ticker {
   align-items: center;
@@ -493,42 +482,37 @@ mark {
   border-block: 2px solid var(--ink-line);
   color: var(--ink);
   display: flex;
-  font-size: clamp(22px, 2.9vw, 40px);
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
+  font-size: clamp(17px, 1.6vw, 22px);
+  font-variation-settings: "opsz" 48;
+  font-weight: 700;
   height: var(--ticker);
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
   line-height: 1;
   overflow: clip;
   white-space: nowrap;
 }
 
-.ticker-run {
-  display: inline-flex;
-  flex: none;
-}
-
-.ticker-run span {
+.ticker span {
   align-items: center;
   display: inline-flex;
+  flex: none;
   padding-left: 0.55em;
 }
 
-.ticker-run span::after {
-  background: var(--pink);
+.ticker span::after {
+  background: var(--ink-line);
   border-radius: 50%;
   content: "";
-  height: 0.26em;
+  height: 4px;
   margin-left: 0.55em;
-  width: 0.26em;
+  width: 4px;
 }
 
-/* Bands. A band is paper unless it is a plate (flooded blue, with its halftone dot) or a field
-   (flooded pink). Text on a field is on-pink, and an inked edge lies between pink and plate. */
+/* Bands. A band is paper, but for the one that is a plate: blue, with its halftone dot. */
 
 .band {
   overflow-x: clip;
-  padding-block: clamp(72px, 9.5vw, 144px);
+  padding-block: clamp(48px, 5.6vw, 80px);
   position: relative;
 }
 
@@ -537,90 +521,65 @@ mark {
   width: min(100% - 2 * var(--margin), var(--sheet));
 }
 
-.plate,
-.swatch-ink,
-.index-card-outside {
+.ruled .wide::before {
+  border-top: 2px solid var(--ink-line);
+  content: "";
+  display: block;
+  margin-bottom: clamp(28px, 3.4vw, 48px);
+}
+
+.ruled {
+  padding-top: 0;
+}
+
+.plate {
   background-color: var(--plate);
   background-image: radial-gradient(var(--halftone) 1.2px, transparent 1.4px);
   background-size: var(--halftone-pitch) var(--halftone-pitch);
+  border-bottom: 2px solid var(--ink-line);
   color: var(--on-plate);
-}
-
-.field {
-  background: var(--pink);
-  color: var(--on-pink);
-}
-
-.plate,
-.field {
-  border-block: 2px solid var(--ink-line);
-}
-
-.ticker + main > .plate,
-.field + .plate,
-.plate + .field {
-  border-top: 0;
 }
 
 .plate :focus-visible {
   outline-color: var(--on-plate);
 }
 
-.field :focus-visible {
-  outline-color: var(--on-pink);
-}
-
-.plate .reading,
-.field .reading {
+.plate .reading {
   color: inherit;
 }
 
-/* Section headlines: poster size, each with the pink plate a little right of and below the ink. */
+/* Section headlines: one size under the cover, in the ink alone. The pink plate is the wordmark's
+   (decision 1483). */
 
 .headline {
-  font-size: clamp(48px, 8.4vw, 124px);
+  font-size: clamp(34px, 4.5vw, 60px);
   font-variation-settings: "opsz" 96;
   font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 0.9;
-  margin-bottom: clamp(36px, 5vw, 72px);
-  text-shadow: 0.03em 0.02em 0 var(--pink);
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+  margin-bottom: clamp(24px, 3vw, 44px);
   text-wrap: balance;
 }
 
-/* The manifesto, monumental on the plate. */
-
-.manifesto {
-  font-size: clamp(48px, 14.4vw, 190px);
-  font-variation-settings: "opsz" 96;
+.wide h3 {
+  font-size: clamp(22px, 2vw, 27px);
+  font-variation-settings: "opsz" 48;
   font-weight: 800;
-  letter-spacing: -0.055em;
-  line-height: 0.84;
-  text-shadow: 0.035em 0.024em 0 var(--pink);
-}
-
-.manifesto span {
-  display: block;
-}
-
-.manifesto-foot {
-  border-top: 2px solid var(--on-plate);
-  display: grid;
-  gap: 20px 56px;
-  margin-top: clamp(36px, 5.5vw, 76px);
-  padding-top: clamp(20px, 2.6vw, 32px);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
 }
 
 .standfirst {
   font-family: var(--font-reading);
-  font-size: clamp(23px, 2.7vw, 36px);
+  font-size: clamp(21px, 2vw, 27px);
   font-style: italic;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
-.manifesto-foot .reading {
-  font-size: clamp(18px, 1.6vw, 21px);
-  max-width: 30em;
+.manifesto-foot {
+  display: grid;
+  gap: 16px 56px;
 }
 
 @media (min-width: 860px) {
@@ -629,355 +588,97 @@ mark {
   }
 }
 
-/* Who does what: two slips. The Librarian's is paper; yours is pink, and lies over it. */
+/* What a member does: four steps, the words beside the picture of them. */
 
-.duo {
+.steps {
   display: grid;
+  gap: clamp(44px, 5vw, 72px);
 }
 
-.slip {
-  border: 2px solid var(--ink-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--print) var(--print) 0 var(--ink-line);
-  padding: clamp(20px, 3vw, 40px);
-  position: relative;
-}
-
-.slip h3 {
-  border-bottom: 2px solid currentColor;
-  font-size: clamp(16px, 1.7vw, 22px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-  margin-bottom: clamp(16px, 2vw, 28px);
-  padding-bottom: clamp(10px, 1.2vw, 16px);
-}
-
-.slip-librarian {
-  background: var(--paper-raised);
-  padding-bottom: clamp(44px, 3vw, 40px);
-}
-
-.slip-you {
-  background: var(--pink);
-  color: var(--on-pink);
-  margin: -24px 0 0 28px;
-}
-
-.verbs {
-  font-size: clamp(46px, 7.6vw, 108px);
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 0.92;
-  list-style: none;
-  padding: 0;
-}
-
-.lede {
-  font-size: clamp(21px, 2.4vw, 30px);
-  line-height: 1.4;
-  margin-top: clamp(48px, 6vw, 84px);
-  max-width: 29em;
-}
-
-@media (min-width: 720px) {
-  .duo {
-    align-items: start;
-    grid-template-columns: 1.08fr 1fr;
-  }
-
-  .slip-librarian {
-    padding-bottom: clamp(20px, 3vw, 40px);
-    padding-right: 64px;
-  }
-
-  .slip-you {
-    margin: clamp(48px, 7vw, 104px) 0 0 -36px;
-  }
-}
-
-/* The two inks, shown as proofs: each term on a swatch, with what it means under it. */
-
-.proofs {
+.step {
   display: grid;
-  gap: clamp(36px, 4vw, 56px) clamp(28px, 3vw, 44px);
+  gap: 24px clamp(32px, 4.5vw, 64px);
 }
 
-.swatch {
-  border: 2px solid var(--ink-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--print) var(--print) 0 var(--ink-line);
+.step-words {
+  align-content: center;
+  display: grid;
+  gap: 32px;
+}
+
+.step-part h3 {
+  align-items: center;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: clamp(210px, 25vw, 330px);
-  overflow: hidden;
-  padding: clamp(14px, 1.8vw, 22px) clamp(18px, 2.2vw, 28px) clamp(18px, 2vw, 26px);
-  position: relative;
-}
-
-.swatch-name {
-  font-size: clamp(14px, 1.3vw, 17px);
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.swatch-word {
-  font-size: clamp(56px, 7.6vw, 108px);
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
-  letter-spacing: -0.055em;
-  line-height: 0.86;
-}
-
-.swatch-ink .swatch-word,
-.swatch-wit .swatch-word {
-  font-size: clamp(120px, 17vw, 250px);
-  line-height: 0.74;
-}
-
-.swatch-wit {
-  background: var(--pink);
-  color: var(--on-pink);
-}
-
-.swatch-amp,
-.swatch-over {
-  background: var(--paper-raised);
-}
-
-.swatch-art {
-  position: absolute;
-}
-
-/* The ampersand has no ink of its own, so it is drawn as an outline. */
-.swatch-amp .swatch-art {
-  bottom: 9%;
-  fill: none;
-  height: 78%;
-  left: clamp(18px, 2.2vw, 28px);
-  stroke: var(--ink-line);
-  stroke-width: 1.1px;
-  width: auto;
-}
-
-/* Blue printed over pink: the two inks multiply where they meet. */
-.swatch-over .swatch-art {
-  height: 58%;
-  isolation: isolate;
-  right: clamp(16px, 2vw, 26px);
-  top: 8%;
-  width: auto;
-}
-
-.over-pink {
-  fill: var(--pink);
-}
-
-.over-blue {
-  fill: var(--overprint-blue);
-  mix-blend-mode: multiply;
-}
-
-.proof dd {
-  margin-top: calc(var(--print) + 18px);
-  max-width: 31em;
-}
-
-@media (min-width: 720px) {
-  .proofs {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* What a member does: four numbered steps, each a band of its own. */
-
-.member-head {
-  padding-bottom: 0;
-}
-
-.member-head .headline {
-  margin-bottom: 0;
-}
-
-.step-save {
-  padding-top: clamp(40px, 5vw, 72px);
-}
-
-.step-grid,
-.step-pair {
-  display: grid;
-  gap: 28px clamp(32px, 5vw, 72px);
-}
-
-.step-title {
-  align-items: flex-start;
-  display: flex;
-  gap: clamp(12px, 1.6vw, 22px);
-  margin-bottom: clamp(16px, 2vw, 26px);
-}
-
-.step h3 {
-  font-size: clamp(54px, 7.6vw, 108px);
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
-  letter-spacing: -0.055em;
-  line-height: 0.88;
-}
-
-.step-save h3,
-.step-find h3 {
-  text-shadow: 0.03em 0.02em 0 var(--pink);
-}
-
-.step-save h3 {
-  font-size: clamp(72px, 13vw, 190px);
+  gap: 12px;
 }
 
 .step-no {
   align-items: center;
   background: var(--pink);
-  border: 2px solid var(--ink-line);
   border-radius: 50%;
-  box-shadow: 3px 3px 0 var(--ink-line);
   color: var(--on-pink);
   display: flex;
   flex: none;
-  font-size: clamp(17px, 1.9vw, 26px);
-  font-weight: 800;
-  height: clamp(46px, 5.2vw, 74px);
+  font-size: 17px;
+  height: 32px;
   justify-content: center;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1;
-  margin-top: 0.3em;
-  width: clamp(46px, 5.2vw, 74px);
+  width: 32px;
 }
 
 .step-lead {
-  font-size: clamp(23px, 2.5vw, 34px);
-  font-variation-settings: "opsz" 48;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
-  margin-bottom: 14px;
-  text-wrap: balance;
-}
-
-.step .reading {
-  max-width: 31em;
-}
-
-.shelves {
-  border-top: 2px solid var(--ink-line);
-  margin-top: 26px;
-  max-width: 36rem;
-}
-
-.shelves div {
-  border-bottom: 1px solid var(--hairline);
-  display: grid;
-  gap: 2px 16px;
-  padding-block: 11px;
-}
-
-.shelves dt {
   font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 12px 0 6px;
 }
 
-.shelves dd {
-  color: var(--ink-reading);
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.cited {
-  counter-reset: cited;
-  list-style: none;
-  margin-top: 26px;
-  max-width: 36rem;
-  padding: 0;
-}
-
-.cited li {
-  align-items: baseline;
-  border-top: 1px solid rgba(255, 255, 255, 0.4);
-  counter-increment: cited;
-  display: grid;
-  font-size: 17px;
-  font-weight: 600;
-  gap: 14px;
-  grid-template-columns: auto 1fr;
-  line-height: 1.35;
-  padding-block: 11px;
-}
-
-/* A citation number, as the Encyclopedia prints one: a pink chip with its dark edge. */
-.cited li::before {
-  background: var(--pink);
-  border: 1.5px solid var(--on-pink);
-  border-radius: 6px;
-  color: var(--on-pink);
-  content: counter(cited);
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1;
-  min-width: 1.9em;
-  padding: 0.38em 0;
-  text-align: center;
+.step-part .reading {
+  font-size: 18px;
+  line-height: 1.55;
+  max-width: 34em;
 }
 
 @media (min-width: 860px) {
-  .step-grid {
-    align-items: start;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .step-pair {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .shelves div {
-    grid-template-columns: 8.5em 1fr;
+  .step {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   }
 }
 
-/* Screenshots: flat, a 2px line, a hard offset print behind. */
+/* Screenshots: flat, with a thin line around them. */
 
 .shot {
-  margin: clamp(44px, 6vw, 84px) auto 0;
-  width: min(100% - 2 * var(--margin), var(--sheet));
+  min-width: 0;
 }
 
 .shot img {
   background: var(--paper);
-  border: 2px solid var(--ink-line);
+  border: 1.5px solid var(--ink-line);
   border-radius: var(--radius-card);
-  box-shadow: calc(var(--print) + 2px) calc(var(--print) + 2px) 0 var(--ink-line);
   height: auto;
   width: 100%;
 }
 
 .shot figcaption {
   color: var(--ink-muted);
-  font-size: clamp(13px, 1.15vw, 15px);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  margin-top: calc(var(--print) + 22px);
+  margin-top: 12px;
 }
 
-.shot figcaption b {
-  color: var(--ink);
-  font-weight: 800;
-  margin-right: 0.4em;
-}
-
-/* On a phone the picture is the phone's screen, at about its own size. */
+/* On a phone the picture is the top of the phone's screen, at about its own size. */
 @media (max-width: 640px) {
   .shot {
-    width: min(100% - 2 * var(--margin), 310px);
+    margin-inline: auto;
+    width: min(100%, 310px);
+  }
+
+  .shot img {
+    aspect-ratio: 390 / 500;
+    object-fit: cover;
+    object-position: top;
   }
 
   .shot figcaption {
@@ -985,76 +686,137 @@ mark {
   }
 }
 
-/* The rest of the building: a drawer of index cards, each with its rule and its punched hole. */
+/* Who does what, and the two inks beside it. */
 
-.catalogue {
+.labour {
   display: grid;
-  gap: clamp(22px, 2.6vw, 34px);
+  gap: 36px clamp(32px, 5vw, 72px);
 }
 
-.index-card {
-  background: var(--paper-raised);
-  border: 2px solid var(--ink-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--print-small) var(--print-small) 0 var(--ink-line);
-  padding: clamp(18px, 2vw, 26px) clamp(20px, 2.2vw, 28px) 46px;
-  position: relative;
+.verbs {
+  margin-bottom: 20px;
 }
 
-.index-card::after {
-  background: var(--paper);
-  border: 2px solid var(--ink-line);
-  border-radius: 50%;
-  bottom: 14px;
-  content: "";
-  height: 16px;
-  left: calc(50% - 8px);
-  position: absolute;
-  width: 16px;
+.verbs div {
+  border-top: 1px solid var(--hairline);
+  padding-block: 14px;
 }
 
-.index-card dt {
-  border-bottom: 2px solid var(--ink-line);
-  font-size: clamp(26px, 2.5vw, 34px);
+.verbs dt {
+  color: var(--ink-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.verbs dd {
+  font-size: clamp(22px, 2.2vw, 30px);
   font-variation-settings: "opsz" 48;
   font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  padding-bottom: 12px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
-.index-card dd {
+.inks h3 {
+  margin-bottom: 18px;
+}
+
+.proofs {
+  display: grid;
+  gap: 16px;
+}
+
+.proof {
+  align-items: center;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+
+.swatch {
+  align-items: center;
+  border: 1.5px solid var(--ink-line);
+  border-radius: 10px;
+  display: flex;
+  font-size: 30px;
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  height: 76px;
+  justify-content: center;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.swatch-ink {
+  background: var(--plate);
+  color: var(--on-plate);
+}
+
+.swatch-wit {
+  background: var(--pink);
+  color: var(--on-pink);
+}
+
+/* The ampersand has no ink of its own, so it is drawn as an outline. */
+.swatch-amp svg {
+  fill: none;
+  height: 44px;
+  stroke: var(--ink-line);
+  stroke-width: 2px;
+  width: auto;
+}
+
+.proof dd {
   color: var(--ink-reading);
   font-family: var(--font-reading);
   font-size: 17px;
-  line-height: 1.55;
-  margin-top: 14px;
+  line-height: 1.45;
 }
 
-.index-card.index-card-outside {
-  background-color: var(--plate);
+@media (min-width: 860px) {
+  .labour {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
-.index-card-outside dt {
-  border-color: var(--on-plate);
+/* The rest of the building: a plain list, each part under its line. */
+
+.catalogue {
+  display: grid;
+  gap: 24px clamp(28px, 3vw, 44px);
 }
 
-.index-card-outside dd,
-.index-card-outside a {
+.catalogue div {
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+}
+
+.catalogue dt {
+  font-size: 20px;
+  font-variation-settings: "opsz" 48;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.catalogue dd {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+
+.catalogue dd a {
   color: inherit;
 }
 
-.index-card-outside :focus-visible {
-  outline-color: var(--on-plate);
+.catalogue-more {
+  margin-top: 28px;
 }
 
 @media (min-width: 640px) {
   .catalogue {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .index-card-outside {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1062,45 +824,48 @@ mark {
   .catalogue {
     grid-template-columns: repeat(3, 1fr);
   }
-
-  .index-card-outside dd {
-    font-size: 19px;
-    max-width: 44em;
-  }
 }
 
-/* Asking for an invitation: a request slip on the paper, with the pink of the invitation printed
-   behind it. The slip's button is blue: the cover's Sign in stays the page's one pink action. */
+/* The ways in: an account first, and beside it the request slip for when there is no room. */
 
 .ask-grid {
   align-items: start;
   display: grid;
-  gap: 36px clamp(32px, 5vw, 72px);
+  gap: 48px clamp(32px, 5vw, 72px);
 }
 
 .ask-terms .standfirst {
-  margin-bottom: 0.7em;
   max-width: 18em;
 }
 
-.ask-terms .reading {
-  font-size: clamp(18px, 1.6vw, 21px);
-  max-width: 30em;
+.ask-action {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 16px;
+  font-weight: 500;
+  gap: 20px 28px;
+  margin-top: 28px;
+}
+
+.ask-instead .reading {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 10px 0 22px;
 }
 
 .request-slip {
   background: var(--paper-raised);
-  border: 2px solid var(--ink-line);
+  border: 1.5px solid var(--ink-line);
   border-radius: var(--radius-card);
-  box-shadow: var(--print) var(--print) 0 var(--pink);
   color: var(--ink);
   display: grid;
-  gap: 20px;
-  padding: clamp(20px, 2.6vw, 32px);
+  gap: 18px;
+  padding: clamp(18px, 2.2vw, 28px);
 }
 
 .request-slip-head {
-  border-bottom: 2px solid var(--ink-line);
+  border-bottom: 1px solid var(--hairline);
   color: var(--ink-muted);
   font-size: 11px;
   font-weight: 600;
@@ -1128,12 +893,12 @@ mark {
 
 .request-line input {
   background: var(--paper);
-  border: 2px solid var(--ink-line);
+  border: 1.5px solid var(--ink-line);
   border-radius: 10px;
   color: var(--ink-reading);
   font: 400 18px / 1.3 var(--font-reading);
-  min-height: 52px;
-  padding: 10px 14px;
+  min-height: 48px;
+  padding: 8px 14px;
   width: 100%;
 }
 
@@ -1142,23 +907,25 @@ mark {
   display: none;
 }
 
+/* The second way in, so it is paper beside the blue one. */
 .button-slip {
-  background: var(--overprint-blue);
-  border-color: var(--ink-reading);
-  box-shadow: 5px 5px 0 var(--ink-reading);
-  color: var(--paper-raised);
+  background: var(--paper-raised);
+  box-shadow: none;
+  color: var(--ink);
   cursor: pointer;
+  font-size: 17px;
   justify-content: center;
   justify-self: start;
-  margin-top: 4px;
+  min-height: 48px;
+  padding-inline: 28px;
 }
 
-.button-slip:hover {
-  box-shadow: 8px 8px 0 var(--ink-reading);
-}
-
+.button-slip:hover,
 .button-slip:active {
-  box-shadow: 1px 1px 0 var(--ink-reading);
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--paper);
+  transform: none;
 }
 
 .request-note {
@@ -1166,71 +933,36 @@ mark {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.5;
-  margin-top: 6px;
 }
 
-.request-note a,
-.closing-note a {
+.request-note a {
   color: inherit;
 }
 
 @media (min-width: 860px) {
   .ask-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 31rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 33rem);
   }
 }
 
-/* The closing band: the motto on a pink field, with a halftone of the blue ink in its corner. */
-
-.closing {
-  overflow: clip;
-  padding-bottom: clamp(88px, 11vw, 168px);
-}
-
-.closing::before {
-  background-image: radial-gradient(var(--plate) 32%, transparent 35%);
-  background-size: clamp(10px, 1.4vw, 18px) clamp(10px, 1.4vw, 18px);
-  border-radius: 50%;
-  bottom: clamp(-150px, -9vw, -60px);
-  content: "";
-  height: clamp(200px, 34vw, 480px);
-  position: absolute;
-  right: clamp(-110px, -6vw, -50px);
-  width: clamp(200px, 34vw, 480px);
-}
-
-.closing .wide {
-  position: relative;
-}
+/* The motto closes the page, in the wordmark's own face. */
 
 .motto-line {
   font-family: var(--font-reading);
-  font-size: clamp(54px, 15.6vw, 226px);
+  font-size: clamp(36px, 4.8vw, 64px);
   font-style: italic;
   font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 0.9;
+  letter-spacing: -0.015em;
+  line-height: 1;
 }
 
 .closing-gloss {
   font-family: var(--font-reading);
-  font-size: clamp(21px, 2.5vw, 32px);
-  line-height: 1.3;
-  margin-top: clamp(20px, 2.6vw, 36px);
-  max-width: 21em;
-}
-
-.closing-action {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px 28px;
-  margin-top: clamp(32px, 4vw, 52px);
-}
-
-.closing-note {
-  font-size: clamp(15px, 1.3vw, 17px);
-  font-weight: 600;
+  font-size: clamp(18px, 1.6vw, 21px);
+  line-height: 1.4;
+  margin-top: 14px;
+  max-width: 30em;
+  text-wrap: balance;
 }
 
 /* The colophon. */
@@ -1430,18 +1162,16 @@ mark {
 }
 
 @media print {
-  .plate,
-  .swatch-ink,
-  .index-card-outside {
+  .plate {
     background-image: none;
   }
 }
 
 /*
  * Motion. The page is printed once: on load the two plates of the wordmark are laid down and
- * the pink slides into register, and each band's parts arrive as it is scrolled into view. Then
- * everything is still. The finished page above is the base state, so a browser without
- * scroll-driven animations, and anyone with "reduce motion" set, sees it finished.
+ * the pink slides into register. Then everything is still: nothing moves as the page is scrolled
+ * (decision 1483). The finished page above is the base state, so anyone with "reduce motion" set
+ * sees it finished.
  */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1562,200 +1292,6 @@ mark {
     }
   }
 
-  @supports (animation-timeline: view()) and (animation-range: entry) {
-    /* The band of names runs to the left as the cover is scrolled away. */
-    .ticker-run {
-      animation: run linear both;
-      animation-range: 0 1100px;
-      animation-timeline: scroll(root);
-    }
-
-    @keyframes run {
-      to {
-        transform: translateX(-30%);
-      }
-    }
-
-    /* Headlines: the pink plate starts well out of register and lands. */
-    .manifesto,
-    .headline,
-    .step-save h3,
-    .step-find h3 {
-      animation: register linear both;
-      animation-range: entry 10% cover 42%;
-      animation-timeline: view();
-    }
-
-    @keyframes register {
-      from {
-        text-shadow: 0.2em 0.13em 0 var(--pink);
-      }
-    }
-
-    .manifesto span {
-      animation: from-left linear both;
-      animation-range: entry 0% cover 38%;
-      animation-timeline: view();
-    }
-
-    .manifesto span:nth-child(2) {
-      animation-name: from-right;
-    }
-
-    @keyframes from-left {
-      from {
-        transform: translateX(-14vw);
-      }
-    }
-
-    @keyframes from-right {
-      from {
-        transform: translateX(14vw);
-      }
-    }
-
-    /* The two slips are laid down one over the other. */
-    .slip-librarian {
-      animation: lay-left linear both;
-      animation-range: entry 0% cover 34%;
-      animation-timeline: view();
-    }
-
-    .slip-you {
-      animation: lay-right linear both;
-      animation-range: entry 0% cover 40%;
-      animation-timeline: view();
-    }
-
-    @keyframes lay-left {
-      from {
-        transform: translate(-7vw, 40px) rotate(-3deg);
-      }
-    }
-
-    @keyframes lay-right {
-      from {
-        transform: translate(9vw, 90px) rotate(5deg);
-      }
-    }
-
-    /* The highlighter is drawn across the passage. */
-    mark {
-      animation: sweep linear both;
-      animation-range: entry 100% cover 46%;
-      animation-timeline: view();
-      background-color: transparent;
-      background-image: linear-gradient(var(--mark), var(--mark));
-      background-repeat: no-repeat;
-      background-size: 100% 100%;
-    }
-
-    @keyframes sweep {
-      from {
-        background-size: 0% 100%;
-      }
-    }
-
-    /* Swatches and cards are dealt onto the page. */
-    .swatch,
-    .index-card {
-      animation: deal linear both;
-      animation-range: entry 0% cover 28%;
-      animation-timeline: view();
-    }
-
-    .proof:nth-child(even) .swatch,
-    .index-card:nth-child(3n + 2) {
-      animation-range: entry 0% cover 36%;
-    }
-
-    .index-card:nth-child(3n) {
-      animation-range: entry 0% cover 44%;
-    }
-
-    @keyframes deal {
-      from {
-        transform: translateY(70px) rotate(-2.5deg);
-      }
-    }
-
-    /* The two inks start apart and are printed one over the other. */
-    .over-pink,
-    .over-blue {
-      animation: pink-in linear both;
-      animation-range: entry 60% cover 50%;
-      animation-timeline: view();
-    }
-
-    .over-blue {
-      animation-name: blue-in;
-    }
-
-    @keyframes pink-in {
-      from {
-        transform: translateX(-14px);
-      }
-    }
-
-    @keyframes blue-in {
-      from {
-        transform: translateX(46px);
-      }
-    }
-
-    /* Step numbers are stamped; screenshots slide in tilted and land flat. */
-    .step-no {
-      animation: stamp linear both;
-      animation-range: entry 0% cover 30%;
-      animation-timeline: view();
-    }
-
-    @keyframes stamp {
-      from {
-        transform: rotate(-140deg) scale(0.2);
-      }
-    }
-
-    .shot {
-      animation: land linear both;
-      animation-range: entry 0% cover 32%;
-      animation-timeline: view();
-    }
-
-    .step-read .shot {
-      animation-name: land-right;
-    }
-
-    @keyframes land {
-      from {
-        transform: translate(-5vw, 110px) rotate(-3deg);
-      }
-    }
-
-    @keyframes land-right {
-      from {
-        transform: translate(5vw, 110px) rotate(3deg);
-      }
-    }
-
-    .motto-line {
-      animation: from-left linear both;
-      animation-range: entry 0% cover 40%;
-      animation-timeline: view();
-    }
-
-    .closing::before {
-      animation: dot-grow linear both;
-      animation-range: entry 0% cover 45%;
-      animation-timeline: view();
-    }
-
-    @keyframes dot-grow {
-      from {
-        transform: scale(0.35);
-      }
-    }
-  }
 }
 
 /* Text for screen readers only: the name behind the drawn wordmark. */
