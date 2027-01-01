@@ -434,6 +434,7 @@ struct KeptTests {
         #expect(Permission(settings: settings).isGiven, "the share sheet reads it there")
         await app.signOut()
         #expect(!app.isAllowed)
+        #expect(!app.hasEnded, "who signs out knows why")
         #expect(!Permission(settings: settings).isGiven)
     }
 
@@ -450,6 +451,7 @@ struct KeptTests {
         server.instead = { _ in (#"{"error":"sign in first"}"#, 401) }
         await app.library.sync()
         #expect(!app.isSignedIn)
+        #expect(app.hasEnded, "the page for signing in says why it is there")
         let kept = try open()
         #expect(kept.items(limit: 9).isEmpty)
         #expect(kept.waiting().count == 1)

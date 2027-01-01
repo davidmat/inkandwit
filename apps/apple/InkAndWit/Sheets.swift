@@ -107,7 +107,7 @@ struct AddSheet: View {
 }
 
 /// Who is signed in, and what the tab bar has no place for: the Collections, the Writing desk,
-/// what was deleted and Membership (decision 1114).
+/// what was deleted, the settings and Membership (decisions 1114 and 1361).
 struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -125,30 +125,23 @@ struct AccountSheet: View {
                 Section {
                 } header: {
                     Group {
-                        if let card = membership.card {
-                            HoloCard(card: card).cardRoom()
-                        } else {
-                            Text(app.me?.name ?? "Your library").font(.heading)
-                                .foregroundStyle(Ink.ink)
-                        }
+                        if let card = membership.card { HoloCard(card: card) } else { noCard }
                     }
+                    .cardRoom()
                     .frame(maxWidth: .infinity)
                     .textCase(nil)
                     .listRowInsets(EdgeInsets())
                 }
                 Group {
                     Section {
-                        ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
-                            place in
-                            NavigationLink(value: place) {
-                                Label(place.words, systemImage: place.symbol)
-                            }
-                        }
+                        ForEach([MorePlace.collections, .desk, .deleted], id: \.self) { row($0) }
+                    }
+                    Section(named: "Settings") {
+                        ForEach(membership.parts) { row(.part($0)) }
                     }
                     Section {
-                        Link(destination: AppEnvironment.web) {
-                            Label("Open the web app", systemImage: "safari")
-                        }
+                        row(.membership)
+                        WebRow("Open the web app", AppEnvironment.web)
                     }
                     Section {
                         SignOutButton()
@@ -173,6 +166,22 @@ struct AccountSheet: View {
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
         .task { await app.loadMe() }
         .task { await membership.load() }
+    }
+
+    private func row(_ place: MorePlace) -> some View {
+        NavigationLink(value: place) { Label(place.words, systemImage: place.symbol) }
+    }
+
+    /// The card's own room until it was read once, so nothing moves when it comes.
+    private var noCard: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(Ink.tint)
+            .aspectRatio(1.586, contentMode: .fit)
+            .frame(maxWidth: 460)
+            .overlay {
+                Text(app.me?.name ?? "Your library").font(.heading).foregroundStyle(Ink.ink)
+                    .padding(Theme.margin)
+            }
     }
 
     private var version: String {

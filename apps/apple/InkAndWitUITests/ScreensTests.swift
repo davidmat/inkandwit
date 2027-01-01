@@ -55,8 +55,13 @@ final class ScreensTests: XCTestCase {
         app.buttons["Close"].tap()
 
         app.buttons["Account"].tap()
-        XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 15))
+        XCTAssert(text(app, "Writing desk").waitForExistence(timeout: 15))
+        sleep(1)
         picture("account", dark: dark)
+        for _ in 0..<3 where !app.buttons["Sign out"].exists { app.swipeUp(velocity: .slow) }
+        XCTAssert(app.buttons["Sign out"].exists, "no way to sign out")
+        sleep(1)
+        picture("account-end", dark: dark)
         app.buttons["Close"].tap()
 
         openArticle(app)
@@ -150,7 +155,7 @@ final class ScreensTests: XCTestCase {
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
             ("desk", "Why now"), ("draft", " characters"),
-            ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Member since"),
+            ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Delete your account"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
         ] {
@@ -188,7 +193,7 @@ final class ScreensTests: XCTestCase {
     func testSignedOut() {
         for dark in [false, true] {
             let app = XCUIApplication()
-            app.launchArguments = ["-night", dark ? "YES" : "NO"]
+            app.launchArguments = ["-night", dark ? "YES" : "NO", "-still", "YES"]
             app.launch()
             XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
             picture("signed-out", dark: dark)
@@ -230,6 +235,37 @@ final class ScreensTests: XCTestCase {
         other.buttons["Don’t allow, sign out"].tap()
         XCTAssert(other.buttons["Sign in"].waitForExistence(timeout: 30))
         XCTAssert(other.links["Privacy policy"].exists || other.buttons["Privacy policy"].exists)
+    }
+
+    func testANewMemberIsToldHowToFillTheLibrary() {
+        for dark in [false, true] {
+            let app = open(["-new", "YES"], dark: dark)
+            XCTAssert(text(app, "Welcome to your library").waitForExistence(timeout: 60))
+            sleep(1)
+            picture("new-member", dark: dark)
+            app.segmentedControls.buttons["Archive"].tap()
+            XCTAssert(text(app, "Nothing here").waitForExistence(timeout: 15))
+            app.segmentedControls.buttons["Unread"].tap()
+            app.buttons["Add a link or a file"].tap()
+            XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
+            app.terminate()
+        }
+    }
+
+    func testSigningOutIsAskedFirst() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Account"].tap()
+        XCTAssert(text(app, "Writing desk").waitForExistence(timeout: 15))
+        for _ in 0..<3 where !app.buttons["Sign out"].exists { app.swipeUp(velocity: .slow) }
+        app.buttons["Sign out"].tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 15))
+        app.alerts.buttons["Stay signed in"].tap()
+        XCTAssert(app.buttons["Sign out"].isEnabled)
+        app.buttons["Sign out"].tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 15))
+        app.alerts.buttons["Sign out"].tap()
+        XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 30))
     }
 
     func testReadIsASwipeWithUndo() {
