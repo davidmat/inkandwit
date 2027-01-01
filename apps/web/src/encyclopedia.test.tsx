@@ -1,28 +1,31 @@
 import type {
+  Activity,
   EncyclopediaIndex,
   Item,
   Note,
   Page,
   PageComment,
+  PageList,
+  PageRevision,
   PageSummary,
 } from "@library/schema";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Api } from "./api";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Api, ApiError } from "./api";
 import {
-  ANSWER_POLL_LIMIT_MS,
-  ANSWER_POLL_MS,
+  ANSWER_LOOKS_MS,
   CHANGED_SHOWN,
   changeLine,
   EncyclopediaHome,
   EncyclopediaPage,
+  FIND_PAUSE_MS,
   FOUND_SHOWN,
   homeHref,
   numberRuns,
   PageBody,
-  pagesNamed,
   relationLabel,
   TopicRedirect,
+  undoableRevision,
 } from "./Encyclopedia";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
@@ -32,6 +35,14 @@ afterEach(() => {
   cleanup();
   clearNotices();
 });
+
+/** A home with one kind, for what is asked of a kind's list. */
+const CONCEPTS: EncyclopediaIndex = {
+  kinds: [{ key: "concept", name: "Concept", pages: 450 }],
+  topics: [],
+  recent: [],
+  total: 450,
+};
 
 const flush = () => act(async () => {});
 
@@ -296,57 +307,84 @@ describe("the Encyclopedia's home finds a page by its name as it is typed (#387)
   const withPages = (over: Partial<Api> = {}): Api => ({
     ...emptyApi(),
     encyclopedia: vi.fn(async () => INDEX),
-    pages: vi.fn(async () => ({ pages: PAGES, next: null })),
+    pages: vi.fn(async ({ q = "", kind }: { q?: string; kind?: string } = {}) => ({
+      pages: PAGES.filter(
+        (page) =>
+          (!kind || page.kind === kind) &&
+          page.title.split(" ").some((word) => word.toLowerCase().startsWith(q.toLowerCase())),
+      ),
+      next: null,
+    })) as Api["pages"],
     ...over,
   });
+  /** What the address brought is asked for at once, past a timer of no length. */
+  const asked = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
   const field = () => screen.getByRole("searchbox", { name: "Search the Encyclopedia" });
   const found = () =>
     within(screen.getByRole("list", { name: "Pages found" }))
       .getAllByRole("link")
       .map((link) => link.textContent);
 
-  it("names what holds every word typed, the names that begin with it first", () => {
-    const named = (words: string) => pagesNamed(PAGES, words).map((page) => page.title);
-    expect(named("rot")).toEqual(["Link rot", "The rotten link", "Émile Rot"]);
-    // Every word, in any order, with no case and no accent.
-    expect(named("LINK rot")).toEqual(["Link rot", "The rotten link"]);
-    expect(named("emile")).toEqual(["Émile Rot"]);
-    // A name that begins with what was typed comes before one that only holds it.
-    expect(named("the")).toEqual(["The rotten link"]);
-    expect(named("ar")).toEqual(["Archiving"]);
-    expect(named("  ")).toEqual([]);
+  it("has no Search button, and asks once for what was typed when typing rests (#932)", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = withPages();
+      const rest = () => act(async () => void (await vi.advanceTimersByTimeAsync(FIND_PAUSE_MS)));
+      render(<EncyclopediaHome api={api} />);
+      await flush();
+      expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+      expect(api.pages).not.toHaveBeenCalled();
+      for (const typed of ["r", "ro", "rot"]) {
+        fireEvent.change(field(), { target: { value: typed } });
+        await act(async () => void (await vi.advanceTimersByTimeAsync(FIND_PAUSE_MS / 2)));
+      }
+      expect(api.pages).not.toHaveBeenCalled();
+      await rest();
+      expect(api.pages).toHaveBeenCalledTimes(1);
+      expect(api.pages).toHaveBeenCalledWith({ q: "rot", limit: FOUND_SHOWN + 1 });
+      expect(screen.getByRole("heading", { name: "Pages named “rot”" })).toBeTruthy();
+      expect(found()).toEqual(["Link rot", "The rotten link", "Émile Rot"]);
+      // Across kinds each tile names its kind as the chips do, and what else there is to say.
+      const tiles = within(screen.getByRole("list", { name: "Pages found" })).getAllByRole(
+        "listitem",
+      );
+      expect(tiles[1]?.textContent).toContain("Concept · rests on unread sources");
+      expect(tiles[2]?.textContent).toContain("Person");
+      expect(screen.getByRole("status").textContent).toBe("3 pages found");
+      // What was found stays in place while more is typed, and is not said to be the new words'.
+      fireEvent.change(field(), { target: { value: "rott" } });
+      expect(found()).toHaveLength(3);
+      expect(screen.getByRole("status").textContent).toBe("");
+      await rest();
+      expect(found()).toEqual(["The rotten link"]);
+      // The field emptied, the home is back.
+      fireEvent.change(field(), { target: { value: "" } });
+      expect(screen.queryByRole("list", { name: "Pages found" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("has no Search button, and reads the pages' names only once something is typed", async () => {
-    const api = withPages();
-    render(<EncyclopediaHome api={api} />);
-    await flush();
-    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
-    expect(api.pages).not.toHaveBeenCalled();
-    fireEvent.change(field(), { target: { value: "rot" } });
-    await flush();
-    expect(api.pages).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { name: "Pages named “rot”" })).toBeTruthy();
-    expect(found()).toEqual(["Link rot", "The rotten link", "Émile Rot"]);
-    // Across kinds each tile names its kind as the chips do, and what else there is to say.
-    const tiles = screen.getByRole("list", { name: "Pages found" });
-    expect(within(tiles).getAllByRole("listitem")[1]?.textContent).toContain(
-      "Concept · rests on unread sources",
-    );
-    expect(within(tiles).getAllByRole("listitem")[2]?.textContent).toContain("Person");
-    expect(screen.getByRole("status").textContent).toBe("3 pages found");
-    // More letters narrow it with no further request.
-    fireEvent.change(field(), { target: { value: "rott" } });
-    expect(found()).toEqual(["The rotten link"]);
-    expect(api.pages).toHaveBeenCalledTimes(1);
-    // The field emptied, the home is back.
-    fireEvent.change(field(), { target: { value: "" } });
-    expect(screen.queryByRole("list", { name: "Pages found" })).toBeNull();
+  it("does not show the answer to older words over a newer one", async () => {
+    const answers = new Map<string, (list: PageList) => void>();
+    const pages = vi.fn(
+      ({ q = "" }: { q?: string } = {}) =>
+        new Promise<PageList>((resolve) => answers.set(q, resolve)),
+    ) as Api["pages"];
+    const api = withPages({ pages });
+    const { rerender } = render(<EncyclopediaHome api={api} find="rot" />);
+    await asked();
+    await waitFor(() => expect(answers.has("rot")).toBe(true));
+    rerender(<EncyclopediaHome api={api} find="arch" />);
+    await waitFor(() => expect(answers.has("arch")).toBe(true));
+    await act(async () => answers.get("arch")?.({ pages: PAGES.slice(3), next: null }));
+    await act(async () => answers.get("rot")?.({ pages: PAGES.slice(0, 3), next: null }));
+    expect(found()).toEqual(["Archiving"]);
   });
 
   it("finds among the pages of the kind chosen, and keeps what is typed in the chips' addresses", async () => {
     render(<EncyclopediaHome api={withPages()} kind="person" find="rot" />);
-    await flush();
+    await asked();
     expect(screen.getByRole("heading", { name: "Person pages named “rot”" })).toBeTruthy();
     expect(found()).toEqual(["Émile Rot"]);
     // A list of one kind does not say the kind on every tile.
@@ -373,14 +411,14 @@ describe("the Encyclopedia's home finds a page by its name as it is typed (#387)
 
   it("says when no page has the name, and leads into what the pages say either way", async () => {
     render(<EncyclopediaHome api={withPages()} find="zebra" />);
-    await flush();
+    await asked();
     expect(screen.getByText("No page has “zebra” in its name.")).toBeTruthy();
     const into = screen.getByRole("link", { name: "Search what the pages say" });
     expect(into.getAttribute("href")).toBe("/search?kind=page&q=zebra");
     expect(screen.getAllByRole("link", { name: "Search what the pages say" })).toHaveLength(1);
     cleanup();
     render(<EncyclopediaHome api={withPages()} find="rot" />);
-    await flush();
+    await asked();
     expect(
       screen.getByRole("link", { name: "Search what the pages say" }).getAttribute("href"),
     ).toBe("/search?kind=page&q=rot");
@@ -388,7 +426,7 @@ describe("the Encyclopedia's home finds a page by its name as it is typed (#387)
 
   it("goes into what the pages say on Enter, through the app's own link", async () => {
     render(<EncyclopediaHome api={withPages()} find="rot" />);
-    await flush();
+    await asked();
     const pressed = vi.fn((event: Event) => event.preventDefault());
     screen
       .getByRole("link", { name: "Search what the pages say" })
@@ -403,18 +441,14 @@ describe("the Encyclopedia's home finds a page by its name as it is typed (#387)
     expect(pressed).toHaveBeenCalledTimes(1);
   });
 
-  it("reads every page's name, 200 at a time, and shows 60 of more with what narrows them", async () => {
-    const many = Array.from({ length: 130 }, (_, n) => summary({ id: `m${n}`, title: `Rot ${n}` }));
-    const pages = vi.fn(async ({ before }: { before?: string } = {}) =>
-      before ? { pages: many.slice(70), next: null } : { pages: many.slice(0, 70), next: "c1" },
-    ) as Api["pages"];
+  it("shows the first 60 of more, with what narrows them", async () => {
+    const many = Array.from({ length: 61 }, (_, n) => summary({ id: `m${n}`, title: `Rot ${n}` }));
+    const pages = vi.fn(async () => ({ pages: many, next: null }));
     render(<EncyclopediaHome api={withPages({ pages })} find="rot" />);
-    await flush();
-    expect(pages).toHaveBeenCalledTimes(2);
-    expect(pages).toHaveBeenLastCalledWith({ limit: 200, before: "c1" });
+    await asked();
     expect(found()).toHaveLength(FOUND_SHOWN);
-    expect(screen.getByText("The first 60 of 130: more of the name narrows them.")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("130 pages found");
+    expect(screen.getByText("The first 60: more of the name narrows them.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("More than 60 pages found");
   });
 
   it("offers Try again when the names cannot be read", async () => {
@@ -423,11 +457,11 @@ describe("the Encyclopedia's home finds a page by its name as it is typed (#387)
       .mockRejectedValueOnce(new Error("The pages are down."))
       .mockResolvedValue({ pages: PAGES, next: null }) as Api["pages"];
     render(<EncyclopediaHome api={withPages({ pages })} find="rot" />);
-    await flush();
+    await asked();
     expect(screen.getByRole("alert").textContent).toContain("The pages are down.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await flush();
-    expect(found()).toHaveLength(3);
+    await asked();
+    expect(found()).toHaveLength(4);
   });
 
   it("follows the address only where the field did not send it", async () => {
@@ -526,22 +560,13 @@ describe("answers that come after the reader moved on (#275)", () => {
           }),
       ) as Api["pages"],
     };
-    const replace = vi.fn();
-    const location = window.location;
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...location, replace },
-    });
-    try {
-      const { unmount } = render(<TopicRedirect api={api} topicId="topic-1" />);
-      unmount();
-      await act(async () =>
-        finish({ pages: [summary({ id: "t1", kind: "topic", topicId: "topic-1" })], next: null }),
-      );
-      expect(replace).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(window, "location", { configurable: true, value: location });
-    }
+    const go = vi.fn();
+    const { unmount } = render(<TopicRedirect api={api} topicId="topic-1" go={go} />);
+    unmount();
+    await act(async () =>
+      finish({ pages: [summary({ id: "t1", kind: "topic", topicId: "topic-1" })], next: null }),
+    );
+    expect(go).not.toHaveBeenCalled();
   });
 });
 
@@ -557,6 +582,8 @@ describe("a page", () => {
       ["2", "/items/item1"],
       ["2", "/items/item1"],
     ]);
+    // A number by itself says nothing in a list of links (#933).
+    expect(screen.getByRole("link", { name: "Source 1: Link rot and archiving" })).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();
     expect(container.textContent).toContain("<b>stay</b>");
     // One source: the item, cited as itself and by one highlight, under the numbers of both.
@@ -700,7 +727,8 @@ describe("a page", () => {
     const notes = screen.getByRole("region", { name: "Your notes" });
     expect(within(notes).getByText("My own view.")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Related pages" }).textContent).toContain(
-      "Part of: Web archiving",
+      // Why they are related is written out, for every way of reading (#933).
+      "Part ofWeb archivingFiled under its Topic",
     );
     const comments = screen.getByRole("region", { name: "Comments" });
     expect(within(comments).getByText("Added the share.")).toBeTruthy();
@@ -792,76 +820,179 @@ describe("a page", () => {
     expect(field.value).toBe("Which court opinions?");
   });
 
-  it("looks for the Librarian's answer while a comment waits, then stops", async () => {
-    vi.useFakeTimers();
-    try {
-      const waiting: Page = {
-        ...PAGE,
-        comments: [{ ...comment, state: "open", messages: comment.messages.slice(0, 1) }],
-      };
-      const page = vi.fn(async () => waiting);
-      const api: Api = { ...emptyApi(), page };
-      render(<EncyclopediaPage api={api} pageId="p1" />);
+  describe("with a comment waiting for the Librarian (#930)", () => {
+    const WAITING: Page = {
+      ...PAGE,
+      comments: [{ ...comment, state: "open", messages: comment.messages.slice(0, 1) }],
+    };
+    const MINUTE = 60_000;
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const show = (hidden: boolean) => {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    const opened = async (shown: Page = WAITING) => {
+      const page = vi.fn(async () => shown);
+      render(<EncyclopediaPage api={{ ...emptyApi(), page }} pageId="p1" />);
       await flush();
+      page.mockClear();
+      return page;
+    };
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it("looks for the answer soon, and no more once it is there", async () => {
+      const page = await opened();
       expect(screen.getByText(/waiting for the Librarian/)).toBeTruthy();
       page.mockResolvedValue(PAGE);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_MS);
-      });
+      await pass(ANSWER_LOOKS_MS[0] as number);
       expect(screen.getByText("Added the share.")).toBeTruthy();
-      const calls = page.mock.calls.length;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_MS * 3);
-      });
-      expect(page.mock.calls.length).toBe(calls);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+      await pass(10 * MINUTE);
+      expect(page).toHaveBeenCalledTimes(1);
+      await act(async () => void window.dispatchEvent(new Event("online")));
+      expect(page).toHaveBeenCalledTimes(1);
+    });
 
-  it("looks for the answer to a reopened comment too (PR 107 review)", async () => {
-    vi.useFakeTimers();
-    try {
-      const reopened: Page = { ...PAGE, comments: [{ ...comment, state: "reopened" }] };
-      const page = vi.fn(async () => reopened);
-      render(<EncyclopediaPage api={{ ...emptyApi(), page }} pageId="p1" />);
-      await flush();
-      const calls = page.mock.calls.length;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_MS);
-      });
-      expect(page.mock.calls.length).toBeGreaterThan(calls);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    it("looks for the answer to a reopened comment too (PR 107 review)", async () => {
+      const page = await opened({ ...PAGE, comments: [{ ...comment, state: "reopened" }] });
+      await pass(ANSWER_LOOKS_MS[0] as number);
+      expect(page).toHaveBeenCalledTimes(1);
+    });
 
-  it("ignores a failed look and stops looking after a while (PR 107 review)", async () => {
-    vi.useFakeTimers();
-    try {
-      const waiting: Page = {
-        ...PAGE,
-        comments: [{ ...comment, state: "open", messages: comment.messages.slice(0, 1) }],
-      };
-      const page = vi.fn(async () => waiting);
-      render(<EncyclopediaPage api={{ ...emptyApi(), page }} pageId="p1" />);
-      await flush();
+    it("asks less often as time goes, past a look that failed, and does not give up", async () => {
+      const page = await opened();
       page.mockRejectedValueOnce(new Error("offline"));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_MS);
-      });
+      await pass(5 * MINUTE);
       expect(screen.getByText(/waiting for the Librarian/)).toBeTruthy();
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_LIMIT_MS + ANSWER_POLL_MS);
-      });
-      const calls = page.mock.calls.length;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ANSWER_POLL_MS * 5);
-      });
-      expect(page.mock.calls.length).toBe(calls);
+      expect(page.mock.calls.length).toBeGreaterThan(5);
+      expect(page.mock.calls.length).toBeLessThanOrEqual(20);
+      page.mockResolvedValue(PAGE);
+      await pass(MINUTE);
+      expect(screen.getByText("Added the share.")).toBeTruthy();
+    });
+
+    it("does not look while it is hidden, and looks at once when shown, also after long", async () => {
+      const page = await opened();
+      show(true);
+      await pass(20 * MINUTE);
+      expect(page).not.toHaveBeenCalled();
+      page.mockResolvedValue(PAGE);
+      await act(async () => show(false));
+      expect(page).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Added the share.")).toBeTruthy();
+    });
+
+    it("looks at once when the connection is back", async () => {
+      const page = await opened();
+      await act(async () => void window.dispatchEvent(new Event("online")));
+      expect(page).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("lists the headings of a page of three parts or more, each leading to its own (#931)", async () => {
+    const body = (n: number) =>
+      Array.from({ length: n }, (_, i) => `## Part ${i}\n\nWords [item:item1].`).join("\n\n");
+    const api: Api = { ...emptyApi(), page: vi.fn(async () => ({ ...PAGE, body: body(3) })) };
+    render(<EncyclopediaPage api={api} pageId="p1" />);
+    await flush();
+    const rail = screen.getByRole("region", { name: "Contents" });
+    const links = within(rail).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual(["Part 0", "Part 1", "Part 2"]);
+    for (const a of links)
+      expect(document.querySelector(a.getAttribute("href") ?? "")?.textContent).toBe(a.textContent);
+    cleanup();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      // With one column they are above the text, folded.
+      render(<EncyclopediaPage api={api} pageId="p1" />);
+      await flush();
+      expect(document.querySelector(".reader-main details.page-contents a")).toBeTruthy();
+      expect(document.querySelector(".reader-rail .page-contents")).toBeNull();
     } finally {
-      vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
+    cleanup();
+    render(
+      <EncyclopediaPage
+        api={{ ...api, page: vi.fn(async () => ({ ...PAGE, body: body(2) })) }}
+        pageId="p1"
+      />,
+    );
+    await flush();
+    expect(document.querySelector(".page-contents")).toBeNull();
+  });
+
+  it("undoes the latest change from the revisions, and shows the page as it was (#931)", async () => {
+    const before: Page = {
+      ...PAGE,
+      body: "The earlier text [item:item1].",
+      revisions: [
+        { revision: 3, cause: "restore", activityId: null, reason: null, createdAt: 3 },
+        { ...(PAGE.revisions[0] as PageRevision), undone: true },
+        ...PAGE.revisions.slice(1),
+      ],
+    };
+    const page = vi.fn(async () => PAGE);
+    const undo = vi
+      .fn<Api["undo"]>()
+      .mockRejectedValueOnce(new Error("This page was changed again since."))
+      .mockResolvedValue({} as Activity);
+    render(
+      <>
+        <EncyclopediaPage api={{ ...emptyApi(), page, undo }} pageId="p1" />
+        <Notices />
+      </>,
+    );
+    await flush();
+    const button = () => screen.getByRole("button", { name: "Undo revision 2", hidden: true });
+    fireEvent.click(button());
+    await flush();
+    expect(screen.getByText("This page was changed again since.")).toBeTruthy();
+    page.mockResolvedValue(before);
+    fireEvent.click(button());
+    await flush();
+    expect(undo).toHaveBeenLastCalledWith("a2");
+    expect(screen.getByText(/The earlier text/)).toBeTruthy();
+    expect(document.querySelector(".revisions")?.textContent).toContain("undone");
+    // The first revision is the page itself: nothing is left to take back.
+    expect(screen.queryByRole("button", { name: /^Undo revision/, hidden: true })).toBeNull();
+  });
+
+  it("offers the change under one that was undone, and none of a retired page or a deletion's", () => {
+    const at = (revision: number, over: Partial<PageRevision> = {}): PageRevision => ({
+      revision,
+      cause: "upkeep",
+      activityId: `a${revision}`,
+      reason: null,
+      createdAt: revision,
+      ...over,
+    });
+    const back = at(4, { cause: "restore", activityId: null });
+    const page: Page = { ...PAGE, revisions: [back, at(3, { undone: true }), at(2), at(1)] };
+    expect(undoableRevision(page)?.revision).toBe(2);
+    expect(undoableRevision({ ...page, status: "retired" })).toBeUndefined();
+    expect(
+      undoableRevision({ ...page, revisions: [at(3, { cause: "deletion" }), at(2)] }),
+    ).toBeUndefined();
+  });
+
+  it("names the page another was merged into (#931)", async () => {
+    const merged: Page = {
+      ...PAGE,
+      status: "retired",
+      mergedInto: "p9",
+      mergedIntoTitle: "Web decay",
+    };
+    render(
+      <EncyclopediaPage api={{ ...emptyApi(), page: vi.fn(async () => merged) }} pageId="p1" />,
+    );
+    await flush();
+    expect(screen.getByRole("link", { name: "Web decay" }).getAttribute("href")).toBe(
+      "/encyclopedia/p9",
+    );
   });
 
   it("offers no Undo for an archive whose item was deleted since, and shows a failed Delete", async () => {
@@ -969,5 +1100,111 @@ describe("a page", () => {
     fireEvent.click(within(item).getByText("Delete"));
     await flush();
     expect(api.deleteItem).toHaveBeenCalledWith("item1");
+  });
+});
+
+describe("a kind with more pages than one answer holds (#927)", () => {
+  const MANY = Array.from({ length: 450 }, (_, i) => summary({ id: `p${i}`, title: `Page ${i}` }));
+
+  it("offers More until every page is listed, and says how many of how many", async () => {
+    const pages = vi.fn(
+      async ({ before, limit = 50 }: { before?: string; limit?: number } = {}) => {
+        const from = Number(before ?? 0);
+        const to = from + limit;
+        return { pages: MANY.slice(from, to), next: to < MANY.length ? String(to) : null };
+      },
+    );
+    render(
+      <EncyclopediaHome
+        api={{
+          ...emptyApi(),
+          encyclopedia: vi.fn(async () => CONCEPTS),
+          pages: pages as Api["pages"],
+        }}
+        kind="concept"
+      />,
+    );
+    await flush();
+    const tiles = () =>
+      within(screen.getByRole("list", { name: "Concept pages" })).getAllByRole("listitem").length;
+    expect(tiles()).toBe(200);
+    expect(screen.getByText("200 of 450")).toBeTruthy();
+    // Pressed twice, it asks once.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await flush();
+    expect(tiles()).toBe(400);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await flush();
+    expect(tiles()).toBe(450);
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(pages).toHaveBeenCalledTimes(3);
+  });
+
+  it("says that the list could not be read, with Try again and no skeleton", async () => {
+    const pages = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The library could not be read."))
+      .mockResolvedValue({ pages: [summary()], next: null });
+    render(
+      <EncyclopediaHome
+        api={{ ...emptyApi(), encyclopedia: vi.fn(async () => CONCEPTS), pages }}
+        kind="concept"
+      />,
+    );
+    await flush();
+    expect(screen.getByRole("alert").textContent).toBe("The library could not be read.");
+    expect(document.querySelector(".loading")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(screen.getByRole("list", { name: "Concept pages" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("an old Topic address (#929)", () => {
+  const topic = summary({ id: "t900", kind: "topic", topicId: "topic-900" });
+
+  it("asks for the Topic's own page, however many Topics there are", async () => {
+    const pages = vi.fn(async () => ({ pages: [topic], next: null }));
+    const go = vi.fn();
+    render(<TopicRedirect api={{ ...emptyApi(), pages }} topicId="topic-900" go={go} />);
+    await flush();
+    expect(pages).toHaveBeenCalledTimes(1);
+    expect(pages).toHaveBeenCalledWith({ kind: "topic", topicId: "topic-900" });
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
+  });
+
+  it("looks once more for a Topic that is given its page just now, then says it has none", async () => {
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce({ pages: [], next: null })
+      .mockResolvedValueOnce({ pages: [topic], next: null })
+      .mockResolvedValue({ pages: [], next: null });
+    const api: Api = { ...emptyApi(), pages, encyclopedia: vi.fn(async () => CONCEPTS) };
+    const go = vi.fn();
+    const first = render(<TopicRedirect api={api} topicId="topic-900" go={go} />);
+    await flush();
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
+    first.unmount();
+    render(<TopicRedirect api={api} topicId="topic-901" go={go} />);
+    await flush();
+    expect(screen.getByText(/This Topic is not in the Encyclopedia/)).toBeTruthy();
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that it could not ask, with Try again, and not that the Topic is missing", async () => {
+    const pages = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(503, "You are offline. This needs the network."))
+      .mockResolvedValue({ pages: [topic], next: null });
+    const go = vi.fn();
+    render(<TopicRedirect api={{ ...emptyApi(), pages }} topicId="topic-900" go={go} />);
+    await flush();
+    expect(screen.getByText(/You are offline/)).toBeTruthy();
+    expect(screen.queryByText(/not in the Encyclopedia/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
   });
 });

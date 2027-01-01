@@ -601,9 +601,9 @@ describe("a dialog holds the page still, and a click beside it closes it (#379)"
   });
 
   it("closes a dialog that asks something on a click on the dimmed page", async () => {
-    const page = await harness.open(named("periodicals-mark-all"), "desktop", "light", "ready");
+    const page = await harness.open(named("periodicals-unsubscribe"), "desktop", "light", "ready");
     try {
-      const dialog = page.getByRole("dialog", { name: "Mark all as read" });
+      const dialog = page.getByRole("dialog", { name: /^Unsubscribe from/ });
       await dialog.waitFor();
       // A click in the dialog is the dialog's own.
       await dialog.getByRole("heading").click();

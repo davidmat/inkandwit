@@ -51,7 +51,7 @@
           />
         </svg>
       </a>
-      <a class="masthead-link" href="https://members.inkandwit.app">Sign in</a>
+      <a class="masthead-link" href="%VITE_WEB_URL%">Sign in</a>
     </header>
 
     <main class="page">
@@ -203,10 +203,13 @@
           </p>
           <ul>
             <li>
-              <strong>Pages you save.</strong> When you click the toolbar button, press its
-              shortcut or capture an image, the extension reads that page as your browser shows it
-              (its address, title and content, including pages you are signed in to) and sends it
-              to your library. It reads nothing from a page you do not save.
+              <strong>Pages you save.</strong> When you click the toolbar button, press a
+              shortcut of the extension, capture an image or highlight a passage, the extension
+              reads that page as your browser shows it (its address, title and content, including
+              pages you are signed in to) and sends it to your library. It reads nothing from a
+              page you do not save. What the reader never uses stays in your browser: the
+              site&rsquo;s own scripts, and what stands in a form&rsquo;s fields, hidden ones and
+              passwords included. The iPhone app&rsquo;s share sheet leaves out the same.
             </li>
             <li>
               <strong>Highlights and notes.</strong> When you highlight a passage, the passage, its
@@ -218,14 +221,11 @@
             </li>
             <li>
               <strong>Which pages are saved.</strong> The extension reads a page only when you save
-              it, capture an image on it or press its shortcut, and it cannot read any other page or
-              site. It keeps a list of your saved pages&rsquo; addresses in Chrome&rsquo;s
-              extension storage on your computer, to know whether the page you act on is already
-              saved. The addresses of pages you visit are not sent anywhere.
-            </li>
-            <li>
-              <strong>Settings.</strong> The extension keeps its own small settings in extension
-              storage.
+              it, capture an image or highlight a passage on it or press a shortcut of the
+              extension, and it cannot read any other page or site. It keeps a list of your saved
+              pages in Chrome&rsquo;s extension storage on your computer, each as a short code made
+              from its address and not the address itself, to know whether the page you act on is
+              already saved. The addresses of pages you visit are not sent anywhere.
             </li>
           </ul>
           <p>
@@ -294,11 +294,19 @@
               about the account itself: your invitation or the link you asked for to make it, a link to confirm an address, a notice to
               the old address when it changes, a notice when the account is closed, a link back
               into the account when you ask for one because your passkeys are lost, a notice when
-              a passkey or a Google account is added or removed, and a notice when someone invites
+              a passkey or a Google account is added or removed, a notice when an assistant is
+              connected, a notice when what you asked about your data was answered, and a notice when
+              someone invites
               your address, or asks to use it for another account or a new one. Nobody who does that, or who
               types your address to ask for a link, is told that you are a member. A link back
               into an account is deleted a day after it was made. Nothing from your library is
               e-mailed, and there are no newsletters.
+            </li>
+            <li>
+              <strong>The assistants you connect.</strong> Of each: the name it gave itself, the day
+              you connected it and when it last called, to the hour. They are listed in Membership,
+              under Extension and assistants, where you can disconnect each one. It goes 45 days
+              after the last use, or after you disconnected it.
             </li>
             <li>
               <strong>A page you report a problem with.</strong> When a page was not read well,
@@ -378,7 +386,8 @@
             So that the web app works offline, your browser keeps copies of what you read on that
             device: pages of the app, the library&rsquo;s answers, the text of items, their PDFs,
             EPUBs and pictures. Changes you make offline wait on the device until they are sent, and
-            so does what you write in a draft until it is saved.
+            so does what you write in a draft until it is saved. What you wrote in Chat and did not
+            send is kept in that tab until you send it, close the tab or sign out.
             &ldquo;Remove offline copies&rdquo; under This device in Membership and signing out
             both clear the copies, and clearing the site&rsquo;s data in your browser removes all
             of it.
@@ -570,7 +579,8 @@
             and read for 180 days. A copy of a post from X is kept for at least 30 days, and
             is removed within about a week once no library holds it.
             <a href="https://docs.inkandwit.app/retention">The full list</a> gives the period of
-            everything that is kept. Uninstalling the extension removes what it keeps in Chrome.
+            everything that is kept. Uninstalling the extension removes what it keeps in
+            Chrome, and opens the page of Membership where its connection is ended.
           </p>
           <p>
             You can download a copy of your library and of the data kept about you, under Your data
@@ -664,7 +674,7 @@
         </div>
         <p class="motto">Est. 2026 · Sapere aude</p>
         <ul>
-          <li><a href="https://members.inkandwit.app">Sign in</a></li>
+          <li><a href="%VITE_WEB_URL%">Sign in</a></li>
           <li><a href="https://docs.inkandwit.app/">Docs</a></li>
           <li><a href="/privacy">Privacy</a></li>
           <li><a href="/terms">Terms</a></li>

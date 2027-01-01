@@ -16,7 +16,15 @@ import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
 import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
-import { ADD, CARDS_CHANGED, CHANGED, COLLECTIONS_CHANGED, SEEN_AGAIN, SIGNED_IN } from "./events";
+import {
+  ADD,
+  CARDS_CHANGED,
+  CHANGED,
+  COLLECTIONS_CHANGED,
+  SEEN_AGAIN,
+  SIGNED_IN,
+  UNREAD,
+} from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { useShowsKept } from "./kept";
@@ -43,6 +51,7 @@ import { placeFor, usePlaceTitle } from "./title";
 import { typeAhead, typedAhead } from "./type-ahead";
 import { watchSeenAgain, whileVisible } from "./visible";
 import { Lockup, Wordmark } from "./Wordmark";
+import { useWebMcp } from "./webmcp";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
 type Counts = { reading: number; unread: number; cards: number };
@@ -290,12 +299,16 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
     window.addEventListener("library:saved", load);
     window.addEventListener(CHANGED, load);
     window.addEventListener(CARDS_CHANGED, loadCards);
+    // Feeds says how many entries are unread as they are read: nothing is asked for it (#913).
+    const onUnread = (event: Event) => set({ unread: (event as CustomEvent<number>).detail });
+    window.addEventListener(UNREAD, onUnread);
     return () => {
       live = false;
       stop();
       window.removeEventListener("library:saved", load);
       window.removeEventListener(CHANGED, load);
       window.removeEventListener(CARDS_CHANGED, loadCards);
+      window.removeEventListener(UNREAD, onUnread);
     };
   }, [api, me]);
   return counts;
@@ -441,6 +454,7 @@ export function Shell({
   useKeepReadingShelf(api, me?.id ?? null);
   useOutbox(api, me?.id ?? null);
   useKeptDrafts(api, me?.id ?? null);
+  useWebMcp(api, Boolean(me), path);
   // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
   const showsKept = useShowsKept();
   const unsent = useSaidWaiting(api, me?.id ?? null, online);

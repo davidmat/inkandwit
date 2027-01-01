@@ -198,7 +198,8 @@ export function SignInWaysSection({
                 {!several ? null : asking === passkey.id ? (
                   <span className="passkey-ask">
                     <span>
-                      Remove it? It will open nothing, and your other devices are signed out.
+                      Remove it? It will open nothing, and your other devices are signed out and
+                      assistants disconnected.
                     </span>
                     <button
                       type="button"
@@ -207,7 +208,7 @@ export function SignInWaysSection({
                       onClick={() =>
                         void act(
                           () => api.removePasskey(passkey.id),
-                          "The passkey is removed, and your other devices are signed out.",
+                          "The passkey is removed, and your other devices are signed out and assistants disconnected.",
                         )
                       }
                     >
@@ -256,7 +257,8 @@ export function SignInWaysSection({
               {!several ? null : asking === GOOGLE ? (
                 <span className="passkey-ask">
                   <span>
-                    Remove it? It will open nothing, and your other devices are signed out.
+                    Remove it? It will open nothing, and your other devices are signed out and
+                    assistants disconnected.
                   </span>
                   <button
                     type="button"
@@ -265,7 +267,7 @@ export function SignInWaysSection({
                     onClick={() =>
                       void act(
                         () => api.removeGoogle(),
-                        "The Google account is removed, and your other devices are signed out.",
+                        "The Google account is removed, and your other devices are signed out and assistants disconnected.",
                       )
                     }
                   >

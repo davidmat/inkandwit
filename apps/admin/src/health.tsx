@@ -14,21 +14,36 @@ import type {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
-import { When } from "./layout";
+import { Drawn, When } from "./layout";
+import { Sure } from "./sure";
 import { JOBS } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
-const TROUBLES: Record<Trouble["what"], string> = {
+/** What the keeper found, in the words of this page and the Overview. */
+export const TROUBLES: Record<Trouble["what"], string> = {
   database: "The library's database does not answer the keeper.",
   schedule: "The scheduled steps have stopped: none has started for 45 minutes.",
-  step: "A scheduled step has failed three times in a row",
+  step: "A scheduled step keeps failing, or does not get its turn",
   backup: "There is no good backup of the last 36 hours.",
   "restore-test": "No restore test has passed in the last nine days.",
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
-    "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors below.",
-  errors: "There were 25 errors or more within the last hour.",
+    "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors.",
+  stores:
+    "Members' stores failed at their own scheduled work again and again in the last 24 hours, or one stopped trying: see “store” in the errors.",
+  errors: "There were 25 errors or more within an hour, in the last 24 hours.",
+  files:
+    "A backup found files gone that a library still needs. Run “Back up or restore” with “files” within 28 days of that night.",
+  "data-request": "A request about personal data waits for an answer",
+  "shared-page": "A page shared to have a problem looked at has waited three days to be opened",
+  "invite-request": "A request for an invitation has waited a week for an answer",
+};
+/** Where what waits for the admin is answered. */
+const ANSWERED_AT: Partial<Record<Trouble["what"], { page: string; href: string }>> = {
+  "data-request": { page: "Data requests", href: "/data-requests" },
+  "shared-page": { page: "Reports", href: "/reports" },
+  "invite-request": { page: "Requests", href: "/requests" },
 };
 const RESTORES: Record<KeptRestore["kind"], string> = {
   test: "Restore test",
@@ -89,7 +104,7 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
           shown.
         </p>
         <section class="table-wrap" aria-label="Work that failed" tabindex={0}>
-          <table>
+          <table class="stacked">
             <thead>
               <tr>
                 <th scope="col">Work</th>
@@ -101,6 +116,7 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
                 </th>
                 <th scope="col">Oldest</th>
                 <th scope="col">What to do</th>
+                <th scope="col">Give up</th>
               </tr>
             </thead>
             <tbody>
@@ -110,26 +126,46 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
                 return (
                   <tr>
                     <td>{work}</td>
-                    <td class="num">{WHOLE.format(letter.count)}</td>
-                    <td class="num">{WHOLE.format(letter.stuck)}</td>
-                    <td>
+                    <td class="num" data-label="Kept">
+                      {WHOLE.format(letter.count)}
+                    </td>
+                    <td class="num" data-label="Waiting for you">
+                      {WHOLE.format(letter.stuck)}
+                    </td>
+                    <td data-label="Oldest">
                       <When at={letter.oldest} />
                     </td>
-                    <td>
-                      <div class="actions">
-                        <form method="post" action={`${path}/resend`}>
-                          <button type="submit" aria-label={`Send again: ${work}`}>
-                            Send again
-                          </button>
-                        </form>
-                        {letter.stuck > 0 ? (
+                    <td class="actions-cell">
+                      <form method="post" action={`${path}/resend`}>
+                        <button type="submit" aria-label={`Send again: ${work}`}>
+                          Send again
+                        </button>
+                      </form>
+                    </td>
+                    <td class="actions-cell">
+                      {letter.stuck > 0 ? (
+                        <details class="set">
+                          <summary aria-label={`Delete what waits for you: ${work}`}>
+                            Delete…
+                          </summary>
                           <form method="post" action={`${path}/drop`}>
-                            <button type="submit" aria-label={`Delete what waits for you: ${work}`}>
-                              Delete
+                            <Sure>
+                              Delete{" "}
+                              {letter.stuck === 1
+                                ? "this one"
+                                : `these ${WHOLE.format(letter.stuck)}`}{" "}
+                              for good: the work is never done
+                            </Sure>
+                            <button
+                              type="submit"
+                              class="danger"
+                              aria-label={`Delete for good: ${work}`}
+                            >
+                              Delete for good
                             </button>
                           </form>
-                        ) : null}
-                      </div>
+                        </details>
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -214,6 +250,7 @@ const Known: FC<{
           test of every Sunday that puts the newest one back into an empty database. Each thing that
           is wrong also has an issue on GitHub with the label “alert” until it is well again.
         </p>
+        <Drawn />
       </div>
     </header>
     {health.troubles.length === 0 ? (
@@ -226,6 +263,11 @@ const Known: FC<{
           {health.troubles.map(({ what, step }) => (
             <li>
               {TROUBLES[what]}
+              {ANSWERED_AT[what] ? (
+                <>
+                  : <a href={ANSWERED_AT[what].href}>{ANSWERED_AT[what].page}</a>.
+                </>
+              ) : null}
               {what === "step" ? (
                 <>
                   : <a href="/jobs">{JOBS[step as JobName]?.name ?? step}</a>.
@@ -302,6 +344,9 @@ const Known: FC<{
               <th scope="col" class="num">
                 New files
               </th>
+              <th scope="col" class="num">
+                Files gone
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -318,6 +363,14 @@ const Known: FC<{
                 <td class="num">
                   {WHOLE.format(backup.files)}
                   {backup.files ? <div class="muted">{size(backup.filesBytes)}</div> : null}
+                </td>
+                <td class="num">
+                  {WHOLE.format(backup.filesGone)}
+                  {backup.filesLost ? (
+                    <div>
+                      <span class="chip failed">{WHOLE.format(backup.filesLost)} lost</span>
+                    </div>
+                  ) : null}
                 </td>
               </tr>
             ))}

@@ -10,8 +10,9 @@ import { type Failed, type PortalSharedWork, SHARED_REMOVED_AT_ONCE } from "@lib
 import { type Actor, auditRecord } from "./admin-audit";
 import { sharedSource, sharedWork } from "./shared-work";
 
-const NOT_HERE: Failed = { error: "Shared work does not answer. Try again later." };
+const NOT_HERE: Failed = { error: "Shared work does not answer. Try again later.", kind: "away" };
 const NO_ADDRESS: Failed = {
+  kind: "refused",
   error:
     "Nothing is ever kept for this address: it is no web address, it has a question mark, a sign-in, a port or a long code in it, or it is a post on X.",
 };

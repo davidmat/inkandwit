@@ -204,15 +204,24 @@ export class Library {
       shelf?: Shelf | undefined;
       type?: ItemType | undefined;
       collection?: string | undefined;
+      tag?: string | undefined;
+      topic?: string | undefined;
+      /** Only what was saved at this moment or later. */
+      since?: number | undefined;
+      /** Leaves out items marked "do not process" (decision 734). */
+      skipWithheld?: boolean | undefined;
     } = {},
   ): Promise<{ items: Item[]; next: string | null }> {
-    const { shelf, type, collection } = filter;
+    const { shelf, type, collection, tag, topic, since, skipWithheld } = filter;
     const [beforeAt, beforeId] = parseCursor(before);
     const { results } = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NULL
          ${shelf ? "AND shelf = ?" : ""} ${type ? "AND type = ?" : ""}
          ${collection ? "AND id IN (SELECT ci.item_id FROM collection_items ci JOIN collections c ON c.id = ci.collection_id AND c.user_id = ci.user_id WHERE ci.user_id = ? AND ci.collection_id = ? AND ci.deleted_at IS NULL AND c.deleted_at IS NULL)" : ""}
+         ${tag ? "AND id IN (SELECT item_id FROM item_tags WHERE user_id = ? AND tag_id = ? AND deleted_at IS NULL)" : ""}
+         ${topic ? "AND id IN (SELECT item_id FROM item_topics WHERE user_id = ? AND topic_id = ? AND deleted_at IS NULL)" : ""}
+         ${since === undefined ? "" : "AND created_at >= ?"} ${skipWithheld ? "AND do_not_process = 0" : ""}
          AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
       )
       .bind(
@@ -220,6 +229,9 @@ export class Library {
         ...(shelf ? [shelf] : []),
         ...(type ? [type] : []),
         ...(collection ? [this.userId, collection] : []),
+        ...(tag ? [this.userId, tag] : []),
+        ...(topic ? [this.userId, topic] : []),
+        ...(since === undefined ? [] : [since]),
         beforeAt,
         beforeAt,
         beforeId,
@@ -1176,13 +1188,18 @@ export class Library {
 
   /**
    * Records that the owner opened an item, which touches it. Opening an archived item the Librarian
-   * resurfaced returns it to Reading (decision 207).
+   * resurfaced returns it to Reading (decision 207). `made` is when it was opened: one sent late
+   * touches the item then, and not at all when it was touched since (decision 1106).
    */
-  async recordOpened(itemId: string): Promise<Item | null> {
+  async recordOpened(itemId: string, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
     const at = now();
-    const statements = [this.event("opened", itemId, at), ...this.touchStatements(itemId, at)];
+    const opened = made ?? at;
+    const statements = [
+      this.event("opened", itemId, opened),
+      ...this.touchStatements(itemId, opened),
+    ];
     if (item.resurfaced)
       statements.push(
         ...this.shelfStatements(itemId, "reading", "owner", at),
@@ -1199,7 +1216,7 @@ export class Library {
           touchedAt: at,
           updatedAt: at,
         }
-      : { ...item, touchedAt: at };
+      : { ...item, touchedAt: Math.max(item.touchedAt, opened) };
   }
 
   private event(kind: string, itemId: string, at: number, data?: unknown): D1PreparedStatement {

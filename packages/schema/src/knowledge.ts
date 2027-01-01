@@ -19,7 +19,13 @@ export type RenditionKind = z.infer<typeof RenditionKind>;
 export const Tag = z.object({ id: z.string(), name: z.string() });
 export type Tag = z.infer<typeof Tag>;
 
-export const Topic = z.object({ id: z.string(), name: z.string(), description: z.string() });
+export const Topic = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  /** Its page in the Encyclopedia, where an item's details name it; null while it has none. */
+  pageId: z.string().nullable().optional(),
+});
 export type Topic = z.infer<typeof Topic>;
 
 /** Body of `GET /items/:id/enrichment`: what enrichment produced for an item. */

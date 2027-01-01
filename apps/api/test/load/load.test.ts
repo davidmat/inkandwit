@@ -14,7 +14,7 @@ import { applyD1Migrations, env } from "cloudflare:test";
 import { STAT_DAYS_MAX } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { rollUp } from "../../src/statistics";
-import { createUser } from "../helpers";
+import { call, createUser, testEnv } from "../helpers";
 import { seed } from "../isolation-seed";
 import { moveToStore } from "../store-copy";
 import { counting } from "./counting";
@@ -91,6 +91,33 @@ describe.skipIf(LOAD)("a member's reads", () => {
       "these reads read other members' rows: fix them, or list them with an issue",
     ).toEqual([]);
     expect(settled).toEqual([]);
+  }, 120_000);
+});
+
+describe.skipIf(LOAD)("a search in Feeds (decision 1688)", () => {
+  it("reads the member's own entries, a few rows each, and nobody else's", async () => {
+    const ENTRIES = 150;
+    const { user } = await measured(ENTRIES);
+    const find = async () => {
+      const counted = counting(env.DB);
+      const response = await call(
+        "/entries?q=found+nowhere",
+        { cookie: user.cookie },
+        { ...testEnv, DB: counted.db },
+      );
+      expect(((await response.json()) as { entries: unknown[] }).entries).toEqual([]);
+      return counted.take().rowsRead;
+    };
+    await find();
+    const alone = await find();
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE user_id = ?")
+      .bind(user.id)
+      .first<number>("n");
+    // Each entry, its source, and the handful of rows a session is.
+    expect(alone).toBeGreaterThan(100);
+    expect(alone).toBeLessThan(3 * (kept ?? 0) + 50);
+    for (let index = 5; index < 7; index++) await another(index, ENTRIES);
+    expect(await find()).toBeLessThan(alone + 20);
   }, 120_000);
 });
 

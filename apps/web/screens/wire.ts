@@ -12,6 +12,7 @@ export const ALIASES: Record<string, string> = {
   getMedia: "media",
   getDraft: "draft",
   getEntry: "entry",
+  getCard: "card",
   getFile: "file",
   getItemReport: "itemReport",
   endItemReport: "stopItemReport",
