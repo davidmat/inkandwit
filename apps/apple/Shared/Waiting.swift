@@ -108,8 +108,10 @@ struct Waiting {
         "\(Int(Date.now.timeIntervalSince1970 * 1_000_000))-\(UUID().uuidString)"
     }
 
+    /// Asked of the disk each time: a URL remembers the size it was first asked for.
     private static func size(of file: URL) -> Int {
-        (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let facts = try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        return facts?[.size] as? Int ?? 0
     }
 
     private func write(_ link: Link, as name: String) -> Bool {
