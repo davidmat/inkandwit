@@ -58,13 +58,13 @@ extension Shelf {
 }
 
 extension Item {
-    var isUpload: Bool { url.hasPrefix("upload:") }
+    nonisolated var isUpload: Bool { url.hasPrefix("upload:") }
     var isProcessing: Bool { status == .queued || status == .extracting }
 
     /// Its title; before the page gave one, what its address says.
-    var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
+    nonisolated var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
 
-    var place: String {
+    nonisolated var place: String {
         if isUpload { return "Uploaded file" }
         return site ?? URL(string: url)?.host().map(bareHost) ?? url
     }
@@ -123,7 +123,7 @@ nonisolated func pageWords(_ reason: String) -> String {
 }
 
 /// An address as a member reads it: whose post it is, else the site and the path alone.
-func addressInWords(_ address: String) -> String {
+nonisolated func addressInWords(_ address: String) -> String {
     guard let parts = URLComponents(string: address), let host = parts.host.map(bareHost)
     else { return address }
     if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host),
@@ -134,7 +134,7 @@ func addressInWords(_ address: String) -> String {
     return host + (parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path)
 }
 
-func bareHost(_ host: String) -> String {
+nonisolated func bareHost(_ host: String) -> String {
     host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }
 

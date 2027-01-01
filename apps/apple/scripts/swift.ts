@@ -237,3 +237,37 @@ export function swiftTokens(tokens: Tokens): string {
   });
   return `${HEADER("docs/design/riso-tokens.json")}import SwiftUI\n\nnonisolated enum Ink {\n${lines.join("\n")}\n}\n`;
 }
+
+/**
+ * The names a fault of the app can be reported with (decision 1390), and the routes of the contract,
+ * so that an answer is named by its route and never by its address.
+ */
+export function swiftFaults(
+  faults: Record<string, readonly string[]>,
+  routes: { method: string; path: string }[],
+  aDay: number,
+): string {
+  const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+  const places = Object.entries(faults).filter(([, names]) => names.length > 1);
+  const enums = places.map(
+    ([kind, names]) =>
+      `    enum ${title(kind)}: String, CaseIterable, Sendable {\n        case ${names.map(word).join(", ")}\n    }\n`,
+  );
+  const list = [...new Set(routes.map(({ method, path }) => `${method.toUpperCase()} ${path}`))];
+  return `${HEADER("APP_FAULTS and CONTRACT in packages/schema")}extension Fault {
+    nonisolated static let aDay = ${aDay}
+
+    nonisolated enum Kind: String, Codable, CaseIterable, Sendable {
+        case ${Object.keys(faults).map(word).join(", ")}
+    }
+
+${enums.map((it) => it.replace("    enum", "    nonisolated enum")).join("\n")}
+    nonisolated static let routes = [
+${list
+  .sort()
+  .map((route) => `        "${route}",`)
+  .join("\n")}
+    ]
+}
+`;
+}

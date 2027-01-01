@@ -16,7 +16,21 @@ struct WaitingEdit {
 /// the API last gave them, with the member's own changes that wait made on top; the texts to read without a
 /// connection; and those changes, in the order they were made.
 final class Kept {
-    private let database: Database
+    /// Replaced when the file it is in had to be made anew (`Rescue.swift`).
+    private(set) var database: Database
+    /// The file it belongs in. None for the tests and the demo library.
+    private(set) var file: URL?
+    /// The phone did not let the file be opened: what is here is gone when the app ends.
+    private(set) var isHomeless = false
+    /// The member signed out meanwhile, which the file does not know yet.
+    private var isOwedClearing: Clearing?
+    /// What went wrong with the file since the app was opened. `Faults` is told too.
+    private(set) var faults: [KeptFault] = []
+    /// A change that waited could not be read out of a damaged file.
+    private(set) var isSomethingLost = false
+    /// How often the file was made anew since the app was opened: a phone that damages each new one
+    /// is not helped by another.
+    private var mendings = 0
     /// The change that is on its way: it is neither replaced nor sent again meanwhile.
     var sending: Int?
     /// The drafts whose words went on in another one, by the id they had (`Settled.apart`).
@@ -35,25 +49,43 @@ final class Kept {
 
     /// What the whole library names thing by thing, so what it does not name is in it no more.
     private static let things = ["items", "highlights", "notes", "sources", "entries"]
-    private static let library = things + ["texts", "entry_texts", "lasts"]
-    private static let schema = 2
+    private static let library = things + ["texts", "entry_texts", "lasts", "untold"]
+    private static let schema = 3
+    /// What brings the tables of an earlier version in step, so that the library need not be read
+    /// again. From one that is not here the library is dropped.
+    private static let steps = [
+        2: """
+        ALTER TABLE entries ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
+        UPDATE entries SET saved = 1
+          WHERE json_extract(CAST(json AS TEXT), '$.state') = 'saved';
+        ALTER TABLE entries ADD COLUMN words TEXT NOT NULL DEFAULT '';
+        ALTER TABLE items ADD COLUMN type TEXT NOT NULL DEFAULT '';
+        UPDATE items SET type = COALESCE(json_extract(CAST(json AS TEXT), '$.type'), '');
+        """
+    ]
 
     init(path: String, build: String = Kept.build) throws {
         database = try Database(path: path)
         let version = try database.rows("PRAGMA user_version") { $0.whole(0) }.first ?? 0
         try database.together {
-            if version != Self.schema {
+            let step = Self.steps[version]
+            if let step {
+                try database.script(step)
+                try foldEntries()
+            } else if version != Self.schema {
                 // The library is read again; the member's changes are nowhere else, and stay.
                 for table in Self.library { try database.script("DROP TABLE IF EXISTS \(table)") }
             }
             try database.script(
                 """
                 CREATE TABLE IF NOT EXISTS items (
-                  id TEXT PRIMARY KEY, shelf TEXT NOT NULL, created REAL NOT NULL,
+                  id TEXT PRIMARY KEY, shelf TEXT NOT NULL, type TEXT NOT NULL, created REAL NOT NULL,
                   words TEXT NOT NULL, json BLOB NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
                   round INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS items_created ON items(created DESC, id);
                 CREATE INDEX IF NOT EXISTS items_shelf ON items(shelf, created DESC, id);
+                CREATE INDEX IF NOT EXISTS items_type ON items(type, created DESC, id);
+                CREATE INDEX IF NOT EXISTS items_shelf_type ON items(shelf, type, created DESC, id);
                 CREATE TABLE IF NOT EXISTS highlights (
                   id TEXT PRIMARY KEY, item TEXT NOT NULL, words TEXT NOT NULL,
                   json BLOB NOT NULL, round INTEGER NOT NULL);
@@ -70,10 +102,14 @@ final class Kept {
                 CREATE TABLE IF NOT EXISTS entries (
                   id TEXT PRIMARY KEY, source TEXT NOT NULL, sort REAL NOT NULL,
                   arrived REAL NOT NULL, expires REAL NOT NULL, unread INTEGER NOT NULL,
-                  json BLOB NOT NULL, round INTEGER NOT NULL);
+                  saved INTEGER NOT NULL, words TEXT NOT NULL, json BLOB NOT NULL, round INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS entries_sort ON entries(sort DESC, id);
                 CREATE INDEX IF NOT EXISTS entries_unread ON entries(unread, sort DESC, id);
                 CREATE INDEX IF NOT EXISTS entries_source ON entries(source, sort DESC, id);
+                CREATE INDEX IF NOT EXISTS entries_saved ON entries(sort DESC, id) WHERE saved = 1;
+                -- All that counting the unread ones asks for, in the order it is counted in.
+                CREATE INDEX IF NOT EXISTS entries_count ON entries(unread, source, expires);
+                CREATE INDEX IF NOT EXISTS entries_expires ON entries(expires);
                 CREATE TABLE IF NOT EXISTS entry_texts (
                   entry TEXT NOT NULL, origin TEXT NOT NULL, json BLOB NOT NULL, used REAL NOT NULL,
                   PRIMARY KEY (entry, origin));
@@ -84,6 +120,10 @@ final class Kept {
                 CREATE INDEX IF NOT EXISTS entry_texts_used ON entry_texts(used DESC);
                 CREATE TABLE IF NOT EXISTS lasts (
                   name TEXT PRIMARY KEY, json BLOB NOT NULL, used REAL NOT NULL);
+                -- The items the iPhone's own search was not told of since they changed.
+                CREATE TABLE IF NOT EXISTS untold (
+                  place INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL UNIQUE);
+                \(Self.telling)
                 CREATE TABLE IF NOT EXISTS queue (
                   place INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT,
                   item TEXT NOT NULL, json BLOB NOT NULL, made REAL NOT NULL,
@@ -94,6 +134,7 @@ final class Kept {
                 """)
             // Another version of the app may read more of an item than the one that kept it did: the
             // library is read again from the start, over what is here.
+            if version != Self.schema { try set("told", to: nil as String?) }
             if version != Self.schema || fact("build", as: String.self) != build {
                 try set("cursor", to: nil as String?)
                 try set("build", to: build)
@@ -115,32 +156,135 @@ final class Kept {
         }
     }
 
+    /// Whatever changes a row that the iPhone's own search knows something of says so.
+    private static let telling = [
+        ("items", "INSERT", "NEW.id", ""), ("items", "UPDATE", "NEW.id", ""),
+        ("items", "DELETE", "OLD.id", ""), ("highlights", "INSERT", "NEW.item", ""),
+        ("highlights", "UPDATE", "NEW.item", ""), ("highlights", "DELETE", "OLD.item", ""),
+        ("texts", "UPDATE OF enrichment", "NEW.item", "WHEN NEW.enrichment IS NOT NULL"),
+    ].map { table, change, item, when in
+        """
+        CREATE TRIGGER IF NOT EXISTS untold_\(table)_\(change.prefix(6)) AFTER \(change) ON \(table) \(when)
+        BEGIN INSERT OR REPLACE INTO untold (item) VALUES (\(item)); END;
+        """
+    }.joined(separator: "\n")
+
     static var build: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     }
 
-    /// The one of this app: in no backup, since it is the API's to give again. One that is damaged
-    /// is made anew, and when the phone lets none be kept the app works on one in memory.
+    /// The one of this app: in no backup, since it is the API's to give again.
     static func open() -> Kept {
-        let folder = URL.applicationSupportDirectory.appending(path: "Library")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var place = folder
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? place.setResourceValues(values)
-        return open(folder.appending(path: "library.sqlite"))
+        open(URL.applicationSupportDirectory.appending(path: "Library/library.sqlite"))
     }
 
+    /// The library in this file. Out of a damaged one the changes that wait are saved into a new
+    /// one; while the phone lets none be opened the app works on one in memory, and says so.
     static func open(_ file: URL) -> Kept {
-        let path = file.path(percentEncoded: false)
+        let kept: Kept
         do {
-            return try Kept(path: path)
-        } catch let fault as Database.Fault where fault.isDamaged {
-            for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + end) }
-            return (try? Kept(path: path)) ?? inMemory()
+            kept = try inFile(file)
         } catch {
-            return inMemory()
+            kept = inMemory()
+            kept.isInMemory(error)
         }
+        kept.file = file
+        return kept
+    }
+
+    private static func inFile(_ file: URL) throws -> Kept {
+        var folder = file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        let path = file.path(percentEncoded: false)
+        let kept: Kept
+        do {
+            kept = try Kept(path: path)
+        } catch let fault as Database.Fault where fault.isOfTheFile {
+            try Left.setAside(file)
+            kept = try Kept(path: path)
+        }
+        // Also one that was set aside before, when there was no room for what it held.
+        kept.faults = Left.setAside(beside: file).compactMap { aside in
+            let left = Left(damaged: aside)
+            guard let saved = try? kept.take(left) else { return nil }
+            Left.delete(aside)
+            // What another member left is theirs, and goes unsaid.
+            let isAll = left.isAll && (saved == left.edits.count || left.me != nil)
+            kept.isSomethingLost = kept.isSomethingLost || !isAll
+            Faults.shared.note(.library(.anew))
+            return .damaged(saved: saved, isAll: isAll)
+        }
+        return kept
+    }
+
+    /// Tries the file once more, for a library that is in memory because it could not be opened.
+    /// What was done meanwhile and not sent goes into it. True when the library is in its file.
+    func comeBack() -> Bool {
+        guard isHomeless, let file else { return true }
+        guard let found = try? Self.inFile(file) else { return false }
+        do {
+            switch isOwedClearing {
+            case .all: try found.clear()
+            case .library: try found.clearLibrary()
+            case nil: break
+            }
+            if let me, me.id != found.me?.id { try found.belong(to: me) }
+            try found.take(Left(database))
+        } catch {
+            return false
+        }
+        isHomeless = false
+        isOwedClearing = nil
+        move(into: found)
+        return true
+    }
+
+    /// The file turned out to be damaged while it was in use: it is made anew, with the changes that
+    /// wait. False when that did not help, or was no reason.
+    func mend(_ error: Error) -> Bool {
+        guard let file, !isHomeless, (error as? Database.Fault)?.isDamaged == true, mendings < 2
+        else { return false }
+        mendings += 1
+        // Closed first: nothing more is written to it.
+        database = Self.inMemory().database
+        let found: Kept
+        do {
+            try Left.setAside(file)
+            found = try Self.inFile(file)
+        } catch {
+            isInMemory(error)
+            forgetSeen()
+            return true
+        }
+        move(into: found)
+        return true
+    }
+
+    private func move(into found: Kept) {
+        database = found.database
+        faults += found.faults
+        isSomethingLost = isSomethingLost || found.isSomethingLost
+        forgetSeen()
+    }
+
+    private func isInMemory(_ why: Error) {
+        isHomeless = true
+        faults.append(.notOpened(code: (why as? Database.Fault)?.code ?? 0))
+        Faults.shared.note(.library(.memory))
+    }
+
+    private enum Clearing { case library, all }
+
+    /// The member's library leaves the phone while its file cannot be opened: the file is deleted
+    /// when that can be, and otherwise emptied before it is used again.
+    private func owe(_ clearing: Clearing) {
+        if clearing == .all, let file { Left.setAside(beside: file).forEach(Left.delete) }
+        guard isHomeless else { return }
+        if isOwedClearing != .all { isOwedClearing = clearing }
+        if clearing == .all, let file { Left.delete(file) }
     }
 
     static func inMemory() -> Kept {
@@ -157,11 +301,16 @@ final class Kept {
 
     /// Says whose library this is. Another member's is deleted, with what they changed.
     func belong(to me: Me) throws {
+        let isOthers = self.me.map { $0.id != me.id } ?? false
         try database.together {
-            if self.me?.id != me.id { try clear() }
+            if self.me?.id != me.id { try empty() }
             try set("me", to: me)
         }
+        if isOthers { shrink() }
     }
+
+    /// What was deleted is also gone from the file.
+    private func shrink() { try? database.script("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);") }
 
     /// Lets go of what was read before: the phone asks for room, or the library leaves it.
     func forgetSeen() {
@@ -171,6 +320,12 @@ final class Kept {
 
     /// Deletes all of it.
     func clear() throws {
+        owe(.all)
+        try empty()
+        shrink()
+    }
+
+    private func empty() throws {
         forgetSeen()
         try database.together {
             for table in Self.library + ["queue", "ids", "facts"] {
@@ -178,20 +333,19 @@ final class Kept {
             }
             try set("build", to: Self.build)
         }
-        // What was deleted is also gone from the file.
-        try? database.script("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
     }
 
     /// Deletes the library and leaves the changes that wait, for the same member to sign in again.
     func clearLibrary() throws {
         forgetSeen()
+        owe(.library)
         try database.together {
             for table in Self.library { try database.script("DELETE FROM \(table)") }
-            for name in ["cursor", "whole", "upNext"] {
+            for name in ["cursor", "whole", "upNext", "told", "toldPages", "toldPagesAt"] {
                 try database.run("DELETE FROM facts WHERE name = ?", .text(name))
             }
         }
-        try? database.script("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+        shrink()
     }
 
     // MARK: What the API said
@@ -253,8 +407,12 @@ final class Kept {
     private func put(_ written: Written<Item>, _ round: Int) throws {
         let item = written.thing
         try database.run(
-            "INSERT OR REPLACE INTO items (id, shelf, created, words, json, round) VALUES (?, ?, ?, ?, ?, ?)",
-            .text(item.id), .text(item.shelf.rawValue), .number(item.createdAt),
+            """
+            INSERT OR REPLACE INTO items (id, shelf, type, created, words, json, round)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            .text(item.id), .text(item.shelf.rawValue), .text(item.type.rawValue),
+            .number(item.createdAt),
             .text(written.words), .data(written.json), .whole(round))
     }
 
@@ -286,12 +444,13 @@ final class Kept {
         let day = entry.publishedAt ?? entry.createdAt
         try database.run(
             """
-            INSERT OR REPLACE INTO entries (id, source, sort, arrived, expires, unread, json, round)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO entries (id, source, sort, arrived, expires, unread, saved, words, json, round)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             .text(entry.id), .text(entry.sourceId), .number(min(day, entry.createdAt)),
             .number(entry.createdAt), .number(entry.expiresAt),
-            .whole(entry.readAt == nil ? 1 : 0), .data(written.json), .whole(round))
+            .whole(entry.readAt == nil ? 1 : 0), .whole(entry.state == .saved ? 1 : 0),
+            .text(written.words), .data(written.json), .whole(round))
     }
 
     /// What the member unsubscribed from, with its entries.
@@ -305,6 +464,20 @@ final class Kept {
 
     /// Takes one that was just subscribed to, before the change log says so.
     func add(_ source: SyncSource) throws { try put(source, round) }
+
+    /// The words of entries from before they had any: SQLite cannot fold them itself.
+    private func foldEntries() throws {
+        let named = try database.rows(
+            """
+            SELECT id, COALESCE(json_extract(CAST(json AS TEXT), '$.title'),
+              json_extract(CAST(json AS TEXT), '$.summary'), '') FROM entries
+            """
+        ) { ($0.text(0), $0.text(1)) }
+        for (id, name) in named {
+            try database.run(
+                "UPDATE entries SET words = ? WHERE id = ?", .text(Self.folded([name])), .text(id))
+        }
+    }
 
     /// Entries leave Feeds by themselves, which the API does not say again.
     private func sweepEntries() throws {
@@ -467,7 +640,7 @@ final class Kept {
     }
 
     /// Makes what waits once more, over what the API just said.
-    private func replay() throws {
+    func replay() throws {
         for waiting in waiting() { try make(waiting.edit, waiting.made) }
     }
 
@@ -564,6 +737,10 @@ final class Kept {
                     if entry.updatedAt <= made { entry.readAt = made }
                 }
             }
+        case .readThese(let entries, let read):
+            for id in entries {
+                try changeEntries("id = ?", .text(id)) { $0.readAt = read ? $0.readAt ?? made : nil }
+            }
         case .saveEntry(let id, _):
             try changeEntries("id = ?", .text(id)) { entry in
                 entry.state = .saved
@@ -608,7 +785,8 @@ final class Kept {
     /// Nothing was ever in it: a library whose last item was deleted is not a new member's.
     var isNew: Bool { isEmpty && fact("hasDeleted", as: Bool.self) != true }
 
-    /// One kind of thing alone when it is asked for, and the oldest save first when that is.
+    /// One shelf, or all of them, of one kind when it is asked for, and the oldest save first when
+    /// that is.
     func items(
         _ shelf: Shelf? = nil, type: ItemType? = nil, oldestFirst: Bool = false, limit: Int
     ) -> [Item] {
@@ -619,7 +797,7 @@ final class Kept {
             values.append(.text(shelf.rawValue))
         }
         if let type {
-            which += " AND json_extract(CAST(json AS TEXT), '$.type') = ?"
+            which += " AND type = ?"
             values.append(.text(type.rawValue))
         }
         let order = oldestFirst ? "created, id DESC" : "created DESC, id"
@@ -657,7 +835,8 @@ final class Kept {
         set { try? set("upNext", to: newValue) }
     }
 
-    /// What holds every one of these words, without regard for capitals and accents.
+    /// What holds every one of these words, without regard for capitals and accents. The texts are
+    /// looked through by `Texts`; `Library.find` asks both.
     func search(_ words: String, limit: Int = 50) -> [SearchResult] {
         let asked = Self.folded([words]).split(separator: " ").map(String.init)
         guard !asked.isEmpty else { return [] }
@@ -669,7 +848,7 @@ final class Kept {
             result(.note, note.id, note.itemId ?? "", note.body)
         }
         let items = matching(Item.self, "items", asked, limit).compactMap { item in
-            result(.item, item.id, item.id, item.meta(showsShelf: item.shelf != .reading))
+            result(.item, item.id, item.id, "")
         }
         return items + highlights + notes
     }
@@ -689,7 +868,7 @@ final class Kept {
         return Array((rows ?? []).compactMap { $0 }.prefix(limit))
     }
 
-    private func result(_ kind: SearchKind, _ id: String, _ item: String, _ snippet: String)
+    func result(_ kind: SearchKind, _ id: String, _ item: String, _ snippet: String)
         -> SearchResult?
     {
         guard let item = self.item(item) else { return nil }
@@ -724,15 +903,22 @@ final class Kept {
 
     /// The newest first. Of the unread ones, `beside` stay in the list once they were read.
     func entries(
-        _ scope: Scope, unread: Bool = false, saved: Bool = false, beside: [String] = [],
-        limit: Int
+        _ scope: Scope, unread: Bool = false, saved: Bool = false, words: String = "",
+        beside: [String] = [], limit: Int
     ) -> [Entry] {
-        var (which, values) = inside(scope)
-        if saved { which += " AND json_extract(CAST(json AS TEXT), '$.state') = 'saved'" }
+        var (which, values) = inside(scope, words)
+        if saved { which += " AND saved = 1" }
         if unread {
-            which += " AND (unread = 1 OR id IN (SELECT value FROM json_each(?)))"
+            // The ids first, as many as the list holds: otherwise every unread entry is read, with
+            // all it says, to be put in order.
+            which += """
+                 AND id IN (
+                  SELECT id FROM (
+                    SELECT id FROM entries WHERE \(which) AND unread = 1 ORDER BY sort DESC, id LIMIT ?)
+                  UNION ALL SELECT value FROM json_each(?))
+                """
             let list = (try? Self.json(beside)).map { String(decoding: $0, as: UTF8.self) }
-            values.append(.text(list ?? "[]"))
+            values += values + [.whole(limit), .text(list ?? "[]")]
         }
         values.append(.whole(limit))
         return seen(
@@ -761,6 +947,44 @@ final class Kept {
             "SELECT MAX(arrived) FROM entries WHERE \(which) AND unread = 1", values
         ) { $0.isNull(0) ? nil : $0.number(0) }
         return newest?.first ?? nil
+    }
+
+    /// The unread entries under one in a list, or those over it, in the order the list has them in:
+    /// also those that were not scrolled to yet.
+    func unread(
+        _ side: Side, _ entry: String, in scope: Scope, saved: Bool = false, words: String = ""
+    ) -> [String] {
+        var (which, values) = inside(scope, words)
+        if saved { which += " AND saved = 1" }
+        let (before, after) = side == .older ? ("<", ">") : (">", "<")
+        let here = "(SELECT sort FROM entries WHERE id = ?)"
+        let found = try? database.ask(
+            """
+            SELECT id FROM entries WHERE \(which) AND unread = 1
+              AND (sort \(before) \(here) OR (sort = \(here) AND id \(after) ?))
+            ORDER BY sort DESC, id
+            """, values + [.text(entry), .text(entry), .text(entry)]
+        ) { $0.text(0) }
+        return found ?? []
+    }
+
+    /// Of an entry in a list, the newest first.
+    nonisolated enum Side: Sendable { case older, newer }
+
+    /// Which entries a list holds: those of a scope, and of them the ones whose title or source has
+    /// every word. A source is asked by the name it has here, which the member can change.
+    private func inside(_ scope: Scope, _ words: String = "") -> (String, [Database.Value]) {
+        var (which, values) = inside(scope)
+        let asked = Self.folded([words]).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !asked.isEmpty else { return (which, values) }
+        let names = sources.map { (id: $0.id, name: Self.folded([$0.name])) }
+        for word in asked {
+            let named = names.filter { $0.name.contains(word) }
+            let places = named.map { _ in "?" }.joined(separator: ", ")
+            which += " AND (instr(words, ?) > 0 OR source IN (\(places)))"
+            values += [.text(word)] + named.map { .text($0.id) }
+        }
+        return (which, values)
     }
 
     private func inside(_ scope: Scope) -> (String, [Database.Value]) {
@@ -881,6 +1105,24 @@ final class Kept {
         }
     }
 
+    /// Every text that is here, each with a mark that changes when it or its details are written.
+    func textMarks() -> [String: String] {
+        let rows = try? database.rows(
+            """
+            SELECT item, held || ' ' || COALESCE(length(enrichment), 0) FROM texts
+            WHERE json IS NOT NULL
+            """
+        ) { ($0.text(0), $0.text(1)) }
+        return Dictionary(uniqueKeysWithValues: rows ?? [])
+    }
+
+    /// A text and its details as they are kept, for `Texts`.
+    func textToSearch(_ item: String) -> (json: Data, enrichment: Data)? {
+        (try? database.rows(
+            "SELECT json, enrichment FROM texts WHERE item = ? AND json IS NOT NULL", .text(item)
+        ) { (json: $0.data(0), enrichment: $0.data(1)) })?.first
+    }
+
     func used(_ item: String) {
         try? database.run(
             "UPDATE texts SET used = ? WHERE item = ?", .number(milliseconds()), .text(item))
@@ -922,6 +1164,14 @@ final class Kept {
                     """, .text(kind), .whole(Self.pages))
             }
         }
+    }
+
+    /// How long ago it was read, in milliseconds.
+    func age(of name: String) -> Double {
+        let used = try? database.rows("SELECT used FROM lasts WHERE name = ?", .text(name)) {
+            $0.number(0)
+        }
+        return milliseconds() - (used?.first ?? 0)
     }
 
     func forget(_ name: String) {
@@ -1013,11 +1263,11 @@ final class Kept {
         return (rows ?? []).compactMap { self[keyPath: memory].thing($0.0, $0.1) }
     }
 
-    private func fact<Fact: Decodable>(_ name: String, as type: Fact.Type) -> Fact? {
+    func fact<Fact: Decodable>(_ name: String, as type: Fact.Type) -> Fact? {
         found(type, "SELECT value FROM facts WHERE name = ?", .text(name)).first
     }
 
-    private func set(_ name: String, to value: (some Encodable)?) throws {
+    func set(_ name: String, to value: (some Encodable)?) throws {
         guard let value else {
             try database.run("DELETE FROM facts WHERE name = ?", .text(name))
             return
@@ -1027,11 +1277,11 @@ final class Kept {
             .text(name), .data(try Self.json(value)))
     }
 
-    fileprivate nonisolated static func json(_ value: some Encodable) throws -> Data {
+    nonisolated static func json(_ value: some Encodable) throws -> Data {
         try JSONEncoder().encode(value)
     }
 
-    private static func read<Thing: Decodable>(_ type: Thing.Type, _ data: Data) -> Thing? {
+    nonisolated static func read<Thing: Decodable>(_ type: Thing.Type, _ data: Data) -> Thing? {
         try? JSONDecoder().decode(type, from: data)
     }
 
@@ -1086,8 +1336,10 @@ extension Written where Thing == Note {
 }
 
 extension Written where Thing == Entry {
-    /// Entries are searched by nothing.
-    nonisolated init(_ entry: Entry) throws { try self.init(entry, words: []) }
+    /// What an entry is called in its list.
+    nonisolated init(_ entry: Entry) throws {
+        try self.init(entry, words: [entry.title ?? entry.summary])
+    }
 }
 
 /// A page of changes, ready for the tables.

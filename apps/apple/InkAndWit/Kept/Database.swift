@@ -13,6 +13,10 @@ nonisolated final class Database {
         var code: Int32
         /// The file is no database any more, and never will be one again.
         var isDamaged: Bool { [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xFF) }
+        /// What is in the file is what is wrong, so opening it again would end the same way.
+        var isOfTheFile: Bool {
+            isDamaged || [SQLITE_ERROR, SQLITE_CONSTRAINT, SQLITE_MISMATCH].contains(code & 0xFF)
+        }
     }
 
     /// One row of an answer, read by the place of a column.
@@ -43,13 +47,19 @@ nonisolated final class Database {
     private static let mostReady = 64
 
     /// `:memory:` makes one that is gone with the app.
-    init(path: String) throws {
+    /// `damaged` opens a file that is no whole database any more, to read out of it what it still says.
+    init(path: String, damaged: Bool = false) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let code = sqlite3_open_v2(path, &handle, flags, nil)
         guard code == SQLITE_OK else {
             sqlite3_close_v2(handle)
             handle = nil
             throw Fault(code: code)
+        }
+        if damaged {
+            // What it says of its own tables is taken as it comes.
+            try script("PRAGMA writable_schema = ON; PRAGMA cell_size_check = ON;")
+            return
         }
         try script(
             """

@@ -133,16 +133,7 @@ final class AddModel {
         /// One sentence for each kind of thing that happened.
         var words: String {
             var words: [String] = []
-            let count = saved.count
-            let kept = saved.count { $0 == .reference }
-            if let shelf = saved.first, count == 1 {
-                words.append("Saved to \(shelf.place).")
-            } else if count > 1 {
-                words.append(
-                    kept == 0 ? "Saved \(count) items."
-                        : kept == count ? "Saved \(count) items to Reference."
-                            : "Saved \(count) items, \(kept) of them to Reference.")
-            }
+            if !saved.isEmpty { words.append(savedWords(saved)) }
             if !subscribed.isEmpty {
                 words.append("Subscribed to \(subscribed.map { "“\($0)”" }.joined(separator: ", ")).")
             }

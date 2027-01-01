@@ -114,6 +114,8 @@ final class ReaderPage: NSObject {
     /// A text waits for the view to be on the screen.
     private var isOwed = false
     private var isReadingOn = false
+    /// Waits for the text to be painted, and tells when it was not.
+    private var watch: Task<Void, Never>?
     /// Whose way back by a swipe is off, while a region is marked.
     private weak var navigation: UINavigationController?
     /// The highlight a link led to, brought into sight once the text is drawn.
@@ -229,11 +231,32 @@ final class ReaderPage: NSObject {
             pdf.map { String(decoding: $0.layout, as: UTF8.self) }
         )
         drawNow()
+        watchPaint(of: head.entry == nil ? .item : .entry)
     }
 
     func draw(_ page: PageBody, head: PageHead) {
         drawn = ("{\"written\":\(json(page))}", head, nil)
         drawNow()
+        watchPaint(of: .page)
+    }
+
+    /// Tells of a text that the member looked at for ten seconds and that was never painted
+    /// (decision 1390). Only the seconds it was on the screen of the open app count.
+    private func watchPaint(of text: Fault.Text) {
+        watch?.cancel()
+        guard !paint.isThere else { return }
+        watch = Task { [weak self] in
+            var seen = 0
+            for _ in 0..<60 {
+                guard (try? await Task.sleep(for: .seconds(1))) != nil, let self,
+                    !paint.isThere
+                else { return }
+                if surface?.view.isShown == true, UIApplication.shared.applicationState == .active {
+                    seen += 1
+                }
+                if seen == 10 { return Faults.shared.note(.text(text)) }
+            }
+        }
     }
 
     /// Drawn only where it is seen: WebKit paints nothing for a view that is in no window or has no

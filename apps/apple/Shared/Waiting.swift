@@ -105,11 +105,13 @@ struct Waiting {
 
     /// The time first, so they are saved in the order they were shared.
     private static func newName() -> String {
-        "\(Int(Date.now.timeIntervalSince1970 * 1000))-\(UUID().uuidString)"
+        "\(Int(Date.now.timeIntervalSince1970 * 1_000_000))-\(UUID().uuidString)"
     }
 
+    /// Asked of the disk each time: a URL remembers the size it was first asked for.
     private static func size(of file: URL) -> Int {
-        (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let facts = try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        return facts?[.size] as? Int ?? 0
     }
 
     private func write(_ link: Link, as name: String) -> Bool {
@@ -195,11 +197,11 @@ struct Waiting {
 
 extension Failure {
     /// The API read what was sent and will not take it, today or later (a page that is a bot check
-    /// is a 422). A sign-in that ended, the day's limit and a call too many pass, and so does a fault
-    /// of the API's.
+    /// is a 422). A sign-in that ended, the day's limit and a call too many pass, and so do an update
+    /// of the app that is due and a fault of the API's.
     var isRefusal: Bool {
         guard let status else { return false }
-        return (400..<500).contains(status) && ![401, 403, 408, 429].contains(status)
+        return (400..<500).contains(status) && ![401, 403, 408, 426, 429].contains(status)
     }
 }
 

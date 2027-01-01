@@ -39,6 +39,20 @@ final class ScreensTests: XCTestCase {
         button.tap()
     }
 
+    /// An app the API no longer serves says so over everything, and its library can still be read.
+    func testAnAppThatIsTooOld() {
+        for dark in [false, true] {
+            let app = open(["-old", "YES"], dark: dark)
+            XCTAssert(app.buttons["Update"].waitForExistence(timeout: 60))
+            sleep(1)
+            picture("update", dark: dark)
+            app.buttons["Read what is on this iPhone"].tap()
+            XCTAssert(text(app, article).waitForExistence(timeout: 15))
+            XCTAssertFalse(app.buttons["Update"].exists)
+            app.terminate()
+        }
+    }
+
     private func walk(dark: Bool) {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
@@ -1140,6 +1154,32 @@ final class ScreensTests: XCTestCase {
         app.buttons["Reference"].firstMatch.tap()
         app.buttons["Save 3 links"].tap()
         XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
+    }
+
+    /// Feeds looked through by words, and what is under an entry marked as read and back (#722).
+    func testFeedsAreSearchedAndMarkedFromAnEntryDown() {
+        let app = open(["-place", "periodicals"])
+        let first = app.cells.containing(NSPredicate(format: "label CONTAINS 'Prompt injection'")).firstMatch
+        XCTAssert(first.waitForExistence(timeout: 60))
+        first.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Mark older as read"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-older", dark: false)
+        app.buttons["Mark older as read"].tap()
+        XCTAssert(text(app, "as read.").waitForExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        XCTAssert(text(app, "as read.").waitForNonExistence(timeout: 15))
+
+        let field = app.searchFields.firstMatch
+        if !field.exists || !field.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssert(field.waitForExistence(timeout: 15), "nowhere to type")
+        field.tap()
+        field.typeText("injection")
+        XCTAssert(text(app, "Prompt injection").waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-searched", dark: false)
+        field.typeText("zzz")
+        XCTAssert(text(app, "No Results").waitForExistence(timeout: 15))
     }
 
     /// A list of one kind, the oldest first, and back to all of it (#721).

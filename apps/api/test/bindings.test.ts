@@ -73,7 +73,8 @@ describe("bindings", () => {
       "0074_store_moves.sql",
       "0075_stat_groups.sql",
       "0076_sign_up.sql",
-      "0077_flags_set_at.sql",
+      "0077_app_versions.sql",
+      "0078_flags_set_at.sql",
     ]);
   });
 
