@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { type Item, type Note, SyncPage } from "@library/schema";
+import { type Item, type ItemUpdate, type Note, SyncPage } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { deleteItem } from "../src/encyclopedia/items";
 import { Highlights } from "../src/highlights";
@@ -285,6 +285,28 @@ describe("the last write of a field wins, by when it was made (decision 1106)", 
     expect(await edit("Second", HOUR)).toBe("Second");
     expect(await edit("Before the second", 90 * 60_000)).toBe("Second");
     expect(await edit("Third", 0)).toBe("Third");
+  });
+
+  it("a flag set offline does not undo a later choice, and says nothing of the other one", async () => {
+    const user = await createUser();
+    const library = new Library(env.DB, user.id);
+    const id = await readyItem(library, "flags");
+    const set = async (body: ItemUpdate, age: number) => {
+      const item = (await (
+        await send(user.cookie, "PATCH", `/items/${id}`, body, age)
+      ).json()) as Item;
+      expect(await library.getItem(id)).toEqual(item);
+      return [item.notForPublication, item.doNotProcess];
+    };
+    expect(await set({ notForPublication: true }, HOUR)).toEqual([true, false]);
+    expect(await set({ notForPublication: false }, 2 * HOUR)).toEqual([true, false]);
+    expect(await set({ doNotProcess: true }, 2 * HOUR)).toEqual([true, true]);
+    // Of two sent together, the one that was set again since stays.
+    expect(await set({ notForPublication: false, doNotProcess: false }, 90 * 60_000)).toEqual([
+      true,
+      false,
+    ]);
+    expect(await set({ notForPublication: false }, 0)).toEqual([false, false]);
   });
 
   it("takes an age it cannot read as none, and a very long one as a year", () => {

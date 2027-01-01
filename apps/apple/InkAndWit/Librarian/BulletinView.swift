@@ -69,18 +69,12 @@ private struct Board: View {
                 Label("Cards that left the board", systemImage: "clock.arrow.circlepath")
                     .frame(minHeight: 44)
             }
-            Link(destination: Self.changes) {
-                Label("What the Librarian changed", systemImage: "arrow.up.right.square")
+            NavigationLink(value: LibraryPlace.changes()) {
+                Label("What the Librarian changed", systemImage: "checklist")
                     .frame(minHeight: 44)
             }
         }
         .foregroundStyle(Ink.link)
-    }
-
-    /// Each change with its Undo is a list of the web app's.
-    private static var changes: URL {
-        AppEnvironment.web.appending(path: "bulletin")
-            .appending(queryItems: [URLQueryItem(name: "changes", value: "true")])
     }
 
     /// The one state the board shows while it has no cards.
@@ -256,7 +250,7 @@ struct CardView: View {
     private var links: [CardRef] {
         card.refs.filter { ref in
             ref.type != "highlight" && ref.type != "acquisition" && ref.label != nil
-                && (ref.place(in: app.library.kept) != nil || ref.address != nil)
+                && (ref.type == "topic" || ref.place(in: app.library.kept) != nil)
         }
     }
 
@@ -264,8 +258,15 @@ struct CardView: View {
         let label = SourceLabel(title: ref.label ?? "", kind: ref.kind, symbol: ref.symbol)
         if let place = ref.place(in: app.library.kept) {
             NavigationLink(value: place) { label }
-        } else if let address = ref.address {
-            Link(destination: address) { label }
+        } else if let topic = ref.label {
+            // A Topic without a page: what is in it is found by its name.
+            Button {
+                Doorbell.shared.search(for: topic)
+            } label: {
+                label
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Looks for it in your library")
         }
     }
 

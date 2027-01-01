@@ -326,6 +326,7 @@ describe("the portal in a browser", () => {
         "/stores",
         "/app-review",
         "/sign-up",
+        "/iphone-app",
         "/audit",
       ]) {
         await page.goto(`${PORTAL}${path}`);

@@ -63,6 +63,9 @@ final class ShelfModel {
     private(set) var hasMore = false
     /// The library holds nothing at all: a new member's.
     private(set) var isNew = false
+    /// The one kind of thing that is listed, and the order; each view keeps its own.
+    private(set) var type: ItemType?
+    private(set) var isOldestFirst = false
 
     init(_ view: LibraryView) { self.view = view }
 
@@ -78,14 +81,31 @@ final class ShelfModel {
     /// goes away.
     func read(_ kept: Kept) { read(kept, max(items.count, Self.page)) }
 
+    /// Lists one kind of thing, or the oldest save first. Another list opens at its beginning.
+    func arrange(type: ItemType?, oldestFirst: Bool, _ kept: Kept) {
+        self.type = type
+        isOldestFirst = oldestFirst
+        read(kept, Self.page)
+    }
+
+    var isArranged: Bool { type != nil || isOldestFirst }
+
+    /// What the list says of itself when it is not as it was.
+    var arrangement: String {
+        [type.map { "Filtered by: \($0.plural)" }, isOldestFirst ? "Oldest first" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
     func more(_ kept: Kept) { read(kept, items.count + Self.page) }
 
     private func read(_ kept: Kept, _ length: Int) {
-        let found = kept.items(view.shelf, limit: length + 1)
+        let found = kept.items(
+            view.shelf, type: type, oldestFirst: isOldestFirst, limit: length + 1)
         items = Array(found.prefix(length))
         hasMore = found.count > length
         if view == .reading {
-            upNext = kept.upNext
+            // It is of every kind, and the list says it is of one.
+            upNext = type == nil ? kept.upNext : []
             isNew = items.isEmpty && kept.isNew
         }
     }
@@ -97,7 +117,6 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var app
     @State private var view: LibraryView
     @State private var models: [LibraryView: ShelfModel]
-    @State private var path = LibraryScreen.first
     /// The items that are picked, while several are.
     @State private var picked: Set<String>?
 
@@ -108,43 +127,41 @@ struct LibraryScreen: View {
             initialValue: Dictionary(uniqueKeysWithValues: shelves.map { ($0, ShelfModel($0)) }))
     }
 
-    /// The tests and the pictures open the app on an item: `-item p1`.
-    private static var first: [String] {
-        #if DEBUG
-            if let item = UserDefaults.standard.string(forKey: "item") { return [item] }
-        #endif
-        return []
-    }
-
+    private var tab: Standing.Tab { shelves[0] == .reference ? .reference : .reading }
     private var model: ShelfModel { models[view]! }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[tab]) {
             list
+                .reportsBars()
                 .navigationTitle(title)
                 .toolbarTitleDisplayMode(picked == nil ? .inlineLarge : .inline)
                 .toolbar {
                     if picked == nil {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Select") { picked = [] }
-                                .barSign()
-                                .disabled(model.items.isEmpty)
+                            ListOptions(model: model) { picked = [] }
                         }
-                        // A word and a sign beside it in one shape read as one button.
-                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
                         LibraryToolbar()
                     } else {
                         PickedToolbar(view: view, model: model, picked: $picked)
                     }
                 }
                 .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
-                .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
+                .navigationDestination(for: LibraryPlace.self) { place in
+                    if case .item(let id, let highlight) = place {
+                        ItemScreen(id: id, highlight: highlight, order: model)
+                    } else {
+                        place.screen
+                    }
+                }
         }
-        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
-            guard let item, shelves[0] == .reading else { return }
-            Doorbell.shared.item = nil
+        // Led somewhere from outside the app, nobody picks items any more.
+        .onChange(of: app.standing[tab]) { _, open in if !open.isEmpty { picked = nil } }
+        .onChange(of: app.standing.home) {
+            guard tab == .reading else { return }
             picked = nil
-            path = [item]
+            view = shelves[0]
         }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
@@ -177,6 +194,47 @@ struct LibraryScreen: View {
     private var picker: some View {
         Picker("Shelf", selection: $view) {
             ForEach(shelves) { Text($0.words).tag($0) }
+        }
+    }
+}
+
+/// What a list shows and in which order, and the way to pick several: one menu, as in Files, since
+/// a bar with the account and Add beside it has room for no more.
+private struct ListOptions: View {
+    let model: ShelfModel
+    let select: () -> Void
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Menu {
+            Button("Select", systemImage: "checkmark.circle", action: select)
+                .disabled(model.items.isEmpty)
+            Picker("Order", selection: order) {
+                Text("Newest first").tag(false)
+                Text("Oldest first").tag(true)
+            }
+            .pickerStyle(.inline)
+            Picker("Kind", systemImage: "line.3.horizontal.decrease", selection: type) {
+                Text("Any kind").tag(ItemType?.none)
+                ForEach(ItemType.kinds, id: \.self) { Text($0.plural).tag(Optional($0)) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Label("List options", systemImage: model.isArranged ? "line.3.horizontal.decrease" : "ellipsis")
+        }
+        .barSign()
+    }
+
+    private var order: Binding<Bool> {
+        Binding { model.isOldestFirst } set: {
+            model.arrange(type: model.type, oldestFirst: $0, app.library.kept)
+        }
+    }
+
+    private var type: Binding<ItemType?> {
+        Binding { model.type } set: {
+            model.arrange(type: $0, oldestFirst: model.isOldestFirst, app.library.kept)
         }
     }
 }
@@ -281,6 +339,11 @@ struct ShelfList: View {
 
     var body: some View {
         List(selection: selection) {
+            if model.isArranged {
+                NarrowedRow(words: model.arrangement) {
+                    model.arrange(type: nil, oldestFirst: false, app.library.kept)
+                }
+            }
             if !model.upNext.isEmpty {
                 // One row and no section: a plain list keeps a wide gap around a section's header.
                 VStack(alignment: .leading, spacing: 10) {
@@ -343,6 +406,10 @@ struct ShelfList: View {
         if model.items.isEmpty, model.upNext.isEmpty {
             if app.library.isWhole, model.isNew {
                 WelcomeView()
+            } else if app.library.isWhole, model.type != nil {
+                NothingHere(
+                    title: "Nothing of this kind", symbol: model.type?.symbol ?? model.view.symbol,
+                    words: "Clear the filter to see everything in this view.")
             } else if app.library.isWhole {
                 ContentUnavailableView {
                     Label(model.view.emptyTitle, systemImage: model.view.symbol)
@@ -362,7 +429,7 @@ struct ShelfList: View {
     }
 
     private func row(_ item: Item) -> some View {
-        NavigationLink(value: item.id) {
+        NavigationLink(value: LibraryPlace.item(item.id)) {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
         // A press picks the row then, and opens nothing.
@@ -412,6 +479,7 @@ struct ItemRow: View {
                     .lines(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let progress = item.shownProgress { ProgressLine(fraction: progress) }
+                KeptSign(item: item)
             }
         }
         .accessibilityElement(children: .combine)
@@ -440,7 +508,7 @@ struct UpNextStrip: View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(entries, id: \.rank) { entry in
-                    NavigationLink(value: entry.item.id) { card(entry) }
+                    NavigationLink(value: LibraryPlace.item(entry.item.id)) { card(entry) }
                         .buttonStyle(.plain)
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: 26))
                         .modifier(ItemMenu(item: entry.item, reason: entry.reason, file: file))

@@ -60,4 +60,6 @@ jobs:
           APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
           CONFIGURATION: ${{ inputs.app == 'production' && 'Release' || 'Debug' }}
           BUILD: ${{ github.run_number }}
+          # "on" once the App ID has Associated Domains (decision 1140).
+          APP_LINKS: ${{ vars.APP_LINKS }}
         run: bash apps/apple/scripts/testflight.sh

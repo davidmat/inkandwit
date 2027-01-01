@@ -2,11 +2,13 @@ import SwiftUI
 
 /// The Librarian: its Bulletin, Chat and the Encyclopedia, with a switch between them on top.
 struct LibrarianScreen: View {
+    @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
 
     var body: some View {
         @Bindable var librarian = librarian
-        NavigationStack {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[.librarian]) {
             Group {
                 switch librarian.place {
                 case .bulletin: BulletinView()

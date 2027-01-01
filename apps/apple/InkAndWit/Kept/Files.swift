@@ -4,22 +4,38 @@ import Foundation
 /// where its text is on its pages. They are the API's to give again, so they are in no backup.
 final class Files {
     static let room = 500 * 1024 * 1024
+    /// The pictures of texts, which have a room of their own.
+    let pictures: Pictures
     private let folder: URL
     private let room: Int
+    /// The recordings the member asked to keep, which have a room of their own.
+    let recordings: Recordings
 
-    init(folder: URL, room: Int = Files.room) {
+    init(folder: URL, room: Int = Files.room, recordings: Recordings, pictures: Pictures? = nil) {
         self.folder = folder
         self.room = room
+        self.recordings = recordings
+        self.pictures =
+            pictures
+            ?? Pictures(folder: folder.deletingLastPathComponent().appending(path: "\(folder.lastPathComponent)-pictures"))
     }
 
     static func open() -> Files {
-        Files(folder: URL.applicationSupportDirectory.appending(path: "Library/files"))
+        let library = URL.applicationSupportDirectory.appending(path: "Library")
+        return Files(
+            folder: library.appending(path: "files"),
+            recordings: Recordings(
+                folder: library.appending(path: "recordings"), downloads: SystemDownloads()))
     }
 
     /// For the tests and the demo library.
-    static func temporary(room: Int = Files.room) -> Files {
+    static func temporary(room: Int = Files.room, pictures: Pictures? = nil) -> Files {
         Files(
-            folder: URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)"), room: room)
+            folder: URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)"), room: room,
+            recordings: Recordings(
+                folder: URL.temporaryDirectory.appending(path: "recordings-\(UUID().uuidString)"),
+                downloads: StillDownloads()),
+            pictures: pictures)
     }
 
     /// The PDF of an item, kept with the text of this version: the places on its pages count in it.
@@ -52,13 +68,18 @@ final class Files {
         return place
     }
 
-    func clear() { try? FileManager.default.removeItem(at: folder) }
+    func clear() {
+        try? FileManager.default.removeItem(at: folder)
+        recordings.clear()
+        pictures.clear()
+    }
 
     /// Deletes the files of what is in the library no more.
     func only(_ isThere: (String) -> Bool) {
         for home in homes() where !isThere(home.lastPathComponent) {
             try? FileManager.default.removeItem(at: home)
         }
+        recordings.only(isThere)
     }
 
     private func makeRoom(for newest: URL) {
@@ -85,12 +106,12 @@ final class Files {
         "\(Int(version)).\(kind)"
     }
 
-    private func homes() -> [URL] {
+    func homes() -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
             ?? []
     }
 
-    private func size(of home: URL) -> Int {
+    func size(of home: URL) -> Int {
         let files = try? FileManager.default.contentsOfDirectory(
             at: home, includingPropertiesForKeys: [.fileSizeKey])
         return (files ?? []).reduce(0) { total, file in

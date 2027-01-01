@@ -321,8 +321,9 @@ export class Encyclopedia {
   async revisions(pageId: string): Promise<PageRevision[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT revision, cause, activity_id, created_at FROM page_revisions
-         WHERE user_id = ? AND page_id = ? ORDER BY revision DESC LIMIT 50`,
+        `SELECT r.revision, r.cause, r.activity_id, r.created_at, a.reason FROM page_revisions r
+         LEFT JOIN activities a ON a.id = r.activity_id AND a.user_id = r.user_id
+         WHERE r.user_id = ? AND r.page_id = ? ORDER BY r.revision DESC LIMIT 50`,
       )
       .bind(this.userId, pageId)
       .all<{
@@ -330,11 +331,13 @@ export class Encyclopedia {
         cause: PageRevision["cause"];
         activity_id: string | null;
         created_at: number;
+        reason: string | null;
       }>();
     return results.map((r) => ({
       revision: r.revision,
       cause: r.cause,
       activityId: r.activity_id,
+      reason: r.reason,
       createdAt: r.created_at,
     }));
   }

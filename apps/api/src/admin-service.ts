@@ -17,6 +17,7 @@ import type {
   AdminApi,
   AiSettings,
   Answer,
+  AppOldest,
   AuditPage,
   CreatedInvite,
   DeadLetters,
@@ -38,6 +39,7 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
@@ -88,6 +90,7 @@ import { portalJobs, runJobNow } from "./admin-jobs";
 import { portalSharedWork, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
+import { portalAppVersions, setOldestApp } from "./app-versions";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
@@ -657,6 +660,18 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setSignUp(this.env.DB, actor, input);
+    return isProblem(set) ? failed(set) : set;
+  }
+
+  async appVersions(token: string): Promise<Answer<PortalAppVersions>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalAppVersions(this.env.DB);
+  }
+
+  async setOldestApp(token: string, input: unknown): Promise<Answer<AppOldest | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setOldestApp(this.env.DB, actor, input);
     return isProblem(set) ? failed(set) : set;
   }
 

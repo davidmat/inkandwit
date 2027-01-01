@@ -89,16 +89,23 @@ What the keeper knows ([Backups and restores](backups.md), decision 1079). It sa
 
 **Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for those ten minutes. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
 
-Two more things are in the same list, told by the API in a line of its log with a fixed form (`logEvent`):
+Three more things are in the same list, told by the API in a line of its log with a fixed form (`logEvent`):
 
 - **`stage snapshot`** and the other stages: a save that failed for good at that stage through a fault of ours, such as a statement the database refused, a mistake in the program or a run that died (decision 1272). One of them opens an [alert](operations.md#alerts). A page's own failure, such as a bot check or a missing file, is never counted here.
 - **`web`**: an error the web app did not expect (decision 1273). The browser sends the error's class, the route as the router names it (`/items/$itemId`) and the built file with its line and column, for a signed-in member, at most five a visit. The keeper keeps about twenty different ones for each ten minutes and counts the rest as `other`, since a browser can send anything of the right form. The error's words stay in the browser, and the count does not say whose it was. To read such a line, build the web app at the commit that was live with `vite build --sourcemap`: the file has the same name.
+- **`iphone`**: what went wrong in the iPhone app (decision 1390, [iPhone app](apple-app.md#faults-and-a-version-that-is-too-old)): an answer it could not read, a text that stayed blank, a library on the phone it could not open, a change that was refused, a share that failed, a crash or a hang. The line says where by the app's own names and by the version and its build, `1.0 (12)`, so a fault that an update ended stops with the older build. It is held as the web app's is, opens no alert, and does not say whose phone it was.
 
 **More in Cloudflare** links to what the portal does not repeat, because Cloudflare shows it well: the API's Issues, its metrics (requests, failures, how long they took) and the logs of every Worker, where a question such as "the slowest routes" is a chart. All of it goes back seven days.
 
 An error a step of the schedule had is not in this list: **Background jobs** has it.
 
 **Work that failed** counts, by kind, the messages the queue gave up on (decision 1082). Each is sent again by itself one, six and twenty-four hours after it failed; one that failed every time waits here, and an [alert](operations.md#alerts) opens. **Send again** sends those of a kind again, at most a hundred at once, with a day of tries before them; do that once what was wrong is over. **Delete** drops them, and their work is not done. Both are in the audit log. All are deleted after 30 days. The page says neither whose they are nor what they are about.
+
+## iPhone app
+
+Which versions of the iPhone app members used in the last thirty days, with the last day of each and the most members on one day, and the oldest version the API still serves (decisions 1391 and 1392).
+
+Set the oldest version to end an app the API can no longer answer well. Type `1.2` for every build of it and later, or `1.2 (34)` for one build and later, which is what sets two TestFlight builds apart. An older app shows a page that asks for an update. What is on the phone can still be read there, and nothing its member changed is lost: it is sent after the update. Before you set it, make sure the newer version is in the App Store, and look at how many members are on older ones. Empty the field to serve every version again; the app goes on by itself, with no new sign-in. A change works everywhere within half a minute and is in the audit log. An app from before versions were told, shown as **Before versions were told**, is always served, because it has no such page.
 
 ## Integrations
 

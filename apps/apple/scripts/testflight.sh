@@ -40,16 +40,22 @@ run "The app was not archived" xcodebuild archive \
 # What the app may ask of the system is read from its signature, so it gets one by nobody that says it.
 app="$work/app.xcarchive/Products/Applications/InkAndWit.app"
 app_id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+web="$(plutil -extract InkWeb raw "$app/Info.plist")"
 say() {
   local bundle="$1" from="$2" asks="$work/asks.plist" id
   id="$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")"
-  sed -e "s/\$(INK_ID)/$app_id/g" -e "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" \
+  sed -e "s/\$(INK_ID)/$app_id/g" -e "s/\$(INK_WEB)/$web/g" -e "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" \
     -e 's/>development</>production</' "$root/Config/$from" >"$asks"
+  # Signing asks Apple for what is named here, and turns it on for the App ID. The links of the web
+  # app wait until the owner turned that on (decision 1140).
+  if [ "${APP_LINKS:-}" != on ] && grep -q associated-domains "$asks"; then
+    plutil -remove 'com\.apple\.developer\.associated-domains' "$asks"
+  fi
   plutil -insert application-identifier -string "$APPLE_TEAM_ID.$id" "$asks"
   plutil -insert 'com\.apple\.developer\.team-identifier' -string "$APPLE_TEAM_ID" "$asks"
   run "The app was not prepared for signing" codesign --force --sign - --entitlements "$asks" "$bundle"
 }
-say "$app/PlugIns/InkAndWitShare.appex" InkAndWit.entitlements
+say "$app/PlugIns/InkAndWitShare.appex" Share.entitlements
 say "$app" Push.entitlements
 
 # The staging app is for testers alone, which Apple is told, so that it can never be sent to the App

@@ -35,7 +35,7 @@ import {
   withDescription,
   withTranscript,
 } from "./body-media";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
@@ -988,16 +988,43 @@ export class Library {
     return { enrich: enrichment === "pending" };
   }
 
-  /** Sets the flags the owner controls: "not for publication" and "do not process". */
-  async update(itemId: string, update: ItemUpdate): Promise<Item | null> {
-    const item = await this.getItem(itemId);
-    if (!item) return null;
+  /**
+   * Sets the flags the owner controls: "not for publication" and "do not process". One that was set
+   * again after `made` stays as it is (decision 1430).
+   */
+  async update(itemId: string, update: ItemUpdate, made?: number): Promise<Item | null> {
     const at = now();
-    const fields = Object.fromEntries(
-      Object.entries(update).filter(([, value]) => value !== undefined),
-    ) as { notForPublication?: boolean; doNotProcess?: boolean };
-    await this.db.batch(this.itemUpdate(itemId, fields, at));
-    return { ...item, ...fields, updatedAt: at };
+    const setAt = made ?? at;
+    // The look at when it was set and the change are one statement, so of two at once the later
+    // choice stays whichever is written last.
+    const columns = {
+      notForPublication: "not_for_publication",
+      doNotProcess: "do_not_process",
+    };
+    const statements = (["notForPublication", "doNotProcess"] as const).flatMap((flag) => {
+      const value = update[flag];
+      if (value === undefined) return [];
+      const column = columns[flag];
+      return [
+        this.db
+          .prepare(
+            `UPDATE items SET ${column} = ?1, ${column}_set_at = ?2, updated_at = ?3
+             WHERE user_id = ?4 AND id = ?5 AND deleted_at IS NULL AND COALESCE(${column}_set_at, 0) <= ?2`,
+          )
+          .bind(value ? 1 : 0, setAt, at, this.userId, itemId),
+        changeRow(
+          this.db,
+          this.userId,
+          "item",
+          itemId,
+          { [flag]: value, updatedAt: at },
+          "upsert",
+          CHANGED_ROW,
+        ),
+      ];
+    });
+    if (statements.length > 0) await this.db.batch(statements);
+    return this.getItem(itemId);
   }
 
   /**

@@ -267,6 +267,6 @@ The web app installs as an app on the Mac's Dock, the iPhone's Home Screen and i
 
 ## Out of scope for version one
 
-Importers from other services, export, sharing and public pages, Safari and Firefox extensions, Android, X or YouTube API sync, GitHub stars, a newsletter email address, text-to-speech and other new renditions, related-items-while-browsing, learning the owner's writing voice, engagement tracking, billing and open sign-up.
+Importers from other services, export, sharing and public pages, Safari and Firefox extensions, Android, X or YouTube API sync, GitHub stars, a newsletter email address, text-to-speech by a model (the iPhone app reads with the phone's own voice, decision 1433) and other new renditions, related-items-while-browsing, learning the owner's writing voice, engagement tracking, billing and open sign-up.
 
 Lay groundwork for these where the data model already allows (renditions, source connectors, behaviour events), and build none of them.
