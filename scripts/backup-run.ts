@@ -35,7 +35,7 @@ export interface Start {
   params: Record<string, unknown>;
 }
 
-const RESTORES = ["test", "member", "files", "database"];
+const RESTORES = ["test", "member", "files", "database", "register"];
 
 /** The staging test account's name (docs/staging-testing.md). */
 export const TEST_ACCOUNT = "Claude (test)";
