@@ -1,13 +1,12 @@
-import type {
-  ConnectorInfo,
-  Entry,
-  EntryView,
-  ImportedSource,
-  Source,
-  SourceContent,
+import {
+  type ConnectorInfo,
+  type Entry,
+  type EntryView,
+  type ImportedSource,
+  MAX_ENTRIES_READ,
+  type Source,
 } from "@library/schema";
 import {
-  type FormEvent,
   type RefObject,
   useCallback,
   useEffect,
@@ -18,17 +17,30 @@ import {
   useState,
 } from "react";
 import { type Api, ApiError } from "./api";
+import { type EntryAct, EntryRow } from "./EntryRow";
+import { hasPlaceFor, merged, newIn, type Rows, reaches, withRow } from "./entry-list";
+import { libraryChanged, unreadChanged } from "./events";
 import { Icon } from "./Icon";
-import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
-import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
+import { forPage, isEscape, useShortcuts } from "./keys";
+import { Dialog, Empty, Failure, Loading, Menu, PageHeader, Said } from "./Layout";
+import { notify } from "./notify";
+import {
+  type ArticleActions,
+  PeriodicalsArticle,
+  SourceIcon,
+  sayEntrySaved,
+} from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
+import {
+  FolderDialog,
+  ImportReport,
+  SourceDialog,
+  type SourceEdit,
+  sourceName,
+  UnsubscribeDialog,
+} from "./SourceDialogs";
 import { SubscribeDialog } from "./Subscribe";
 import { usePageTitle } from "./title";
-import { Time } from "./when";
-
-function sourceName(source: Source): string {
-  return source.title ?? source.address;
-}
 
 function statusLine(source: Source): string {
   if (source.status === "pending") return "Checking for the first time…";
@@ -36,12 +48,26 @@ function statusLine(source: Source): string {
   return `${source.unreadCount} unread`;
 }
 
-/** How often the page looks again while a new source is being checked for the first time. */
+/**
+ * How soon the page looks again while a new source is being checked for the first time; each look
+ * waits twice as long as the one before, up to `LOOK_MS` (decision 1683).
+ */
 export const CHECK_POLL_MS = 3000;
-/** How long the page keeps looking while a check is still pending. */
-export const CHECK_POLL_LIMIT_MS = 2 * 60_000;
-/** After `r`, the list is read again once the checks had time to run. */
+/** How often an open page asks whether its sources have something new. */
+export const LOOK_MS = 60_000;
+/** After a check was asked for, the list is read again once it had time to run. */
 export const REFRESH_AFTER_MS = 4000;
+/** How many times that is done while some of the checks have not ended. */
+const REFRESH_ROUNDS = 3;
+/** A list is searched this long after the last key. */
+export const FIND_AFTER_MS = 300;
+/** A row this far from the window's ends is clear of the phone's bars. */
+const ROW_CLEAR = 96;
+/** An entry reached with the keyboard is read and marked once it was the open one this long. */
+export const SETTLE_MS = 200;
+/** The most one request lists, and the most requests that read a long list again. */
+const MOST_ROWS = 200;
+const MOST_ASKS = 5;
 /** Folders the owner collapsed, remembered on the device. */
 const COLLAPSED_KEY = "periodicals.collapsed";
 
@@ -51,32 +77,45 @@ const VIEWS: { view: EntryView; label: string }[] = [
   { view: "saved", label: "Saved" },
 ];
 
-const CONTENT_SETTINGS: { value: SourceContent; label: string; help: string }[] = [
-  {
-    value: "auto",
-    label: "Automatic",
-    help: "Whole posts open as the feed sends them; openings and links open as their page.",
-  },
-  { value: "feed", label: "Feed", help: "Always what the feed sends." },
-  { value: "page", label: "Full page", help: "Always the page, as Ink & Wit reads it." },
-];
-
-/** Keys that belong to fields, menus and dialogs, not to the reader. */
-function typing(event: KeyboardEvent) {
-  const target = event.target;
+/**
+ * Keys a player, a slider or a selection in the text uses itself (#911): with focus on a
+ * recording the arrows change its volume, and Shift with an arrow extends what is selected.
+ */
+function usedOnThePage(event: KeyboardEvent) {
   return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    (target instanceof HTMLElement && target.isContentEditable) ||
-    (target instanceof Element &&
-      !!target.closest(
-        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items",
-      ))
+    (event.shiftKey && event.key !== "A") ||
+    (event.target instanceof Element &&
+      !!event.target.closest("audio, video, summary, [role='slider']"))
   );
 }
+
+/** Names in the order a person looks for them, as the iPhone app lists them. */
+const byName = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+/** The sources whose entries a list shows. */
+function sourcesOf(list: Place, sources: Source[]): Source[] {
+  if (list.source) return sources.filter((s) => s.id === list.source);
+  if (list.folder) return sources.filter((s) => s.folder === list.folder);
+  return sources;
+}
+const unreadOf = (sources: Source[]) => sources.reduce((n, s) => n + s.unreadCount, 0);
+const pendingOf = (sources: Source[]) => sources.filter((s) => s.status === "pending").length;
+
+/** What Mark all as read takes: a source, a folder or everything, and how it is said. */
+interface Scope {
+  source?: string;
+  folder?: string;
+  title: string;
+  unread: number;
+}
+
+/** What scrolls the list: its pane, or the page where the list is the page. */
+const listScroller = (): Element | null =>
+  document.querySelector('.periodicals:not([data-panes="1"]) .feed-list') ??
+  document.scrollingElement;
+
+const newEntries = (n: number) => `${n} new ${n === 1 ? "entry" : "entries"}`;
 
 function readCollapsed(): string[] {
   try {
@@ -86,8 +125,6 @@ function readCollapsed(): string[] {
     return [];
   }
 }
-
-type SourceEdit = { source: Source; field: "title" | "folder" | "content" };
 
 /**
  * How many panes Feeds shows, from the width it has beside the sidebar (decision 786):
@@ -136,9 +173,15 @@ export function PeriodicalsPage({
 }: {
   api: Api;
   place: Place;
-  navigate: (href: string) => void;
+  /**
+   * `keepScroll` leaves the window where it is scrolled to: the page puts it right itself.
+   * `replace` makes no new step for the browser's back.
+   */
+  navigate: (href: string, options?: { keepScroll?: boolean; replace?: boolean }) => void;
 }) {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  /** Why the kinds of source could not be read: said where they are needed, in Subscribe. */
+  const [connectorsError, setConnectorsError] = useState<string | null>(null);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -150,8 +193,17 @@ export function PeriodicalsPage({
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [opened, setOpened] = useState<Entry | null>(null);
   const [editing, setEditing] = useState<SourceEdit | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
-  const [imported, setImported] = useState<ImportedSource[] | null>(null);
+  const [confirmAll, setConfirmAll] = useState<Scope | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<Source | null>(null);
+  const [imported, setImported] = useState<ImportedSource[] | "working" | null>(null);
+  const importing = useRef(false);
+  /** Entries the server has that the list on screen does not: offered, never put in by themselves. */
+  const [waiting, setWaiting] = useState<{ count: number; more: boolean } | null>(null);
+  /** Checks were asked for and the list is read again when they end. */
+  const [refreshing, setRefreshing] = useState(false);
+  /** The entry the keyboard moved to last: it is read once it has been the open one a moment. */
+  const [steppedTo, setSteppedTo] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>(readCollapsed);
   const importKind = useRef("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -164,10 +216,16 @@ export function PeriodicalsPage({
   const sourcesId = useId();
 
   // The list stays the same object while only the open entry changes.
-  const { source: listSource, folder: listFolder, view: listView } = place;
+  const { source: listSource, folder: listFolder, view: listView, q: listWords } = place;
   const list = useMemo<Place>(
-    () => ({ source: listSource, folder: listFolder, view: listView, entry: null }),
-    [listSource, listFolder, listView],
+    () => ({
+      source: listSource,
+      folder: listFolder,
+      view: listView,
+      entry: null,
+      ...(listWords ? { q: listWords } : {}),
+    }),
+    [listSource, listFolder, listView, listWords],
   );
 
   useEffect(() => rememberView(place.view), [place.view]);
@@ -192,102 +250,226 @@ export function PeriodicalsPage({
     }
   }, []);
 
-  const loadSources = useCallback(
-    () =>
-      api.sources().then((answer) => {
-        setSources(answer.sources);
-        setSourcesError(null);
-      }),
-    [api],
-  );
   const query = useMemo(
     () => ({
       view: list.view,
       ...(list.source ? { source: list.source } : {}),
       ...(list.folder ? { folder: list.folder } : {}),
+      ...(list.q ? { q: list.q } : {}),
     }),
     [list],
   );
   // When the list's first page was answered, by the server's clock: Mark all as read takes what
   // had arrived by then.
   const [loadedAt, setLoadedAt] = useState(0);
-  // The list on screen now: an answer for a list the owner has left is dropped.
+  // What is on screen now, for an answer that comes later: the list, its rows and the sources.
   const currentList = useRef(list);
   currentList.current = list;
+  const nowShown = useRef<Rows | null>(null);
+  nowShown.current = entries && entriesOf && sameList(entriesOf, list) ? { entries, next } : null;
+  const sourcesNow = useRef(sources);
+  sourcesNow.current = sources;
   // The next page being fetched: the button, its observer and j at the end can all ask for it.
   const loadingMore = useRef<string | null>(null);
-  // Bumped by each fresh load of the list: a next page asked for before a refresh belongs to the
-  // list the refresh replaced, and is dropped (#275).
+  // Bumped by each fresh load of the list, so that only the last one asked for is shown.
   const loads = useRef(0);
-  const loadEntries = useCallback(
-    async (before?: string) => {
-      if (before && loadingMore.current === before) return;
-      if (before) loadingMore.current = before;
-      const load = before ? loads.current : ++loads.current;
-      let page: Awaited<ReturnType<Api["entries"]>>;
-      try {
-        page = await api.entries({ ...query, ...(before ? { before } : {}) });
-      } finally {
-        if (before && loadingMore.current === before) loadingMore.current = null;
-      }
-      if (!sameList(currentList.current, list) || load !== loads.current) return;
-      if (!before) setLoadedAt(page.asOf ?? 0);
-      setEntries((shown) => {
-        if (!before || !shown) return page.entries;
-        const ids = new Set(shown.map((e) => e.id));
-        return [...shown, ...page.entries.filter((e) => !ids.has(e.id))];
-      });
+
+  const show = useCallback(
+    (rows: Rows) => {
+      setEntries(rows.entries);
+      setNext(rows.next);
       setEntriesOf(list);
-      setNext(page.next);
     },
-    [api, query, list],
+    [list],
   );
 
-  useEffect(() => {
-    void run(async () => {
-      const answer = await api.connectors();
-      setConnectors(answer.connectors);
+  /**
+   * Reads the list afresh. What is on screen stays: new entries go to their places among the rows
+   * (decision 1680). A list that was left asks for nothing and counts for nothing (#903).
+   * Answers how many entries are new.
+   */
+  const loadEntries = useCallback(async (): Promise<number> => {
+    if (!sameList(currentList.current, list)) return 0;
+    const load = ++loads.current;
+    const stale = () => !sameList(currentList.current, list) || load !== loads.current;
+    const had = nowShown.current?.entries ?? [];
+    const first = await api.entries({
+      ...query,
+      ...(had.length > 50 ? { limit: Math.min(had.length, MOST_ROWS) } : {}),
     });
+    const fresh: Rows = { entries: first.entries, next: first.next };
+    // As far down as the list on screen goes: a feed that is new has old entries too.
+    for (let asks = 1; asks < MOST_ASKS && !stale() && fresh.next; asks++) {
+      if (reaches(fresh, had)) break;
+      const more = await api.entries({ ...query, limit: MOST_ROWS, before: fresh.next });
+      fresh.entries = [...fresh.entries, ...more.entries];
+      fresh.next = more.next;
+    }
+    if (stale()) return 0;
+    const shown = nowShown.current;
+    setLoadedAt(first.asOf ?? 0);
+    setWaiting(null);
+    if (!shown?.entries.length) {
+      show(fresh);
+      return fresh.entries.length;
+    }
+    show(merged(shown.entries, shown.next, fresh));
+    return newIn(shown.entries, shown.next, fresh).length;
+  }, [api, query, list, show]);
+
+  /** The next page, under the rows; dropped when the list goes on from elsewhere by then (#275). */
+  const loadMore = useCallback(
+    async (before: string) => {
+      if (loadingMore.current === before) return;
+      loadingMore.current = before;
+      try {
+        const page = await api.entries({ ...query, before });
+        const shown = nowShown.current;
+        if (!sameList(currentList.current, list) || !shown || shown.next !== before) return;
+        const ids = new Set(shown.entries.map((e) => e.id));
+        show({
+          entries: [...shown.entries, ...page.entries.filter((e) => !ids.has(e.id))],
+          next: page.next,
+        });
+      } finally {
+        if (loadingMore.current === before) loadingMore.current = null;
+      }
+    },
+    [api, query, list, show],
+  );
+
+  /** Whether the server has entries the list on screen does not: they are offered above it. */
+  const lookForNew = useCallback(async () => {
+    if (list.view === "saved" || !nowShown.current) return;
+    // An empty list has no row to move: what came is shown.
+    if (!nowShown.current.entries.length) return void (await loadEntries());
+    const load = loads.current;
+    const fresh = await api.entries(query);
+    const shown = nowShown.current;
+    if (!sameList(currentList.current, list) || load !== loads.current || !shown) return;
+    const count = newIn(shown.entries, shown.next, fresh).length;
+    setWaiting(
+      count ? { count, more: fresh.next !== null && count === fresh.entries.length } : null,
+    );
+  }, [api, list, query, loadEntries]);
+
+  // What runs later (after a check, on a timer) uses the page as it is then, not as it was.
+  const latest = useRef({ loadEntries, lookForNew });
+  latest.current = { loadEntries, lookForNew };
+  const busy = useRef(false);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
+  /** Reads the subscriptions; when the list on screen has more unread, its new entries are found. */
+  const reads = useRef({ asked: 0, shown: 0, at: 0 });
+  const loadSources = useCallback(async () => {
+    const read = ++reads.current.asked;
+    reads.current.at = performance.now();
+    const { sources: now } = await api.sources();
+    if (read < reads.current.shown) return;
+    reads.current.shown = read;
+    const before = sourcesNow.current;
+    sourcesNow.current = now;
+    setSources(now);
+    setSourcesError(null);
+    if (!before || busy.current) return;
+    const unread = (all: Source[]) => unreadOf(sourcesOf(currentList.current, all));
+    if (unread(now) > unread(before) || pendingOf(now) < pendingOf(before))
+      latest.current.lookForNew().catch(() => {});
+  }, [api]);
+
+  // An open page shows what is new without a reload: it looks each minute and when its window is
+  // looked at again, and asks nothing while nobody sees it (decision 1681).
+  useEffect(() => {
+    const look = () => {
+      // The window's focus and its being seen again come together.
+      if (document.hidden || performance.now() - reads.current.at < 1000) return;
+      loadSources().catch(() => {});
+    };
+    const timer = setInterval(look, LOOK_MS);
+    window.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [loadSources]);
+
+  const loadConnectors = useCallback(() => {
+    setConnectorsError(null);
+    api.connectors().then(
+      (answer) => setConnectors(answer.connectors),
+      (e) => setConnectorsError((e as Error).message),
+    );
+  }, [api]);
+
+  useEffect(() => {
+    loadConnectors();
     loadSources().catch((e) => setSourcesError((e as Error).message));
-  }, [api, run, loadSources]);
+  }, [loadConnectors, loadSources]);
+
+  // The list as it was before it was searched, with where it was scrolled to: clearing the words
+  // brings it back as it stood (decision 1688).
+  const aside = useRef<{ list: Place; rows: Rows; top: number } | null>(null);
 
   // A new list starts again, so a failure shows in place of the entries.
   const firstEntries = useCallback(async () => {
     setEntriesError(null);
+    const kept = aside.current;
+    if (!list.q) aside.current = null;
+    if (kept && sameList(kept.list, list)) {
+      nowShown.current = kept.rows;
+      setWaiting(null);
+      show(kept.rows);
+      requestAnimationFrame(() => listScroller()?.scrollTo?.({ top: kept.top }));
+      await loadEntries().catch(() => {});
+      return;
+    }
     setEntries(null);
     setNext(null);
+    setWaiting(null);
+    nowShown.current = null;
     try {
       await loadEntries();
     } catch (e) {
       if (sameList(currentList.current, list)) setEntriesError((e as Error).message);
     }
-  }, [loadEntries, list]);
+  }, [loadEntries, list, show]);
   useEffect(() => {
     void firstEntries();
   }, [firstEntries]);
 
-  // A source being checked for the first time fills in on its own: look again until it is done.
-  const checking = sources?.some((s) => s.status === "pending") ?? false;
+  // A source being checked for the first time fills in on its own: the page looks again until it is
+  // done, less and less often, and from the start again whenever one of them ended.
+  const pending = pendingOf(sources ?? []);
   useEffect(() => {
-    if (!checking) return;
-    const started = Date.now();
-    const timer = setInterval(() => {
-      if (Date.now() - started > CHECK_POLL_LIMIT_MS) return clearInterval(timer);
-      void loadSources().catch(() => {});
-    }, CHECK_POLL_MS);
-    return () => clearInterval(timer);
-  }, [checking, loadSources]);
-  const wasChecking = useRef(false);
-  useEffect(() => {
-    if (wasChecking.current && !checking) void loadEntries().catch(() => {});
-    wasChecking.current = checking;
-  }, [checking, loadEntries]);
+    if (!pending) return;
+    let wait = CHECK_POLL_MS;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      if (!document.hidden) loadSources().catch(() => {});
+      wait = Math.min(wait * 2, LOOK_MS);
+      timer = setTimeout(look, wait);
+    };
+    timer = setTimeout(look, wait);
+    return () => clearTimeout(timer);
+  }, [pending, loadSources]);
 
   const byId = useMemo(() => new Map((sources ?? []).map((s) => [s.id, s])), [sources]);
   const shown = entries && entriesOf && sameList(entriesOf, list) ? entries : null;
 
   /** An entry changed: its row and the unread counts follow. */
   const changed = useCallback((entry: Entry, before?: Entry | null) => {
+    if (aside.current)
+      aside.current.rows.entries = aside.current.rows.entries.map((row) =>
+        row.id === entry.id ? entry : row,
+      );
     setEntries((rows) => rows?.map((row) => (row.id === entry.id ? entry : row)) ?? null);
     setOpened((open) => (open?.id === entry.id ? entry : open));
     const wasRead = before ? before.readAt !== null : null;
@@ -301,7 +483,6 @@ export function PeriodicalsPage({
               : s,
           ) ?? null,
       );
-      window.dispatchEvent(new Event("library:changed"));
     }
   }, []);
 
@@ -355,40 +536,66 @@ export function PeriodicalsPage({
       return;
     }
     if (!opened || opened.id !== openId || markedOpen.current === openId) return;
-    markedOpen.current = openId;
-    if (opened.readAt !== null) return;
-    const before = opened;
-    api.markEntryRead(openId, true).then(
-      (entry) => changed(entry, before),
-      () => {},
-    );
-  }, [api, openId, opened, changed]);
+    const mark = () => {
+      markedOpen.current = openId;
+      if (opened.readAt !== null) return;
+      api.markEntryRead(openId, true).then(
+        (entry) => changed(entry, opened),
+        () => {},
+      );
+    };
+    // One the keyboard only passed on its way was not read (decision 1685).
+    if (steppedTo !== openId) return mark();
+    const timer = setTimeout(mark, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [api, openId, opened, changed, steppedTo]);
+
+  // An entry opened by its address is in the list as well, in its place: the Unread list that
+  // comes back after a reload no longer holds it, and the steps need a before and an after (#902).
+  useEffect(() => {
+    if (!opened || opened.id !== openId || opened.state === "expired") return;
+    const shown = nowShown.current;
+    // A searched list holds what was found, and nothing else.
+    if (list.q || !entries || !shown) return;
+    if (shown.entries.some((row) => row.id === opened.id)) return;
+    const here =
+      (!list.source || opened.sourceId === list.source) &&
+      (!list.folder || byId.get(opened.sourceId)?.folder === list.folder) &&
+      (list.view !== "saved" || opened.state === "saved");
+    if (here && shown.entries.length && hasPlaceFor(shown.entries, shown.next, opened))
+      setEntries(withRow(shown.entries, opened));
+  }, [opened, openId, entries, list, byId]);
 
   const rows = shown ?? [];
   const at = openId ? rows.findIndex((e) => e.id === openId) : -1;
   const entryHref = useCallback((entry: Entry) => placeHref({ ...list, entry: entry.id }), [list]);
   const prev = at > 0 ? rows[at - 1] : undefined;
-  const nextRow = at >= 0 ? rows[at + 1] : openId ? undefined : rows[0];
+  // An entry whose place the list does not know (it is further down than what was loaded) goes on
+  // with the first row; with no list around it there is no step (decisions 901 and 1680).
+  const nextRow = at >= 0 ? rows[at + 1] : !openId || opened?.id === openId ? rows[0] : undefined;
 
   // Folders: each source has at most one; a folder exists while a source names it.
+  const inOrder = useMemo(
+    () => [...(sources ?? [])].sort((a, b) => byName(sourceName(a), sourceName(b))),
+    [sources],
+  );
   const folders = useMemo(() => {
     const named = new Map<string, Source[]>();
-    for (const source of sources ?? []) {
+    for (const source of inOrder) {
       if (!source.folder) continue;
       named.set(source.folder, [...(named.get(source.folder) ?? []), source]);
     }
-    return [...named.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [sources]);
-  const loose = (sources ?? []).filter((s) => !s.folder);
-  const total = (sources ?? []).reduce((n, s) => n + s.unreadCount, 0);
-  const unreadHere = list.source
-    ? (byId.get(list.source)?.unreadCount ?? 0)
-    : list.folder
-      ? (folders.find(([name]) => name === list.folder)?.[1] ?? []).reduce(
-          (n, s) => n + s.unreadCount,
-          0,
-        )
-      : total;
+    return [...named.entries()].sort(([a], [b]) => byName(a, b));
+  }, [inOrder]);
+  const loose = inOrder.filter((s) => !s.folder);
+  const total = unreadOf(inOrder);
+  // The sidebar's count is this page's own while it is open: no step asks the API for it (#913).
+  const known = sources !== null;
+  useEffect(() => {
+    if (known) unreadChanged(total);
+  }, [known, total]);
+  const here = sourcesOf(list, inOrder);
+  const unreadHere = unreadOf(here);
   const listTitle = list.source
     ? (() => {
         const source = byId.get(list.source);
@@ -420,49 +627,249 @@ export function PeriodicalsPage({
     loadedAt,
     rows.reduce((n, e) => Math.max(n, e.createdAt), 0),
   );
-  async function markAllRead() {
-    setConfirmAll(false);
+  const listScope: Scope = {
+    ...(list.source ? { source: list.source } : {}),
+    ...(list.folder ? { folder: list.folder } : {}),
+    title: listTitle,
+    unread: unreadHere,
+  };
+  /** At once, since it can be undone; only more than Undo can name is asked about first. */
+  function askMarkAll(scope: Scope) {
+    if (scope.unread === 0 || newest === 0) return;
+    if (scope.unread > MAX_ENTRIES_READ) setConfirmAll(scope);
+    else void markAllRead(scope);
+  }
+  async function markAllRead({ source, folder }: Scope) {
+    setConfirmAll(null);
     await run(async () => {
-      await api.markAllRead({
+      const { marked, ids } = await api.markAllRead({
         before: newest,
-        ...(list.source ? { source: list.source } : {}),
-        ...(list.folder ? { folder: list.folder } : {}),
+        ...(source ? { source } : {}),
+        ...(folder ? { folder } : {}),
       });
-      const at = Date.now();
-      setEntries(
-        (all) =>
-          all?.map((e) =>
-            e.readAt === null && e.createdAt <= newest ? { ...e, readAt: at } : e,
-          ) ?? null,
-      );
-      setOpened((open) =>
-        open && open.readAt === null && open.createdAt <= newest ? { ...open, readAt: at } : open,
+      const named = ids && new Set(ids);
+      showRead(
+        (e) =>
+          named
+            ? named.has(e.id)
+            : e.readAt === null &&
+              e.createdAt <= newest &&
+              (!source || e.sourceId === source) &&
+              (!folder || byId.get(e.sourceId)?.folder === folder),
+        true,
       );
       await loadSources();
-      window.dispatchEvent(new Event("library:changed"));
+      sayMarked(marked, ids ?? []);
     });
   }
 
-  const checkList = useCallback(() => {
-    const ids = list.source
-      ? [list.source]
-      : (sources ?? []).filter((s) => !list.folder || s.folder === list.folder).map((s) => s.id);
-    void run(async () => {
-      await Promise.all(ids.map((id) => api.checkSource(id)));
-      setTimeout(() => {
-        void loadSources().catch(() => {});
-        void loadEntries().catch(() => {});
-      }, REFRESH_AFTER_MS);
+  /** Shows rows, the open entry and the list behind a search as read or unread. */
+  function showRead(which: (entry: Entry) => boolean, read: boolean) {
+    const readAt = read ? Date.now() : null;
+    const marked = (e: Entry) => (which(e) ? { ...e, readAt } : e);
+    setEntries((all) => all?.map(marked) ?? null);
+    setOpened((open) => open && marked(open));
+    if (aside.current) aside.current.rows.entries = aside.current.rows.entries.map(marked);
+  }
+
+  /** Says how many were marked as read, with Undo where it is known which (decision 1687). */
+  function sayMarked(marked: number, ids: string[]) {
+    notify({
+      text: `${marked} ${marked === 1 ? "entry" : "entries"} marked as read`,
+      ...(ids.length
+        ? {
+            action: {
+              label: "Undo",
+              run: async () => {
+                await markThese(ids, false);
+                const back = new Set(ids);
+                showRead((e) => back.has(e.id), false);
+                await loadSources();
+                libraryChanged();
+              },
+            },
+          }
+        : {}),
     });
-  }, [api, list, sources, run, loadSources, loadEntries]);
+  }
+  async function markThese(ids: string[], read: boolean) {
+    for (let i = 0; i < ids.length; i += MAX_ENTRIES_READ)
+      await api.markTheseRead(ids.slice(i, i + MAX_ENTRIES_READ), read);
+  }
+
+  /** Marks the unread rows under one as read. */
+  async function markOlder(entry: Entry) {
+    const from = rows.findIndex((row) => row.id === entry.id);
+    const ids = rows.slice(from + 1).flatMap((row) => (row.readAt === null ? [row.id] : []));
+    if (from < 0 || !ids.length) return void notify({ text: "Nothing older here is unread" });
+    await markThese(ids, true);
+    const these = new Set(ids);
+    showRead((e) => these.has(e.id), true);
+    await loadSources();
+    sayMarked(ids.length, ids);
+  }
+
+  /** Takes a folder's sources out of it; Undo puts each back (decision 1689). */
+  async function takeApart(folder: string, members: Source[]) {
+    await api.updateFolder(folder, null);
+    if (list.folder === folder)
+      navigate(placeHref({ ...place, folder: null }), { keepScroll: true, replace: true });
+    await loadSources();
+    notify({
+      text: `${folder} was taken apart`,
+      action: {
+        label: "Undo",
+        run: async () => {
+          for (const { id } of members) await api.updateSource(id, { folder });
+          await loadSources();
+        },
+      },
+    });
+  }
+
+  // Finding in the list (decision 1688): the address holds the words, a moment after the last key.
+  const [words, setWords] = useState(list.q ?? "");
+  const [findOpen, setFindOpen] = useState(false);
+  const finding = findOpen || !!list.q;
+  const findButton = useRef<HTMLButtonElement>(null);
+  const sentWords = useRef(list.q ?? "");
+  const wordsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    // The browser's back, or another list: the field says what the address does.
+    const now = list.q ?? "";
+    if (now === sentWords.current) return;
+    sentWords.current = now;
+    setWords(now);
+  }, [list.q]);
+  useEffect(() => () => clearTimeout(wordsTimer.current), []);
+  function find(text: string) {
+    clearTimeout(wordsTimer.current);
+    const q = text.trim();
+    if (q === (list.q ?? "")) return;
+    if (!list.q && nowShown.current)
+      aside.current = { list, rows: nowShown.current, top: listScroller()?.scrollTop ?? 0 };
+    sentWords.current = q;
+    const { q: _, ...rest } = place;
+    navigate(placeHref(q ? { ...rest, q } : rest), { keepScroll: true, replace: true });
+  }
+  function typeWords(text: string) {
+    setWords(text);
+    clearTimeout(wordsTimer.current);
+    wordsTimer.current = setTimeout(() => findRef.current(text), FIND_AFTER_MS);
+  }
+  const findRef = useRef(find);
+  findRef.current = find;
+  function stopFinding() {
+    setWords("");
+    setFindOpen(false);
+    find("");
+    findButton.current?.focus();
+  }
+
+  /**
+   * Checks sources now and reads the list again when they were checked, as `r`, Refresh and a
+   * source's Check now do. One request asks for all of them, and a second press waits for the
+   * first to end (decision 1681).
+   */
+  async function check(scope: { source?: string; folder?: string }, named?: Source) {
+    if (busy.current) return;
+    busy.current = true;
+    setRefreshing(true);
+    const say = (text: string) => notify({ name: "feeds-check", text });
+    if (named) say(`Checking ${sourceName(named)}…`);
+    await run(async () => {
+      const before = new Map(sourcesNow.current?.map((s) => [s.id, s]));
+      const { sources: asked } = await api.checkSources(scope);
+      const ended = () =>
+        asked.every((id) => {
+          const now = sourcesNow.current?.find((s) => s.id === id);
+          return !now || now.lastCheckedAt !== before.get(id)?.lastCheckedAt;
+        });
+      let arrived = 0;
+      for (let round = 0; round < REFRESH_ROUNDS; round++) {
+        if (asked.length) await new Promise((resolve) => setTimeout(resolve, REFRESH_AFTER_MS));
+        if (left.current) return;
+        await loadSources();
+        arrived += await latest.current.loadEntries();
+        if (ended()) break;
+      }
+      if (!named) return void say(arrived ? newEntries(arrived) : "Nothing new");
+      const now = sourcesNow.current?.find((s) => s.id === named.id);
+      const more = (now?.unreadCount ?? 0) - named.unreadCount;
+      const name = sourceName(named);
+      say(
+        now?.status === "failing"
+          ? `${name} could not be read`
+          : more > 0
+            ? `${newEntries(more)} in ${name}`
+            : ended()
+              ? `Nothing new in ${name}`
+              : `${name} is still being checked`,
+      );
+    });
+    busy.current = false;
+    if (!left.current) setRefreshing(false);
+  }
+  const checkList = () =>
+    void check({
+      ...(list.source ? { source: list.source } : {}),
+      ...(list.folder ? { folder: list.folder } : {}),
+    });
+
+  /** Shows the entries that were offered, from the top of the list. */
+  async function showNew() {
+    await loadEntries();
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>(".entry-rows .item-title");
+      first?.focus({ preventScroll: true });
+      first?.closest("li")?.scrollIntoView?.({ block: "center" });
+    });
+  }
+
+  // With one pane the list and the entry are one page that scrolls, so the page keeps the list's
+  // place and puts it back (decision 1686): Back, Escape and the browser's own back lead to the row
+  // that was open. Focus goes with the reader: to the entry's title, and back to its row (#909).
+  const wasOpen = useRef(openId);
+  const listAt = useRef<number | null>(null);
+  const focusTitle = useRef(false);
+  // Read while the list is still drawn: once it gives way, the window has nowhere to be scrolled to.
+  if (panes === 1 && openId && wasOpen.current === null) listAt.current = window.scrollY;
+  useLayoutEffect(() => {
+    const last = wasOpen.current;
+    wasOpen.current = openId;
+    if (panes !== 1 || last === openId) return;
+    if (openId) {
+      // Next and Previous in the toolbar keep the focus: they are pressed again.
+      focusTitle.current = last === null || steppedTo === openId;
+      return;
+    }
+    window.scrollTo?.({ top: listAt.current ?? 0 });
+    listAt.current = null;
+    const row = document.querySelector<HTMLElement>(
+      `[data-entry="${CSS.escape(last ?? "")}"] .item-title`,
+    );
+    if (!row) return;
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < ROW_CLEAR || bottom > window.innerHeight - ROW_CLEAR)
+      row.scrollIntoView?.({ block: "center" });
+    row.focus({ preventScroll: true });
+  }, [openId, panes, steppedTo]);
+  useEffect(() => {
+    if (!focusTitle.current || !openId || opened?.id !== openId) return;
+    focusTitle.current = false;
+    document.querySelector<HTMLElement>(".feed-article-header h1")?.focus({ preventScroll: true });
+  }, [opened, openId]);
+  const backToList = () => navigate(placeHref(list), { keepScroll: true });
 
   // Feedbin's keys, on the Feeds screens only (decision 439): `/` and `n` stay the shell's.
   // The handler is replaced in a layout effect on every render, so it reads the latest rows from
   // the moment they are on screen; a passive effect left a gap where a key saw the rows before.
+  const keys = useShortcuts();
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
-      if (typing(event) || subscribing || editing || confirmAll || imported) return;
+      if (!forPage(event) || usedOnThePage(event)) return;
+      if (subscribing || editing || renaming || leaving || confirmAll || imported) return;
       const key = event.key;
       if (pickingSource) {
         if (key === "Escape") {
@@ -480,23 +887,26 @@ export function PeriodicalsPage({
         const target = forward ? nextRow : prev;
         // The arrows scroll the article when there is nowhere to go.
         if (!target) {
-          if (forward && next && at === rows.length - 1)
-            void run(() => loadEntries(next ?? undefined));
+          if (forward && next && at === rows.length - 1) void run(() => loadMore(next));
           return;
         }
         event.preventDefault();
+        setSteppedTo(target.id);
         navigate(entryHref(target));
-        // The list follows the open row.
-        requestAnimationFrame(() =>
-          document
-            .querySelector(`[data-entry="${CSS.escape(target.id)}"]`)
-            ?.scrollIntoView?.({ block: "nearest" }),
-        );
+        // The list and the focus follow the open row; where it is out of sight its title takes it.
+        requestAnimationFrame(() => {
+          const row = document.querySelector(`[data-entry="${CSS.escape(target.id)}"]`);
+          row?.scrollIntoView?.({ block: "nearest" });
+          if (panes > 1)
+            row?.querySelector<HTMLElement>(".item-title")?.focus({ preventScroll: true });
+        });
         return;
       }
+      // A key that is held down moves along the list, and does nothing else twice.
+      if (event.repeat) return;
       if (key === "A" && event.shiftKey) {
         event.preventDefault();
-        if (unreadHere > 0 && newest > 0) setConfirmAll(true);
+        if (!list.q) askMarkAll(listScope);
         return;
       }
       if (key === "r") {
@@ -508,7 +918,7 @@ export function PeriodicalsPage({
         // With one pane the article is its own screen: Escape goes back to the list.
         if (panes === 1) {
           event.preventDefault();
-          navigate(placeHref(list));
+          backToList();
         }
         return;
       }
@@ -521,6 +931,24 @@ export function PeriodicalsPage({
       article.current[action]();
     };
   });
+  const actRef = useRef<(act: EntryAct, entry: Entry) => void>(() => {});
+  useLayoutEffect(() => {
+    actRef.current = (act, entry) =>
+      void run(async () => {
+        if (act === "older") return markOlder(entry);
+        if (act === "read") {
+          // Read by hand: an open entry marked unread stays so.
+          changed(await api.markEntryRead(entry.id, entry.readAt === null), entry);
+          return;
+        }
+        const saved = await api.saveEntry(entry.id);
+        changed(saved.entry, entry);
+        window.dispatchEvent(new Event("library:saved"));
+        sayEntrySaved(saved.itemId);
+      });
+  });
+  const onAct = useCallback((act: EntryAct, entry: Entry) => actRef.current(act, entry), []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => onKeyRef.current(event);
     document.addEventListener("keydown", onKey);
@@ -530,6 +958,7 @@ export function PeriodicalsPage({
   const lists = connectors.filter((c) => c.listFormat);
   const askToSubscribe = () => {
     setError(null);
+    if (!connectors.length) loadConnectors();
     setSubscribing(true);
   };
   /** Opens the file picker for one kind of list (an OPML file, for feeds). */
@@ -552,11 +981,16 @@ export function PeriodicalsPage({
   const offers = openId !== null || (sources === null ? before === false : !none);
 
   async function importFile(file: File) {
+    if (importing.current) return;
+    importing.current = true;
+    setImported("working");
     await run(async () => {
       const report = await api.importSources(importKind.current, file);
       setImported(report.sources);
       await loadSources();
     });
+    importing.current = false;
+    setImported((shown) => (shown === "working" ? null : shown));
   }
 
   async function exportList(kindToExport: string) {
@@ -574,16 +1008,27 @@ export function PeriodicalsPage({
   }
 
   async function unsubscribe(source: Source) {
-    await run(async () => {
-      await api.unsubscribe(source.id);
-      if (list.source === source.id) navigate(placeHref({ ...list, source: null, entry: null }));
-      await loadSources();
-      await loadEntries();
-    });
+    await api.unsubscribe(source.id);
+    setLeaving(null);
+    const elsewhere = list.source === source.id;
+    if (elsewhere)
+      navigate(placeHref({ source: null, folder: null, view: list.view, entry: null }));
+    else if (opened?.sourceId === source.id) backToList();
+    // Its rows and its line go at once; nothing is asked of a source that is gone (#903).
+    setEntries((rows) => rows?.filter((row) => row.sourceId !== source.id) ?? null);
+    setSources((all) => all?.filter((s) => s.id !== source.id) ?? null);
+    notify({ text: `Unsubscribed from ${sourceName(source)}` });
+    requestAnimationFrame(() =>
+      (
+        document.querySelector<HTMLElement>(".feed-sources .source-pick") ?? sourcesToggle.current
+      )?.focus(),
+    );
+    await run(loadSources);
+    if (!elsewhere) await latest.current.loadEntries().catch(() => {});
   }
 
   const sourceRow = (source: Source) => {
-    const href = placeHref({ ...list, source: source.id, folder: null, entry: null });
+    const href = placeHref({ source: source.id, folder: null, view: list.view, entry: null });
     const current = list.source === source.id;
     return (
       <li key={source.id} className={current ? "current" : undefined}>
@@ -624,18 +1069,18 @@ export function PeriodicalsPage({
           <button type="button" onClick={() => setEditing({ source, field: "content" })}>
             Content…
           </button>
-          <button type="button" onClick={() => void run(() => api.checkSource(source.id))}>
+          <button type="button" onClick={() => void check({ source: source.id }, source)}>
             Check now
           </button>
-          <button type="button" className="danger" onClick={() => void unsubscribe(source)}>
-            Unsubscribe
+          <button type="button" className="danger" onClick={() => setLeaving(source)}>
+            Unsubscribe…
           </button>
         </Menu>
       </li>
     );
   };
 
-  const allHref = placeHref({ ...list, source: null, folder: null, entry: null });
+  const allHref = placeHref({ source: null, folder: null, view: list.view, entry: null });
 
   const sourcesPane = (
     // A click on a source closes the sources where they share the list's pane, also on the list
@@ -687,12 +1132,33 @@ export function PeriodicalsPage({
                   </button>
                   <a
                     className="source-pick"
-                    href={placeHref({ ...list, source: null, folder, entry: null })}
+                    href={placeHref({ source: null, folder, view: list.view, entry: null })}
                     aria-current={current ? "page" : undefined}
                   >
                     <span className="source-name">{folder}</span>
                     {count > 0 ? <Count n={count} /> : null}
                   </a>
+                  <Menu label={`More for ${folder}`}>
+                    <button type="button" onClick={() => setRenaming(folder)}>
+                      Rename…
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void run(() => takeApart(folder, members))}
+                    >
+                      Take apart
+                    </button>
+                    <button
+                      type="button"
+                      disabled={count === 0 || newest === 0}
+                      onClick={() => askMarkAll({ folder, title: folder, unread: count })}
+                    >
+                      Mark all as read
+                    </button>
+                    <button type="button" onClick={() => void check({ folder })}>
+                      Check now
+                    </button>
+                  </Menu>
                 </div>
                 {open ? (
                   <ul className="source-list nested" aria-label={folder}>
@@ -708,22 +1174,26 @@ export function PeriodicalsPage({
     </nav>
   );
 
-  const emptyList =
-    checking && list.view !== "saved" ? (
-      <Empty>A new subscription is being read. Its entries appear here in a moment.</Empty>
-    ) : list.view === "unread" ? (
-      <Empty>
-        You have read everything.{" "}
-        <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries
-        leave 30 days after they arrive unless you save them.
-      </Empty>
-    ) : list.view === "saved" ? (
-      <Empty>Nothing saved from here yet. Saved entries become items in your library.</Empty>
-    ) : list.source ? (
-      <Empty>No entries from this source yet. New ones appear here after its next check.</Empty>
-    ) : (
-      <Empty>No entries yet. New ones appear here after the next check.</Empty>
-    );
+  const emptyList = list.q ? (
+    <Empty>
+      Nothing here holds “{list.q}” in its title or source. What you saved is in{" "}
+      <a href={`/search?q=${encodeURIComponent(list.q)}`}>Search</a>.
+    </Empty>
+  ) : pendingOf(here) && list.view !== "saved" ? (
+    <Empty>A new subscription is being read. Its entries appear here in a moment.</Empty>
+  ) : list.view === "unread" ? (
+    <Empty>
+      You have read everything.{" "}
+      <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries leave
+      30 days after they arrive unless you save them.
+    </Empty>
+  ) : list.view === "saved" ? (
+    <Empty>Nothing saved from here yet. Saved entries become items in your library.</Empty>
+  ) : list.source ? (
+    <Empty>No entries from this source yet. New ones appear here after its next check.</Empty>
+  ) : (
+    <Empty>No entries yet. New ones appear here after the next check.</Empty>
+  );
 
   const listPane = (
     <div className="feed-list">
@@ -747,33 +1217,94 @@ export function PeriodicalsPage({
           <h2>{listTitle}</h2>
         )}
         {pickingSource ? null : (
-          <button
-            type="button"
-            className="small"
-            disabled={unreadHere === 0 || newest === 0}
-            onClick={() => setConfirmAll(true)}
-          >
-            Mark all as read
-          </button>
+          <div className="feed-list-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Check for new entries"
+              title="Check for new entries"
+              aria-keyshortcuts={keys ? "r" : undefined}
+              aria-busy={refreshing}
+              disabled={refreshing}
+              onClick={checkList}
+            >
+              <Icon name="refresh" size={18} />
+            </button>
+            {/* It takes the whole list, which a searched one does not show. */}
+            {list.q ? null : (
+              <button
+                type="button"
+                className="small"
+                disabled={unreadHere === 0 || newest === 0}
+                onClick={() => askMarkAll(listScope)}
+              >
+                Mark all as read
+              </button>
+            )}
+          </div>
         )}
       </div>
       {pickingSource ? sourcesPane : null}
       {/* The entries stay in the page while a source is picked, so the list keeps its place. */}
       <div className="feed-entries" hidden={pickingSource}>
-        <nav className="view-tabs" aria-label="Entry views">
-          {VIEWS.map((v) => (
-            <a
-              key={v.view}
-              href={placeHref({ ...list, view: v.view, entry: null })}
-              aria-current={v.view === list.view ? "page" : undefined}
-            >
-              {v.label}
-              {v.view === "unread" && unreadHere > 0 ? (
-                <span className="count"> {unreadHere}</span>
-              ) : null}
-            </a>
-          ))}
-        </nav>
+        <div className="feed-views">
+          <nav className="view-tabs" aria-label="Entry views">
+            {VIEWS.map((v) => (
+              <a
+                key={v.view}
+                href={placeHref({ ...list, view: v.view, entry: null })}
+                aria-current={v.view === list.view ? "page" : undefined}
+              >
+                {v.label}
+                {v.view === "unread" && unreadHere > 0 ? (
+                  <span className="count"> {unreadHere}</span>
+                ) : null}
+              </a>
+            ))}
+          </nav>
+          <button
+            ref={findButton}
+            type="button"
+            className="icon-button"
+            aria-label={`Find in ${listTitle}`}
+            title="Find in this list"
+            aria-expanded={finding}
+            onClick={() => (finding ? stopFinding() : setFindOpen(true))}
+          >
+            <Icon name="search" size={18} />
+          </button>
+        </div>
+        {finding ? (
+          <search className="feed-find">
+            <label>
+              <span className="visually-hidden">Find in {listTitle}</span>
+              <input
+                // biome-ignore lint/a11y/noAutofocus: it was asked for with the button beside it.
+                autoFocus={findOpen}
+                type="search"
+                placeholder="Words of a title or a source"
+                maxLength={200}
+                autoComplete="off"
+                enterKeyHint="search"
+                value={words}
+                onChange={(event) => typeWords(event.target.value)}
+                onKeyDown={(event) => {
+                  if (!isEscape(event.nativeEvent)) return;
+                  event.preventDefault();
+                  stopFinding();
+                }}
+              />
+            </label>
+          </search>
+        ) : null}
+        {/* In the page before it has words, so a screen reader hears them. */}
+        <div role="status" className="new-entries">
+          {waiting && shown ? (
+            <button type="button" onClick={() => void run(showNew)}>
+              {waiting.more ? `More than ${newEntries(waiting.count)}` : newEntries(waiting.count)}
+            </button>
+          ) : null}
+        </div>
         {shown === null ? (
           entriesError ? (
             <Failure message={entriesError} onRetry={() => void firstEntries()} />
@@ -786,44 +1317,21 @@ export function PeriodicalsPage({
           <ul aria-label="Entries" className="entry-rows">
             {shown.map((entry) => {
               const source = byId.get(entry.sourceId);
-              const name = source ? sourceName(source) : (entry.sourceTitle ?? "");
-              const unread = entry.readAt === null;
-              const current = entry.id === openId;
               return (
-                <li
+                <EntryRow
                   key={entry.id}
-                  data-entry={entry.id}
-                  className={[
-                    "entry-row",
-                    unread ? "unread" : "read",
-                    current ? "current" : "",
-                  ].join(" ")}
-                >
-                  <small className="meta">
-                    <SourceIcon url={source?.iconUrl ?? null} name={name} />
-                    <span className="entry-source">{name}</span>
-                    <Time className="entry-age" at={entry.publishedAt ?? entry.createdAt} />
-                  </small>
-                  <a
-                    className="item-title"
-                    href={entryHref(entry)}
-                    aria-current={current ? "true" : undefined}
-                  >
-                    {unread ? (
-                      <span className="unread-dot">
-                        <span className="visually-hidden">Unread: </span>
-                      </span>
-                    ) : null}
-                    {entry.title ?? entry.url}
-                  </a>
-                  {entry.summary ? <p className="summary">{entry.summary}</p> : null}
-                  {entry.state === "saved" ? <small className="entry-saved">Saved</small> : null}
-                </li>
+                  entry={entry}
+                  href={entryHref(entry)}
+                  current={entry.id === openId}
+                  source={source ? sourceName(source) : (entry.sourceTitle ?? "")}
+                  iconUrl={source?.iconUrl ?? null}
+                  onAct={onAct}
+                />
               );
             })}
           </ul>
         )}
-        {next && shown ? <MoreRows onMore={() => void run(() => loadEntries(next))} /> : null}
+        {next && shown ? <MoreRows onMore={() => void run(() => loadMore(next))} /> : null}
       </div>
     </div>
   );
@@ -841,6 +1349,8 @@ export function PeriodicalsPage({
       actions={article}
       onEntry={(entry) => changed(entry, opened)}
       onePane={panes === 1}
+      wait={steppedTo === openId ? SETTLE_MS : 0}
+      onBack={backToList}
       navigate={navigate}
       entryError={openError}
       onRetryEntry={() => setOpenAttempt((n) => n + 1)}
@@ -915,13 +1425,27 @@ export function PeriodicalsPage({
           if (file) void importFile(file);
         }}
       />
-      {error && !subscribing && !editing ? <p role="alert">{error}</p> : null}
+      {subscribing || editing || renaming ? null : <Said message={error} />}
       {subscribing ? (
         <SubscribeDialog
           api={api}
           connectors={connectors}
+          problem={connectors.length ? null : connectorsError}
+          onRetry={loadConnectors}
           onClose={() => setSubscribing(false)}
+          sources={sources ?? []}
           onSubscribed={loadSources}
+          onShow={(id) =>
+            navigate(
+              placeHref({
+                source: id,
+                folder: null,
+                // Nothing of a new source is saved yet.
+                view: list.view === "saved" ? "unread" : list.view,
+                entry: null,
+              }),
+            )
+          }
         />
       ) : null}
       {editingSource && editing ? (
@@ -938,25 +1462,60 @@ export function PeriodicalsPage({
           }}
         />
       ) : null}
+      {renaming ? (
+        <FolderDialog
+          folder={renaming}
+          folders={folders.map(([name]) => name)}
+          onClose={() => setRenaming(null)}
+          onSave={async (name) => {
+            await api.updateFolder(renaming, name);
+            setRenaming(null);
+            setSources(
+              (all) =>
+                all?.map((s) => (s.folder === renaming ? { ...s, folder: name } : s)) ?? null,
+            );
+            if (collapsed.includes(renaming) && !collapsed.includes(name)) toggleFolder(name);
+            if (list.folder === renaming)
+              navigate(placeHref({ ...place, folder: name }), { keepScroll: true, replace: true });
+            await loadSources();
+          }}
+        />
+      ) : null}
       {confirmAll ? (
-        <Dialog title="Mark all as read" onClose={() => setConfirmAll(false)}>
+        <Dialog title="Mark all as read" onClose={() => setConfirmAll(null)}>
           <div className="stack-form">
             <p>
-              Mark {unreadHere} {unreadHere === 1 ? "entry" : "entries"} in {listTitle} as read?
-              Entries that arrive from now on stay unread.
+              Mark {confirmAll.unread} entries in {confirmAll.title} as read? That many cannot be
+              undone. Entries that arrive from now on stay unread.
             </p>
             <div className="page-actions">
-              <button type="button" onClick={() => setConfirmAll(false)}>
+              <button type="button" onClick={() => setConfirmAll(null)}>
                 Cancel
               </button>
-              <button type="button" className="primary" onClick={() => void markAllRead()}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void markAllRead(confirmAll)}
+              >
                 Mark as read
               </button>
             </div>
           </div>
         </Dialog>
       ) : null}
-      {imported ? <ImportReport sources={imported} onClose={() => setImported(null)} /> : null}
+      {leaving ? (
+        <UnsubscribeDialog
+          source={leaving}
+          onClose={() => setLeaving(null)}
+          onUnsubscribe={() => unsubscribe(leaving)}
+        />
+      ) : null}
+      {imported ? (
+        <ImportReport
+          sources={imported === "working" ? null : imported}
+          onClose={() => setImported(null)}
+        />
+      ) : null}
 
       {down ? (
         // Nothing of Feeds could be loaded: said once, where its panes would be, with one
@@ -1028,145 +1587,5 @@ function MoreRows({ onMore }: { onMore: () => void }) {
     <button ref={button} type="button" className="more-rows" onClick={onMore}>
       More entries
     </button>
-  );
-}
-
-/** Rename, folder or content setting of one source. */
-function SourceDialog({
-  source,
-  field,
-  folders,
-  onClose,
-  onSave,
-}: {
-  source: Source;
-  field: SourceEdit["field"];
-  folders: string[];
-  onClose: () => void;
-  onSave: (update: {
-    title?: string | null;
-    folder?: string | null;
-    content?: SourceContent;
-  }) => Promise<void>;
-}) {
-  const [title, setTitle] = useState(source.title === source.feedTitle ? "" : (source.title ?? ""));
-  const [folder, setFolder] = useState(source.folder ?? "");
-  const [content, setContent] = useState<SourceContent>(source.content);
-  const [error, setError] = useState<string | null>(null);
-  const name = sourceName(source);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    try {
-      setError(null);
-      if (field === "title") await onSave({ title: title.trim() || null });
-      else if (field === "folder") await onSave({ folder: folder.trim() || null });
-      else await onSave({ content });
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  const heading =
-    field === "title" ? `Rename ${name}` : field === "folder" ? `Folder for ${name}` : name;
-  return (
-    <Dialog title={heading} onClose={onClose}>
-      <form className="stack-form" onSubmit={submit} aria-label={heading}>
-        {field === "title" ? (
-          <label>
-            Name
-            <input
-              type="text"
-              maxLength={200}
-              value={title}
-              placeholder={source.feedTitle ?? source.address}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <small>Leave it empty to use the feed's own title.</small>
-          </label>
-        ) : field === "folder" ? (
-          <label>
-            Folder
-            <input
-              type="text"
-              maxLength={100}
-              list="periodicals-folders"
-              value={folder}
-              onChange={(e) => setFolder(e.target.value)}
-            />
-            <datalist id="periodicals-folders">
-              {folders.map((f) => (
-                <option key={f} value={f} />
-              ))}
-            </datalist>
-            <small>A source is in one folder at most. Leave it empty to take it out.</small>
-          </label>
-        ) : (
-          <fieldset className="choice-list">
-            <legend>Open entries as</legend>
-            {CONTENT_SETTINGS.map((option) => (
-              <label key={option.value}>
-                <input
-                  type="radio"
-                  name="content"
-                  value={option.value}
-                  checked={content === option.value}
-                  onChange={() => setContent(option.value)}
-                />
-                <span>
-                  <strong>{option.label}</strong> <small>{option.help}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {error ? <p role="alert">{error}</p> : null}
-        <div className="page-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary">
-            Save
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-const OUTCOME: Record<ImportedSource["outcome"], string> = {
-  added: "Added",
-  subscribed: "Already subscribed",
-  refused: "Not added",
-};
-
-/** What an import did, per source in the file. */
-function ImportReport({ sources, onClose }: { sources: ImportedSource[]; onClose: () => void }) {
-  const added = sources.filter((s) => s.outcome === "added").length;
-  return (
-    <Dialog title="Import" onClose={onClose}>
-      <div className="stack-form">
-        <p role="status">
-          {added} of {sources.length} {sources.length === 1 ? "subscription" : "subscriptions"}{" "}
-          added. New ones fill in after their first check.
-        </p>
-        <ul className="import-report" aria-label="Imported subscriptions">
-          {sources.map((s) => (
-            <li key={s.address}>
-              <span className="grow">{s.title ?? s.address}</span>
-              <small className={s.outcome === "refused" ? "refused" : undefined}>
-                {OUTCOME[s.outcome]}
-                {s.reason ? `: ${s.reason}` : ""}
-              </small>
-            </li>
-          ))}
-        </ul>
-        <div className="page-actions">
-          <button type="button" className="primary" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </div>
-    </Dialog>
   );
 }

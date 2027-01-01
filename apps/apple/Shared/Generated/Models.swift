@@ -62,6 +62,7 @@ nonisolated struct Activity: Codable, Hashable, Sendable, Identifiable {
     var reason: String
     var undoneAt: Double?
     var createdAt: Double
+    var there: Bool?
 }
 
 nonisolated struct ActivityList: Codable, Hashable, Sendable {
@@ -619,6 +620,7 @@ nonisolated struct Entry: Codable, Hashable, Sendable, Identifiable {
     var expiresAt: Double
     var createdAt: Double
     var updatedAt: Double
+    var sortAt: Double?
 }
 
 nonisolated struct EntryContent: Codable, Hashable, Sendable {
@@ -1129,6 +1131,7 @@ nonisolated struct Page: Codable, Hashable, Sendable, Identifiable {
     var item: Item?
     var topicItems: [Item]
     var mergedInto: String?
+    var mergedIntoTitle: String?
     var generatedAt: Double?
     var createdAt: Double
 }
@@ -1206,6 +1209,7 @@ nonisolated struct PageRevision: Codable, Hashable, Sendable {
     var cause: PageRevisionCause
     var activityId: String?
     var reason: String?
+    var undone: Bool?
     var createdAt: Double
 }
 
@@ -1390,6 +1394,7 @@ nonisolated struct SaveResponse: Codable, Hashable, Sendable, Identifiable {
     var type: ItemType
     var status: ItemStatus
     var shelf: Shelf?
+    var keptBefore: Bool?
 }
 
 nonisolated struct SearchKind: RawRepresentable, Codable, Hashable, Sendable {
@@ -1594,6 +1599,7 @@ nonisolated struct Topic: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
 }
 
 nonisolated struct TopicList: Codable, Hashable, Sendable {
@@ -1604,6 +1610,7 @@ nonisolated struct TopicListTopics: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
     var items: Int
 }
 

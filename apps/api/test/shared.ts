@@ -36,6 +36,10 @@ export class StandInShared implements SharedWorkApi {
     else this.kept.set(place, { value, sources: new Set([source]) });
     return true;
   }
+  async drop(kind: SharedKind, key: string): Promise<void> {
+    this.#call("drop", kind, key);
+    this.kept.delete(`${kind}/${key}`);
+  }
   async remove(source: string): Promise<number> {
     this.#call("remove", null, source);
     this.gone.add(source);
@@ -50,6 +54,12 @@ export class StandInShared implements SharedWorkApi {
   async allow(source: string): Promise<void> {
     this.#call("allow", null, source);
     this.gone.delete(source);
+  }
+  async removeAll(sources: string[]): Promise<number> {
+    this.#call("removeAll", null, sources.join());
+    let gone = 0;
+    for (const source of sources) gone += await this.remove(source);
+    return gone;
   }
   async removed(source: string): Promise<boolean> {
     if (this.away) throw new Error("the shared work Worker is away");

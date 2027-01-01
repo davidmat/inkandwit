@@ -1,8 +1,9 @@
 import { useContext, useState } from "react";
 import { Account } from "./account";
 import type { Api } from "./api";
+import { SIGNED_IN } from "./events";
 import { continueTo } from "./Home";
-import { PageHeader } from "./Layout";
+import { PageHeader, Said } from "./Layout";
 
 /**
  * The page's title where the shell is around it (decision 910). Signed out, the card's lockup
@@ -56,7 +57,7 @@ export function Confirm({
           try {
             await api.signIn({ verifyUser: true });
             // The shell loads the account again on this event, as after any sign-in.
-            window.dispatchEvent(new Event("library:signed-in"));
+            window.dispatchEvent(new Event(SIGNED_IN));
             navigate(next);
           } catch (e) {
             setError((e as Error).message);
@@ -66,7 +67,7 @@ export function Confirm({
       >
         Confirm with your passkey
       </button>
-      {error && <p role="alert">{error}</p>}
+      <Said message={error} />
     </section>
   );
 }

@@ -4,6 +4,7 @@
  * (`./openapi.ts`), `packages/api-client` is generated from that document, and a test in the API
  * fails when a route is served that this list does not name, or named here and not served.
  */
+
 import type { z } from "zod";
 import {
   AccountEmail,
@@ -38,6 +39,7 @@ import {
   SyncQuery,
   UploadQuery,
 } from "./api";
+import { AssistantCards, AssistantPage } from "./assistant";
 import {
   CommentReply,
   CreateComment,
@@ -96,6 +98,7 @@ import {
   AppSession,
   AppSignInCode,
   AskDataRequest,
+  AssistantConnections,
   ChangePage,
   Collection,
   CollectionDetail,
@@ -139,6 +142,7 @@ import {
   UpNext,
 } from "./library";
 import {
+  CheckSources,
   ConnectorList,
   EntriesRead,
   Entry,
@@ -147,6 +151,8 @@ import {
   EntryList,
   EntryQuery,
   EntrySaved,
+  FolderUpdate,
+  FolderUpdated,
   LinkCheckRequest,
   LinkChecks,
   MarkedRead,
@@ -156,6 +162,7 @@ import {
   SourceImport,
   SourceList,
   SourceListQuery,
+  SourcesChecked,
   SourceUpdate,
   Subscribe,
 } from "./periodicals";
@@ -171,6 +178,7 @@ import {
 import { NewPushApp, NewPushDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "./push";
 import {
   WebMcpAsk,
+  WebMcpCards,
   WebMcpComment,
   WebMcpCommented,
   WebMcpHighlight,
@@ -957,6 +965,23 @@ export const CONTRACT: Operation[] = [
     response: SourceDiscovery,
   }),
   op({
+    id: "updateFolder",
+    method: "post",
+    path: "/sources/folder",
+    summary: "Renames a folder of sources, or takes it apart",
+    body: FolderUpdate,
+    response: FolderUpdated,
+  }),
+  op({
+    id: "checkSources",
+    method: "post",
+    path: "/sources/check",
+    summary: "Checks a source, a folder's sources or all of them now",
+    body: CheckSources,
+    status: 202,
+    response: SourcesChecked,
+  }),
+  op({
     id: "importSources",
     method: "post",
     path: "/sources/import",
@@ -1264,6 +1289,20 @@ export const CONTRACT: Operation[] = [
     response: ExtensionConnections,
   }),
   op({
+    id: "assistantConnections",
+    method: "get",
+    path: "/membership/assistants",
+    summary: "The assistants connected to the account, newest first",
+    response: AssistantConnections,
+  }),
+  op({
+    id: "disconnectAssistant",
+    method: "delete",
+    path: "/membership/assistants/{id}",
+    summary: "Disconnects one of the account's assistants: its next call is refused",
+    response: AssistantConnections,
+  }),
+  op({
     id: "myInvites",
     method: "get",
     path: "/invites",
@@ -1483,6 +1522,21 @@ export const CONTRACT: Operation[] = [
     body: WebMcpComment,
     status: 201,
     response: WebMcpCommented,
+  }),
+  op({
+    id: "webmcpPage",
+    method: "get",
+    path: "/webmcp/pages/{id}",
+    summary: "An Encyclopedia page and what its marks point at, for the browser's agent",
+    response: AssistantPage,
+  }),
+  op({
+    id: "webmcpBulletin",
+    method: "get",
+    path: "/webmcp/bulletin",
+    summary: "The Bulletin's cards the browser's agent may read",
+    query: WebMcpCards,
+    response: AssistantCards,
   }),
   op({
     id: "webmcpAsk",

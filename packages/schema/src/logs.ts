@@ -26,7 +26,14 @@ export function withoutLibraryWords(text: string): string {
  */
 export interface LogEvent {
   message: string;
-  "event.name": "stage.failed" | "run.failed" | "answer.timing" | "web.error" | "app.error";
+  "event.name":
+    | "stage.failed"
+    | "run.failed"
+    | "answer.timing"
+    | "store.failed"
+    | "store.asleep"
+    | "web.error"
+    | "app.error";
   [field: string]: string;
 }
 const isEvent = (value: object): value is LogEvent => "event.name" in value;

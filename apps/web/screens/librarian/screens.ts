@@ -23,6 +23,31 @@ export const librarianScreens: Screen[] = [
       await page.getByText("Writing…").waitFor();
     },
   },
+  {
+    // A message that was refused says so over the field, which keeps the words (#918).
+    name: "chat-refused",
+    path: "/chat",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByLabel("Message the Librarian").fill("What did I save about sleep?");
+      await page.getByRole("button", { name: "Send" }).click();
+      await page.locator(".chat-compose [role=alert]").waitFor();
+    },
+  },
+  {
+    // A longer text than Chat takes, and an answer that stopped on the way (#918, #919).
+    name: "chat-cut-short",
+    path: "/chat",
+    states: ["ready"],
+    act: async (page) => {
+      const field = page.getByLabel("Message the Librarian");
+      await field.fill("List what I have read about undo.");
+      await page.getByRole("button", { name: "Send" }).click();
+      await page.getByRole("button", { name: "Ask again" }).waitFor();
+      await field.fill("A page somebody pasted whole. ".repeat(140));
+      await page.locator(".chat-count.over").waitFor();
+    },
+  },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
 ];
 

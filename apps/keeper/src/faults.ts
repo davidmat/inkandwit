@@ -83,12 +83,15 @@ const status = (event: TraceItem["event"]) =>
   event && "response" in event ? (event.response?.status ?? 0) : 0;
 
 const RUNS = new Set<string>(RUN_KINDS);
+/** A part of a store's look, as `apps/api/src/store` names them. */
+const PART = /^[a-z][a-z-]{0,30}$/;
 const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect", "visual"]);
 
 /**
  * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
- * stage of a save or a run of an agent role that failed through a fault of ours, and what the web
- * app and the iPhone app met.
+ * stage of a save or a run of an agent role that failed through a fault of ours, a member's store
+ * whose look failed (by the part, never whose) or that stopped looking, and what the web app and
+ * the iPhone app met.
  * Each field is checked again here, because what a browser or a phone sent is a stranger's word.
  */
 function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
@@ -102,6 +105,11 @@ function eventFaults(item: TraceItem, base: { at: number; release: string }): Fa
     const { run, reason } = event;
     if (event["event.name"] === "run.failed" && RUNS.has(run as string) && isRunFault(reason))
       faults.push({ ...base, worker: "api", place: `run ${run}`, kind: reason, frame: "" });
+    const part = event.part;
+    if (event["event.name"] === "store.failed" && typeof part === "string" && PART.test(part))
+      faults.push({ ...base, worker: "api", place: `store ${part}`, kind: "failed", frame: "" });
+    if (event["event.name"] === "store.asleep")
+      faults.push({ ...base, worker: "api", place: "store look", kind: "asleep", frame: "" });
     if (event["event.name"] === "web.error") {
       const seen = ClientError.safeParse(event);
       // The build is in the file's name; the API's own release says nothing of the web app.

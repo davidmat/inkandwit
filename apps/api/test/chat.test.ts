@@ -6,6 +6,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import {
   Activity,
   ActivityList,
+  CHAT_MOST,
   ChatHistory,
   type ChatMessage,
   ChatSaved,
@@ -154,6 +155,22 @@ describe("Chat", () => {
     await say(userId, cookie, "And cap the retries?");
     expect(second[0]).toMatch(/How should my consumers retry\?/);
     expect((await json("/chat", cookie, ChatHistory)).messages).toHaveLength(4);
+  });
+
+  it("says that a message is too long, and that a card is gone, in a sentence (#918)", async () => {
+    const { cookie } = await createUser();
+    const say = async (body: object) => {
+      const r = await call("/chat", { method: "POST", cookie, body: JSON.stringify(body) });
+      return [r.status, ((await r.json()) as { error: string }).error];
+    };
+    expect(await say({ body: "x".repeat(CHAT_MOST + 1) })).toEqual([
+      400,
+      "That message is too long for Chat.",
+    ]);
+    expect(await say({ body: "Why?", cardId: "gone" })).toEqual([
+      404,
+      "That card is no longer there.",
+    ]);
   });
 
   it("finishes an answer whose run was interrupted", async () => {

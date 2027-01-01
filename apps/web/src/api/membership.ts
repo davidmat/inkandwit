@@ -3,6 +3,7 @@ import { unwrap } from "@library/api-client";
 import {
   AccountEmail,
   type AskDataRequest,
+  AssistantConnections,
   DataRequest,
   DataRequestList,
   EmailConfirmed,
@@ -24,7 +25,7 @@ import {
   SignInWays,
 } from "@library/schema";
 import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import { type Core, json, outlivesPage } from "./core";
+import { type Core, json, outlivesPage, passkeyStep } from "./core";
 
 export interface MembershipApi {
   /** What the member asked about their data, with the answers (decision 966). */
@@ -74,6 +75,10 @@ export interface MembershipApi {
   extensionConnections(): Promise<ExtensionConnections>;
   /** Disconnects one of them: its session ends. Answers the ones left. */
   disconnectExtension(id: string): Promise<ExtensionConnections>;
+  /** The assistants connected to the account (decision 1493). */
+  assistantConnections(): Promise<AssistantConnections>;
+  /** Disconnects one: its next call is refused. Answers with the ones left. */
+  disconnectAssistant(id: string): Promise<AssistantConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -148,9 +153,11 @@ export const membershipApi = ({ client, id, baseUrl, webauthn }: Core): Membersh
   },
   async addPasskey() {
     const { challengeId, options } = await unwrap(client.POST("/membership/passkeys/options"));
-    const response = await webauthn.startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
-    });
+    const response = await passkeyStep(webauthn, () =>
+      webauthn.startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      }),
+    );
     return SignInWays.parse(
       await unwrap(
         client.POST("/membership/passkeys/verify", {
@@ -169,6 +176,14 @@ export const membershipApi = ({ client, id, baseUrl, webauthn }: Core): Membersh
   },
   async extensionConnections() {
     return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+  },
+  async assistantConnections() {
+    return AssistantConnections.parse(await unwrap(client.GET("/membership/assistants")));
+  },
+  async disconnectAssistant(connectionId) {
+    return AssistantConnections.parse(
+      await unwrap(client.DELETE("/membership/assistants/{id}", id(connectionId))),
+    );
   },
   async disconnectExtension(connectionId) {
     return ExtensionConnections.parse(

@@ -30,6 +30,8 @@ I believe it says:
 
 Do I have that right? And more importantly, what do you think?
 
+## Accepted answer by bobince · 4,393 votes
+
 You can't parse [X]HTML with regex. Because HTML can't be parsed by regex. Regex is not a tool that can be used to correctly parse HTML. As I have answered in HTML-and-regex questions here so many times before, the use of regex will not allow you to consume HTML. Regular expressions are a tool that is insufficiently sophisticated to understand the constructs employed by HTML. HTML is not a regular language and hence cannot be parsed by regular expressions. Regex queries are not equipped to break down HTML into its meaningful parts. so many times but it is not getting to me. Even enhanced irregular regular expressions as used by Perl are not up to the task of parsing HTML. You will never make me crack. HTML is a language of sufficient complexity that it cannot be parsed by regular expressions. Even Jon Skeet cannot parse HTML using regular expressions. Every time you attempt to parse HTML with regular expressions, the unholy child weeps the blood of virgins, and Russian hackers pwn your webapp. Parsing HTML with regex summons tainted souls into the realm of the living. HTML and regex go together like love, marriage, and ritual infanticide. The <center> cannot hold it is too late. The force of regex and HTML together in the same conceptual space will destroy your mind like so much watery putty. If you parse HTML with regex you are giving in to Them and their blasphemous ways which doom us all to inhuman toil for the One whose Name cannot be expressed in the Basic Multilingual Plane, he comes. HTML-plus-regexp will liquify the nerves of the sentient whilst you observe, your psyche withering in the onslaught of horror. Rege̿̔̉x-based HTML parsers are the cancer that is killing StackOverflow *it is too late it is too late we cannot be saved* the transgression of a chi͡ld ensures regex will consume all living tissue (except for HTML which it cannot, as previously prophesied) *dear lord help us how can anyone survive this scourge* using regex to parse HTML has doomed humanity to an eternity of dread torture and security holes *using rege*x as a tool to process HTML establishes a brea*ch between this world* and the dread realm of c͒ͪo͛ͫrrupt entities (like SGML entities, but *more corrupt) a mere glimp*se of the world of reg**ex parsers for HTML will ins**tantly transport a p*rogrammer's consciousness i*nto a w*orl*d of ceaseless screaming, he comes, the pestilent slithy regex-infection wil**l devour your HT**ML parser, application and existence for all time like Visual Basic only worse *he comes he com*es *do not fi*ght h**e com̡e̶s, ̕h̵i**s un̨ho͞ly radiańcé de*stro҉ying all enli̍̈́̂̈́ghtenment, HTML tags **lea͠ki̧n͘g fr̶ǫm ̡yo͟ur eye͢s̸ ̛l̕ik͏e liq**uid p*ain, the song of re̸gular expression parsing will exti*nguish the voices of mor**tal man from the sp**here I can see it can you see ̲͚̖͔̙î̩́t̲͎̩̱͔́̋̀ it is beautiful t*he f`inal snuf`fing o*f the lie**s of Man ALL IS LOŚ͖̩͇̗̪̏̈́T A*****LL IS L**OST th*e pon̷y he come*s he c̶̮omes he co**mes t*he* ich**or permeat*es al*l MY FAC*E MY FACE ᵒh god n**o NO NOO̼*****OO N**Θ stop t*he an*̶͑̾̾̅ͫ͏̙̤g͇̫͛͆̾ͫ̑͆l͖͉̗̩̳̟̍ͫͥͨ*e̠̅s `͎a̧͈͖r̽̾̈́͒͑e` n**ot rè̑ͧ̌aͨl̘̝̙̃ͤ͂̾̆ ZA̡͊͠͝LGΌ ISͮ̂҉̯͈͕̹̘̱ T**O͇̹̺ͅƝ̴ȳ̳ TH̘**Ë͖́̉ ͠P̯͍̭O̚N̐Y̡ H̸̡̪̯ͨ͊̽̅̾̎Ȩ̬̩̾͛ͪ̈́̀́͘ ̶̧̨̱̹̭̯ͧ̾ͬC̷̙̲̝͖ͭ̏ͥͮ͟Oͮ͏̮̪̝͍M̲̖͊̒ͪͩͬ̚̚͜Ȇ̴̟̟͙̞ͩ͌͝**S̨̥̫͎̭ͯ̿̔̀ͅ
 
 ---
@@ -42,15 +44,21 @@ Have you tried using an XML parser instead?
 >
 > This post is locked to prevent inappropriate edits to its content. The post looks exactly as it is supposed to look - there are no problems with its content. Please do not flag it for our attention.
 
+## Answer by Kaitlin Duck Sherwood · 3,624 votes
+
 While parsing *arbitrary* HTML with only a regex is impossible, it's sometimes appropriate to use them for parsing a *limited, known* set of HTML.
 
 If you have a small set of HTML pages that you want to scrape data from and then stuff into a database, regexes might work fine. For example, I recently wanted to get the names, parties, and districts of Australian federal Representatives, which I got off of the Parliament's web site. This was a limited, one-time job.
 
 Regexes worked just fine for me, and were very fast to set up.
 
+## Answer by NealB · 2,407 votes
+
 I think the flaw here is that HTML is a Chomsky Type 2 grammar (context free grammar) and a regular expression is a Chomsky Type 3 grammar (regular grammar). Since a Type 2 grammar is fundamentally more complex than a Type 3 grammar (see the Chomsky hierarchy), you can't possibly make this work.
 
 But many will try, and some will even claim success, but that is until others find the fault and will totally mess you up.
+
+## Answer by itsadok · 1,199 votes
 
 **Disclaimer**: Use a parser if you have the option. That said...
 
@@ -73,6 +81,8 @@ Or just combine if and if not.
 **To downvoters:** This is working code from an actual product. I doubt anyone reading this page will get the impression that it is socially acceptable to use regexes on HTML content.
 
 **Caveat**: I should note that this regex still breaks down in the presence of CDATA blocks, comments, and script and style elements. The good news is that you can get rid of those using a regex...
+
+## Answer by xanatos · 613 votes
 
 There are people that will tell you that the Earth is round (or perhaps that the Earth is an oblate spheroid if they want to use strange words). They are lying.
 
@@ -164,6 +174,8 @@ Oh... if you want the source code of the regex, with some auxiliary methods:
 
 Regex to tokenize an XML string or the full plain regex
 
+## Answer by dubiousjim · 329 votes
+
 In a shell, you can parse HTML using sed:
 
 1. Turing.sed
@@ -178,6 +190,8 @@ Related (why you shouldn't use regex match):
 - If You Like Regular Expressions So Much, Why Don't You Marry Them?
 - Regular Expressions: Now You Have Two Problems
 - Hacking stackoverflow.com's HTML sanitizer
+
+## Answer by Sam · 299 votes
 
 I agree that the right tool to parse XML and *especially HTML* is a parser and not a regular expression engine. However, like others have pointed out, sometimes using a regex is quicker, easier, and gets the job done if you know the data format.
 
@@ -306,7 +320,11 @@ Although it actually came out like this:
 
 Lastly, I really enjoyed Jeff Atwood's article: Parsing HTML The Cthulhu Way. Funny enough, it cites the answer to this question that currently has over 4k votes.
 
+## Answer by John Fiala · 271 votes
+
 I suggest using QueryPath for parsing XML and HTML in PHP. It's basically much the same syntax as jQuery, only it's on the server side.
+
+## Answer by moritz · 244 votes
 
 While the answers that you can't parse HTML with regexes are correct, they don't apply here. The OP just wants to parse one HTML tag with regexes, and that is something that can be done with a regular expression.
 
@@ -327,6 +345,8 @@ My suggestion would be
 Where `(?<! ... )` is (in Perl regexes) the negative look-behind. It reads "a <, then a word, then anything that's not a >, the last of which may not be a /, followed by >".
 
 Note that this allows things like `<a/ >` (just like the original regex), so if you want something more restrictive, you need to build a regex to match attribute pairs separated by spaces.
+
+## Answer by cytinus · 206 votes
 
 Sun Tzu, an ancient Chinese strategist, general, and philosopher, said:
 
@@ -352,6 +372,8 @@ is defined within the phrase
 <([a-zA-Z]+)(?:[^>]*[^/]*)?>
 ```
 
+## Answer by Kobi · 196 votes
+
 Try:
 
 ```html
@@ -359,6 +381,8 @@ Try:
 ```
 
 It is similar to yours, but the last `>` must not be after a slash, and also accepts `h1`.
+
+## Answer by meder omuraliev · 164 votes
 
 Use:
 
@@ -398,6 +422,8 @@ Basically, just define the element node names that are self-closing, load the wh
 
 I'm sure you already know by now that you shouldn't use regex for this purpose.
 
+## Answer by GONeale · 155 votes
+
 I don't know your exact need for this, but if you are also using .NET, couldn't you use Html Agility Pack?
 
 Excerpt:
@@ -406,6 +432,8 @@ Excerpt:
 > you to parse "out of the web" HTML
 > files. The parser is very tolerant
 > with "real world" malformed HTML.*
+
+## Answer by Tano · 143 votes
 
 You want the first `>` not preceded by a `/`. Look here for details on how to do that. It's referred to as negative lookbehind.
 
@@ -416,6 +444,8 @@ However, a naïve implementation of that will end up matching `<bar/></foo>` in 
 ```
 
 Can you provide a little more information on the problem you're trying to solve? Are you iterating through tags programmatically?
+
+## Answer by SamGoody · 112 votes
 
 If you need this for PHP:
 
@@ -428,6 +458,8 @@ I have never used querypath, so I can't comment on its usefulness.
 Another one to try is my DOMParser which is very light on resources and I've been using happily for a while. It is simple to learn and powerful.
 
 For Python and Java, similar links were posted.
+
+## Answer by yodabar · 103 votes
 
 Here's the solution:
 
@@ -503,6 +535,8 @@ If someone is interested in learning more about the pattern, I provide some line
 
 Small tip: To better analyze this code it is necessary looking at the source code generated since I did not provide any HTML special characters escaping.
 
+## Answer by Sembiance · 96 votes
+
 Whenever I need to quickly extract something from an HTML document, I use HTML Tidy to convert it to XML and then use XPath or XSLT to get what I need.
 
 In your case, something like this:
@@ -511,7 +545,11 @@ In your case, something like this:
 //p/a[@href='foo']
 ```
 
+## Answer by wen · 93 votes
+
 I used a open source tool called HTMLParser before. It's designed to parse HTML in various ways and serves the purpose quite well. It can parse HTML as different treenode and you can easily use its API to get attributes out of the node. Check it out and see if this can help you.
+
+## Answer by Sam Watkins · 90 votes
 
 I like to parse HTML with regular expressions. I don't attempt to parse idiot HTML that is deliberately broken. This code is my main parser (Perl edition):
 
@@ -542,6 +580,8 @@ With minor variations, it can cope with messy HTML... or convert the HTML -> XHT
 ---
 
 The best way to write regular expressions is in the Lex / Yacc style, not as opaque one-liners or commented multi-line monstrosities. I didn't do that here, yet; these ones barely need it.
+
+## Answer by yodabar · 78 votes
 
 About the question of the regular expression methods to parse (x)HTML, the answer to all of the ones who spoke about some limits is: you have not been trained enough to rule the force of this powerful weapon, since **nobody** here spoke about **recursion**.
 
@@ -575,6 +615,8 @@ Now, we could speak about the limits of this method from a more informed point o
 Anyhow, it is only a regular expression pattern, but it discloses the possibility to develop of a lot of powerful implementations.
 
 I wrote this pattern to power the *recursive descent parser* of a template engine I built in my framework, and performances are really great, both in execution times or in memory usage (nothing to do with other template engines which use the same syntax).
+
+## Answer by sblom · 73 votes
 
 There are some nice regexes for replacing HTML with BBCode here. For all you nay-sayers, note that he's not trying to fully parse HTML, just to sanitize it. He can probably afford to kill off tags that his simple "parser" can't understand.
 
@@ -636,6 +678,8 @@ $html =~ s/\[img]\//\[img]/gi;
 $html =~ s/\[url=\//\[url=/gi;
 ```
 
+## Answer by daghan · 70 votes
+
 ```html
 <\s*(\w+)[^/>]*>
 ```
@@ -660,11 +704,15 @@ anbanban which is not regular and not even context free, can be matched with `^(
 
 Backreferencing FTW!
 
+## Answer by Corey Sanders · 65 votes
+
 As many people have already pointed out, HTML is not a regular language, which can make it very difficult to parse.
 
 My solution to this is to turn it into a regular language using a tidy program and then to use an XML parser to consume the results. There are a lot of good options for this.
 
 My program is written using Java with the JTidy library to turn the HTML content into XML and then Jaxen to XPath' into the result.
+
+## Answer by Lonnie Best · 60 votes
 
 If you're simply trying to find those tags (without ambitions of parsing) try this regular expression:
 
@@ -675,6 +723,8 @@ If you're simply trying to find those tags (without ambitions of parsing) try th
 I wrote it in 30 seconds, and tested here: https://regexr.com/
 
 It matches the types of tags you mentioned, while ignoring the types you said you wanted to ignore.
+
+## Answer by slevithan · 54 votes
 
 It's true that when programming it's usually best to use dedicated parsers and APIs instead of regular expressions when dealing with HTML, especially if accuracy is paramount (e.g., if your processing might have security implications). However, I don’t ascribe to a dogmatic view that XML-style markup should never be processed with regular expressions. There are cases when regular expressions are a great tool for the job, such as when making one-time edits in a text editor, fixing broken XML files, or dealing with file formats that look like but aren’t quite XML. There are some issues to be aware of, but they're not insurmountable or even necessarily relevant.
 
@@ -696,15 +746,21 @@ Granted, these don't account for surrounding context and a few edge cases, but e
 
 At the end of the day, use the most appropriate tool for the job, even in the cases when that tool happens to be a regex.
 
+## Answer by manixrock · 52 votes
+
 It seems to me you're trying to match tags without a "/" at the end. Try this:
 
 ```html
 <([a-zA-Z][a-zA-Z0-9]*)[^>]*(?<!/)>
 ```
 
+## Answer by Emre Yazici · 51 votes
+
 Although it's not suitable and effective to use regular expressions for that purpose sometimes regular expressions provide quick solutions for simple match problems and in my view it's not that horrbile to use regular expressions for trivial works.
 
 There is a definitive blog post about matching innermost HTML elements written by Steven Levithan.
+
+## Answer by morja · 44 votes
 
 If you only want the tag names, it should be possible to do this via a regular expression.
 
@@ -718,11 +774,15 @@ For all downvoters: In some cases it just makes sense to use a regular expressio
 
 But regular expressions can be a very powerful tool when you have a subset of HTML where you know the format and you just want to extract some values. I did that hundreds of times and almost always achieved what I wanted.
 
+## Answer by Jonathan Wood · 41 votes
+
 The OP doesn't seem to say what he needs to do with the tags. For example, does he need to extract inner text, or just examine the tags?
 
 I'm firmly in the camp that says a regular expression is not the be-all, end-all text parser. I've written a large amount of text-parsing code including this code to parse HTML tags.
 
 While it's true I'm not all that great with regular expressions, I consider regular expressions just too rigid and hard to maintain for this sort of parsing.
+
+## Answer by Paul · 31 votes
 
 This may do:
 
@@ -737,3 +797,5 @@ Or without the ending tags:
 ```
 
 What's with the flame wars on HTML parsers? HTML parsers must parse (and rebuild!) the entire document before it can categorize your search. Regular expressions may be a faster / elegant in certain circumstances. My 2 cents...
+
+*The page shows 30 of 36 answers.*

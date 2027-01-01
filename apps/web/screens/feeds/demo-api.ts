@@ -6,24 +6,54 @@ import { NOT_THERE } from "../../src/failures.ts";
 import * as F from "../fixtures.ts";
 import { data, fail, never, ok, state } from "../state.ts";
 
+/** An entry that came after the page was opened, once a screen asks for it (`screens.arrived`). */
+const arrived = () => {
+  const [first] = F.ENTRIES;
+  return first && localStorage.getItem("screens.arrived") !== null
+    ? [{ ...first, id: "en0", title: "A new post", readAt: null, sortAt: F.NOW + 1 }]
+    : [];
+};
+
 export const feedsDemo: FeedsApi = {
   connectors: () => ok({ connectors: F.CONNECTORS }),
-  sources: () => data({ sources: F.SOURCES }, { sources: [] }),
+  sources: () =>
+    data(
+      {
+        sources: F.SOURCES.map((s) => ({
+          ...s,
+          unreadCount: s.unreadCount + arrived().filter((e) => e.sourceId === s.id).length,
+        })),
+      },
+      { sources: [] },
+    ),
   subscribe: () => fail(),
   // A site with a feed of posts, one of links that is followed already, and one of comments.
   discoverSources: (_kind, settings) =>
-    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+    ok(
+      settings.url?.includes("followed")
+        ? {
+            problem: null,
+            sources: F.DISCOVERY.sources.slice(1, 2).map((found) => ({ ...found, self: true })),
+          }
+        : settings.url?.includes("no-feed")
+          ? { problem: null, sources: [] }
+          : F.DISCOVERY,
+    ),
   // A site with no feed, and the one made of its page.
   makeSource: () => ok(F.MADE),
   unsubscribe: () => ok(undefined),
-  checkSource: () => ok(undefined),
+  checkSources: () => ok({ sources: [] }),
   entries: (query = {}) => {
     const inFolder = (sourceId: string) =>
       F.SOURCES.find((s) => s.id === sourceId)?.folder === query.folder;
-    const entries = F.ENTRIES.filter(
+    const entries = [...arrived(), ...F.ENTRIES].filter(
       (e) =>
         (!query.source || e.sourceId === query.source) &&
         (!query.folder || inFolder(e.sourceId)) &&
+        (query.q ?? "")
+          .toLowerCase()
+          .split(/\s+/)
+          .every((word) => `${e.title} ${e.sourceTitle}`.toLowerCase().includes(word)) &&
         (query.view === "unread"
           ? e.readAt === null
           : query.view === "saved"
@@ -55,7 +85,9 @@ export const feedsDemo: FeedsApi = {
     if (!found) return fail();
     return ok({ ...found, readAt: read ? F.NOW : null });
   },
-  markAllRead: () => ok({ marked: 3 }),
+  markAllRead: () => ok({ marked: 3, ids: F.ENTRIES.slice(0, 3).map((e) => e.id) }),
+  markTheseRead: (ids) => ok({ marked: ids.length }),
+  updateFolder: () => ok({ sources: 2 }),
   updateSource: () => fail(),
   importSources: () =>
     ok({

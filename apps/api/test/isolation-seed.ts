@@ -38,6 +38,8 @@ export interface Library {
   passkey: string;
   /** A connected Chrome extension's id: the start of its session's hash (#240). */
   extension: string;
+  /** A connected assistant (decision 1493). */
+  assistant: string;
 }
 
 /**
@@ -98,6 +100,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     invite: newId(),
     passkey: `passkey-${newId()}`,
     extension: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+    assistant: crypto.randomUUID(),
   };
   const relation = newId();
   await insert("highlights", {
@@ -146,7 +149,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     target_id: item,
     relation_type_id: relation,
     explanation: `${CANARY} explanation`,
-    evidence: "[]",
+    evidence: JSON.stringify({ source: `${CANARY} quote`, target: `${CANARY} on keeping things` }),
     confidence: 0.9,
     decided_by: "decision",
     ...own,
@@ -170,6 +173,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     ...own,
   });
   await insert("sources", {
+    folder: "Alice's folder",
     id: library.source,
     kind: "rss",
     address: `https://example.com/${CANARY}.xml`,
@@ -192,7 +196,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     entry_id: library.entry,
     user_id: alice.id,
     origin: "feed",
-    blocks: JSON.stringify([{ type: "paragraph", text: `${CANARY} entry text` }]),
+    blocks: JSON.stringify([{ type: "paragraph", content: [{ text: `${CANARY} entry text` }] }]),
     words: 3,
     created_at: at,
   });
@@ -290,6 +294,13 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     expires_at: at + 86_400_000,
     client: "extension",
   });
+  await insert("assistant_connections", {
+    id: library.assistant,
+    user_id: alice.id,
+    client_name: `${CANARY} assistant`,
+    connected_at: at,
+    last_used_at: at,
+  });
   await insert("memberships", {
     user_id: alice.id,
     settings: JSON.stringify({ interests: [`${CANARY} interest`] }),
@@ -382,14 +393,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
   // The summary the model stand-in wrote says nothing of Alice's: put the canary in it.
   await db
     .prepare("UPDATE renditions SET data = ? WHERE user_id = ? AND kind = 'summary'")
-    .bind(
-      JSON.stringify({
-        summary: `${CANARY} summary`,
-        keyPoints: [`${CANARY} point`],
-        whyItMatters: `${CANARY} matters`,
-      }),
-      alice.id,
-    )
+    .bind(JSON.stringify(`${CANARY} summary`), alice.id)
     .run();
   // She shared her page with the admin, with her words about what is wrong with it.
   const shared = await call(`/items/${item}/report`, {

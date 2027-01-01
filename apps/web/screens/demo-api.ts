@@ -14,6 +14,7 @@ import { libraryDemo } from "./library/demo-api.ts";
 import { membershipDemo } from "./membership/demo-api.ts";
 import { readerDemo } from "./reader/demo-api.ts";
 import { sessionDemo } from "./session/demo-api.ts";
+import { REFUSALS, state } from "./state.ts";
 
 /**
  * The outbox (decision 484) is the app's own storage with nothing behind it: a screen of what
@@ -21,6 +22,18 @@ import { sessionDemo } from "./session/demo-api.ts";
  * ever sent from here, so what waits goes on waiting.
  */
 const queued = localStorage.getItem("screens.outbox") !== null;
+
+/** The changes a library that takes none answers, each with the sentence of its own limit. */
+const refusing: Partial<Api> =
+  state === "refused"
+    ? {
+        save: () => Promise.reject(REFUSALS.day),
+        upload: () => Promise.reject(REFUSALS.room),
+        moveToShelf: () => Promise.reject(REFUSALS.moving),
+        createHighlight: () => Promise.reject(REFUSALS.moving),
+        addNote: () => Promise.reject(REFUSALS.moving),
+      }
+    : {};
 
 export const demoApi: Api = {
   ...(queued
@@ -42,4 +55,5 @@ export const demoApi: Api = {
   ...feedsDemo,
   ...membershipDemo,
   ...deviceDemo,
+  ...refusing,
 };

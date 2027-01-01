@@ -1,3 +1,11 @@
+# BurntSushi/ripgrep
+
+ripgrep recursively searches directories for a regex pattern while respecting your gitignore
+
+Rust · Unlicense and 2 other licenses · 70.9k stars
+
+Topics: cli, command-line, command-line-tool, gitignore, grep, recursively-search, regex, ripgrep, rust, search
+
 ## ripgrep (rg)
 
 ripgrep is a line-oriented search tool that recursively searches the current directory for a regex pattern. By default, ripgrep will respect gitignore rules and automatically skip hidden files/directories and binary files. (To disable all automatic filtering by default, use `rg -uuu`.) ripgrep has first class support on Windows, macOS and Linux, with binary downloads available for every release. ripgrep is similar to other popular search tools like The Silver Searcher, ack and grep.

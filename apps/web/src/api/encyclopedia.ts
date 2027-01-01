@@ -10,6 +10,7 @@ import {
   type PageListQuery,
 } from "@library/schema";
 import { type Core, type Defined, json } from "./core";
+import { readRows } from "./readable";
 
 export interface EncyclopediaApi {
   /** An Encyclopedia page is on screen. */
@@ -39,7 +40,12 @@ export const encyclopediaApi = ({ client, id }: Core): EncyclopediaApi => ({
     const params = Object.fromEntries(
       Object.entries(query).filter(([, value]) => value !== undefined && value !== ""),
     ) as Defined<typeof query> & { limit?: number };
-    return PageList.parse(await unwrap(client.GET("/pages", { params: { query: params } })));
+    return readRows(
+      PageList,
+      "pages",
+      "pages",
+      await unwrap(client.GET("/pages", { params: { query: params } })),
+    );
   },
   async page(pageId) {
     return Page.parse(await unwrap(client.GET("/pages/{id}", id(pageId))));

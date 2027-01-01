@@ -16,8 +16,15 @@ import {
   inlineText,
   type SourceContent,
 } from "@library/schema";
-import { FetchError, type FetchFailure, publicFetch, readCapped } from "@library/schema/fetch";
+import {
+  decodePage,
+  FetchError,
+  type FetchFailure,
+  publicFetch,
+  readCapped,
+} from "@library/schema/fetch";
 import { capBlocks, textBlocks } from "./periodicals";
+import { isClosed } from "./store/moving";
 import { now } from "./util";
 
 /** A page that could not be read is not fetched again for this long. */
@@ -136,7 +143,11 @@ export async function entryContent(
     return answer("feed", feed, "failed", pageRow?.error ?? "The page could not be read");
 
   const read = await readPage(entry.url, entry.title, fetchImpl);
+  // While the library is on its way into its store nothing of it changes: the page is shown, and
+  // kept when it is next asked for.
+  const keeps = !isClosed(db);
   if ("blocks" in read) {
+    if (!keeps) return serve(read);
     await db
       .prepare(
         `INSERT INTO entry_contents (entry_id, user_id, origin, blocks, words, extractor, error, created_at)
@@ -156,6 +167,7 @@ export async function entryContent(
     return serve(read);
   }
   const reason = read.error;
+  if (!keeps) return answer("feed", feed, "failed", reason);
   await db
     .prepare(
       `INSERT INTO entry_contents (entry_id, user_id, origin, blocks, words, error, created_at)
@@ -253,7 +265,7 @@ async function fetchPage(
       throw new PageError("The address is not a web page");
     }
     const bytes = await readCapped(response, MAX_PAGE_BYTES);
-    return { html: decode(bytes, type), address: target.href };
+    return { html: decodePage(bytes, type), address: target.href };
   } catch (error) {
     if (!(error instanceof FetchError)) throw error;
     throw new PageError(PAGE_FAILURES[error.failure]);
@@ -268,17 +280,3 @@ const PAGE_FAILURES: Record<FetchFailure, string> = {
   unreachable: "The page could not be reached",
   size: "The page is too large",
 };
-
-/** Text in the charset the server or the page's `<meta>` names; UTF-8 otherwise. */
-function decode(bytes: Uint8Array, contentType: string): string {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 2048));
-  const charset =
-    /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ??
-    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ??
-    "utf-8";
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
-  }
-}

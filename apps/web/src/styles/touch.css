@@ -163,6 +163,16 @@
     min-width: 44px;
   }
 
+  /* A row of Feeds keeps its right edge for its menu, 44 by 44 in the middle of its height. */
+  .entry-rows > li.entry-row {
+    padding-right: 56px;
+  }
+
+  .entry-row > .menu {
+    right: 4px;
+    top: calc(50% - 22px);
+  }
+
   .folder-toggle.icon-button {
     height: 44px;
     width: 44px;
@@ -221,6 +231,23 @@
     content: "";
     inset: 0;
     position: absolute;
+  }
+
+  /* A change in the activity log that leads to its thing answers over its line and the one under
+     it, clear of the row's Undo beside them. */
+  .activity-summary {
+    position: relative;
+  }
+
+  .activity-summary a::after {
+    content: "";
+    inset: -10px 0 -18px;
+    position: absolute;
+  }
+
+  /* The way into each of several changes begins under what the line above them answers over. */
+  .activity-fold details {
+    margin-block: 6px;
   }
 
   /* A source of an Encyclopedia page: its title answers over its title and the line under it,

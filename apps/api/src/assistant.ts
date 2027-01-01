@@ -26,6 +26,7 @@ import { Highlights } from "./highlights";
 import { type ActionResult, itemLabel, LibrarianActions } from "./librarian";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
+import { addressQuotes, MAX_ADDRESS_TAIL, tailOf } from "./specific";
 import { now } from "./util";
 
 export type AssistantResult<T> = ({ ok: true; activityId: string | null } & T) | { error: string };
@@ -68,6 +69,22 @@ export class AssistantActions {
     );
   }
 
+  /**
+   * Why an address is refused, or null. The library fetches what an agent names, so an address is
+   * also a way to send something out: one that repeats the owner's highlights or notes, or whose
+   * path and query are longer than an address needs, is left to the owner to save. A
+   * subscription's other settings (a name to look for) go to an outside site too, so they are
+   * held to it as well: it takes six words in a row, which no name or keyword shares by chance.
+   */
+  private async carriesMore(address: string): Promise<string | null> {
+    if (
+      tailOf(address).length <= MAX_ADDRESS_TAIL &&
+      !(await addressQuotes(this.env.DB, this.userId, address))
+    )
+      return null;
+    return "this address carries more than an address; the owner can add it in Ink & Wit";
+  }
+
   private log(draft: Omit<ActivityDraft, "role" | "origin">, at: number) {
     return this.activities.record({ ...draft, role: "assistant", origin: this.origin }, at);
   }
@@ -86,6 +103,8 @@ export class AssistantActions {
     // never restarts an item, so a failed one is answered as it is as well.
     const found = await this.library.savedPage(url, false);
     if (found) return { ok: true, activityId: null, item: found.item, existing: true };
+    const refused = await this.carriesMore(url);
+    if (refused) return { error: refused };
     let activityId = "";
     const item = await this.library.createItem(url, {
       origin: this.itemOrigin(),
@@ -126,6 +145,12 @@ export class AssistantActions {
   ): Promise<AssistantResult<{ highlight: Highlight; note: Note | null }>> {
     const item = await this.library.getItem(itemId);
     if (!item) return { error: "no such item" };
+    // An item marked "do not process" is not matched against the agent's text: whether a quote is
+    // found would tell, guess by guess, what it says (decision 734).
+    if (item.doNotProcess)
+      return {
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      };
     let activityId = "";
     const created = await highlightQuote(this.env, this.library, itemId, selection, (h, note) => {
       const { id, statements } = this.log(
@@ -334,6 +359,10 @@ export class AssistantActions {
     settings: Record<string, string>,
     reason?: string,
   ): Promise<AssistantResult<{ sourceId: string; existing: boolean }>> {
+    for (const value of Object.values(settings)) {
+      const refused = await this.carriesMore(value);
+      if (refused) return { error: refused };
+    }
     // The subscription and its activity record are written together (#261): a subscription with
     // no record could not be undone.
     let activityId = "";
