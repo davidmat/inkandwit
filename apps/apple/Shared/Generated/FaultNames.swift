@@ -111,6 +111,8 @@ extension Fault {
         "GET /topics",
         "GET /topics/{id}",
         "GET /up-next",
+        "GET /webmcp/bulletin",
+        "GET /webmcp/pages/{id}",
         "PATCH /collections/{id}",
         "PATCH /drafts/{id}",
         "PATCH /items/{id}",

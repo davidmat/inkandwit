@@ -12,7 +12,6 @@ import { routeTree } from "./routeTree.gen";
 import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
 import { nameApp } from "./title";
 import { screenTransition } from "./transitions";
-import { enableOriginTrial, registerWebMcp } from "./webmcp";
 import "./riso.css";
 
 // Back and forward return to where the page was scrolled; a screen's code (and an item's data)
@@ -59,10 +58,6 @@ if (import.meta.env.PROD) {
 watchInstall();
 // PDF and EPUB files opened with the installed app are uploaded (decision 488).
 watchLaunchQueue();
-
-// WebMCP: tools for the browser's own agent, where the browser has the API (decision 323).
-enableOriginTrial(config.webmcpTrialToken);
-registerWebMcp(api, () => router.state.location.pathname);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

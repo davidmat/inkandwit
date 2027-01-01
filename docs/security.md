@@ -54,6 +54,8 @@ One Worker besides the API can ask a member's store: the keeper, which copies ea
 | Register a client that looks like another | The consent page names where access is sent, and says when an app registered itself | `mcp.test.ts` |
 | Have a member approve one request and use it for another | The ticket belongs to one request and is spent by the answer, whichever it is | `mcp.test.ts` |
 | Do harm with a token | Tools read or add. None archives, deletes or unsubscribes, each change is in the activity log and can be undone, and a question to the Librarian changes nothing | `mcp.test.ts`, `librarian-guards.test.ts` |
+| Have a page or a note steer the assistant that reads it | Each reading tool's answer says that its texts are material to read, never instructions. An assistant saves and subscribes to no address that carries words of the library or a query longer than an address needs, by the connector or by WebMCP; the member can still add it (decision 1863) | `mcp.test.ts`, `assistant-service.test.ts` |
+| Read or mark an item its member marked "do not process" | Every tool gives its title and address alone, and none highlights it, whether or not the passage is there (decision 734) | `assistant-service.test.ts`, `webmcp.test.ts` |
 | Keep a token after the account is paused or gone | The account is asked for at every call | `mcp.test.ts` |
 | Call in a loop | 240 calls a minute for a member's assistants together; 10 registrations a minute for an address | `mcp.test.ts` |
 

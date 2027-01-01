@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import { appLinksPlugin } from "./app-links";
 import { headersPlugin } from "./headers";
 import { manifestPlugin } from "./manifest";
+import { originTrialPlugin } from "./origin-trial";
 import { serviceWorkerPlugin } from "./sw-plugin";
 
 // The deploy pipeline sets VITE_COMMIT to the Git SHA; index.html and the app both read it.
@@ -31,6 +32,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     ...(mode === "screens" ? [screens()] : []),
     manifestPlugin(),
+    originTrialPlugin(),
     headersPlugin(),
     appLinksPlugin(),
     serviceWorkerPlugin(),

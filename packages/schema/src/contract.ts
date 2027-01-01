@@ -4,6 +4,7 @@
  * (`./openapi.ts`), `packages/api-client` is generated from that document, and a test in the API
  * fails when a route is served that this list does not name, or named here and not served.
  */
+
 import type { z } from "zod";
 import {
   AccountEmail,
@@ -38,6 +39,7 @@ import {
   SyncQuery,
   UploadQuery,
 } from "./api";
+import { AssistantCards, AssistantPage } from "./assistant";
 import {
   CommentReply,
   CreateComment,
@@ -171,6 +173,7 @@ import {
 import { NewPushApp, NewPushDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "./push";
 import {
   WebMcpAsk,
+  WebMcpCards,
   WebMcpComment,
   WebMcpCommented,
   WebMcpHighlight,
@@ -1483,6 +1486,21 @@ export const CONTRACT: Operation[] = [
     body: WebMcpComment,
     status: 201,
     response: WebMcpCommented,
+  }),
+  op({
+    id: "webmcpPage",
+    method: "get",
+    path: "/webmcp/pages/{id}",
+    summary: "An Encyclopedia page and what its marks point at, for the browser's agent",
+    response: AssistantPage,
+  }),
+  op({
+    id: "webmcpBulletin",
+    method: "get",
+    path: "/webmcp/bulletin",
+    summary: "The Bulletin's cards the browser's agent may read",
+    query: WebMcpCards,
+    response: AssistantCards,
   }),
   op({
     id: "webmcpAsk",

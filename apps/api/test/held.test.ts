@@ -75,7 +75,8 @@ const FREE = new Set(
   newPasskeyOptions addPasskey removePasskey removeGoogle extensionConnections disconnectExtension
   myInvites withdrawInvite dataRequests membershipCard interests correctInterest memories addMemory
   updateMemory deleteMemory pitches getPitch dismissPitch drafts createDraft getDraft updateDraft
-  deleteDraft publishDraft unpublishDraft pushKey pushDevices addPushDevice addPushApp removePushDevice`
+  deleteDraft publishDraft unpublishDraft pushKey pushDevices addPushDevice addPushApp removePushDevice
+  webmcpBulletin webmcpPage`
     .split(/\s+/)
     .filter(Boolean),
 );

@@ -28,6 +28,7 @@ import { setBadge } from "./push";
 import { signOutHere, signOutSteps } from "./sign-out";
 import { placeFor, usePlaceTitle } from "./title";
 import { Lockup, Wordmark } from "./Wordmark";
+import { useWebMcp } from "./webmcp";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
 type Counts = { reading: number; unread: number; cards: number };
@@ -358,6 +359,7 @@ export function Shell({
   useKeepReadingShelf(api, me?.id ?? null);
   useOutbox(api, me?.id ?? null);
   useKeptDrafts(api, me?.id ?? null);
+  useWebMcp(api, Boolean(me), path);
   // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
   const offlineBadge = online ? null : (
     <span className="offline-badge" aria-hidden="true">

@@ -170,6 +170,8 @@ export const IN_STORE = [
   "POST /webmcp/pages/:id/comments",
   // Changes that ask the Librarian, whose runs and tools work where the library is (#557).
   "POST /chat",
+  "GET /webmcp/pages/:id",
+  "GET /webmcp/bulletin",
   "POST /webmcp/ask",
   "POST /pitches/:id/draft",
 ] as const;

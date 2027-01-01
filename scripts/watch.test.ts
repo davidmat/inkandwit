@@ -52,6 +52,25 @@ describe("looking at an environment", () => {
     ]);
   });
 
+  it("says when Chrome's trial token ends soon, and not while the page is away", async () => {
+    const head = Buffer.alloc(69);
+    const json = Buffer.from(JSON.stringify({ expiry: 1_600_000_000 }));
+    head.writeUInt32BE(json.length, 65);
+    const token = Buffer.concat([head, json]).toString("base64");
+    const well = web([]);
+    const ended = (async (input: RequestInfo | URL) =>
+      String(input).startsWith("https://members.")
+        ? new Response(`<meta http-equiv="origin-trial" content="${token}">`)
+        : well(input)) as typeof fetch;
+    const { alerts, unknown } = await look("production", ended, now);
+    expect(alerts.map((a) => a.key)).toEqual(["production/trial"]);
+    expect(alerts[0]?.body).toContain("ended on 2020-09-13");
+    expect(unknown).toEqual([]);
+    const away = await look("production", web([], ["members.inkandwit.app"]), now);
+    expect(away.alerts.map((a) => a.key)).toEqual(["production/away/members"]);
+    expect(away.unknown).toEqual(["production/trial"]);
+  });
+
   it("has words for everything the keeper can find", async () => {
     const all = TROUBLES.map((what) => ({ what }));
     expect((await look("production", web(all), now)).alerts).toHaveLength(TROUBLES.length);

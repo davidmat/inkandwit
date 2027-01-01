@@ -136,6 +136,8 @@ export function emptyApi(): Api {
     webmcpHighlight: fail("webmcpHighlight"),
     webmcpNote: fail("webmcpNote"),
     webmcpComment: fail("webmcpComment"),
+    webmcpPage: fail("webmcpPage"),
+    webmcpBulletin: fail("webmcpBulletin"),
     webmcpAsk: fail("webmcpAsk"),
     connectors: vi.fn(async () => ({ connectors: [] })),
     sources: vi.fn(async () => ({ sources: [] })),

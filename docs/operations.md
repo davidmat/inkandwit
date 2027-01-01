@@ -81,9 +81,10 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
 | Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
+| Chrome's trial token | The token in the web app's page ends within three weeks, has ended or cannot be read; without one the browser's own agent finds no tools | [Cloud setup](cloud-setup.md), section 6 |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |
 
-All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
+All but the address, the deploy, the token and the branch come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
 
 An issue somebody closes by hand is opened again at the next look while the thing is still wrong. GitHub stops the scheduled runs of a public repository in which nothing happened for 60 days; the workflow is turned on again in the Actions tab.
 

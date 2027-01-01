@@ -30,10 +30,15 @@ export const SIGN_IN_PARAM = "library_sign_in";
 /** Every scope the authorisation server grants. */
 const SCOPES_SUPPORTED = [SCOPES.read, SCOPES.write];
 
+/**
+ * What the consent page says a permission covers: every kind of thing its tools reach, which
+ * `mcp.test.ts` holds it to (decision 1860).
+ */
 const SCOPE_TEXT: Record<string, string> = {
-  [SCOPES.read]: "Search and read your library: items, highlights, notes and Collections",
+  [SCOPES.read]:
+    "Search and read your library: items, tags, highlights, notes and Collections, your Encyclopedia and Bulletin, your Librarian's suggestions and your Feeds",
   [SCOPES.write]:
-    "Add to your library: save, tag, highlight, add notes and add to Collections. It can never archive, dismiss or delete",
+    "Add to your library: save, tag, highlight, add notes, add to Collections, accept suggestions, subscribe to Feeds, comment on Encyclopedia pages, which your Librarian may then revise, and ask your Librarian, which is written in your Chat and counts as your own use. It can never archive, dismiss or delete",
 };
 
 interface Servers {
