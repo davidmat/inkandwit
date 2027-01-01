@@ -1,7 +1,7 @@
 /** Background jobs: each step of the schedule with its last run, and Run now. */
 import type { JobName, JobRun, JobState } from "@library/schema";
 import type { FC } from "hono/jsx";
-import { When } from "./layout";
+import { Drawn, When } from "./layout";
 import { JOBS } from "./words";
 
 function result(job: JobName, counts: Record<string, number> | null): string {
@@ -39,6 +39,7 @@ export const JobsPage: FC<{ jobs: JobState[]; error?: { job: string; message: st
           error's text is shown without addresses, site names or quoted words; the whole text is in
           the Worker's log.
         </p>
+        <Drawn />
       </div>
     </header>
     <section class="table-wrap" aria-label="Background jobs" tabindex={0}>

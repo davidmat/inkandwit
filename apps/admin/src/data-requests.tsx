@@ -62,8 +62,8 @@ const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefi
         {request.overdue ? <span class="chip failed">Overdue</span> : null}
       </h2>
       <p class="muted">
-        {request.member.name}, on <When at={request.createdAt} />. Answer by{" "}
-        <Day at={request.dueAt} />.
+        {request.member.name}, <When at={request.createdAt} />. Answer by <Day at={request.dueAt} />
+        .
       </p>
       {request.words ? (
         <p class="shared-note">{request.words}</p>

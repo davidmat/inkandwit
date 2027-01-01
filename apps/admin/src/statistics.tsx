@@ -516,7 +516,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
       ) : (
         <>
           <p class="muted">
-            A day is a day in UTC. Today is counted about once an hour, last at{" "}
+            A day is a day in UTC. Today is counted about once an hour, last{" "}
             <When at={stats.rolledAt} />, and a day's figures are final half an hour after it ends:
             they stay as they were when an account is deleted later. Each line below is one value a
             day from {DAY.format(stats.days[0] ?? 0)} to today, and its dot is today so far.
@@ -861,7 +861,9 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               </table>
             </section>
             <p>
-              <a href="/jobs">Each job's last run</a>
+              <a class="alone" href="/jobs">
+                Each job's last run
+              </a>
             </p>
           </section>
 

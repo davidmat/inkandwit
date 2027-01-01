@@ -265,7 +265,12 @@ describe("who gets in", () => {
         const what = `${route.method} ${route.path} with ${cookie ?? "no cookie"}`;
         if (route.method === "GET") {
           expect(response.status, what).toBe(302);
-          expect(response.headers.get("Location"), what).toBe("/sign-in");
+          // The Overview is where a sign-in ends by itself; any other page is named (#748).
+          expect(response.headers.get("Location"), what).toBe(
+            route.path === "/"
+              ? "/sign-in"
+              : `/sign-in?to=${encodeURIComponent(pathOf(route.path))}`,
+          );
         } else {
           expect(response.status, what).toBe(401);
         }
@@ -279,7 +284,7 @@ describe("who gets in", () => {
     const page = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
     const typed = await get("/members", undefined, { "Sec-Fetch-Site": "none", ...page });
     expect(typed.status).toBe(302);
-    expect(typed.headers.get("Location")).toBe("/sign-in");
+    expect(typed.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
     // What a page of the portal's own may ask for besides pages. Sent to sign in, any of these
     // would walk the hand-off unseen and start a session, right after a sign-out too.
     const notPages = [
@@ -328,7 +333,7 @@ describe("who gets in", () => {
     library.admins.delete("owner");
     const page = await get("/members", cookie);
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("/sign-in");
+    expect(page.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
     expect(page.headers.getSetCookie().some((l) => l.startsWith(`${sessionCookie(env)}=;`))).toBe(
       true,
     );
@@ -349,7 +354,7 @@ describe("who gets in", () => {
     };
     const page = await get("/members", cookie);
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("/sign-in");
+    expect(page.headers.get("Location")).toBe("/sign-in?to=%2Fmembers");
   });
 });
 
@@ -645,7 +650,7 @@ describe("the pages", () => {
     expect(html).toContain(calls("Last 7 days", "96", "1", "415 ms"));
     // One failing: since when, and the kind of the failure, never its words.
     expect(html).toMatch(
-      /<span class="chip failed">Failing<\/span> Every call has failed since <time[^>]*>[^<]*<\/time>: the service refused the app(&#39;|')s key\./,
+      /<span class="chip failed">Failing<\/span> Every call has failed, the first <time[^>]*>[^<]*<\/time>: the service refused the app(&#39;|')s key\./,
     );
     // One never called, and one switched off, which offers to turn it on.
     expect(html).toContain("No call has been made yet.");
@@ -685,7 +690,7 @@ describe("the pages", () => {
     const cookie = await signIn();
     let html = await (await get("/app-health", cookie)).text();
     expect(called("health")).toEqual([["health"]]);
-    expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
+    expect(html).toContain('<a href="/app-health" aria-current="page">Health<span class="count">');
     // The rest is Cloudflare's to show (decision 1270).
     expect(html).toContain("https://dash.cloudflare.com/?to=/:account/workers/services/view/");
     expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
@@ -872,7 +877,7 @@ describe("the pages", () => {
     expect(called("reports")).toEqual([["reports"]]);
     // Listing opens none of them: nothing is recorded as read.
     expect(called("report")).toEqual([]);
-    expect(html).toContain('<a href="/reports" aria-current="page">Reports</a>');
+    expect(html).toContain('<a href="/reports" aria-current="page">Reports<span class="count">');
     expect(html).toContain("the one thing of a library this portal shows");
     // A page with no title is known by its address; its member's words are text.
     expect(html).toContain(
@@ -938,7 +943,7 @@ describe("the pages", () => {
     expect(gone.status).toBe(404);
     const said = await gone.text();
     expect(said).toContain("This page is not shared, or no longer.");
-    expect(said).toContain('<a href="/reports">The pages that are shared now</a>');
+    expect(said).toContain('<a class="alone" href="/reports">The pages that are shared now</a>');
   });
 
   it("links only a web address, whatever an item's address holds", async () => {
@@ -1654,7 +1659,7 @@ describe("the pages", () => {
     const overview = await (await get("/", cookie)).text();
     expect(overview).toContain("<b>2</b>requests for an invitation wait for your answer");
     const html = await (await get("/requests", cookie)).text();
-    expect(html).toContain('aria-current="page">Requests</a>');
+    expect(html).toContain('aria-current="page">Requests<span class="count">');
     expect(html.indexOf("ada@example.test")).toBeLessThan(html.indexOf("m2@example.test"));
     // What a stranger typed is shown as text, whatever is in it.
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; A friend of Grace.");

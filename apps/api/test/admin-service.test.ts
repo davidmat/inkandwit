@@ -550,7 +550,7 @@ describe("a portal session", () => {
 
   it("opens every method for its admin", async () => {
     const { admin, token } = await signedIn();
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
     for (const [name, make] of Object.entries(CALLS))
       expect(isRefused(await make(service(), token)), name).toBe(false);
   });
@@ -601,7 +601,7 @@ describe("a portal session", () => {
     expect(invitesAfter?.n).toBe((invitesBefore?.n ?? 0) + 1);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM ai_settings").first()).toEqual({ n: 0 });
     expect(queued.filter((m) => (m as { stage: string }).stage === "job")).toEqual([]);
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
   });
 
   it("ends at once when the account loses the role or is removed", async () => {

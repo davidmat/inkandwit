@@ -14,12 +14,13 @@ import type {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
-import { When } from "./layout";
+import { Drawn, When } from "./layout";
 import { JOBS } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
-const TROUBLES: Record<Trouble["what"], string> = {
+/** What the keeper found, in the words of this page and the Overview. */
+export const TROUBLES: Record<Trouble["what"], string> = {
   database: "The library's database does not answer the keeper.",
   schedule: "The scheduled steps have stopped: none has started for 45 minutes.",
   step: "A scheduled step has failed three times in a row",
@@ -27,7 +28,7 @@ const TROUBLES: Record<Trouble["what"], string> = {
   "restore-test": "No restore test has passed in the last nine days.",
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
-    "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors below.",
+    "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors.",
   errors: "There were 25 errors or more within the last hour.",
 };
 const RESTORES: Record<KeptRestore["kind"], string> = {
@@ -213,6 +214,7 @@ const Known: FC<{
           test of every Sunday that puts the newest one back into an empty database. Each thing that
           is wrong also has an issue on GitHub with the label “alert” until it is well again.
         </p>
+        <Drawn />
       </div>
     </header>
     {health.troubles.length === 0 ? (

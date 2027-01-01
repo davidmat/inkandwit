@@ -38,7 +38,6 @@ import type {
   MovesAsked,
   OutsideReason,
   OutsideStore,
-  PortalAdmin,
   PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
@@ -53,6 +52,7 @@ import type {
   PortalSignUp,
   PortalStatistics,
   PortalStores,
+  PortalVisit,
   PortalWays,
   RefusalKind,
   Refused,
@@ -88,6 +88,7 @@ import {
   setFeedPaused,
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
+import { portalNow, portalWaiting } from "./admin-now";
 import { portalSharedWork, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
@@ -241,9 +242,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return { token, admin, expiresAt };
   }
 
-  async session(token: string): Promise<PortalAdmin | null> {
+  async session(token: string): Promise<PortalVisit | null> {
     const actor = await this.#actor(token);
-    return actor ? { id: actor.id, name: actor.name } : null;
+    return actor
+      ? { id: actor.id, name: actor.name, waiting: await portalWaiting(this.env) }
+      : null;
   }
 
   async signOut(token: string): Promise<void> {
@@ -258,7 +261,8 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   }
 
   async overview(token: string): Promise<Answer<PortalOverview>> {
-    if (!(await this.#actor(token))) return REFUSED;
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
     const at = now();
     const counts = await this.env.DB.prepare(
       `SELECT
@@ -293,6 +297,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
+      now: await portalNow(this.env, actor.id, at),
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
     };
   }

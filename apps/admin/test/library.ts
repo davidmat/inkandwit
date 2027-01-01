@@ -32,6 +32,7 @@ import type {
   PortalIntegration,
   PortalMember,
   PortalMembers,
+  PortalNow,
   PortalReportDetail,
   PortalReview,
   PortalSharedWork,
@@ -403,6 +404,16 @@ export class Library implements AdminApi {
     { kind: "enrich", count: 12, stuck: 0, oldest: 1_766_390_000_000, newest: 1_766_395_000_000 },
     { kind: "check", count: 3, stuck: 3, oldest: 1_766_200_000_000, newest: 1_766_210_000_000 },
   ];
+  /** What is wrong now, at the top of the Overview: one of each thing it can say. */
+  now: PortalNow = {
+    troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
+    lookedAt: Date.now() - 2 * 60_000,
+    failing: [{ id: "websearch", since: Date.now() - 5 * 3600_000 }],
+    spend: { spentEur: 220.85, ceilingEur: 150 },
+    letters: 3,
+    failedMoves: 1,
+    limits: [{ what: "database", used: 5_600_000_000, limit: 10_000_000_000 }],
+  };
   /** What the keeper knows: a day with something of everything on it. */
   keeper: KeeperHealth | Failed = {
     troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
@@ -621,7 +632,15 @@ export class Library implements AdminApi {
     return { token, admin: { id: made.adminId, name }, expiresAt: Date.now() + 12 * 3600_000 };
   }
   async session(token: string) {
-    return this.#admin(token);
+    const admin = this.#admin(token);
+    if (!admin) return null;
+    const waiting = {
+      requests: this.requestList.length,
+      reports: this.reportList.length,
+      dataRequests: this.dataRequestList.filter((r) => r.answeredAt === null).length,
+      health: this.now.troubles && this.now.troubles.length + (this.now.letters ? 1 : 0),
+    };
+    return { ...admin, waiting };
   }
   async signOut(token: string) {
     if (this.#admin(token)) this.calls.push(["signOut"]);
@@ -645,6 +664,7 @@ export class Library implements AdminApi {
         waiting: this.dataRequestList.filter((r) => r.answeredAt === null).length,
         overdue: this.dataRequestList.filter((r) => r.overdue).length,
       },
+      now: this.now,
       latest: this.log,
     }));
   }

@@ -43,6 +43,7 @@ import { routes as signUp } from "./routes/sign-up";
 import { routes as statistics } from "./routes/statistics";
 import { routes as stores } from "./routes/stores";
 import { secure } from "./security";
+import { wayBack } from "./way-back";
 import { hasWritten, Written } from "./written";
 
 // No line of the log names a page or quotes a text (decision 1271).
@@ -89,6 +90,17 @@ function loosePage(c: Context<PortalEnv>, title: string, status: 404 | 500, body
       );
 }
 
+/** The portal's own addresses that are no page to come back to. */
+const DOOR = ["/health", "/sign-in", "/auth", "/signed-out"];
+/** The page an address names, if it is one a person can be sent to after signing in. */
+const backTo = (to: string | undefined) =>
+  wayBack(
+    to,
+    app.routes.flatMap(({ method, path }) =>
+      method === "GET" && !path.includes("*") && !DOOR.includes(path) ? [path] : [],
+    ),
+  );
+
 /** A form sent without a session: what was typed is in this answer, to copy, and kept nowhere. */
 async function formWithoutSession(c: Context<PortalEnv>) {
   const typed = await typedIn(c);
@@ -125,7 +137,10 @@ async function formWithoutSession(c: Context<PortalEnv>) {
 app.onError((error, c) => {
   if (error instanceof SignedOut) {
     forgetSession(c);
-    return c.req.method === "POST" ? formWithoutSession(c) : toSignIn(c);
+    const { pathname, search } = new URL(c.req.url);
+    return c.req.method === "POST"
+      ? formWithoutSession(c)
+      : toSignIn(c, backTo(`${pathname}${search}`));
   }
   console.error("portal", error instanceof Error ? error.message : String(error));
   return loosePage(
@@ -149,7 +164,7 @@ app.notFound((c) =>
 app.get("/health", (c) =>
   c.json({ ok: true, service: "admin", environment: c.env.ENVIRONMENT, commit: c.env.COMMIT }),
 );
-app.get("/sign-in", startSignIn);
+app.get("/sign-in", (c) => startSignIn(c, backTo(c.req.query("to"))));
 app.get("/auth", async (c) => {
   const done = await finishSignIn(c);
   if ("refused" in done)
@@ -166,11 +181,12 @@ app.get("/auth", async (c) => {
     );
   // A page, not a redirect: the session cookie is sent only on requests that start from the
   // portal's own pages, and this one is the first.
+  const back = backTo(done.back) ?? "/";
   return c.html(
-    <Door title="Signed in" refresh="0;url=/">
+    <Door title="Signed in" refresh={`0;url=${back}`}>
       <p>Signed in as {done.admin.name}.</p>
       <p>
-        <a class="button primary" href="/">
+        <a class="button primary" href={back}>
           Open the portal
         </a>
       </p>

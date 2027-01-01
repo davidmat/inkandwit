@@ -179,7 +179,9 @@ export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed,
       <header class="head">
         <div>
           <p class="muted">
-            <a href="/feeds">Feeds</a>
+            <a class="alone" href="/feeds">
+              Feeds
+            </a>
           </p>
           <h1 class="shared-title">{feed.title}</h1>
         </div>
@@ -217,7 +219,7 @@ export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed,
         </h2>
         {feed.problem ? (
           <p class="error">
-            Failing since <When at={feed.failingSince} />: {PROBLEMS[feed.problem]}.
+            Failing, first <When at={feed.failingSince} />: {PROBLEMS[feed.problem]}.
           </p>
         ) : null}
         {feed.ownFeed ? (

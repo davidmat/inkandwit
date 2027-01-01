@@ -9,7 +9,7 @@ It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues
 1. Go to `https://admin.inkandwit.app`, or open the menu under your name in the app and choose **Admin portal**. Only an admin's menu has that line.
 2. If the app does not know you in this browser, it asks you to sign in with your passkey, as always.
 3. If your passkey has not checked that it is you in the last five minutes, the app shows a page with one button, **Confirm with your passkey**. Press it and answer your device's prompt with your fingerprint, your face or its PIN. A security key with no PIN set cannot open the portal: it shows that someone touched it, not who.
-4. The portal opens on its Overview.
+4. The portal opens on the page you were going to: its Overview, or the page whose address you opened, such as a bookmark of **Requests**.
 
 Only an account with the admin role gets in. The first account of an environment has it ([Accounts, invites and passkeys](accounts.md)). A session in the portal lasts 12 hours. **Sign out** in the portal ends it and leaves your session in the app alone.
 
@@ -17,7 +17,7 @@ Only an account with the admin role gets in. The first account of an environment
 
 | Page | What you see and do there |
 |---|---|
-| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many pages members shared to have a problem looked at (when any are), how many data requests wait and how many of them are past their day (when any do), how many background jobs failed on their last run, and the latest records of the audit log |
+| Overview | **Needs you**: what is wrong now and what waits for you, each with a link to its page, or **All is well** ([The menu and the Overview](#the-menu-and-the-overview)). Then how many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many pages members shared to have a problem looked at (when any are), how many data requests wait and how many of them are past their day (when any do), how many background jobs failed on their last run, and the latest records of the audit log |
 | Members | Every account, oldest first, 500 to a page, with the count of all of them and links to the next and the first page; a change made on a later page comes back to it. For each: its name, with a mark on an admin's and its e-mail address under it (with "Not confirmed" beside one that is not); the day it joined; **Signs in with**, which says how many passkeys it has and "Google" when a Google account signs in to it (never which one); when it last signed in; and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Invitations**: the number of invitations the member can still send; choosing it opens the field that sets another (**Set**). **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account can be neither paused nor removed ([Accounts](accounts.md)). **Ways to sign in**, under the list: passkeys are always on, and signing in with Google is turned on or off here for everybody. It is off until turned on, and can be turned on only once the environment has a Google client ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | Invites | Invite someone by e-mail address: the invitation is e-mailed, and the portal never shows its link unless the mail service did not take the message, in which case the link is shown once to pass on. **Limits**: the ceiling on members and the number of invitations a new member starts with. The list shows every invite, the admin's and each member's: who it is for, who sent it, and whether it is open, used, expired or withdrawn, with **Withdraw** for an open one. A link back into an account, which a member asks for with **Lost your passkey?**, is not an invite and is not on the list: the admin does not see who asked for one and cannot withdraw one. To shut that door for an account, pause it |
 | Fair use | What everyone spent this month against the ceiling, and every account with what it spent, its monthly allowance (with **Set**), what waits for it now (nothing, the Librarian's own initiatives, work on request, or everything that costs) and how much it keeps in files, as last measured, with **No room for more files** beside an account at the limit. The accounts are listed oldest first, 500 to a page, with the count of all of them and links to the next and the first page; the month's total is everyone's on every page. **Settings**: the allowance a new member starts with, the ceiling for everyone, a member's saves and X posts a day, and how much a member may keep in files ([Accounts](accounts.md#fair-use)). Figures of accounts only: nothing here says what a member saved or asked |
@@ -37,6 +37,26 @@ Only an account with the admin role gets in. The first account of an environment
 | Audit log | What admins did, newest first, with the value before and after. Under the newest records, **A reading outside the portal**: a form of two choices to write down that the database or the saved files were read with Cloudflare's own tools, and why ([The audit log](#the-audit-log)) |
 
 A link in the menu leads to the [model test bench](test-bench.md), which stays its own site.
+
+## The menu and the Overview
+
+The menu has four groups: **People**, **Use**, **The app** and **Record**. A pink number beside **Requests**, **Reports**, **Data requests** and **Health** says how many things wait there. It stays in place while a long page scrolls. On a phone it is one line at the top, with the page's name and the sum of those numbers; press it to open the list. The first press of the Tab key offers **Skip to the page**.
+
+**Needs you**, at the top of the Overview, has a line for each thing that is the case now, what is wrong first (decision 1550):
+
+| What is wrong or waits | When it is named | Its page |
+|---|---|---|
+| What the keeper finds wrong | As on Health, in the same words | Health, or Background jobs for a step that fails |
+| Work that failed | It was tried for a day and waits for you | Health |
+| An outside service | It is on and has failed at every call for an hour or more | Integrations |
+| The month's spending | From 70% of the ceiling for everyone | Fair use |
+| Moves of libraries | One or more failed | Stores |
+| A limit of the platform | From 70% of it, and for the database from 50%, as Statistics has it | Statistics |
+| Data requests, shared pages, requests for an invitation | One or more waits; a data request past its day counts as wrong | Their own pages |
+
+Each part is read by itself. One that fails or takes longer than three seconds has a line that says it could not be read, and the page still opens. With nothing to say the block reads **All is well**, and when the keeper looked.
+
+A time of the last seven days reads as its age ("3 hours ago"). Point at it for the exact time; on a phone or a tablet that stands beside it. Older times and times to come are written out, in UTC. Health and Background jobs say when they were drawn.
 
 ## What it never shows
 
@@ -162,7 +182,9 @@ The app has one sign-in system: an account and its passkeys. The portal adds no 
 1. `GET /sign-in` on the portal keeps a random `state` in a cookie for ten minutes (`__Host-admin_state`, `SameSite=Lax`) and sends the browser to the API's `GET /admin-sign-in?state=…`.
 2. The API looks at the web app's session cookie. With no session, it sends the browser to the web app's sign-in, which comes back. For an account that is not an admin, it answers 403. For an admin whose session has no passkey check of the person from the last five minutes, it sends the browser to the web app's `/confirm`, which asks for the passkey and comes back.
 3. Otherwise the API makes a ticket and sends the browser to the portal's `/auth?ticket=…&state=…`. A ticket works once, for two minutes, and only with the state it was made for. The API stores its hash (`admin_sign_ins`), never the ticket.
-4. The portal checks that the state is the one in this browser's cookie, then spends the ticket through `AdminService.signIn`. The service starts a session, stores its hash (`admin_sessions`), writes `portal.sign-in` to the audit log and returns the token. The portal sets it as `__Host-admin_session` (`HttpOnly`, `Secure`, `SameSite=Strict`, twelve hours) and answers a page that moves on to the Overview. It is a page and not a redirect because a `Strict` cookie is only sent on a request that starts from the portal's own pages.
+4. The portal checks that the state is the one in this browser's cookie, then spends the ticket through `AdminService.signIn`. The service starts a session, stores its hash (`admin_sessions`), writes `portal.sign-in` to the audit log and returns the token. The portal sets it as `__Host-admin_session` (`HttpOnly`, `Secure`, `SameSite=Strict`, twelve hours) and answers a page that moves on to the Overview, or to the page the admin was going to. It is a page and not a redirect because a `Strict` cookie is only sent on a request that starts from the portal's own pages.
+
+**The way back** (decision 1552). A page opened without a session goes to `/sign-in?to=<path>`. The path is kept after the state in the same cookie, so the API is not told, and is followed in step 4. It is checked when it is kept and again when it is followed (`way-back.ts`): only the path of one of the portal's own pages passes, so a sign-in cannot send a browser to another site. A form that was being sent is never sent again by itself.
 
 **The passkey check.** `sessions.passkey_at` is the time a session began with a passkey that verified its user (WebAuthn's user verification: a fingerprint, a face or a PIN). A passkey that only showed someone was present signs in to the library and leaves it empty. The web app's `/confirm` page asks for the passkey again with user verification required (`?verify=user` on both sign-in calls), and the API refuses an answer without it, before any session changes. A confirmation starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself. A member's change of their e-mail address reads the same time, with ten minutes in place of five ([Accounts](accounts.md)).
 
@@ -243,6 +265,10 @@ What every form does is settled in one place each:
 - **A number** is read with `amount`, for which an empty field is no number.
 - **An error, or an address with no page**, is a page of the portal. The error's words never say that nothing was changed: a change can have gone through before it.
 
+A new page needs its line in the menu (`GROUPS` in `menu.tsx`) and in the walk (`PAGES` in `test/node/walk.test.ts`), which fails until it is there. Show a time with `When`, and word the sentence so that both "3 hours ago" and a date fit it. A wide table gets the class `stacked`, which draws a row as a block on a phone: the first cell is its heading, every other cell is named by its `data-label`, and a cell of the class `actions-cell` holds the row's buttons at its foot.
+
+Something new that can be wrong goes into `PortalNow` (`portal.ts`), `portalNow` (`apps/api/src/admin-now.ts`) and `lines` (`needs.tsx`).
+
 An answer must never carry anything from a library; the canary test checks every method.
 
 ## Running and testing it
@@ -251,6 +277,8 @@ An answer must never carry anything from a library; the canary test checks every
 - `apps/admin/test/admin.test.ts` runs the Worker in the Workers runtime against the stand-in service: the door, who is refused before and after it, the headers, and every page.
 - `apps/admin/test/forms.test.ts` sends every form: what each change says, what a refused one keeps, and the pages for an ended session and for an error. A new area's tests go in a file of their own, with `signedIn()` from `test/portal.ts`, or `usePortal()` from `test/node/portal.ts` in Chromium.
 - `apps/admin/test/node/browser.test.ts` opens the portal in Chromium, laid out as deployed: the portal at one name, the app and the API at another name on the same site, and an unrelated site. It shows what only a browser decides: that the portal takes its own forms and its own sign-in, and refuses a form from the app's origin even though the browser sends the portal's cookie with it. It needs the same Chromium as the web app's browser tests (`PLAYWRIGHT_CHROMIUM_PATH` for another one).
+- `apps/admin/test/node/walk.test.ts` opens every page as a desktop, a tablet and a phone, in both themes, and fails on a finding of axe (WCAG 2.2 AA), a page wider than its window, a control under 44 by 44 pixels or a field under 16 pixels where the pointer is a finger, and a phone's heading below the first 150 pixels. `test/shell.test.ts` tests the menu, the Overview's lines, the way back and the ages.
+- `apps/api/test/admin-now.test.ts` tests what the Overview and the menu are told.
 - `apps/api/test/admin-service.test.ts` tests the real service: the hand-off, sessions, every refusal, the audit log and what the portal can see.
 
 The portal ships in the same Deploy run as everything else, after the API ([Deploys and workflows](operations.md)). The post-deploy check asks its `/health` for the commit, and checks that a request with no session is shown no page, that a form posted from elsewhere is refused, and that both answers forbid scripts and framing.
