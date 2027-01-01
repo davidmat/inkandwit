@@ -24,7 +24,7 @@ final class Kept {
     private(set) var isHomeless = false
     /// The member signed out meanwhile, which the file does not know yet.
     private var isOwedClearing: Clearing?
-    /// What went wrong with the file, until it was reported (`takeFaults`).
+    /// What went wrong with the file since the app was opened. `Faults` is told too.
     private(set) var faults: [KeptFault] = []
     /// A change that waited could not be read out of a damaged file.
     private(set) var isSomethingLost = false
@@ -182,8 +182,7 @@ final class Kept {
             kept = try inFile(file)
         } catch {
             kept = inMemory()
-            kept.isHomeless = true
-            kept.faults = [.notOpened(code: (error as? Database.Fault)?.code ?? 0)]
+            kept.isInMemory(error)
         }
         kept.file = file
         return kept
@@ -211,6 +210,7 @@ final class Kept {
             // What another member left is theirs, and goes unsaid.
             let isAll = left.isAll && (saved == left.edits.count || left.me != nil)
             kept.isSomethingLost = kept.isSomethingLost || !isAll
+            Faults.shared.note(.library(.anew))
             return .damaged(saved: saved, isAll: isAll)
         }
         return kept
@@ -251,8 +251,7 @@ final class Kept {
             try Left.setAside(file)
             found = try Self.inFile(file)
         } catch {
-            isHomeless = true
-            faults.append(.notOpened(code: (error as? Database.Fault)?.code ?? 0))
+            isInMemory(error)
             forgetSeen()
             return true
         }
@@ -267,10 +266,10 @@ final class Kept {
         forgetSeen()
     }
 
-    /// What went wrong with the file since this was last asked, for what reports it.
-    func takeFaults() -> [KeptFault] {
-        defer { faults = [] }
-        return faults
+    private func isInMemory(_ why: Error) {
+        isHomeless = true
+        faults.append(.notOpened(code: (why as? Database.Fault)?.code ?? 0))
+        Faults.shared.note(.library(.memory))
     }
 
     private enum Clearing { case library, all }

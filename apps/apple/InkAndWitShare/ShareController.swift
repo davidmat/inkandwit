@@ -9,6 +9,8 @@ final class ShareController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // What fails here is kept, and told by the app.
+        Faults.shared.start(Faults.settings)
         let screen = UIHostingController(
             rootView: ShareScreen(model: model) { [weak self] in self?.close() })
         addChild(screen)

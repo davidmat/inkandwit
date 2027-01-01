@@ -69,8 +69,6 @@ struct RescueTests {
         #expect(server.items["b"]?.shelf == .done)
         #expect(kept.items(limit: 9).count == 2)
         #expect(said.isEmpty, "nothing was lost")
-        #expect(kept.takeFaults().count == 1)
-        #expect(kept.faults.isEmpty)
     }
 
     @Test func aFileDamagedWhileTheAppIsOpenIsMadeAnew() async throws {

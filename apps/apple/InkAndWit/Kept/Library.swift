@@ -300,6 +300,7 @@ final class Library {
                 case .gone: try kept.settle(next, .nothing)
                 case .refused:
                     let words = try kept.drop(next)
+                    if failure.status != 403 { Faults.shared.note(.change(next.edit.name)) }
                     // The API says which of the two it is in the app's own words.
                     say(failure.status == 403 ? "\(words) \(failure.words)" : words)
                 case .later:
@@ -327,7 +328,8 @@ final class Library {
             // The day's saves are used up, or there is no room for a picture: said now, since
             // waiting would hold up all behind it.
             case 403 where waiting.edit.isHeldToUse: self = .refused
-            case nil, 401, 403: self = .away
+            // So does all that waits for an update of the app.
+            case nil, 401, 403, Failure.tooOld.status: self = .away
             case 404 where !waiting.edit.isMissed: self = .gone
             // The item is still being read, or the change is being made right now.
             case .some(let status) where failure.isRefusal && status != 409: self = .refused

@@ -34,6 +34,8 @@ final class AppModel {
     /// Whether the member said yes to the companies whose models read their library. Until then
     /// nothing of it is read or sent.
     private(set) var isAllowed: Bool
+    /// The API serves this version of the app no longer (`UpdateScreen.swift`).
+    private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
@@ -69,6 +71,12 @@ final class AppModel {
             forget()
             hasEnded = wasSignedIn
         }
+        api.onServed = { [weak self] isServed in
+            guard let self, isTooOld == isServed else { return }
+            isTooOld = !isServed
+            // What waited for the update is sent now.
+            if isServed { Task { await self.library.sync() } }
+        }
         library.say = { [weak self] words in
             self?.notice = Notice(words: words, kind: .failed)
         }
@@ -99,6 +107,7 @@ final class AppModel {
         // Signing out ends the yes, also while this waited for an answer.
         guard isAllowed else { return }
         await library.refresh()
+        await Faults.shared.send()
     }
 
     /// Follows the phone's connection for as long as the app runs.

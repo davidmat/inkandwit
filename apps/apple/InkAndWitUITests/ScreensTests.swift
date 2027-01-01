@@ -39,6 +39,20 @@ final class ScreensTests: XCTestCase {
         button.tap()
     }
 
+    /// An app the API no longer serves says so over everything, and its library can still be read.
+    func testAnAppThatIsTooOld() {
+        for dark in [false, true] {
+            let app = open(["-old", "YES"], dark: dark)
+            XCTAssert(app.buttons["Update"].waitForExistence(timeout: 60))
+            sleep(1)
+            picture("update", dark: dark)
+            app.buttons["Read what is on this iPhone"].tap()
+            XCTAssert(text(app, article).waitForExistence(timeout: 15))
+            XCTAssertFalse(app.buttons["Update"].exists)
+            app.terminate()
+        }
+    }
+
     private func walk(dark: Bool) {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
