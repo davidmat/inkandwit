@@ -50,8 +50,9 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `auth_challenges` | A sign-in under way (5 minutes) | Until it expires or is used, then a day at most |
 | `sign_in_flows` | A round trip to Google under way (10 minutes) | Until it expires or is used, then a day at most |
 | `assistant_sign_ins` | Connecting an assistant, under way (10 minutes) | Until it expires or is used, then a day at most |
+| `assistant_connections` | An assistant connected to the account: the name it gave, and when it connected and was last used | Until 45 days after its last use, or after it was disconnected; at most as long as the account |
 | `extension_sign_ins` | Connecting the extension or the iPhone app, under way (2 minutes) | Until it expires or is used, then a day at most |
-| `bench_sign_ins` | The admin's way into the test bench (2 minutes) | Until it expires or is used, then a day at most |
+| `bench_sign_ins` | The admin's way into the test bench (2 minutes), then the 12 hours it is open | Until it expires or is used, then a day at most |
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |
 | `email_confirmations` | A link that confirms an e-mail address | A day |

@@ -7,10 +7,12 @@
 import { DATA_WORDS_MAX, type DataRequestKind, type PortalDataRequest } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { When } from "./layout";
+import { MemberLink } from "./member-link";
 import type { Typed } from "./route";
 import { hasWritten, Written } from "./written";
 
-const ASKS: Record<DataRequestKind, { name: string; how: string }> = {
+/** What was asked, in a few words, and how to go about it. */
+export const ASKS: Record<DataRequestKind, { name: string; how: string }> = {
   access: {
     name: "What is kept about them",
     how: "They can download almost all of it under Your data in Membership. Answer with what the archives leave out: what an admin did to the account (the audit log), and what its use cost if they ask.",
@@ -62,7 +64,7 @@ const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefi
         {request.overdue ? <span class="chip failed">Overdue</span> : null}
       </h2>
       <p class="muted">
-        {request.member.name}, on <When at={request.createdAt} />. Answer by{" "}
+        <MemberLink {...request.member} />, <When at={request.createdAt} />. Answer by{" "}
         <Day at={request.dueAt} />.
       </p>
       {request.words ? (

@@ -44,6 +44,9 @@ export async function memberUpkeep(
   id: string,
   at = now(),
   asked?: JobName,
+  /** Told the name of a part that failed. */
+  failed: (part: string, error: unknown) => void = (part, error) =>
+    console.error("A store's housekeeping failed", part, error),
 ): Promise<number | null> {
   const library = env.DB;
   const account = await registerOf(library)
@@ -57,7 +60,7 @@ export async function memberUpkeep(
     try {
       await work();
     } catch (error) {
-      console.error("A store's housekeeping failed", name, error);
+      failed(name, error);
     }
   };
 

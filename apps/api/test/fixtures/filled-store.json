@@ -1,0 +1,1784 @@
+{
+ "migration": "0078_flags_set_at.sql",
+ "member": "the-pinned-member",
+ "library": {
+  "item": "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+  "page": "f3813a57-0298-486c-b54b-7b44985519ef"
+ },
+ "tables": [
+  {
+   "name": "topics",
+   "columns": [
+    "id",
+    "user_id",
+    "name",
+    "description",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "44b68775-0053-43ce-befa-6fea9abfb027",
+     "the-pinned-member",
+     "Personal Knowledge Management",
+     "",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     2,
+     "f37b98ed-ea8d-4546-ac53-2766524e5883",
+     "the-pinned-member",
+     "zyxquartzcanary topic",
+     "",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "items",
+   "columns": [
+    "id",
+    "user_id",
+    "url",
+    "title",
+    "author",
+    "site",
+    "language",
+    "status",
+    "error",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "progress",
+    "reading_offset",
+    "reading_fraction",
+    "type",
+    "queued",
+    "queued_by",
+    "triage_score",
+    "not_for_publication",
+    "do_not_process",
+    "enrichment",
+    "type_settled",
+    "queue_rank",
+    "dismissed",
+    "shelf",
+    "shelf_changed_at",
+    "shelf_changed_by",
+    "touched_at",
+    "resurfaced_at",
+    "media_position",
+    "page",
+    "published_on",
+    "media_places",
+    "place_at",
+    "not_for_publication_set_at",
+    "do_not_process_set_at"
+   ],
+   "rows": [
+    [
+     1,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "the-pinned-member",
+     "https://example.com/zyxquartzcanary",
+     "zyxquartzcanary on keeping things",
+     null,
+     "example.com",
+     "en",
+     "ready",
+     null,
+     1798814474296,
+     1798814474411,
+     null,
+     "unread",
+     null,
+     0,
+     "article",
+     1,
+     "system",
+     0.75,
+     0,
+     0,
+     "done",
+     0,
+     null,
+     0,
+     "reading",
+     1798814474296,
+     "system",
+     1798814474296,
+     null,
+     null,
+     null,
+     null,
+     "[]",
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "sources",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "address",
+    "title",
+    "site_url",
+    "settings",
+    "cursor",
+    "status",
+    "error",
+    "failures",
+    "last_checked_at",
+    "next_check_at",
+    "check_started_at",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "name",
+    "folder",
+    "content",
+    "icon_url"
+   ],
+   "rows": [
+    [
+     1,
+     "9e372205-e8f6-402d-aca8-362135d18918",
+     "the-pinned-member",
+     "rss",
+     "https://example.com/zyxquartzcanary.xml",
+     "zyxquartzcanary feed",
+     null,
+     "{}",
+     null,
+     "ok",
+     null,
+     0,
+     null,
+     1798900874284,
+     null,
+     1798814474284,
+     1798814474284,
+     null,
+     null,
+     null,
+     "auto",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "pages",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "title",
+    "summary",
+    "body",
+    "revision",
+    "item_id",
+    "topic_id",
+    "status",
+    "merged_into",
+    "generated_at",
+    "checked_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     "the-pinned-member",
+     "source",
+     "zyxquartzcanary on keeping things",
+     "",
+     "## Summary\n\nAn article about saving things to a library. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n\n## Key points\n\n- Saving should be one click. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n- Snapshots keep the original. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]",
+     1,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     null,
+     "active",
+     null,
+     1798814474424,
+     null,
+     1798814474296,
+     1798814474424,
+     null
+    ],
+    [
+     2,
+     "f3813a57-0298-486c-b54b-7b44985519ef",
+     "the-pinned-member",
+     "concept",
+     "zyxquartzcanary page",
+     "zyxquartzcanary summary",
+     "zyxquartzcanary body [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]",
+     1,
+     null,
+     null,
+     "active",
+     null,
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "tags",
+   "columns": [
+    "id",
+    "user_id",
+    "name",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "4f26ef8a-76d5-4924-9260-85c2fec5d90a",
+     "the-pinned-member",
+     "saving",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     2,
+     "12d6daca-c1c1-4c72-8211-5c63a10e9142",
+     "the-pinned-member",
+     "snapshots",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     3,
+     "3236319a-2226-475b-8034-12a1e28a8a8f",
+     "the-pinned-member",
+     "web-archiving",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     4,
+     "bfd805bf-95d6-40d0-94d3-ec4a29d415d6",
+     "the-pinned-member",
+     "zyxquartzcanary tag",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "relation_types",
+   "columns": [
+    "id",
+    "user_id",
+    "key",
+    "name",
+    "definition",
+    "added_by",
+    "status",
+    "created_at",
+    "updated_at"
+   ],
+   "rows": [
+    [
+     9,
+     "c5662399-9dd0-4ebf-b590-7614cd7a5990",
+     "the-pinned-member",
+     "zyxquartzcanary-relation",
+     "zyxquartzcanary relation",
+     "zyxquartzcanary definition",
+     "librarian",
+     "active",
+     1798814474284,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "pitches",
+   "columns": [
+    "id",
+    "user_id",
+    "run_id",
+    "angle",
+    "why_now",
+    "format",
+    "topic",
+    "claims",
+    "support",
+    "state",
+    "verdicts",
+    "checks",
+    "checked_at",
+    "withheld_reason",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "5cb10ceb-c284-48f3-a673-769d10c017e0",
+     "the-pinned-member",
+     "d4737cd4-116a-4e57-b950-5b81e2315062",
+     "zyxquartzcanary angle",
+     "zyxquartzcanary why",
+     "article",
+     "zyxquartzcanary topic",
+     "[]",
+     "[]",
+     "ready",
+     "[]",
+     "{}",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "page_comments",
+   "columns": [
+    "id",
+    "user_id",
+    "page_id",
+    "kind",
+    "mark",
+    "quote",
+    "prefix",
+    "suffix",
+    "body",
+    "author",
+    "origin",
+    "state",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "80ecc8d1-d44e-4eec-a1f9-c9e9af56365a",
+     "the-pinned-member",
+     "f3813a57-0298-486c-b54b-7b44985519ef",
+     "question",
+     null,
+     null,
+     "",
+     "",
+     "zyxquartzcanary comment",
+     "owner",
+     null,
+     "open",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "highlights",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "quote",
+    "prefix",
+    "suffix",
+    "start_offset",
+    "end_offset",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "time_start",
+    "time_end",
+    "rects",
+    "kind",
+    "source",
+    "media_key",
+    "media_type",
+    "moment",
+    "description",
+    "description_status"
+   ],
+   "rows": [
+    [
+     1,
+     "7a380fd5-ded9-46fb-865d-59a6027b724c",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "zyxquartzcanary quote",
+     "",
+     "",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null,
+     null,
+     null,
+     null,
+     "text",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "entries",
+   "columns": [
+    "id",
+    "user_id",
+    "source_id",
+    "key",
+    "url",
+    "title",
+    "author",
+    "published_at",
+    "summary",
+    "content",
+    "state",
+    "item_id",
+    "sort_at",
+    "expires_at",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "read_at",
+    "content_kind",
+    "image",
+    "enclosures",
+    "content_hash",
+    "read_set_at"
+   ],
+   "rows": [
+    [
+     1,
+     "930ee5af-cb5f-4617-8d8b-797fef1a1830",
+     "the-pinned-member",
+     "9e372205-e8f6-402d-aca8-362135d18918",
+     "zyxquartzcanary-1",
+     "https://example.com/zyxquartzcanary/entry",
+     "zyxquartzcanary entry",
+     null,
+     null,
+     null,
+     null,
+     "unread",
+     null,
+     1798814474284,
+     1798900874284,
+     1798814474284,
+     1798814474284,
+     null,
+     null,
+     "full",
+     null,
+     "[]",
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "concept_pages",
+   "columns": [
+    "id",
+    "user_id",
+    "title",
+    "description",
+    "body",
+    "version",
+    "generated_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "c8723b65-178b-4828-8ec5-b97bc3a1a941",
+     "the-pinned-member",
+     "zyxquartzcanary concept",
+     "zyxquartzcanary description",
+     "zyxquartzcanary concept body",
+     1,
+     1798814474284,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "collections",
+   "columns": [
+    "id",
+    "user_id",
+    "name",
+    "not_for_publication",
+    "used_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "d51ff921-cb4d-4c58-ac61-264b9a9b58fd",
+     "the-pinned-member",
+     "zyxquartzcanary shelf",
+     0,
+     1798814474284,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "snapshots",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "r2_key",
+    "capture_method",
+    "content_hash",
+    "content_type",
+    "size",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "origin"
+   ],
+   "rows": [
+    [
+     1,
+     "328166ae-90ad-4239-b571-15dbfc509a03",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "snapshots/the-pinned-member/e2c56aeb-beea-423c-bdbe-86cdc2ef3103/50c789ab390a807a385812ac79fe93c5df0eec1514fe151c1e35da409f746ec6.html",
+     "client",
+     "50c789ab390a807a385812ac79fe93c5df0eec1514fe151c1e35da409f746ec6",
+     "text/html",
+     889,
+     1798814474320,
+     1798814474320,
+     null,
+     "private"
+    ]
+   ]
+  },
+  {
+   "name": "search_index",
+   "columns": [
+    "title",
+    "body",
+    "user_id",
+    "kind",
+    "target_id",
+    "item_id"
+   ],
+   "rows": [
+    [
+     1,
+     "zyxquartzcanary on keeping things",
+     "zyxquartzcanary on keeping things\nParagraph 0 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\nParagraph 1 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\nParagraph 2 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\nParagraph 3 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\nParagraph 4 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\nParagraph 5 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\n\nAn article about saving things to a library.\nSaving should be one click.\nSnapshots keep the original.\nsaving snapshots web-archiving\nPersonal Knowledge Management",
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103"
+    ],
+    [
+     2,
+     "zyxquartzcanary on keeping things",
+     "\n## Summary\n\nAn article about saving things to a library. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n\n## Key points\n\n- Saving should be one click. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n- Snapshots keep the original. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]",
+     "the-pinned-member",
+     "page",
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103"
+    ]
+   ]
+  },
+  {
+   "name": "reports",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "note",
+    "activity_id",
+    "created_at",
+    "updated_at",
+    "expires_at",
+    "ended_at",
+    "opened_at"
+   ],
+   "rows": [
+    [
+     1,
+     "4671753d-95d7-471a-8366-2adff92dee65",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "zyxquartzcanary is cut off after the first paragraph",
+     "4e6c9a04-c796-44a9-b705-da87e76d680b",
+     1798814474463,
+     1798814474463,
+     1801406474463,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "renditions",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "kind",
+    "generator",
+    "status",
+    "data",
+    "r2_key",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:summary",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "summary",
+     "summarise@2",
+     "ready",
+     "{\"summary\":\"zyxquartzcanary summary\",\"keyPoints\":[\"zyxquartzcanary point\"],\"whyItMatters\":\"zyxquartzcanary matters\"}",
+     null,
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     2,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:key_points",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "key_points",
+     "summarise@2",
+     "ready",
+     "[\"Saving should be one click.\",\"Snapshots keep the original.\"]",
+     null,
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     3,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:why_it_matters",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "why_it_matters",
+     "summarise@2",
+     "ready",
+     "\"You save a lot of articles, and this explains how to keep them.\"",
+     null,
+     1798814474411,
+     1798814474411,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "page_revisions",
+   "columns": [
+    "id",
+    "user_id",
+    "page_id",
+    "revision",
+    "title",
+    "summary",
+    "body",
+    "cause",
+    "activity_id",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "1d682b6d-d6ec-43e4-a97a-7958cdebd073",
+     "the-pinned-member",
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     1,
+     "zyxquartzcanary on keeping things",
+     "",
+     "## Summary\n\nAn article about saving things to a library. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n\n## Key points\n\n- Saving should be one click. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]\n- Snapshots keep the original. [item:e2c56aeb-beea-423c-bdbe-86cdc2ef3103]",
+     "source",
+     null,
+     1798814474424
+    ],
+    [
+     2,
+     "c02c06f7-8b7d-4bfe-932c-2b2a8f5bce25",
+     "the-pinned-member",
+     "f3813a57-0298-486c-b54b-7b44985519ef",
+     1,
+     "zyxquartzcanary page",
+     "zyxquartzcanary summary",
+     "zyxquartzcanary revision",
+     "compile",
+     null,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "page_kinds",
+   "columns": [
+    "id",
+    "user_id",
+    "key",
+    "name",
+    "definition",
+    "added_by",
+    "status",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     8,
+     "e0378cb4-a963-47b1-b88c-ba691b86d9b9",
+     "the-pinned-member",
+     "zyxquartzcanary-kind",
+     "zyxquartzcanary kind",
+     "zyxquartzcanary kind definition",
+     "librarian",
+     "active",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "page_comment_messages",
+   "columns": [
+    "id",
+    "user_id",
+    "comment_id",
+    "author",
+    "body",
+    "revision",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "45139840-166f-4c59-ba9a-62af33d35942",
+     "the-pinned-member",
+     "80ecc8d1-d44e-4eec-a1f9-c9e9af56365a",
+     "owner",
+     "zyxquartzcanary message",
+     1,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "page_citations",
+   "columns": [
+    "id",
+    "user_id",
+    "page_id",
+    "revision",
+    "target_type",
+    "target_id",
+    "item_id",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "63b571d3-21ce-46c5-a2a8-ea886c72e2b4",
+     "the-pinned-member",
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     1,
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     1798814474424
+    ]
+   ]
+  },
+  {
+   "name": "owner_memories",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "body",
+    "on_date",
+    "state",
+    "superseded_by",
+    "source_type",
+    "source_id",
+    "quote",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "54412293-b657-4273-8793-87197931aa8c",
+     "the-pinned-member",
+     "fact",
+     "zyxquartzcanary memory",
+     null,
+     "current",
+     null,
+     "owner",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "notes",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "target_type",
+    "target_id",
+    "body",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "4b8ae031-b9cf-447e-b343-9dc5beec5411",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "highlight",
+     "7a380fd5-ded9-46fb-865d-59a6027b724c",
+     "zyxquartzcanary note",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "memberships",
+   "columns": [
+    "user_id",
+    "settings",
+    "notes",
+    "created_at",
+    "updated_at"
+   ],
+   "rows": [
+    [
+     1,
+     "the-pinned-member",
+     "{\"interests\":[\"zyxquartzcanary interest\"]}",
+     "zyxquartzcanary notes to the Librarian",
+     1798814474284,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "links",
+   "columns": [
+    "id",
+    "user_id",
+    "source_type",
+    "source_id",
+    "target_type",
+    "target_id",
+    "relation_type_id",
+    "explanation",
+    "evidence",
+    "confidence",
+    "decided_by",
+    "dismissed_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "37d940ac-9461-4d95-b243-7a56013fc623",
+     "the-pinned-member",
+     "highlight",
+     "7a380fd5-ded9-46fb-865d-59a6027b724c",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "c5662399-9dd0-4ebf-b590-7614cd7a5990",
+     "zyxquartzcanary explanation",
+     "[]",
+     0.9,
+     "decision",
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "jobs",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "stage",
+    "target_id",
+    "status",
+    "attempts",
+    "error",
+    "created_at",
+    "updated_at",
+    "unrendered_at",
+    "again_at",
+    "again"
+   ],
+   "rows": [
+    [
+     1,
+     "a1305101-a3ff-4d39-954a-ccbf07f8d75b",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "snapshot",
+     "",
+     "done",
+     1,
+     null,
+     1798814474296,
+     1798814474320,
+     null,
+     null,
+     0
+    ],
+    [
+     2,
+     "a142c46f-8573-45a1-a6b0-0833f91aaae9",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "extract",
+     "",
+     "done",
+     1,
+     null,
+     1798814474320,
+     1798814474382,
+     null,
+     null,
+     0
+    ],
+    [
+     3,
+     "2a011a6d-faa9-4f7f-84f4-b5ef8c6289b0",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "enrich",
+     "",
+     "done",
+     1,
+     null,
+     1798814474382,
+     1798814474411,
+     null,
+     null,
+     0
+    ]
+   ]
+  },
+  {
+   "name": "item_topics",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "topic_id",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "fc5869ea-6e78-4d7d-a12c-63da5846e865",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "44b68775-0053-43ce-befa-6fea9abfb027",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     2,
+     "c41984aa-ba4b-4c7b-a983-0811f77e8ae6",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "f37b98ed-ea8d-4546-ac53-2766524e5883",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "item_tags",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "tag_id",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "3cc10ffa-b030-45eb-a704-907be4877e2b",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "12d6daca-c1c1-4c72-8211-5c63a10e9142",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     2,
+     "f5485c9f-8c63-4d3b-8b6a-98f661d4960e",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "3236319a-2226-475b-8034-12a1e28a8a8f",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     3,
+     "f674da6a-d75d-4107-92bd-4ad37d10ef25",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "4f26ef8a-76d5-4924-9260-85c2fec5d90a",
+     1798814474411,
+     1798814474411,
+     null
+    ],
+    [
+     4,
+     "2bcdf363-5ffc-43ca-9014-a0d050cff66e",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "bfd805bf-95d6-40d0-94d3-ec4a29d415d6",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "interests",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "key",
+    "learned",
+    "evidence",
+    "adjustment",
+    "correction",
+    "created_at",
+    "updated_at"
+   ],
+   "rows": [
+    [
+     1,
+     "53003480-4d96-4a0e-8c9d-144e21cf98ee",
+     "the-pinned-member",
+     "topic",
+     "zyxquartzcanary interest",
+     0.5,
+     0,
+     0,
+     0,
+     1798814474284,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "events",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "target_type",
+    "target_id",
+    "data",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "a86fdf49-091e-47bb-b537-9d757dd6c22d",
+     "the-pinned-member",
+     "open",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "{\"note\":\"zyxquartzcanary\"}",
+     1798814474284
+    ],
+    [
+     2,
+     "36cba914-4b9b-4fec-8700-f443e9442ca4",
+     "the-pinned-member",
+     "saved",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     null,
+     1798814474296
+    ]
+   ]
+  },
+  {
+   "name": "entry_contents",
+   "columns": [
+    "entry_id",
+    "user_id",
+    "origin",
+    "blocks",
+    "words",
+    "extractor",
+    "error",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "930ee5af-cb5f-4617-8d8b-797fef1a1830",
+     "the-pinned-member",
+     "feed",
+     "[{\"type\":\"paragraph\",\"text\":\"zyxquartzcanary entry text\"}]",
+     3,
+     null,
+     null,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "encyclopedia_pending",
+   "columns": [
+    "id",
+    "user_id",
+    "target_type",
+    "target_id",
+    "reason",
+    "created_at",
+    "taken_at",
+    "given_back"
+   ],
+   "rows": [
+    [
+     1,
+     "e42a2422-ea88-4891-95be-aa10b78e3dc5",
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "zyxquartzcanary pending",
+     1798814474417,
+     null,
+     0
+    ]
+   ]
+  },
+  {
+   "name": "drafts",
+   "columns": [
+    "id",
+    "user_id",
+    "pitch_id",
+    "format",
+    "topic",
+    "title",
+    "body",
+    "published_at",
+    "published_url",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "a97eaf73-c0b0-4aad-bbd2-ad979e752b55",
+     "the-pinned-member",
+     "5cb10ceb-c284-48f3-a673-769d10c017e0",
+     "article",
+     "zyxquartzcanary topic",
+     "zyxquartzcanary draft",
+     "zyxquartzcanary draft body",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "contents",
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "blocks",
+    "extractor_name",
+    "extractor_version",
+    "quality",
+    "trace",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "the-pinned-member",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "[{\"type\":\"heading\",\"level\":1,\"content\":[{\"text\":\"zyxquartzcanary on keeping things\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 0 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 1 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 2 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 3 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 4 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]},{\"type\":\"paragraph\",\"content\":[{\"text\":\"Paragraph 5 of a private article about zyxquartzcanary, long enough to pass the quality check of the extractor.\"}]}]",
+     "defuddle",
+     "0.19.13",
+     1,
+     "[{\"stage\":\"site\",\"outcome\":\"no-match\"},{\"stage\":\"defuddle\",\"extractor\":{\"name\":\"defuddle\",\"version\":\"0.19.13\"},\"outcome\":\"accepted\",\"quality\":1}]",
+     1798814474382,
+     1798814474382,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "concept_page_versions",
+   "columns": [
+    "id",
+    "user_id",
+    "concept_page_id",
+    "version",
+    "body",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     "ae5f8087-33fa-4f19-9b0f-305e0fb9c3c0",
+     "the-pinned-member",
+     "c8723b65-178b-4828-8ec5-b97bc3a1a941",
+     1,
+     "zyxquartzcanary concept version",
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "collection_items",
+   "columns": [
+    "id",
+    "user_id",
+    "collection_id",
+    "item_id",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "ef83ff72-fa05-49f1-87c9-92a3048d7d89",
+     "the-pinned-member",
+     "d51ff921-cb4d-4c58-ac61-264b9a9b58fd",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "chat_messages",
+   "columns": [
+    "id",
+    "user_id",
+    "author",
+    "author_name",
+    "body",
+    "outside",
+    "citations",
+    "steps",
+    "status",
+    "reply_to",
+    "card_id",
+    "page_id",
+    "run_id",
+    "created_at",
+    "updated_at"
+   ],
+   "rows": [
+    [
+     1,
+     "7f5a7a2b-982b-45c4-adec-451a8f313db9",
+     "the-pinned-member",
+     "librarian",
+     null,
+     "zyxquartzcanary answer",
+     null,
+     "[]",
+     "[]",
+     "done",
+     null,
+     null,
+     null,
+     null,
+     1798814474284,
+     1798814474284
+    ]
+   ]
+  },
+  {
+   "name": "changes",
+   "columns": [
+    "cursor",
+    "user_id",
+    "entity",
+    "entity_id",
+    "op",
+    "fields",
+    "created_at"
+   ],
+   "rows": [
+    [
+     1,
+     1,
+     "the-pinned-member",
+     "page",
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     "upsert",
+     "{\"kind\":\"source\",\"title\":\"https://example.com/zyxquartzcanary\",\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"status\":\"active\",\"revision\":0,\"createdAt\":1798814474296,\"updatedAt\":1798814474296}",
+     1798814474299
+    ],
+    [
+     2,
+     2,
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "upsert",
+     "{\"type\":\"article\",\"url\":\"https://example.com/zyxquartzcanary\",\"title\":null,\"author\":null,\"publishedOn\":null,\"site\":\"example.com\",\"language\":null,\"status\":\"queued\",\"error\":null,\"shelf\":\"reading\",\"shelfChangedAt\":1798814474296,\"shelfChangedBy\":\"system\",\"touchedAt\":1798814474296,\"resurfaced\":false,\"progress\":\"unread\",\"readingOffset\":null,\"readingFraction\":0,\"mediaPosition\":null,\"mediaPlaces\":[],\"page\":null,\"triageScore\":null,\"notForPublication\":false,\"doNotProcess\":false,\"enrichment\":\"pending\",\"createdAt\":1798814474296,\"updatedAt\":1798814474296}",
+     1798814474299
+    ],
+    [
+     3,
+     3,
+     "the-pinned-member",
+     "snapshot",
+     "328166ae-90ad-4239-b571-15dbfc509a03",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"captureMethod\":\"client\",\"contentHash\":\"50c789ab390a807a385812ac79fe93c5df0eec1514fe151c1e35da409f746ec6\",\"contentType\":\"text/html\",\"size\":889,\"createdAt\":1798814474320,\"updatedAt\":1798814474320}",
+     1798814474320
+    ],
+    [
+     4,
+     4,
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "upsert",
+     "{\"status\":\"extracting\",\"updatedAt\":1798814474320}",
+     1798814474321
+    ],
+    [
+     5,
+     5,
+     "the-pinned-member",
+     "content",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"extractor\":{\"name\":\"defuddle\",\"version\":\"0.19.13\"},\"quality\":1,\"updatedAt\":1798814474382}",
+     1798814474384
+    ],
+    [
+     6,
+     6,
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "upsert",
+     "{\"status\":\"ready\",\"error\":null,\"title\":\"zyxquartzcanary on keeping things\",\"author\":null,\"publishedOn\":null,\"language\":\"en\",\"enrichment\":\"pending\",\"updatedAt\":1798814474382}",
+     1798814474384
+    ],
+    [
+     7,
+     7,
+     "the-pinned-member",
+     "rendition",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:summary",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"kind\":\"summary\",\"generator\":\"summarise@2\",\"status\":\"ready\",\"data\":\"An article about saving things to a library.\",\"updatedAt\":1798814474411}",
+     1798814474411
+    ],
+    [
+     8,
+     8,
+     "the-pinned-member",
+     "rendition",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:key_points",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"kind\":\"key_points\",\"generator\":\"summarise@2\",\"status\":\"ready\",\"data\":[\"Saving should be one click.\",\"Snapshots keep the original.\"],\"updatedAt\":1798814474411}",
+     1798814474411
+    ],
+    [
+     9,
+     9,
+     "the-pinned-member",
+     "rendition",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103:why_it_matters",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"kind\":\"why_it_matters\",\"generator\":\"summarise@2\",\"status\":\"ready\",\"data\":\"You save a lot of articles, and this explains how to keep them.\",\"updatedAt\":1798814474411}",
+     1798814474411
+    ],
+    [
+     10,
+     10,
+     "the-pinned-member",
+     "tag",
+     "4f26ef8a-76d5-4924-9260-85c2fec5d90a",
+     "upsert",
+     "{\"name\":\"saving\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474412
+    ],
+    [
+     11,
+     11,
+     "the-pinned-member",
+     "tag",
+     "12d6daca-c1c1-4c72-8211-5c63a10e9142",
+     "upsert",
+     "{\"name\":\"snapshots\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474412
+    ],
+    [
+     12,
+     12,
+     "the-pinned-member",
+     "tag",
+     "3236319a-2226-475b-8034-12a1e28a8a8f",
+     "upsert",
+     "{\"name\":\"web-archiving\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474413
+    ],
+    [
+     13,
+     13,
+     "the-pinned-member",
+     "topic",
+     "44b68775-0053-43ce-befa-6fea9abfb027",
+     "upsert",
+     "{\"name\":\"Personal Knowledge Management\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474415
+    ],
+    [
+     14,
+     14,
+     "the-pinned-member",
+     "item_tag",
+     "f674da6a-d75d-4107-92bd-4ad37d10ef25",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"tagId\":\"4f26ef8a-76d5-4924-9260-85c2fec5d90a\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474415
+    ],
+    [
+     15,
+     15,
+     "the-pinned-member",
+     "item_tag",
+     "3cc10ffa-b030-45eb-a704-907be4877e2b",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"tagId\":\"12d6daca-c1c1-4c72-8211-5c63a10e9142\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474415
+    ],
+    [
+     16,
+     16,
+     "the-pinned-member",
+     "item_tag",
+     "f5485c9f-8c63-4d3b-8b6a-98f661d4960e",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"tagId\":\"3236319a-2226-475b-8034-12a1e28a8a8f\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474415
+    ],
+    [
+     17,
+     17,
+     "the-pinned-member",
+     "item_topic",
+     "fc5869ea-6e78-4d7d-a12c-63da5846e865",
+     "upsert",
+     "{\"itemId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"topicId\":\"44b68775-0053-43ce-befa-6fea9abfb027\",\"createdAt\":1798814474411,\"updatedAt\":1798814474411}",
+     1798814474416
+    ],
+    [
+     18,
+     18,
+     "the-pinned-member",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "upsert",
+     "{\"triageScore\":0.75,\"enrichment\":\"done\",\"updatedAt\":1798814474411}",
+     1798814474417
+    ],
+    [
+     19,
+     19,
+     "the-pinned-member",
+     "page",
+     "e1d0bae7-5058-427e-b5d0-741fd3b19199",
+     "upsert",
+     "{\"title\":\"zyxquartzcanary on keeping things\",\"summary\":\"\",\"revision\":1,\"status\":\"active\",\"mergedInto\":null,\"updatedAt\":1798814474424}",
+     1798814474425
+    ],
+    [
+     20,
+     20,
+     "the-pinned-member",
+     "activity",
+     "4e6c9a04-c796-44a9-b705-da87e76d680b",
+     "upsert",
+     "{\"role\":\"owner\",\"origin\":null,\"action\":\"report_problem\",\"targetType\":\"item\",\"targetId\":\"e2c56aeb-beea-423c-bdbe-86cdc2ef3103\",\"summary\":\"Shared “zyxquartzcanary on keeping things” with the admin for 30 days\",\"reason\":\"zyxquartzcanary is cut off after the first paragraph\",\"undoneAt\":null,\"createdAt\":1798814474463}",
+     1798814474464
+    ]
+   ]
+  },
+  {
+   "name": "cards",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "origin",
+    "state",
+    "body",
+    "refs",
+    "data",
+    "subject_type",
+    "subject_id",
+    "chat_message_id",
+    "day",
+    "notability",
+    "run_id",
+    "acted_with",
+    "acted_at",
+    "fades_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "55fa68e0-9fa0-4f02-9ce6-f2bbec2b2305",
+     "the-pinned-member",
+     "insight",
+     "automatic",
+     "new",
+     "zyxquartzcanary card",
+     "[]",
+     "{}",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     1798900874284,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "bulletin_entries",
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "body",
+    "refs",
+    "reply",
+    "replied_at",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+   ],
+   "rows": [
+    [
+     1,
+     "61bb4ee5-82cd-4213-ae7d-10c439ba6284",
+     "the-pinned-member",
+     "insight",
+     "zyxquartzcanary bulletin",
+     "[]",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "activities",
+   "columns": [
+    "id",
+    "user_id",
+    "role",
+    "action",
+    "target_type",
+    "target_id",
+    "summary",
+    "reason",
+    "undo",
+    "run_id",
+    "origin",
+    "undone_at",
+    "created_at",
+    "updated_at",
+    "card_id"
+   ],
+   "rows": [
+    [
+     1,
+     "f5e3ce93-8e61-4efd-86f5-322101f90dff",
+     "the-pinned-member",
+     "librarian",
+     "tag",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "zyxquartzcanary activity",
+     "zyxquartzcanary reason",
+     "[]",
+     null,
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null
+    ],
+    [
+     2,
+     "4e6c9a04-c796-44a9-b705-da87e76d680b",
+     "the-pinned-member",
+     "owner",
+     "report_problem",
+     "item",
+     "e2c56aeb-beea-423c-bdbe-86cdc2ef3103",
+     "Shared “zyxquartzcanary on keeping things” with the admin for 30 days",
+     "zyxquartzcanary is cut off after the first paragraph",
+     "[{\"op\":\"end_share\",\"table\":\"reports\",\"id\":\"4671753d-95d7-471a-8366-2adff92dee65\"}]",
+     null,
+     null,
+     null,
+     1798814474463,
+     1798814474463,
+     null
+    ]
+   ]
+  },
+  {
+   "name": "acquisitions",
+   "columns": [
+    "id",
+    "user_id",
+    "url",
+    "title",
+    "reason",
+    "origin",
+    "entry_id",
+    "highlight_id",
+    "state",
+    "item_id",
+    "decided_at",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "claimed_at"
+   ],
+   "rows": [
+    [
+     1,
+     "3b45c603-cb18-459a-9407-5a5371f2a82d",
+     "the-pinned-member",
+     "https://example.com/zyxquartzcanary/suggested",
+     "zyxquartzcanary suggestion",
+     "zyxquartzcanary reason",
+     "web_search",
+     null,
+     null,
+     "pending",
+     null,
+     null,
+     1798814474284,
+     1798814474284,
+     null,
+     null
+    ]
+   ]
+  }
+ ]
+}

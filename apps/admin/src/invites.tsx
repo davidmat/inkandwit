@@ -2,10 +2,23 @@
 import { type CreatedInvite, INVITE_DAYS, type Invite, type MemberLimits } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { When } from "./layout";
+import { MemberLink } from "./member-link";
 import type { Typed } from "./route";
 
+/** Somebody an invite names, as a link while the account exists. */
+const Named: FC<{ id: string | null | undefined; name: string | null; unknown: string }> = ({
+  id,
+  name,
+  unknown,
+}) => (id && name !== null ? <MemberLink id={id} name={name} /> : <span>{name ?? unknown}</span>);
+
 function inviteState(invite: Invite, at: number): Child {
-  if (invite.usedAt !== null) return `Used by ${invite.usedBy ?? "a removed account"}`;
+  if (invite.usedAt !== null)
+    return (
+      <>
+        Used by <Named id={invite.usedById} name={invite.usedBy} unknown="a removed account" />
+      </>
+    );
   if (invite.revoked) return "Withdrawn";
   if (invite.expiresAt <= at) return "Expired";
   return (
@@ -176,7 +189,13 @@ export const InvitesPage: FC<{
             return (
               <tr id={`invite-${invite.id}`}>
                 <td>{inviteFor(invite)}</td>
-                <td>{invite.invitedBy ?? <span class="muted">A removed account</span>}</td>
+                <td>
+                  <Named
+                    id={invite.invitedById}
+                    name={invite.invitedBy}
+                    unknown="A removed account"
+                  />
+                </td>
                 <td>
                   <When at={invite.createdAt} />
                 </td>

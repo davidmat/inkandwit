@@ -62,7 +62,7 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
   contact: (c) =>
     c
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
-      : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask the member who invited you to pass it on. There is no public contact address yet.",
+      : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask a member you know to pass it on. There is no public contact address yet.",
   // The support page, whose address the App Store shows (decision 1250).
   support: (c) =>
     c

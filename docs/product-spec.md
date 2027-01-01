@@ -4,7 +4,7 @@
 
 One place to capture anything worth coming back to, read it well, mark it up, and have the system turn it into an encyclopedia of what the owner knows, without manual upkeep.
 
-Version one is built for a single owner. The system is multi-tenant from the start. Anybody can make an account while the admin has sign-up open (decision 1254); the admin invites people by e-mail, every member has a few invitations to give, and anyone may ask for an invitation on the landing page, which the admin answers in the admin portal (milestone 19). There is no open sign-up, billing or onboarding.
+Version one was built for a single owner. The system is multi-tenant from the start. Anybody can make an account while the admin has sign-up open (decision 1254); the admin invites people by e-mail, every member has a few invitations to give, and anyone may ask for an invitation on the landing page, which the admin answers in the admin portal (milestone 19). It is free, so there is no billing, and a new member is welcomed by the empty Library rather than by a tour (decision 848).
 
 Success test for version one: the owner uses nothing else for 30 days.
 
@@ -262,13 +262,15 @@ The web app installs as an app on the Mac's Dock, the iPhone's Home Screen and i
 
 ## External assistants and browser agents
 
-- **MCP server:** lets assistants such as Claude and ChatGPT search, read items and pages, save, tag, highlight, annotate, add to Collections, ask the Librarian, read Bulletin cards, accept an Acquisition, read Feeds, subscribe to a feed, save an entry and comment on a page. They read and add only: they cannot archive, mark done, unsubscribe, dismiss or delete.
-- **WebMCP:** where the browser supports it, the web app offers nine tools to the browser's own agent for the page the owner has open (search, save a link, read, highlight and note on the open item, read and comment on the open Encyclopedia page, ask the Librarian, read the Bulletin), under the same read-and-add rule and logged with WebMCP as their origin (decision 323).
+- **MCP server:** lets assistants such as Claude and ChatGPT search, list items and tags, read items and pages, save, tag, highlight, annotate, add to Collections, ask the Librarian, read Bulletin cards, accept an Acquisition, read Feeds, subscribe to a feed, save an entry and comment on a page. They read and add only: they cannot archive, mark done, unsubscribe, dismiss or delete.
+- **WebMCP:** where the browser supports it, the web app offers nine tools to the browser's own agent, those for an item or a page only while it is open and none while signed out (search, save a link, read, highlight and note on the open item, read and comment on the open Encyclopedia page, ask the Librarian, read the Bulletin), under the same read-and-add rule and logged with WebMCP as their origin (decision 323). What the agent changed shows at once, with a notice that offers Undo (decision 1864).
 - Every change either makes is in the activity log with its origin.
 - What an outside assistant says to the Librarian is a question, never an instruction to archive, change a Collection or delete.
 
 ## Out of scope for version one
 
-Importers from other services, export, sharing and public pages, Safari and Firefox extensions, Android, X or YouTube API sync, GitHub stars, a newsletter email address, text-to-speech by a model (the iPhone app reads with the phone's own voice, decision 1433) and other new renditions, related-items-while-browsing, learning the owner's writing voice, engagement tracking, billing and open sign-up.
+Importers from other services, sharing and public pages, Safari and Firefox extensions, an Android app, X or YouTube API sync, GitHub stars, a newsletter email address, text-to-speech by a model (the iPhone app reads with the phone's own voice, decision 1433) and other new renditions, related-items-while-browsing, learning the owner's writing voice, engagement tracking and billing.
+
+Two things once on this list were built after all: downloading everything (decision 965) and open sign-up (decision 1254).
 
 Lay groundwork for these where the data model already allows (renditions, source connectors, behaviour events), and build none of them.

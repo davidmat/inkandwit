@@ -8,11 +8,31 @@
 export const KEEPER_LATE = {
   /** The API's steps run every 15 minutes. */
   schedule: 0.75,
+  /** Ticks of the schedule, in number, that brought no good run of a step (two hours). */
+  stepTicks: 8,
   backup: 36,
   restoreTest: 9 * 24,
   errors: 25,
+  /** For how many hours such an hour counts: the Watch looks hours apart (decision 1090). */
+  errorsFor: 24,
   /** One save that failed through a fault of ours is enough, for this many hours. */
   saves: 24,
+  /** For how many hours a member's store that failed counts. */
+  stores: 24,
+  /** Blocks of ten minutes in them with a failure that are too many: one that passed is none. */
+  storeFailures: 3,
+  /** The library's lost files: as long as the backup keeps their copies. */
+  files: 28 * 24,
+} as const;
+
+/** When something that waits for the admin counts as waiting too long, in days. */
+export const KEEPER_WAITS = {
+  /** Before the day a request about personal data is due. */
+  dataRequest: 7,
+  /** Since a page was shared that no admin has opened. */
+  sharedPage: 3,
+  /** Since an invitation was asked for. */
+  inviteRequest: 7,
 } as const;
 
 /** What can be wrong, as a word. `step` names a step of the schedule. */
@@ -25,7 +45,18 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "stores",
+  "files",
+  "data-request",
+  "shared-page",
+  "invite-request",
 ] as const;
+/** Those of them that wait for the admin and are no fault of the app (#761). */
+export const WAITING: readonly (typeof TROUBLES)[number][] = [
+  "data-request",
+  "shared-page",
+  "invite-request",
+];
 export interface Trouble {
   what: (typeof TROUBLES)[number];
   step?: string;
@@ -56,6 +87,10 @@ export interface KeptBackup {
   /** Files copied, new or changed since the backup before. */
   files: number;
   filesBytes: number;
+  /** Files the library no longer had, whose copies are kept 28 days more. */
+  filesGone: number;
+  /** Of these, the ones a row of a library still named: they were lost, not deleted. */
+  filesLost: number;
   error: string | null;
 }
 

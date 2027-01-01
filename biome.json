@@ -11,6 +11,7 @@
       "!listing-corpus",
       "!**/test/fixtures/**/*.html",
       "!packages/sources/test/fixtures",
+      "!apps/api/test/fixtures/filled-store.json",
       "!**/routeTree.gen.ts",
       "!**/schema.gen.ts",
       "!packages/api-client/openapi.json",

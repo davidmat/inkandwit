@@ -8,9 +8,11 @@ import type {
   WebSearchTrial,
 } from "@library/schema";
 import type { FC } from "hono/jsx";
+import { Fresh } from "./fresh";
 import { When } from "./layout";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
 import type { Typed } from "./route";
+import { Sure } from "./sure";
 import { FEATURES } from "./words";
 
 const labelOf = (catalogue: AiCatalogueModel[], model: string) =>
@@ -104,6 +106,47 @@ const OtherFields: FC<{ current: AiSetting; typed: Typed }> = ({ current, typed 
   }
 };
 
+/** How far the embedding of every library is, or how the last one ended. */
+const Reembedding: FC<{ settings: AiSettings }> = ({ settings }) => {
+  const { reembed, catalogue } = settings;
+  if (!reembed) return <p role="status">No library is being re-embedded.</p>;
+  return (
+    <p role="status">
+      {reembed.running ? (
+        <>
+          Re-embedding every library with {labelOf(catalogue, reembed.model)}: {reembed.done} of{" "}
+          {reembed.total} done.
+        </>
+      ) : (
+        <>
+          Every library was re-embedded with {labelOf(catalogue, reembed.model)},{" "}
+          <When at={reembed.finishedAt} />.
+        </>
+      )}
+    </p>
+  );
+};
+
+/** The one part of Models that changes by itself, as a page of its own: Models has fields (#763). */
+export const ReembedPage: FC<{ settings: AiSettings; live: boolean }> = ({ settings, live }) => (
+  <>
+    <header class="head">
+      <div>
+        <p class="muted">
+          <a class="alone" href="/models#embed">
+            Models
+          </a>
+        </p>
+        <h1>Re-embedding</h1>
+        <Fresh path="/models/progress" live={live} busy={settings.reembed?.running === true} />
+      </div>
+    </header>
+    <Reembedding settings={settings} />
+  </>
+);
+
+const AGAIN = "Embed every library again, which takes hours and is paid for";
+
 const Workload: FC<{
   state: AiWorkloadState;
   settings: AiSettings;
@@ -178,12 +221,14 @@ const Workload: FC<{
             </select>
           </label>
         ) : null}
+        {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
         <button class="primary" type="submit">
           Use this model
         </button>
       </form>
       {state.changed ? (
         <form method="post" action={`${action}/reset`}>
+          {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
           <button type="submit">
             Reset to the default ({labelOf(settings.catalogue, state.default.model)})
           </button>
@@ -237,6 +282,7 @@ const Workload: FC<{
               />
             </label>
           ) : null}
+          {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
           <button type="submit">Use this model</button>
         </form>
       </details>
@@ -246,19 +292,12 @@ const Workload: FC<{
             Changing this model re-embeds every library, which takes a while and is paid for in
             embedding calls. The model must write vectors of {settings.embedDimensions} dimensions.
           </p>
-          {reembed ? (
-            <p role="status">
-              {reembed.running ? (
-                <>
-                  Re-embedding every library with {labelOf(settings.catalogue, reembed.model)}:{" "}
-                  {reembed.done} of {reembed.total} done.
-                </>
-              ) : (
-                <>
-                  Every library was re-embedded with {labelOf(settings.catalogue, reembed.model)},{" "}
-                  <When at={reembed.finishedAt} />.
-                </>
-              )}
+          {reembed ? <Reembedding settings={settings} /> : null}
+          {reembed?.running ? (
+            <p>
+              <a class="alone" href="/models/progress">
+                Watch how far it is
+              </a>
             </p>
           ) : null}
           {reembed?.running ? (

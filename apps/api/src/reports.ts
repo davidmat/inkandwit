@@ -351,6 +351,28 @@ export async function listReports(env: Reach, at = now()): Promise<PortalReport[
     .map(toPortalReport);
 }
 
+/** What one member shares with the admin now, newest first: when, and never which page. */
+export async function memberReports(
+  env: Reach,
+  userId: string,
+  at = now(),
+): Promise<{ id: string; createdAt: number; openedAt: number | null }[]> {
+  const [here, marks] = await Promise.all([
+    env.DB.prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.user_id = ? LIMIT ${REPORTS_MAX}`)
+      .bind(at, userId)
+      .all<SharedRow>(),
+    env.DB.prepare(
+      `SELECT m.id, m.user_id, u.name AS member_name ${MARKED} AND m.user_id = ? LIMIT ${REPORTS_MAX}`,
+    )
+      .bind(at, userId)
+      .all<Mark>(),
+  ]);
+  const there = await Promise.all(marks.results.map((mark) => behind(env, mark, at)));
+  return [...here.results, ...there.flatMap((share) => (share ? [share.row] : []))]
+    .sort((a, b) => b.created_at - a.created_at)
+    .map((row) => ({ id: row.id, createdAt: row.created_at, openedAt: row.opened_at }));
+}
+
 /** One share that is open now, with the library it is in: the database, or its member's store. */
 async function sharedRow(env: Reach, id: string, at: number): Promise<Found | null> {
   const row = await env.DB.prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.id = ?`)
