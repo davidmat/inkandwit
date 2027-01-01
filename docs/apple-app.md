@@ -152,7 +152,7 @@ While nothing is picked for Up next, its widget shows the newest of Reading. The
 
 **Save the copied link** is a control for Control Center, the Lock Screen and the Action button (decision 1583). It opens the app, which saves the first link in what was copied and says where it went, or that there is none. iOS gives no app what was copied while it is not on the screen, which is why it cannot be done without opening it, and it asks the member before it does unless they allowed it for the app. Without a connection the link waits as a shared one does.
 
-The views are in `Glance/`, which the app holds too, so its tests can draw them: the launch argument `-widgets YES` shows all of them, and `-copied <words>` does what the control does with these words. The widgets themselves are `InkAndWitWidgets/`. They are an app of their own to Apple, with an App ID the owner sets up once; until the repository variable `APP_WIDGETS` is `on`, a version goes up without them (decision 1584, [Operations](operations.md#testflight)).
+The views are in `Glance/`, which the app holds too, so its tests can draw them: the launch argument `-widgets YES` shows all of them (`-widgets end` from the last one), and `-copied <words>` does what the control does with these words. The widgets themselves are `InkAndWitWidgets/`. They are an app of their own to Apple, with an App ID the owner sets up once; until the repository variable `APP_WIDGETS` is `on`, a version goes up without them (decision 1584, [Operations](operations.md#testflight)).
 
 ## Without a connection
 

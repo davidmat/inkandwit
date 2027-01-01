@@ -63,7 +63,7 @@ private struct Sized<Content: View>: View {
     @ViewBuilder let content: (WidgetFamily) -> Content
 
     var body: some View {
-        content(family).containerBackground(for: .widget) { Ink.paper.color }
+        content(family).containerBackground(for: .widget) { Ink.paperRaised.color }
     }
 }
 

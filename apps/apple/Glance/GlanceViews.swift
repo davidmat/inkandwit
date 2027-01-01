@@ -68,7 +68,7 @@ struct NextGlance: View {
                 Spacer(minLength: 0)
                 Text(text.line).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(1)
             } else {
-                Nothing(glance: glance)
+                Nothing(symbol: "book", words: Nothing.words(glance))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -98,7 +98,7 @@ struct NextGlance: View {
                 }
                 if glance.next.count < 3 { Spacer(minLength: 0) }
             } else {
-                Nothing(glance: glance)
+                Nothing(symbol: "book", words: Nothing.words(glance))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -117,11 +117,12 @@ struct BulletinGlance: View {
                 words: "Bulletin", symbol: "sparkles",
                 count: glance.flatMap { $0.fresh > 0 ? "\(Glance.short($0.fresh)) new" : nil })
             if let card = glance?.card {
-                Text(card).font(.system(.subheadline, design: .serif)).foregroundStyle(Ink.ink)
-                    .lineLimit(family == .systemMedium ? 4 : 5)
+                Text(card)
+                    .font(.system(family == .systemMedium ? .title3 : .subheadline, design: .serif))
+                    .foregroundStyle(Ink.ink)
+                    .lineLimit(family == .systemMedium ? 4 : 6).minimumScaleFactor(0.8)
             } else {
-                Text(glance == nil ? Nothing.words(nil) : "No cards on the board.")
-                    .font(.meta).foregroundStyle(Ink.inkMuted)
+                Nothing(symbol: "sparkles", words: glance == nil ? Nothing.words(nil) : "No cards on the board.")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -138,7 +139,7 @@ private struct GlanceHead: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol)
+            Image(systemName: symbol).frame(width: 18)
             Text(words)
             Spacer(minLength: 4)
             if let count { Text(count).foregroundStyle(Ink.ink) }
@@ -149,14 +150,20 @@ private struct GlanceHead: View {
 }
 
 private struct Nothing: View {
-    let glance: Glance?
+    let symbol: String
+    let words: String
 
     static func words(_ glance: Glance?) -> String {
         glance == nil ? "Open the app to see your library here." : "Nothing waits to be read."
     }
 
     var body: some View {
-        Text(Self.words(glance)).font(.meta).foregroundStyle(Ink.inkMuted)
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.title2).accessibilityHidden(true)
+            Text(words).font(.meta).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(Ink.inkMuted)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

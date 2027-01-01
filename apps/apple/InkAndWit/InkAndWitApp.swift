@@ -31,7 +31,7 @@ struct InkAndWitApp: App {
             // The share sheet's pictures: `-share saved` and the like (`ShareModel.demo`).
             if let model = ShareModel.demo {
                 ShareScreen(model: model) {}
-            } else if UserDefaults.standard.bool(forKey: "widgets") {
+            } else if UserDefaults.standard.string(forKey: "widgets") != nil {
                 GlanceGallery()
             } else {
                 RootView()
