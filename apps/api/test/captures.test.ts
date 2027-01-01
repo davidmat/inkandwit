@@ -2,7 +2,15 @@ import { env } from "cloudflare:test";
 import { type Block, LinkList, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { threadArticleLinks } from "../src/captures";
-import { call, createUser, drainQueue, queued, resetModels, withPortalSetting } from "./helpers";
+import {
+  call,
+  createUser,
+  drainQueue,
+  noFetch,
+  queued,
+  resetModels,
+  withPortalSetting,
+} from "./helpers";
 
 beforeEach(() => {
   resetModels();
@@ -62,6 +70,13 @@ const THREAD = [
   }),
 ];
 
+/** Where X's short addresses lead in these tests. */
+const followLink = async (url: string) =>
+  ({
+    "https://t.co/abc": "https://example.net/engines",
+    "https://t.co/post": "https://x.com/babbage/status/3",
+  })[url] ?? null;
+
 describe("a saved thread's linked articles", () => {
   it("are the author's web links, not X's own links or quoted posts' links", async () => {
     const blocks: Block[] = [
@@ -88,8 +103,11 @@ describe("a saved thread's linked articles", () => {
     ];
     expect(threadArticleLinks(blocks)).toEqual([
       { url: "https://example.com/essay", text: "the essay" },
-      { url: "https://t.co/abc", text: "Analytical engines, revisited" },
     ]);
+    // Handed the author's own links, it takes those and none of the blocks' (#1144).
+    expect(
+      threadArticleLinks(blocks, [{ url: "https://example.net/shared#top", text: " Shared " }]),
+    ).toEqual([{ url: "https://example.net/shared", text: "Shared" }]);
   });
 
   it("are not saved past the member's saves for the day, and the thread is kept all the same", async () => {
@@ -102,7 +120,7 @@ describe("a saved thread's linked articles", () => {
       });
       expect(response.status).toBe(202);
       // The thread was the day's one save: its two articles would be more, and are left as links.
-      await drainQueue();
+      await drainQueue({ ...noFetch, followLink });
       const { results } = await env.DB.prepare(
         "SELECT url, status FROM items WHERE user_id = ? ORDER BY created_at",
       )
@@ -138,7 +156,7 @@ describe("a saved thread's linked articles", () => {
     });
     const { id: threadId } = SaveResponse.parse(await response.json());
     // The card's article is fetched by the server, which this test does not reach.
-    await drainQueue();
+    await drainQueue({ ...noFetch, followLink });
 
     const { results } = await env.DB.prepare(
       "SELECT id, url FROM items WHERE user_id = ? ORDER BY created_at",
@@ -148,7 +166,7 @@ describe("a saved thread's linked articles", () => {
     expect(results.map((r) => r.url)).toEqual([
       "https://www.example.com/essay/?utm_source=feed",
       THREAD[0]?.url,
-      "https://t.co/abc",
+      "https://example.net/engines",
     ]);
     const cardItem = results[2]?.id as string;
     const links = LinkList.parse(
@@ -165,5 +183,40 @@ describe("a saved thread's linked articles", () => {
     // The article's page shows the link too.
     const back = LinkList.parse(await (await call(`/items/${cardItem}/links`, { cookie })).json());
     expect(back.links.map((l) => l.source.id)).toEqual([threadId]);
+  });
+  it("are never X's own short address, nor what it leads to on X (#1139)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const text = ["abc", "post", "dead"].map((to) => [{ text: to, href: `https://t.co/${to}` }]);
+    await call("/items", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ url: THREAD[0]?.url, html: capture([post({ text })]) }),
+    });
+    await drainQueue({ ...noFetch, followLink });
+    const { results } = await env.DB.prepare(
+      "SELECT url FROM items WHERE user_id = ? ORDER BY created_at",
+    )
+      .bind(userId)
+      .all<{ url: string }>();
+    expect(results.map(({ url }) => url)).toEqual([THREAD[0]?.url, "https://example.net/engines"]);
+  });
+
+  it("are not what an X Article cites in its text (#1144)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const cited = ["a", "b"].map((name) => `<a href="https://example.com/${name}">${name}</a>`);
+    const article = { title: "On engines", cover: null, html: `<p>See ${cited.join(", ")}.</p>` };
+    await call("/items", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({
+        url: THREAD[0]?.url,
+        html: capture([{ ...post({ text: [] }), article } as Post]),
+      }),
+    });
+    await drainQueue({ ...noFetch, followLink });
+    const { results } = await env.DB.prepare("SELECT title FROM items WHERE user_id = ?")
+      .bind(userId)
+      .all();
+    expect(results).toEqual([{ title: "On engines" }]);
   });
 });

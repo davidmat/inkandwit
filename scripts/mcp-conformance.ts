@@ -57,6 +57,8 @@ function wrangler(args: string[], state: string): string {
   return execFileSync("pnpm", ["exec", "wrangler", ...args, "--local", "--persist-to", state], {
     cwd: apiDir,
     encoding: "utf8",
+    // Wrangler prints each migration's statements: more than Node's one megabyte by now.
+    maxBuffer: 64 * 1024 * 1024,
   });
 }
 

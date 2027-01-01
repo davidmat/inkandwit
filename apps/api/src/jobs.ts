@@ -19,7 +19,7 @@ import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
 import { forgetRoundTrips } from "./google-sign-in";
 import { xApiFor } from "./integrations/x-api";
-import { runXCompliance } from "./integrations/x-compliance";
+import { readWhatIsLeft, runXCompliance } from "./integrations/x-compliance";
 import { rereadEditedPosts } from "./integrations/x-edits";
 import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
@@ -163,6 +163,14 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
       } catch (error) {
         console.error("Refreshing old X Articles failed", error);
       }
+      // Then what is left of threads that lost a post (decision 1906).
+      let left: Counts = {};
+      try {
+        const api = xApiFor(env);
+        if (api) left = await readWhatIsLeft(env, api, at);
+      } catch (error) {
+        console.error("Reading the rest of X threads failed", error);
+      }
       // And reads again, once, the posts the check reported as edited (decision 845).
       let reread: Counts = {};
       try {
@@ -171,7 +179,7 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
       } catch (error) {
         console.error("Reading edited X posts again failed", error);
       }
-      return { ...counts, ...refreshed, ...reread };
+      return { ...counts, ...refreshed, ...left, ...reread };
     }
     case "storage":
       // Measures what the accounts keep in files, a day apart (decision 870). "Run now" measures

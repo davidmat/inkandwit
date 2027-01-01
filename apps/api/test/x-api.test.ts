@@ -15,13 +15,15 @@ import {
   videoFile,
   XApi,
   XApiError,
+  XDayFull,
   XReadInProgress,
   xApiFor,
-  xArticleLacksText,
   xCapture,
+  xCopyFallsShort,
   xPostsToday,
 } from "../src/integrations/x-api";
 import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
+import { X_TOMORROW } from "../src/integrations/x-capture";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
@@ -297,9 +299,9 @@ describe("saving a link to an X post", () => {
     const grace = await createUser();
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    // The post, and the same post from the thread search: X bills for both.
+    // The thread search returns the same post again, which X bills once in a day (#1148).
     const read = x.api.postsRead;
-    expect(read).toBe(2);
+    expect(read).toBe(1);
     const { eurPerUsd } = await effectiveConfig(testEnv);
     expect(await booked(ada.id)).toEqual({
       rows: 1,
@@ -327,33 +329,45 @@ describe("saving a link to an X post", () => {
     const first = newPostId();
     const second = newPostId();
     const x = anyPost();
-    const fetched: string[] = [];
-    const deps = {
-      ...noFetch,
-      xApi: x.api,
-      fetchPage: async (url: string) => {
-        fetched.push(url);
-        return "<html><body><p>The page as anybody is served it.</p></body></html>";
-      },
-    };
+    // No page is fetched: signed out, it holds little of a post.
+    const deps = { ...noFetch, xApi: x.api };
     const ada = await createUser();
     const grace = await createUser();
-    await withPortalSetting("daily_x_posts", "2", async () => {
+    await withPortalSetting("daily_x_posts", "1", async () => {
       await saveLink(ada.cookie, `https://x.com/adalovelace/status/${first}`);
       await drainQueue(deps);
-      expect(await booked(ada.id)).toMatchObject({ posts: 2 });
+      expect(await booked(ada.id)).toMatchObject({ posts: 1 });
       const calls = x.calls.length;
-      // Her day's posts are read: the next save reads the page, and X is not asked.
-      await saveLink(ada.cookie, `https://x.com/adalovelace/status/${second}`);
-      await drainQueue(deps);
+      // Her day's posts are read: the next save waits for the next day, and X is not asked.
+      const waits = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${second}`);
+      expect((await drainQueue(deps, 6)).at(-1)?.result).toBe("ack");
       expect(x.calls).toHaveLength(calls);
-      expect(fetched).toEqual([`https://x.com/adalovelace/status/${second}`]);
-      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 2 });
+      expect(
+        await env.DB.prepare("SELECT status, error FROM items WHERE id = ?").bind(waits.id).first(),
+      ).toEqual({ status: "failed", error: X_TOMORROW });
+      const job = await env.DB.prepare(
+        "SELECT again_at FROM jobs WHERE item_id = ? AND stage = 'snapshot'",
+      )
+        .bind(waits.id)
+        .first<{ again_at: number | null }>();
+      expect(job?.again_at).toBeGreaterThan(Date.now());
+      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 1 });
       // The number is each member's own.
       await saveLink(grace.cookie, `https://x.com/adalovelace/status/${second}`);
       await drainQueue(deps);
       expect(x.calls.length).toBeGreaterThan(calls);
-      expect(await booked(grace.id)).toMatchObject({ rows: 1, posts: 2 });
+      expect(await booked(grace.id)).toMatchObject({ rows: 1, posts: 1 });
+
+      // The next day's retry reads it whole.
+      await env.DB.prepare("UPDATE usage SET created_at = created_at - 86400000 WHERE user_id = ?")
+        .bind(ada.id)
+        .run();
+      expect(
+        await new Library(env.DB, ada.id).reopenFailed(waits.id, "snapshot", "", Date.now() + 1e9),
+      ).toBe(true);
+      queued.push({ stage: "snapshot", userId: ada.id, itemId: waits.id });
+      await drainQueue(deps);
+      expect(await blocksOf(waits.id)).toContain(`Post ${second}`);
     });
   });
 
@@ -366,15 +380,17 @@ describe("saving a link to an X post", () => {
     await withPortalSetting("daily_x_posts", "10", async () => {
       // Four saves of different posts in the same moment, as an import or several queue
       // consumers make them: each would find the day still empty if it only looked.
-      const captures = await Promise.all([1, 2, 3, 4].map(() => read(newPostId())));
+      const captures = await Promise.allSettled([1, 2, 3, 4].map(() => read(newPostId())));
       // One read held the day's ten posts; the others found no room, and X was asked once.
-      expect(captures.filter((capture) => capture !== null)).toHaveLength(1);
-      expect(x.api.postsRead).toBe(2);
+      expect(captures.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+      for (const capture of captures)
+        if (capture.status === "rejected") expect(capture.reason).toBeInstanceOf(XDayFull);
+      expect(x.api.postsRead).toBe(1);
       // The hold is settled at what X returned, and a refused read left nothing behind.
-      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 2 });
+      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 1 });
       // So the rest of the day is hers again.
       expect(await read(newPostId())).not.toBeNull();
-      expect(await booked(ada.id)).toMatchObject({ rows: 2, posts: 4 });
+      expect(await booked(ada.id)).toMatchObject({ rows: 2, posts: 2 });
     });
   });
 
@@ -413,7 +429,7 @@ describe("saving a link to an X post", () => {
       expect(here?.n).toBe(0);
       // The route's own question about an Article is asked of the register too.
       expect(
-        await xArticleLacksText(
+        await xCopyFallsShort(
           libraryOf(testEnv, ada.id, "own"),
           `https://x.com/adalovelace/status/${id}`,
         ),
@@ -434,12 +450,12 @@ describe("saving a link to an X post", () => {
     await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
       .bind(new Date(day).toISOString().slice(0, 10), 5)
       .run();
-    expect(
-      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${newPostId()}`, {
+    await expect(
+      xCapture(env.DB, api, `https://x.com/adalovelace/status/${newPostId()}`, {
         now: day,
         reader: xReader(testEnv, ada.id),
       }),
-    ).toBeNull();
+    ).rejects.toBeInstanceOf(XDayFull);
     // Her posts were held first, then given back: X was not asked, and nothing is left of it.
     expect(x.calls).toEqual([]);
     expect(await booked(ada.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
@@ -495,10 +511,10 @@ describe("saving a link to an X post", () => {
         .first<{ micro_eur: number }>();
     const ledger = new Ledger(env.DB, ada.id, { clock: () => at });
     const held = await holdXPosts(env.DB, ada.id, 10, at);
-    expect(held).not.toBeNull();
+    if (held === null || held === "full") throw new Error("the day has room");
     expect(await booked(ada.id)).toEqual({ rows: 1, posts: 10, cost: 0 });
-    await ledger.settleX(held ?? "", 3, 13_500);
-    await ledger.settleX(held ?? "", 3, 13_500);
+    await ledger.settleX(held.id, 3, 13_500);
+    await ledger.settleX(held.id, 3, 13_500);
     expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 13_500 });
     expect(await month()).toEqual({ micro_eur: 13_500 });
   });
@@ -521,7 +537,8 @@ describe("saving a link to an X post", () => {
     });
     const { eurPerUsd } = await effectiveConfig(testEnv);
     const settle = await xReader({ ...testEnv, DB: once }, ada.id).hold(10);
-    await settle?.(2);
+    if (typeof settle !== "function") throw new Error("the day has room");
+    await settle(2);
     expect(failures).toBe(1);
     expect(await booked(ada.id)).toEqual({
       rows: 1,
@@ -561,7 +578,8 @@ describe("saving a link to an X post", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const settle = await xReader({ DB: env.DB, WORKLOADS: "{" as never }, ada.id).hold(10);
-      await settle?.(3);
+      if (typeof settle !== "function") throw new Error("the day has room");
+      await settle(3);
       // Three posts at half a cent, and not nothing.
       expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 15_000 });
       expect(logged).toHaveBeenCalledTimes(1);
@@ -1125,13 +1143,13 @@ describe("saving a link to an X post", () => {
         },
       ],
     };
-    const state = { limited: false, gone: false };
+    const state = { refused: false, gone: false };
     const x = fakeX((url) => {
       if (url.pathname === "/2/tweets") {
         const post = posts.find((p) => p.id === url.searchParams.get("ids"));
         return post ? { data: [post], includes } : null;
       }
-      if (state.limited) return new Response("slow down", { status: 429 });
+      if (state.refused) return new Response("no", { status: 400 });
       const found = state.gone ? [] : [posts[1] as ApiPost];
       return { data: found, includes, meta: { result_count: found.length } };
     });
@@ -1177,7 +1195,7 @@ describe("saving a link to an X post", () => {
     const { x, deps, state, first, second, saved, copy } = await outdatedThread();
     const before = await copy();
     expect(before.found).toEqual([first, second]);
-    state.limited = true;
+    state.refused = true;
     const at = Date.now() + 1000;
     await refreshOldXArticles(testEnv, x.api, at);
     await drainQueue(deps);
@@ -1185,13 +1203,13 @@ describe("saving a link to an X post", () => {
     expect(after).toEqual({ ...before, row: { ...before.row, read_short_at: at } });
     expect(await blocksOf(saved.id)).toContain("2/ And the second post.");
     // It waits a week, whatever X would answer now.
-    state.limited = false;
+    state.refused = false;
     const calls = x.calls.length;
     await refreshOldXArticles(testEnv, x.api, at + 86_400_000);
     expect(x.calls.slice(calls).join()).not.toContain(first);
 
     // A save meanwhile asks X itself, and is given the whole copy when X answers short again.
-    state.limited = true;
+    state.refused = true;
     const other = await createUser();
     const item = await saveLink(other.cookie, `https://x.com/adalovelace/status/${second}`);
     await drainQueue(deps);
@@ -1251,7 +1269,8 @@ describe("saving a link to an X post", () => {
     const before = await booked(ada.id);
     const month = await everyone();
     const upkeep = await upkeepToday();
-    const first = await refreshOldXArticles(testEnv, x.api);
+    // On a later day: on the same one X bills nothing for it.
+    const first = await refreshOldXArticles(testEnv, x.api, Date.now() + 86_400_000);
     expect(first.refreshed).toBeGreaterThanOrEqual(1);
     // The read that brings her item up to date is the app's own upkeep: she saved nothing just
     // now, so it is in nobody's allowance and nobody's day, only in the month for everyone.
@@ -1420,10 +1439,10 @@ describe("saving a link to an X post", () => {
     for (const id of [first, second, longer])
       items[id] = (await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`)).id;
     await drainQueue(deps);
-    expect(await itemsOfPosts(env.DB, [first])).toMatchObject([{ id: items[first], post: first }]);
-    const both = await itemsOfPosts(env.DB, [second, first, first]);
+    expect(await itemsOfPosts(testEnv, [first])).toMatchObject([{ id: items[first], post: first }]);
+    const both = await itemsOfPosts(testEnv, [second, first, first]);
     expect(both.map((item) => item.post).sort()).toEqual([first, second].sort());
-    expect(await itemsOfPosts(env.DB, [])).toEqual([]);
+    expect(await itemsOfPosts(testEnv, [])).toEqual([]);
 
     await env.DB.prepare(
       "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id IN (?, ?)",
@@ -1562,43 +1581,6 @@ describe("saving a link to an X post", () => {
     expect(await blocksOf(saved.id)).toContain("The whole text.");
   });
 
-  it("does not keep a thread cut at the search cap for anyone else", async () => {
-    const head = newPostId();
-    const post = apiPost(head, "A very long thread.");
-    const filler = (page: number) =>
-      Array.from({ length: 100 }, (_, i) =>
-        apiPost(`${page}${String(i).padStart(3, "0")}`, `Post ${page}-${i}`, {
-          conversation_id: head,
-          referenced_tweets: [{ type: "replied_to", id: head }],
-        }),
-      );
-    let pages = 0;
-    const x = fakeX((url) => {
-      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
-      if (url.pathname === "/2/tweets/search/all") {
-        pages++;
-        return { data: filler(pages), includes: { users: [ADA] }, meta: { next_token: "more" } };
-      }
-      return null;
-    });
-    const deps = { ...noFetch, xApi: x.api };
-    const ada = await createUser();
-    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${head}`);
-    await drainQueue(deps);
-    expect(await blocksOf(saved.id)).toContain("A very long thread.");
-    expect(pages).toBe(2);
-    const grace = await createUser();
-    await saveLink(grace.cookie, `https://x.com/adalovelace/status/${head}`);
-    await drainQueue(deps);
-    // Not kept: the second save asked X again.
-    expect(x.calls.filter((c) => c === `/2/tweets?ids=${head}`)).toHaveLength(2);
-    // Still recorded, so the compliance check covers it.
-    const recorded = await env.DB.prepare("SELECT all_ids FROM x_captures WHERE post_id = ?")
-      .bind(head)
-      .first<{ all_ids: string }>();
-    expect(JSON.parse(recorded?.all_ids ?? "[]")).toContain(head);
-  });
-
   it("tries again later when X is rate limited or down, instead of keeping the empty page", async () => {
     const id = newPostId();
     for (const status of [429, 503]) {
@@ -1635,17 +1617,17 @@ describe("saving a link to an X post", () => {
       const id = url.searchParams.get("ids") ?? first;
       return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
     });
-    const api = new XApi("token", x.fetchImpl, 2);
+    const api = new XApi("token", x.fetchImpl, 1);
     const day = Date.now() + 200 * 24 * 3600_000;
     expect(
       await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, { now: day }),
     ).toContain(`Post ${first}`);
-    expect(api.postsRead).toBe(2);
+    expect(api.postsRead).toBe(1);
     const calls = x.calls.length;
-    // The limit is reached: the next post is not read from X, and the save reads the page.
-    expect(
-      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, { now: day }),
-    ).toBeNull();
+    // The limit is reached: the next post is not read from X, and the save waits for a new day.
+    await expect(
+      xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, { now: day }),
+    ).rejects.toBeInstanceOf(XDayFull);
     expect(x.calls).toHaveLength(calls);
     // A kept post is still served from the cache.
     expect(
@@ -1666,12 +1648,12 @@ describe("saving a link to an X post", () => {
     });
     const api = new XApi("token", x.fetchImpl, 3);
     const day = Date.now() + 300 * 24 * 3600_000;
-    const results = await Promise.all(
+    const results = await Promise.allSettled(
       [newPostId(), newPostId()].map((id) =>
         xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, { now: day }),
       ),
     );
-    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
   });
 
   it("reads a short post until the day's last few posts of the budget", async () => {
@@ -1688,8 +1670,8 @@ describe("saving a link to an X post", () => {
     const row = await env.DB.prepare("SELECT posts FROM x_reads WHERE day = ?")
       .bind(new Date(day).toISOString().slice(0, 10))
       .first<{ posts: number }>();
-    // Settled to what the read cost: the post, and the same post from the thread search.
-    expect(row?.posts).toBe(api.dailyPostLimit - 10 + 2);
+    // Settled to what the read cost: one post, which the thread search returned again.
+    expect(row?.posts).toBe(api.dailyPostLimit - 10 + 1);
   });
 
   it("reads nothing from X when the daily limit is 0", async () => {
@@ -1809,34 +1791,6 @@ describe("saving a link to an X post", () => {
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
-  });
-
-  it("keeps the post it already read when the thread search fails", async () => {
-    const id = newPostId();
-    const post = apiPost(id, "Worth keeping on its own.");
-    const fetched: string[] = [];
-    const x = fakeX((url) => {
-      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
-      return new Response("rate limited", { status: 429 });
-    });
-    const deps = {
-      ...noFetch,
-      xApi: x.api,
-      fetchPage: async (url: string) => {
-        fetched.push(url);
-        return "<html><body><p>Signed-out shell</p></body></html>";
-      },
-    };
-    const ada = await createUser();
-    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
-    await drainQueue(deps);
-    expect(await blocksOf(saved.id)).toContain("Worth keeping on its own.");
-    expect(fetched).toEqual([]);
-    // Recorded for the compliance check, but not offered to later saves.
-    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
-      .bind(id)
-      .first<{ n: number }>();
-    expect(kept?.n).toBe(0);
   });
 
   it("reads a post once when two saves of it come close together", async () => {

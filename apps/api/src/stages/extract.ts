@@ -119,7 +119,8 @@ export async function extractStage(
   // Video and audio are enriched once their transcript is in the content.
   const final = type ?? item.type;
   // A thread's linked articles become items of their own (decision 14).
-  if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
+  if (final === "tweet")
+    await saveThreadArticles(env, library, item.id, result.blocks, result.links, deps.followLink);
   if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
   await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);

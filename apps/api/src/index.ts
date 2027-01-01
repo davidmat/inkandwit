@@ -149,7 +149,8 @@ import {
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
-import { xArticleLacksText } from "./integrations/x-api";
+import { anyCopy, xCopyFallsShort } from "./integrations/x-api";
+import { emptiedByX } from "./integrations/x-compliance";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
@@ -381,13 +382,16 @@ api.post("/items", async (c) => {
   // tried again, and any other item the owner already keeps is answered as it is.
   const html = body.data.html;
   const known = await library.savedPage(body.data.url, html !== undefined);
-  // A link to an X Article that X gave only the title of is read again when it is saved again,
-  // into the same item (decision 670): X may have the text by now.
+  // A link to an X post that X may have more of than what is kept is read again when it is saved
+  // again, into the same item (decisions 670, 1900 and 1908).
   if (
     known?.action === "same" &&
     html === undefined &&
     known.fetched &&
-    (await xArticleLacksText(c.env.DB, body.data.url))
+    ((await xCopyFallsShort(c.env.DB, body.data.url)) ||
+      // Emptied for a post that went, and the rest of its thread is kept again by now.
+      ((await emptiedByX(c.env.DB, c.var.userId, known.item.id)) &&
+        (await anyCopy(c.env.DB, body.data.url)) !== null))
   )
     known.action = "recapture";
   if (known?.action === "same")

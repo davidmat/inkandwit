@@ -40,7 +40,7 @@ A run of the keeper may take 25,000 steps, and a store takes two or more of them
 ### What is not in it
 
 - **Sign-ins.** Sessions, and what is kept for minutes while somebody signs in. After a restore of everything people sign in again. Passkeys are in it.
-- **Copies of X posts** that are kept for every member. X wants a post gone soon after it was deleted there, which a copy in a backup could not follow. An item keeps the text it was saved with.
+- **Copies of X posts** that are kept for every member. X wants a post gone soon after it was deleted there, which a copy in a backup could not follow. An item keeps the text it was saved with. The next check with X after a restore takes the posts to ask about from the items themselves, so one that was removed on X since the backup goes again (decision 1909).
 - **Vectors** (search by meaning). They are made again from the text. Until then search works by words.
 - **The Librarian's own memory** of its conversations (its Durable Object). Everything it wrote is in the database: pages, cards, Chat, what it remembers about its member.
 - **The assistants' grants** (Workers KV). An assistant is connected again.

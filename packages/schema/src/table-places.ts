@@ -68,7 +68,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Where a push goes: the step that sends them looks at every device at once.
   ...register("push_devices", "push_sends"),
   // The app's own dealings with X: what it read in a day, and X's reports of what changed.
-  ...register("x_reads", "x_compliance_jobs", "x_edits"),
+  ...register("x_reads", "x_read_posts", "x_compliance_jobs", "x_edits"),
 
   // Posts on X, kept once for every member who saved one (decision 667).
   ...shared("x_captures", "x_capture_posts", "x_capture_claims"),

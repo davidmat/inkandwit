@@ -72,8 +72,16 @@ export interface XPostData {
   media: XMedia[];
   card: { url: string; title: string | null } | null;
   article?: XArticle | null;
-  quoted: Omit<XPostData, "quoted"> | null;
+  /** A poll, with its votes as they were when the post was read. */
+  poll?: { options: { label: string; votes: number }[]; open: boolean } | null;
+  quoted: XPostAlone | null;
+  /** The post of somebody else that this one answers. */
+  answers?: XPostAlone | null;
+  /** What is known to be missing from the thread around this post. */
+  missing?: "before" | "after" | "unknown";
 }
+/** A post shown inside another: what it quotes or answers itself is left out. */
+export type XPostAlone = Omit<XPostData, "quoted" | "answers" | "missing">;
 /** The capture document for an X thread: readable HTML with the posts as JSON. */
 export declare function renderXCapture(thread: XPostData[], url: string): string;
 /** A video's file as the element the extractor turns into a `video` block. */

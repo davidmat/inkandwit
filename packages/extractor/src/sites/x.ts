@@ -58,7 +58,25 @@ export interface XPostData {
   card: { url: string; title: string | null } | null;
   /** An X Article (long-form post), when the post is one. */
   article?: XArticle | null;
-  quoted: Omit<XPostData, "quoted"> | null;
+  /** A poll, with its votes as they were when the post was read (decision 1905). */
+  poll?: XPoll | null;
+  quoted: XPostAlone | null;
+  /** The post of somebody else that this one answers, one level up (decision 1905). */
+  answers?: XPostAlone | null;
+  /**
+   * What is known to be missing from the thread around this post (decision 1903): the posts
+   * before it, the posts after it, or perhaps some after it, when X did not say.
+   */
+  missing?: "before" | "after" | "unknown";
+}
+
+/** A post shown inside another: what it quotes or answers itself is left out. */
+export type XPostAlone = Omit<XPostData, "quoted" | "answers" | "missing">;
+
+export interface XPoll {
+  options: { label: string; votes: number }[];
+  /** Still open for votes when it was read. */
+  open: boolean;
 }
 
 /**
@@ -113,6 +131,27 @@ function absolute(href: string): string {
   }
 }
 
+/** X's own short address, which says nothing of where it leads. */
+const SHORT_LINK = /^https?:\/\/t\.co\//i;
+
+/**
+ * Where a link in a post leads. X links its own short address and writes the real one as the
+ * link's text: the scheme and what does not fit the line are there too, hidden. So a text that
+ * begins with the scheme is the whole address (decision 1901).
+ */
+function target(link: Element): string {
+  const href = absolute(link.getAttribute("href") as string);
+  if (!SHORT_LINK.test(href)) return href;
+  const text = linkText(link).trim();
+  return /^https?:\/\/[^\s…]+$/i.test(text) && !SHORT_LINK.test(text) && URL.canParse(text)
+    ? text
+    : href;
+}
+
+function linkText(link: Element): string {
+  return (link.textContent ?? "").replace(/…$/, "");
+}
+
 /**
  * The part of a post that belongs to a quoted post: a nested article (signed out) or the
  * clickable box X draws around it (signed in).
@@ -157,8 +196,7 @@ export function postText(el: Element): XRun[][] {
     if (tag === "IMG") return push(element.getAttribute("alt") ?? "");
     if (tag === "SCRIPT" || tag === "STYLE" || tag === "SVG") return;
     if (tag === "A" && element.getAttribute("href")) {
-      const text = (element.textContent ?? "").replace(/…$/, "");
-      return push(text, absolute(element.getAttribute("href") as string));
+      return push(linkText(element), target(element));
     }
     for (const child of Array.from(element.childNodes)) walk(child);
   };
@@ -228,15 +266,19 @@ function card(root: Element, boxes: Element[]): XPostData["card"] {
     )?.textContent ??
     link.getAttribute("aria-label") ??
     null;
-  return { url: absolute(link.getAttribute("href") as string), title: title?.trim() || null };
+  // The card links the short address too: the same link in the post's text says where it leads.
+  const href = absolute(link.getAttribute("href") as string);
+  const same = Array.from(root.querySelectorAll("a[href]")).find(
+    (a) =>
+      outside(a, boxes) &&
+      !wrapper.contains(a) &&
+      absolute(a.getAttribute("href") as string) === href,
+  );
+  return { url: same ? target(same) : target(link), title: title?.trim() || null };
 }
 
 /** Reads one post (or a quoted post's box) from the page. */
-function readPost(
-  root: Element,
-  boxes: Element[],
-  fallbackUrl?: string,
-): Omit<XPostData, "quoted"> | null {
+function readPost(root: Element, boxes: Element[], fallbackUrl?: string): XPostAlone | null {
   // Links inside an Article's text (another post it cites) are not the post's own.
   const links = Array.from(root.querySelectorAll("a[href]")).filter(
     (a) => outside(a, boxes) && !a.closest("[data-article-part]"),
@@ -479,7 +521,7 @@ function runsHtml(runs: XRun[]): string {
     .join("");
 }
 
-function postHtml(post: Omit<XPostData, "quoted">): string {
+function postHtml(post: XPostAlone): string {
   const who = `${escapeHtml(post.name ?? post.handle)} <span>@${escapeHtml(post.handle)}</span>`;
   const time = post.time
     ? ` <time datetime="${escapeHtml(post.time)}">${escapeHtml(post.time)}</time>`
@@ -501,6 +543,11 @@ function postHtml(post: Omit<XPostData, "quoted">): string {
   const card = post.card
     ? `<p><a href="${escapeHtml(post.card.url)}">${escapeHtml(post.card.title ?? post.card.url)}</a></p>`
     : "";
+  const poll = post.poll
+    ? `<ul data-poll>${pollLines(post.poll)
+        .map((line) => `<li>${escapeHtml(line)}</li>`)
+        .join("")}</ul><p>${escapeHtml(pollVotes(post.poll))}</p>`
+    : "";
   const article = post.article
     ? `<section data-article>${post.article.title ? `<h2>${escapeHtml(post.article.title)}</h2>` : ""}${
         post.article.cover
@@ -508,7 +555,32 @@ function postHtml(post: Omit<XPostData, "quoted">): string {
           : ""
       }${post.article.html}</section>`
     : "";
-  return header + text + media + card + article;
+  return header + text + poll + media + card + article;
+}
+
+/** A poll's options with their share of the votes. */
+function pollLines({ options }: XPoll): string[] {
+  const all = options.reduce((sum, { votes }) => sum + votes, 0);
+  return options.map(({ label, votes }) =>
+    all ? `${label}: ${Math.round((votes / all) * 100)}%` : label,
+  );
+}
+
+function pollVotes({ options, open }: XPoll): string {
+  const all = options.reduce((sum, { votes }) => sum + votes, 0);
+  const votes = `${all.toLocaleString("en")} ${all === 1 ? "vote" : "votes"}`;
+  return open ? `Poll, still open when it was saved: ${votes}.` : `Poll: ${votes}.`;
+}
+
+/** The first characters of a line, whole ones: an emoji is never cut in two. */
+function shortened(line: string, most: number): string {
+  const characters = Array.from(new Intl.Segmenter().segment(line), ({ segment }) => segment);
+  return characters.length > most
+    ? `${characters
+        .slice(0, most - 1)
+        .join("")
+        .trimEnd()}…`
+    : line;
 }
 
 export function xTitle(thread: XPostData[]): string {
@@ -521,7 +593,8 @@ export function xTitle(thread: XPostData[]): string {
     .join("")
     .replace(/\s+/g, " ")
     .trim();
-  const short = line.length > 100 ? `${line.slice(0, 99).trimEnd()}…` : line;
+  // A post that is only a link is named by the page it links to.
+  const short = shortened(line || (first.card?.title ?? ""), 100);
   return short
     ? `${first.name ?? first.handle} on X: "${short}"`
     : `${first.name ?? first.handle} on X`;
@@ -532,8 +605,9 @@ export function renderXCapture(thread: XPostData[], url: string): string {
   const json = JSON.stringify({ url, posts: thread }).replace(/</g, "\\u003c");
   const sections = thread
     .map((post) => {
+      const answers = post.answers ? `<blockquote>${postHtml(post.answers)}</blockquote>` : "";
       const quoted = post.quoted ? `<blockquote>${postHtml(post.quoted)}</blockquote>` : "";
-      return `<section data-post="${escapeHtml(post.id)}">${postHtml(post)}${quoted}</section>`;
+      return `<section data-post="${escapeHtml(post.id)}">${answers}${postHtml(post)}${quoted}</section>`;
     })
     .join("\n");
   return `<!DOCTYPE html>
@@ -550,8 +624,17 @@ function inlines(runs: XRun[]): Inline[] {
   return runs.map((run) => (run.href ? { text: run.text, href: run.href } : { text: run.text }));
 }
 
-function postBlocks(post: Omit<XPostData, "quoted">, doc?: Document): Block[] {
+function postBlocks(post: XPostAlone, doc?: Document, inside = false): Block[] {
   const blocks: Block[] = post.text.map((runs) => ({ type: "paragraph", content: inlines(runs) }));
+  if (post.poll)
+    blocks.push(
+      {
+        type: "list",
+        ordered: false,
+        items: pollLines(post.poll).map((text) => [{ type: "paragraph", content: [{ text }] }]),
+      },
+      { type: "paragraph", content: [{ text: pollVotes(post.poll) }] },
+    );
   for (const item of post.media)
     blocks.push(
       item.file
@@ -577,14 +660,21 @@ function postBlocks(post: Omit<XPostData, "quoted">, doc?: Document): Block[] {
       content: [{ text: post.card.title ?? post.card.url, href: post.card.url }],
     });
   if (post.article) blocks.push(...articleBlocks(post.article, doc));
-  // X gave only the Article's title (#346): say so, with the way to read it.
   if (post.article && !post.article.html)
     blocks.push({
       type: "paragraph",
-      content: [
-        { text: "X gave only this Article's title, not its text. " },
-        { text: "Read it on X", href: post.url },
-      ],
+      content: inside
+        ? // An Article that is quoted or answered is not read for it: a line says what it is.
+          [{ text: post.article.title ?? "Article on X", href: post.url }]
+        : // X gave the Article's title at most (#346): say so, with the way to read it.
+          [
+            {
+              text: post.article.title
+                ? "X gave only this Article's title, not its text. "
+                : "X did not give this Article's text. ",
+            },
+            { text: "Read it on X", href: post.url },
+          ],
     });
   return blocks;
 }
@@ -609,30 +699,70 @@ function articleBlocks(article: XArticle, doc?: Document): Block[] {
   return blocks;
 }
 
-/** Canonical content for a thread: every post's text and media, quoted posts as quotes. */
+/** Another person's post as a quote, its author first. */
+function quoteBlock(post: XPostAlone, doc: Document | undefined, before = ""): Block {
+  const by = `${post.name ?? post.handle}${post.handle ? ` (@${post.handle})` : ""}`;
+  return {
+    type: "quote",
+    blocks: [
+      {
+        type: "paragraph",
+        content: [
+          ...(before ? [{ text: before }] : []),
+          post.url
+            ? { text: by, marks: ["bold" as const], href: post.url }
+            : { text: by, marks: ["bold" as const] },
+        ],
+      },
+      ...postBlocks(post, doc, true),
+    ],
+  };
+}
+
+/** What a thread that is not whole says where posts are missing (decision 1903). */
+const MISSING = {
+  before: "Earlier posts of this thread are not here. ",
+  after: "This thread goes on. ",
+  unknown: "X did not give the rest of this thread, if there is more. ",
+};
+
+function missingBlock(post: XPostData, missing: keyof typeof MISSING): Block {
+  return {
+    type: "paragraph",
+    content: [
+      { text: MISSING[missing] },
+      { text: missing === "before" ? "Read them on X" : "Read the rest on X", href: post.url },
+    ],
+  };
+}
+
+/**
+ * Canonical content for a thread: every post's text and media, quoted posts as quotes after the
+ * post that quotes them, and an answered post as one before the post that answers it.
+ */
 export function threadBlocks(thread: XPostData[], doc?: Document): Block[] {
   const blocks: Block[] = [{ type: "heading", level: 1, content: [{ text: xTitle(thread) }] }];
   for (const post of thread) {
+    if (post.missing === "before") blocks.push(missingBlock(post, "before"));
+    if (post.answers) blocks.push(quoteBlock(post.answers, doc, "In reply to "));
     blocks.push(...postBlocks(post, doc));
-    if (post.quoted) {
-      const by = `${post.quoted.name ?? post.quoted.handle}${post.quoted.handle ? ` (@${post.quoted.handle})` : ""}`;
-      blocks.push({
-        type: "quote",
-        blocks: [
-          {
-            type: "paragraph",
-            content: [
-              post.quoted.url
-                ? { text: by, marks: ["bold"], href: post.quoted.url }
-                : { text: by, marks: ["bold"] },
-            ],
-          },
-          ...postBlocks(post.quoted, doc),
-        ],
-      });
-    }
+    if (post.quoted) blocks.push(quoteBlock(post.quoted, doc));
+    if (post.missing === "after" || post.missing === "unknown")
+      blocks.push(missingBlock(post, post.missing));
   }
   return blocks;
+}
+
+/**
+ * The links that are the author's own to share: those in the posts' text, and their cards. What
+ * an Article cites in its body, and what a quoted or answered post links to, is not
+ * (decision 1904).
+ */
+export function threadLinks(thread: XPostData[]): { url: string; text: string }[] {
+  return thread.flatMap((post) => [
+    ...post.text.flat().flatMap((run) => (run.href ? [{ url: run.href, text: run.text }] : [])),
+    ...(post.card ? [{ url: post.card.url, text: post.card.title ?? post.card.url }] : []),
+  ]);
 }
 
 function capturedThread(document: Document): XPostData[] | null {
@@ -648,7 +778,7 @@ function capturedThread(document: Document): XPostData[] | null {
 
 export const xThread: SiteExtractor = {
   name: "site-x",
-  version: "1",
+  version: "2",
   matches: (url) => xPost(url) !== null,
   extract(document, url) {
     const thread = capturedThread(document) ?? selectThread(readXPosts(document), url.toString());
@@ -659,6 +789,7 @@ export const xThread: SiteExtractor = {
       title: xTitle(thread),
       type: "tweet",
       author: first.name ? `${first.name} (@${first.handle})` : `@${first.handle}`,
+      links: threadLinks(thread),
       final: true,
     };
   },

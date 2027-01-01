@@ -220,6 +220,10 @@ export const KEPT: Record<string, Kept> = {
   x_capture_claims: { how: "A minute", what: "A read of X under way" },
   x_edits: { how: "As long as the kept post", what: "Posts X reported as edited" },
   x_compliance_jobs: { how: "30 days", what: "Checks with X for deleted posts" },
+  x_read_posts: {
+    how: "Until X is read on a later day",
+    what: "Which posts X returned today, everyone together, so that each is counted once",
+  },
   x_reads: { how: SERVICE, what: "How many posts were read in a day, everyone together" },
 
   // The service. None of it names a member, unless said.

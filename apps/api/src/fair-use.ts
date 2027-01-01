@@ -384,8 +384,8 @@ export const X_WORKLOAD = "x";
  *
  * The hold is `posts`, or what is left of the day when that is less, so the day's last posts stay
  * usable; a long thread can then return more than was held, and that one read is all the number
- * can be passed by. Null when the day is full, or the account rests: nothing is spent for a
- * resting account, and its saves of X links read the page. A read that never settles (the Worker
+ * can be passed by. "full" when the day is, and null when the account rests or the admin allows no
+ * posts at all: nothing is spent for a resting account, and its saves of X links read the page. A read that never settles (the Worker
  * stopped under it) leaves its hold, which costs the member posts of that day and nobody money.
  */
 export async function holdXPosts(
@@ -393,7 +393,7 @@ export async function holdXPosts(
   userId: string,
   posts: number,
   at = now(),
-): Promise<string | null> {
+): Promise<{ id: string } | "full" | null> {
   // The register's, wherever the caller's library is (decision 1007).
   const db = registerOf(given);
   if (posts <= 0) return null;
@@ -402,6 +402,8 @@ export async function holdXPosts(
     .prepare("SELECT value FROM portal_settings WHERE key = ?")
     .bind(KEYS.dailyXPosts)
     .first<{ value: string }>();
+  const most = setting("dailyXPosts", stored?.value);
+  if (most <= 0) return null;
   const id = newId();
   const held = await db
     .prepare(
@@ -411,9 +413,9 @@ export async function holdXPosts(
                WHERE user_id = ?2 AND workload = ?3 AND created_at >= ?6) AS today
        WHERE today.posts < ?7`,
     )
-    .bind(id, userId, X_WORKLOAD, posts, at, dayStart(at), setting("dailyXPosts", stored?.value))
+    .bind(id, userId, X_WORKLOAD, posts, at, dayStart(at), most)
     .run();
-  return held.meta.changes > 0 ? id : null;
+  return held.meta.changes > 0 ? { id } : "full";
 }
 
 /** Whether everyone together has reached the month's ceiling: the app's own upkeep waits then. */
