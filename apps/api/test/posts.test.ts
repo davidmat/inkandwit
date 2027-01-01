@@ -41,9 +41,12 @@ async function saved(url: string, deps: Partial<StageDeps>, html?: string) {
   const { id } = SaveResponse.parse(await response.json());
   await drainQueue({ ...noFetch, ...deps } satisfies StageDeps);
   const item = (await (await call(`/items/${id}`, { cookie })).json()) as Record<string, unknown>;
+  const snapshot = await env.DB.prepare("SELECT origin FROM snapshots WHERE item_id = ?")
+    .bind(id)
+    .first<{ origin: string }>();
   const content = await call(`/items/${id}/content`, { cookie });
   const blocks = content.ok ? ((await content.json()) as { blocks: Block[] }).blocks : [];
-  return { item, blocks };
+  return { item, blocks, origin: snapshot?.origin };
 }
 
 const SERVER = "https://social.example";
@@ -123,7 +126,8 @@ describe("a post on a Mastodon server", () => {
       [api("101/context")]: { ancestors: [], descendants: [second, third] },
       [api("103/context")]: { ancestors: [first, second], descendants: [] },
     });
-    const { item, blocks } = await saved(`${SERVER}/@ada/102`, { fetchPosts: fetch });
+    const { item, blocks, origin } = await saved(`${SERVER}/@ada/102`, { fetchPosts: fetch });
+    expect(origin).toBe("fetched");
     expect(asked[0]).toBe(api("102"));
     expect(item).toMatchObject({
       type: "tweet",
@@ -182,7 +186,7 @@ describe("a post on a Mastodon server", () => {
     const { asked, fetch } = service(answers);
     const page = (await postsCapture(env.DB, `${SERVER}/@ada/1000`, { fetch })) as string;
     expect(page.match(/<section>/g)).toHaveLength(201);
-    expect(page).toContain(`The thread goes on: <a href="${SERVER}/@ada/1200">`);
+    expect(page).toContain(`The thread may go on: <a href="${SERVER}/@ada/1200">`);
     expect(asked).toHaveLength(11);
     // Near its end the whole of it is there, and nothing more is said.
     const end = service({ ...answers, [api("1250")]: all[250] });
@@ -191,7 +195,13 @@ describe("a post on a Mastodon server", () => {
     })) as string;
     expect(rest).toContain("Part 1.");
     expect(rest).toContain("Part 300.");
-    expect(rest).not.toContain("goes on");
+    expect(rest).not.toContain("may go on");
+  });
+
+  it("says that the thread may go on when the server gives the post alone", async () => {
+    const { fetch } = service({ [api("7")]: status(7, "<p>Alone</p>") });
+    const page = await postsCapture(env.DB, `${SERVER}/@ada/7`, { fetch });
+    expect(page).toContain(`The thread may go on: <a href="${SERVER}/@ada/7">`);
   });
 
   it("is a page as before when the server is no such server, or the service is off", async () => {
@@ -306,7 +316,8 @@ describe("a post on Bluesky", () => {
     });
     const bob = { ...post("b01", "Nice!"), author: { did: "did:plc:bob", handle: "bob.example" } };
     const { fetch } = service({ [ASKED]: { thread: node(first, [node(bob), node(second)]) } });
-    const { item, blocks } = await saved(LINK, { fetchPosts: fetch });
+    const { item, blocks, origin } = await saved(LINK, { fetchPosts: fetch });
+    expect(origin).toBe("public-id");
     expect(item).toMatchObject({
       type: "tweet",
       title: 'Ada Byron on Bluesky: "Héllo 👋 see essays.example/en... Hi @bob.example"',
@@ -375,6 +386,15 @@ describe("a post on Bluesky", () => {
     expect(asked).toHaveLength(3);
   });
 
+  it("says that the thread may go on when its next part does not come", async () => {
+    const chain = (i: number): object =>
+      node(post(`k0${i}`, `Part ${i}`), i < 9 ? [chain(i + 1)] : []);
+    const deep = node(post("a00", "First"), [node(post("a01", "Second"), [chain(1)])]);
+    const { fetch } = service({ [ASKED]: { thread: deep } });
+    const page = await postsCapture(env.DB, LINK, { fetch });
+    expect(page).toContain("The thread may go on: <a");
+  });
+
   it("says why a post is not shown, unless the client sent its own page of it", async () => {
     const gone = service({
       [ASKED]: Response.json({ error: "NotFound", message: "Post not found" }, { status: 400 }),
@@ -412,6 +432,7 @@ describe("a post on Bluesky", () => {
     });
     const page = (await postsCapture(env.DB, LINK, { fetch })) as string;
     expect(page).toContain("<p>Alone</p>");
+    expect(page).toContain(`The thread may go on: <a href="${LINK}">`);
     expect(asked).toHaveLength(2);
   });
 });

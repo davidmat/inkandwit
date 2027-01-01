@@ -16,7 +16,7 @@ import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 export const BLUESKY = "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread";
 const TIMEOUT_MS = 15_000;
 const MAX_BYTES = 8 * 1024 * 1024;
-/** A long thread is asked for in parts, at most this many; a longer one says that it goes on. */
+/** A long thread is asked for in parts, at most this many; a longer one says that it may go on. */
 const MAX_ASKS = 10;
 /** Levels of replies in one part of a Bluesky thread: each level brings everybody's replies. */
 const DEPTH = 10;
@@ -47,7 +47,7 @@ interface Thread {
   /** The first post's words, for the title. */
   text: string;
   posts: string[];
-  /** The last post's address, when the thread is longer than what was read. */
+  /** The last post's address, when the thread may be longer than what was read. */
   goesOn: string | null;
 }
 
@@ -196,13 +196,14 @@ async function serverThread(
   // A server gives 40 posts above and 60 below to somebody without an account, so an end of what
   // is known is asked again until nothing of the author's is added there.
   const known = new Map<string, Status>();
-  const context = async (of: string): Promise<void> => {
+  const context = async (of: string): Promise<boolean> => {
     const found = await get(`${of}/context`);
-    if (!found.ok) return;
+    if (!found.ok) return false;
     const { ancestors, descendants } = (found.body ?? {}) as Record<string, unknown>;
     for (const list of [ancestors, descendants])
       for (const status of Array.isArray(list) ? list : [])
         if (isStatus(status) && status.account.id === author) known.set(status.id, status);
+    return true;
   };
   /** Puts the author's known posts at both ends, and says how many went to the last one. */
   const grow = (): number => {
@@ -221,14 +222,15 @@ async function serverThread(
       thread.push(below);
     }
   };
-  await context(asked.id);
+  let whole = await context(asked.id);
   let added = grow();
   let asks = 1;
-  for (; added && asks < MAX_ASKS; asks++) {
-    await context((thread.at(-1) as Status).id);
+  for (; whole && added && asks < MAX_ASKS; asks++) {
+    whole = await context((thread.at(-1) as Status).id);
     added = grow();
   }
-  const more = added > 0;
+  // The server did not answer, or there was more at every ask.
+  const more = !whole || added > 0;
   for (asks = 1; asks < MAX_ASKS; asks++) {
     const first = thread[0] as Status;
     if (!first.in_reply_to_id || first.in_reply_to_account_id !== author) break;
@@ -376,11 +378,14 @@ async function blueskyThread(
   get: (query: string) => Promise<Answer>,
   { author, key }: { author: string; key: string },
 ): Promise<Thread | null> {
+  /** Whether the last part read came without its replies, which were too many. */
+  let alone = false;
   const read = async (uri: string): Promise<BskyNode | "gone" | null> => {
     for (const depth of [DEPTH, 0]) {
       const answer = await get(
         `uri=${encodeURIComponent(uri)}&depth=${depth}&parentHeight=${depth ? 100 : 0}`,
       );
+      alone = depth === 0;
       if (answer.ok) return (answer.body as { thread?: BskyNode } | null)?.thread ?? null;
       if (answer.status === 400 || answer.status === 404) return "gone";
       // So many replies that they are too much to read: the post by itself.
@@ -401,14 +406,16 @@ async function blueskyThread(
   for (let asked = 1; ; ) {
     const next: BskyPost | undefined = down(node, did, thread);
     // The end of what this part holds may not be the thread's.
-    if (!next) break;
-    if (asked >= MAX_ASKS) {
+    if (!next) {
+      if (alone) goesOn = postAddress(thread.at(-1) as BskyPost);
+      break;
+    }
+    const part = asked < MAX_ASKS ? await read(next.uri) : null;
+    if (!part || part === "gone") {
       goesOn = postAddress(next);
       break;
     }
     asked++;
-    const part = await read(next.uri);
-    if (!part || part === "gone") break;
     node = part;
   }
   const first = thread[0] as BskyPost;
@@ -555,7 +562,7 @@ function page(thread: Thread, address: string): string {
     `<link rel="canonical" href="${escapeHtml(thread.url || address)}"></head>`,
     `<body><header>${escapeHtml(author)}</header><main>`,
     ...thread.posts.map((post) => `<section>${post}</section>`),
-    goesOn ? `<p>The thread goes on: <a href="${escapeHtml(goesOn)}">read the rest</a>.</p>` : "",
+    goesOn ? `<p>The thread may go on: <a href="${escapeHtml(goesOn)}">read the rest</a>.</p>` : "",
     "</main></body></html>",
   ].join("\n");
 }

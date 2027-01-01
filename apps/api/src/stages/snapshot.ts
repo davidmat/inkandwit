@@ -3,6 +3,7 @@ import {
   type ItemType,
   itemTypeForUrl,
   MAX_UPLOAD_BYTES,
+  serverPost,
   youtubeVideoId,
 } from "@library/schema";
 import { fileItemType, fileSnapshotKey, hashObject } from "../documents";
@@ -212,7 +213,12 @@ async function snapshotPage(
   await library.recordSnapshot(item.id, {
     key,
     captureMethod,
-    origin: captureOrigin({ url: item.url, by: captureMethod, directory: written !== null }),
+    origin: captureOrigin({
+      url: item.url,
+      by: captureMethod,
+      // A Mastodon server may be any host, so what it answers is trusted no more than its page.
+      directory: written !== null && !serverPost(new URL(item.url)),
+    }),
     contentHash: hash,
     contentType: media,
     size: bytes.byteLength,
