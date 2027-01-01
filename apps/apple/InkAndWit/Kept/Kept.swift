@@ -591,10 +591,10 @@ final class Kept {
 
     // MARK: Reading it
 
-    /// One shelf, or all of them, the newest save first.
     /// Whether nothing was ever saved, or nothing is left of it.
     var isEmpty: Bool { items(limit: 1).isEmpty }
 
+    /// One shelf, or all of them, the newest save first.
     func items(_ shelf: Shelf? = nil, limit: Int) -> [Item] {
         if let shelf {
             return seen(
