@@ -114,10 +114,11 @@ export function whatIsMissing(
   const said: string[] = [];
   if (type === "pdf" && pages && number("pageCount") > pages)
     said.push(
-      `${range(pages + 1, number("pageCount"))} of this PDF were left out: it is too long.`,
+      `${range(pages + 1, number("pageCount"))} of this PDF ${number("pageCount") === pages + 1 ? "was" : "were"} left out: it is too long.`,
     );
-  const read = number("pagesRead");
-  if (type === "pdf" && read && read < pages)
+  // None at all may have been read whole: the trace names a number only where some were not.
+  const read = typeof trace?.pagesRead === "number" ? trace.pagesRead : pages;
+  if (type === "pdf" && read < pages)
     said.push(
       `The words of ${range(read + 1, pages).replace("P", "p")} cannot be searched or highlighted: this PDF holds more than the Library reads.`,
     );

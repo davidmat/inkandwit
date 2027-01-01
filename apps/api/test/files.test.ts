@@ -108,6 +108,9 @@ describe("a file that can never be read (#1109)", () => {
     await drainQueue(answering(samplePaper().slice(0, 600)));
     expect((await itemOf(cookie, id)).error).toMatch(/damaged/);
 
+    // The same bytes, brought by the member, are an item of their own: the link's are read again.
+    expect(await added(cookie, "statement.pdf", PDF, samplePaper().slice(0, 600))).not.toBe(id);
+
     expect(await save()).toBe(id);
     expect(await env.SNAPSHOTS.head(fileSnapshotKey(userId, id))).toBeNull();
     await drainQueue(answering(samplePaper(), MAX_PDF_BYTES + 1));
@@ -196,6 +199,12 @@ describe("what a text lacks of its file (#1112)", () => {
     );
     expect(whatIsMissing("pdf", words, { pages: 900, pagesRead: 700 })).toMatch(
       /^The words of pages 701 to 900 cannot be searched/,
+    );
+    expect(whatIsMissing("pdf", words, { pages: 3, pagesRead: 0 })).toMatch(
+      /^The words of pages 1 to 3 cannot be searched/,
+    );
+    expect(whatIsMissing("pdf", words, { pages: 2_000, pageCount: 2_001 })).toMatch(
+      /^Page 2,001 of this PDF was left out/,
     );
     expect(whatIsMissing("epub", words, { chaptersLeftOut: 1 })).toMatch(/^One chapter/);
     expect(whatIsMissing("epub", words, { chaptersLeftOut: 3 })).toMatch(/^3 chapters/);

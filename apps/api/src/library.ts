@@ -575,12 +575,17 @@ export class Library {
     ]);
   }
 
-  /** The item the member keeps of the file with this hash, the newest first; not one in Deleted. */
+  /**
+   * The item the member keeps of the file with this hash, the newest first; not one in Deleted. A
+   * link whose file could not be read is none: its address is read again, so the file the member
+   * brings would be lost.
+   */
   async itemOfFile(hash: string): Promise<Item | null> {
     const row = await this.db
       .prepare(
         `SELECT s.item_id AS id FROM snapshots s JOIN items i ON i.id = s.item_id AND i.user_id = s.user_id
          WHERE s.user_id = ? AND s.content_hash = ? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
+           AND (i.status <> 'failed' OR i.url LIKE 'upload:%')
          ORDER BY s.created_at DESC LIMIT 1`,
       )
       .bind(this.userId, hash)
