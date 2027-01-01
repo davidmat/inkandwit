@@ -3,32 +3,14 @@
  * own address, where members, invites, models, background jobs and the audit log are managed. It
  * holds no data and no session: everything is asked of the API Worker's `AdminService`, which
  * checks the session and the admin role on every call.
+ *
+ * Here are the checks before every route, the sign-in and one line for each area; an area's routes
+ * are in `routes/` and its page in a file beside this one.
  */
-import {
-  AI_WORKLOADS,
-  type AiWorkload,
-  type Answer,
-  type CreatedInvite,
-  type FeedRecipe,
-  isFailed,
-  isRefused,
-  MEMBER_CHANGES,
-  type MemberChange,
-  MOVES_ASKED,
-  type OutsideReason,
-  type OutsideStore,
-  REMOVAL_GRACE_DAYS,
-  STAT_PERIODS,
-  type WebSearchTrial,
-} from "@library/schema";
 import { cleanLogs } from "@library/schema/logs";
-import type { Context } from "hono";
 import { Hono } from "hono";
-import type { JSX } from "hono/jsx/jsx-runtime";
-import { AppVersionsPage } from "./app-versions";
 import {
   finishSignIn,
-  library,
   type PortalEnv,
   requireAdmin,
   SignedOut,
@@ -36,33 +18,27 @@ import {
   startSignIn,
   toSignIn,
 } from "./auth";
-import { DataRequestsPage } from "./data-requests";
-import { FeedPage, FeedsPage, type Trial } from "./feeds";
-import { HealthPage } from "./health";
-import { IntegrationsPage } from "./integrations";
-import { settingFromForm } from "./models";
-import {
-  AuditPage,
-  type Chrome,
-  Door,
-  FairUsePage,
-  InvitesPage,
-  JobsPage,
-  Layout,
-  MembersPage,
-  ModelsPage,
-  OverviewPage,
-  RemoveMemberPage,
-  RequestsPage,
-  type Section,
-} from "./pages";
-import { copyName, ReportGonePage, ReportPage, ReportsPage } from "./reports";
-import { AppReviewPage } from "./review";
+import { Door } from "./layout";
+import { routes as appVersions } from "./routes/app-versions";
+import { routes as audit } from "./routes/audit";
+import { routes as dataRequests } from "./routes/data-requests";
+import { routes as fairUse } from "./routes/fair-use";
+import { routes as feeds } from "./routes/feeds";
+import { routes as health } from "./routes/health";
+import { routes as integrations } from "./routes/integrations";
+import { routes as invites } from "./routes/invites";
+import { routes as jobs } from "./routes/jobs";
+import { routes as members } from "./routes/members";
+import { routes as models } from "./routes/models";
+import { routes as overview } from "./routes/overview";
+import { routes as reports } from "./routes/reports";
+import { routes as requests } from "./routes/requests";
+import { routes as review } from "./routes/review";
+import { routes as shared } from "./routes/shared";
+import { routes as signUp } from "./routes/sign-up";
+import { routes as statistics } from "./routes/statistics";
+import { routes as stores } from "./routes/stores";
 import { secure } from "./security";
-import { SharedPage } from "./shared";
-import { SignUpPage } from "./sign-up";
-import { StatisticsPage } from "./statistics";
-import { StoresPage } from "./stores";
 
 // No line of the log names a page or quotes a text (decision 1271).
 cleanLogs();
@@ -125,6 +101,7 @@ app.get("/signed-out", (c) =>
 app.use("*", requireAdmin);
 app.post("/sign-out", signOut);
 
+<<<<<<< HEAD
 /** What the service answered, unless it refused the session. */
 function need<T>(answer: Answer<T>): T {
   if (isRefused(answer)) throw new SignedOut();
@@ -903,5 +880,26 @@ app.post("/audit/outside", async (c) => {
     status: 400,
   });
 });
+=======
+app.route("/", overview);
+app.route("/", members);
+app.route("/", fairUse);
+app.route("/", statistics);
+app.route("/", health);
+app.route("/", integrations);
+app.route("/", reports);
+app.route("/", dataRequests);
+app.route("/", invites);
+app.route("/", requests);
+app.route("/", shared);
+app.route("/", stores);
+app.route("/", signUp);
+app.route("/", appVersions);
+app.route("/", review);
+app.route("/", feeds);
+app.route("/", models);
+app.route("/", jobs);
+app.route("/", audit);
+>>>>>>> origin/main
 
 export default app;

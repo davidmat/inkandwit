@@ -1387,8 +1387,8 @@ Numbered 1250, because other work that day takes numbers from 1125, 1183 and 120
 
 From the review of the backend ([#800](https://github.com/davidmat/inkandwit/issues/800)), parts 4 to 6.
 
-| # | Date | Decision | Reason | Alternative considered |
-|---|---|---|---|---|
+| # | Date | Decision |
+|---|---|---|
 | 1510 | 01/01/2027 | Shared work keeps only a fetch that was the page ([#819](https://github.com/davidmat/inkandwit/issues/819)). A short page kept because the browser failed is its member's alone, as it was when page rendering is switched off, and a page extraction finds to be a block page is dropped by its hash, through a new method `drop` that takes a kind and one hash. So one bad read is not everybody's for a day, and Retry reads again. Alternative: a much shorter life for every fetch, which gives up most of what sharing saves to guard against the few that are bad. |
 | 1511 | 01/01/2027 | A fetch is shared only for an address read over https on the usual port ([#820](https://github.com/davidmat/inkandwit/issues/820)), because the key it is kept under names neither. Any other address is read for its member alone. Alternative: the scheme and the port in the key, which would end every removal and every piece of work kept until now, for addresses hardly anybody saves. |
 | 1512 | 01/01/2027 | The removals from shared work are told again from the audit log, by a button on the portal's Shared work page ([#821](https://github.com/davidmat/inkandwit/issues/821)). The list of removed addresses is in no backup; the audit log is, only grows, and has the hash of each. Alternative: a scheduled step, which would ask the same again every day for something that happens once in years; or backing up that database, which is the one the keeper would then be bound to for a list of a few lines. |

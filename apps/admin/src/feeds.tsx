@@ -12,7 +12,7 @@ import type {
   ManagedFeedDetail,
 } from "@library/schema";
 import type { FC } from "hono/jsx";
-import { When } from "./pages";
+import { When } from "./layout";
 
 const PROBLEMS: Record<FeedProblem, string> = {
   address: "the address is not on the public web",
