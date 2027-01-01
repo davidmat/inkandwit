@@ -1,0 +1,18 @@
+{
+  "pictures": [
+    "https://i.ytimg.com/vi/qpOj98VNJi4/hqdefault.jpg",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/euler/circle_traverse.png.webp",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/euler/imaginary_growth.png.webp",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/euler/imaginary_interest.png.webp",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/euler/complex_growth.png.webp",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/euler/equal_paths.png.webp",
+    "https://betterexplained.com/wp-content/webp-express/webp-images/uploads/math-analogies/math-analogies-jpg.022.jpeg.webp"
+  ],
+  "links": {
+    "transformation": "https://betterexplained.com/articles/rethinking-arithmetic-a-visual-guide/",
+    "exponential growth": "https://betterexplained.com/articles/an-intuitive-guide-to-exponential-functions-e/",
+    "radians": "https://betterexplained.com/articles/intuitive-guide-to-angles-degrees-and-radians/",
+    "build on the analogies": "https://betterexplained.com/articles/developing-your-intuition-for-math/",
+    "Google Book Preview": "https://books.google.com/books?id=ogz5FjmiqlQC&%23038;dq=visual+complex+analysis&%23038;printsec=frontcover&%23038;source=bn&%23038;hl=en&%23038;ei=4zBCTN3hIIfUtQPS4IHLDA&%23038;sa=X&%23038;oi=book_result&%23038;ct=result&%23038;resnum=6&%23038;ved=0CDwQ6AEwBQ%23v=onepage&%23038;q&%23038;f=false"
+  }
+}

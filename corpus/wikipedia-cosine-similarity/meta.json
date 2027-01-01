@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:23:05Z",
   "captureMethod": "client",
   "category": "math",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load",
+  "expect": {
+    "title": "Cosine similarity",
+    "author": "Wikipedia",
+    "published": "2007-01-17",
+    "language": "en"
+  }
 }

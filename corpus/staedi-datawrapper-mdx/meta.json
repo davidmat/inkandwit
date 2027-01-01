@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T15:34:11Z",
   "captureMethod": "client",
   "category": "mixed-media",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Embedding Datawrapper Chart #2 (feat. MDX and Next.js)",
+    "author": null,
+    "published": "2023-03-10",
+    "language": "en"
+  }
 }

@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://upload.wikimedia.org/wikipedia/commons/f/f7/Binary_search_into_array.png?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled"
+  ],
+  "links": {
+    "anglais": "https://fr.wikipedia.org/wiki/Anglais",
+    "Python": "https://fr.wikipedia.org/wiki/Python_(langage)",
+    "logarithme décimal": "https://fr.wikipedia.org/wiki/Logarithme_d%C3%A9cimal",
+    "arbres binaires de recherche": "https://fr.wikipedia.org/wiki/Arbre_binaire_de_recherche",
+    "(en)": "https://en.wikipedia.org/wiki/Fusion%20tree"
+  }
+}

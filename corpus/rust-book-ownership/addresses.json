@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://doc.rust-lang.org/book/img/trpl04-01.svg",
+    "https://doc.rust-lang.org/book/img/trpl04-02.svg",
+    "https://doc.rust-lang.org/book/img/trpl04-03.svg",
+    "https://doc.rust-lang.org/book/img/trpl04-04.svg",
+    "https://doc.rust-lang.org/book/img/trpl04-05.svg"
+  ],
+  "links": {
+    "“Data Types”": "https://doc.rust-lang.org/book/ch03-02-data-types.html#data-types",
+    "Chapter 8": "https://doc.rust-lang.org/book/ch08-02-strings.html",
+    "“Methods”": "https://doc.rust-lang.org/book/ch05-03-method-syntax.html#methods",
+    "“Paths for Referring to an Item in the Module Tree”": "https://doc.rust-lang.org/book/ch07-03-paths-for-referring-to-an-item-in-the-module-tree.html",
+    "Chapter 10": "https://doc.rust-lang.org/book/ch10-02-traits.html"
+  }
+}

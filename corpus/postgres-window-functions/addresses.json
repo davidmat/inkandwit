@@ -1,0 +1,9 @@
+{
+  "pictures": [],
+  "links": {
+    "Section 4.2.8": "https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS",
+    "Section 9.23": "https://www.postgresql.org/docs/current/functions-window.html",
+    "Section 7.2.5": "https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-WINDOW",
+    "SELECT": "https://www.postgresql.org/docs/current/sql-select.html"
+  }
+}

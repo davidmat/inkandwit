@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Search the icon and emoji": "https://squidfunk.github.io/mkdocs-material/reference/icons-emojis/",
+    "mkdocs-awesome-pages-plugin": "https://github.com/lukasgeiter/mkdocs-awesome-pages-plugin",
+    "mkdocs-section-index": "https://oprypin.github.io/mkdocs-section-index/",
+    "mkdocstrings": "https://github.com/mkdocstrings/mkdocstrings",
+    "here": "https://squidfunk.github.io/mkdocs-material/reference/code-blocks/"
+  }
+}

@@ -731,6 +731,15 @@ function removeMainPlayer(
   if (!gone) first?.remove();
 }
 
+/** Who a quotation is by stands in a `<footer>` of it, which extractors take for the page's own. */
+function keepAttributions(document: Document): void {
+  for (const footer of Array.from(document.querySelectorAll("blockquote footer, figure footer"))) {
+    const line = document.createElement(footer.querySelector("p, div, ul, ol") ? "div" : "p");
+    line.append(...Array.from(footer.childNodes));
+    footer.replaceWith(line);
+  }
+}
+
 /** Every normalisation a generic extractor's input gets; `url` is the page's address. */
 export function prepareForExtraction(document: Document, url?: string): void {
   removeNewsFurniture(document, url);
@@ -741,6 +750,7 @@ export function prepareForExtraction(document: Document, url?: string): void {
   removeUnseen(document);
   normaliseMath(document);
   writeTicks(document);
+  keepAttributions(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);
   normaliseCodeBlocks(document);

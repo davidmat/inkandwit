@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://augmentingcognition.com/assets/Anki_question.png",
+    "https://augmentingcognition.com/assets/Anki_answer.png",
+    "https://augmentingcognition.com/assets/Jones_figure2011a.png",
+    "https://augmentingcognition.com/assets/EmilyHareHowl.png",
+    "https://augmentingcognition.com/assets/Ebbinghaus.png",
+    "https://augmentingcognition.com/assets/Ebbinghaus_repeat.png"
+  ],
+  "links": {
+    "As We May Think": "https://www.theatlantic.com/magazine/archive/1945/07/as-we-may-think/303881/",
+    "SuperMemo": "https://supermemo.com/",
+    "Mastering the game of Go without human knowledge": "https://augmentingcognition.com/assets/Silver2017a.pdf",
+    "art decks": "https://ankiweb.net/shared/info/685421036",
+    "Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis": "https://augmentingcognition.com/assets/Cepeda2006.pdf"
+  }
+}

@@ -162,7 +162,7 @@ export function meteredRepair(models: Models): Repair {
           { role: "user", content: `URL: ${url}\n\n${html}` },
         ],
         "essential",
-        { maxTokens: REPAIR_MAX_TOKENS },
+        { maxTokens: REPAIR_MAX_TOKENS, whole: true },
       ),
     );
 }

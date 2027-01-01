@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "NSA’s joint statement,": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/",
+    "Anthropic published": "https://github.com/anthropics/formal-math/tree/main/lattices",
+    "migration": "https://blog.cloudflare.com/towards-post-quantum-cryptography-in-tls/",
+    "learning with errors": "https://en.wikipedia.org/wiki/Learning_with_errors",
+    "on discrete logarithm": "https://ecdsa.fail/"
+  }
+}

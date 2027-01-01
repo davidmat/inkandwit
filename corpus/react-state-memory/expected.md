@@ -13,7 +13,7 @@ Components often need to change what’s on the screen as a result of an interac
 
 Here’s a component that renders a sculpture image. Clicking the “Next” button should show the next sculpture by changing the `index` to `1`, then `2`, and so on. However, this **won’t work** (you can try it!):
 
-```
+```js
 import { sculptureList } from './data.js';
 
 export default function Gallery() {

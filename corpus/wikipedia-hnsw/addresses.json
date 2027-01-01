@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Hierarchical_Navigable_Small_World_%28HNSW%29.png/500px-Hierarchical_Navigable_Small_World_%28HNSW%29.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "algorithm": "https://en.wikipedia.org/wiki/Algorithm",
+    "k-d tree": "https://en.wikipedia.org/wiki/K-d_tree",
+    "dataset": "https://en.wikipedia.org/wiki/Data_set",
+    "FAISS": "https://en.wikipedia.org/wiki/FAISS",
+    "MariaDB": "https://en.wikipedia.org/wiki/MariaDB"
+  }
+}

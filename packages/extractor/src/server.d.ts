@@ -10,7 +10,7 @@ import type { ExtractInput, Extraction } from "./types";
 
 export declare function extract(input: ExtractInput): Promise<Extraction>;
 /** The page as the repair stage sends it to the model (used by the model test bench). */
-export declare function repairInput(html: string, limit?: number): string;
+export declare function repairInput(html: string): string;
 /** The bot-protection vendor whose wall (captcha, interstitial) this page is, or null. */
 export declare function botWall(html: string): string | null;
 /** The same for the text an extractor found on a page. */
@@ -40,8 +40,8 @@ export declare function blocksToMarkdown(
   blocks: Block[],
   options?: { links?: boolean; media?: boolean },
 ): string;
-/** Markdown as canonical blocks. */
-export declare function markdownToBlocks(markdown: string): Block[];
+/** Markdown as canonical blocks; its addresses are read against `baseUrl` when it is given. */
+export declare function markdownToBlocks(markdown: string, baseUrl?: string): Block[];
 export declare const EXTRACTOR_VERSION: string;
 
 /** A run of an X post's text; `href` when it is a link (decision 116). */

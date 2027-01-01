@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://wizardzines.com/images/uploads/inside-git.png"
+  ],
+  "links": {
+    "packs them": "https://codewords.recurse.com/issues/three/unpacking-git-packfiles",
+    "what can go wrong with rebase": "https://jvns.ca/blog/2023/11/06/rebasing-what-can-go-wrong-/",
+    "building git": "https://shop.jcoglan.com/building-git/",
+    "50% off discount for the rest of January": "https://mastodon.social/@jcoglan/111807463940323655",
+    "git from the inside out": "https://maryrosecook.com/blog/post/git-from-the-inside-out"
+  }
+}

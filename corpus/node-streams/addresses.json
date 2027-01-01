@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "backpressure": "https://en.wikipedia.org/wiki/Backpressure_routing",
+    "return value": "https://github.com/nodejs/node/blob/55c42bc6e5602e5a47fb774009cfe9289cb88e71/lib/_stream_writable.js#L239",
+    "Readable": "https://nodejs.org/api/stream.html#stream_readable_streams",
+    "great blog post": "https://r.va.gg/2014/06/why-i-dont-use-nodes-core-stream-module.html",
+    ".push()": "https://nodejs.org/docs/latest/api/stream.html#stream_readable_push_chunk_encoding"
+  }
+}

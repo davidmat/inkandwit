@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "table transformation": "https://sqlite-utils.datasette.io/en/stable/python-api.html#python-api-transform",
+    "#577": "https://github.com/simonw/sqlite-utils/issues/577",
+    "table.transform() method": "https://sqlite-utils.datasette.io/en/stable/python-api.html#python-api-transform",
+    "sqlite-utils transform": "https://sqlite-utils.datasette.io/en/stable/cli.html#cli-transform-table",
+    "sqlite-utils convert": "https://sqlite-utils.datasette.io/en/stable/cli.html#cli-convert"
+  }
+}

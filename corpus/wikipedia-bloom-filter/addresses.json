@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Bloom_filter.svg/960px-Bloom_filter.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Bloom_filter_speed.svg/960px-Bloom_filter_speed.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Bloom_filter_fp_probability.svg/960px-Bloom_filter_fp_probability.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/BloomFilterDisk.png/960px-BloomFilterDisk.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://upload.wikimedia.org/wikipedia/commons/5/5a/DistributedBloomFilterExample.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/AttenuatedBloomFilter2.png/500px-AttenuatedBloomFilter2.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "computing": "https://en.wikipedia.org/wiki/Computing",
+    "access time": "https://en.wikipedia.org/wiki/Access_time",
+    "Bigtable": "https://en.wikipedia.org/wiki/Bigtable",
+    "blockchain": "https://en.wikipedia.org/wiki/Blockchain",
+    "Web PKI": "https://en.wikipedia.org/wiki/Web_PKI?action=edit&redlink=1"
+  }
+}

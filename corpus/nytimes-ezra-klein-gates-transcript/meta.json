@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-09T10:35:00Z",
   "captureMethod": "client",
   "category": "paywalled",
-  "capturedWith": "Reconstructed from the owner's signed-in Chrome (desktop): the rendered page's structure, metadata and markup kept, the transcript's words replaced and shortened (decision 470)"
+  "capturedWith": "Reconstructed from the owner's signed-in Chrome (desktop): the rendered page's structure, metadata and markup kept, the transcript's words replaced and shortened (decision 470)",
+  "expect": {
+    "title": "Bill Gates’s Blunt Warning on A.I.",
+    "author": "Ezra Klein, Jack McCordick",
+    "published": "2026-09-29",
+    "language": "en"
+  }
 }
