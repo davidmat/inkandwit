@@ -221,7 +221,7 @@ struct PeriodicalsScreen: View {
                 ContentUnavailableView {
                     Label(emptyTitle, systemImage: "newspaper")
                 } description: {
-                    Text(emptyWords)
+                    Text(emptyWords).foregroundStyle(Ink.inkMuted)
                 } actions: {
                     if model.sources.isEmpty {
                         Button("Subscribe") { showsSources = true }.buttonStyle(FilledButton())
@@ -314,7 +314,7 @@ struct EntryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 // As on the web: pink says there is something new, and what was read steps back.
                 if !entry.isRead {
                     Circle().fill(Ink.pink).frame(width: 9, height: 9)

@@ -54,10 +54,13 @@ function simulator(): Device {
 }
 
 function annotate(title: string, lines: string[]): void {
-  const text = lines.join("\n").slice(0, 60_000);
+  const text = lines.join("\n");
   console.log(`${title}\n${text}`);
-  if (process.env.GITHUB_ACTIONS === "true") {
-    const escaped = text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  if (process.env.GITHUB_ACTIONS !== "true") return;
+  // GitHub keeps 4,096 characters of an annotation, and ten annotations of a step.
+  for (let from = 0; from < Math.min(text.length, 16_000); from += 4000) {
+    const part = text.slice(from, from + 4000);
+    const escaped = part.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
     console.log(`::error title=${title}::${escaped}`);
   }
 }

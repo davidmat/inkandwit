@@ -12,7 +12,7 @@ struct FailureView: View {
                 failure.isOffline ? "No connection" : "Not loaded",
                 systemImage: failure.isOffline ? "wifi.slash" : "exclamationmark.triangle")
         } description: {
-            Text(failure.words)
+            Text(failure.words).foregroundStyle(Ink.inkMuted)
         } actions: {
             Button("Try again") { Task { await retry() } }.buttonStyle(FilledButton())
         }
@@ -26,7 +26,9 @@ struct NothingHere: View {
     let words: String
 
     var body: some View {
-        ContentUnavailableView(title, systemImage: symbol, description: Text(words))
+        // The system's own grey for these words is too pale on paper to read easily.
+        ContentUnavailableView(
+            title, systemImage: symbol, description: Text(words).foregroundStyle(Ink.inkMuted))
     }
 }
 

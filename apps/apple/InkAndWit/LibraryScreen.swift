@@ -345,6 +345,7 @@ struct ItemRow: View {
                     .font(.meta)
                     .foregroundStyle(item.status == .failed ? Ink.danger : Ink.inkMuted)
                     .lines(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let progress = item.shownProgress { ProgressLine(fraction: progress) }
             }
         }

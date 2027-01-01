@@ -155,6 +155,8 @@ The workflow **iPhone app** builds the app and runs its tests in a simulator on 
 
 The tests and the pictures use the demo library, which is made from the web app's own screen fixtures (`scripts/demo.ts`) and is only in the staging build. To see the screens a change draws, add the label `pictures` to the pull request: the workflow commits them to `apps/apple/screenshots/`. That commit starts no checks by itself; the next push does.
 
+Two of the tests look at the app as not everybody has it (`AccessTests`, decision 1133): one draws the main screens in large accessibility text (`large-…` in the pictures), and one has Apple's accessibility audit go over them, for contrast, pressable sizes, names and text that is cut off. What the audit says of the system's own bars and search field is passed over, each with its reason in the test. A new row that sets things beside each other uses `Beside`, and limits its lines with `.lines`, so that large text keeps its room.
+
 The same label draws the App Store's pictures, in `apps/apple/screenshots/store/`, in the two sizes Apple asks for (`medium`, 1206 by 2622 pixels, and `large`, 1320 by 2868), and the same screens on an iPad. They show a library of made-up works (`scripts/store-demo.ts`, `-demo YES -store YES`), because Apple asks for the rights to everything in a picture: never put a real title, person or publication there.
 
 On a Mac with Xcode 26 or later:

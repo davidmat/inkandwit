@@ -300,10 +300,13 @@ private struct ItemReader: View {
             ContentUnavailableView {
                 Label("Not read", systemImage: "exclamationmark.triangle")
             } description: {
-                Text(item.whyFailed)
-                if let address, Browser.isPage(address) {
-                    Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                Group {
+                    Text(item.whyFailed)
+                    if let address, Browser.isPage(address) {
+                        Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                    }
                 }
+                .foregroundStyle(Ink.inkMuted)
             } actions: {
                 if let address, Browser.isPage(address) {
                     Button("Open the page") { browsed = Browsed(item: item, address: address) }

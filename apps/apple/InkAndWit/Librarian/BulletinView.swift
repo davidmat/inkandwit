@@ -159,12 +159,13 @@ struct CardView: View {
     private var head: some View {
         HStack(spacing: 6) {
             if card.state == .new {
-                Circle().fill(Ink.pink).frame(width: 9, height: 9)
-                    .accessibilityElement().accessibilityLabel("New")
+                Circle().fill(Ink.pink).frame(width: 9, height: 9).accessibilityHidden(true)
             }
             Text(card.kind.words).foregroundStyle(Ink.ink)
+                .accessibilityLabel(
+                    card.state == .new ? "New: \(card.kind.words)" : card.kind.words)
             if let origin = card.acquisition?.origin {
-                Text(origin.words).foregroundStyle(Ink.inkMuted).lines(1)
+                Text(origin.words).foregroundStyle(Ink.inkMuted)
             }
             Spacer(minLength: 8)
             if let outcome = card.outcome {
