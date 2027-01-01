@@ -221,7 +221,7 @@ export function costMicroEur(
   const read = usage.cacheRead ?? 0;
   const written = usage.cacheWrite ?? 0;
   const usd =
-    ((usage.input - read - written) * rates.input +
+    (Math.max(0, usage.input - read - written) * rates.input +
       read * (rates.cacheRead ?? rates.input) +
       written * (rates.cacheWrite ?? rates.input) +
       usage.output * rates.output) /

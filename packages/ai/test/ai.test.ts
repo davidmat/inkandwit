@@ -785,6 +785,9 @@ describe("the cost of a call (decision 1590)", () => {
     expect(costMicroEur(cached, "agent", usage)).toBe(1_000 + 1_000 + 2_500 + 1_000);
     // A model typed by hand has no cache prices: the whole prompt at the input price, as before.
     expect(costMicroEur(priced({ input: 2, output: 10 }), "agent", usage)).toBe(24_000);
+    // Counts that do not add up never take anything off the cost.
+    const odd = { input: 0, output: 0, cacheRead: 10_000, cacheWrite: 0 };
+    expect(costMicroEur(cached, "agent", odd)).toBe(1_000);
   });
 
   it("charges the whole call at the higher price once its prompt is long", () => {
