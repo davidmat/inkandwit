@@ -64,6 +64,13 @@ final class ShellUITests: XCTestCase {
             picture("widgets", dark: dark)
             app.terminate()
         }
+        let large = open([
+            "-widgets", "YES", "-UIPreferredContentSizeCategoryName",
+            "UICTContentSizeCategoryAccessibilityL",
+        ])
+        XCTAssert(text(large, "Bulletin").waitForExistence(timeout: 60))
+        sleep(1)
+        picture("large-widgets")
     }
 
     // MARK: Opened again

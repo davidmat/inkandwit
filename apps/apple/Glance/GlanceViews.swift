@@ -50,8 +50,8 @@ struct NextGlance: View {
     private var rectangle: some View {
         VStack(alignment: .leading, spacing: 1) {
             Label(glance == nil ? "Ink & Wit" : "\(Glance.short(unread)) unread", systemImage: "book")
-                .font(.headline).widgetAccentable()
-            Text(glance?.next.first?.title ?? Nothing.words(glance)).lineLimit(2)
+                .font(.headline).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
+            Text(glance?.next.first?.title ?? Nothing.words(glance)).lineLimit(2).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .privacySensitive()
@@ -64,7 +64,7 @@ struct NextGlance: View {
             GlanceHead(words: "Up next", symbol: "book")
             if let text = glance?.next.first {
                 Text(text.title).font(.rowTitle).foregroundStyle(Ink.ink)
-                    .lineLimit(4).minimumScaleFactor(0.9)
+                    .lineLimit(4).minimumScaleFactor(0.8).layoutPriority(1)
                 Spacer(minLength: 0)
                 Text(text.line).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(1)
             } else {
@@ -81,22 +81,12 @@ struct NextGlance: View {
                 words: "Up next", symbol: "book",
                 count: glance.map { "\(Glance.short($0.unread)) unread" })
             if let glance, !glance.next.isEmpty {
-                ForEach(glance.next) { text in
-                    Link(destination: GlanceLink.text(text.id)) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(text.title).font(.display(15, .semiBold, relativeTo: .subheadline))
-                                .foregroundStyle(Ink.ink).lineLimit(1)
-                            Spacer(minLength: 0)
-                            if let minutes = text.minutes {
-                                Text("\(minutes) min").font(.meta).foregroundStyle(Ink.inkMuted)
-                                    .fixedSize()
-                            }
-                        }
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                    }
+                // As many as fit whole: fewer in large text.
+                ViewThatFits(in: .vertical) {
+                    rows(glance.next)
+                    rows(glance.next.prefix(2))
+                    rows(glance.next.prefix(1))
                 }
-                if glance.next.count < 3 { Spacer(minLength: 0) }
             } else {
                 Nothing(symbol: "book", words: Nothing.words(glance))
             }
@@ -104,6 +94,27 @@ struct NextGlance: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .privacySensitive()
         .widgetURL(glance == nil ? nil : GlanceLink.reading)
+    }
+
+    private func rows(_ texts: some RandomAccessCollection<Glance.Text>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(texts) { text in
+                Link(destination: GlanceLink.text(text.id)) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(text.title).font(.display(15, .semiBold, relativeTo: .subheadline))
+                            .foregroundStyle(Ink.ink).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let minutes = text.minutes {
+                            Text("\(minutes) min").font(.meta).foregroundStyle(Ink.inkMuted)
+                                .fixedSize()
+                        }
+                    }
+                    .frame(maxHeight: texts.count == 3 ? .infinity : nil)
+                    .contentShape(Rectangle())
+                }
+            }
+            if texts.count < 3 { Spacer(minLength: 0) }
+        }
     }
 }
 
@@ -136,16 +147,28 @@ private struct GlanceHead: View {
     let words: String
     let symbol: String
     var count: String?
+    @ScaledMetric(relativeTo: .footnote) private var width = 18.0
 
     var body: some View {
+        // In large text the number goes first, then the sign.
+        ViewThatFits(in: .horizontal) {
+            row(sign: true, count: count)
+            row(sign: true, count: nil)
+            row(sign: false, count: nil)
+        }
+        .font(.meta.weight(.semibold)).foregroundStyle(Ink.inkMuted).lineLimit(1)
+        .widgetAccentable()
+        // A name of two words has one line to be on; what it stands over grows further.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func row(sign: Bool, count: String?) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol).frame(width: 18)
+            if sign { Image(systemName: symbol).frame(width: width) }
             Text(words)
             Spacer(minLength: 4)
             if let count { Text(count).foregroundStyle(Ink.ink) }
         }
-        .font(.meta.weight(.semibold)).foregroundStyle(Ink.inkMuted).lineLimit(1)
-        .widgetAccentable()
     }
 }
 
@@ -158,10 +181,14 @@ private struct Nothing: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: symbol).font(.title2).accessibilityHidden(true)
-            Text(words).font(.meta).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol).font(.title2).accessibilityHidden(true)
+                Text(words).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(words).minimumScaleFactor(0.6)
         }
+        .font(.meta).multilineTextAlignment(.center)
         .foregroundStyle(Ink.inkMuted)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

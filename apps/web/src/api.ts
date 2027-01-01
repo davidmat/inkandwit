@@ -375,7 +375,8 @@ export interface Api {
   requestDraft(pitchId: string): Promise<Draft>;
   drafts(): Promise<DraftList>;
   draft(id: string): Promise<Draft>;
-  createDraft(draft: CreateDraft): Promise<Draft>;
+  /** With a `key`, a draft asked for again because no answer came is still made once. */
+  createDraft(draft: CreateDraft, key?: string): Promise<Draft>;
   updateDraft(id: string, update: DraftUpdate): Promise<Draft>;
   deleteDraft(id: string): Promise<void>;
   /** Marks a draft published with its link, or (null) takes that back. */
@@ -429,6 +430,13 @@ type Defined<T> = T extends readonly unknown[]
     ? { [K in keyof T]: Defined<Exclude<T[K], undefined>> }
     : T;
 const json = <T>(value: T) => value as Defined<T>;
+
+/**
+ * Whether a save may go out as one that outlives its page, for fields that save themselves as the
+ * page is closed (#937). A browser refuses such a request over 64 KB, so a longer one goes as any
+ * other.
+ */
+const outlivesPage = (body: unknown) => new Blob([JSON.stringify(body)]).size < 60_000;
 
 /** How long an answer asked for ahead of time is good for. */
 export const PREFETCH_MS = 10_000;
@@ -973,12 +981,19 @@ export function createApi(
     async draft(draftId) {
       return Draft.parse(await unwrap(client.GET("/drafts/{id}", id(draftId))));
     },
-    async createDraft(draft) {
-      return Draft.parse(await unwrap(client.POST("/drafts", { body: json(draft) })));
+    async createDraft(draft, key) {
+      const headers = key ? { "Idempotency-Key": key } : {};
+      return Draft.parse(await unwrap(client.POST("/drafts", { body: json(draft), headers })));
     },
     async updateDraft(draftId, update) {
       return Draft.parse(
-        await unwrap(client.PATCH("/drafts/{id}", { ...id(draftId), body: json(update) })),
+        await unwrap(
+          client.PATCH("/drafts/{id}", {
+            ...id(draftId),
+            body: json(update),
+            keepalive: outlivesPage(update),
+          }),
+        ),
       );
     },
     async deleteDraft(draftId) {
@@ -1000,7 +1015,11 @@ export function createApi(
       return MembershipCard.parse(await unwrap(client.GET("/membership/card")));
     },
     async updateMembership(update) {
-      return Membership.parse(await unwrap(client.PATCH("/membership", { body: json(update) })));
+      return Membership.parse(
+        await unwrap(
+          client.PATCH("/membership", { body: json(update), keepalive: outlivesPage(update) }),
+        ),
+      );
     },
     async leave(name) {
       return Leaving.parse(await unwrap(client.POST("/membership/leave", { body: { name } })));

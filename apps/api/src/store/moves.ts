@@ -18,6 +18,11 @@
  * 6. `leaving`: the member's rows here are deleted, some at a time. From the turn on the move
  *    can only end done: nothing gives the library back to the database.
  *
+ * A store that says a library lives in it (`holds`, decision 1159) is never written to or
+ * emptied, whatever the register says of the account: the register may have been put back to a
+ * moment before the move ended, and the store is then the only place the library is. Such a move
+ * ends failed, with neither copy changed (decision 1500).
+ *
  * Nothing here reads a library's words into a log or the row: the row holds numbers.
  */
 import { MOVE_FAILURES, type MoveFailure } from "@library/schema";
@@ -186,16 +191,32 @@ export async function sendMoves(
   }
   // An account that says `moving` and has no move under way would stay closed for good (a row
   // that was written by hand, a register put back from a backup): its library is the
-  // database's, so the store is emptied and the account says so again.
+  // database's, so the store is emptied and the account says so again. Unless the store says
+  // the library lives in it: then the register is what is wrong, the account stays closed so
+  // that the two places do not drift apart, and its move is noted as failed for that reason,
+  // which the portal names. One that is noted so is not looked at again.
   const { results: stranded } = await env.DB.prepare(
     `SELECT u.id FROM users u INDEXED BY users_moving
      WHERE u.store = 'moving' AND NOT EXISTS
-       (SELECT 1 FROM store_moves m WHERE m.user_id = u.id AND m.ended_at IS NULL)
+       (SELECT 1 FROM store_moves m WHERE m.user_id = u.id
+          AND (m.ended_at IS NULL OR m.reason = 'holds'))
      LIMIT 20`,
   ).all<{ id: string }>();
   let freed = 0;
   for (const { id } of stranded) {
-    if (!(await storeOf(env, id).clear(id))) continue;
+    const store = storeOf(env, id);
+    if (await store.holds(id)) {
+      await env.DB.prepare(
+        `INSERT INTO store_moves (user_id, state, asked_at, touched_at, ended_at, reason)
+         VALUES (?1, 'failed', ?2, ?2, ?2, 'holds')
+         ON CONFLICT (user_id) DO UPDATE SET state = 'failed', reason = 'holds', ended_at = ?2
+         WHERE store_moves.ended_at IS NOT NULL`,
+      )
+        .bind(id, at)
+        .run();
+      continue;
+    }
+    if (!(await store.clear(id))) continue;
     const back = await env.DB.prepare(
       `UPDATE users SET store = 'shared' WHERE id = ?1 AND store = 'moving' AND NOT EXISTS
          (SELECT 1 FROM store_moves m WHERE m.user_id = ?1 AND m.ended_at IS NULL)`,
@@ -216,13 +237,13 @@ type Next = { again: number } | { ended: State };
  */
 export async function moveStep(env: MoveEnv, userId: string, at = now()): Promise<Next> {
   // One step at a time: a second message, sent by the schedule or delivered twice, finds it held.
-  const held = await env.DB.prepare(
+  const taken = await env.DB.prepare(
     `UPDATE store_moves SET lease_until = ?2 WHERE user_id = ?1 AND ended_at IS NULL
        AND lease_until <= ?3 RETURNING *`,
   )
     .bind(userId, at + LEASE_MS, at)
     .first<Move>();
-  if (!held) {
+  if (!taken) {
     const state = await env.DB.prepare("SELECT state, ended_at FROM store_moves WHERE user_id = ?")
       .bind(userId)
       .first<{ state: State; ended_at: number | null }>();
@@ -232,7 +253,7 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
   }
   let next: Next;
   try {
-    next = await part(env, held, at);
+    next = await part(env, taken, at);
     if ("again" in next)
       await env.DB.prepare(
         "UPDATE store_moves SET lease_until = 0, tries = 0, touched_at = ?2 WHERE user_id = ?1",
@@ -242,7 +263,7 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
   } catch (error) {
     // The error's words may be a statement's, with a row's values: only that it failed is kept.
     console.error("A step of a library's move failed", error instanceof Error ? error.name : "");
-    if (held.tries + 1 >= MOVE_TRIES) {
+    if (taken.tries + 1 >= MOVE_TRIES) {
       const given = await fail(env, userId, "tries");
       if (given) return given;
     }
@@ -253,7 +274,7 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
     )
       .bind(userId, MOVE_TRIES)
       .run();
-    next = { again: 30 * Math.min(held.tries + 1, 2 * MOVE_TRIES) };
+    next = { again: 30 * Math.min(taken.tries + 1, 2 * MOVE_TRIES) };
   }
   if ("again" in next)
     await env.INGEST.send({ stage: "move", userId } satisfies MoveMessage, {
@@ -283,7 +304,8 @@ async function fail(env: MoveEnv, userId: string, reason: MoveFailure): Promise<
   }
   // The store first: once the flag says `shared`, a store that still held rows would be a second
   // copy that nothing deletes from.
-  await storeOf(env, userId).clear(userId);
+  const store = storeOf(env, userId);
+  if (!(await store.clear(userId)) && (await store.holds(userId))) return held(env, userId);
   await env.DB.batch([
     env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ? AND store = 'moving'").bind(
       userId,
@@ -293,6 +315,21 @@ async function fail(env: MoveEnv, userId: string, reason: MoveFailure): Promise<
        WHERE user_id = ?1`,
     ).bind(userId, reason, now()),
   ]);
+  return { ended: "failed" };
+}
+
+/**
+ * The store says the library lives in it, and the register says otherwise: the move ends here.
+ * Neither copy is changed and the account says what it said, so one that was closed stays closed.
+ * What puts the register in step with the stores is the keeper's run `register` (docs/backups.md).
+ */
+async function held(env: MoveEnv, userId: string): Promise<Next> {
+  await env.DB.prepare(
+    `UPDATE store_moves SET state = 'failed', reason = 'holds', ended_at = ?2, lease_until = 0
+     WHERE user_id = ?1 AND ended_at IS NULL`,
+  )
+    .bind(userId, now())
+    .run();
   return { ended: "failed" };
 }
 
@@ -335,6 +372,9 @@ async function part(env: MoveEnv, move: Move, at: number): Promise<Next> {
     (account.removal_at !== null && account.removal_at <= at);
   if (gone) return (await fail(env, userId, "account")) ?? { ended: "done" };
   const store = storeOf(env, userId);
+  // Asked in every step, before anything is written to the store: the register can be put back
+  // between two steps as well.
+  if (await store.holds(userId)) return held(env, userId);
   let state = move.state;
 
   if (state === "asked") {
