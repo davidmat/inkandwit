@@ -455,6 +455,114 @@ describe("notices have one place (#374)", () => {
   });
 });
 
+describe("the keyboard keeps its place (#861, #862, #865)", () => {
+  const focused = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      return el.id || (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+    });
+  const inMain = (page: Page) =>
+    page.evaluate(() => document.activeElement?.parentElement?.closest("#content") !== null);
+
+  it("is on the new page after a link is followed, and the page is named", async ({ expect }) => {
+    const page = await harness.open(named("library-reading"), "desktop", "light", "ready");
+    try {
+      const said = page.getByRole("status", { name: "Where you are" });
+      expect(await said.textContent()).toBe("");
+      await page
+        .locator(".sidebar")
+        .getByRole("link", { name: "Collections", exact: true })
+        .focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => focused(page)).toBe("content");
+      await expect.poll(() => said.textContent()).toBe("Collections");
+      await page.keyboard.press("Tab");
+      expect(await inMain(page)).toBe(true);
+      // A row goes with its page, and Back does the same.
+      await page.goBack();
+      await expect.poll(() => said.textContent()).toBe("Reading");
+      await expect.poll(() => focused(page)).toBe("content");
+      const row = page.locator("a.item-title").first();
+      const title = (await row.textContent())?.trim();
+      await row.press("Enter");
+      // The item names its page once it was read, which a busy machine takes longer over.
+      await expect.poll(() => said.textContent(), { timeout: 15_000 }).toContain(title);
+      await expect.poll(() => focused(page)).toBe("content");
+      await page.keyboard.press("Tab");
+      expect(await inMain(page)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("stays on an entry chosen in Feeds and on a part of Membership", async ({ expect }) => {
+    for (const [name, link] of [
+      ["periodicals", "a[href*='/periodicals/'][href*='entr']"],
+      ["membership", ".settings-contents a[href*='section=account']"],
+    ] as const) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        const before = page.url();
+        await page.locator(link).first().focus();
+        const here = await focused(page);
+        await page.keyboard.press("Enter");
+        await expect.poll(() => page.url()).not.toBe(before);
+        await page.waitForTimeout(400);
+        // Opened, an entry is read: its row no longer says "Unread".
+        expect(here, name).toContain(await focused(page));
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("stays in More's sheet, and in an item's details as a sheet", async ({ expect }) => {
+    const phone = await harness.open(named("library-reading"), "phone", "light", "ready");
+    try {
+      const more = phone.getByRole("button", { name: "More", exact: true });
+      await more.click();
+      // The page is out of reach, and the notices beside it are not.
+      const behind = phone.locator("#content > :not(.notices-anchor)").first();
+      expect(await behind.getAttribute("inert")).toBe("");
+      expect(await phone.locator("[inert] .notices, .notices[inert]").count()).toBe(0);
+      await phone.keyboard.press("Escape");
+      expect(await behind.getAttribute("inert")).toBeNull();
+      expect(await focused(phone)).toBe("More");
+      // The scrim beside the sheet still closes it.
+      await more.click();
+      await phone.mouse.click(195, 80);
+      await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false");
+      // With the account menu open in the sheet, Escape closes the menu alone.
+      await more.click();
+      await phone.locator(".account-button").press("Enter");
+      await expect.poll(() => focused(phone)).toBe("Membership");
+      await phone.keyboard.press("Escape");
+      expect(await phone.locator(".account-menu").count()).toBe(0);
+      expect(await more.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      await phone.close();
+    }
+    const tablet = await harness.open(named("reader-article"), "tablet", "light", "ready");
+    try {
+      const details = tablet.getByRole("button", { name: "Details", exact: true });
+      await details.click();
+      const text = tablet.locator(".reader-main");
+      expect(await text.getAttribute("inert")).toBe("");
+      expect(await tablet.locator("#item-rail").getAttribute("inert")).toBeNull();
+      // A press on the text beside it puts it away, as before.
+      await tablet.mouse.click(200, 700);
+      await expect.poll(() => text.getAttribute("inert")).toBeNull();
+      expect(await details.getAttribute("aria-expanded")).toBe("false");
+      // Wide enough for a column, nothing is behind it.
+      await details.click();
+      await tablet.setViewportSize({ width: 1400, height: 900 });
+      await expect.poll(() => text.getAttribute("inert")).toBeNull();
+    } finally {
+      await tablet.close();
+    }
+  });
+});
+
 describe("a dialog holds the page still, and a click beside it closes it (#379)", () => {
   it("does not scroll the page behind the Add dialog, and closes on a click on the dimmed page", async ({
     expect,

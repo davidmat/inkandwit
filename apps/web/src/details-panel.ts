@@ -3,13 +3,19 @@
  * over it on a narrower one.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isEscape } from "./keys";
+import { useModalLayer } from "./layer";
 import { detailsAsSheet, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import { useMedia } from "./use-media";
 
 export function useDetails() {
   /** Details (summary, Topics, highlights, links) are shown only when asked for: text first. */
   const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen);
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
+  // As a sheet the details lie over the text and its bar, which are out of reach behind it (#865).
+  const sheet = useMedia("(max-width: 1279px)");
+  useModalLayer(railRef, detailsOpen && sheet, ".reader-page");
   const showDetails = useCallback((open: boolean) => {
     setDetailsOpen(open);
     storeDetailsOpen(open);
@@ -41,7 +47,7 @@ export function useDetails() {
     // Esc puts the sheet away wherever the focus is, unless a field or a popover has it.
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as Element | null;
-      if (event.key !== "Escape" || !detailsAsSheet() || document.querySelector(".popover")) return;
+      if (!isEscape(event) || !detailsAsSheet() || document.querySelector(".popover")) return;
       if (target?.closest?.("textarea, input, [role='dialog']")) return;
       showDetails(false);
     };

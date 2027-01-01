@@ -49,9 +49,17 @@
 }
 
 .reader blockquote {
-  border-left: 3px solid var(--reader-rule);
+  border-inline-start: 3px solid var(--reader-rule);
   color: var(--reader-muted);
-  padding-left: 1rem;
+  padding-inline-start: 1rem;
+}
+
+/* A break between two parts of a text. */
+.reader .reader-rule {
+  border: 0;
+  border-top: 1px solid var(--reader-rule);
+  margin: 2rem auto;
+  width: 33%;
 }
 
 .reader img {
@@ -208,7 +216,7 @@
 .reader td {
   border: 1px solid var(--reader-rule);
   padding: 0.35rem 0.6rem;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -438,9 +446,9 @@
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  left: -3.5rem;
+  inset-inline-start: -3.5rem;
   position: absolute;
-  text-align: right;
+  text-align: end;
   top: 0.3rem;
   user-select: none;
   width: 3rem;
@@ -474,9 +482,9 @@
 }
 
 .reader .reader-transcript > div {
-  border-left: 2px solid var(--reader-rule);
+  border-inline-start: 2px solid var(--reader-rule);
   margin-top: 0.5rem;
-  padding-left: 4.25rem;
+  padding-inline-start: 4.25rem;
 }
 
 .reader .reader-transcript > div > :last-child {
@@ -486,16 +494,16 @@
 /* A narrow page has no margin for the times: the passages make room for them. */
 @media (max-width: 899px) {
   .reader p.reader-timed {
-    padding-left: 3.25rem;
+    padding-inline-start: 3.25rem;
   }
 
   .reader p.reader-timed::before {
-    left: 0;
-    text-align: left;
+    inset-inline-start: 0;
+    text-align: start;
   }
 
   .reader .reader-transcript > div {
-    padding-left: 0.75rem;
+    padding-inline-start: 0.75rem;
   }
 }
 

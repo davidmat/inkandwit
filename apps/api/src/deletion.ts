@@ -24,7 +24,7 @@ const ENTITY: Record<CascadeTable, SyncedEntity | null> = {
   concept_page_highlights: null,
 };
 
-/** The R2 prefixes an item's stored objects live under (see `pipeline.ts`, `documents.ts`, `media.ts`). */
+/** The R2 prefixes an item's stored objects live under (see `stages/`, `documents.ts`, `media.ts`). */
 function objectPrefixes(userId: string, itemId: string): string[] {
   return [
     `snapshots/${userId}/${itemId}/`,

@@ -66,6 +66,36 @@ const SYMBOLS: Record<string, string> = {
   "⋯": "\\cdots",
   "⊤": "\\top",
   "−": "-",
+  "∬": "\\iint",
+  "∮": "\\oint",
+  "±": "\\pm",
+  "∝": "\\propto",
+  "⊂": "\\subset",
+  "⊆": "\\subseteq",
+  "∪": "\\cup",
+  "∩": "\\cap",
+  "∅": "\\emptyset",
+  "∉": "\\notin",
+  "∊": "\\in",
+  "↦": "\\mapsto",
+  "⇔": "\\Leftrightarrow",
+  "⟨": "\\langle",
+  "⟩": "\\rangle",
+  "⋮": "\\vdots",
+  "⋱": "\\ddots",
+  ℓ: "\\ell",
+  ℏ: "\\hbar",
+  "′": "'",
+  "″": "''",
+  "‴": "'''",
+  // What LaTeX reads as its own where it stands bare.
+  "{": "\\{",
+  "}": "\\}",
+  "%": "\\%",
+  "#": "\\#",
+  "&": "\\&",
+  _: "\\_",
+  $: "\\$",
   "∣": "|",
   "‖": "\\|",
   "⁡": "",
@@ -113,6 +143,11 @@ function group(latex: string): string {
   return `{${trimmed}}`;
 }
 
+/** Whether an element is the brace a formula has over or under it. */
+function isBrace(el: Element | undefined): boolean {
+  return /^[⏞⏟︷︸]$/.test(el?.textContent?.trim() ?? "");
+}
+
 function children(el: Element): Element[] {
   return Array.from(el.children).filter((child) => tag(child) !== "annotation");
 }
@@ -148,15 +183,41 @@ function convert(node: Node): string {
     case "mspace":
       return " ";
     case "msup":
+      if (/^'+$/.test(arg(1))) return `${group(arg(0))}${arg(1)}`;
       return `${group(arg(0))}^${group(arg(1))}`;
     case "msub":
       return `${group(arg(0))}_${group(arg(1))}`;
     case "msubsup":
+      if (/^'+$/.test(arg(2))) return `${group(arg(0))}_${group(arg(1))}${arg(2)}`;
       return `${group(arg(0))}_${group(arg(1))}^${group(arg(2))}`;
+    case "mmultiscripts": {
+      // The base, pairs of a lower and an upper script after it, and after a mark those before it.
+      const mark = kids.findIndex((kid) => tag(kid) === "mprescripts");
+      const pairs = (from: number, to: number) => {
+        let out = "";
+        for (let i = from; i < to; i += 2) {
+          const [low, high] = [arg(i), i + 1 < to ? arg(i + 1) : ""];
+          out += `${i > from ? "{}" : ""}${low ? `_${group(low)}` : ""}${high ? `^${group(high)}` : ""}`;
+        }
+        return out;
+      };
+      const before = mark < 0 ? "" : pairs(mark + 1, kids.length);
+      return `${before ? `{}${before}` : ""}${group(arg(0))}${pairs(1, mark < 0 ? kids.length : mark)}`;
+    }
     case "munder":
+      if (isBrace(kids[1])) return `\\underbrace{${arg(0)}}`;
+      if (isBrace(kids[0]?.children[1]) && /^munder$/.test(tag(kids[0] as Element)))
+        return `${arg(0)}_${group(arg(1))}`;
+      if (isBrace(kids[1]?.children[0]))
+        return `\\underbrace{${arg(0)}}_${group(convert(kids[1]?.children[1] ?? (kids[1] as Element)))}`;
       return `${group(arg(0))}_${group(arg(1))}`;
     case "mover": {
       const accent = (kids[1]?.textContent ?? "").trim();
+      if (isBrace(kids[1])) return `\\overbrace{${arg(0)}}`;
+      if (isBrace(kids[0]?.children[1]) && tag(kids[0] as Element) === "mover")
+        return `${arg(0)}^${group(arg(1))}`;
+      if (isBrace(kids[1]?.children[0]))
+        return `\\overbrace{${arg(0)}}^${group(convert(kids[1]?.children[1] ?? (kids[1] as Element)))}`;
       if (accent === "^") return `\\hat{${arg(0)}}`;
       if (accent === "¯" || accent === "‾") return `\\bar{${arg(0)}}`;
       if (accent === "→") return `\\vec{${arg(0)}}`;
@@ -166,6 +227,9 @@ function convert(node: Node): string {
     case "munderover":
       return `${group(arg(0))}_${group(arg(1))}^${group(arg(2))}`;
     case "mfrac":
+      // A fraction without a line is a choice, or two conditions under a sum.
+      if (Number.parseFloat(el.getAttribute("linethickness") ?? "") === 0)
+        return `\\genfrac{}{}{0pt}{}{${arg(0)}}{${arg(1)}}`;
       return `\\frac{${arg(0)}}{${arg(1)}}`;
     case "msqrt":
       return `\\sqrt{${joinTex(kids.map(convert))}}`;
