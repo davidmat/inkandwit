@@ -5,8 +5,10 @@
  * for reading offline (part 3, decision 525), with "Remove offline copies", and notifications for
  * the Bulletin with the devices that receive them (part 6, decision 528).
  */
+
 import type { PushDevice } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { isStandalone, useInstall } from "./install";
 import {
@@ -91,9 +93,9 @@ function OfflineCopies() {
         Remove offline copies
       </button>
       {refused ? (
-        <p role="status">
+        <Status>
           The browser did not agree. Most do once Ink & Wit is installed or opened often.
-        </p>
+        </Status>
       ) : null}
       {removed ? <p role="status">Offline copies removed. The app itself stays.</p> : null}
     </div>

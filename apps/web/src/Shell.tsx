@@ -10,6 +10,8 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { AddDialog } from "./AddDialog";
 import { Account } from "./account";
+import { useAction } from "./action";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
@@ -18,9 +20,11 @@ import { ADD, CARDS_CHANGED, CHANGED, COLLECTIONS_CHANGED, SEEN_AGAIN, SIGNED_IN
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { useShowsKept } from "./kept";
-import { Dialog, Failure } from "./Layout";
+import { forPage, isEscape, useShortcuts } from "./keys";
+import { Dialog, Failure, useMenuKeys } from "./Layout";
 import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
+import { useModalLayer } from "./layer";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
 import {
@@ -104,22 +108,6 @@ export function isCurrent(path: string, href: string, from = libraryPlace()) {
 
 const current = (path: string, href: string) => (isCurrent(path, href) ? "page" : undefined);
 
-/** True when a key press is meant for a field, not a shortcut. */
-function typing(event: KeyboardEvent) {
-  const target = event.target;
-  return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.isComposing ||
-    (target instanceof HTMLElement && target.isContentEditable) ||
-    (target instanceof Element &&
-      !!target.closest(
-        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog']",
-      ))
-  );
-}
-
 function AccountMenu({
   api,
   me,
@@ -135,16 +123,8 @@ function AccountMenu({
   const [ask, setAsk] = useState(false);
   const online = useOnline();
   const waitingCount = useWaitingCount(api, me.id);
-  const [failed, setFailed] = useState<string | null>(null);
-  /** Runs a sign-out step, saying here when it fails instead of rejecting unseen (#274). */
-  async function attempt(run: () => Promise<void>) {
-    setFailed(null);
-    try {
-      await run();
-    } catch (e) {
-      setFailed(`Could not sign out: ${(e as Error).message}`);
-    }
-  }
+  // A sign-out step that fails is said here, instead of rejecting unseen (#274).
+  const { run: attempt, failed } = useAction({ say: "here" });
   const [signOutFailed, setSignOutFailed] = useState(false);
   async function signOut(discardWaiting = false) {
     setSignOutFailed(false);
@@ -164,28 +144,22 @@ function AccountMenu({
   }
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const items = useRef<HTMLDivElement>(null);
+  // As any menu: the keyboard goes into it, and back to the button on Escape (#862).
+  useMenuKeys(open, items, button, () => setOpen(false));
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
     // At the foot of a phone's menu, the opened account menu is scrolled into sight.
     root.current?.scrollIntoView?.({ block: "nearest" });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
     const onClick = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("keydown", onKey);
     // On click, not on press: closing the menu moves what is under the pointer in a phone's menu,
     // and the press would then land on something else.
     document.addEventListener("click", onClick);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("click", onClick);
-    };
+    return () => document.removeEventListener("click", onClick);
   }, [open]);
   return (
     <div className="account" ref={root}>
@@ -212,7 +186,16 @@ function AccountMenu({
       {/* One panel: open, the menu and the button share a surface, so it reads as popping out. */}
       <div className="account-panel" data-open={open}>
         {open ? (
-          <div className="account-menu">
+          // A link of the same page (Membership, from one of its parts) closes it too.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the items themselves.
+          // biome-ignore lint/a11y/noStaticElementInteractions: the items are buttons and links.
+          <div
+            className="account-menu"
+            ref={items}
+            onClick={(event) => {
+              if ((event.target as Element).closest("a[href]")) setOpen(false);
+            }}
+          >
             <a className="nav" href="/membership" aria-current={current(path, "/membership")}>
               Membership
             </a>
@@ -233,6 +216,8 @@ function AccountMenu({
               type="button"
               className="nav"
               onClick={() => {
+                // What asks about them gives the keyboard back to the button.
+                button.current?.focus();
                 // Changes waiting to be sent are never thrown away without asking (decision 484).
                 if (waitingCount > 0) setAsk(true);
                 else void attempt(() => signOut());
@@ -240,7 +225,7 @@ function AccountMenu({
             >
               Sign out
             </button>
-            {failed ? <p role="alert">{failed}</p> : null}
+            {failed ? <p role="alert">Could not sign out: {failed}</p> : null}
           </div>
         ) : null}
         <button
@@ -404,7 +389,8 @@ export function Shell({
   path,
   search = "",
   children,
-  navigate = (to) => window.location.assign(to),
+  navigate = (to, options) =>
+    options?.replace ? window.location.replace(to) : window.location.assign(to),
   adminUrl,
   reload = () => window.location.reload(),
 }: {
@@ -417,8 +403,11 @@ export function Shell({
   children: ReactNode;
   /** The admin portal's address, which an admin's account menu links to. */
   adminUrl?: string;
-  /** Goes to a page inside the app without reloading it (the router's navigate). */
-  navigate?: (to: string) => void;
+  /**
+   * Goes to a page inside the app without reloading it (the router's navigate). With `replace`
+   * the page left gives up its place in the history.
+   */
+  navigate?: (to: string, options?: { replace: boolean }) => void;
 }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // A failed account check that is not "signed out" (a network or server error): Try again.
@@ -447,6 +436,7 @@ export function Shell({
     if (counts.cards !== undefined) setBadge(counts.cards);
   }, [counts.cards]);
   const online = useOnline();
+  const keys = useShortcuts();
   useKeepReadingShelf(api, me?.id ?? null);
   useOutbox(api, me?.id ?? null);
   useKeptDrafts(api, me?.id ?? null);
@@ -519,17 +509,18 @@ export function Shell({
   }, [saving]);
 
   // The phone's drawer (#276): focus goes into it, Tab stays in it, Escape closes it, and focus
-  // goes back to More.
+  // goes back to More. What it lies over is out of reach meanwhile (#865), More among it, so the
+  // focus goes back once the drawer is closed and not at the press that closes it.
   const sidebar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
+  useModalLayer(sidebar, drawer);
   useEffect(() => {
     if (!drawer) return;
     const nav = sidebar.current;
     nav?.querySelector<HTMLElement>(".drawer-close")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (isEscape(e)) {
         setDrawer(false);
-        more.current?.focus();
         return;
       }
       if (e.key !== "Tab" || !nav) return;
@@ -607,7 +598,9 @@ export function Shell({
     if (next) return openFiles(next);
     setSaving(false);
     setAddInitial({});
-    if (window.location.pathname === "/share") navigate("/");
+    // Its address leaves the history with it: Back would open the dialog again with the same link
+    // (#867).
+    if (window.location.pathname === "/share") navigate("/", { replace: true });
   };
 
   // A page that offers Add itself (an empty shelf) asks for the same dialog.
@@ -629,7 +622,7 @@ export function Shell({
   useEffect(() => {
     if (!me) return;
     const onKey = (event: KeyboardEvent) => {
-      if (typing(event) || saving) return;
+      if (!forPage(event) || saving) return;
       if (event.key === "/") {
         event.preventDefault();
         openSearch();
@@ -736,10 +729,7 @@ export function Shell({
             type="button"
             className="icon-button drawer-close"
             aria-label="Close menu"
-            onClick={() => {
-              setDrawer(false);
-              more.current?.focus();
-            }}
+            onClick={() => setDrawer(false)}
           >
             <Icon name="close" />
           </button>
@@ -750,7 +740,7 @@ export function Shell({
             className="save-button"
             aria-haspopup="dialog"
             aria-expanded={saving}
-            aria-keyshortcuts="n"
+            aria-keyshortcuts={keys ? "n" : undefined}
             onClick={() => setSaving(true)}
           >
             <Icon name="plus" size={16} /> <span className="nav-label">Add</span>
@@ -759,7 +749,7 @@ export function Shell({
             className="icon-button"
             href="/search"
             aria-label="Search"
-            aria-keyshortcuts="/"
+            aria-keyshortcuts={keys ? "/" : undefined}
             aria-current={current(path, "/search")}
           >
             <Icon name="search" />
@@ -842,14 +832,14 @@ export function Shell({
 
       <main className="content" id="content" tabIndex={-1}>
         {online && !showsKept && !unsent ? null : (
-          <p className="visually-hidden" role="status">
+          <Status className="visually-hidden">
             {online
               ? showsKept
                 ? "The connection does not answer: this is the copy kept on this device. "
                 : ""
               : "Offline: what is kept on this device can be read. "}
             {unsent ? `${changesWait(unsent)}.` : ""}
-          </p>
+          </Status>
         )}
         <Account.Provider value={me}>{children}</Account.Provider>
         <Notices>

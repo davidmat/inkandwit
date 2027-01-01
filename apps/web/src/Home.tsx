@@ -1,6 +1,7 @@
 import type { Me } from "@library/schema";
 import { useContext, useEffect, useState } from "react";
 import { Account } from "./account";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { config } from "./config";
 import { SIGNED_IN } from "./events";
@@ -287,7 +288,7 @@ export function SignIn({
           Sign in with a passkey
         </button>
       ) : (
-        <p role="status">{google ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</p>
+        <Status>{google ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</Status>
       )}
       {google ? (
         <button

@@ -1,0 +1,193 @@
+/** The extract stage: an item's text is read out of its snapshot. */
+import { type Models, REPAIR_MAX_TOKENS, REPAIR_PROMPT } from "@library/ai";
+import { findMedia } from "@library/extractor/documents";
+import {
+  blockedText,
+  botWall,
+  EXTRACTOR_VERSION,
+  extract,
+  markdownToBlocks,
+  type Repair,
+} from "@library/extractor/server";
+import { contentText } from "@library/reader/text";
+import { inlineText } from "@library/schema";
+import { effectiveConfig } from "../ai";
+import { queueDescriptions } from "../body-pictures";
+import { saveThreadArticles } from "../captures";
+import { extractFile, titleFromName } from "../documents";
+import type { Library } from "../library";
+import { StageSkipped } from "../media";
+import { blockedMessage } from "../page-fetch";
+import { textBlocks } from "../periodicals";
+import { dropFetched, workedOnce } from "../shared-work";
+import { enrichWhenHeard, queueBodyWork, sendTranscribe } from "./send";
+import type { Claim, Item, StageDeps } from "./types";
+
+/**
+ * Reads the item's text out of its snapshot and queues what follows. A `resting` account's page is
+ * read without the repair model.
+ */
+export async function extractStage(
+  env: Env,
+  library: Library,
+  models: Models,
+  item: Item,
+  claim: Claim,
+  deps: StageDeps,
+  resting: boolean,
+): Promise<void> {
+  if (claim === "done") {
+    // Content already stored: do not extract (or pay for repair) again. The delivery that stored
+    // it may have stopped before queueing the transcript or the enrichment (issue #260).
+    await afterExtract(env, library, item.id);
+    return;
+  }
+  const snapshot = await library.getSnapshot(item.id);
+  if (!snapshot) throw new Error("no snapshot to extract from");
+  const file = await extractFile(env, library, item.id, item.url, snapshot);
+  if (file) {
+    if (file.type === "audio" || file.type === "video") await sendTranscribe(env, library, item.id);
+    else {
+      await queueDescriptions(env, library, item.id);
+      if (file.enrich) await enrichWhenHeard(env, library, item.id);
+    }
+    return;
+  }
+  const object = await env.SNAPSHOTS.get(snapshot.key);
+  if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
+  if (/^text\/(plain|markdown)$/.test(snapshot.contentType)) {
+    // The name its server gave it is decoded already; its address is not.
+    const name = object.customMetadata?.name;
+    const { enrich } = await library.recordContent(
+      item.id,
+      textContent(
+        await object.text(),
+        snapshot.contentType === "text/markdown",
+        titleFromName(name ?? new URL(item.url).pathname, !name),
+      ),
+    );
+    await queueBodyWork(env, library, item.id);
+    if (enrich) await enrichWhenHeard(env, library, item.id);
+    return;
+  }
+  // Repair is a model call: it goes through the metered workload unless a test injects one, and
+  // never runs for an item marked "do not process" (decision 33).
+  // A resting account's page is extracted without it: reading goes on, at no cost.
+  const repair = item.doNotProcess || resting ? undefined : (deps.repair ?? meteredRepair(models));
+  const html = await object.text();
+  // A page our server was refused is nobody's page: the next to ask reads the address again.
+  const refused = async (by: string) => {
+    if (snapshot.captureMethod === "server") await dropFetched(env, item.url);
+    return new StageSkipped(blockedMessage(item.url, by, snapshot.captureMethod));
+  };
+  // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
+  const wall = botWall(html);
+  if (wall) throw await refused(wall);
+  // The same public page is extracted once for everybody (decision 999): by the same code, which
+  // the commit names, and with the same repair model or none.
+  const result = await workedOnce(
+    env,
+    "extract",
+    { origin: await library.origin(item.id), url: item.url },
+    [
+      // The address as this member wrote it: the page's links are read against it.
+      item.url,
+      snapshot.contentHash,
+      EXTRACTOR_VERSION,
+      env.COMMIT,
+      repair ? ((await effectiveConfig(env)).repair?.model ?? "repaired") : "",
+    ],
+    () => extract({ html, url: item.url, repair }),
+    (done) => blockedText(contentText(done.blocks)) === null,
+  );
+  // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
+  const blocked = blockedText(contentText(result.blocks));
+  if (blocked) throw await refused(blocked);
+  // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
+  const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
+  const { enrich } = await library.recordContent(item.id, {
+    blocks: result.blocks,
+    extractor: result.extractor,
+    quality: result.quality,
+    trace: result.trace,
+    title: result.title,
+    author: result.author,
+    published: result.published,
+    language: result.language,
+    type,
+  });
+  // Video and audio are enriched once their transcript is in the content.
+  const final = type ?? item.type;
+  // A thread's linked articles become items of their own (decision 14).
+  if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
+  if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
+  await queueBodyWork(env, library, item.id);
+  if (enrich) await enrichWhenHeard(env, library, item.id);
+}
+
+/**
+ * Queues what follows an extraction that is done, when nothing queued it yet: a video's or an
+ * episode's transcript, or the enrichment its job row waits for. A second message for a stage
+ * already running or done is answered by its claim.
+ */
+async function afterExtract(env: Env, library: Library, itemId: string): Promise<void> {
+  if ((await library.jobStatus(itemId, "extract")) !== "done") return;
+  const item = await library.getItem(itemId);
+  if (!item) return;
+  if (item.type === "video" || item.type === "audio") {
+    if ((await library.jobStatus(itemId, "transcribe")) === null)
+      await sendTranscribe(env, library, itemId);
+    await queueBodyWork(env, library, itemId);
+    return;
+  }
+  await queueBodyWork(env, library, itemId);
+  await enrichWhenHeard(env, library, itemId);
+}
+
+/**
+ * Model repair through the `repair` workload (decision 97): an essential call, since the item
+ * would otherwise be unreadable, metered like every other model call.
+ */
+export function meteredRepair(models: Models): Repair {
+  return async ({ html, url }) =>
+    repairText(
+      await models.chat(
+        "repair",
+        [
+          { role: "system", content: REPAIR_PROMPT },
+          { role: "user", content: `URL: ${url}\n\n${html}` },
+        ],
+        "essential",
+        { maxTokens: REPAIR_MAX_TOKENS },
+      ),
+    );
+}
+
+/** Most characters of a text file that become an item's text. */
+const MAX_TEXT = 1_000_000;
+
+/** What a text or Markdown file holds, as an item's content. No model reads it. */
+function textContent(text: string, markdown: boolean, name: string) {
+  const kept = text.slice(0, MAX_TEXT).replace(/\r\n?/g, "\n");
+  const blocks = markdown ? markdownToBlocks(kept) : textBlocks(kept);
+  const [first] = blocks;
+  const heading = markdown && first?.type === "heading" ? inlineText(first.content).trim() : "";
+  return {
+    blocks,
+    extractor: { name: markdown ? "markdown" : "text", version: "1" },
+    quality: blocks.length ? 1 : 0,
+    trace: {
+      file: markdown ? "text/markdown" : "text/plain",
+      ...(text.length > MAX_TEXT ? { truncated: true } : {}),
+    },
+    title: heading || name,
+    author: null,
+    language: null,
+  };
+}
+
+/** Reads the Markdown out of a repair reply, without a code fence around it. */
+export function repairText(text: string): string {
+  if (!text.trim()) throw new Error("repair returned no text");
+  return text.replace(/^```(?:markdown|md)?\n([\s\S]*)\n```\s*$/, "$1");
+}

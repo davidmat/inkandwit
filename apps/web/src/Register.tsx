@@ -7,8 +7,10 @@
  * a Google account instead of a passkey (decision 816): the name is typed here all the same, and
  * the page then leaves for Google.
  */
+
 import type { InviteLink } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { SIGNED_IN } from "./events";
 import { NO_PASSKEYS, NO_PASSKEYS_BUT_GOOGLE } from "./failures";
@@ -156,7 +158,7 @@ export function Register({
           Create passkey
         </button>
       ) : (
-        <p role="status">{offered ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</p>
+        <Status>{offered ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</Status>
       )}
       {offered ? (
         <button

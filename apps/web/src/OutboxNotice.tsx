@@ -2,7 +2,9 @@
  * The outbox in the app (epic #131 part 4, decision 484): who it belongs to, when it is sent, the
  * notice for changes the API refused, and the question at sign-out while changes wait.
  */
+
 import { useEffect, useRef, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { keptDrafts } from "./draft-words";
 import { Icon } from "./Icon";
@@ -81,7 +83,7 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
   if (!user || refused.length === 0) return null;
   const count = refused.length;
   return (
-    <div className="notice-card outbox-notice" role="status">
+    <div className="notice-card outbox-notice">
       <div>
         <strong>
           {count === 1 ? "1 change could not be applied" : `${count} changes could not be applied`}
@@ -148,10 +150,10 @@ export function WaitingHere({ api }: { api: Api }) {
   const count = useOutboxValue(() => (api.outbox ? waitingHere() : Promise.resolve(0)), 0, null);
   if (!count) return null;
   return (
-    <p className="muted" role="status">
+    <Status className="muted">
       {changesWait(count)} from this device. {count === 1 ? "It is" : "They are"} sent once the
       member who made {count === 1 ? "it" : "them"} signs in.
-    </p>
+    </Status>
   );
 }
 
