@@ -183,12 +183,44 @@ struct Tabs: View {
             undoManager.registerUndo(withTarget: app) { $0.undo(notice) }
             undoManager.setActionName(notice.act)
         }
+        .background { ShakeCatcher(notice: app.notice?.undo == nil ? nil : app.notice?.id) }
         .onChange(of: app.undone) { undoManager?.removeAllActions(withTarget: app) }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear {
             undoManager?.removeAllActions(withTarget: app)
             librarian.chat.leave()
         }
+    }
+}
+
+/// iOS offers to undo only where something is the first responder, and in a list nothing is. This is it
+/// from the first notice with Undo on, unless a text field or a text is: theirs is not taken. It takes
+/// no text, so no keyboard comes up.
+private struct ShakeCatcher: UIViewRepresentable {
+    let notice: UUID?
+
+    final class Catcher: UIView {
+        override var canBecomeFirstResponder: Bool { true }
+    }
+
+    func makeUIView(context: Context) -> Catcher {
+        let view = Catcher()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: Catcher, context: Context) {
+        guard notice != nil else { return }
+        // Not while SwiftUI is still drawing.
+        Task {
+            guard let window = view.window, !Self.hasFirstResponder(window) else { return }
+            view.becomeFirstResponder()
+        }
+    }
+
+    private static func hasFirstResponder(_ view: UIView) -> Bool {
+        view.isFirstResponder || view.subviews.contains(where: hasFirstResponder)
     }
 }
 
