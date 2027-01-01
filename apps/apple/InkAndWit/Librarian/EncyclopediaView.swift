@@ -246,7 +246,7 @@ extension PageRevisionCause {
         case .comment: "revised after your comment"
         case .chat: "revised from Chat"
         case .deletion: "a source was deleted"
-        case .restore: "a source was restored"
+        case .restore: "put back as it was"
         case .split: "after a split"
         case .merge: "after a merge"
         default: "revised"

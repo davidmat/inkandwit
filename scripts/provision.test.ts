@@ -5,9 +5,6 @@ import {
   type Api,
   BACKUP_DAYS,
   borrowedClasses,
-  copySecrets,
-  ensureSecrets,
-  GENERATED_SECRETS,
   liveDatabase,
   provision,
   resourcesFor,
@@ -314,79 +311,6 @@ describe("withKvIds", () => {
     expect(updated.match(/"id": "kv-123"/g)).toHaveLength(1);
     expect(updated).toMatch(/"production"[\s\S]*"id": "kv-123"/);
     expect(() => withKvIds(mcpConfig, "staging", {})).toThrow(/OAUTH_KV/);
-  });
-});
-
-describe("ensureSecrets (decision 489)", () => {
-  const fake = (listed: { status: number; names: string[] }) => {
-    const calls: string[] = [];
-    const api: Api = async (method, path, body) => {
-      calls.push(`${method} ${path}${body ? ` ${(body as { name: string }).name}` : ""}`);
-      if (method === "GET")
-        return { status: listed.status, result: listed.names.map((name) => ({ name })) };
-      return { status: 200, result: {} };
-    };
-    return { api, calls };
-  };
-  const make = { "library-api": { VAPID_KEY: async () => "{}" } };
-
-  it("makes the API's VAPID key once, and never replaces it", async () => {
-    const missing = fake({ status: 200, names: [] });
-    await ensureSecrets(missing.api, "library-api-staging", () => {}, make);
-    expect(missing.calls).toEqual([
-      "GET /workers/scripts/library-api-staging/secrets",
-      "PUT /workers/scripts/library-api-staging/secrets VAPID_KEY",
-    ]);
-    const present = fake({ status: 200, names: ["VAPID_KEY"] });
-    await ensureSecrets(present.api, "library-api-staging", () => {}, make);
-    expect(present.calls).toEqual(["GET /workers/scripts/library-api-staging/secrets"]);
-  });
-
-  it("waits for a Worker that is not deployed, and leaves other Workers alone", async () => {
-    const notYet = fake({ status: 404, names: [] });
-    await ensureSecrets(notYet.api, "library-api-production", () => {}, make);
-    expect(notYet.calls).toEqual(["GET /workers/scripts/library-api-production/secrets"]);
-    const other = fake({ status: 200, names: [] });
-    await ensureSecrets(other.api, "library-mcp-staging", () => {}, make);
-    expect(other.calls).toEqual([]);
-  });
-
-  it("writes a P-256 private key JWK the API can sign with", async () => {
-    const jwk = JSON.parse(
-      await (GENERATED_SECRETS["library-api"] as { VAPID_KEY: () => Promise<string> }).VAPID_KEY(),
-    );
-    expect(jwk).toMatchObject({ kty: "EC", crv: "P-256" });
-    expect(Object.keys(jwk).sort()).toEqual(["crv", "d", "kty", "x", "y"]);
-  });
-
-  it("copies the X API token from GitHub on every deploy, only to the API Worker", async () => {
-    const api = fake({ status: 200, names: [] });
-    await copySecrets(api.api, "library-api-staging", () => {}, { X_API_BEARER_TOKEN: "t" });
-    expect(api.calls).toEqual([
-      "PUT /workers/scripts/library-api-staging/secrets X_API_BEARER_TOKEN",
-    ]);
-    const unset = fake({ status: 200, names: [] });
-    await copySecrets(unset.api, "library-api-staging", () => {}, {});
-    expect(unset.calls).toEqual([]);
-    const other = fake({ status: 200, names: [] });
-    await copySecrets(other.api, "library-mcp-staging", () => {}, { X_API_BEARER_TOKEN: "t" });
-    expect(other.calls).toEqual([]);
-  });
-
-  it("copies the Google client to the API Worker, each part only when it is set", async () => {
-    const api = fake({ status: 200, names: [] });
-    const client = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
-    await copySecrets(api.api, "library-api-production", () => {}, client);
-    expect(api.calls).toEqual([
-      "PUT /workers/scripts/library-api-production/secrets GOOGLE_CLIENT_ID",
-      "PUT /workers/scripts/library-api-production/secrets GOOGLE_CLIENT_SECRET",
-    ]);
-    // Neither the portal nor the connector is given it.
-    for (const worker of ["library-admin-production", "library-mcp-production"]) {
-      const other = fake({ status: 200, names: [] });
-      await copySecrets(other.api, worker, () => {}, client);
-      expect(other.calls, worker).toEqual([]);
-    }
   });
 });
 

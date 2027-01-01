@@ -222,4 +222,33 @@ describe("fields that save themselves (decision 825)", () => {
     await pass(0);
     expect(send).toHaveBeenCalledWith(["notes"]);
   });
+
+  it("sends what still waits as the page is hidden or closed (#937)", async () => {
+    const send = vi.fn(async (_fields: string[]) => {});
+    const { result } = renderHook(() => useAutosave(send));
+    act(() => result.current.changed("notes", "typing"));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    await pass(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    act(() => result.current.changed("notes", "typing"));
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    seen.mockRestore();
+    await pass(0);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends what failed once the network is back (#937)", async () => {
+    const send = vi
+      .fn(async (_fields: string[]) => {})
+      .mockRejectedValueOnce(new Error("You are offline."));
+    const { result } = renderHook(() => useAutosave(send));
+    act(() => result.current.changed("boldness", "now"));
+    await pass(0);
+    expect(result.current.failures).toHaveLength(1);
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(0);
+    expect(send).toHaveBeenLastCalledWith(["boldness"]);
+    expect(result.current.failures).toEqual([]);
+  });
 });

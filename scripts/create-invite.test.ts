@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
+  accountOf,
   firstInviteSql,
   isTokenHash,
   memberInviteSql,
@@ -53,10 +54,19 @@ describe("passkey link", () => {
     expect(sql).toContain(") = 1;");
   });
 
-  it("quotes an account's name so it cannot end the string", () => {
-    const sql = passkeyInviteSql("a".repeat(64), 0, " O'Brien'); DROP TABLE users; -- ");
-    expect(sql).toContain("u.name = 'O''Brien''); DROP TABLE users; --'");
+  it("names another account by its id, and takes nothing else for one", () => {
+    const sql = passkeyInviteSql("a".repeat(64), 0, "0b0e7a52-1111-4222-8333-444455552a11");
+    expect(sql).toContain("u.paused_at IS NULL AND u.id = '0b0e7a52-1111-4222-8333-444455552a11'");
+    for (const account of ["", "O'Brien", "x'); DROP TABLE users; --"])
+      expect(() => passkeyInviteSql("a".repeat(64), 0, account)).toThrow("no account id");
     expect(() => passkeyInviteSql("nope", 0)).toThrow();
+  });
+
+  it("takes the id from the secret only with its last four characters typed", () => {
+    expect(accountOf(" account-2a11\n", "2a11 ")).toBe("account-2a11");
+    expect(() => accountOf("", "2a11")).toThrow("INVITE_ACCOUNT");
+    for (const ending of ["", "a11", "2a12"])
+      expect(() => accountOf("account-2a11", ending)).toThrow("last four characters");
   });
 });
 

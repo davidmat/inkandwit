@@ -5,8 +5,8 @@
  * within a quarter of an hour and the mover does the rest
  * (`apps/api/src/store/moves.ts`, decision 1158). Run by the "Move libraries" workflow:
  *
- *   node scripts/move-library.ts ask staging <wrangler.jsonc> <an account's name | all>
- *     Asks for the move of the one account of that name (of none when two carry the name), or of
+ *   node scripts/move-library.ts ask staging <wrangler.jsonc> <test account | all>
+ *     Asks for the move of the staging test account (of none when two carry its name), or of
  *     every account whose library is still in the database. Asking again changes nothing for a move that is under way.
  *   node scripts/move-library.ts ask production <wrangler.jsonc> admin "move production"
  *     Asks for the move of the admin's own library, and of no other: of none when two accounts
@@ -20,11 +20,10 @@
  * portal, by the owner, once the owner's own has arrived (decision 1164).
  */
 import { execFileSync } from "node:child_process";
+import { TEST_ACCOUNT } from "./backup-run.ts";
 
-/** SQL string literal: the value in single quotes, each quote doubled. */
-function quoted(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
+/** What the workflow calls the one account of staging that is moved by itself. */
+export const STAGING_WHO = "test account";
 
 /** What `askMove` sets anew in a move that ended, when it is asked for again. */
 export const ASKED_ANEW =
@@ -50,13 +49,12 @@ export function askSql(environment: string, who: string, now: number, confirm = 
     // The admin's own library, as the portal's first button moves it: nobody's when two are admins.
     match = "admin = 1 AND (SELECT COUNT(*) FROM users WHERE admin = 1) = 1";
   } else if (environment !== "staging") throw new Error("No such environment");
-  else if (!name) throw new Error("Name an account, or say all");
-  // A name is nobody's alone: it asks for one account, or for none when two carry it.
-  else
-    match =
-      name === "all"
-        ? "1 = 1"
-        : `name = ${quoted(name)} AND (SELECT COUNT(*) FROM users WHERE name = ${quoted(name)}) = 1`;
+  else if (name === "all") match = "1 = 1";
+  // Nobody else by name: what is typed for a run is there for everybody to read (decision 1535). A
+  // name is nobody's alone, so it asks for none when two accounts carry it.
+  else if (name === STAGING_WHO)
+    match = `name = '${TEST_ACCOUNT}' AND (SELECT COUNT(*) FROM users WHERE name = '${TEST_ACCOUNT}') = 1`;
+  else throw new Error(`On staging say "${STAGING_WHO}" or "all"`);
   return `INSERT INTO store_moves (user_id, state, asked_at, touched_at) SELECT id, 'asked', ${now}, 0 FROM users WHERE store = 'shared' AND removal_at IS NULL AND ${match} ON CONFLICT (user_id) DO UPDATE SET ${ASKED_ANEW} WHERE store_moves.ended_at IS NOT NULL;`;
 }
 
@@ -65,7 +63,7 @@ export const LOOK_SQL =
   "SELECT 'accounts' AS what, store AS word, COUNT(*) AS n FROM users GROUP BY store UNION ALL SELECT 'moves', state || CASE WHEN reason IS NULL THEN '' ELSE ' (' || reason || ')' END, COUNT(*) FROM store_moves GROUP BY 2 ORDER BY 1, 2;";
 
 const USAGE =
-  'Usage: node scripts/move-library.ts ask staging <wrangler.jsonc> <an account\'s name | all> | ask production <wrangler.jsonc> admin "move production" | look <staging|production> <wrangler.jsonc>';
+  'Usage: node scripts/move-library.ts ask staging <wrangler.jsonc> <test account | all> | ask production <wrangler.jsonc> admin "move production" | look <staging|production> <wrangler.jsonc>';
 
 interface Answer {
   results?: { what: string; word: string; n: number }[];
