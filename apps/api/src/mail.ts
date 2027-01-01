@@ -314,7 +314,7 @@ const WAYS = {
   "passkey added": "A passkey was added to your Ink & Wit account.",
   "passkey added by link":
     "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
-  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so a passkey you still have stays yours.`,
+  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so the way you signed in before stays yours.`,
   "passkey removed": "A passkey was removed from your Ink & Wit account.",
   "google added":
     "A Google account was added as a way to sign in to your Ink & Wit account. Whoever signs in to that Google account can now open your library.",

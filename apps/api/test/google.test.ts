@@ -37,7 +37,7 @@ import {
   testEnv,
   WEB_ORIGIN,
 } from "./helpers";
-import { mailTo } from "./mail";
+import { mailTo, tokenIn } from "./mail";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
@@ -770,6 +770,83 @@ describe("Google as a way to sign in, in Membership", () => {
     await hold(Date.now() - 1);
     const back = await roundTrip(google, ivy.browser, { purpose: "add" }, person("ivy"));
     expect(back.outcome).toBe("added");
+  });
+
+  it("goes on confirming a change for an account with nothing else, while a passkey made by a link by e-mail is held", async () => {
+    const una = await joinWithGoogle("Una");
+    const to = address("una");
+    await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
+      .bind(to, Date.now(), una.id)
+      .run();
+    const post = (path: string, body: unknown) =>
+      call(path, { method: "POST", body: JSON.stringify(body) });
+    expect((await post("/auth/recover", { email: to })).status).toBe(202);
+    await settleBackground();
+    const made = new SoftwareAuthenticator(WEB_ORIGIN);
+    const start = await post("/auth/register/options", { token: tokenIn(mailTo(to)) });
+    const { challengeId, options } = (await start.json()) as Challenge;
+    const added = await post("/auth/register/verify", {
+      challengeId,
+      response: await made.register(options),
+    });
+    expect(added.status).toBe(200);
+    await settleBackground();
+
+    // The session that passkey began is asked for the passkey, and is held.
+    const held = new Browser(cookieFrom(added));
+    expect((await ways(held)).check).toBe("passkey");
+    const refused = [
+      await held.delete("/membership/google"),
+      await held.post("/auth/google/start", { purpose: "add" }),
+      await held.post("/membership/email", { email: address("elsewhere") }),
+    ];
+    expect(refused.map(({ status }) => status)).toEqual([409, 409, 409]);
+    expect(await identityOf(una.id)).not.toBeNull();
+
+    // The member signs in with Google, and a change asks for Google, a moment ago.
+    const hers = new Browser();
+    await roundTrip(google, hers, { purpose: "sign-in" }, una.who);
+    const listed = await ways(hers);
+    expect(listed.check).toBe("google");
+    const path = `/membership/passkeys/${encodeURIComponent(listed.passkeys[0]?.id as string)}`;
+    await stale(una.id);
+    const early = await hers.delete(path);
+    expect(early.status).toBe(403);
+    expect(await early.json()).toEqual({ error: GOOGLE_AGAIN });
+    expect((await roundTrip(google, hers, { purpose: "check" }, una.who)).outcome).toBe("checked");
+    const removed = await hers.delete(path);
+    expect(removed.status).toBe(200);
+    expect(SignInWays.parse(await removed.json())).toMatchObject({ passkeys: [], check: "google" });
+    forgetSessions();
+    expect((await held.get("/me")).status).toBe(401);
+    const again = (await (await post("/auth/sign-in/options", {})).json()) as Challenge;
+    const opened = await post("/auth/sign-in/verify", {
+      challengeId: again.challengeId,
+      response: await made.signIn(again.options),
+    });
+    expect(opened.status).toBe(401);
+    await settleBackground();
+  });
+
+  it("does not confirm a change once a passkey of the account is not held", async () => {
+    const vic = await joinWithBoth("Vic");
+    const hold = (until: number | null) =>
+      env.DB.prepare("UPDATE credentials SET held_until = ? WHERE user_id = ?")
+        .bind(until, vic.id)
+        .run();
+    const other = new Browser();
+    await roundTrip(google, other, { purpose: "sign-in" }, vic.who);
+    await roundTrip(google, other, { purpose: "check" }, vic.who);
+    const change = () => other.post("/membership/passkeys/options", {});
+    await hold(Date.now() + 60 * MINUTE);
+    expect((await change()).status).toBe(200);
+    for (const over of [Date.now() - 1, null]) {
+      await hold(over);
+      expect((await ways(other)).check).toBe("passkey");
+      const refused = await change();
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: PASSKEY_AGAIN });
+    }
   });
 
   it("is not added when the check went stale while the member was at Google", async () => {
