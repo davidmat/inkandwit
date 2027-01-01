@@ -62,6 +62,9 @@ final class Player {
     @ObservationIgnored private var jumps = 0
     @ObservationIgnored private var kept = Date.now
     @ObservationIgnored private var hasControls = false
+    @ObservationIgnored private var targets: [(MPRemoteCommand, Any)] = []
+    /// The one the lock screen is about.
+    private static weak var shown: Player?
 
     /// `own` is the request for a file the library keeps, with the member's session. `onPlace` is
     /// told where it is now and then, and `onStart` that it began, so nothing else goes on.
@@ -279,7 +282,9 @@ final class Player {
     // MARK: The lock screen and headphones, for a recording. The system does it for a video.
 
     private func takeControls() {
-        guard isRecording, !hasControls else { return }
+        guard isRecording else { return }
+        Self.shown = self
+        guard !hasControls else { return }
         hasControls = true
         let center = MPRemoteCommandCenter.shared()
         center.skipBackwardCommand.preferredIntervals = [15]
@@ -316,13 +321,14 @@ final class Player {
     private func on(
         _ command: MPRemoteCommand, _ move: @escaping @MainActor @Sendable (Player, Double) -> Void
     ) {
-        command.addTarget { @Sendable [weak self] event in
+        let target = command.addTarget { @Sendable [weak self] event in
             let second = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime ?? 0
             Task { @MainActor [weak self] in
                 if let self { move(self, second) }
             }
             return .success
         }
+        targets.append((command, target))
     }
 
     private func giveBackControls() {
@@ -330,19 +336,16 @@ final class Player {
         hasControls = false
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
         interruption = nil
-        let center = MPRemoteCommandCenter.shared()
-        for command in [
-            center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
-            center.skipBackwardCommand, center.skipForwardCommand,
-            center.changePlaybackPositionCommand,
-        ] {
-            command.removeTarget(nil)
-        }
+        // Only its own: what begins in its place has taken the controls already.
+        for (command, target) in targets { command.removeTarget(target) }
+        targets = []
+        guard Self.shown === self else { return }
+        Self.shown = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
     private func showOnLockScreen() {
-        guard hasControls else { return }
+        guard hasControls, Self.shown === self else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: artist,

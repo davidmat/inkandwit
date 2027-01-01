@@ -8,7 +8,7 @@ import { markdownToBlocks } from "./markdown";
 import { assessQuality, pageWords } from "./quality";
 import { siteExtractors } from "./sites";
 
-export { botWall } from "./blocked";
+export { blockedText, botWall, isShortPage } from "./blocked";
 export { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 export { flattenShadowRoots, parseDocument, parseFragment } from "./dom";
 export { withRoomForDrawings } from "./drawing";

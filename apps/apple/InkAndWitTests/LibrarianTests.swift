@@ -247,13 +247,15 @@ struct LibrarianTests {
     }
 
     @Test func listsQuotesAndCodeKeepTheirShape() {
-        let lines = ChatText.lines(of: "1. one\n   - in it\n---\n> said\n```js\nlet a = [1]\n```\nend")
+        let lines = ChatText.lines(of: "1. one\n   - in it\n---\n> said\n```js\nlet a = [1]\n\nlet b = 2\n```\n\nend")
         #expect(
             lines == [
                 .init(kind: .item("1."), words: "one"),
                 .init(kind: .item("•"), words: "in it", level: 1),
                 .init(kind: .quote, words: "said"),
                 .init(kind: .code, words: "let a = [1]"),
+                .init(kind: .code, words: ""),
+                .init(kind: .code, words: "let b = 2"),
                 .init(kind: .words, words: "end"),
             ])
     }

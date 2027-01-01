@@ -266,16 +266,17 @@ final class ScreensTests: XCTestCase {
         }
     }
 
-    /// Over the account sheet, which is itself over the app.
-    func testAPublicPageOpensInsideTheApp() {
+    /// A row that leads out of the app, over the account sheet: the App Store asks for this one.
+    func testDeletingTheAccountLeadsToTheWebApp() {
         let app = open(["-more", "membership"])
-        let page = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Privacy policy'")).firstMatch
-        XCTAssert(text(app, "Delete your account").waitForExistence(timeout: 60))
-        for _ in 0..<3 where !page.isHittable { app.swipeUp(velocity: .slow) }
-        page.tap()
-        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 30), "no page over the sheet")
-        XCTAssertEqual(app.state, .runningForeground)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Delete your account'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        for _ in 0..<3 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        row.tap()
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssert(browser.wait(for: .runningForeground, timeout: 30), "the browser did not open")
+        browser.terminate()
     }
 
     func testSigningOutIsAskedFirst() {
@@ -607,13 +608,14 @@ final class ScreensTests: XCTestCase {
         sleep(8)
         let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
         rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
-        let summary = text(app, "Methods that scale with computation")
-        XCTAssert(summary.waitForExistence(timeout: 15), "the preview holds no summary")
-        XCTAssert(app.buttons["Mark as read"].firstMatch.exists)
+        // The system names the menu to a test and not the preview over it: that is on the picture.
+        let read = app.buttons["Mark as read"].firstMatch
+        XCTAssert(read.waitForExistence(timeout: 15), "no menu on a row")
+        sleep(1)
         picture("peek", dark: false)
         // The top of the screen is beside the preview, and puts it away.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
-        XCTAssert(summary.waitForNonExistence(timeout: 15))
+        XCTAssert(read.waitForNonExistence(timeout: 15))
         // A card of Up next has the same menu.
         app.cells.firstMatch.buttons.firstMatch.press(forDuration: 1.5)
         XCTAssert(
@@ -774,6 +776,7 @@ final class ScreensTests: XCTestCase {
         XCTAssert(read.waitForExistence(timeout: 15))
         sleep(2)
         let reader = app.webViews.firstMatch
+        // A flick down at the top stays in this text.
         reader.swipeDown()
         reader.swipeUp()
         XCTAssert(read.waitForNonExistence(timeout: 15), "the bar stays over the text")
@@ -814,6 +817,8 @@ final class ScreensTests: XCTestCase {
         app.buttons["More"].tap()
         app.buttons["Find in the text"].tap()
         XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 15), "no bar to find with")
+        // The bar comes up with the keyboard, and is another one while it moves.
+        sleep(2)
         app.searchFields.firstMatch.typeText("pattern")
         sleep(2)
         picture("find", dark: false)

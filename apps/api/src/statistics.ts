@@ -81,7 +81,7 @@ const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
 const FAILURE_WORDS: [FailureKind, string[]][] = [
   // The words of `NO_ROOM` in `storage.ts`.
   ["room", ["%no room for more files%"]],
-  ["blocked", ["%bot check%"]],
+  ["blocked", ["%bot check%", "%refused to give%"]],
   ["address", ["%public host%", "%is not a web address%", "%redirects %"]],
   ["too-large", ["%is larger than%", "%over the limit%", "%too long to%"]],
   ["file", ["%missing from R2%", "%was not stored%", "%ended before its size%"]],
