@@ -496,6 +496,7 @@ p.shared-note {
 .facts dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .shared-text {
   background: var(--paper);
@@ -648,29 +649,6 @@ form:target,
 }
 :target {
   scroll-margin-top: 96px;
-}
-/* A member's own page: what is known of the account, a name and its value on each line (#752). */
-.facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 18px;
-  margin: 0;
-}
-.facts dt {
-  color: var(--ink-muted);
-}
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 640px) {
-  .facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .facts dd {
-    margin-bottom: 10px;
-  }
 }
 /* The audit log: a change in words, and behind it the record as it is stored (#755). */
 .stored summary {
