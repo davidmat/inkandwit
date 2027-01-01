@@ -382,7 +382,7 @@ const MemberAction: FC<{
 
 /** The account's address; one its member has not confirmed says so. */
 function memberEmail(member: PortalMember): Child {
-  if (!member.email) return <span class="muted">None yet</span>;
+  if (!member.email) return "No e-mail address yet";
   return member.emailVerified ? (
     member.email
   ) : (
@@ -391,6 +391,48 @@ function memberEmail(member: PortalMember): Child {
     </>
   );
 }
+
+/** What opens the account: its passkeys, and whether a Google account does (never which one). */
+function memberWays(member: PortalMember): Child {
+  const ways = [
+    ...(member.passkeys
+      ? [`${member.passkeys} ${member.passkeys === 1 ? "passkey" : "passkeys"}`]
+      : []),
+    ...(member.google ? ["Google"] : []),
+  ];
+  return ways.length ? ways.join(", ") : <span class="muted">None</span>;
+}
+
+/** How many invitations the member has left, and behind the number the form that sets it. */
+const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, from }) =>
+  member.state === "leaving" ? (
+    <span class="muted">None</span>
+  ) : (
+    <details class="set">
+      <summary aria-label={`${member.invitesLeft} left, set invitations: ${member.name}`}>
+        {member.invitesLeft} left
+      </summary>
+      <form
+        class="inline"
+        method="post"
+        action={`/members/${encodeURIComponent(member.id)}/invites`}
+      >
+        <FromField from={from} />
+        <input
+          type="number"
+          name="left"
+          min="0"
+          max={INVITES_LEFT_MAX}
+          value={member.invitesLeft}
+          required
+          aria-label={`Invitations left: ${member.name}`}
+        />
+        <button type="submit" aria-label={`Set invitations: ${member.name}`}>
+          Set
+        </button>
+      </form>
+    </details>
+  );
 
 /** What the admin can do to this account now. An admin's account is neither paused nor removed. */
 function memberActions(member: PortalMember, at: number, from: number): Child {
@@ -446,23 +488,18 @@ export const MembersPage: FC<{
       A paused account is refused everywhere and nothing runs for it; its library stays as it is,
       and resuming gives all of it back. A removed account is closed at once and deleted for good 30
       days later. Until that day it can be reopened. A member invites people from their own supply
-      of invitations, in Membership; set how many each has left here.
+      of invitations, in Membership; choose the number in the list to set how many one has left.
     </p>
     <section class="table-wrap" aria-label="Members" tabindex={0}>
-      <table>
+      <table class="members">
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">E-mail</th>
-            <th scope="col">Role</th>
             <th scope="col">Account</th>
             <th scope="col">Joined</th>
-            <th scope="col" class="num">
-              Passkeys
-            </th>
-            <th scope="col">Google</th>
+            <th scope="col">Ways to sign in</th>
             <th scope="col">Last signed in</th>
-            <th scope="col">Invitations left</th>
+            <th scope="col">Invitations</th>
             <th scope="col">
               <span class="muted">Change</span>
             </th>
@@ -471,16 +508,17 @@ export const MembersPage: FC<{
         <tbody>
           {members.members.map((member) => (
             <tr>
-              <td>{member.name}</td>
-              <td>{memberEmail(member)}</td>
-              <td>{member.admin ? <span class="chip">Admin</span> : "Member"}</td>
+              <td class="whose">
+                <strong>{member.name}</strong>{" "}
+                {member.admin ? <span class="chip">Admin</span> : null}
+                <div class="muted">{memberEmail(member)}</div>
+              </td>
               <td>{memberState(member)}</td>
               <td>
-                <When at={member.joinedAt} />
+                <Day at={member.joinedAt} />
               </td>
-              <td class="num">{member.passkeys}</td>
-              <td>{member.google ? "Yes" : <span class="muted">No</span>}</td>
-              <td>
+              <td>{memberWays(member)}</td>
+              <td class="when">
                 {member.lastSignInAt === null ? (
                   <span class="muted">No session now</span>
                 ) : (
@@ -488,29 +526,7 @@ export const MembersPage: FC<{
                 )}
               </td>
               <td>
-                {member.state === "leaving" ? (
-                  <span class="muted">None</span>
-                ) : (
-                  <form
-                    class="inline"
-                    method="post"
-                    action={`/members/${encodeURIComponent(member.id)}/invites`}
-                  >
-                    <FromField from={members.from} />
-                    <input
-                      type="number"
-                      name="left"
-                      min="0"
-                      max={INVITES_LEFT_MAX}
-                      value={member.invitesLeft}
-                      required
-                      aria-label={`Invitations left: ${member.name}`}
-                    />
-                    <button type="submit" aria-label={`Set invitations: ${member.name}`}>
-                      Set
-                    </button>
-                  </form>
-                )}
+                <MemberInvites member={member} from={members.from} />
               </td>
               <td>{memberActions(member, at, members.from)}</td>
             </tr>

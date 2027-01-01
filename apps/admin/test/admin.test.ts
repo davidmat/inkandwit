@@ -588,7 +588,7 @@ describe("the pages", () => {
     const cookie = await signIn();
     // Whether a Google account opens an account, never which one: the stand-in's second member.
     let html = await (await get("/members", cookie)).text();
-    expect(html.match(/<td>Yes<\/td>/g)).toHaveLength(1);
+    expect(html.match(/<td>1 passkey, Google<\/td>/g)).toHaveLength(1);
     expect(html).not.toContain("gmail");
     // Off until the admin turns it on.
     expect(html).toContain("<strong>Google: off.</strong>");
