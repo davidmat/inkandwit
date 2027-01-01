@@ -1846,7 +1846,11 @@ api.delete("/membership/extensions/:id", async (c) => {
 // of the web app's own session, after a check of who is using it in the last ten minutes (the
 // passkey's, or Google's for an account that signs in with nothing else): 403 otherwise, and the
 // web app asks for that check again.
-api.get("/membership/ways", async (c) => c.json(await signInWays(c.env, c.var.userId)));
+api.get("/membership/ways", async (c) =>
+  c.json(
+    await signInWays(c.env, c.var.userId, await wayCheck(c.env.DB, c.var.userId, webSession(c))),
+  ),
+);
 
 api.post("/membership/passkeys/options", async (c) => {
   const options = await newPasskeyOptions(

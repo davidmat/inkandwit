@@ -21,6 +21,15 @@ const STATUS = { missing: 404, refused: 400, taken: 409, away: 503 } as const sa
 export const statusOf = (failed: Failed) => STATUS[failed.kind] ?? STATUS.refused;
 export type RefusedStatus = ReturnType<typeof statusOf>;
 
+/**
+ * Whether the browser says that the portal itself led here, as its redirect after a change does. A
+ * link on another site, or an address somebody typed, could claim a change that was never made.
+ */
+function fromPortal(request: Request) {
+  const from = request.headers.get("Sec-Fetch-Site");
+  return !from || from === "same-origin";
+}
+
 /** A page of the portal, in its frame, with what the address says was just done. */
 export function page(
   c: Context<PortalEnv>,
@@ -37,7 +46,9 @@ export function page(
     current,
   };
   const done =
-    (options.status ?? 200) !== 200 ? null : doneWords(c.req.query("done"), c.req.query("n"));
+    (options.status ?? 200) === 200 && fromPortal(c.req.raw)
+      ? doneWords(c.req.query("done"), c.req.query("n"))
+      : null;
   return c.html(
     <Layout
       title={title}
