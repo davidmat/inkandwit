@@ -374,6 +374,58 @@ describe("the portal in a browser", () => {
     }
   });
 
+  it("keeps every control of a member's row in sight on a laptop and a small one (#750)", async () => {
+    const [, member] = library.membersList;
+    if (!member) throw new Error("the stand-in has a second member");
+    for (let i = library.membersList.length; i < 30; i++)
+      library.membersList.push({
+        ...member,
+        id: `more-${i}`,
+        name: `Member ${i}`,
+        email: `member.${i}@example.test`,
+        lastSignInAt: member.joinedAt,
+        passkeys: 2,
+        ...(i % 7 === 0 ? { state: "paused" as const } : {}),
+      });
+    library.membersList.push(
+      {
+        ...member,
+        id: "long",
+        name: "Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh the Younger",
+        email: `${"a-very-long-address".repeat(3)}@correspondence.example.test`,
+      },
+      {
+        ...member,
+        id: "closed",
+        name: "Closed",
+        state: "leaving",
+        closedBy: "member",
+        removalAt: Date.now() + 86_400_000,
+      },
+    );
+    const page = await open();
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${PORTAL}/members`);
+      // With the forms that are folded away open as well.
+      const seen = (await page.evaluate(`(() => {
+        for (const folded of document.querySelectorAll("table.members details")) folded.open = true;
+        const frame = document.querySelector(".table-wrap");
+        const edge = Math.min(frame.getBoundingClientRect().right, innerWidth);
+        const controls = [...frame.querySelectorAll("a, button, input:not([type=hidden]), summary")];
+        return {
+          controls: controls.length,
+          out: controls
+            .filter((control) => control.getBoundingClientRect().right > edge + 0.5)
+            .map((control) => control.getAttribute("aria-label")),
+          wider: frame.scrollWidth - frame.clientWidth,
+        };
+      })()`)) as { controls: number; out: string[]; wider: number };
+      expect(seen.controls).toBeGreaterThan(30 * 4);
+      expect(seen, `at ${width} pixels`).toMatchObject({ out: [], wider: 0 });
+    }
+  });
+
   it("signs out with its own form, and the session is gone", async () => {
     const page = await open();
     await page.getByRole("button", { name: "Sign out" }).click();
