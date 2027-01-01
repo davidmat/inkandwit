@@ -447,7 +447,7 @@ window.inkAndWit = bridge;
 let spoken: HTMLElement | null = null;
 const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Once the browser had its turn to paint it, or soon after where it paints nothing. */
+/** Once the browser had its turn to paint it. Should that never be told, the sign still goes. */
 function tellDrawn(): void {
   let isTold = false;
   const tell = () => {
@@ -456,7 +456,7 @@ function tellDrawn(): void {
     say({ type: "drawn" });
   };
   requestAnimationFrame(() => requestAnimationFrame(tell));
-  setTimeout(tell, 400);
+  setTimeout(tell, 10_000);
 }
 
 let isAway = false;
