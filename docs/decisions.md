@@ -1377,6 +1377,12 @@ Numbered 1250, because other work that day takes numbers from 1125, 1183 and 120
 | 1403 | 01/01/2027 | The iPhone app takes links to an item, a page, a Collection, the Bulletin and Chat, and offers what is open to the member's other devices ([#701](https://github.com/davidmat/inkandwit/issues/701)). The file that tells iOS so is written by the deploy, because it names the owner's team, which the repository does not. Anybody can read it at the address, as Apple asks. Only addresses with a screen are listed: one that was taken and not shown would take a page from the member. |
 | 1404 | 01/01/2027 | "Ask the Librarian" takes the question in Siri and in Shortcuts and asks it at once ([#702](https://github.com/davidmat/inkandwit/issues/702)). Who speaks a question has asked it, so it is not put in the field to be sent once more. The icon's menu still opens an empty field. |
 
+## The front door and the ways into an account, 01/01/2027
+
+| # | Date | Decision |
+|---|---|---|
+| 1490 | 01/01/2027 | A passkey that is held (decision 1084) does not change which check an account's changes ask for (amends decision 817; [#808](https://github.com/davidmat/inkandwit/issues/808)). An account that signs in with Google alone goes on confirming with Google for the seven days, and after that the passkey counts as any other. The session that began with the held passkey is asked for that passkey, as before, so it is told until when it is held. An account with a passkey that is not held is still never changed on Google's word. Alternative: no hold for an account with Google alone, which would let a mailbox take such an account over at once; or both checks for each change, which a member without a passkey cannot give. |
+
 ## The browser extension, 01/01/2027
 
 | # | Date | Decision | Reason | Alternative considered |
