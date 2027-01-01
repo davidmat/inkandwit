@@ -1,5 +1,5 @@
 /**
- * Putting back what was lost, from one day's backup (docs/backups.md). Four kinds:
+ * Putting back what was lost, from one day's backup (docs/backups.md). Five kinds:
  *
  * - `test`: into the empty trial database, compared row for row with the backup and emptied again.
  *   Every Sunday, by itself.
@@ -7,6 +7,8 @@
  *   touched. The account is left paused, so nothing works on it until the admin has looked.
  * - `database`: everything, into a library's database that is empty.
  * - `files`: only the files that are missing.
+ * - `register`: nothing is put back. After the database went back to an earlier moment by
+ *   Cloudflare's own means, it makes the register say again which libraries live in stores.
  */
 import {
   backUpRows,
@@ -37,7 +39,7 @@ import type { Steps } from "./steps";
 import { holdsLibrary, inStore, isOwn, ownAmong, reachesStores, storeDatabase } from "./stores";
 
 export interface RestoreRequest {
-  kind: "test" | "member" | "database" | "files";
+  kind: "test" | "member" | "database" | "files" | "register";
   /** A backup's id, or the start of one such as its day; the newest finished one when left out. */
   backup?: string;
   /** The account's id, for `member`; for `files` optional. */
@@ -77,6 +79,8 @@ export interface Outcome {
    * the portal shows the restore as one to look at.
    */
   said?: string;
+  /** More of the same for the portal alone, such as an account's id. The run does not answer it. */
+  aside?: string;
 }
 
 export async function restore(
@@ -106,17 +110,27 @@ export async function restore(
     if (kind === "test") done = await test(env, steps, manifest);
     else if (kind === "database") done = await database(env, steps, manifest, instance, request);
     else if (kind === "member") done = await member(env, steps, manifest, instance, request);
+    else if (kind === "register") done = await register(env, steps, manifest);
     else done = { rows: 0, skipped: 0, files: await files(env, steps, request.member) };
     await steps.do("end", async () => {
       await env.KEEPER.prepare(
         `UPDATE restores SET finished_at = ?, rows = ?, skipped = ?, files = ?, error = ?
          WHERE id = ?`,
       )
-        .bind(Date.now(), done.rows, done.skipped, done.files, done.said ?? null, instance)
+        .bind(
+          Date.now(),
+          done.rows,
+          done.skipped,
+          done.files,
+          [done.said, done.aside].filter(Boolean).join(". ") || null,
+          instance,
+        )
         .run();
       await forgetGone(env.KEEPER, instance);
     });
-    return done;
+    // What the run answers is printed where everybody can read it (docs/backups.md).
+    const { aside: _, ...told } = done;
+    return told;
   } catch (error) {
     await steps.do("failed", async () => {
       await env.KEEPER.prepare("UPDATE restores SET finished_at = ?, error = ? WHERE id = ?")
@@ -599,25 +613,135 @@ async function movedSince(
     );
     for (let from = 0; from < ids.length; from += STORES_A_STEP) {
       const there = await steps.do(`moved since ${n + 1}.${from / STORES_A_STEP + 1}`, async () => {
-        const holding: string[] = [];
-        let silent = 0;
-        for (const member of ids.slice(from, from + STORES_A_STEP)) {
-          let holds: boolean | undefined;
-          for (let tries = 0; tries < ASKED_TIMES && holds === undefined; tries++)
-            holds = await holdsLibrary(env, member).catch(() => undefined);
-          if (holds === undefined) {
-            holds = inStores.has(member);
-            if (!holds) silent++;
-          }
-          if (holds) holding.push(member);
-        }
-        return { holding, silent };
+        return holdingAmong(env, ids.slice(from, from + STORES_A_STEP), inStores);
       });
       for (const member of there.holding) moved.add(member);
       unasked += there.silent;
     }
   }
   return { moved, unasked };
+}
+
+/**
+ * Which of these members' stores say that a library lives in them. A store that does not answer
+ * is asked three times, and then the backup answers for it (`inStores`); one it does not know
+ * either is counted as `silent`.
+ */
+async function holdingAmong(
+  env: Env,
+  members: string[],
+  inStores: Set<string>,
+): Promise<{ holding: string[]; silent: number }> {
+  const holding: string[] = [];
+  let silent = 0;
+  for (const member of members) {
+    let holds: boolean | undefined;
+    for (let tries = 0; tries < ASKED_TIMES && holds === undefined; tries++)
+      holds = await holdsLibrary(env, member).catch(() => undefined);
+    if (holds === undefined) {
+      holds = inStores.has(member);
+      if (!holds) silent++;
+    }
+    if (holds) holding.push(member);
+  }
+  return { holding, silent };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The register after it went back to a moment
+
+/** Accounts whose ids are written down for the portal; above that their number says enough. */
+const ACCOUNTS_NAMED = 5;
+
+/**
+ * For a database that went back to an earlier moment (D1 Time Travel), while the stores stayed as
+ * they are (decision 1501). The register may then say `shared` or `moving` of a library that has
+ * long lived in its store: its member would be served the database's old rows, and the nightly
+ * backup would copy the store no more. Each account that is not `own` is asked of its store; one
+ * that holds its library is set to `own`, and its move is set to where the turn left it, so that
+ * the mover takes the old rows out of the database as after any move. No store is written to, and
+ * an account whose store holds nothing is left as it is.
+ *
+ * An account made after that moment is not in the register any more, while its store is there.
+ * The backup knows it: how many there are is said, and their ids are kept for the portal alone.
+ */
+async function register(env: Env, steps: Steps, manifest: Manifest): Promise<Outcome> {
+  const db = env.LIBRARY_DB;
+  if (!reachesStores(env)) throw new Refused("this keeper cannot reach the stores");
+  const inStores = new Set(
+    await steps.do("stores of the backup", () => storesIn(env, manifest.id)),
+  );
+  let set = 0;
+  let silent = 0;
+  for (let n = 1, after: string | null = ""; after !== null; n++) {
+    const from: string = after;
+    const done = await steps.do(`accounts ${n}`, async () => {
+      const { results } = await db
+        .prepare(
+          `SELECT id FROM users WHERE store <> 'own' AND id > ? ORDER BY id LIMIT ${STORES_A_STEP}`,
+        )
+        .bind(from)
+        .all<{ id: string }>();
+      const ids = results.map((row) => row.id);
+      return {
+        ...(await holdingAmong(env, ids, inStores)),
+        after: ids.length < STORES_A_STEP ? null : (ids.at(-1) as string),
+      };
+    });
+    if (done.holding.length)
+      await steps.do(`in their stores ${n}`, async () => {
+        const ids = JSON.stringify(done.holding);
+        await db.batch([
+          db
+            .prepare(
+              "UPDATE users SET store = 'own' FROM json_each(?) j WHERE users.id = j.value AND store <> 'own'",
+            )
+            .bind(ids),
+          // `touched_at` of long ago: the schedule's next step sends the move's message.
+          db
+            .prepare(
+              `INSERT INTO store_moves (user_id, state, asked_at, touched_at, turned_at)
+               SELECT j.value, 'leaving', ?2, 0, ?2 FROM json_each(?1) j
+                 JOIN users u ON u.id = j.value WHERE u.store = 'own'
+               ON CONFLICT (user_id) DO UPDATE SET state = 'leaving', table_at = 0, row_at = 0,
+                 sums = '', tries = 0, lease_until = 0, touched_at = 0, turned_at = ?2,
+                 ended_at = NULL, reason = NULL`,
+            )
+            .bind(ids, Date.now()),
+        ]);
+      });
+    set += done.holding.length;
+    silent += done.silent;
+    after = done.after;
+  }
+  const missing = await steps.do("accounts made since", async () => {
+    const users = manifest.schema.tables.find((t) => t.name === "users");
+    const id = (users?.columns.findIndex((c) => c.name === "id") ?? -1) + 1;
+    const all: string[] = [];
+    for (const chunk of id > 0 ? (manifest.chunks.users ?? []) : []) {
+      const ids = (await chunkLines(env, chunk)).map((line) => (JSON.parse(line) as string[])[id]);
+      const { results } = await db
+        .prepare(
+          `SELECT j.value AS id FROM json_each(?) j
+           WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = j.value)`,
+        )
+        .bind(JSON.stringify(ids))
+        .all<{ id: string }>();
+      all.push(...results.map((row) => row.id));
+    }
+    return { count: all.length, named: all.slice(0, ACCOUNTS_NAMED) };
+  });
+  const said = [
+    silent ? `stores that could not be asked whether a library lives in them: ${silent}` : "",
+    missing.count ? `accounts of the backup that the database does not have: ${missing.count}` : "",
+  ].filter(Boolean);
+  return {
+    rows: set,
+    skipped: 0,
+    files: 0,
+    ...(said.length ? { said: said.join(". ") } : {}),
+    ...(missing.count ? { aside: `They are ${missing.named.join(", ")}` } : {}),
+  };
 }
 
 /** The lines of a table that are not of these members. */

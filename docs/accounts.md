@@ -193,7 +193,7 @@ An account is signed in to with a passkey, with a Google account, or with either
 A change needs a check of who you are in the last 10 minutes, as changing the e-mail address does (decision 817):
 
 - While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
-- An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for.
+- An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for. A passkey made with a link by e-mail counts as one only after its seven days ([Lost your passkey](#lost-your-passkey), decision 1490): until then the account goes on confirming with Google, and can remove that passkey.
 
 The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
 
@@ -220,10 +220,10 @@ What to know:
 For the admin. Google is off until all three steps are done, in each environment.
 
 1. Make a Google OAuth client, one for both environments. In the Google Cloud console, under [Google Auth Platform, Clients](https://console.developers.google.com/auth/clients), create a client of the type **Web application**, in a project whose audience is **External**, with two authorised redirect URIs: `https://api.inkandwit.app/auth/google/callback` and `https://api.stage.inkandwit.app/auth/google/callback`. The app asks for `openid` and `email` only. Google's [page on audiences](https://support.google.com/cloud/answer/15549945) says that an app which asks for nothing more is open to every Google account while it is in Testing, without a list of test users and without sign-ins that expire; once the app is In production, Google may ask to verify it before its page shows the app's name and logo.
-2. Add the client's id and secret to the repository as the GitHub secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The next deploy copies both to the API Worker of staging and of production. The secret is in no file and no log.
+2. In the repository's [Settings, Environments](https://github.com/davidmat/inkandwit/settings/environments), add the client's id and secret to `staging` and to `production` as the secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` ([why there](security.md#where-each-secret-lives)). The next deploy gives each API Worker its own. The secret is in no file and no log.
 3. In the admin portal, under Members, **Ways to sign in** says "Google: off". Choose **Turn Google on**. While the Worker has no client it says "not set up" and offers nothing. Each change is in the audit log.
 
-To take it away again, choose **Turn Google off**. To change the client, change the two secrets and deploy.
+To take it away again, choose **Turn Google off**. To change the client, change the two secrets in each environment and deploy.
 
 ## Lost your passkey
 
@@ -244,7 +244,7 @@ What to know:
 - A link goes to the address the account has confirmed, and stops working the moment the account confirms another: a mailbox the member moved away from opens nothing. The new address can ask for a link at once.
 - An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
 - The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.
-- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
+- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. An account that signs in with Google alone does the same after confirming with Google. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
 
 ## The first account of an environment
 
@@ -259,7 +259,7 @@ The first account of an environment becomes its admin. While an environment has 
 A member adds a passkey under [Ways to sign in](#ways-to-sign-in), and one who lost every passkey asks for a link [by e-mail](#lost-your-passkey). For what those two do not reach, the same workflow adds a passkey to an account that already exists (decision 578): the admin's own account, a member's account that has no confirmed address, and every account after a move to a new address (a passkey belongs to the web app's address, decision 576).
 
 1. Run `node scripts/create-invite.ts token production` (or `staging`) as above.
-2. Run **Create first invite** with the purpose **passkey** and the hash. Give the account's name, or leave it empty for the admin's account.
+2. Run **Create first invite** with the hash and the purpose **passkey** for the admin's account. For another account, first put its id (in the portal, under **Members**) in the secret `INVITE_ACCOUNT` of the [environment](https://github.com/davidmat/inkandwit/settings/environments), then choose **passkey-member** and type the last four characters of the id. Everybody can read what a run was given, so no name is typed (decision 1535). Delete the secret afterwards.
 3. Open the link. The page names the account and asks for nothing else: the passkey is added to that account, and its library, Encyclopedia and settings are kept.
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.

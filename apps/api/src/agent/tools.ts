@@ -19,7 +19,7 @@ import { upNext } from "../review";
 import { search } from "../search";
 import { anchorsOf, quotesPrivateText, specificity, topicNames } from "../specific";
 import { instructionOf } from "./cards";
-import type { RunNotes } from "./run-notes";
+import { noteShown, type RunNotes, shownAddresses } from "./run-notes";
 import type { AgentTaskKind } from "./runtime";
 
 /** What a tool call needs from the object running it. */
@@ -188,7 +188,10 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
             : SEARCHES_PER_RUN;
       // A search goes to an outside provider: it names an idea or a title, never a passage the
       // owner kept (decision 460). In Chat the owner's own question may quote anything.
-      if (run.kind !== "chat" && (await quotesPrivateText(host.env().DB, host.userId(), query)))
+      const asked =
+        run.kind === "chat" &&
+        (await instructionOf(host.env().DB, host.userId(), run))?.author === "owner";
+      if (!asked && (await quotesPrivateText(host.env().DB, host.userId(), query)))
         return text(
           "Not done: the search repeats the owner's highlight or note word for word; search for the idea, name or title instead.",
           true,
@@ -209,6 +212,9 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
         return text(`Not done: the search failed (${(error as Error).message}).`, true);
       }
       if (!results.length) return text("No results.");
+      noteShown(host.notes, run.id, {
+        addresses: results.map((r) => ({ url: r.url, title: r.title || null })),
+      });
       const urls = results.map((r) => r.url);
       const marks = `(${urls.map(() => "?").join(", ")})`;
       const [saved, suggested] = await Promise.all([
@@ -441,7 +447,12 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
   const ProposeArgs = obj({
     entryId: opt(str({ description: "The feed entry, when the suggestion is one" })),
     url: opt(str({ description: "The address, when the suggestion is not an entry" })),
-    title: opt(str({ maxLength: 300 })),
+    title: opt(
+      str({
+        description: "Only in Chat; otherwise the title is the one its source gives it",
+        maxLength: 300,
+      }),
+    ),
     reason: str({
       description:
         "Why the owner would want it, in one or two sentences shown on its card: name the item, highlight or page it builds on and what it adds to it. Never a description of a broad subject.",
@@ -483,6 +494,35 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
       }
       let address = url ?? null;
       let name = title ?? null;
+      // When the owner asked, in Chat or in a comment, any address may be suggested (decision
+      // 212). A run of the Librarian's own suggests only what it was shown, under the name its
+      // source gives it (decision 1593).
+      const asked =
+        run?.kind === "chat" ||
+        (run?.kind === "comment" &&
+          (await instructionOf(env.DB, host.userId(), run))?.author === "owner");
+      if (!asked) {
+        if (!run) return text("Not done: this run is not known.", true);
+        const shown = entryId
+          ? host.notes.has(run.id, "entry", entryId)
+          : run.kind !== "periodicals" &&
+            address !== null &&
+            shownAddresses(host.notes, run.id).find(
+              (a) => sameAddress(a.url) === sameAddress(address ?? ""),
+            );
+        if (!shown)
+          return text(
+            run.kind === "periodicals"
+              ? "Not done: suggest an entry from the list, by its entryId."
+              : "Not done: suggest only an address you were shown, exactly as it was given.",
+            true,
+          );
+        name = null;
+        if (shown !== true) {
+          address = shown.url;
+          name = shown.title?.slice(0, 300) ?? null;
+        }
+      }
       if (entryId) {
         const entry = await env.DB.prepare(
           "SELECT url, title FROM entries WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
@@ -494,6 +534,14 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
         name = name ?? entry.title;
       }
       if (!address) return text("Not done: give an entryId or a url.", true);
+      // A cited page is often named after the very passage that was highlighted, so a reference is
+      // held to the length alone.
+      if (
+        !asked &&
+        (tailOf(address).length > MAX_ADDRESS_TAIL ||
+          (run?.kind !== "references" && (await repeatsWords(env.DB, host.userId(), address))))
+      )
+        return text("Not done: that address carries more than an address.", true);
       // In Chat the card is the owner's request, shown in the answer as well (decision 212).
       let chatMessageId: string | null = null;
       if (run?.kind === "chat") {
@@ -583,6 +631,27 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
     proposeAcquisition,
     adjustInterest,
   ] as ToolRegistration[];
+}
+
+/** The longest path and query, in characters, of an address the Librarian suggests by itself. */
+const MAX_ADDRESS_TAIL = 1000;
+
+/** An address's path and query; empty when it is no address, which `proposeAcquisition` says. */
+function tailOf(address: string): string {
+  if (!URL.canParse(address)) return "";
+  const { pathname, search: query } = new URL(address);
+  return pathname + query;
+}
+
+/** Whether an address repeats the owner's highlights or notes, as a web search may not either. */
+async function repeatsWords(db: D1Database, userId: string, address: string): Promise<boolean> {
+  let words = tailOf(address).replaceAll(/[+_]/g, " ");
+  try {
+    words = decodeURIComponent(words);
+  } catch {
+    // Not every address decodes; it is read as it is.
+  }
+  return quotesPrivateText(db, userId, words);
 }
 
 /** Query parameters that only track where a click came from. */

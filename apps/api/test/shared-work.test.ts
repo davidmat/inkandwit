@@ -51,6 +51,38 @@ describe("a public page is read once for everybody (decision 999)", () => {
     expect(await new Library(env.DB, bob.id).origin(second)).toBe("fetched");
   });
 
+  it("reads an address whose fragment chooses the page for its member alone", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const site = `https://routes-${crypto.randomUUID().slice(0, 8)}.example/`;
+    const fetchPage = vi.fn(async (url: string) =>
+      ARTICLE.replace("Paragraph 1 of", `This is ${url} and`),
+    );
+    const first = await saved(alice.cookie, { url: `${site}#/one` });
+    const second = await saved(bob.cookie, { url: `${site}#/two` });
+    // Another page of the site is another item of the same member, too.
+    const third = await saved(alice.cookie, { url: `${site}#/three` });
+    await drainQueue({ fetchPage });
+    expect(fetchPage.mock.calls.map(([url]) => url).sort()).toEqual(
+      [`${site}#/one`, `${site}#/two`, `${site}#/three`].sort(),
+    );
+    expect(await text(alice.cookie, first)).toContain("#/one");
+    expect(await text(bob.cookie, second)).toContain("#/two");
+    expect(await text(alice.cookie, third)).toContain("#/three");
+    expect(await new Library(env.DB, alice.id).origin(first)).toBe("private");
+    expect(shared.calls).toEqual([]);
+  });
+
+  it("reads a page for everybody at its address without the place on it", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = `https://example.com/shared-${crypto.randomUUID().slice(0, 8)}`;
+    const fetchPage = vi.fn(async (_url: string) => ARTICLE);
+    await saved(alice.cookie, { url: `${url}#section` });
+    await drainQueue({ fetchPage });
+    await saved(bob.cookie, { url });
+    await drainQueue({ fetchPage });
+    expect(fetchPage.mock.calls.map(([asked]) => asked)).toEqual([url]);
+  });
+
   it("is given a hash and never the address", async () => {
     const { cookie } = await createUser();
     const url = "https://example.com/shared-hashed";

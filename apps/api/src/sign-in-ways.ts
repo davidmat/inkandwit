@@ -10,6 +10,8 @@
  * while the account has a passkey, and a round trip to Google only for an account that signs in
  * with nothing else (`wayCheck`): so somebody who got into a member's Google account can read
  * the library, and cannot take the account over by removing its passkeys or moving its address.
+ * A passkey made with a link by e-mail does not count while it is held (decision 1490): such an
+ * account goes on confirming with Google until the hold is over.
  * A removal ends every other session of the account, in a browser or the extension, because a
  * way in is most often removed when a device is gone or an account elsewhere was taken. Each
  * change is told to the account's address.
@@ -53,7 +55,9 @@ export interface WayCheck {
 
 /**
  * The check a change to this account asks for (decision 817): its passkey while it has one, and
- * Google only when Google is all it signs in with. `token` is the web app's own session: any
+ * Google only when Google is all it signs in with. A passkey that is held is not counted
+ * (decision 1490). The session that began with it is still asked for it, and told until when it
+ * is held. `token` is the web app's own session: any
  * other, or none, has given no check.
  */
 export async function wayCheck(
@@ -63,7 +67,8 @@ export async function wayCheck(
 ): Promise<WayCheck> {
   const row = await db
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM credentials WHERE user_id = ?1) AS passkeys,
+      `SELECT (SELECT COUNT(*) FROM credentials
+               WHERE user_id = ?1 AND (held_until IS NULL OR held_until <= ?3)) AS passkeys,
               (SELECT COUNT(*) FROM identities WHERE user_id = ?1) AS google,
               s.passkey_at, s.google_at,
               (SELECT held_until FROM credentials
@@ -79,13 +84,18 @@ export async function wayCheck(
       google_at: number | null;
       held_until: number | null;
     }>();
-  const check = row && row.passkeys === 0 && row.google > 0 ? "google" : "passkey";
+  const held = (row?.held_until ?? null) !== null;
+  const check = checkFor(row?.passkeys ?? 0, (row?.google ?? 0) > 0, held);
   return {
     check,
     at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null,
     heldUntil: row?.held_until ?? null,
   };
 }
+
+/** `passkeys` counts those that are not held; `held` is whether this session began with one that is. */
+const checkFor = (passkeys: number, google: boolean, held: boolean): WayCheck["check"] =>
+  passkeys === 0 && google && !held ? "google" : "passkey";
 
 /** Whether that check was given in the last `within` milliseconds. */
 export const fresh = (checked: WayCheck, at: number, within = WAYS_FRESH_MS) =>
@@ -101,7 +111,7 @@ const again = (checked: WayCheck): Refused => ({
  * `what` ends the sentence's first half.
  */
 export const heldBack = (until: number, what: string) => ({
-  error: `You got back in with a link by e-mail, so this passkey ${what} until ${DAY.format(until)}. A passkey you had before still can.`,
+  error: `You got back in with a link by e-mail, so this passkey ${what} until ${DAY.format(until)}. What you signed in with before still can.`,
   status: 409 as const,
 });
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -111,13 +121,20 @@ type Row = {
   created_at: number;
   last_used_at: number | null;
   backed_up: number;
+  held_until: number | null;
 };
 type GoogleRow = { label: string | null; created_at: number; last_used_at: number | null };
 
-export async function signInWays(env: Env, userId: string): Promise<SignInWays> {
+/** `asking` is the check of the session that asks: which one it is told depends on how it began. */
+export async function signInWays(
+  env: Env,
+  userId: string,
+  asking: Pick<WayCheck, "heldUntil">,
+): Promise<SignInWays> {
+  const at = now();
   const [passkeys, google, account] = await env.DB.batch<Row | GoogleRow | { admin: number }>([
     env.DB.prepare(
-      `SELECT id, created_at, last_used_at, backed_up FROM credentials
+      `SELECT id, created_at, last_used_at, backed_up, held_until FROM credentials
        WHERE user_id = ? ORDER BY created_at, id`,
     ).bind(userId),
     env.DB.prepare(
@@ -125,12 +142,12 @@ export async function signInWays(env: Env, userId: string): Promise<SignInWays> 
     ).bind(userId),
     env.DB.prepare("SELECT admin FROM users WHERE id = ?").bind(userId),
   ]);
-  const held = (passkeys?.results ?? []) as Row[];
+  const mine = (passkeys?.results ?? []) as Row[];
   const identity = (google?.results[0] ?? null) as GoogleRow | null;
   // An admin's account opens with a passkey only, so its page offers nothing else.
   const admin = (account?.results[0] as { admin: number } | undefined)?.admin === 1;
   return {
-    passkeys: held.map(
+    passkeys: mine.map(
       (row): Passkey => ({
         id: row.id,
         createdAt: row.created_at,
@@ -144,7 +161,11 @@ export async function signInWays(env: Env, userId: string): Promise<SignInWays> 
       lastUsedAt: identity.last_used_at,
     },
     googleOffered: !admin && (await googleSignIn(env)) === "on",
-    check: held.length === 0 && identity ? "google" : "passkey",
+    check: checkFor(
+      mine.filter((row) => row.held_until === null || row.held_until <= at).length,
+      identity !== null,
+      asking.heldUntil !== null,
+    ),
   };
 }
 
@@ -255,7 +276,7 @@ export async function addPasskey(
     if (!/UNIQUE|PRIMARY/i.test((error as Error).message)) throw error;
     return { error: "This passkey is registered already.", status: 409 };
   }
-  return signInWays(env, userId);
+  return signInWays(env, userId, checked);
 }
 
 /**
@@ -295,7 +316,7 @@ export async function removePasskey(
   if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
   // Sessions this Worker instance had checked are asked of the database again.
   forgetSessions();
-  return signInWays(env, userId);
+  return signInWays(env, userId, checked);
 }
 
 const ONLY_WAY =
@@ -333,5 +354,5 @@ export async function removeGoogle(
   ]);
   if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
   forgetSessions();
-  return signInWays(env, userId);
+  return signInWays(env, userId, checked);
 }

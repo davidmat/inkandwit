@@ -94,7 +94,7 @@ import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
-import { Activities } from "./activity";
+import { Activities, UNDO_REFUSED } from "./activity";
 import { adminSignIn } from "./admin-service";
 import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
@@ -1452,10 +1452,7 @@ api.post("/activity/:id/undo", async (c) => {
   const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "already") return c.json({ error: "already undone" }, 409);
-  if (result === "restore")
-    return c.json({ error: "restore the deleted item from Deleted to put these pages back" }, 409);
-  if (result === "gone")
-    return c.json({ error: "What this would bring back was deleted for good." }, 409);
+  if (typeof result === "string") return c.json({ error: UNDO_REFUSED[result] }, 409);
   return c.json(result);
 });
 
@@ -1846,7 +1843,11 @@ api.delete("/membership/extensions/:id", async (c) => {
 // of the web app's own session, after a check of who is using it in the last ten minutes (the
 // passkey's, or Google's for an account that signs in with nothing else): 403 otherwise, and the
 // web app asks for that check again.
-api.get("/membership/ways", async (c) => c.json(await signInWays(c.env, c.var.userId)));
+api.get("/membership/ways", async (c) =>
+  c.json(
+    await signInWays(c.env, c.var.userId, await wayCheck(c.env.DB, c.var.userId, webSession(c))),
+  ),
+);
 
 api.post("/membership/passkeys/options", async (c) => {
   const options = await newPasskeyOptions(

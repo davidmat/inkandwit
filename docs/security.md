@@ -36,7 +36,7 @@ The tests are named by their file. Those of the API are in `apps/api/test`, the 
 | Read a stolen database for sessions | Only a token's hash is stored | `extension-sign-in.test.ts`, `admin-service.test.ts` |
 | Send a member's browser to do something from another site | Changes are taken only from the app's own origin; cookies have the `__Host-` prefix | `auth.test.ts` |
 | Take an account over from an open browser | Changing the address or a way to sign in asks for the passkey again, and the account's address is told | `sign-in-ways.test.ts`, `account-email.test.ts` |
-| Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends within half a minute and the member is told, so whoever still has a passkey removes the new one | `recovery.test.ts`, `google.test.ts` |
+| Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends within half a minute and the member is told, so whoever still has a passkey removes the new one, and so does an account that signs in with Google alone, after confirming with Google (decision 1490) | `recovery.test.ts`, `google.test.ts` |
 | Find out who is a member | Recovery, sign-up, invitations and the request slip answer alike for every address | `recovery.test.ts`, `sign-up.test.ts`, `invite-requests.test.ts` |
 | Make many accounts, or have the app send mail to strangers | Open sign-up is closed until an admin opens it, and is held by a number of accounts, a number of messages a day, one message an hour and three a day for one address, five a day from one connection, and a small allowance (decision 1254) | `sign-up.test.ts` |
 | Try all of it, fast | A limit a minute on every open door | `held.test.ts`, `rate-limits.test.ts` |
@@ -150,12 +150,39 @@ Merging to `main` is the one way to production, after the checks and staging. A 
 | The hand-off addresses, and what a member's session or assistant can start, had no limit a minute | Fixed (decision 1086) |
 | An upkeep run that searched the web keeps the tools that write | [#540](https://github.com/davidmat/inkandwit/issues/540) |
 | The workflows name their actions by a tag that can be moved | [#539](https://github.com/davidmat/inkandwit/issues/539) |
+| A workflow on any branch could ask for the stores' keys, Google's client, the X token and the push key, because they are secrets of the repository | The workflows are ready (decision 1534); moving the secrets is [the owner's](#where-each-secret-lives), [#844](https://github.com/davidmat/inkandwit/issues/844) |
+| What is installed and built for a deploy ran with the token that deploys, and two workflows took a member's name as an input that everybody can read | Fixed (decisions 1534 and 1535) |
 | One Cloudflare token deploys staging and production | The workflows are ready (decision 1091); the tokens are [the owner's to make](#a-cloudflare-token-for-each-environment), [#72](https://github.com/davidmat/inkandwit/issues/72) |
 
 ## What only the owner can do
 
 - **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)), in the steps below.
+- **The other secrets, each in the environment that uses it** ([#844](https://github.com/davidmat/inkandwit/issues/844)), under [Where each secret lives](#where-each-secret-lives).
 - **A second passkey on the owner's account**, on another device. An admin's account has no link back in, on purpose.
+
+## Where each secret lives
+
+A secret of the repository is given to a workflow on any branch, so whoever can push a branch can read it. A secret of an environment that allows `main` only is given to what was merged. So every secret that reaches members or a store belongs to an environment (decision 1534). A test fails when a job reads a secret and names no environment, or gives one to a whole job or to a step that installs or builds.
+
+| Secret | Environment | Made at |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | `staging` and `production`, each its own | [Below](#a-cloudflare-token-for-each-environment) |
+| `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
+| `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
+| `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
+| `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |
+| `CLOUDFLARE_ACCOUNT_ID` | the repository | It opens nothing by itself |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the repository | The review runs on the branch of every pull request, so no environment can hold its token |
+
+To move them (the owner, once):
+
+1. In [**Settings**, **Environments**](https://github.com/davidmat/inkandwit/settings/environments), open `staging`. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow `main` only. Do the same for `production`, if it is not so already.
+2. Add each secret of the table to its environments. GitHub shows no secret again, so take the value from where you kept it. Where it is gone, make a new one at the address in the table, and withdraw the old one there once a deploy with the new one went well. A secret that was never set needs nothing.
+3. Delete the same names from [the repository's secrets](https://github.com/davidmat/inkandwit/settings/secrets/actions). A deploy that finds one unset leaves the Worker's own as it is, so nothing stops working in between.
+4. Run [**Check Cloudflare tokens**](https://github.com/davidmat/inkandwit/actions/workflows/cloudflare-tokens.yml). It names every secret the repository still has and should not.
 
 ## A Cloudflare token for each environment
 

@@ -360,7 +360,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
             (await fetchedOnce(
               env,
               item.url,
-              (unrendered) => deps.fetchPage(item.url, unrendered),
+              (address, unrendered) => deps.fetchPage(address, unrendered),
               async (why) => {
                 // Tried again once the switch is on; a browser that failed has no such moment.
                 if (why === "off") await library.markUnrendered(item.id, now());

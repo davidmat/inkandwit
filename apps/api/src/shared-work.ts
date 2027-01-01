@@ -12,6 +12,7 @@ import {
   type SharedWorkApi,
   sharedAddress,
   sharedKey,
+  withoutFragment,
 } from "@library/schema";
 
 import { effectiveConfig } from "./ai";
@@ -79,26 +80,28 @@ async function kept(
 /**
  * A page as our own servers read it, read once a day for everybody. Only an address that may be
  * shared is looked up (`sharedAddress`: https on its own port, no query string, no name or
- * password, no made-up id in its path); any other is read for its member alone. A read that had to
- * do without a browser (`unrendered` was called, whatever the reason) is the member's and is not
- * kept: the page may hold more than it got. A kept page that turns out to be a bot check is
- * dropped and read again.
+ * password, no made-up id in its path, no fragment that chooses what is shown); any other is read
+ * for its member alone, as it is written. A shared page is read at the address without its
+ * fragment, so that what is kept is the same whoever asked first. A read that had to do without a
+ * browser (`unrendered` was called, whatever the reason) is the member's and is not kept: the page
+ * may hold more than it got. A kept page that turns out to be a bot check is dropped and read
+ * again.
  */
 export async function fetchedOnce(
   env: Pick<Env, "SHARED">,
   url: string,
-  read: (unrendered: Unrendered) => Promise<string>,
+  read: (address: string, unrendered: Unrendered) => Promise<string>,
   unrendered: Unrendered,
 ): Promise<string> {
   const api = sharedWork(env);
   const address = api && shareable(url);
-  if (!api || !address) return read(unrendered);
+  if (!api || !address) return read(url, unrendered);
   const key = await sharedKey("fetch", address);
   const page = await found(api, "fetch", key, key);
   if (page !== null && !botWall(page)) return page;
   if (page !== null) await dropped(api, key);
   let whole = true;
-  const html = await read(async (why) => {
+  const html = await read(withoutFragment(url), async (why) => {
     whole = false;
     await unrendered(why);
   });

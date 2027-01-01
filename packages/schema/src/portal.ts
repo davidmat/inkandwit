@@ -850,8 +850,11 @@ export const MOVES_ASKED = ["mine", "next"] as const;
 export type MovesAsked = (typeof MOVES_ASKED)[number];
 /** How many libraries one press asks for. */
 export const MOVES_AT_ONCE = 10;
-/** Why a move ended without moving its library, in the app's own words. */
-export const MOVE_FAILURES = ["differs", "tries", "account"] as const;
+/**
+ * Why a move ended without moving its library, in the app's own words. `holds`: the library's
+ * store says it lives there already, so the register is what is wrong (decision 1500).
+ */
+export const MOVE_FAILURES = ["differs", "tries", "account", "holds"] as const;
 export type MoveFailure = (typeof MOVE_FAILURES)[number];
 
 /** Where the libraries live (decision 998) and how their moves go. Counts only. */
@@ -863,7 +866,7 @@ export interface PortalStores {
   places: { shared: number; moving: number; own: number };
   /** Moves that were asked for and have not ended. */
   open: number;
-  /** Libraries still in the database whose last move failed, by why. */
+  /** Libraries that do not say they live in a store and whose last move failed, by why. */
   failed: { reason: MoveFailure; libraries: number }[];
   /** Where the admin's own library lives, said as in `places`. */
   mine: "shared" | "moving" | "own";

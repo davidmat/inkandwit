@@ -90,14 +90,24 @@ There are 28 days for it. A backup that finds files missing moves their copies t
 
 ### The database as it was at a moment
 
-Cloudflare keeps the database's own history for 30 days (D1 Time Travel), to the minute. It is closer to the damage than last night's backup, so try it first when the database is still there.
+Cloudflare keeps the database's own history for 30 days (D1 Time Travel), to the minute. It is closer to the damage than last night's backup, so try it first when the database is still there and the damage is in it.
 
-1. Stop what does the damage.
+**Only the database goes back.** A library in a store of its own ([above](#libraries-in-stores-of-their-own)) is not in the database and stays as it is now. So this helps when accounts, sign-ins, settings or the ledger were damaged, or libraries that are still in the database. It does nothing for a damaged library in a store: put that back as [one member](#one-member).
+
+The register, which says where each library is, goes back too. Of a library that moved into its store after that moment it then says that it is in the database, and the database has its rows of that day again. Its member is shown that old copy, and the nightly backup copies their store no more. Step 3 puts that right, so do it at once, before anything else is pressed: what a member writes into the old copy meanwhile is deleted with it.
+
+1. Stop what does the damage. Note the name of the newest backup, on the portal's **Health** page.
 2. In the Cloudflare dashboard, open **Storage & databases**, **D1**, the database (`library-production-weur`), **Time Travel**, and restore it to the minute before.
-3. In the portal, under **Background jobs**, run **Account removals** and then **Retention**: they delete again what they had deleted since.
-4. If migrations ran since that minute, start **Deploy** by hand: it applies them again.
+3. If migrations ran since that minute, start **Deploy** by hand and wait for its end: it applies them again. Then run **Back up or restore** with **what** `register`, and the backup of step 1 under **backup** (decision 1501). It asks the store of each account the register does not place in one. Where a store says that a library lives in it, the account is set to say so, and the database's old rows leave within the hour, as after any move. Nothing is written to a store. An account whose store holds nothing is left as it is. `rows` in its answer is the number of accounts it set right.
+4. When the answer names stores that could not be asked, run step 3 again until it names none.
+5. When the answer says that the backup has accounts the database does not have, somebody joined after that moment and their account is gone while their library is not. The portal's **Health** page shows the ids of up to five of them beside the run. Put each back as [one member](#one-member), from that backup and with **deleted** on. Who joined after that backup is in no backup: they are invited again.
+6. In the portal, under **Background jobs**, run **Account removals** and then **Retention**: they delete again what they had deleted since.
 
-Everything written since is lost, for every member: tell them, with the moment. For damage to one member use [One member](#one-member) instead, which leaves the others alone.
+What was written to the database since is lost, for every member: what they used, the invitations they sent, their devices and passkeys of those days, and for a library that is still in the database everything in it. Tell them, with the moment. The portal's sums over libraries in stores ([Statistics](admin-portal.md#statistics)) stay short by what the stores had told since, and a page shared with the admin since is not found until its member shares it again.
+
+Until step 3 has run, nothing empties a store on the register's word: a store that says a library lives in it refuses, and the portal's page **Stores** names the move as failed (decision 1500).
+
+For damage to one member use [One member](#one-member) instead, which leaves the others alone.
 
 ### The database is gone
 
@@ -134,6 +144,7 @@ What nothing can know after a loss of the whole database is what was deleted bet
 
 ## How it is tested
 
+- Going back to a moment: a keeper's test sets an account back to `shared` while its store holds the library, runs `register`, and finds the account right, the store untouched and copied again by the next backup, and the accounts whose stores hold nothing as they were. The Time Travel itself has not been tried with a library in a store.
 - Every Sunday, on real data, by the restore test above. Of the libraries in stores it takes five a week, others each week: a store numbers its own rows, so two cannot be in the trial database together, and each is put there by itself, compared and counted.
 - In `apps/keeper/test`, against the API's own migrations: each kind of restore, a member who is gone, a damaged library, a part that is changed or missing, a run that stopped half way.
 - A library in a store: in the same tests, where a store is a second database asked the way a store is (`useStores`), because the API's class cannot be loaded into the keeper's tests. The nightly copy, a restore with and without **replace**, an account that was deleted, what was deleted for good, a store that cannot be reached, the weekly test, and the whole database coming back from a day before a library moved.

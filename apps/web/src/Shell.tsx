@@ -13,6 +13,7 @@ import { Account } from "./account";
 import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
+import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
 import { ADD, CARDS_CHANGED, CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
@@ -147,7 +148,9 @@ function AccountMenu({
   }
   async function sendThenSignOut() {
     await api.outbox?.send();
-    if (((await api.outbox?.waitingCount()) ?? 0) === 0) await signOut();
+    await sendKeptDrafts(api, me.id, true);
+    const left = ((await api.outbox?.waitingCount()) ?? 0) + keptDrafts(me.id).length;
+    if (left === 0) await signOut();
   }
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -354,6 +357,7 @@ export function Shell({
   const online = useOnline();
   useKeepReadingShelf(api, me?.id ?? null);
   useOutbox(api, me?.id ?? null);
+  useKeptDrafts(api, me?.id ?? null);
   // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
   const offlineBadge = online ? null : (
     <span className="offline-badge" aria-hidden="true">
