@@ -1,12 +1,12 @@
 {
-  "comment": "The models the admin portal offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search). Scores are from 0 to 1: the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs), else the Evaluate models run of decision 243. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 09/12/2026.",
+  "comment": "The models the admin portal offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search); `cacheRead` and `cacheWrite` are for prompt tokens read from and written to the provider's cache, and `above` is for a call whose prompt is longer than that many tokens (decision 1590). Scores are from 0 to 1: the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs), else the Evaluate models run of decision 243. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 09/12/2026, those of the cache and of long prompts 01/01/2027.",
   "models": [
     {
       "model": "anthropic/claude-sonnet-5.5",
       "label": "Claude Sonnet 5.5",
       "provider": "Anthropic",
       "kind": "chat",
-      "price": { "input": 2, "output": 10 },
+      "price": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
       "scores": {
         "summarise": 0.96,
         "relate": 0.985,
@@ -21,7 +21,19 @@
       "label": "Claude Haiku 5.5",
       "provider": "Anthropic",
       "kind": "chat",
-      "price": { "input": 0.1, "output": 0.5 },
+      "price": {
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
+        "cacheWrite": 0.125,
+        "above": {
+          "tokens": 100000,
+          "input": 0.5,
+          "output": 2.5,
+          "cacheRead": 0.05,
+          "cacheWrite": 0.625
+        }
+      },
       "scores": {
         "summarise": 0.89,
         "relate": 0.949,
