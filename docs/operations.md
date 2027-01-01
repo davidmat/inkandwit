@@ -48,7 +48,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Workflow | Runs | What it does |
 |---|---|---|
 | CI | Every pull request, and inside Deploy | Lint, type-check, tests, build and MCP conformance: on a pull request what reads the change, inside Deploy everything |
-| Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238), with the allowances in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
+| Secret scan | Every pull request, by hand | gitleaks over the history of `main` and of the pull request (decisions 238 and 1539); by hand, over every branch. The allowances are those in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
 | Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` the feeds in `feed-corpus/capture.txt` and the listing pages in `listing-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md), [Generated feeds](generated-feeds.md#the-listing-corpus)); slugs are plain names and addresses named public hosts (decision 711) |
 | Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
@@ -57,7 +57,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
 | Back up or restore | By hand, from `main` | Starts a backup, the restore test or a restore, and waits for it; on staging, rehearses a member's restore on the test account ([Backups and restores](backups.md)) |
 | Check Cloudflare tokens | By hand, from `main` | Says whether staging and production each have a Cloudflare token of their own that opens what a deploy uses; it only reads ([Security](security.md#a-cloudflare-token-for-each-environment)) |
-| Watch | Up to four times an hour, by hand | Asks whether the app answers and is well, and keeps one issue open while something is wrong ([Alerts](#alerts)) |
+| Watch | Up to four times an hour, by hand | Asks whether the app answers and is well, scans every branch for secrets (decision 1539), and keeps one issue open while something is wrong ([Alerts](#alerts)) |
 | Create first invite | By hand | The first account of an environment, a passkey for an existing account, which no input names ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |
 | Move libraries | By hand, from `main` | On staging, asks for the test account's library or every library to be moved into its member's own store, and on production for the admin's own library alone, with `move production` typed to confirm (decision 1166); in either environment, counts the accounts in each place and the moves in each state ([A library in its member's own store](member-stores.md#the-mover-as-built)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
@@ -81,6 +81,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
 | Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
+| A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |
 
 All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
 

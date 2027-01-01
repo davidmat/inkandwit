@@ -1,7 +1,7 @@
 /**
  * The watch (docs/operations.md, "Alerts"; decision 1080): asks several times a day whether each part of
- * the app answers, whether the keeper finds something wrong, and whether the last deploy went
- * through. What is wrong stands in one issue with the label `alert`, always the same one: it is
+ * the app answers, whether the keeper finds something wrong, whether the last deploy went
+ * through, and whether a branch holds what looks like a key (decision 1539). What is wrong stands in one issue with the label `alert`, always the same one: it is
  * opened when something goes wrong, edited while that changes, and closed after a day of being well.
  * GitHub sends e-mail for an issue that is opened or closed and none for an edit, and the owner
  * wants no e-mail alerts: a fault that comes and goes must not send one each time.
@@ -169,6 +169,25 @@ export async function deploys(github: GitHub): Promise<Alert[]> {
   ];
 }
 
+/**
+ * What the scan of every branch said, which the workflow runs before this: `yes` or `no`, and
+ * nothing when it could not be made, which leaves what the issue says of it.
+ */
+export function secrets(found: string | undefined): { alerts: Alert[]; unknown: string[] } {
+  if (found === "no") return { alerts: [], unknown: [] };
+  if (found !== "yes") return { alerts: [], unknown: ["secrets"] };
+  return {
+    alerts: [
+      {
+        key: "secrets",
+        title: "A branch holds something that looks like a key",
+        body: "The newest run of the workflow Watch says in which file and commit. A real key is replaced where it was made, at once: removing it from the branch is not enough. A false alarm gets an allowance in `.gitleaks.toml`, or another word in its place and a branch without the old commit.",
+      },
+    ],
+    unknown: [],
+  };
+}
+
 const LABEL = "alert";
 /** The issue closes once all has been well for this long. */
 export const WELL_FOR_MS = 24 * 60 * 60 * 1000;
@@ -259,6 +278,7 @@ async function main() {
     lines.push(`- ${line}`);
   };
   const found = await Promise.all([
+    secrets(process.env.SECRETS_FOUND),
     ...ENVIRONMENTS.map((environment) => look(environment)),
     deploys(github).then((alerts) => ({ alerts, unknown: [] as string[] })),
   ]);
