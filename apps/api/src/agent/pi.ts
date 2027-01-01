@@ -79,7 +79,7 @@ import {
   publicistSections,
   publicistTools,
 } from "./publicist";
-import { migrateRunNotes, storedRunNotes } from "./run-notes";
+import { migrateRunNotes, noteShown, type Shown, storedRunNotes } from "./run-notes";
 import { type AgentTask, type RunReceipt, storeFlag } from "./runtime";
 import { GAP_SEARCHES_PER_RUN, librarianTools, SEARCHES_PER_RUN } from "./tools";
 
@@ -507,7 +507,18 @@ export class Librarian extends DurableObject<Env> {
   private installExtension(): NonNullable<typeof this.extensions> {
     if (this.extensions) return this.extensions;
     const db = () => this.hostEnv().DB;
-    const sections = async () => contextSections(db(), this.userId());
+    // What the owner set and wrote for the Librarian goes into its own runs and the owner's, and
+    // not into one that answers an outside assistant (decisions 325 and 1592).
+    const sections = async (input: { conversationId: unknown }) => {
+      const run = toolHost.run(String(input.conversationId));
+      if (
+        run &&
+        OWNER_RUNS.has(run.kind) &&
+        (await instructionOf(db(), this.userId(), run))?.author !== "owner"
+      )
+        return null;
+      return contextSections(db(), this.userId());
+    };
     const publicist = async () => publicistSections(db(), this.userId());
     const runOf = (session: string) => {
       const run = this.runFor(session);
@@ -575,9 +586,12 @@ export class Librarian extends DurableObject<Env> {
         name: "librarian",
         sections: [
           role,
-          { key: "membership", render: async () => (await sections()).membership },
-          { key: "notes_to_the_librarian", render: async () => (await sections()).notes },
-          { key: "interest_profile", render: async () => (await sections()).profile },
+          { key: "membership", render: async (input) => (await sections(input))?.membership },
+          {
+            key: "notes_to_the_librarian",
+            render: async (input) => (await sections(input))?.notes,
+          },
+          { key: "interest_profile", render: async (input) => (await sections(input))?.profile },
         ],
         tools: librarianToolset.filter(
           (t) => !OWNER_TOOLS.has(t.name) && !RECALL_TOOLS.has(t.name),
@@ -996,6 +1010,8 @@ export class Librarian extends DurableObject<Env> {
       items?: number;
       /** A compile run's pending marks and when they were taken (JSON). */
       pending?: string;
+      /** What its prompt lists that it may suggest (decision 1593). */
+      shown?: Shown;
     } = {},
   ): Promise<RunReceipt> {
     // One at a time per operation id: a second call sees the first one's run (issue #257).
@@ -1055,6 +1071,8 @@ export class Librarian extends DurableObject<Env> {
       subject.pending ?? null,
       now(),
     );
+    // Before the run reads it, so that no tool call comes first.
+    if (subject.shown) noteShown(storedRunNotes(this.ctx.storage.sql), runId, subject.shown);
     try {
       await session.submit(prompt, {
         operationId,
@@ -1387,6 +1405,7 @@ export class Librarian extends DurableObject<Env> {
       "periodicals",
       operationId,
       `New feed entries to read:\n${list}\n\nWhat the owner has been reading:\n${evidence}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Feeds.`,
+      { shown: { entries: candidates.map((e) => e.id) } },
     ).catch(async (error) => {
       await marked("read", "unread").catch(() => {});
       throw error;
@@ -1441,7 +1460,7 @@ export class Librarian extends DurableObject<Env> {
     return this.submit(
       "discover",
       operationId,
-      `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${evidence}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url, the title, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
+      `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${evidence}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url as the search gave it, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
     );
   }
 
@@ -1466,8 +1485,11 @@ export class Librarian extends DurableObject<Env> {
         .map((r) => `- ${r.url} ("${r.text}")`)
         .join(
           "\n",
-        )}\n\nA highlighted citation is a strong sign of interest. Suggest the references worth reading with propose_acquisition (url, a title if you can tell it, and a reason that names the passage). Skip ones that are not worth it, such as navigation or the author's own home page.`,
-      { highlightId },
+        )}\n\nA highlighted citation is a strong sign of interest. Suggest the references worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). Skip ones that are not worth it, such as navigation or the author's own home page.`,
+      {
+        highlightId,
+        shown: { addresses: fresh.map((r) => ({ url: r.url, title: r.text })) },
+      },
     );
   }
 

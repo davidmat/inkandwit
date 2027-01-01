@@ -28,6 +28,7 @@ import type { Api } from "./api";
 import { ChatText } from "./ChatText";
 import { cardsChanged } from "./events";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { hostOf } from "./Library";
 import { useCardsSeen } from "./seen";
 import { dayHeading, Time, timeOfDay } from "./when";
 
@@ -228,6 +229,8 @@ export function CardView({
           <a className="item-title" href={acquisition.url} rel="noreferrer" target="_blank">
             {acquisition.title ?? acquisition.url}
           </a>
+          {/* Whose page it is, before it is opened or accepted. */}
+          {acquisition.title ? <p className="meta">{hostOf(acquisition.url)}</p> : null}
         </div>
       ) : null}
       <p className="prose">{shown.body}</p>
