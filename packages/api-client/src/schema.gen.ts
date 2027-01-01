@@ -2529,6 +2529,15 @@ export interface components {
         AiPrice: {
             input: number;
             output: number;
+            cacheRead?: number;
+            cacheWrite?: number;
+            above?: {
+                input: number;
+                output: number;
+                cacheRead?: number;
+                cacheWrite?: number;
+                tokens: number;
+            };
         };
         AiSetting: {
             /** @constant */
