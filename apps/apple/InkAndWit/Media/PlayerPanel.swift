@@ -59,9 +59,10 @@ struct PlayerPanel: View {
     /// YouTube asks for 200 points at least, on a phone on its side too.
     private func sized(_ video: some View) -> some View {
         video.aspectRatio(16 / 9, contentMode: .fit)
-            .frame(maxHeight: height == .compact ? 208 : .infinity)
+            .frame(maxHeight: height == .compact ? 208 : nil)
             .frame(maxWidth: .infinity)
-            .background(Color.black)
+            // Not up into the bar, where the clock and the buttons would be black on black.
+            .background(Color.black, ignoresSafeAreaEdges: [])
     }
 
     private var moves: some View {

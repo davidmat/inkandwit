@@ -97,10 +97,13 @@ struct Tabs: View {
                 SearchScreen()
             }
         }
+        .listeningBar()
         .environment(librarian)
-        // The account's sheet has its own, over what it covers.
+        // The account's sheet and an item's details have their own, over what they cover.
         .overlay(alignment: .bottom) {
-            if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
+            if !app.showsAccount, !app.isCovered {
+                NoticeBar().padding(.bottom, app.listening == nil ? 64 : 124)
+            }
         }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }

@@ -90,6 +90,12 @@ final class ReaderPage: NSObject {
     var onCite: (String) -> Void = { _ in }
     /// The text was pulled past its end, or down at its top, and let go.
     var onStep: (Way) -> Void = { _ in }
+    /// The member reads on, down the text, or turned back to what is around it.
+    var onReadingOn: (Bool) -> Void = { _ in }
+    /// A link of the text is to be saved.
+    var onSave: (URL) -> Void = { _ in }
+    /// Whether what was handed over is on the page.
+    let paint = Paint()
     let pull = Pull()
     var on = ReaderAsk()
 
@@ -100,6 +106,9 @@ final class ReaderPage: NSObject {
     private var drawn: (content: String, head: PageHead, layout: String?)?
     /// The PDF whose pages are shown.
     private var pages: PDFPages?
+    /// The name of the text that comes after this one.
+    private var next: String?
+    private var isReadingOn = false
     /// Whose way back by a swipe is off, while a region is marked.
     private weak var navigation: UINavigationController?
     /// The highlight a link led to, brought into sight once the text is drawn.
@@ -147,6 +156,8 @@ final class ReaderPage: NSObject {
         onLink = { _ in }
         onCite = { _ in }
         onStep = { _ in }
+        onReadingOn = { _ in }
+        onSave = { _ in }
         on = ReaderAsk()
         view.onHighlight = { _ in }
         view.onComment = {}
@@ -154,7 +165,11 @@ final class ReaderPage: NSObject {
 
     @objc private func dragged(_ pan: UIPanGestureRecognizer) {
         switch pan.state {
-        case .changed: pull.moved(view.scrollView)
+        case .changed:
+            pull.moved(view.scrollView)
+            // A finger that only rests on the text says nothing.
+            let speed = pan.velocity(in: view).y
+            if abs(speed) > 200 { reads(on: speed < 0 && view.scrollView.contentOffset.y > 0) }
         case .ended:
             let way = pull.isReady ? pull.way : nil
             pull.letGo()
@@ -162,6 +177,14 @@ final class ReaderPage: NSObject {
         case .cancelled, .failed: pull.letGo()
         default: break
         }
+    }
+
+    private func reads(on isOn: Bool) {
+        // VoiceOver goes through a page by its elements, and needs them where they are.
+        let isOn = isOn && !UIAccessibility.isVoiceOverRunning
+        guard isOn != isReadingOn else { return }
+        isReadingOn = isOn
+        onReadingOn(isOn)
     }
 
     // MARK: Swift to the page
@@ -183,6 +206,7 @@ final class ReaderPage: NSObject {
 
     private func drawNow() {
         guard isReady, let drawn else { return }
+        paint.isThere = false
         call(
             """
             inkAndWit.open(content, head, layout);
@@ -200,6 +224,19 @@ final class ReaderPage: NSObject {
         drawn?.head.highlights = highlights
         guard isReady else { return }
         call("inkAndWit.show(JSON.parse(highlights))", ["highlights": json(highlights)])
+    }
+
+    /// Names the text that comes next, at the end of this one.
+    func foot(_ name: String?) {
+        next = name
+        guard isReady else { return }
+        call("inkAndWit.foot(name || null)", ["name": name ?? ""])
+    }
+
+    /// Marks the line of the transcript that is said at this second; nil before anything is played.
+    func said(at second: Double?) {
+        guard isReady else { return }
+        call("inkAndWit.said(at < 0 ? null : at)", ["at": second ?? -1])
     }
 
     func note(_ words: String?, page: String?) {
@@ -289,10 +326,17 @@ final class ReaderPage: NSObject {
             isReady = true
             dress()
             drawNow()
+            foot(next)
+        case "drawn": paint.isThere = true
+        case "next": onStep(.after)
+        case "copy":
+            if let text = said["text"] as? String { UIPasteboard.general.string = text }
         case "place":
             guard let offset = said["offset"] as? Int, let fraction = said["fraction"] as? Double
             else { return }
             drawn?.head.offset = offset
+            // At the end there is nothing left to read on to.
+            if fraction > 0.995 { reads(on: false) }
             onPlace(
                 Spot(
                     offset: offset, fraction: fraction, page: said["page"] as? Int,
@@ -445,6 +489,47 @@ final class ReaderPage: NSObject {
     }
 }
 
+/// Whether a text is on the page: until then the page is as empty as one that has nothing to say.
+@Observable
+final class Paint {
+    fileprivate(set) var isThere = false
+}
+
+/// Pressing and holding a link offers what the app can do with it, and loads nothing of its page.
+extension ReaderPage: WKUIDelegate {
+    func webView(
+        _ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo
+    ) async -> UIContextMenuConfiguration? {
+        guard let url = element.linkURL, ["http", "https"].contains(url.scheme) else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+            UIMenu(children: [
+                UIAction(title: "Open", image: UIImage(systemName: "safari")) { _ in
+                    self?.onLink(url)
+                },
+                UIAction(
+                    title: "Save to your library", image: UIImage(systemName: "plus")
+                ) { _ in self?.onSave(url) },
+                UIAction(title: "Copy link", image: UIImage(systemName: "doc.on.doc")) { _ in
+                    UIPasteboard.general.url = url
+                },
+                UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+                    self?.share(url)
+                },
+            ])
+        })
+    }
+
+    private func share(_ url: URL) {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(
+            x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        var top = view.window?.rootViewController
+        while let over = top?.presentedViewController { top = over }
+        top?.present(sheet, animated: true)
+    }
+}
+
 extension ReaderPage: WKNavigationDelegate {
     /// The page stays the reader: a link is told to Swift, and only a player loads in its frame.
     func webView(
@@ -500,4 +585,22 @@ struct ReaderWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SelectableWebView { page.view }
     func updateUIView(_ view: SelectableWebView, context: Context) {}
+}
+
+/// The text of a reader, and a sign that it is on its way while the page is still empty. A moment is
+/// given first, so that a text that is there at once comes without one.
+struct ReaderText: View {
+    let page: ReaderPage
+    @State private var isLate = false
+
+    var body: some View {
+        ReaderWebView(page: page)
+            .overlay {
+                if isLate, !page.paint.isThere { ProgressView("Loading…") }
+            }
+            .task {
+                try? await Task.sleep(for: .milliseconds(400))
+                isLate = true
+            }
+    }
 }

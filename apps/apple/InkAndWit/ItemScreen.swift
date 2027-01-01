@@ -14,7 +14,6 @@ final class ItemModel {
     private(set) var pdf: (pages: PDFPages, layout: Data)?
     /// Why the pages are not shown, and the text is.
     private(set) var noPages: String?
-    /// How far the text is read, as it scrolls.
     /// Where the text was scrolled to, until it stays there.
     @ObservationIgnored private var scrolled: ReaderPage.Spot?
 
@@ -108,6 +107,29 @@ final class ItemModel {
         try change(.removeHighlight(id: library.kept.real(highlight.id), item: id))
     }
 
+    /// Whether removing it takes something along that Undo could not make again: the picture of a
+    /// capture, or a note.
+    func isMoreThanWords(_ highlight: Highlight) -> Bool {
+        highlight.capture != nil || highlight.position == nil || note(on: highlight.id) != nil
+    }
+
+    /// Marks the same words again, after they were removed.
+    func putBack(_ highlight: Highlight) throws {
+        guard let position = highlight.position else { return }
+        _ = try add(
+            Selection(
+                quote: highlight.quote, prefix: highlight.prefix, suffix: highlight.suffix,
+                position: position))
+    }
+
+    /// A passage as it is sent to somebody: its words, and where they are from.
+    func shared(_ highlight: Highlight) -> String {
+        let words = highlight.quote.isEmpty ? highlight.capture?.description ?? "" : "“\(highlight.quote)”"
+        let address = item.flatMap { $0.isUpload ? nil : $0.url }
+        return [words, [item?.name, address].compactMap { $0 }.joined(separator: "\n")]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     /// Writes the note of a highlight, or removes it when nothing is left of it.
     func write(_ body: String, on highlight: Highlight) throws {
         let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -146,11 +168,14 @@ final class ItemModel {
         read()
     }
 
-    /// Where the item's own video or recording is.
-    func played(_ at: Double, of length: Double) {
-        let fraction = min(1, max(0, at / length))
-        try? library.make(.playing(item: id, at: at, fraction: fraction))
-        read()
+    /// Keeps where the item's own video or recording is. A recording goes on when its page is left,
+    /// so what keeps its place must not need the page.
+    var keepsPlace: (_ at: Double, _ length: Double) -> Void {
+        { [id, library, weak self] at, length in
+            let fraction = min(1, max(0, at / length))
+            try? library.make(.playing(item: id, at: at, fraction: fraction))
+            self?.read()
+        }
     }
 
     /// Where a video or a recording in the text is. A place is kept of what is ten minutes or
@@ -188,6 +213,12 @@ private struct ItemReader: View {
     @Environment(\.openURL) private var openURL
     /// The title is out of sight, so the bar says it.
     @State private var isTitleAway = false
+    /// The member reads on, and the bar at the bottom steps aside.
+    @State private var isReadingOn = false
+    /// The page of a PDF at the top of the screen.
+    @State private var pageAt: Int?
+    /// Goes up with each highlight, which the phone answers to the finger.
+    @State private var marked = 0
     @State private var model: ItemModel
     @State private var page: ReaderPage
     @State private var opened: Highlight?
@@ -234,10 +265,11 @@ private struct ItemReader: View {
             .onChange(of: model.content) { draw() }
             .onChange(of: showsPages) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
+            .onChange(of: steps.after, initial: true) { page.foot(steps.after?.name) }
+            .sensoryFeedback(.success, trigger: marked)
             .onDisappear {
                 page.quiet()
-                player?.stop()
-                player = nil
+                leavePlayer()
                 model.settle()
                 // The list behind shows how far the member came.
                 app.library.wasRead()
@@ -252,9 +284,17 @@ private struct ItemReader: View {
         }
         .onPaper()
         .navigationTitle(isTitleAway ? model.item?.name ?? "" : "")
+        .navigationSubtitle(isTitleAway ? pageWords ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbarVisibility(isReadingOn && !isCapturing ? .hidden : .automatic, for: .bottomBar)
+    }
+
+    /// Where the member is in a PDF, whose pages have numbers.
+    private var pageWords: String? {
+        guard showsPages, let pdf = model.pdf, let pageAt else { return nil }
+        return "Page \(pageAt + 1) of \(pdf.pages.count)"
     }
 
     private var overlaid: some View {
@@ -288,7 +328,7 @@ private struct ItemReader: View {
 
     @ViewBuilder private var text: some View {
         if model.content != nil {
-            ReaderWebView(page: page)
+            ReaderText(page: page)
                 .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
                 .safeAreaInset(edge: .bottom) {
                     if isCapturing { capturing } else { original }
@@ -425,17 +465,30 @@ private struct ItemReader: View {
     private func go(_ item: Item, _ move: Move) {
         guard app.move(item, to: move.shelf) != nil else { return }
         model.read()
-        if move == .done || move == .archive { dismiss() }
+        guard move == .done || move == .archive else { return }
+        // Who is done with a recording does not go on listening to it.
+        player?.stop()
+        player = nil
+        dismiss()
     }
 
     private func listen() {
-        page.onPlace = { [weak model] in model?.place($0) }
+        page.view.uiDelegate = page
+        page.onPlace = { [weak model] in
+            model?.place($0)
+            if pageAt != $0.page { pageAt = $0.page }
+        }
+        page.onReadingOn = { isOn in withAnimation(.snappy) { isReadingOn = isOn } }
+        page.onSave = { [app] url in Task { await app.saveLink(url) } }
         page.onHighlight = { id in opened = model.highlights.first { $0.id == id } }
         page.onStep = steps.go
         page.onTitle = { isTitleAway = $0 }
         page.onLink = { openURL($0, prefersInApp: true) }
         page.on.time = { player?.play(from: $0) }
-        page.on.playing = { player?.pause() }
+        page.on.playing = {
+            player?.pause()
+            app.endListening(another: true)
+        }
         page.on.video = { play($0, $1, from: $2) }
         page.on.heard = { [weak model] in model?.heard($0, $1, of: $2) }
         page.on.moment = { keep(NewCapture(kind: .videoMoment, at: $1, src: $0)) }
@@ -456,6 +509,7 @@ private struct ItemReader: View {
                 guard let selection = await page.selected() else { return }
                 do {
                     let made = try model.add(selection)
+                    marked += 1
                     if withNote { opened = made }
                 } catch {
                     app.say(error)
@@ -471,7 +525,8 @@ private struct ItemReader: View {
             content: content,
             head: PageHead(
                 title: item.title, byline: item.byline, highlights: model.shown,
-                offset: item.readingOffset,
+                // One that was read to its end is opened to be read again.
+                offset: item.readingFraction >= 0.97 ? nil : item.readingOffset,
                 item: .init(type: item.type, url: item.url, places: item.mediaPlaces),
                 note: model.noPages),
             pdf: showsPages ? model.pdf : nil)
@@ -493,7 +548,9 @@ private struct ItemReader: View {
         return PlayerPanel(
             player: player,
             capture: isVideo ? { captureMoment(of: player) } : nil,
-            close: player.src == nil ? nil : { close(player) })
+            close: player.src == nil ? nil : { close(player) }
+        )
+        .modifier(Following(player: player, page: page))
     }
 
     /// The item's own player, once it is known what it plays.
@@ -502,6 +559,14 @@ private struct ItemReader: View {
             return
         }
         let linked = model.highlights.first { $0.id == led }?.capture?.at
+        // It went on while its page was away.
+        if let player = app.takeBack(item.id) {
+            player.onStart = starts
+            self.player = player
+            if let linked { player.play(from: linked) }
+            led = nil
+            return
+        }
         let found = try? await app.library.api.media(item.id)
         guard !Task.isCancelled, player == nil else { return }
         guard let what = found?.player.flatMap({ Player.What($0) }) else {
@@ -512,8 +577,29 @@ private struct ItemReader: View {
         player = Player(
             what, own: what.address.flatMap { app.library.api.ownFile($0, of: item.id) },
             title: item.name, artist: item.author ?? item.place, from: linked ?? item.resumesAt,
-            onPlace: { [weak model] in model?.played($0, of: $1) },
-            onStart: { [weak page] in page?.pause() })
+            onPlace: model.keepsPlace, onStart: starts)
+    }
+
+    /// One thing plays at a time: what begins here stops the text's players and what was listened to.
+    private var starts: () -> Void {
+        { [weak page, app] in
+            page?.pause()
+            app.endListening(another: true)
+        }
+    }
+
+    /// A recording that plays goes on; anything else ends with its page.
+    private func leavePlayer() {
+        defer { player = nil }
+        guard let player else { return }
+        if Listening.isOffered, player.src == nil, player.isRecording, player.isPlaying,
+            let item = app.library.kept.item(model.id)
+        {
+            player.onStart = {}
+            app.listen(to: player, of: item)
+        } else {
+            player.stop(another: app.listening != nil)
+        }
     }
 
     /// Plays a video of YouTube in the text, above it.
@@ -526,8 +612,7 @@ private struct ItemReader: View {
         player = Player(
             .youtube(id), src: src, title: model.item?.name ?? "", artist: "", from: second,
             starts: true,
-            onPlace: { [weak model] in model?.heard(src, $0, of: $1) },
-            onStart: { [weak page] in page?.pause() })
+            onPlace: { [weak model] in model?.heard(src, $0, of: $1) }, onStart: starts)
     }
 
     private func close(_ player: Player) {
@@ -597,6 +682,22 @@ private struct ItemReader: View {
     }
 }
 
+/// Marks in the transcript what the item's own player says. A view of its own, since the second it
+/// is at changes all the time, and the reader around it need not be drawn again for that.
+private struct Following: ViewModifier {
+    let player: Player
+    let page: ReaderPage
+
+    private var second: Int? {
+        guard player.src == nil, player.isPlaying || player.at > 0 else { return nil }
+        return Int(player.at)
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: second) { page.said(at: second.map(Double.init)) }
+    }
+}
+
 extension Item {
     var isMedia: Bool { type == .video || type == .audio }
 
@@ -658,8 +759,10 @@ struct HighlightSheet: View {
     var play: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @State private var note = ""
     @State private var error: String?
+    @State private var asksToRemove = false
 
     var body: some View {
         NavigationStack {
@@ -671,6 +774,7 @@ struct HighlightSheet: View {
                         if let play, let second = highlight.capture?.at ?? highlight.time?.start {
                             Button("Play from \(clock(second))", systemImage: "play.fill", action: play)
                         }
+                        ShareLink(item: model.shared(highlight))
                     }
                     Section(named: "Your note") {
                         TextField("Your note", text: $note, prompt: Text("Nothing yet"), axis: .vertical)
@@ -692,9 +796,10 @@ struct HighlightSheet: View {
                         highlight.capture == nil ? "Remove highlight" : "Remove capture",
                         systemImage: "trash", role: .destructive
                     ) {
-                        act { try model.remove(highlight) }
+                        if model.isMoreThanWords(highlight) { asksToRemove = true } else { remove() }
                     }
                     .barSign()
+                    .removalQuestion(highlight, isAsked: $asksToRemove, remove: remove)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     SaveButton { act { try model.write(note, on: highlight) } }
@@ -710,12 +815,43 @@ struct HighlightSheet: View {
 
     private var saved: String { model.note(on: highlight.id)?.body ?? "" }
 
+    private func remove() { act { try model.remove(highlight, saying: app) } }
+
     private func act(_ change: () throws -> Void) {
         do {
             try change()
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+extension ItemModel {
+    /// Removes it and says so, with Undo where its words can be marked again.
+    func remove(_ highlight: Highlight, saying app: AppModel) throws {
+        let comesBack = !isMoreThanWords(highlight)
+        try remove(highlight)
+        var notice = Notice(
+            words: highlight.capture == nil ? "Highlight removed." : "Capture removed.")
+        if comesBack { notice.undo = { try self.putBack(highlight) } }
+        app.notice = notice
+    }
+}
+
+extension View {
+    /// Asked only where more goes than Undo brings back.
+    fileprivate func removalQuestion(
+        _ highlight: Highlight, isAsked: Binding<Bool>, remove: @escaping () -> Void
+    ) -> some View {
+        confirmationDialog(
+            highlight.capture == nil
+                ? "Your note goes with the highlight." : "The capture and its note are deleted.",
+            isPresented: isAsked, titleVisibility: .visible
+        ) {
+            Button(
+                highlight.capture == nil ? "Remove highlight and note" : "Delete the capture",
+                role: .destructive, action: remove)
         }
     }
 }
@@ -728,6 +864,9 @@ struct DetailsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var enrichment: ItemEnrichment?
+    /// The highlight whose note is written, over the details.
+    @State private var opened: Highlight?
+    @State private var removing: Highlight?
 
     var body: some View {
         NavigationStack {
@@ -750,6 +889,7 @@ struct DetailsSheet: View {
                         }
                     }
                     Section(named: "Highlights and notes") { marks }
+                    if let item = model.item { Section(named: "About") { About(item: item) } }
                 }
                 .foregroundStyle(Ink.inkReading)
                 .raisedRows()
@@ -764,6 +904,11 @@ struct DetailsSheet: View {
             }
         }
         .partSheet()
+        .sheet(item: $opened) { HighlightSheet(model: model, highlight: $0) }
+        // What was removed here is undone here: the app's own notice is behind this sheet.
+        .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
+        .onAppear { app.isCovered = true }
+        .onDisappear { app.isCovered = false }
         .task {
             enrichment = await app.library.enrichment(model.id)
         }
@@ -801,6 +946,50 @@ struct DetailsSheet: View {
                 .overlay(alignment: .leading) { Ink.pink.color.frame(width: 4) }
             }
             .disabled(!highlight.hasPlace)
+            .swipeActions { removal(of: highlight) }
+            .contextMenu {
+                Button(
+                    model.note(on: highlight.id) == nil ? "Add note" : "Edit note",
+                    systemImage: "square.and.pencil"
+                ) { opened = highlight }
+                if !highlight.quote.isEmpty {
+                    Button("Copy", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = highlight.quote
+                    }
+                }
+                ShareLink(item: model.shared(highlight))
+                removal(of: highlight)
+            }
+            .removalQuestion(
+                highlight,
+                isAsked: Binding(
+                    get: { removing?.id == highlight.id }, set: { if !$0 { removing = nil } })
+            ) { remove(highlight) }
         }
+    }
+
+    private func removal(of highlight: Highlight) -> some View {
+        // Red by its tint: the role would take the row away before the question is answered.
+        Button("Remove", systemImage: "trash") {
+            if model.isMoreThanWords(highlight) { removing = highlight } else { remove(highlight) }
+        }
+        .tint(.red)
+    }
+
+    private func remove(_ highlight: Highlight) {
+        do { try model.remove(highlight, saying: app) } catch { app.say(error) }
+    }
+}
+
+/// Where an item is from, and when it came.
+private struct About: View {
+    let item: Item
+
+    var body: some View {
+        if let author = item.author { LabeledContent("By", value: author) }
+        LabeledContent("From", value: item.place)
+        if let day = item.published { LabeledContent("Published", value: day) }
+        LabeledContent("Saved", value: age(of: item.createdAt))
+        LabeledContent("In", value: item.shelf.place)
     }
 }

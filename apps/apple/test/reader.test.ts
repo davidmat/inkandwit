@@ -27,6 +27,8 @@ type Bridge = {
     look(step: number, face: string): void;
     region(on: boolean): void;
     play(id: string, at: number, src: string | null): boolean;
+    foot(name: string | null): void;
+    said(second: number | null): void;
   };
   said: Said[];
 };
@@ -393,4 +395,114 @@ it("offers the page that could not be read under the reason", async () => {
   );
   await page.getByRole("link", { name: "Open the page" }).click();
   expect(await said()).toContainEqual({ type: "link", url: "https://news.example/a" });
+});
+
+it("names the text that comes next, and says when it is pressed", async () => {
+  await fresh();
+  const foot = (name: string | null) =>
+    page.evaluate((name) => (window as unknown as Bridge).inkAndWit.foot(name), name);
+  await foot("Designing calm technology");
+  await page.getByRole("button", { name: "Next: Designing calm technology" }).click();
+  expect(await said()).toContainEqual({ type: "next" });
+  await foot(null);
+  expect(await page.locator("#foot button").count()).toBe(0);
+});
+
+it("heads a post with who wrote it, and says its first line once", async () => {
+  const line = "Every agent needs an undo button.";
+  await draw({
+    title: `Ada Lovelace on X: "${line}"`,
+    byline: "Ada Lovelace (@ada) · x.com · Mar 3, 2025",
+    item: { ...about, type: "tweet" },
+    blocks: [
+      { type: "heading", level: 1, content: [{ text: `Ada Lovelace on X: "${line}"` }] },
+      { type: "paragraph", content: [{ text: line }] },
+    ],
+  });
+  expect(await page.locator("#head h1").textContent()).toBe("Ada Lovelace");
+  expect(await page.locator("#head p").first().textContent()).toBe("@ada · x.com · Mar 3, 2025");
+  expect(await page.getByText(line).filter({ visible: true }).count()).toBe(1);
+  // An Article on X has a title of its own.
+  await draw({ title: "On engines", byline: "Ada", item: { ...about, type: "tweet" } });
+  expect(await page.locator("#head h1").textContent()).toBe("On engines");
+});
+
+it("says how long a text takes, and nothing of a short one", async () => {
+  const text = (words: number) => [
+    { type: "paragraph" as const, content: [{ text: "word ".repeat(words) }] },
+  ];
+  await draw({ byline: "Ada", blocks: text(1150) });
+  expect(await page.locator("#head p").first().textContent()).toBe("Ada · 5 min");
+  await draw({ byline: "Ada", blocks: text(200) });
+  expect(await page.locator("#head p").first().textContent()).toBe("Ada");
+});
+
+it("marks the line that is being said, and keeps up with it", async () => {
+  const blocks: Block[] = Array.from({ length: 30 }, (_, at) => ({
+    type: "paragraph",
+    content: [{ text: `Line ${at}. ${"It goes on for a while. ".repeat(6)}` }],
+    time: { start: at * 10, end: at * 10 + 9 },
+  }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await draw({ blocks, item: { ...about, type: "audio" } });
+  const at = (second: number | null) =>
+    page.evaluate((second) => {
+      (window as unknown as Bridge).inkAndWit.said(second);
+      return [
+        [...document.querySelectorAll(".said")].map((it) => it.textContent?.split(".")[0]),
+        window.scrollY,
+      ];
+    }, second);
+  expect(await at(5)).toEqual([["Line 0"], 0]);
+  let scrolled = 0;
+  for (let second = 15; second < 120; second += 10) scrolled = (await at(second))[1] as number;
+  expect(scrolled).toBeGreaterThan(300);
+  // Who scrolled away is not pulled back.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await at(125)).toEqual([["Line 12"], 0]);
+  expect(await at(null)).toEqual([[], 0]);
+  await page.emulateMedia({ reducedMotion: null });
+});
+
+it("stays where it was opened while the pictures above it arrive", async () => {
+  const late: (() => void)[] = [];
+  await page.route("https://app.test/late*", async (route) => {
+    await new Promise<void>((go) => late.push(go));
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"/>',
+    });
+  });
+  const line = (at: number): Block => ({
+    type: "paragraph",
+    content: [{ text: `Line ${at}. ${"It goes on for a while. ".repeat(12)}` }],
+  });
+  const blocks: Block[] = Array.from({ length: 24 }, (_, at) =>
+    at % 6 === 1 ? { type: "image", src: `https://app.test/late${at}.png`, alt: "" } : line(at),
+  );
+  await draw({ blocks, offset: 2200, item: about });
+  const top = () =>
+    page.evaluate(() => {
+      const first = [...document.querySelectorAll("#text p")].find(
+        (it) => it.getBoundingClientRect().bottom > 1,
+      );
+      return first?.textContent?.split(".")[0];
+    });
+  const before = await top();
+  expect(before).not.toBe("Line 0");
+  await expect.poll(() => late.length).toBeGreaterThan(1);
+  for (const go of late) go();
+  await expect
+    .poll(() =>
+      page.evaluate(() => [...document.images].filter((it) => it.naturalHeight === 600).length),
+    )
+    .toBeGreaterThan(1);
+  await expect.poll(top).toBe(before);
+});
+
+it("hands the code of a listing to Swift, which has the clipboard", async () => {
+  await draw({ blocks: [{ type: "code", text: "git init", language: null }], item: about });
+  await page.getByRole("button", { name: "Copy code" }).click();
+  expect(await said()).toContainEqual({ type: "copy", text: "git init" });
+  await expect.poll(() => page.locator(".reader-copy").textContent()).toBe("Copied");
 });
