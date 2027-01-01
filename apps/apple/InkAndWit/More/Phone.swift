@@ -44,6 +44,7 @@ struct PhoneScreen: View {
             row("Entries of Feeds", room.entries)
             row("Encyclopedia pages", room.pages)
             row("PDFs", room.files)
+            row("Pictures", room.pictures)
             LabeledContent("Together", value: Self.size(room.bytes)).fontWeight(.semibold)
         } header: {
             GroupName("Kept to read without a connection")

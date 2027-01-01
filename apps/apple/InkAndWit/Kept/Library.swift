@@ -33,6 +33,7 @@ final class Library {
     @ObservationIgnored private var wantsUpNext = false
     @ObservationIgnored private var isReadingAhead = false
     @ObservationIgnored private var isReadingEntriesAhead = false
+    @ObservationIgnored private var isReadingPicturesAhead = false
     @ObservationIgnored private var retry: Task<Void, Never>?
     /// How often it was tried again by itself since it last went well.
     @ObservationIgnored private var retries = 0
@@ -149,6 +150,7 @@ final class Library {
             await readAhead()
             await readEntriesAhead()
             await readPagesAhead()
+            await readPicturesAhead()
         }
         if toTheEnd { await ahead.value }
     }
@@ -421,6 +423,47 @@ final class Library {
 // MARK: Files and pictures
 
 extension Library {
+    /// Gets the pictures of the texts that were read ahead on Reading, so they are there without a
+    /// connection. Those of Feeds are got when an entry is opened: a picture tells its site that
+    /// somebody looks, and the member has not (decision 1422).
+    private func readPicturesAhead() async {
+        guard !isReadingPicturesAhead, isWhole, failure == nil else { return }
+        isReadingPicturesAhead = true
+        defer { isReadingPicturesAhead = false }
+        let pictures = files.pictures
+        let (mine, turn, start) = (self.turn, pictures.turn, Date.now)
+        pictures.only { kept.item($0) != nil || kept.entry($0) != nil }
+        for item in kept.items(.reading, limit: Kept.textsAhead) {
+            guard mine == self.turn, !isSparing else { return }
+            guard let version = kept.heldVersion(item.id),
+                !pictures.isWhole(item.id, version: version), let text = kept.text(item.id)?.json
+            else { continue }
+            for src in await Pictures.named(in: text) where !pictures.has(src, of: item.id) {
+                guard mine == self.turn, !isSparing else { return }
+                do {
+                    let found: Data? =
+                        if src.hasPrefix("/") {
+                            try await api.asset(path: src)
+                        } else if let address = Pictures.address(src) {
+                            try await pictures.ask(address, true)
+                        } else { nil }
+                    guard let found, Pictures.kind(of: found) != nil else { continue }
+                    // The newest are first: when there is no room left, the rest goes without.
+                    guard pictures.keep(found, src, of: item.id, turn: turn, since: start) else {
+                        return
+                    }
+                } catch let failure as Failure {
+                    if failure.isOffline || failure.status == 401 { return }
+                } catch let error as URLError where error.isOfThePhone {
+                    return
+                } catch {
+                    // Its site does not answer, which is no reason to go without the others.
+                }
+            }
+            pictures.isWhole(item.id, version: version, turn: turn)
+        }
+    }
+
     /// The PDF of an item with where its text is on its pages: the kept one, or the API's. It goes
     /// with the text that was just read, so ask for that first.
     func pdf(_ item: String) async throws -> (file: Data, layout: Data) {
@@ -659,6 +702,18 @@ extension SyncPage {
     var isEmpty: Bool {
         items.isEmpty && highlights.isEmpty && notes.isEmpty && sources.isEmpty
             && entries.isEmpty && gone.isEmpty && !last
+    }
+}
+
+extension URLError {
+    /// There is no connection to ask over, whichever site is asked.
+    var isOfThePhone: Bool {
+        switch code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed,
+            .internationalRoamingOff, .cancelled:
+            true
+        default: false
+        }
     }
 }
 

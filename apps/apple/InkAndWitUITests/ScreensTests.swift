@@ -560,11 +560,13 @@ final class ScreensTests: XCTestCase {
         size.buttons.element(boundBy: 1).tap()
         XCTAssert(text(app, "115").waitForExistence(timeout: 15))
         app.buttons["San Francisco"].tap()
+        app.buttons["Wide"].tap()
         sleep(2)
         picture("reader-look", dark: false)
         // It is kept for every text: the other tests' pictures are drawn with what is usual.
         size.buttons.element(boundBy: 0).tap()
         app.buttons["New York"].tap()
+        app.buttons["Usual"].tap()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
         XCTAssert(size.waitForNonExistence(timeout: 15))
 
@@ -575,7 +577,26 @@ final class ScreensTests: XCTestCase {
             app.navigationBars.staticTexts.matching(
                 NSPredicate(format: "label CONTAINS %@", article)
             ).firstMatch.waitForExistence(timeout: 15), "the bar does not say the title")
+        XCTAssert(
+            app.navigationBars.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS 'min left'")
+            ).firstMatch.waitForExistence(timeout: 15), "the bar does not say what is left")
         picture("reader-scrolled", dark: false)
+    }
+
+    func testPressingTwiceFitsAColumnOfAPDF() {
+        let app = open(["-item", "p1"])
+        let words = text(app, "A demo page in place")
+        XCTAssert(words.waitForExistence(timeout: 60))
+        sleep(3)
+        let before = words.frame.width
+        words.doubleTap()
+        sleep(3)
+        XCTAssertGreaterThan(words.frame.width, before * 1.1, "the page was not enlarged")
+        picture("pdf-enlarged", dark: false)
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        sleep(2)
+        XCTAssertEqual(words.frame.width, before, accuracy: 2, "the page did not go back")
     }
 
     /// The text can be there for VoiceOver and not be painted, which only a picture tells. Twenty

@@ -61,6 +61,23 @@ struct MediaTests {
         #expect(light(picture, 40, 40) > 215)
     }
 
+    @Test func aPartOfAnEnlargedPageIsDrawnAloneAndInItsPlace() async throws {
+        let pages = try #require(PDFPages(try paper()))
+        // The page would be 4,000 wide: only its second eighth, with the square's right edge in it.
+        let part = CGRect(x: 0.125, y: 0, width: 0.25, height: 0.25)
+        let data = try #require(await pages.picture(of: 0, width: 4_000, part: part))
+        let picture = try #require(UIImage(data: data)?.cgImage)
+        #expect(picture.width == 1_000 && picture.height == 1_500)
+        #expect(light(picture, 480, 900) < 40)
+        #expect(light(picture, 520, 900) > 215)
+        #expect(light(picture, 480, 1_020) > 215)
+        // However far it is enlarged, it has an end.
+        let huge = try #require(await pages.picture(of: 0, width: 90_000, part: part))
+        #expect(try #require(UIImage(data: huge)?.cgImage).height <= 4_600)
+        #expect(
+            await pages.picture(of: 0, width: 400, part: CGRect(x: 2, y: 2, width: 1, height: 1)) == nil)
+    }
+
     @Test func whatIsNoPDFHasNoPages() throws {
         #expect(PDFPages(Data("no".utf8)) == nil)
     }

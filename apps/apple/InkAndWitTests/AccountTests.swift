@@ -87,10 +87,13 @@ struct AccountTests {
         let page = ["text": "A page that was opened"]
         try library.kept.keep(page, as: "page:p")
         try library.kept.keep(["log"], as: "activity")
+        let pictures = library.files.pictures
+        #expect(pictures.keep(Data("a picture".utf8), "https://a.example/one", of: "a", turn: pictures.turn))
         let before = library.room()
         #expect(before.texts.count == 1 && before.texts.bytes > 0)
         #expect(before.files.count == 1 && before.files.bytes > 0)
         #expect(before.pages.count == 1 && before.pages.bytes > 0)
+        #expect(before.pictures == KeptRoom.Part(count: 1, bytes: 9))
 
         server.isAway = true
         try library.make(.move(item: "a", shelf: .stacks))

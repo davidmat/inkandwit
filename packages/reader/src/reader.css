@@ -66,6 +66,23 @@
   text-align: center;
 }
 
+/* A narrow column breaks long words, by the rules of the text's own language (decision 1420). A text
+   whose language is not known breaks none: it would be broken by another's. */
+@media (max-width: 700px) {
+  .reader[lang] {
+    -webkit-hyphenate-limit-after: 3;
+    -webkit-hyphenate-limit-before: 4;
+    hyphenate-limit-chars: 8 4 3;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+
+  .reader[lang] :is(h1, h2, h3, h4, h5, h6, code, pre, kbd, .katex) {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+}
+
 /* Videos, recordings and embeds in the text (decision 1041). */
 
 .reader .reader-video video {
@@ -483,6 +500,11 @@
   display: block;
   height: 100%;
   width: 100%;
+}
+
+/* What is in sight of an enlarged page, drawn sharp over the page's own picture. */
+.pdf-page canvas.pdf-detail {
+  position: absolute;
 }
 
 .pdf-text-layer,

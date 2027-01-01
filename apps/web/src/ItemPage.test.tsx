@@ -1548,6 +1548,20 @@ describe("reporting a problem with a page (decision 847)", () => {
   });
 });
 
+describe("the language of a text (decision 1420)", () => {
+  it("is the item's, on the text and its title, and the page's where it is not known", async () => {
+    const said = async (language: string | null) => {
+      const reader = await open(fakeApi({ getItem: vi.fn(async () => ({ ...ITEM, language })) }));
+      const title = screen.getByRole("heading", { level: 1 });
+      const found = [reader, title].map((it) => it.getAttribute("lang"));
+      cleanup();
+      return found;
+    };
+    expect(await said("nl")).toEqual(["nl", "nl"]);
+    expect(await said(null)).toEqual([null, null]);
+  });
+});
+
 describe("the page's own title", () => {
   it("is hidden when the text opens with the item's title, and kept otherwise", () => {
     const root = document.createElement("div");

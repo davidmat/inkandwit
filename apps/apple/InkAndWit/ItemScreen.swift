@@ -272,7 +272,7 @@ private struct ItemReader: View {
         _led = State(wrappedValue: highlight)
         _model = State(wrappedValue: ItemModel(id: id, library: library))
         _sharing = State(wrappedValue: Sharing(item: id, api: library.api))
-        let page = ReaderPage.make(api: library.api)
+        let page = ReaderPage.make(api: library.api, keeper: .init(library.files.pictures, of: id))
         page.opensAt = highlight
         _page = State(wrappedValue: page)
     }
@@ -318,12 +318,20 @@ private struct ItemReader: View {
         .handsOver(.item(model.id), model.item?.name)
         .onPaper()
         .navigationTitle(isTitleAway ? model.item?.name ?? "" : "")
-        .navigationSubtitle(isTitleAway ? pageWords ?? "" : "")
+        .navigationSubtitle(isTitleAway ? pageWords ?? timeLeft ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbarVisibility(isReadingOn && !isCapturing ? .hidden : .automatic, for: .bottomBar)
     }
+
+    /// Reference is looked up and not read through, and what plays says itself how far it is.
+    private var showsPlace: Bool {
+        guard let item = model.item, model.content != nil else { return false }
+        return item.shelf != .reference && !item.isMedia
+    }
+
+    private var timeLeft: String? { showsPlace ? page.along.left : nil }
 
     /// Where the member is in a PDF, whose pages have numbers.
     private var pageWords: String? {
@@ -371,6 +379,9 @@ private struct ItemReader: View {
                 .ignoresSafeArea(edges: player == nil && spoken == nil ? .all : [.horizontal, .bottom])
                 .safeAreaInset(edge: .bottom) {
                     if isCapturing { capturing } else { original }
+                }
+                .overlay(alignment: .top) {
+                    if showsPlace { AlongLine(along: page.along) }
                 }
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.load() }
@@ -588,7 +599,8 @@ private struct ItemReader: View {
                 title: item.title, byline: item.byline, highlights: model.shown,
                 // One that was read to its end is opened to be read again.
                 offset: item.readingFraction >= 0.97 ? nil : item.readingOffset,
-                item: .init(type: item.type, url: item.url, places: item.mediaPlaces),
+                item: .init(
+                    type: item.type, url: item.url, language: item.language, places: item.mediaPlaces),
                 note: model.noPages),
             pdf: showsPages ? model.pdf : nil)
         if let player, player.picture == nil { Task { await showPicture(for: player) } }

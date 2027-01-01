@@ -12,8 +12,9 @@ nonisolated struct KeptRoom: Equatable, Sendable {
     var entries = Part()
     var pages = Part()
     var files = Part()
+    var pictures = Part()
 
-    var bytes: Int { [texts, entries, pages, files].reduce(0) { $0 + $1.bytes } }
+    var bytes: Int { [texts, entries, pages, files, pictures].reduce(0) { $0 + $1.bytes } }
     var isEmpty: Bool { bytes == 0 }
 }
 
@@ -52,6 +53,7 @@ extension Files {
 
 extension Library {
     func room() -> KeptRoom {
+        let pictures = files.pictures.kept
         var texts = kept.room(
             """
             SELECT COUNT(*), COALESCE(SUM(LENGTH(json) + COALESCE(LENGTH(enrichment), 0)), 0)
@@ -64,7 +66,8 @@ extension Library {
                 "SELECT COUNT(DISTINCT entry), COALESCE(SUM(LENGTH(json)), 0) FROM entry_texts"),
             pages: kept.room(
                 "SELECT COUNT(*), COALESCE(SUM(LENGTH(json)), 0) FROM lasts WHERE name LIKE 'page:%'"),
-            files: files.measured)
+            files: files.measured,
+            pictures: KeptRoom.Part(count: pictures.count, bytes: pictures.bytes))
     }
 
     /// The index the texts are searched by (`Texts.swift`), which goes with them.
@@ -80,6 +83,7 @@ extension Library {
     /// changes that wait stay.
     func letGoOfWhatIsKept() async throws {
         files.letGoOfPDFs()
+        files.pictures.clear()
         do { try kept.letGoOfTexts() } catch { throw Failure.phoneFull }
         await texts.clear(turn: turn)
         await followTexts()

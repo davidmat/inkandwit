@@ -133,9 +133,9 @@ struct WordsTests {
     }
 
     @Test func tellsAPictureByItsBytes() {
-        #expect(ReaderPage.picture(Data([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0])) == "image/png")
-        #expect(ReaderPage.picture(Data("RIFF0000WEBPVP8 ".utf8)) == "image/webp")
-        #expect(ReaderPage.picture(Data("<!doctype html><p>no".utf8)) == nil)
+        #expect(Pictures.kind(of: Data([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0])) == "image/png")
+        #expect(Pictures.kind(of: Data("RIFF0000WEBPVP8 ".utf8)) == "image/webp")
+        #expect(Pictures.kind(of: Data("<!doctype html><p>no".utf8)) == nil)
     }
 }
 
