@@ -129,8 +129,11 @@ export const PageRevision = z.object({
   cause: PageRevisionCause,
   /** The activity record that made it, which undoes it; null for source pages and migration. */
   activityId: z.string().nullable(),
-  /** Why it was made, as that record says it; null where there is none, or none any more. */
-  reason: z.string().nullable(),
+  /**
+   * Why it was made, as that record says it; null where there is none, or none any more. The default
+   * is for an answer a browser kept from before the field was there.
+   */
+  reason: z.string().nullable().default(null),
   createdAt: z.number(),
 });
 export type PageRevision = z.infer<typeof PageRevision>;

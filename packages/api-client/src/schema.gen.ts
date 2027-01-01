@@ -3816,6 +3816,7 @@ export interface components {
             revision: number;
             cause: components["schemas"]["PageRevisionCause"];
             activityId: string | null;
+            /** @default null */
             reason: string | null;
             createdAt: number;
         };

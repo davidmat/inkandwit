@@ -6685,6 +6685,7 @@
             ]
           },
           "reason": {
+            "default": null,
             "type": [
               "string",
               "null"
