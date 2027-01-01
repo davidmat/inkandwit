@@ -59,7 +59,7 @@ extension MembershipCard {
     var isBlank: Bool { memberNumber == 0 }
 }
 
-extension HoloCard {
+extension View {
     /// Room for the tilt and for the second ink behind it.
     func cardRoom() -> some View {
         padding(.top, 8).padding(.bottom, 16).padding(.trailing, 6)
@@ -249,11 +249,11 @@ private struct CardFront: View {
                     .blendMode(scheme == .dark ? .normal : .multiply)
                     .opacity(scheme == .dark ? 0.4 : 1)
                     .position(x: (79 - pose.x * 1.6) * u, y: (46.4 - pose.y * 1.6) * u)
-                Seal(year: Calendar.current.component(.year, from: since), pose: pose)
-                    .frame(width: 20 * u, height: 20 * u)
-                    .position(x: 84 * u, y: 27 * u)
             }
         } print: {
+            Seal(year: Calendar.current.component(.year, from: since), pose: pose)
+                .frame(width: 20 * u, height: 20 * u)
+                .position(x: 84 * u, y: 27 * u)
             printed
                 .padding(EdgeInsets(top: 5.4 * u, leading: 6 * u, bottom: 5 * u, trailing: 6 * u))
         }
@@ -319,6 +319,9 @@ private struct CardFront: View {
         Text(words.uppercased()).font(.printed(.bold, max(8.5, 2.1 * u))).tracking(0.28 * u)
             .lineLimit(1)
             .fixedSize()
+            // The plate's own blue around small words, where the foil under them is brightest.
+            .shadow(color: Ink.plate.color, radius: 0.5 * u)
+            .shadow(color: Ink.plate.color, radius: 0.5 * u)
     }
 }
 
