@@ -33,7 +33,7 @@ enum AppLink: Equatable {
         case .item(let id, _): web.appending(path: "items").appending(path: id)
         case .page(let id): web.appending(path: "encyclopedia").appending(path: id)
         case .collection(let id): web.appending(path: "collections").appending(path: id)
-        case .entry, .history: nil
+        case .entry, .history, .changes: nil
         }
     }
 

@@ -107,7 +107,7 @@ private struct Changes: View {
     private func said(_ group: ChangeGroup) -> String {
         let actors = Set(group.changes.map(\.actor))
         let times = [group.changes.last, group.changes.first].compactMap { $0 }
-            .map { clock($0.createdAt) }
+            .map { timeOfDay($0.createdAt) }
         return "\(group.changes.count) times, \(times.joined(separator: " to ")) · "
             + (actors.count == 1 ? actors.first ?? "" : "\(actors.count) roles")
     }
@@ -234,7 +234,7 @@ private struct ChangeRow: View {
             Text(change.reason).font(.label)
                 .foregroundStyle(isUndone ? Ink.inkMuted : Ink.inkReading)
             Text(
-                [isUndone ? "Undone" : nil, clock(change.createdAt), change.actor]
+                [isUndone ? "Undone" : nil, timeOfDay(change.createdAt), change.actor]
                     .compactMap { $0 }.joined(separator: " · ")
             )
             .font(.meta).foregroundStyle(Ink.inkMuted)
@@ -244,6 +244,6 @@ private struct ChangeRow: View {
 }
 
 /// The time of day, as the phone says it.
-private func clock(_ time: Double) -> String {
+private func timeOfDay(_ time: Double) -> String {
     Date(timeIntervalSince1970: time / 1000).formatted(date: .omitted, time: .shortened)
 }
