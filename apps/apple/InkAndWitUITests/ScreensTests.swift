@@ -594,13 +594,14 @@ final class ScreensTests: XCTestCase {
         sleep(8)
         let rows = app.cells.containing(NSPredicate(format: "label CONTAINS %@", article))
         rows.element(boundBy: rows.count - 1).press(forDuration: 1.5)
-        let summary = text(app, "Methods that scale with computation")
-        XCTAssert(summary.waitForExistence(timeout: 15), "the preview holds no summary")
-        XCTAssert(app.buttons["Mark as read"].firstMatch.exists)
+        // The system names the menu to a test and not the preview over it: that is on the picture.
+        let read = app.buttons["Mark as read"].firstMatch
+        XCTAssert(read.waitForExistence(timeout: 15), "no menu on a row")
+        sleep(1)
         picture("peek", dark: false)
         // The top of the screen is beside the preview, and puts it away.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
-        XCTAssert(summary.waitForNonExistence(timeout: 15))
+        XCTAssert(read.waitForNonExistence(timeout: 15))
         // A card of Up next has the same menu.
         app.cells.firstMatch.buttons.firstMatch.press(forDuration: 1.5)
         XCTAssert(
@@ -761,7 +762,7 @@ final class ScreensTests: XCTestCase {
         XCTAssert(read.waitForExistence(timeout: 15))
         sleep(2)
         let reader = app.webViews.firstMatch
-        reader.swipeDown()
+        // Not down first: at its top that is the way to the item before this one.
         reader.swipeUp()
         XCTAssert(read.waitForNonExistence(timeout: 15), "the bar stays over the text")
         sleep(1)
@@ -801,6 +802,8 @@ final class ScreensTests: XCTestCase {
         app.buttons["More"].tap()
         app.buttons["Find in the text"].tap()
         XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 15), "no bar to find with")
+        // The bar comes up with the keyboard, and is another one while it moves.
+        sleep(2)
         app.searchFields.firstMatch.typeText("pattern")
         sleep(2)
         picture("find", dark: false)
