@@ -55,5 +55,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          gh workflow run ci.yml --ref "$HEAD_REF"
-          gh workflow run secret-scan.yml --ref "$HEAD_REF"
+          # A branch from before these could be started by hand refuses; merging main in starts them.
+          for workflow in ci.yml secret-scan.yml; do
+            said=$(gh workflow run "$workflow" --ref "$HEAD_REF" 2>&1) && continue
+            echo "$said"
+            grep -q "does not have 'workflow_dispatch' trigger" <<< "$said" || exit 1
+            echo "::warning::$workflow cannot be started on this branch yet. Merge main into it and push."
+          done
