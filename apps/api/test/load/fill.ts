@@ -49,6 +49,10 @@ export async function fill(
   at = Date.now(),
 ): Promise<Filled> {
   const MIN = 60_000;
+  // The ledger is read a month at a time, so its rows stay in the month of `at`: dated further
+  // back, most of them would be last month's in the first hours of a new one, and a read that
+  // sums the month would look as if it had stopped growing.
+  const MONTH_START = "unixepoch(?4 / 1000, 'unixepoch', 'start of month') * 1000";
   // ?1 key, ?2 user, ?3 count, ?4 now, then the texts.
   const made = (sql: string, count: number, ...texts: string[]) =>
     db.prepare(`${COUNT} ${sql}`).bind(key, userId, count, at, ...texts);
@@ -147,7 +151,7 @@ export async function fill(
       made(
         `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
          SELECT ?1 || '-u' || i, ?2, CASE i % 2 WHEN 0 THEN 'summarize' ELSE 'embed' END, 'standard',
-           4000, 300, 9000, ?4 - (i / 2) * ${MIN} FROM n`,
+           4000, 300, 9000, MAX(?4 - (i / 2) * ${MIN}, ${MONTH_START}) FROM n`,
         items * 2,
       ),
     ],
