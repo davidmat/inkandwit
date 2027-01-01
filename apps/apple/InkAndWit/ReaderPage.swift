@@ -195,7 +195,10 @@ final class ReaderPage: NSObject {
             pull.moved(view.scrollView)
             // A finger that only rests on the text says nothing.
             let speed = pan.velocity(in: view).y
-            if abs(speed) > 200 { reads(on: speed < 0 && view.scrollView.contentOffset.y > 0) }
+            // Nor does one past the end: a bar that leaves then changes the room the pull is made in.
+            if abs(speed) > 200, pull.way == nil {
+                reads(on: speed < 0 && view.scrollView.contentOffset.y > 0)
+            }
         case .ended:
             let way = pull.isReady ? pull.way : nil
             pull.letGo()
