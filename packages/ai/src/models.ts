@@ -225,7 +225,7 @@ export class Models {
       const ask = async (model: string) => {
         const reply = await this.ask(model, providerBody(model, body), workload, priority, {
           input: estimateTokens(messages.map((m) => m.content).join("\n")),
-          output: options.maxTokens,
+          output: options.maxTokens + THINKING_ROOM,
         });
         return { reply, text: await this.textOrCount(reply, workload, priority, options.whole) };
       };
@@ -291,7 +291,7 @@ export class Models {
           priority,
           {
             input: estimateTokens(instructions + prompt) + (image ? IMAGE_TOKENS : 0),
-            output: options.maxTokens ?? DESCRIBE_MAX_TOKENS,
+            output: (options.maxTokens ?? DESCRIBE_MAX_TOKENS) + THINKING_ROOM,
           },
         );
         return { reply, text: await this.textOrCount(reply, "describe", priority) };
@@ -383,9 +383,14 @@ export class Models {
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
         },
       };
+      const { clip } = options;
+      const seconds = clip
+        ? Math.ceil(clip.end) - Math.max(0, Math.floor(clip.start))
+        : VIDEO_SECONDS;
       const reply = await this.ask(this.chatModels.watch ?? model, body, "watch", priority, {
-        input: estimateTokens(prompt),
-        output: options.maxTokens ?? 0,
+        input:
+          estimateTokens(prompt) + seconds * VIDEO_TOKENS_A_SECOND[options.low ? "low" : "usual"],
+        output: (options.maxTokens ?? 0) + THINKING_ROOM,
       });
       const text = replyText(reply);
       return {
@@ -520,6 +525,10 @@ export class Models {
 export const THINKING_ROOM = 4_000;
 /** About what a mid-sized image costs. */
 const IMAGE_TOKENS = 1600;
+/** About what a second of video with its sound costs, by the resolution that was asked for. */
+const VIDEO_TOKENS_A_SECOND = { low: 100, usual: 300 };
+/** How long a whole video is taken to be: nobody knows when no model answered. */
+const VIDEO_SECONDS = 30 * 60;
 /** Sound at 128 kbit/s, for how long a piece was when no model said. */
 const AUDIO_BYTES_A_SECOND = 16_000;
 /** Tokens the description of a picture may take. */
