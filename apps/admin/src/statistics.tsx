@@ -239,6 +239,13 @@ export function limitsOf(stats: Stats): Limit[] {
       from: CAPACITY_DECIDE,
     },
     {
+      name: "The database of feeds made from pages",
+      used: latest(stats, STAT_CAPACITY.feeds),
+      limit: CAPACITY_LIMITS.databaseBytes,
+      say: size,
+      near: "Full, it keeps no new entry of any feed made from a page. Every table in it has an end, so look for what grows.",
+    },
+    {
       name: "Vectors in the search index",
       used: latest(stats, STAT_CAPACITY.vectors),
       limit: CAPACITY_LIMITS.vectors,

@@ -66,6 +66,7 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     set("items", day, items);
     // Measured, not counted: the database grows with the items, and so do the vectors.
     set(STAT_CAPACITY.database, day, items * 212_000);
+    set(STAT_CAPACITY.feeds, day, 4_200_000 + day * 1_000);
     set(STAT_CAPACITY.vectors, day, items * 2 + pages);
     set(STAT_CAPACITY.backlog, day, day % 9 === 0 ? 3 : 0);
     // No draw from `random()` here: the figures after this line keep the numbers they had.

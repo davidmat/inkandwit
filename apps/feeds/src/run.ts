@@ -7,7 +7,7 @@ import {
   type Recipe,
   runRecipe,
 } from "@library/sources/recipe";
-import { PageError, readPage } from "./page";
+import { PageError, ROBOTS_LIFETIME_MS, readPage } from "./page";
 import {
   type FeedRow,
   keepEntries,
@@ -116,7 +116,7 @@ async function settle(
     .run();
 }
 
-/** The scheduled run: previews nobody took go, and the feeds that are due are read. */
+/** The scheduled run: previews nobody took and a robots.txt past its day go, and the feeds that are due are read. */
 export async function runDue(
   db: D1Database,
   at: number,
@@ -127,6 +127,8 @@ export async function runDue(
       .prepare(`DELETE FROM entries WHERE feed_id IN (SELECT id FROM feeds WHERE ${unread})`)
       .bind(at - UNREAD_LIFETIME_MS),
     db.prepare(`DELETE FROM feeds WHERE ${unread}`).bind(at - UNREAD_LIFETIME_MS),
+    // A robots.txt older than its day is never looked at again.
+    db.prepare("DELETE FROM robots WHERE read_at <= ?").bind(at - ROBOTS_LIFETIME_MS),
   ]);
   const { results } = await db
     .prepare(

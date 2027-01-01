@@ -263,6 +263,12 @@ describe("a store's alarm", () => {
       db
         .prepare(
           `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at,
+             updated_at) VALUES (?, ?, ?, 'snapshot', '', 'queued', 1, ?, ?)`,
+        )
+        .bind(crypto.randomUUID(), alice.id, deleted, at - DAY, at - DAY),
+      db
+        .prepare(
+          `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at,
              updated_at, again_at, again, unrendered_at)
            VALUES (?, ?, ?, 'connect', 'waits-for-rendering', 'failed', 1, ?, ?, ?, 1, ?)`,
         )

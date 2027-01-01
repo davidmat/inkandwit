@@ -18,6 +18,7 @@ import {
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, type QuoteSelection, startProcessing } from "./actions";
 import { Activities, type ActivityDraft } from "./activity";
+import { sendOrKeep } from "./again";
 import { Acquisitions } from "./bulletin";
 import { Collections } from "./collections";
 import { askAboutComment } from "./encyclopedia/ask";
@@ -181,9 +182,7 @@ export class AssistantActions {
     if (note === "missing") return { error: `no such ${target.type}` };
     if (note === "exists")
       return { error: "this highlight already has a note; add a note to the item instead" };
-    await this.env.INGEST.send({ stage: "index", userId: this.userId, noteId: note.id }).catch(
-      () => {},
-    );
+    await sendOrKeep(this.env, { stage: "index", userId: this.userId, noteId: note.id });
     return { ok: true, activityId, note };
   }
 

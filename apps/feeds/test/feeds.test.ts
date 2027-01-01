@@ -3,7 +3,7 @@ import type { FeedPageEntry, FeedRecipe } from "@library/schema";
 import { parseFeed } from "@library/sources";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { FeedsService } from "../src";
-import { useWeb } from "../src/page";
+import { MAX_ROBOTS, ROBOTS_LIFETIME_MS, useWeb } from "../src/page";
 import { runDue } from "../src/run";
 import {
   feedById,
@@ -198,6 +198,58 @@ describe("opening a page", () => {
     site["https://b.example/robots.txt"] = () => new Response("", { status: 503 });
     site["https://b.example/news"] = () => html([["/1", "One"]]);
     expect(await service().open("https://b.example/news")).toEqual({ problem: "unreachable" });
+  });
+
+  it("keeps of a long robots.txt what is about this robot, and obeys it (#823)", async () => {
+    const kept = () =>
+      env.DB.prepare("SELECT body FROM robots WHERE origin = 'https://a.example'").first<string>(
+        "body",
+      );
+    const others = "User-agent: other\nDisallow: /a-path-for-another-robot\n".repeat(9_000);
+    expect(others.length).toBeGreaterThan(450_000);
+    site["https://a.example/robots.txt"] = () =>
+      new Response(`${others}User-agent: *\nDisallow: /private\n`);
+    site["https://a.example/news"] = () => html([["/1", "One"]]);
+    expect(await service().open("https://a.example/private")).toEqual({ problem: "robots" });
+    expect(await service().open("https://a.example/news")).toHaveProperty("page");
+    expect((await kept())?.length).toBeLessThan(100);
+
+    // More rules for everybody than are kept: taken to allow nothing, for a day.
+    vi.setSystemTime(T0 + ROBOTS_LIFETIME_MS);
+    const many = Array.from({ length: 2_000 }, (_, i) => `Disallow: /closed-${i}`).join("\n");
+    site["https://a.example/robots.txt"] = () => new Response(`User-agent: *\n${many}`);
+    expect(await service().open("https://a.example/news")).toEqual({ problem: "robots" });
+    expect((await kept())?.length).toBeLessThan(100);
+  });
+
+  it("lets a robots.txt go after its day, and keeps no more sites than it may (#823)", async () => {
+    const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM robots").first<number>("n");
+    await env.DB.prepare(
+      `INSERT INTO robots (origin, body, read_at)
+       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       SELECT 'https://' || i || '.example', '', ?2 - i FROM n`,
+    )
+      .bind(MAX_ROBOTS, T0)
+      .run();
+    for (const name of ["a", "b"]) {
+      site[`https://${name}.example/news`] = () => html([["/1", "One"]]);
+      expect(await service().open(`https://${name}.example/news`)).toHaveProperty("page");
+    }
+    expect(await count()).toBe(MAX_ROBOTS);
+    const gone = await env.DB.prepare("SELECT 1 FROM robots WHERE origin IN (?, ?)")
+      .bind(`https://${MAX_ROBOTS}.example`, `https://${MAX_ROBOTS - 1}.example`)
+      .all();
+    expect(gone.results).toEqual([]);
+
+    // All but the two just read are a day old by now.
+    await runDue(env.DB, T0 + ROBOTS_LIFETIME_MS - 1);
+    expect(await count()).toBe(2);
+    await runDue(env.DB, T0 + ROBOTS_LIFETIME_MS);
+    expect(await count()).toBe(0);
+  });
+
+  it("tells the size of its database", async () => {
+    expect(await service().size()).toBeGreaterThan(0);
   });
 
   it("asks the robots.txt of the site a page moved to, before the page itself", async () => {

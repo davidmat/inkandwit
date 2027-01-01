@@ -1229,7 +1229,7 @@ export class Library {
    * Marks a stage as failed for good. The item stays usable with what earlier stages produced: a
    * failed snapshot or extraction fails the item, a failed enrichment only its enrichment, and a
    * failed transcript, visual pass or connect stage only its job. One that failed for a `passing`
-   * reason is tried again later (`again.ts`).
+   * reason is tried again later (`again.ts`). An item in Deleted stays as it is.
    */
   async recordFailure(
     itemId: string,
@@ -1240,6 +1240,17 @@ export class Library {
   ): Promise<void> {
     // A stage that finished is not failed by an error that came after it (issue #260).
     if ((await this.jobStatus(itemId, stage, target)) === "done") return;
+    // Nor is one whose item was moved to Deleted meanwhile (decision 1513): it waits, to run from
+    // the start should the item be restored.
+    const waits = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, updated_at = ?1
+         WHERE user_id = ?2 AND item_id = ?3 AND stage = ?4 AND target_id = ?5
+           AND EXISTS (SELECT 1 FROM items WHERE id = ?3 AND user_id = ?2 AND deleted_at IS NOT NULL)`,
+      )
+      .bind(now(), this.userId, itemId, stage, target)
+      .run();
+    if (waits.meta.changes) return;
     // Every caller's failure is kept as a sentence of the app's (decision 1167). The error's own
     // words are logged here, once, since this is a stage's last try.
     const words = error;

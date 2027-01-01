@@ -27,6 +27,20 @@ export function robotsAllow(robots: string, address: string, robot = ROBOT): boo
   return best?.allow ?? true;
 }
 
+/**
+ * What of a robots.txt is about this robot, as a robots.txt of its own: `robotsAllow` says the
+ * same of both. The rest of a file (other robots, sitemaps, comments) can be a hundred times as
+ * long. Null when the rules alone are longer than `most` characters.
+ */
+export function robotsFor(robots: string, most: number, robot = ROBOT): string | null {
+  const groups = readGroups(robots);
+  const rules = groups.get(robot.toLowerCase()) ?? groups.get("*") ?? [];
+  if (!rules.length) return "";
+  const lines = new Set(rules.map(({ allow, path }) => `${allow ? "Allow" : "Disallow"}: ${path}`));
+  const kept = ["User-agent: *", ...lines].join("\n");
+  return kept.length > most ? null : kept;
+}
+
 /** The rules by robot. Groups that name the same robot are one. */
 function readGroups(robots: string): Map<string, Rule[]> {
   const groups = new Map<string, Rule[]>();

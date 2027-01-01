@@ -149,6 +149,11 @@ export function transientXError(error: unknown): boolean {
  */
 export type XObserver = (ms: number, status: number) => Promise<void>;
 
+/** How long X may take to answer, its whole answer read (decision 1515). */
+export const X_TIMEOUT_MS = 30_000;
+/** The same for a file of its compliance check, which can name every kept post. */
+export const X_FILE_TIMEOUT_MS = 2 * 60_000;
+
 /** X's fetch, with a dropped connection or a timeout reported as an `XApiError` of status 0. */
 async function reach(
   fetchImpl: typeof fetch,
@@ -159,7 +164,9 @@ async function reach(
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetchImpl(url, init);
+    const answer = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(X_TIMEOUT_MS) });
+    // Read here, so that an answer that stops halfway is one that did not come.
+    response = new Response((await answer.text()) || null, answer);
   } catch (error) {
     await observe?.(Date.now() - started, 0);
     throw new XApiError(`X API could not be reached: ${(error as Error).message}`, 0);

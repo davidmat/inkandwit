@@ -12,6 +12,7 @@ import {
   pinnedProvider,
   type WorkloadConfig,
 } from "./config.ts";
+import { CallTimedOut } from "./deadline.ts";
 import { parseLooseJson } from "./json.ts";
 import type { Priority, Workload } from "./workloads.ts";
 
@@ -150,6 +151,26 @@ export class Models {
   }
 
   /**
+   * One call to a model. One that outlasted its deadline may still be on the bill, and nobody will
+   * say for how much: it is booked at `most`, as if it had answered in full (decision 1515).
+   */
+  private async ask(
+    model: string,
+    body: unknown,
+    workload: Workload,
+    priority: Priority,
+    most: Usage,
+  ): Promise<unknown> {
+    try {
+      return await this.run(model, body, workload);
+    } catch (error) {
+      if (error instanceof CallTimedOut)
+        await this.gate.record(workload, priority, most, costMicroEur(this.config, workload, most));
+      throw error;
+    }
+  }
+
+  /**
    * The reply's text. A reply with none (filtered, or empty) was still paid for: its tokens are
    * counted before it fails, so a fallback's answer is not the only one on the bill (#265).
    */
@@ -192,7 +213,10 @@ export class Models {
       const override = this.chatModels[workload];
       const body = { messages, max_tokens: options.maxTokens + THINKING_ROOM };
       const ask = async (model: string) => {
-        const reply = await this.run(model, providerBody(model, body), workload);
+        const reply = await this.ask(model, providerBody(model, body), workload, priority, {
+          input: estimateTokens(messages.map((m) => m.content).join("\n")),
+          output: options.maxTokens,
+        });
         return { reply, text: await this.textOrCount(reply, workload, priority, options.whole) };
       };
       let answer: { reply: unknown; text: string };
@@ -244,7 +268,7 @@ export class Models {
     return this.call("describe", priority, async () => {
       const configured = chatModel(this.config, "describe");
       const ask = async (model: string) => {
-        const reply = await this.run(
+        const reply = await this.ask(
           model,
           imageChatBody(
             model,
@@ -254,6 +278,11 @@ export class Models {
             (options.maxTokens ?? DESCRIBE_MAX_TOKENS) + THINKING_ROOM,
           ),
           "describe",
+          priority,
+          {
+            input: estimateTokens(instructions + prompt) + (image ? IMAGE_TOKENS : 0),
+            output: options.maxTokens ?? DESCRIBE_MAX_TOKENS,
+          },
         );
         return { reply, text: await this.textOrCount(reply, "describe", priority) };
       };
@@ -267,8 +296,7 @@ export class Models {
       return {
         result: answer.text.trim(),
         usage: replyUsage(answer.reply) ?? {
-          // About as many tokens as a mid-sized image costs, plus the text.
-          input: estimateTokens(instructions + prompt) + (image ? 1600 : 0),
+          input: estimateTokens(instructions + prompt) + (image ? IMAGE_TOKENS : 0),
           output: estimateTokens(answer.text),
         },
       };
@@ -284,7 +312,10 @@ export class Models {
         answers?: Record<string, RawAnswer>;
         usage?: Record<string, unknown>;
       };
-      const raw = (await this.run(model, body, "decide")) as DecisionReply & {
+      const raw = (await this.ask(model, body, "decide", priority, {
+        input: estimateTokens(state),
+        output: 0,
+      })) as DecisionReply & {
         result?: DecisionReply;
       };
       // Google's Decisions API wraps the answers: `{ state: "Completed", result: { answers } }`.
@@ -342,7 +373,10 @@ export class Models {
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
         },
       };
-      const reply = await this.run(this.chatModels.watch ?? model, body, "watch");
+      const reply = await this.ask(this.chatModels.watch ?? model, body, "watch", priority, {
+        input: estimateTokens(prompt),
+        output: options.maxTokens ?? 0,
+      });
       const text = replyText(reply);
       return {
         result: text,
@@ -373,7 +407,13 @@ export class Models {
         ...(options.language ? { language: options.language } : {}),
         ...(options.prompt ? { initial_prompt: options.prompt } : {}),
       };
-      const reply = (await this.run(this.chatModels.transcribe ?? model, body, "transcribe")) as {
+      const reply = (await this.ask(
+        this.chatModels.transcribe ?? model,
+        body,
+        "transcribe",
+        priority,
+        { input: Math.ceil(audio.byteLength / AUDIO_BYTES_A_SECOND), output: 0 },
+      )) as {
         text?: string;
         vtt?: string;
         segments?: { start?: number; end?: number; text?: string }[];
@@ -412,7 +452,10 @@ export class Models {
     const { model, limit } = this.config.websearch;
     return this.call("websearch", priority, async () => {
       const body = { query, limit: Math.min(options.limit ?? limit, limit) };
-      const reply = (await this.run(model, body, "websearch")) as {
+      const reply = (await this.ask(model, body, "websearch", priority, {
+        input: 1,
+        output: 0,
+      })) as {
         items?: {
           url?: unknown;
           title?: unknown;
@@ -440,7 +483,10 @@ export class Models {
     const { model, protocol, dimensions } = this.config.embed;
     return this.call("embed", priority, async () => {
       const body = protocol === "workers-ai" ? { text: texts } : { input: texts, dimensions };
-      const reply = (await this.run(model, body, "embed")) as {
+      const reply = (await this.ask(model, body, "embed", priority, {
+        input: estimateTokens(texts.join("\n")),
+        output: 0,
+      })) as {
         data?: (number[] | { embedding: number[] })[];
         usage?: { prompt_tokens?: number; total_tokens?: number };
       };
@@ -462,6 +508,10 @@ export class Models {
  * off, or never comes (decision 1018).
  */
 export const THINKING_ROOM = 4_000;
+/** About what a mid-sized image costs. */
+const IMAGE_TOKENS = 1600;
+/** Sound at 128 kbit/s, for how long a piece was when no model said. */
+const AUDIO_BYTES_A_SECOND = 16_000;
 /** Tokens the description of a picture may take. */
 export const DESCRIBE_MAX_TOKENS = 400;
 /** Tokens a repaired article may take: about twelve thousand words. */

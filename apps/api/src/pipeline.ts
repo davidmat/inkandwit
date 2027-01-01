@@ -764,12 +764,15 @@ export async function stalledStages(
   // not stalled while the transcript is still queued or running (issue #260). A transcript of
   // something in a body holds it back only this long: the summary is written again with it.
   const { results } = await env.DB.prepare(
-    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
-     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
-       AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
+    // A stage whose item is in Deleted is not stalled either: no run of it does anything. Its job
+    // stays as it is, so the first sweep after the item is restored finds it (decision 1513).
+    `SELECT j.user_id, j.item_id, j.stage, j.target_id, j.attempts FROM jobs j
+     CROSS JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+     WHERE j.status IN ('queued', 'running') AND j.updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
+       AND NOT (j.stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
          AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.target_id = ''
          AND t.status IN ('queued', 'running')))
-     ORDER BY updated_at LIMIT ?`,
+     ORDER BY j.updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();

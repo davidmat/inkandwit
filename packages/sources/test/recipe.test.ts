@@ -8,6 +8,7 @@ import {
   type Recipe,
   readRecipe,
   robotsAllow,
+  robotsFor,
   runRecipe,
   writeAtom,
   writeJsonFeed,
@@ -228,6 +229,26 @@ describe("writing the feed", () => {
 });
 
 describe("robots.txt", () => {
+  it("is kept as the rules for this robot alone, which say the same", () => {
+    const at = (path: string) => `https://a.example${path}`;
+    const others = Array.from(
+      { length: 20_000 },
+      (_, i) => `User-agent: bot-${i}\nDisallow: /${i}\n`,
+    ).join("");
+    const all = `${others}User-agent: *\nDisallow: /a # a note\nAllow: /a/b\nDisallow: /*.php$\nDisallow: /%7Ejo\nDisallow: /a\nSitemap: https://a.example/s.xml\n`;
+    const kept = robotsFor(all, 1_000) as string;
+    expect(kept.length).toBeLessThan(100);
+    for (const path of ["/", "/a", "/a/b", "/x.php", "/x.php?a=1", "/~jo", "/7", "/b"])
+      expect(robotsAllow(kept, at(path)), path).toBe(robotsAllow(all, at(path)));
+    // A group of its own goes before the one for everybody, and keeps doing so.
+    const own = robotsFor(`${all}\nUser-agent: LibraryBot\nDisallow: /b\n`, 1_000) as string;
+    expect(robotsAllow(own, at("/a"))).toBe(true);
+    expect(robotsAllow(own, at("/b"))).toBe(false);
+    expect(robotsFor("User-agent: LibraryBot\nDisallow:\n", 1_000)).toBe("");
+    // Rules that do not fit are no rules to keep half of.
+    expect(robotsFor(all, 20)).toBeNull();
+  });
+
   const at = (path: string) => `https://example.com${path}`;
   it("follows the group that names the robot, else the one for all", () => {
     const robots =
