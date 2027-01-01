@@ -21,6 +21,8 @@ import {
   SendInvite,
   SignInOffer,
   SignInWays,
+  SignUpAnswer,
+  SignUpRequest,
 } from "./account";
 import {
   AcquisitionQuery,
@@ -358,6 +360,17 @@ export const CONTRACT: Operation[] = [
     auth: false,
     body: RecoverRequest,
     response: RecoverAnswer,
+    status: 202,
+  }),
+  op({
+    id: "signUp",
+    method: "post",
+    path: "/auth/sign-up",
+    summary:
+      "Asks for a link that makes an account for this address, while sign-up is open; the answer is the same for every address",
+    auth: false,
+    body: SignUpRequest,
+    response: SignUpAnswer,
     status: 202,
   }),
   op({

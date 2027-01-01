@@ -72,6 +72,7 @@ describe("bindings", () => {
       "0073_report_marks.sql",
       "0074_store_moves.sql",
       "0075_stat_groups.sql",
+      "0076_sign_up.sql",
     ]);
   });
 

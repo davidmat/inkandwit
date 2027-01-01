@@ -17,6 +17,7 @@ import { setRequestsOpen } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
+import { setSignUp } from "../src/sign-up";
 import { askMove } from "../src/store/moves";
 import { createUser, queued, testEnv } from "./helpers";
 
@@ -120,6 +121,17 @@ describe("the value before a change, in the audit log", () => {
     const open = (to: boolean) => (db: D1Database) => setRequestsOpen(db, actor, to);
     const log = await both("requests.set", open(false), open(true));
     expect(log[0]?.before).toEqual({ open: true });
+  });
+
+  it("holds for open sign-up, with every figure", async () => {
+    const clear = () =>
+      env.DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'sign_up_%'").run();
+    await clear();
+    const set = (open: boolean, aDay: number) => (db: D1Database) =>
+      setSignUp(db, actor, { open, aDay, ceiling: 7, allowanceEur: 0.5 });
+    const log = await both("sign-up.set", set(true, 5), set(false, 6));
+    expect(log[0]?.before).toEqual({ open: false, aDay: 20, ceiling: 50, allowanceEur: 1 });
+    await clear();
   });
 
   it("holds for signing in with Google", async () => {

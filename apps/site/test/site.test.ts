@@ -181,8 +181,8 @@ describe("built pages", () => {
     expect(fields).toEqual(["email", "words", "website"]);
     expect(text).toMatch(/<input[^>]*name="email"[^>]*required/);
     expect(text).toMatch(/<input[^>]*name="words"[^>]*maxlength="200"/);
-    // The cover and the closing both lead to it.
-    expect(text.match(/href="#ask"/g)).toHaveLength(2);
+    // The cover, the band and the closing lead to making an account, which comes first.
+    expect(text.match(/href="https:\/\/members\.inkandwit\.app\/sign-up"/g)).toHaveLength(3);
     expect(text).toContain('id="ask"');
     for (const page of PAGES.filter((name) => name !== "index.html"))
       expect(html(page), page).not.toMatch(/<form|<input/);
@@ -471,10 +471,8 @@ describe("the request slip in a browser", () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     try {
-      await page.goto(`${originOf(site)}/`);
-      // The cover's link leads to the slip.
-      await page.getByRole("link", { name: "Ask for one" }).first().click();
-      expect(new URL(page.url()).hash).toBe("#ask");
+      // Where the support page and the answers lead for it.
+      await page.goto(`${originOf(site)}/#ask`);
       // A person meets two fields. The third is not shown and is not reached by Tab.
       expect(await page.locator("#request-website").isVisible()).toBe(false);
       await page.getByLabel("Your e-mail address").fill("ada@example.test");

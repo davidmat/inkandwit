@@ -125,7 +125,7 @@ export async function listRequests(db: D1Database, at = now()): Promise<InviteRe
       `SELECT r.id, r.email, r.words, r.created_at,
          EXISTS (SELECT 1 FROM users u WHERE u.email = r.email AND u.${CONFIRMED}) AS member,
          EXISTS (SELECT 1 FROM invites i WHERE i.email = r.email
-                   AND i.user_id IS NULL AND i.used_at IS NULL AND i.revoked_at IS NULL
+                   AND i.user_id IS NULL AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.signup = 0
                    AND i.expires_at > ?) AS invited
        FROM invite_requests r ORDER BY r.created_at, r.id LIMIT ?`,
     )

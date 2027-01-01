@@ -12,6 +12,7 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 | Notifications work, or are not shown | 2.1 | Built: they are not shown until the environment can send them; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
 | Version 1.0, looked at on an iPad too | 2.1 | Built |
 | A user name and a password with which a reviewer gets in | 2.1(a) | Built ([#659](https://github.com/davidmat/inkandwit/issues/659)). The owner opens it just before sending a version in ([The way in for the reviewer](#the-way-in-for-the-reviewer)) |
+| Anybody can make an account, within limits | | Built ([#685](https://github.com/davidmat/inkandwit/issues/685), decision 1254). The owner opens it in the portal, under Sign-up, before the app is sent in: the listing says that one can |
 | A public name and an address to write to | 1.5 | The owner's ([Privacy records](privacy-records.md#to-be-confirmed)) |
 | The walk through the app on a phone | 2.1(a) | The owner's ([The acceptance walk](apple-app.md#the-acceptance-walk)) |
 | The answer on being a trader in the European Union | | The owner's, in App Store Connect under Business. Selling anything makes a yes likely, and Apple then shows an address, a phone number and an e-mail address beside the app |
@@ -21,7 +22,7 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 1. Run the workflow [TestFlight](operations.md#testflight) from `main` for production's app, and try that version on a phone.
 2. In [App Store Connect](https://appstoreconnect.apple.com/apps/6854380433/distribution), on the version's page, choose that same build (decision 1251), and check the listing against this page.
 3. Set **Version Release** to manual, so that an approved version waits for the owner.
-4. Open the way in for the reviewer, if it is not open, and put the user name and the password under **App Review Information**.
+4. Open [sign-up](accounts.md#sign-up) in the portal, if it is closed. Open the way in for the reviewer, if it is not open, and put the user name and the password under **App Review Information**.
 5. The owner presses **Add for Review** and then **Submit**. No workflow and no Claude session does.
 
 ## The way in for the reviewer
@@ -69,7 +70,7 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 > YOURS ALONE
 > Your library is private. There are no ads and no tracking, and you can take everything with you or delete it at any time.
 >
-> Ink & Wit is by invitation: you need an account to use the app, and can ask for an invitation at inkandwit.app. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
+> Ink & Wit is free. You need an account to use the app, and make one with your e-mail address. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
 
 **Keywords** (100 bytes at most):
 
@@ -85,7 +86,7 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 **Price:** free, with no in-app purchase (decision 1253). Anything digital sold in the app later goes through Apple's in-app purchase (3.1.1).
 
-**Screenshots:** at least one at 1206 by 2622 pixels, which Apple requires, and the same at 1320 by 2868; ten at most of each, without transparency. They show the app in use (2.3.3), on content nobody else owns (2.3.9). In this order: Reading, an article with a highlight, Feeds, the Bulletin, a page of the Encyclopedia, a PDF, the share sheet. They are in `apps/apple/screenshots/store/`, in `medium` and `large`, drawn on made-up works by the workflow "iPhone app" ([The iPhone app](apple-app.md)).
+**Screenshots:** at least one at 1206 by 2622 pixels, which Apple requires, and the same at 1320 by 2868; ten at most of each, without transparency. They show the app in use (2.3.3), on content nobody else owns (2.3.9). In this order: Reading, an article with a highlight, Feeds, the Bulletin, a page of the Encyclopedia, the membership card. They are in `apps/apple/screenshots/store/`, in `medium` and `large`, drawn on made-up works by the workflow "iPhone app" ([The iPhone app](apple-app.md)).
 
 ## App privacy
 
@@ -113,7 +114,7 @@ The terms ask for 18 or older, so under **Additional Information** choose **Over
 
 The user name and the password go in their own fields, never on this page. The text for **Notes**:
 
-> Ink & Wit is a personal reading library. Accounts are by invitation, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
+> Ink & Wit is a personal reading library. Anybody can make an account from the sign-in page with an e-mail address, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
 >
 > What to try: open an article in Reading and select words to highlight them; share a page from Safari to Ink & Wit; read an entry in Feeds; open the Librarian for the Bulletin, Chat and the Encyclopedia.
 >

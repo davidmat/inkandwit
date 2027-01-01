@@ -511,6 +511,10 @@ const CALLS: Record<
   ways: (api, token) => api.ways(token),
   // Off, which every environment can be set to: on needs a Google client.
   setGoogle: (api, token) => api.setGoogle(token, false),
+  signUp: (api, token) => api.signUp(token),
+  // Closed, as it is anyway: the test files share one database.
+  setSignUp: (api, token) =>
+    api.setSignUp(token, { open: false, ceiling: 50, aDay: 20, allowanceEur: 1 }),
   review: (api, token) => api.review(token),
   openReview: (api, token) => api.openReview(token),
   closeReview: (api, token) => api.closeReview(token),
@@ -730,6 +734,7 @@ describe("the audit log", () => {
       "invites",
       "requests",
       "ways",
+      "signUp",
       "review",
       "jobs",
       "stores",

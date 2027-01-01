@@ -56,6 +56,7 @@ export type Section =
   | "shared"
   | "stores"
   | "app-review"
+  | "sign-up"
   | "models"
   | "jobs"
   | "audit";
@@ -113,6 +114,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/members", "Members", "members")}
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
+            {nav("/sign-up", "Sign-up", "sign-up")}
             {nav("/app-review", "App review", "app-review")}
             {nav("/reports", "Reports", "reports")}
             {nav("/data-requests", "Data requests", "data-requests")}
@@ -174,6 +176,7 @@ const ACTIONS: Record<string, string> = {
   "request.decline": "Declined a request",
   "requests.set": "Opened or closed the request form",
   "ways.google": "Turned signing in with Google on or off",
+  "sign-up.set": "Opened, closed or limited sign-up",
   "review.open": "Opened the way in for Apple's reviewer",
   "review.password": "Gave Apple's reviewer a new password",
   "review.close": "Closed the way in for Apple's reviewer",
@@ -276,8 +279,11 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
       <div class="card stat">
         <b>{overview.openInvites}</b>
         {overview.openInvites === 1 ? "invite" : "invites"} still open, room for{" "}
-        {Math.max(0, overview.memberCeiling - overview.members - overview.openInvites)} more under
-        the ceiling of {overview.memberCeiling}
+        {Math.max(
+          0,
+          overview.memberCeiling - (overview.members - overview.signedUp) - overview.openInvites,
+        )}{" "}
+        more under the ceiling of {overview.memberCeiling}
         <a href="/invites">Invites</a>
       </div>
       {overview.waitingRequests ? (

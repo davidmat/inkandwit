@@ -8,7 +8,7 @@
  * Nothing here returns anything from a library: no title, address, site name, text or search word
  * (decision 763). A test puts a canary into a library and reads every answer for it.
  */
-import type { FairUse, MemberLimits } from "./account";
+import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobState } from "./jobs";
@@ -556,6 +556,14 @@ export interface ReportCopy {
   bytes: ArrayBuffer;
 }
 
+/** Open sign-up (decision 1254): the settings, and what came of it. */
+export interface PortalSignUp {
+  settings: SignUpSettings;
+  /** Accounts made this way, those on their way out included. */
+  accounts: number;
+  /** Messages sent in the last 24 hours. */
+  sentToday: number;
+}
 /** The demo account with a password, for whoever reviews the iPhone app at Apple. */
 export type PortalReview = { open: false } | { open: true; username: string; openedAt: number };
 export interface ReviewOpened {
@@ -582,6 +590,8 @@ export interface PortalSharedWork {
 export interface PortalOverview {
   /** Accounts that are not leaving: open and paused ones. */
   members: number;
+  /** Those of them that came by open sign-up: they have a ceiling of their own. */
+  signedUp: number;
   admins: number;
   /** Paused accounts, and accounts on their way out. */
   paused: number;
@@ -746,6 +756,10 @@ export interface AdminApi {
    */
   setGoogle(token: string, on: boolean): Promise<Answer<PortalWays | Failed>>;
 
+  /** Whether anybody can make an account, and the limits that hold (decision 1254). */
+  signUp(token: string): Promise<Answer<PortalSignUp>>;
+  /** Sets them. The input is a `SignUpSettings`. */
+  setSignUp(token: string, input: unknown): Promise<Answer<SignUpSettings | Failed>>;
   /** Whether the App Store's reviewer has a way in (decision 1252). */
   review(token: string): Promise<Answer<PortalReview>>;
   /** Opens it, or gives it a new password while it is open. The answer has the password, once. */
@@ -863,6 +877,8 @@ export const ADMIN_API_METHODS = [
   "setRequestsOpen",
   "ways",
   "setGoogle",
+  "signUp",
+  "setSignUp",
   "review",
   "openReview",
   "closeReview",

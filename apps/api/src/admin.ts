@@ -289,11 +289,12 @@ function invite(row: InviteRow): Invite {
 
 /**
  * An invite as the admin sees it. A link back into an account (`recovery`, decision 813) is not
- * one: the admin neither sees who asked for a way back in nor can withdraw it.
+ * one: the admin neither sees who asked for a way back in nor can withdraw it. Nor is a link of
+ * open sign-up (`signup`, decision 1254), which nobody sent.
  */
 export async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
   const row = await db
-    .prepare(`${INVITE_ROWS} WHERE i.id = ? AND i.recovery = 0`)
+    .prepare(`${INVITE_ROWS} WHERE i.id = ? AND i.recovery = 0 AND i.signup = 0`)
     .bind(id)
     .first<InviteRow>();
   return row ? invite(row) : null;
@@ -302,7 +303,9 @@ export async function inviteById(db: D1Database, id: string): Promise<Invite | n
 /** Every invite, newest first. Tokens are never stored, so no link can be listed. */
 export async function listInvites(db: D1Database): Promise<InviteList> {
   const { results } = await db
-    .prepare(`${INVITE_ROWS} WHERE i.recovery = 0 ORDER BY i.created_at DESC, i.id LIMIT 200`)
+    .prepare(
+      `${INVITE_ROWS} WHERE i.recovery = 0 AND i.signup = 0 ORDER BY i.created_at DESC, i.id LIMIT 200`,
+    )
     .all<InviteRow>();
   return { invites: results.map(invite) };
 }

@@ -1,10 +1,10 @@
 # Getting started
 
-A guide for a member with an invitation. It takes you from the invitation link to saving from every device you use. What each part of the app does is in the [product spec](product-spec.md); this page is only about getting set up.
+A guide for a new member. It takes you from making your account to saving from every device you use. What each part of the app does is in the [product spec](product-spec.md); this page is only about getting set up.
 
 ## 1. Sign in
 
-Membership is by invitation. If you have none, ask for one at the end of `https://inkandwit.app`; the answer, when it is yes, is the same message. Open the link in the message you were sent, type your name and create a passkey, or choose **Continue with Google** where the page offers it. Ink & Wit has no password of its own. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
+Choose **Create an account** on the sign-in card and type your e-mail address: a message with a link is sent to it, which works once, for an hour. If you were invited, you have such a message already. Where the sign-in card does not offer it, new accounts are closed for now, and you can ask for an invitation at the end of `https://inkandwit.app`. Open the link in the message you were sent, type your name and create a passkey, or choose **Continue with Google** where the page offers it. Ink & Wit has no password of its own. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
 
 After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**, or **Continue with Google** if that is how you made your account or you added a Google account in Membership. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
 
@@ -79,7 +79,7 @@ Claude, ChatGPT and other assistants can search and add to your library through 
 
 ## Invite someone
 
-You have a few invitations to give. Under **Invitations** in Membership, type a person's e-mail address: they get a message with a link that works once, for 14 days. An invitation you withdraw, or that expires, comes back to you. [Accounts, invites and passkeys](accounts.md) has the details.
+If you were invited yourself, you have a few invitations to give. Under **Invitations** in Membership, type a person's e-mail address: they get a message with a link that works once, for 14 days. An invitation you withdraw, or that expires, comes back to you. [Accounts, invites and passkeys](accounts.md) has the details.
 
 ## Leaving
 

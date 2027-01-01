@@ -243,6 +243,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks for a link that makes an account for this address, while sign-up is open; the answer is the same for every address */
+        post: operations["signUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/ways": {
         parameters: {
             query?: never;
@@ -3234,6 +3251,8 @@ export interface components {
         };
         InviteLink: {
             account: string | null;
+            /** @constant */
+            signUp?: true;
         };
         InviteLinkRequest: {
             token: string;
@@ -4024,6 +4043,7 @@ export interface components {
         SignInOffer: {
             google: boolean;
             password: boolean;
+            signUp: boolean;
         };
         SignInQuery: {
             /** @constant */
@@ -4037,6 +4057,19 @@ export interface components {
             googleOffered: boolean;
             /** @enum {string} */
             check: "passkey" | "google";
+        };
+        SignUpAnswer: {
+            /** @constant */
+            ok: true;
+        };
+        SignUpRequest: {
+            email: components["schemas"]["EmailAddress"];
+        };
+        SignUpSettings: {
+            open: boolean;
+            ceiling: number;
+            aDay: number;
+            allowanceEur: number;
         };
         Source: {
             id: string;
@@ -4725,6 +4758,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecoverAnswer"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    signUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpAnswer"];
                 };
             };
             /** @description The request failed; `error` says why. */
