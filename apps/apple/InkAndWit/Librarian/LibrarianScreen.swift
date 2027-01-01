@@ -23,7 +23,7 @@ struct LibrarianScreen: View {
             }
             .onPaper()
             .navigationTitle("Librarian")
-            .tabTitle()
+            .tabTitle(hasSwitch: true)
             .toolbar { LibraryToolbar() }
             .keys(keys)
             .libraryPlaces()

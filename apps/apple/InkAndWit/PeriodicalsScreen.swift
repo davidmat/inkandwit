@@ -166,7 +166,7 @@ struct PeriodicalsScreen: View {
             .reportsBars()
             .switchBar { if !model.sources.isEmpty { views } }
             .navigationTitle("Feeds")
-            .tabTitle()
+            .tabTitle(hasSwitch: true)
             .searchable(text: $words, prompt: "Titles and sources")
             .toolbar {
                 if !model.sources.isEmpty {
@@ -408,7 +408,7 @@ struct PeriodicalsScreen: View {
             EntryRow(
                 entry: entry, source: model.source(of: entry), isInSource: model.only != nil)
         }
-        .paperRow()
+        .openRow(entry.id)
         .swipeActions(edge: .leading) { readButton(entry).tint(Ink.action.color) }
         .swipeActions(edge: .trailing) {
             if !entry.isSaved { saveButton(entry).tint(Ink.inkMuted.color) }

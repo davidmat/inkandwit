@@ -281,7 +281,7 @@ private struct PageSheet<Content: View>: View {
                 Button("Close", systemImage: "xmark", role: .close) {
                     if isUnsaved { asksToDiscard = true } else { dismiss() }
                 }
-                .barSign()
+                .barSign().keyboardShortcut(.cancelAction)
                 .confirmationDialog(
                     "What you wrote is not kept.", isPresented: $asksToDiscard,
                     titleVisibility: .visible

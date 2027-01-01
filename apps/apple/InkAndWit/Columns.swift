@@ -104,6 +104,23 @@ struct PlaceLink<Label: View>: View {
     }
 }
 
+extension View {
+    /// A row on paper, which says by its ground that its text is the one open beside the list.
+    func openRow(_ id: String) -> some View { modifier(OpenRow(id: id)) }
+}
+
+private struct OpenRow: ViewModifier {
+    let id: String
+    @Environment(AppModel.self) private var app
+    @Environment(\.opensBeside) private var opensBeside
+    @Environment(\.hasRoom) private var hasRoom
+
+    func body(content: Content) -> some View {
+        let isOpen = hasRoom && opensBeside.map { app.standing.shown(on: $0.tab) == id } ?? false
+        content.listRowBackground(isOpen ? Ink.tint.color : Color.clear)
+    }
+}
+
 /// A row of a list that leads to a place. Beside a text it is chosen, which the list does itself.
 struct PlaceRow<Label: View>: View {
     let place: LibraryPlace

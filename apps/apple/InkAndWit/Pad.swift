@@ -48,8 +48,11 @@ extension View {
     }
 
     /// The title of a tab's first page: beside what the list offers, and on a line of its own where the
-    /// tabs are at the top too, which leave no room for it.
-    func tabTitle(isInline: Bool = false) -> some View { modifier(TabTitle(isInline: isInline)) }
+    /// tabs are at the top too, which leave it no room. Not over a switch (`switchBar`): the hard edge
+    /// over the switch would lie over such a title too.
+    func tabTitle(isInline: Bool = false, hasSwitch: Bool = false) -> some View {
+        modifier(TabTitle(isInline: isInline, hasSwitch: hasSwitch))
+    }
 
     /// The title of a page that is in the account's sheet and in the sidebar.
     func placeTitle() -> some View { modifier(PlaceTitle()) }
@@ -124,10 +127,11 @@ private struct ReadableRows: ViewModifier {
 
 private struct TabTitle: ViewModifier {
     let isInline: Bool
+    let hasSwitch: Bool
     @Environment(\.hasRoom) private var hasRoom
 
     func body(content: Content) -> some View {
-        content.toolbarTitleDisplayMode(isInline ? .inline : hasRoom ? .large : .inlineLarge)
+        content.toolbarTitleDisplayMode(isInline ? .inline : hasRoom && !hasSwitch ? .large : .inlineLarge)
     }
 }
 

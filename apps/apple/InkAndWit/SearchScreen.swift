@@ -65,6 +65,8 @@ struct SearchScreen: View {
                 if now > 0, before != now || !wasAsked { isTyping = true }
                 wasAsked = true
             }
+            // A search that is left while its field is typed in would keep the tabs away from the others.
+            .onChange(of: app.standing.tab) { _, tab in if tab != .search { isTyping = false } }
             .onSubmit(of: .search) { model.remember(app.library) }
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }

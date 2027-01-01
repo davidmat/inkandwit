@@ -165,7 +165,7 @@ struct LibraryScreen: View {
         list
             .reportsBars()
             .navigationTitle(title)
-            .tabTitle(isInline: picked != nil)
+            .tabTitle(isInline: picked != nil, hasSwitch: shelves.count > 1)
             .toolbar {
                 if picked == nil {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -480,7 +480,7 @@ struct ShelfList: View {
         }
         // A press picks the row then, and opens nothing.
         .navigationLinkIndicatorVisibility(picked == nil ? .automatic : .hidden)
-        .paperRow()
+        .openRow(item.id)
         .topLine(item.id != model.items.first?.id)
         .endLine(item.id != model.items.last?.id || model.hasMore)
         .swipeActions(edge: .leading) {
