@@ -1,6 +1,17 @@
 import { platformVideo, platformVideoPage } from "@library/schema/urls";
 import { parseHTML } from "linkedom";
-import { codeLanguage, codeText } from "./blocks";
+import {
+  carryPlaces,
+  codeLanguage,
+  codeText,
+  isHiddenByStyle,
+  LATE,
+  LATE_SETS,
+  mathLatex,
+  pictureAddress,
+  placeOf,
+  writeTicks,
+} from "./blocks";
 import { EMBEDDED, embeddedBlock, standInForEmbedded } from "./embedded";
 import { codeOfFile, normaliseEmbeds } from "./embeds";
 
@@ -8,7 +19,69 @@ import { codeOfFile, normaliseEmbeds } from "./embeds";
 export function parseDocument(html: string): Document {
   const { document } = parseHTML(html);
   flattenShadowRoots(document);
+  limitDepth(document);
   return document as unknown as Document;
+}
+
+/** How deep a page's elements are read: the deepest page of the corpus has 43 levels. */
+const MAX_DEPTH = 80;
+
+/** Boxes that say nothing of what they hold. */
+const PLAIN_BOX = new Set(["DIV", "SPAN", "SECTION", "ARTICLE", "FONT", "CENTER"]);
+
+/**
+ * Keeps a page's elements from standing too deep in one another: everything after this walks the
+ * tree by calling itself, and asks at each level for what is below it. A box that holds only
+ * another box goes, and past `MAX_DEPTH` an element gives way to what it holds. Each element is
+ * moved once.
+ */
+export function limitDepth(document: Document): void {
+  const root = document.documentElement;
+  if (!root || !isDeeper(root, MAX_DEPTH)) return;
+  for (const box of Array.from(
+    root.querySelectorAll("div, span, section, article, font, center"),
+  )) {
+    const only = onlyChild(box);
+    // One with a name of its own is looked for by it.
+    if (only && PLAIN_BOX.has(only.tagName) && !box.id) box.replaceWith(only);
+  }
+  const waiting: [Element, number][] = [[root, 0]];
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const [el, depth] = next;
+    const inside = Array.from(el.children);
+    if (depth <= MAX_DEPTH || !inside.length || !el.parentElement) {
+      for (const child of inside) waiting.push([child, depth + 1]);
+      continue;
+    }
+    // A drawing without its structure is another drawing.
+    if (el.tagName.toLowerCase() === "svg") {
+      el.remove();
+      continue;
+    }
+    el.replaceWith(...Array.from(el.childNodes));
+    for (const child of inside) waiting.push([child, depth]);
+  }
+}
+
+function isDeeper(root: Element, most: number): boolean {
+  let level = [root];
+  for (let depth = 0; level.length; depth++) {
+    if (depth > most) return true;
+    level = level.flatMap((el) => Array.from(el.children));
+  }
+  return false;
+}
+
+/** The one element in a box without words of its own, if that is all it holds. */
+function onlyChild(box: Element): Element | null {
+  let only: Element | null = null;
+  for (let node = box.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 3 && node.textContent?.trim()) return null;
+    if (node.nodeType !== 1) continue;
+    if (only) return null;
+    only = node as Element;
+  }
+  return only;
 }
 
 /**
@@ -97,12 +170,58 @@ export function normaliseMermaid(document: Document): void {
   }
 }
 
+/** Tables that hold a listing: Pygments, Rouge, Chroma, highlight.js's plugin, SyntaxHighlighter. */
+const CODE_TABLES =
+  "table.highlighttable, table.rouge-table, table.lntable, table.hljs-ln, .syntaxhighlighter table";
+
+/** Turns a listing set as a table, a column of numbers beside the code, into the code alone. */
+function normaliseCodeTables(document: Document): void {
+  // A listing's file name stands in the box an extractor takes for the code: it goes before it.
+  for (const name of Array.from(document.querySelectorAll(".highlight .filename"))) {
+    const box = name.closest(".highlight");
+    if (!box?.querySelector("pre") || name.closest("pre")) continue;
+    const label = document.createElement("p");
+    label.textContent = name.textContent;
+    const row = name.closest("tr");
+    (row && !row.querySelector("pre") ? row : name).remove();
+    (box.closest("table") ?? box).before(label);
+  }
+  for (const table of Array.from(document.querySelectorAll(CODE_TABLES))) {
+    if (!table.isConnected) continue;
+    const rows = Array.from(table.querySelectorAll("tr"));
+    const cells = rows.flatMap((row) => {
+      const all = Array.from(row.children).filter((cell) => /^T[DH]$/.test(cell.tagName));
+      return (
+        all.find((cell) =>
+          /(?:^|\s)(?:code|rouge-code|hljs-ln-code)(?:\s|$)/.test(cell.className),
+        ) ??
+        all.at(-1) ??
+        []
+      );
+    });
+    const pre = document.createElement("pre");
+    const language = [...cells.flatMap((cell) => cell.querySelector("pre") ?? []), table]
+      .map(codeLanguage)
+      .find(Boolean);
+    if (language) pre.setAttribute("data-lang", language);
+    pre.textContent = cells.map(codeText).join("\n");
+    // A table in a `<pre>` (Rouge, highlight.js) is all that one holds.
+    const outer = table.parentElement?.closest("pre");
+    if (outer && !language) {
+      const named = codeLanguage(outer);
+      if (named) pre.setAttribute("data-lang", named);
+    }
+    (outer ?? table).replaceWith(pre);
+  }
+}
+
 /**
  * Replaces every code block's markup with its plain text and an explicit language class, so that
  * no extractor can drop highlighted tokens or re-guess the language.
  */
 export function normaliseCodeBlocks(document: Document): void {
   normaliseMermaid(document);
+  normaliseCodeTables(document);
   // CodeMirror editors (interactive examples) hold code as one element per line.
   for (const content of Array.from(document.querySelectorAll(".cm-content"))) {
     const lines = Array.from(content.querySelectorAll(".cm-line")).map(
@@ -349,21 +468,74 @@ const CALLOUTS = '[role="note"], [data-container="alert"], .ghd-alert';
  * target is itself an inline reference mark, lose their href: the text keeps its mark.
  */
 export function normaliseFootnoteBacklinks(document: Document): void {
+  const byId = new Map<string, Element>();
+  for (const el of Array.from(document.querySelectorAll("[id]")))
+    if (!byId.has(el.id)) byId.set(el.id, el);
+  const back = new Set<Element>();
   for (const link of Array.from(document.querySelectorAll('a[href^="#"]'))) {
-    const id = decodedFragment(link.getAttribute("href") ?? "");
-    const target = id ? document.getElementById(id) : null;
-    if (target && /^(?:a|sup)$/i.test(target.tagName)) link.removeAttribute("href");
+    const target = byId.get(placeOf(link.getAttribute("href") ?? ""));
+    if (target && /^(?:a|sup)$/i.test(target.tagName)) back.add(link);
+  }
+  carryPlaces(document, back);
+}
+
+/** What a page or its script already gives a formula's source for, which Defuddle reads. */
+const SOURCED =
+  ".MathJax, .MathJax_Display, .MathJax_Preview, mjx-container, .katex, .mwe-math-element";
+
+/**
+ * Writes the source of a formula set in MathML alone where Defuddle looks for it. Without one it
+ * keeps the formula's letters and drops its structure.
+ */
+export function normaliseMath(document: Document): void {
+  for (const math of Array.from(document.querySelectorAll("math"))) {
+    if (math.hasAttribute("data-latex") || math.hasAttribute("data-mw")) continue;
+    if (math.querySelector('annotation[encoding="application/x-tex"]') || math.closest(SOURCED))
+      continue;
+    if (math.parentElement?.querySelector('script[type^="math/tex"]')) continue;
+    const latex = mathLatex(math);
+    if (latex) math.setAttribute("data-latex", latex);
   }
 }
 
-/** A `#fragment` link's target id; one with a stray `%` (`#50%-off`) is taken as written. */
-function decodedFragment(href: string): string {
-  const raw = href.slice(1);
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
+/**
+ * Gives every picture the one address it is kept under, so no extractor takes the placeholder or
+ * the smallest of several, and gives AMP's pictures and WordPress's captions their plain elements.
+ */
+export function normalisePictures(document: Document, url: string): void {
+  for (const amp of Array.from(document.querySelectorAll("amp-img"))) {
+    const img = document.createElement("img");
+    for (const name of ["src", "srcset", "alt", "width", "height", "id"]) {
+      const value = amp.getAttribute(name);
+      if (value !== null) img.setAttribute(name, value);
+    }
+    amp.replaceWith(img);
   }
+  for (const box of Array.from(document.querySelectorAll("div.wp-caption"))) {
+    const words = box.querySelector(".wp-caption-text");
+    if (!words || !box.querySelector("img") || box.closest("figure")) continue;
+    const figure = document.createElement("figure");
+    const caption = document.createElement("figcaption");
+    caption.append(...Array.from(words.childNodes));
+    words.remove();
+    figure.append(...Array.from(box.childNodes), caption);
+    box.replaceWith(figure);
+  }
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const address = pictureAddress(img, url);
+    if (!address) continue;
+    img.setAttribute("src", address);
+    for (const name of ["srcset", ...LATE, ...LATE_SETS]) img.removeAttribute(name);
+    const picture = img.parentElement;
+    if (picture?.tagName === "PICTURE") picture.replaceWith(img);
+  }
+}
+
+/** Removes what its own style hides and Defuddle does not know as hidden. */
+function removeUnseen(document: Document): void {
+  for (const el of Array.from(document.querySelectorAll("body [style]")))
+    if (isHiddenByStyle(el) && !/display\s*:|visibility\s*:/i.test(el.getAttribute("style") ?? ""))
+      el.remove();
 }
 
 export interface LinkedMedia {
@@ -565,6 +737,10 @@ export function prepareForExtraction(document: Document, url?: string): void {
   normaliseMermaid(document);
   normaliseEmbeds(document);
   standInForEmbedded(document);
+  if (url) normalisePictures(document, url);
+  removeUnseen(document);
+  normaliseMath(document);
+  writeTicks(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);
   normaliseCodeBlocks(document);
