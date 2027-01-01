@@ -3442,6 +3442,7 @@ export interface components {
             job: components["schemas"]["JobName"];
             last: components["schemas"]["JobRun"] | null;
             active: components["schemas"]["JobRun"] | null;
+            recent: components["schemas"]["RunMark"][];
         };
         LeaveRequest: {
             name: string;
@@ -4037,6 +4038,12 @@ export interface components {
         ReviewSignIn: {
             username: string;
             password: string;
+        };
+        RunMark: {
+            at: number;
+            /** @enum {string} */
+            status: "ok" | "failed";
+            ms: number | null;
         };
         SaveRequest: {
             /** Format: uri */
