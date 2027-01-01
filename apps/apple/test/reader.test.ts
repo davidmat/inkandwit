@@ -115,7 +115,7 @@ const said = () => page.evaluate(() => (window as unknown as Bridge).said);
 
 it("says it is ready, and draws the title and the text", async () => {
   expect((await said())[0]).toEqual({ type: "ready" });
-  expect(await page.locator("h1").allTextContents()).toEqual(["The bitter lesson, revisited"]);
+  expect(await page.locator("#head h1").allTextContents()).toEqual(["The bitter lesson, revisited"]);
   expect(await page.locator("#text").textContent()).toContain("general methods");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
