@@ -59,6 +59,18 @@ jobs:
               -only-testing:InkAndWitUITests/ScreensTests/testACollectionIsMadeRenamedAndRemovedInTheList
               -only-testing:InkAndWitUITests/ScreensTests/testAWrongAddressIsSaidAndCleared
               -only-testing:InkAndWitUITests/ScreensTests/testWhatIsFoundHasItsMenuAndGoesWhenDeleted
+          - part: shell and details
+            only: >-
+              --short -only-testing:InkAndWitUITests/ShellUITests
+              -only-testing:InkAndWitUITests/ScreensTests/testDetailsLeadOn
+              -only-testing:InkAndWitUITests/ScreensTests/testASearchIsThereToComeBackTo
+              -only-testing:InkAndWitUITests/ScreensTests/testTheIconsMenuOpensWhereItSays
+              -only-testing:InkAndWitUITests/ScreensTests/testNothingOfATextShowsBehindTheBar
+              -only-testing:InkAndWitUITests/ScreensTests/testTheFirstTextAfterALaunchIsPainted
+              -only-testing:InkAndWitUITests/ScreensTests/testAnArticleIsListenedTo
+              -only-testing:InkAndWitUITests/ScreensTests/testARecordingIsKeptAndStopped
+              -only-testing:InkAndWitUITests/ScreensTests/testAPageIsReportedAndNoLongerShared
+              -only-testing:InkAndWitUITests/ScreensTests/testFeedsAreSearchedAndMarkedFromAnEntryDown
           # What is in no other part, so a new test is run without being named here.
           - part: other moves
             only: >-
@@ -84,6 +96,16 @@ jobs:
               -skip-testing:InkAndWitUITests/ScreensTests/testACollectionIsMadeRenamedAndRemovedInTheList
               -skip-testing:InkAndWitUITests/ScreensTests/testAWrongAddressIsSaidAndCleared
               -skip-testing:InkAndWitUITests/ScreensTests/testWhatIsFoundHasItsMenuAndGoesWhenDeleted
+              -skip-testing:InkAndWitUITests/ShellUITests
+              -skip-testing:InkAndWitUITests/ScreensTests/testDetailsLeadOn
+              -skip-testing:InkAndWitUITests/ScreensTests/testASearchIsThereToComeBackTo
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheIconsMenuOpensWhereItSays
+              -skip-testing:InkAndWitUITests/ScreensTests/testNothingOfATextShowsBehindTheBar
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheFirstTextAfterALaunchIsPainted
+              -skip-testing:InkAndWitUITests/ScreensTests/testAnArticleIsListenedTo
+              -skip-testing:InkAndWitUITests/ScreensTests/testARecordingIsKeptAndStopped
+              -skip-testing:InkAndWitUITests/ScreensTests/testAPageIsReportedAndNoLongerShared
+              -skip-testing:InkAndWitUITests/ScreensTests/testFeedsAreSearchedAndMarkedFromAnEntryDown
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
           - part: screens by day

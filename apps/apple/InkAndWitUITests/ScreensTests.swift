@@ -299,7 +299,9 @@ final class ScreensTests: XCTestCase {
             XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
             app.buttons["Details"].tap()
             XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
-            let tags = text(app, "#scaling")
+            let tags = app.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH 'Tags: ' AND label CONTAINS 'scaling'")
+            ).firstMatch
             show(tags, in: app)
             XCTAssert(tags.exists, "no tags")
             picture("details-topics", dark: dark)
@@ -756,11 +758,12 @@ final class ScreensTests: XCTestCase {
 
     func testASearchIsThereToComeBackTo() {
         let app = open(["-place", "search", "-search", "agents"])
-        let found = app.cells.firstMatch
+        // Not the first row: above what was found stands what the search can be held to.
+        let found = text(app, "built around a model")
         XCTAssert(found.waitForExistence(timeout: 60))
         found.tap()
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
-        // While the article slides in, the first button of a bar can still be one of the search's.
+        // While the page slides in, the first button of a bar can still be one of the search's.
         sleep(2)
         app.navigationBars.buttons.firstMatch.tap()
         let field = app.searchFields.firstMatch
@@ -1098,7 +1101,7 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for (words, sign) in [
-            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose a PDF"),
+            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose PDFs"),
         ] {
             XCUIDevice.shared.press(.home)
             sleep(2)
