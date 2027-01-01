@@ -20,7 +20,8 @@ Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the 
 
 ## From pull request to production
 
-1. **CI** runs on every pull request: "Lint, type-check and test the rest" (Biome, type-check, tests and build of what changed except the web app's tests, the boundary tests and the MCP conformance suite), "Web app tests" on three runners beside it when the web app or a package it uses changed (decision 914), the docs build (which fails on a dead link), and the secret scan. "Lint, type-check and test" passes when the first two did. `main` is protected: a change needs a pull request and a passing "Lint, type-check and test" check.
+1. **CI** runs on every pull request: "Lint, type-check and test the rest" (Biome, and the type-checks, tests, builds and MCP conformance suite that read what changed, except the web app's tests), "Web app tests" on three runners beside it when the web app or a package it uses changed (decision 914), the docs build (which fails on a dead link), and the secret scan. "Lint, type-check and test" passes when the first two did. `main` is protected: a change needs a pull request and a passing "Lint, type-check and test" check.
+   What reads a change is decided task by task (decision 1530). `turbo.json` names every path a task reads outside its own package, so a change to a workflow, a migration or a page of `docs/` runs the tests that hold it to the code, wherever they are. A test that starts to read another part of the repository needs that path there, and `scripts/turbo-inputs.test.ts` fails until it has it. A change to the lockfile, to `turbo.json`, to CI itself or to the corpus runs everything.
 2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
 3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
    - it runs CI again on `main`;
@@ -43,7 +44,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| CI | Every pull request, and inside Deploy | Lint, type-check, tests, build, boundary tests, MCP conformance |
+| CI | Every pull request, and inside Deploy | Lint, type-check, tests, build and MCP conformance: on a pull request what reads the change, inside Deploy everything |
 | Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238), with the allowances in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
 | Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` the feeds in `feed-corpus/capture.txt` and the listing pages in `listing-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md), [Generated feeds](generated-feeds.md#the-listing-corpus)); slugs are plain names and addresses named public hosts (decision 711) |
