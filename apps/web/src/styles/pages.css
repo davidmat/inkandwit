@@ -1,0 +1,458 @@
+/*
+ * What pages are laid out from (Layout.tsx): headers, cards, rows, columns, tiles, tabs, and what
+ * stands where nothing does yet (loading, a failure, an empty place).
+ */
+
+/* Cards: any list of things (items, entries, sources, results, activity). */
+/* A list (decision 294) is quiet rows on hairlines, GoodLinks' way; a card keeps its
+   border without the offset shadow, which belongs to the one focal element of a screen. */
+.cards {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 8px 0 20px;
+  padding: 0;
+}
+
+.cards > li {
+  border-bottom: 1px solid var(--hairline);
+  padding: 14px 4px;
+}
+
+.cards > li:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+div.cards {
+  gap: 14px;
+}
+
+div.cards > .card,
+.card {
+  background: var(--paper-raised);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+}
+
+.card.focal,
+.cards > li.first {
+  box-shadow: var(--offset-selected);
+}
+
+.cards > li > :last-child,
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+/* An item in a list. */
+.item-row {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.item-row .item-title {
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.item-row .item-title:hover {
+  text-decoration: underline;
+}
+
+/* Section layouts (Layout.tsx): page header, chips, row cards, timelines. */
+.page-header {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.page-header h1 {
+  font-size: var(--text-display-l);
+  margin: 0;
+  /* The one misregistration per screen: a pink ghost behind the screen title. */
+  text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
+}
+
+.page-header .lede {
+  color: var(--ink-muted);
+  font-size: var(--text-body);
+  margin: 0;
+  max-width: 560px;
+}
+
+/* A place the phone's tab bar names (the Library, the Encyclopedia, the Librarian's Chat and
+   Bulletin) says its title to a screen reader and does not draw it there: the bar under the
+   thumb names the place, and the page starts a title higher (decision 791). */
+@media (max-width: 800px) {
+  .page-header.tab-place {
+    margin: 0;
+  }
+
+  .page-header.tab-place + .view-tabs {
+    margin-bottom: 16px;
+  }
+
+  .page-header.tab-place h1 {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
+.page-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.empty {
+  border: 2px dashed var(--line-control);
+  border-radius: var(--radius-card);
+  color: var(--ink-muted);
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.empty p {
+  margin: 0 auto;
+  max-width: 420px;
+}
+
+.empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.card-head {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  font-weight: 600;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.cards > li.card-row,
+.card-row {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+}
+
+.card-row > .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-row .item-row {
+  margin: 0;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.rank {
+  color: var(--ink-muted);
+  flex: none;
+  font-size: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  min-width: 1.6em;
+  text-align: right;
+}
+
+.prose {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-prose);
+  line-height: 1.55;
+  margin: 10px 0;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 800px) {
+  .cards > li.card-row,
+  .card-row {
+    align-items: start;
+    display: grid;
+    gap: 10px 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cards > li.card-row:has(> .rank) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .card-row:has(> .rank) > .row-actions {
+    grid-column: 2;
+  }
+
+  /* A small button stands beside its row's words. Two buttons with words on them do not fit
+     there (#390: beside Restore and Delete permanently a title had about 100 pixels and ran to
+     three lines), so a row marked `wide-actions` keeps them under its words. */
+  .cards > li.card-row:not(:has(> .rank), .wide-actions):has(> .row-actions .small) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* Two columns on wide screens: the main list, and a narrower side column for managing it. */
+.content > :has(> .split) {
+  max-width: var(--page-wide);
+}
+
+.split {
+  align-items: start;
+  display: grid;
+  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.split-side {
+  display: grid;
+  gap: 12px;
+  position: sticky;
+  top: 24px;
+}
+
+.split h2 {
+  font-size: var(--text-heading);
+  margin: 0 0 12px;
+}
+
+.split-side h2 {
+  margin: 0;
+}
+
+.split-side .cards {
+  margin: 0;
+}
+
+.split-side > * + h2 {
+  margin-top: 16px;
+}
+
+.cards.compact {
+  gap: 10px;
+}
+
+.cards.compact > li {
+  padding: 10px 12px;
+}
+
+.row-actions.small button,
+.row-actions button.small {
+  font-size: var(--text-meta);
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.summary {
+  color: var(--ink-muted);
+  font-size: var(--text-body);
+  line-height: 1.45;
+  margin: 6px 0 10px;
+}
+
+@media (max-width: 1000px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split-side {
+    position: static;
+  }
+}
+
+.cards.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  /* The hairlines above and under a grid of tiles run its full width, as around a list (issue
+     #105, #377): the grid draws both, and the last row's own line falls on the grid's and is cut
+     off there, so a row with room to spare is not ruled half-way. */
+  border-bottom: 1px solid var(--hairline);
+  border-top: 1px solid var(--hairline);
+  overflow-y: clip;
+}
+
+.cards.tiles > li:first-child {
+  border-top: 0;
+}
+
+/* Tiles that carry a sentence to read (the Encyclopedia's changed pages) are wider: three across
+   on a desktop, two on a tablet. */
+.cards.tiles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+/* A tile's name leads, what it says follows at once, and its last line sits at the tile's foot:
+   beside a taller tile, the text does not float between the two (#377). */
+.cards.tiles > li {
+  display: grid;
+  gap: 10px;
+  grid-template-rows: auto 1fr;
+  margin-bottom: -1px;
+  min-height: 72px;
+}
+
+.cards.tiles > li > :last-child:not(:first-child) {
+  align-self: end;
+}
+
+.cards.tiles > li > .summary {
+  margin: 0;
+}
+
+.tile-title {
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.tiles .chip {
+  justify-self: start;
+}
+
+.split-side .card h2 {
+  font-size: var(--text-title);
+  margin: 0 0 8px;
+}
+
+.card-row > .row-actions {
+  margin: 0;
+}
+
+/* Tabs: Reading's views (decision 850) with their counts, the Librarian's switch and other rows of
+   tabs. A row that is too long scrolls sideways. */
+.view-tabs {
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.view-tabs a {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.view-tabs a[aria-current="page"] {
+  background: none;
+  border-bottom-color: var(--action);
+  font-weight: 800;
+}
+
+.view-tabs .count {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+/* Loading: halftone bars where rows will be. */
+.loading {
+  display: grid;
+  margin: 8px 0 20px;
+}
+
+.skeleton-row {
+  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  gap: 8px;
+  padding: 16px 4px;
+}
+
+.skeleton-line {
+  background-color: var(--skeleton);
+  background-image: radial-gradient(var(--hairline) 1px, transparent 1.2px);
+  background-size: 5px 5px;
+  border-radius: 6px;
+  display: block;
+  height: 14px;
+}
+
+.skeleton-line.short {
+  height: 10px;
+  width: 30%;
+}
+
+/* A failed load: the message and Try again. */
+.failure {
+  align-items: center;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  margin: 8px 0 20px;
+  padding: 12px 16px;
+}
+
+.failure [role="alert"],
+.failure [role="status"] {
+  margin: 0;
+}
+
+/* Offline or out of reach, or the thing is not there: nothing went wrong, so no red (#382,
+   decision 906). */
+.failure.calm {
+  border-color: var(--hairline);
+  color: var(--ink-muted);
+}
+
+.card-kind {
+  align-items: center;
+  color: var(--ink);
+  display: inline-flex;
+  font-size: var(--text-overline);
+  gap: 6px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.day-label {
+  color: var(--ink-muted);
+  font-size: var(--text-overline);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 20px 0 0;
+  text-transform: uppercase;
+}
