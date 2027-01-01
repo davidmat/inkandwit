@@ -171,6 +171,7 @@ final class AppModel {
         defer { time.end() }
         if searchable != library.changes {
             searchable = library.changes
+            // A bound on memory as the app is left: of a larger library, the newest saves.
             phoneSearch.hold(library.kept.items(limit: 20_000))
         }
         // What the screen that is left still has to keep is kept in the same moment.
@@ -253,12 +254,22 @@ final class AppModel {
         move([item], to: shelf) ? library.kept.item(item.id) : nil
     }
 
+    /// Who is done with a recording does not go on listening to it.
+    private func endListeningToWhatIsDone(_ items: [Item]) {
+        guard let listening, items.contains(where: { $0.id == listening.item.id }),
+            let shelf = library.kept.item(listening.item.id)?.shelf, shelf == .done || shelf == .stacks
+        else { return }
+        endListening()
+    }
+
     /// Moves one or several items, with one Undo that puts each back where it was.
     @discardableResult
     func move(_ items: [Item], to shelf: Shelf) -> Bool {
-        change(
-            items.filter { $0.shelf != shelf }, act: act(items, to: shelf),
-            words: { movedWords($0, to: shelf) },
+        let moved = items.filter { $0.shelf != shelf }
+        // Also when only some of them could be moved.
+        defer { endListeningToWhatIsDone(moved) }
+        return change(
+            moved, act: act(items, to: shelf), words: { movedWords($0, to: shelf) },
             { .move(item: $0.id, shelf: shelf) }, back: { .move(item: $0.id, shelf: $0.shelf) })
     }
 

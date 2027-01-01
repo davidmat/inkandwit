@@ -11,18 +11,24 @@
 const MAX_WALL_TEXT = 1_500;
 
 /**
+ * The number Cloudflare gives a request, as its block page prints it. A site may write that page
+ * in its own words and under its own title, but asks its reader to quote this (decision 1380).
+ */
+const RAY_ID = /\bRay ID\b\s*:?\s*[0-9a-f]{16}\b/i;
+
+/**
  * Each wall is a set of plain tests, never one pattern with `[\s\S]*` between two tokens: such a
  * pattern backtracks quadratically on a page that repeats the first token without the second
  * (#252).
  */
-const WALLS: { vendor: string; test: (html: string) => boolean }[] = [
+const WALLS: { vendor: string; test: (html: string, text: string) => boolean }[] = [
   { vendor: "DataDome", test: (html) => /captcha-delivery\.com|title="DataDome/i.test(html) },
   {
     vendor: "Cloudflare",
-    test: (html) =>
+    test: (html, text) =>
       /<title>\s*(?:Just a moment\.\.\.|Attention Required! \| Cloudflare)\s*<\/title>|window\._cf_chl_opt|cf-browser-verification/i.test(
         html,
-      ),
+      ) || RAY_ID.test(text),
   },
   {
     vendor: "HUMAN (PerimeterX)",
@@ -114,6 +120,20 @@ export function visibleText(html: string): string {
 
 /** The bot-protection vendor whose wall this page is, or null for a real page. */
 export function botWall(html: string): string | null {
-  if (visibleText(html).length > MAX_WALL_TEXT) return null;
-  return WALLS.find((wall) => wall.test(html))?.vendor ?? null;
+  const text = visibleText(html);
+  if (text.length > MAX_WALL_TEXT) return null;
+  return WALLS.find((wall) => wall.test(html, text))?.vendor ?? null;
+}
+
+/**
+ * The same for the text an extractor found on a page. A site may set its block page inside its
+ * usual menus and footer, which make the whole page too long to be taken for a wall.
+ */
+export function blockedText(text: string): string | null {
+  return text.length <= MAX_WALL_TEXT && RAY_ID.test(text) ? "Cloudflare" : null;
+}
+
+/** Whether a page says little enough to be a site's refusal and not an article. */
+export function isShortPage(html: string): boolean {
+  return visibleText(html).length <= MAX_WALL_TEXT;
 }
