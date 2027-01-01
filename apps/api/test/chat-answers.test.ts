@@ -28,6 +28,7 @@ import { faux, replay } from "./agent";
 import { readCounting } from "./counted";
 import { call, createUser, resetModels, testEnv } from "./helpers";
 import { article, saveAndProcess } from "./intelligence";
+import { moveToStore } from "./store-copy";
 
 const librarian = (userId: string) => env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId));
 const recorded = agentHost.provider;
@@ -496,5 +497,20 @@ describe("an outside assistant's comment", () => {
       body: JSON.stringify({ kind: "question", body: "Why?" }),
     });
     expect(own.status).toBe(201);
+    // A library in a store of its own refuses it in the same words.
+    await moveToStore(id);
+    expect(
+      await service().commentOnPage(caller(id), {
+        pageId: page.pageId,
+        kind: "question",
+        body: "Why?",
+      }),
+    ).toMatchObject({ error: expect.stringMatching(/enough comments/) });
+    const there = await call(`/webmcp/pages/${page.pageId}/comments`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ kind: "question", body: "Why?" }),
+    });
+    expect(there.status).toBe(429);
   });
 });
