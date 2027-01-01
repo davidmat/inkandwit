@@ -138,6 +138,18 @@ describe("formulas", () => {
     for (const blocks of await both(math))
       expect(JSON.stringify(blocks)).toContain(JSON.stringify({ math: "\\frac{a}{b^2}" }));
   });
+
+  it("drops a fraction's line only where it has none", () => {
+    const tex = (thickness: string) =>
+      JSON.stringify(
+        feed(
+          `<p>So <math><mfrac linethickness="${thickness}"><mi>n</mi><mi>k</mi></mfrac></math> it is.</p>`,
+        ),
+      );
+    for (const none of ["0", "0px", "0.0em"]) expect(tex(none), none).toContain("genfrac");
+    for (const line of ["0.5pt", ".06em", "thin", "1", ""])
+      expect(tex(line), line).toContain("\\\\frac{n}{k}");
+  });
 });
 
 describe("hidden parts", () => {

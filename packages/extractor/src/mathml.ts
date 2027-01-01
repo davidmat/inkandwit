@@ -228,7 +228,7 @@ function convert(node: Node): string {
       return `${group(arg(0))}_${group(arg(1))}^${group(arg(2))}`;
     case "mfrac":
       // A fraction without a line is a choice, or two conditions under a sum.
-      if (/^0(?:\D|$)/.test(el.getAttribute("linethickness") ?? ""))
+      if (Number.parseFloat(el.getAttribute("linethickness") ?? "") === 0)
         return `\\genfrac{}{}{0pt}{}{${arg(0)}}{${arg(1)}}`;
       return `\\frac{${arg(0)}}{${arg(1)}}`;
     case "msqrt":
