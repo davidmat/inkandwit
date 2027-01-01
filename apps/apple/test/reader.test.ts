@@ -53,6 +53,13 @@ beforeAll(async () => {
       return route.abort();
     }
     const name = url.pathname.slice(1);
+    // The one that is pressed: a figure whose picture does not come is taken out of the page.
+    if (name === "highlights/shown/media") {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>',
+      });
+    }
     // The app answers these from the API; here there is none.
     if (name.endsWith("/media")) return route.abort();
     // A page of a PDF, which the system draws: here a red one.
@@ -326,16 +333,16 @@ it("hands a picture of an entry and a figure of an Encyclopedia page to Swift", 
   await page.locator(".reader-image img").dispatchEvent("click");
   expect(await said()).toContainEqual({ type: "image", src, alt: "A chart" });
 
-  const source = { type: "highlight", id: "h9", itemId: "a1", title: "A", quote: null };
+  const source = { type: "highlight", id: "shown", itemId: "a1", title: "A", quote: null };
   const capture = { kind: "image", description: "Two curves", hasMedia: true, at: null };
   await draw({
     blocks: [],
-    page: { body: "[figure:h9]", citations: [{ ...source, capture } as never] },
+    page: { body: "[figure:shown]", citations: [{ ...source, capture } as never] },
   });
   await page.locator("#text figure img").dispatchEvent("click");
   expect(await said()).toContainEqual({
     type: "image",
-    src: "/highlights/h9/media",
+    src: "/highlights/shown/media",
     alt: "Two curves",
   });
 });
