@@ -129,6 +129,13 @@
     min-height: 44px;
   }
 
+  /* The way to what was deleted, beside Undo, where an item was deleted from its own page. */
+  .undo-notice > a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
   /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
   .menu-choice .segmented button {
     min-height: 44px;
@@ -138,6 +145,12 @@
   .reader-rail button:not(.chip, .icon-button) {
     margin-block: 4px;
     min-height: 36px;
+  }
+
+  /* The headings of a text, or the pages of a PDF, one under the other in its details. */
+  .reader-rail .rail-contents button:not(.chip, .icon-button) {
+    margin-block: 0;
+    min-height: 44px;
   }
 
   button.chip {

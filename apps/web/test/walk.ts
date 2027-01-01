@@ -105,6 +105,8 @@ const OVERLAYS = [
   '.app[data-drawer="open"] .sidebar',
   // The reader's details, a sheet over the text below 1280 pixels (decision 753).
   '[data-details="open"] .reader-rail',
+  // What a picture in a text offers, beside it or, on a phone, over a part of it (decision 1675).
+  '.popover[aria-label="Image"]',
   // A notice, at the foot of the page for a few seconds (decision 827).
   ".notice-card",
 ].join(", ");
