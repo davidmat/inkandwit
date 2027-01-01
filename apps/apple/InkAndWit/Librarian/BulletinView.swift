@@ -164,7 +164,7 @@ struct CardView: View {
             }
             Text(card.kind.words).foregroundStyle(Ink.ink)
             if let origin = card.acquisition?.origin {
-                Text(origin.words).foregroundStyle(Ink.inkMuted).lineLimit(1)
+                Text(origin.words).foregroundStyle(Ink.inkMuted).lines(1)
             }
             Spacer(minLength: 8)
             if let outcome = card.outcome {
@@ -189,11 +189,11 @@ struct CardView: View {
     private var lines: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(card.lines, id: \.activityId) { line in
-                HStack(alignment: .firstTextBaseline) {
+                Beside(alignment: .firstTextBaseline) {
                     Text(line.summary)
                         .strikethrough(line.undone)
                         .foregroundStyle(line.undone ? Ink.inkMuted : Ink.ink)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 0)
                     if line.undone {
                         Text("Undone").foregroundStyle(Ink.inkMuted)
                     } else if card.isOnBoard,

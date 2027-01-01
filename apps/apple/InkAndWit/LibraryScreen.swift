@@ -339,12 +339,12 @@ struct ItemRow: View {
             Text(item.name)
                 .font(.rowTitle)
                 .foregroundStyle(Ink.ink)
-                .lineLimit(item.title == nil ? 1 : 3)
-            HStack(spacing: 10) {
+                .lines(item.title == nil ? 1 : 3)
+            Beside(spacing: 10) {
                 Text(item.meta(showsShelf: showsShelf))
                     .font(.meta)
                     .foregroundStyle(item.status == .failed ? Ink.danger : Ink.inkMuted)
-                    .lineLimit(2)
+                    .lines(2)
                 if let progress = item.shownProgress { ProgressLine(fraction: progress) }
             }
         }
@@ -365,6 +365,8 @@ struct ProgressLine: View {
 
 /// The five items to read next, each with the reason it is there: a strip of boxes on a phone.
 struct UpNextStrip: View {
+    /// As wide as the words ask for, and never so wide that the next box is out of sight.
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 270
     let entries: [UpNextEntry]
 
     var body: some View {
@@ -385,13 +387,13 @@ struct UpNextStrip: View {
 
     private func card(_ entry: UpNextEntry) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.item.name).font(.rowTitle).foregroundStyle(Ink.ink).lineLimit(3)
-            Text(entry.reason).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(3)
+            Text(entry.item.name).font(.rowTitle).foregroundStyle(Ink.ink).lines(3)
+            Text(entry.reason).font(.meta).foregroundStyle(Ink.inkMuted).lines(3)
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.leading)
         .boxed()
-        .frame(width: 270)
+        .frame(width: min(width, 330))
         .accessibilityElement(children: .combine)
     }
 }

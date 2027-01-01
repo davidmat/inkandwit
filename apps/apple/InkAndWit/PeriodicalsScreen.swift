@@ -153,7 +153,7 @@ struct PeriodicalsScreen: View {
         } label: {
             LabeledContent("Sources") {
                 HStack(spacing: 6) {
-                    Text(model.name).lineLimit(1)
+                    Text(model.name).lines(1)
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                 }
                 .foregroundStyle(Ink.link)
@@ -320,7 +320,7 @@ struct EntryRow: View {
                     Circle().fill(Ink.pink).frame(width: 9, height: 9)
                         .accessibilityElement().accessibilityLabel("Unread")
                 }
-                Text(entry.meta(source: source)).lineLimit(1)
+                Text(entry.meta(source: source)).lines(1)
                 if entry.isSaved { Text("Saved").foregroundStyle(Ink.success) }
             }
             .font(.meta)
@@ -328,9 +328,9 @@ struct EntryRow: View {
             Text(entry.name)
                 .font(.rowTitle)
                 .foregroundStyle(entry.isRead ? Ink.inkMuted : Ink.ink)
-                .lineLimit(3)
+                .lines(3)
             if let summary = entry.summary {
-                Text(summary).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(2)
+                Text(summary).font(.meta).foregroundStyle(Ink.inkMuted).lines(2)
             }
         }
         .accessibilityElement(children: .combine)

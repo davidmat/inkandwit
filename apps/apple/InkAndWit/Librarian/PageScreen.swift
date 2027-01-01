@@ -309,7 +309,7 @@ private struct PageDetails: View {
                         ForEach(group.passages) { source in
                             Lead(place: source.citation?.place(in: app.library.kept), go: go) {
                                 Text("\(source.number). \(source.citation?.said ?? "A captured picture")")
-                                    .font(.quote).lineLimit(4)
+                                    .font(.quote).lines(4)
                             }
                         }
                     }
@@ -504,7 +504,7 @@ private struct CommentThread: View {
     }
 
     private func move(_ move: CommentMove) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        Beside(alignment: .firstTextBaseline) {
             Lead(place: move.shelf == nil ? nil : .item(move.itemId), go: go) {
                 Text("\(move.undone ? "Undone: " : "")\(words(move.action)): \(move.title)")
                     .foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)

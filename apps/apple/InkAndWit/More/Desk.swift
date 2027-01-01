@@ -109,7 +109,7 @@ private struct DeskPage: View {
                             NavigationLink(value: MorePlace.draft(draft.id)) {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(draft.title).font(.rowTitle).foregroundStyle(Ink.ink)
-                                        .lineLimit(3)
+                                        .lines(3)
                                     Text(line(draft)).font(.meta).foregroundStyle(Ink.inkMuted)
                                 }
                                 .accessibilityElement(children: .combine)

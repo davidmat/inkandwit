@@ -2,11 +2,12 @@
  * Builds the app and runs its tests in a simulator, on a Mac with Xcode: the "iPhone app" workflow
  * runs it, and so can you.
  *
- *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [-only-testing:... | -skip-testing:...]
+ *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [--once] [-only-testing:... | -skip-testing:...]
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
  * `--pictures` writes what the UI tests photographed to `screenshots/`. The device is a plain
- * iPhone, or one of the two the App Store takes its pictures from, or an iPad.
+ * iPhone, or one of the two the App Store takes its pictures from, or an iPad. `--once` does not try a failed
+ * test again, for one whose answer is the same each time.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -103,13 +104,14 @@ const run = spawn(
     ...process.argv.filter((argument) => /^-(only|skip)-testing:/.test(argument)),
     // Once more for a test that failed, in an app started anew: a hosted Mac now and then stops
     // answering for a minute, in a screenshot or a press. What is broken fails both times.
-    ...[
-      "-retry-tests-on-failure",
-      "-test-iterations",
-      "2",
-      "-test-repetition-relaunch-enabled",
-      "YES",
-    ],
+    // With `--once`, a test that hangs fails and says what it found until then, before GitHub stops
+    // the job.
+    ...(process.argv.includes("--once")
+      ? ["-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "1500"]
+      : ["-retry-tests-on-failure", "-test-iterations", "2"].concat(
+          "-test-repetition-relaunch-enabled",
+          "YES",
+        )),
     ...["-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"],
   ],
   { cwd: root, stdio: ["ignore", "pipe", "inherit"] },

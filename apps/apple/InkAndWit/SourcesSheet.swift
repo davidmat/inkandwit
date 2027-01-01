@@ -174,14 +174,14 @@ struct SubscribeView: View {
     }
 
     private func row(_ source: DiscoveredSource) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        Beside(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(source.title ?? address(source))
                 Text([source.detail, address(source)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(2)
+                    .font(.meta).foregroundStyle(Ink.inkMuted).lines(2)
                 if let latest = source.latest.first {
                     Text("Latest: \(latest.title)").font(.meta).foregroundStyle(Ink.inkMuted)
-                        .lineLimit(2)
+                        .lines(2)
                 }
             }
             Spacer(minLength: 0)

@@ -83,7 +83,7 @@ struct ChatView: View {
             }
             if let subject = chat.subject {
                 HStack(spacing: 8) {
-                    Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+                    Text("About the card: “\(subject.body)”").font(.meta).lines(2)
                         .foregroundStyle(Ink.inkMuted)
                     Spacer(minLength: 0)
                     Button("Not about this card", systemImage: "xmark") { chat.subject = nil }
@@ -166,7 +166,7 @@ private struct MessageView: View {
 
     @ViewBuilder private var subject: some View {
         if let subject = message.subject {
-            Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+            Text("About the card: “\(subject.body)”").font(.meta).lines(2)
         }
     }
 
@@ -197,7 +197,7 @@ private struct MessageView: View {
             ForEach(sources) { source in
                 NavigationLink(value: source.place) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(source.title).foregroundStyle(Ink.link).lineLimit(2)
+                        Text(source.title).foregroundStyle(Ink.link).lines(2)
                             .multilineTextAlignment(.leading)
                         if source.highlights > 0 {
                             Text(

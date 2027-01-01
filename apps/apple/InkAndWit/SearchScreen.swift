@@ -62,9 +62,9 @@ struct SearchScreen: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(kind(result)).font(.meta).foregroundStyle(Ink.inkMuted)
             if let title = result.title {
-                Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lineLimit(2)
+                Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
             }
-            Text(result.snippet).font(.label).foregroundStyle(Ink.inkReading).lineLimit(4)
+            Text(result.snippet).font(.label).foregroundStyle(Ink.inkReading).lines(4)
         }
         .accessibilityElement(children: .combine)
     }

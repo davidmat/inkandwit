@@ -44,6 +44,37 @@ extension View {
     }
 }
 
+/// Things beside each other in a row, and under each other for a member whose text is so large that
+/// they would leave no room for the words (decision 1133).
+struct Beside<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var alignment: VerticalAlignment = .center
+    var spacing: CGFloat?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        layout { content }
+    }
+}
+
+/// So many lines and no more, except in very large text, where that would be a word or two.
+private struct Lines: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+    let count: Int
+
+    func body(content: Content) -> some View {
+        content.lineLimit(size.isAccessibilitySize ? nil : count)
+    }
+}
+
+extension View {
+    func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
+}
+
 /// What the app says after something was done, over every page, for a few seconds.
 struct NoticeBar: View {
     @Environment(AppModel.self) private var app

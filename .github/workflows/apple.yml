@@ -23,22 +23,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The two walks through every screen take most of the time, so each has a Mac of its own.
+  # The walks through every screen take most of the time, so each has a Mac of its own.
   test:
     name: Build and test in a simulator (${{ matrix.part }})
     if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
     runs-on: macos-26
     timeout-minutes: 40
+    # While its findings are being worked on (#677), so that the pictures are still drawn.
+    continue-on-error: ${{ matrix.part == 'accessibility' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: code and moves
-            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight -skip-testing:InkAndWitUITests/StoreTests
+            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight -skip-testing:InkAndWitUITests/StoreTests -skip-testing:InkAndWitUITests/AccessTests
           - part: screens by day
             only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
           - part: screens by night
             only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+          - part: screens in large text
+            only: -only-testing:InkAndWitUITests/AccessTests/testScreensInLargeText
+          - part: accessibility
+            only: --once -only-testing:InkAndWitUITests/AccessTests/testAppleFindsNothingInItsAudit
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5

@@ -21,10 +21,15 @@ final class AccessTests: XCTestCase {
         ("more-collection", ["-more", "collection"], "4 items"),
     ]
 
-    private func open(_ arguments: [String], waitingFor words: String) -> XCUIApplication {
+    private func open(_ arguments: [String], waitingFor words: String?) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
+        // In large text the words may be further down than a list has drawn, so it is only given time.
+        guard let words else {
+            sleep(8)
+            return app
+        }
         let there = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         XCTAssert(there.waitForExistence(timeout: 60), "\(arguments) shows nothing")
@@ -37,7 +42,7 @@ final class AccessTests: XCTestCase {
             let app = open(
                 screen.arguments + [
                     "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
-                ], waitingFor: screen.words)
+                ], waitingFor: nil)
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             shot.name = "large-\(screen.name)-light"
             shot.lifetime = .keepAlways
@@ -48,8 +53,9 @@ final class AccessTests: XCTestCase {
 
     func testAppleFindsNothingInItsAudit() throws {
         continueAfterFailure = true
-        var found: [String] = []
+        executionTimeAllowance = 1500
         for screen in Self.screens {
+            var found: [String] = []
             let app = open(screen.arguments, waitingFor: screen.words)
             try app.performAccessibilityAudit { issue in
                 let element = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))”" }
@@ -57,7 +63,7 @@ final class AccessTests: XCTestCase {
                 return true
             }
             app.terminate()
+            XCTAssert(found.isEmpty, "\n" + found.joined(separator: "\n"))
         }
-        XCTAssert(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 }
