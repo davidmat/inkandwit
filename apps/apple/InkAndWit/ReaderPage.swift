@@ -753,6 +753,8 @@ struct AlongLine: View {
         Rectangle().fill(Ink.ink)
             .frame(height: 2)
             .scaleEffect(x: along.fraction, anchor: .leading)
+            // On the bar's paper, not on the text: a page of a PDF is white at night too.
+            .offset(y: -2)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
     }

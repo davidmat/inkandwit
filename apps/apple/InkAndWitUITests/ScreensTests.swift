@@ -633,7 +633,8 @@ final class ScreensTests: XCTestCase {
         let shot = XCUIScreen.main.screenshot().image
         guard let image = shot.cgImage else { return 255 }
         let scale = CGFloat(image.width) / shot.size.width
-        let corner = CGRect(x: 20 * scale, y: 22 * scale, width: 24 * scale, height: 60 * scale)
+        // Above the way back, and higher than one line of a text.
+        let corner = CGRect(x: 20 * scale, y: 22 * scale, width: 24 * scale, height: 32 * scale)
         guard let part = image.cropping(to: corner) else { return 255 }
         var points = [UInt8](repeating: 0, count: part.width * part.height)
         let drawn = points.withUnsafeMutableBytes { bytes in
