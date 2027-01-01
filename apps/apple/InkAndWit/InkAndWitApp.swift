@@ -57,13 +57,17 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if app.isSignedIn, !app.isAllowed {
-            PermissionView()
-        } else if app.isSignedIn {
-            Tabs(library: app.library).id(app.member)
-        } else {
-            SignInView()
+        ZStack {
+            if app.isSignedIn, !app.isAllowed {
+                PermissionView().transition(.opacity)
+            } else if app.isSignedIn {
+                Tabs(library: app.library).id(app.member).transition(.opacity)
+            } else {
+                SignInView().transition(.opacity)
+            }
         }
+        .animation(.smooth, value: app.isSignedIn)
+        .animation(.smooth, value: app.isAllowed)
     }
 }
 

@@ -296,6 +296,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 struct NotificationsScreen: View {
     @Environment(AppModel.self) private var app
     @State private var isTesting = false
+    /// What the switch was set to, while the phone and the API are told of it.
+    @State private var wanted: Bool?
 
     private var model: Notifications { app.notifications }
 
@@ -343,9 +345,13 @@ struct NotificationsScreen: View {
 
     private func isOn(_ state: Notifications.State) -> Binding<Bool> {
         Binding {
-            state == .on
+            wanted ?? (state == .on)
         } set: { isOn in
-            Task { if isOn { await model.turnOn() } else { await model.turnOff() } }
+            wanted = isOn
+            Task {
+                if isOn { await model.turnOn() } else { await model.turnOff() }
+                wanted = nil
+            }
         }
     }
 

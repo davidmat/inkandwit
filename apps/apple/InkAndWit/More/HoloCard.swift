@@ -51,6 +51,14 @@ struct HoloCard: View {
     }
 }
 
+extension MembershipCard {
+    /// The card before it is anybody's, for the page where one signs in. Members count from 1.
+    static let blank = MembershipCard(
+        name: "Your name", memberSince: Date.now.timeIntervalSince1970 * 1000, memberNumber: 0,
+        items: 0, highlights: 0, pages: 0)
+    var isBlank: Bool { memberNumber == 0 }
+}
+
 extension HoloCard {
     /// Room for the tilt and for the second ink behind it.
     func cardRoom() -> some View {
@@ -179,12 +187,14 @@ private struct CardInLight: View {
     }
 }
 
-/// One side: the plate in halftone, what is printed on it, and over it the foil, the glare and the
-/// grain. The pink second ink lies behind, and slides against the tilt.
-private struct CardFace<Print: View>: View {
+/// One side: the plate in halftone with its drawing, the foil, what is printed on that, and over it
+/// the glare and the grain. The pink second ink lies behind, and slides against the tilt.
+private struct CardFace<Art: View, Print: View>: View {
     let pose: CardPose
     let u: Double
     let foil: Double
+    /// What lies under the foil, and what is printed over it: words are not read through its dots.
+    @ViewBuilder let art: Art
     @ViewBuilder let print: Print
 
     var body: some View {
@@ -192,8 +202,9 @@ private struct CardFace<Print: View>: View {
         ZStack {
             Ink.plate.color
             Dots(pitch: 7, radius: 1.2).fill(.white.opacity(0.2))
-            print
+            art
             Foil(pose: pose).opacity(foil)
+            print
             Glare(pose: pose)
             Image(decorative: Grain.image, scale: 2).resizable(resizingMode: .tile)
                 .blendMode(.softLight).opacity(0.5)
@@ -217,6 +228,7 @@ private struct CardFront: View {
     private var since: Date { Date(timeIntervalSince1970: card.memberSince / 1000) }
 
     static func words(of card: MembershipCard) -> String {
+        if card.isBlank { return "Membership card of Ink & Wit, with room for your name." }
         let since = Date(timeIntervalSince1970: card.memberSince / 1000)
         return """
             Membership card of \(card.name). \
@@ -240,9 +252,10 @@ private struct CardFront: View {
                 Seal(year: Calendar.current.component(.year, from: since), pose: pose)
                     .frame(width: 20 * u, height: 20 * u)
                     .position(x: 84 * u, y: 27 * u)
-                printed
-                    .padding(EdgeInsets(top: 5.4 * u, leading: 6 * u, bottom: 5 * u, trailing: 6 * u))
             }
+        } print: {
+            printed
+                .padding(EdgeInsets(top: 5.4 * u, leading: 6 * u, bottom: 5 * u, trailing: 6 * u))
         }
     }
 
@@ -266,6 +279,20 @@ private struct CardFront: View {
                     y: (0.6 + pose.y * 0.6) * u
                 )
                 .frame(maxWidth: 66 * u, alignment: .leading)
+            if card.isBlank { admission } else { counts }
+        }
+        .foregroundStyle(Ink.onPlate)
+    }
+
+    private var admission: some View {
+        Text("Admits the bearer to every shelf.")
+            .font(.printed(.semiBold, max(8.5, 3.4 * u)))
+            .lineLimit(1)
+            .padding(.top, 1 * u)
+    }
+
+    private var counts: some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6 * u) {
                 fact(since.formatted(.dateTime.month(.abbreviated).year()), "Member since", 3.8)
                 fact(String(format: "%05d", card.memberNumber), "No.", 3.8)
@@ -278,7 +305,6 @@ private struct CardFront: View {
                 fact(card.pages.formatted(), "Pages", 6.4)
             }
         }
-        .foregroundStyle(Ink.onPlate)
     }
 
     private func fact(_ value: String, _ words: String, _ size: Double) -> some View {
@@ -318,9 +344,12 @@ private struct CardBack: View {
                             colors: [.clear, .white.opacity(0.08 + pose.reach * 0.12), .clear],
                             startPoint: .top, endPoint: .bottom)
                     }
-                    .frame(height: 10.7 * u)
-                    .padding(.top, 4.6 * u)
-                    .padding(.bottom, 2.6 * u)
+                    .frame(height: Self.stripe * u)
+                    .padding(.top, Self.above * u)
+                Spacer(minLength: 0)
+            }
+        } print: {
+            VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 1.6 * u) {
                     HStack(alignment: .top, spacing: 3 * u) {
                         VStack(alignment: .leading, spacing: 1.6 * u) {
@@ -350,8 +379,13 @@ private struct CardBack: View {
                 .padding(.horizontal, 6 * u)
                 .padding(.bottom, 5 * u)
             }
+            .padding(.top, (Self.above + Self.stripe + 2.6) * u)
         }
     }
+
+    /// The magnetic stripe, and the room over it.
+    private static let stripe = 10.7
+    private static let above = 4.6
 
     private var signature: some View {
         VStack(alignment: .leading, spacing: 0) {

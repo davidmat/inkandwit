@@ -61,6 +61,8 @@ final class ShelfModel {
     private(set) var items: [Item] = []
     private(set) var upNext: [UpNextEntry] = []
     private(set) var hasMore = false
+    /// The library holds nothing at all: a new member's.
+    private(set) var isNew = false
 
     init(_ view: LibraryView) { self.view = view }
 
@@ -82,7 +84,10 @@ final class ShelfModel {
         let found = kept.items(view.shelf, limit: length + 1)
         items = Array(found.prefix(length))
         hasMore = found.count > length
-        if view == .reading { upNext = kept.upNext }
+        if view == .reading {
+            upNext = kept.upNext
+            isNew = items.isEmpty && kept.isEmpty
+        }
     }
 }
 
@@ -334,7 +339,9 @@ struct ShelfList: View {
     @ViewBuilder private var state: some View {
         // What came back from the Archive is up next, and can be all there is.
         if model.items.isEmpty, model.upNext.isEmpty {
-            if app.library.isWhole {
+            if app.library.isWhole, model.isNew {
+                WelcomeView()
+            } else if app.library.isWhole {
                 ContentUnavailableView {
                     Label(model.view.emptyTitle, systemImage: model.view.symbol)
                 } description: {

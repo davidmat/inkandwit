@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// What a new member sees first: Reading while the library holds nothing, with the ways to fill it
+/// (decision 1362). It is gone once anything is saved.
+struct WelcomeView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Welcome to your library")
+                    .font(.display(28, .extraBold, relativeTo: .title))
+                    .foregroundStyle(Ink.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("It is empty, and yours alone. There are three ways to fill it.")
+                    .foregroundStyle(Ink.inkMuted)
+            }
+            way(
+                "square.and.arrow.up", "Share from another app",
+                "In Safari or any other app, press Share and choose Ink & Wit.")
+            way("plus", "Add it here", "Paste a link, or choose a PDF or an EPUB.")
+            way(
+                "newspaper", "Follow a feed",
+                "Subscribe in Feeds, and keep what you like of each new piece.")
+            Button {
+                app.isAdding = true
+            } label: {
+                Text("Add a link or a file").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FilledButton())
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 24)
+        .frame(maxWidth: 460)
+        .frame(maxWidth: .infinity)
+        .scrolledIfLong()
+    }
+
+    private func way(_ symbol: String, _ name: String, _ words: String) -> some View {
+        Beside(alignment: .top, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(Ink.action)
+                .frame(minWidth: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.rowTitle).foregroundStyle(Ink.ink)
+                Text(words).font(.label).foregroundStyle(Ink.inkMuted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

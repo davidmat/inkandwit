@@ -31,6 +31,8 @@ final class AppModel {
     @ObservationIgnored private var searchable: Int?
 
     private(set) var isSignedIn = false
+    /// Whether the last sign-in ended by itself, which the page for signing in says.
+    private(set) var hasEnded = false
     /// Whether the member said yes to the companies whose models read their library. Until then
     /// nothing of it is read or sent.
     private(set) var isAllowed: Bool
@@ -63,7 +65,12 @@ final class AppModel {
         isDemo = demo
         api.token = demo ? "demo" : store.read()
         isSignedIn = api.token != nil
-        api.onSessionEnded = { [weak self] in self?.forget() }
+        api.onSessionEnded = { [weak self] in
+            guard let self else { return }
+            let wasSignedIn = isSignedIn
+            forget()
+            hasEnded = wasSignedIn
+        }
         library.say = { [weak self] words in
             self?.notice = Notice(words: words, kind: .failed)
         }
@@ -324,6 +331,7 @@ final class AppModel {
         }
         isMeRead = true
         member += 1
+        hasEnded = false
         isSignedIn = true
     }
 
@@ -399,6 +407,7 @@ final class AppModel {
         isAdding = false
         showsAccount = false
         isSignedIn = false
+        hasEnded = false
         // Asked again after the next sign-in, which can be another member's.
         permission.takeBack()
         isAllowed = false

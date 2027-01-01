@@ -27,9 +27,27 @@
             answers = found.compactMapValues {
                 try? JSONSerialization.data(withJSONObject: Self.moved($0, by: shift))
             }
+            if UserDefaults.standard.bool(forKey: "new") { empty() }
             guard var media = held(ItemMedia.self, "/items/rec1/media") else { return }
             media.player?.src = Self.recording().absoluteString
             answers["/items/rec1/media"] = json(media)
+        }
+
+        /// A new member's library: `-new YES`.
+        private func empty() {
+            guard var page else { return }
+            page.items = []
+            page.texts = []
+            page.highlights = []
+            page.notes = []
+            page.sources = []
+            page.entries = []
+            answers["/sync"] = json(page)
+            answers["/up-next"] = Data(#"{"entries":[]}"#.utf8)
+            answers["/bulletin"] = json(CardList(cards: [], next: nil))
+            guard var card = held(MembershipCard.self, "/membership/card") else { return }
+            (card.items, card.highlights, card.pages) = (0, 0, 0)
+            answers["/membership/card"] = json(card)
         }
 
         func send(_ request: URLRequest) async throws -> (Data, Int) {

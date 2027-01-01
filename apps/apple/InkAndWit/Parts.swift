@@ -84,6 +84,43 @@ extension View {
     func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
 }
 
+/// A row that leads out of the app: to the browser, where the member is signed in to the web app, or
+/// to one of our public pages, which opens inside the app.
+struct WebRow: View {
+    let words: String
+    let address: URL
+    var isInApp = false
+    @Environment(\.openURL) private var openURL
+
+    init(_ words: String, _ address: URL) {
+        self.words = words
+        self.address = address
+    }
+
+    init(_ page: SitePage) {
+        words = page.words
+        address = page.address
+        isInApp = true
+    }
+
+    var body: some View {
+        Button {
+            openURL(address, prefersInApp: isInApp)
+        } label: {
+            HStack(spacing: 8) {
+                Text(words).foregroundStyle(Ink.ink)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Ink.inkMuted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
 /// What the app says after something was done, over every page, for a few seconds.
 struct NoticeBar: View {
     @Environment(AppModel.self) private var app
