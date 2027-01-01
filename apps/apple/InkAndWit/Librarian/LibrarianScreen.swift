@@ -3,10 +3,11 @@ import SwiftUI
 /// The Librarian: its Bulletin, Chat and the Encyclopedia, with a switch between them on top.
 struct LibrarianScreen: View {
     @Environment(LibrarianModel.self) private var librarian
+    @State private var path = NavigationPath()
 
     var body: some View {
         @Bindable var librarian = librarian
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 switch librarian.place {
                 case .bulletin: BulletinView()
@@ -24,6 +25,13 @@ struct LibrarianScreen: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar { LibraryToolbar() }
             .libraryPlaces()
+        }
+        // A page that was found in the iPhone's own search.
+        .onChange(of: Doorbell.shared.page, initial: true) { _, page in
+            guard let page else { return }
+            Doorbell.shared.page = nil
+            librarian.place = .encyclopedia
+            path = NavigationPath([LibraryPlace.page(page)])
         }
     }
 }

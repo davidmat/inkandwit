@@ -57,8 +57,14 @@ struct SearchScreen: View {
         // What is found on the phone follows what the phone holds: its first reading may still run.
         .onChange(of: app.changes) {
             guard isLocal, results != nil else { return }
-            take(app.library.kept.search(words))
+            Task { await follow() }
         }
+    }
+
+    private func follow() async {
+        let asked = self.asked
+        let found = await app.library.find(asked)
+        if isLocal, asked == self.asked { take(found) }
     }
 
     private var asked: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -116,7 +122,7 @@ struct SearchScreen: View {
     }
 
     private static let local =
-        "Without a connection, only titles, highlights and notes on this iPhone are searched."
+        "Without a connection, only titles, highlights, notes and the texts on this iPhone are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure {
@@ -144,8 +150,8 @@ struct SearchScreen: View {
             if let title = result.title {
                 Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
             }
-            // Found on the phone, an item has no words beside that line.
-            if !(isLocal && item != nil), !result.snippet.isEmpty {
+            // Found on the phone by its title, an item has no words beside that line.
+            if !result.snippet.isEmpty {
                 Text(marked(result.snippet, asked))
                     .font(.label).foregroundStyle(Ink.inkReading).lines(4)
             }
@@ -179,7 +185,9 @@ struct SearchScreen: View {
             failure = nil
         } catch let error as Failure where error.isOffline {
             guard !Task.isCancelled else { return }
-            take(app.library.kept.search(asked))
+            let found = await app.library.find(asked)
+            guard !Task.isCancelled else { return }
+            take(found)
             isLocal = true
             failure = nil
         } catch let error as Failure {

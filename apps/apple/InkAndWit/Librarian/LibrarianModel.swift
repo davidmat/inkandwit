@@ -422,18 +422,7 @@ final class EncyclopediaModel {
         isReadingPages = true
         defer { isReadingPages = false }
         do {
-            pages = try await library.read("pages") {
-                var all: [PageSummary] = []
-                var asked: Set<String> = []
-                var before: String?
-                repeat {
-                    let found = try await library.api.pages(before: before)
-                    all += found.pages
-                    before = found.next
-                    // One that comes twice would never end.
-                } while before.map({ asked.insert($0).inserted }) ?? false
-                return all
-            }
+            pages = try await library.readPages()
             failure = nil
         } catch let failure as Failure {
             self.failure = failure

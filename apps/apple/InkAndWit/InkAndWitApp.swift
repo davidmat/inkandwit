@@ -14,7 +14,12 @@ struct InkAndWitApp: App {
                 .environment(model)
                 .tint(Ink.ink.color)
                 .onContinueUserActivity(CSSearchableItemActionType) { found in
-                    Doorbell.shared.item = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                    guard let id = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                    else { return }
+                    switch Findable.place(of: id) {
+                    case .page(let id): Doorbell.shared.page = id
+                    default: Doorbell.shared.item = id
+                    }
                 }
                 #if DEBUG
                     // The night's pictures: the tests cannot count on the simulator's own switch.
@@ -159,6 +164,13 @@ struct Tabs: View {
             app.showsAccount = false
             // Its list opens it.
             place = .reading
+        }
+        .onChange(of: Doorbell.shared.page, initial: true) { _, page in
+            guard page != nil else { return }
+            app.isAdding = false
+            app.showsAccount = false
+            // The Librarian's stack opens it.
+            place = .librarian
         }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear { librarian.chat.leave() }

@@ -27,8 +27,6 @@ final class AppModel {
     @ObservationIgnored private var network: NWPathMonitor?
     /// Whether there was a connection when the phone last said so.
     @ObservationIgnored private var isConnected = true
-    /// The library as the iPhone's own search was last given it (`Library.changes`).
-    @ObservationIgnored private var searchable: Int?
 
     private(set) var isSignedIn = false
     /// Whether the last sign-in ended by itself, which the page for signing in says.
@@ -135,13 +133,14 @@ final class AppModel {
         guard isSignedIn, isAllowed else { return }
         let time = Overtime("Saving what you did")
         defer { time.end() }
-        if searchable != library.changes {
-            searchable = library.changes
-            phoneSearch.hold(library.kept.items(limit: 20_000))
-        }
+        phoneSearch.tell(library.kept)
         // What the screen that is left still has to keep is kept in the same moment.
         await Task.yield()
-        if library.isSyncing || library.hasWaiting { await library.sync() }
+        if library.isSyncing || library.hasWaiting {
+            await library.sync()
+            // Signing out may have come meanwhile.
+            if isSignedIn { phoneSearch.tell(library.kept) }
+        }
         await phoneSearch.running?.value
     }
 
@@ -400,7 +399,6 @@ final class AppModel {
         notifications.forget()
         library.leave(withChanges: false)
         phoneSearch.clear()
-        searchable = nil
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil

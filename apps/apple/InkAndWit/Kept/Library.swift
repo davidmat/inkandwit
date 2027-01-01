@@ -7,6 +7,8 @@ final class Library {
     let api: API
     let kept: Kept
     let files: Files
+    /// Finds the kept texts by what they say.
+    @ObservationIgnored let texts: Texts
     /// Goes up when the library on the phone changed, so each list reads itself again.
     private(set) var changes = 0
     private(set) var me: Me?
@@ -22,7 +24,10 @@ final class Library {
     @ObservationIgnored var checkPoll = Duration.seconds(2)
 
     /// Goes up when the library stops being this member's, so nothing asked for them is kept.
-    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private(set) var turn = 0
+    /// The index of the texts is brought in step, and another text came meanwhile.
+    @ObservationIgnored var isFollowing = false
+    @ObservationIgnored var isTextAdded = false
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var isAskedAgain = false
     @ObservationIgnored private var wantsUpNext = false
@@ -51,6 +56,8 @@ final class Library {
         self.api = api
         self.kept = kept
         self.files = files
+        texts = Texts(
+            file: kept.file?.deletingLastPathComponent().appending(path: "texts.sqlite"))
         me = kept.me
         isWhole = kept.isWhole
         files.only { kept.item($0) != nil }
@@ -60,7 +67,10 @@ final class Library {
 
     func belong(to me: Me) throws {
         do {
-            if let before = kept.me, before.id != me.id { files.clear() }
+            if let before = kept.me, before.id != me.id {
+                files.clear()
+                clearTexts()
+            }
             try kept.belong(to: me)
         } catch {
             throw Failure.phoneFull
@@ -89,6 +99,11 @@ final class Library {
         me = nil
         isWhole = false
         changes += 1
+        clearTexts()
+    }
+
+    private func clearTexts() {
+        Task { [texts, turn] in await texts.clear(turn: turn) }
     }
 
     /// Keeps what was looked for on this phone, for the member whose library it is.
@@ -135,8 +150,10 @@ final class Library {
         wantsUpNext = true
         await sync()
         Task {
+            await followTexts()
             await readAhead()
             await readEntriesAhead()
+            await readPagesAhead()
         }
     }
 
@@ -350,7 +367,10 @@ final class Library {
         let version = kept.version(item)
         let text = try await api.content(item, patience: patience)
         // Not keeping it is no reason not to show it.
-        if mine == turn, let version { try? kept.keep(text: text, of: item, version: version) }
+        if mine == turn, let version {
+            try? kept.keep(text: text, of: item, version: version)
+            Task { await followTexts() }
+        }
         return text
     }
 
@@ -362,7 +382,10 @@ final class Library {
             let found = try? await api.enrichment(
                 item, patience: held == nil ? nil : Self.patience)
         else { return held }
-        if mine == turn { try? kept.keep(found, of: item) }
+        if mine == turn {
+            try? kept.keep(found, of: item)
+            Task { await followTexts() }
+        }
         return found
     }
 
@@ -385,6 +408,7 @@ final class Library {
                     let found = try await api.enrichment(item.id)
                     guard mine == turn else { return }
                     try kept.keep(found, of: item.id)
+                    Task { await followTexts() }
                 }
             } catch let failure as Failure {
                 if failure.isOffline || failure.status == 401 { return }
@@ -454,6 +478,30 @@ extension Library {
         let found = try await ask()
         if mine == turn { try? kept.keep(found, as: name) }
         return found
+    }
+
+    /// The name of every page of the Encyclopedia.
+    func readPages() async throws -> [PageSummary] {
+        try await read("pages") {
+            var all: [PageSummary] = []
+            var asked: Set<String> = []
+            var before: String?
+            repeat {
+                let found = try await api.pages(before: before)
+                all += found.pages
+                before = found.next
+                // One that comes twice would never end.
+            } while before.map({ asked.insert($0).inserted }) ?? false
+            return all
+        }
+    }
+
+    /// Reads those names once a day, so that the iPhone's own search finds a page, and the
+    /// Encyclopedia one without a connection.
+    private func readPagesAhead() async {
+        guard !isSparing, failure == nil, isWhole, kept.age(of: "pages") > 24 * 3_600_000
+        else { return }
+        _ = try? await readPages()
     }
 }
 

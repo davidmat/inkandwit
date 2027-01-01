@@ -338,7 +338,7 @@ final class Kept {
         owe(.library)
         try database.together {
             for table in Self.library { try database.script("DELETE FROM \(table)") }
-            for name in ["cursor", "whole", "upNext", "told", "toldPages"] {
+            for name in ["cursor", "whole", "upNext", "told", "toldPages", "toldPagesAt"] {
                 try database.run("DELETE FROM facts WHERE name = ?", .text(name))
             }
         }
@@ -869,9 +869,16 @@ final class Kept {
         var (which, values) = inside(scope)
         if saved { which += " AND saved = 1" }
         if unread {
-            which += " AND (unread = 1 OR id IN (SELECT value FROM json_each(?)))"
+            // The ids first, as many as the list holds: otherwise every unread entry is read, with
+            // all it says, to be put in order.
+            which += """
+                 AND id IN (
+                  SELECT id FROM (
+                    SELECT id FROM entries WHERE \(which) AND unread = 1 ORDER BY sort DESC, id LIMIT ?)
+                  UNION ALL SELECT value FROM json_each(?))
+                """
             let list = (try? Self.json(beside)).map { String(decoding: $0, as: UTF8.self) }
-            values.append(.text(list ?? "[]"))
+            values += values + [.whole(limit), .text(list ?? "[]")]
         }
         values.append(.whole(limit))
         return seen(
@@ -1020,6 +1027,24 @@ final class Kept {
         }
     }
 
+    /// Every text that is here, each with a mark that changes when it or its details are written.
+    func textMarks() -> [String: String] {
+        let rows = try? database.rows(
+            """
+            SELECT item, held || ' ' || COALESCE(length(enrichment), 0) FROM texts
+            WHERE json IS NOT NULL
+            """
+        ) { ($0.text(0), $0.text(1)) }
+        return Dictionary(uniqueKeysWithValues: rows ?? [])
+    }
+
+    /// A text and its details as they are kept, for `Texts`.
+    func textToSearch(_ item: String) -> (json: Data, enrichment: Data)? {
+        (try? database.rows(
+            "SELECT json, enrichment FROM texts WHERE item = ? AND json IS NOT NULL", .text(item)
+        ) { (json: $0.data(0), enrichment: $0.data(1)) })?.first
+    }
+
     func used(_ item: String) {
         try? database.run(
             "UPDATE texts SET used = ? WHERE item = ?", .number(milliseconds()), .text(item))
@@ -1058,6 +1083,14 @@ final class Kept {
                   SELECT name FROM lasts WHERE name LIKE 'page:%' ORDER BY used DESC LIMIT -1 OFFSET ?)
                 """, .whole(Self.pages))
         }
+    }
+
+    /// How long ago it was read, in milliseconds.
+    func age(of name: String) -> Double {
+        let used = try? database.rows("SELECT used FROM lasts WHERE name = ?", .text(name)) {
+            $0.number(0)
+        }
+        return milliseconds() - (used?.first ?? 0)
     }
 
     func forget(_ name: String) {

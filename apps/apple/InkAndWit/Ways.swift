@@ -15,6 +15,8 @@ final class Doorbell {
     var way: WayIn?
     /// An item that was pressed in the iPhone's own search.
     var item: String?
+    /// A page of the Encyclopedia that was.
+    var page: String?
 }
 
 // MARK: The system's actions
