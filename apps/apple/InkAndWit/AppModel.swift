@@ -39,7 +39,11 @@ final class AppModel {
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
+    /// The recording that plays while its page is not open.
+    private(set) var listening: Listening?
     var isAdding = false
+    /// A sheet says the notices itself, over what it covers.
+    var isCovered = false
     var showsAccount = false
 
     init(
@@ -161,6 +165,40 @@ final class AppModel {
     /// phone does not take it.
     func keepLink(_ url: String) -> Bool { !isDemo && waiting?.keep(url, html: nil) == true }
 
+    /// Saves a link of a text that is being read.
+    func saveLink(_ url: URL) async {
+        do {
+            let saved = try await api.save(url.absoluteString)
+            notice = Notice(words: "Saved to \((saved.shelf ?? .reading).place).")
+            await library.sync()
+        } catch let failure as Failure where failure.isOffline && keepLink(url.absoluteString) {
+            notice = Notice(words: "Kept on this iPhone. It is saved when you are online.")
+        } catch {
+            say(error)
+        }
+    }
+
+    // MARK: What is listened to
+
+    /// A recording goes on when its page is left; what played before it is let go.
+    func listen(to player: Player, of item: Item) {
+        endListening()
+        listening = Listening(item: item, player: player)
+    }
+
+    /// Ends it. `another` begins in its place, so the sound stays with the app.
+    func endListening(another: Bool = false) {
+        listening?.player.stop(another: another)
+        listening = nil
+    }
+
+    /// Gives the recording back to its page, which is open again.
+    func takeBack(_ item: String) -> Player? {
+        guard let listening, listening.item.id == item else { return nil }
+        self.listening = nil
+        return listening.player
+    }
+
     /// Something a member asked for did not work: said where notices are, as the app's sentence.
     func say(_ error: Error) {
         guard !(error is CancellationError) else { return }
@@ -187,7 +225,8 @@ final class AppModel {
 
     @discardableResult
     func delete(_ items: [Item]) -> Bool {
-        change(
+        if let listening, items.contains(where: { $0.id == listening.item.id }) { endListening() }
+        return change(
             items, words: { "Deleted \(named($0))." }, { .delete(item: $0.id) },
             back: { .restore(item: $0.id) })
     }
@@ -344,6 +383,7 @@ final class AppModel {
     /// The session is over. The library leaves the phone with it; what the member changed and was
     /// not sent waits for them to sign in again, unless they signed out.
     private func forget() {
+        endListening()
         if !isDemo {
             store.delete()
             Browser.forget()

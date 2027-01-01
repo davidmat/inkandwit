@@ -46,6 +46,8 @@ jobs:
               -only-testing:InkAndWitUITests/ScreensTests/testAPictureIsLookedAtAndCapturedAndWordsAreFound
               -only-testing:InkAndWitUITests/ScreensTests/testARegionOfAPageIsCaptured
               -only-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
+              -only-testing:InkAndWitUITests/ScreensTests/testPressingAndHoldingSaysWhatAnItemHolds
+              -only-testing:InkAndWitUITests/ScreensTests/testTheBarStepsAsideAndALinkIsSaved
           # What is in no other part, so a new test is run without being named here.
           - part: other moves
             only: >-
@@ -61,6 +63,8 @@ jobs:
               -skip-testing:InkAndWitUITests/ScreensTests/testAPictureIsLookedAtAndCapturedAndWordsAreFound
               -skip-testing:InkAndWitUITests/ScreensTests/testARegionOfAPageIsCaptured
               -skip-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
+              -skip-testing:InkAndWitUITests/ScreensTests/testPressingAndHoldingSaysWhatAnItemHolds
+              -skip-testing:InkAndWitUITests/ScreensTests/testTheBarStepsAsideAndALinkIsSaved
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
           - part: screens by day

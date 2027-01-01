@@ -92,13 +92,17 @@ extension Item {
             .joined(separator: " ")
     }
 
-    /// The line under the title in the reader.
-    var byline: String {
-        let day = publishedOn.flatMap { day in
+    /// The day it was published.
+    var published: String? {
+        publishedOn.flatMap { day in
             try? Date(day.prefix(10), strategy: .iso8601.year().month().day())
         }
-        return [author, place, day.map { $0.formatted(date: .abbreviated, time: .omitted) }]
-            .compactMap { $0 }.joined(separator: " · ")
+        .map { $0.formatted(date: .abbreviated, time: .omitted) }
+    }
+
+    /// The line under the title in the reader.
+    var byline: String {
+        [author, place, published].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

@@ -323,6 +323,15 @@ final class ScreensTests: XCTestCase {
                 .firstMatch.waitForExistence(timeout: 30)
         }
         XCTAssert(shown(title))
+        // What comes next is named at the end of the text, so a step is known by what left.
+        XCTAssert(
+            app.webViews.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'Prompt injection is still unsolved'")
+            ).firstMatch.waitForExistence(timeout: 15), "the end of the text does not name the next")
+        let gone = { (words: String) in
+            app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
+                .firstMatch.waitForNonExistence(timeout: 30)
+        }
         sleep(2)
         func pull(from: Double, to: Double) {
             reader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
@@ -334,7 +343,8 @@ final class ScreensTests: XCTestCase {
         pull(from: 0.6, to: 0.52)
         XCTAssert(shown(title))
         pull(from: 0.75, to: 0.2)
-        XCTAssert(shown("Prompt injection is still unsolved"), "the next entry did not come")
+        XCTAssert(gone(title), "the next entry did not come")
+        XCTAssert(shown("Prompt injection is still unsolved"))
         sleep(1)
         pull(from: 0.25, to: 0.8)
         XCTAssert(shown(title), "the entry before did not come")
@@ -342,6 +352,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["More"].tap()
         XCTAssertFalse(app.buttons["Previous article"].isEnabled)
         app.buttons["Next article"].tap()
+        XCTAssert(gone(title))
         XCTAssert(shown("Prompt injection is still unsolved"))
         // The way back is to the list, not to the entry before.
         app.navigationBars.buttons.firstMatch.tap()
@@ -542,6 +553,17 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Recent changes"].waitForNonExistence(timeout: 15))
         app.buttons["Clear"].tap()
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+        // A kind that is chosen is named over its pages, with the way back.
+        app.buttons["Kind of page"].tap()
+        let concepts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Concept ('"))
+            .firstMatch
+        XCTAssert(concepts.waitForExistence(timeout: 15))
+        concepts.tap()
+        let all = app.buttons["All pages"]
+        XCTAssert(all.waitForExistence(timeout: 15))
+        picture("encyclopedia-kind", dark: false)
+        all.tap()
+        XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {
@@ -603,6 +625,40 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+        // Words alone come back with Undo, so nothing is asked first.
+        app.buttons["Remove highlight"].tap()
+        XCTAssert(text(app, "Highlight removed.").waitForExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        app.buttons["Details"].tap()
+        let marked = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Researchers'"))
+        for _ in 0..<5 where !marked.firstMatch.exists { app.swipeUp() }
+        XCTAssert(marked.firstMatch.exists, "the highlight did not come back")
+    }
+
+    func testTheBarStepsAsideAndALinkIsSaved() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        let read = app.buttons["Mark as read"]
+        XCTAssert(read.waitForExistence(timeout: 15))
+        sleep(2)
+        let reader = app.webViews.firstMatch
+        reader.swipeDown()
+        reader.swipeUp()
+        XCTAssert(read.waitForNonExistence(timeout: 15), "the bar stays over the text")
+        sleep(1)
+        picture("reader-on", dark: false)
+        reader.swipeDown()
+        XCTAssert(read.waitForExistence(timeout: 15), "the bar did not come back")
+
+        let link = reader.links.firstMatch
+        for _ in 0..<6 where !(link.exists && link.isHittable) { reader.swipeUp(velocity: .slow) }
+        XCTAssert(link.isHittable, "no link in the text")
+        link.press(forDuration: 1.5)
+        let save = app.buttons["Save to your library"]
+        XCTAssert(save.waitForExistence(timeout: 15), "no menu on the link")
+        picture("link", dark: false)
+        save.tap()
+        XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
     }
 
     func testAPictureIsLookedAtAndCapturedAndWordsAreFound() {
@@ -683,6 +739,28 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "3:3").waitForExistence(timeout: 15))
         app.buttons["Pause"].tap()
         XCTAssert(play.waitForExistence(timeout: 15))
+    }
+
+    func testARecordingGoesOnAfterItsPage() {
+        let app = open(["-item", "rec1"])
+        let line = text(app, "When the second colour")
+        XCTAssert(line.waitForExistence(timeout: 60))
+        sleep(2)
+        line.tap()
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+        let stop = app.buttons["Stop listening"]
+        XCTAssert(stop.waitForExistence(timeout: 15), "it ended with its page")
+        XCTAssert(app.buttons["Pause"].exists)
+        sleep(1)
+        picture("listening", dark: false)
+        text(app, " left").tap()
+        XCTAssert(line.waitForExistence(timeout: 30), "the bar does not lead to the page")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 15), "it stopped on the way back")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        XCTAssert(stop.waitForNonExistence(timeout: 15))
     }
 
     func testAnItemIsPutInACollection() {
