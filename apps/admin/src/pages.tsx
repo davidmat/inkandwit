@@ -497,7 +497,7 @@ export const MembersPage: FC<{
             <th scope="col">Name</th>
             <th scope="col">Account</th>
             <th scope="col">Joined</th>
-            <th scope="col">Ways to sign in</th>
+            <th scope="col">Signs in with</th>
             <th scope="col">Last signed in</th>
             <th scope="col">Invitations</th>
             <th scope="col">
