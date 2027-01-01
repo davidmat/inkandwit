@@ -525,14 +525,18 @@ A dashed frame with one line on what the page is for and its first action, as [d
 | Place | Text |
 |---|---|
 | Extension name | Ink & Wit |
-| Toolbar button title and context menu | Save to Ink & Wit |
-| The card's heading after a save | Saved to Ink & Wit |
-| The same for a video or a thread | Video saved to Ink & Wit, Thread saved to Ink & Wit |
+| Toolbar button title | Save to Ink & Wit; after a save Saved to Ink & Wit or Already in your library; Ink & Wit is not connected. Click to connect. |
+| Context menus | Capture image to Ink & Wit, Highlight in Ink & Wit |
+| The card while it saves | Saving…, and on a thread on X first Reading the thread… |
+| The card's heading after a save | Saved to Reading, with the shelf the page is on |
+| The same for a video or a thread | Video saved to Reading, Thread saved to Reading |
+| The same for a page kept before | Already in your library, and under it: It is in Reference. |
 | The card when the extension is not connected | Connect the extension to Ink & Wit to save. |
+| A failure | Not saved., Not captured. or Not highlighted., then the reason in a sentence |
 | The connect page's heading | Connect to Ink & Wit, then Connected to Ink & Wit |
 | Toolbar icon | The app mark |
 
-The extension has no popup: a save answers with a card on the page, a small `paper` sheet with its heading, Collection chips, a note field and Open in Ink & Wit (decision 905). The save itself is one click and asks nothing. On a page the extension writes the name with non-breaking spaces, so it stays on one line.
+The extension has no popup: a save answers with a card on the page, a small `paper` sheet with its heading, the shelf, Open in Ink & Wit, a note field and the Collection chips (decisions 905 and 1473). The save itself is one click and asks nothing. On a page the extension writes the name with non-breaking spaces, so it stays on one line.
 
 ### Assistants
 

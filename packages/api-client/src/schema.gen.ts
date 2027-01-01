@@ -4048,6 +4048,8 @@ export interface components {
             type: components["schemas"]["ItemType"];
             status: components["schemas"]["ItemStatus"];
             shelf?: components["schemas"]["Shelf"];
+            /** @constant */
+            keptBefore?: true;
         };
         /** @enum {string} */
         SearchKind: "item" | "highlight" | "note" | "page";

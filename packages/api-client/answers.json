@@ -1088,6 +1088,7 @@
   "ResolvedSource.url": "string",
   "SaveResponse": "object",
   "SaveResponse.id": "string",
+  "SaveResponse.keptBefore": "may be missing, true",
   "SaveResponse.shelf": "may be missing, Shelf",
   "SaveResponse.status": "ItemStatus",
   "SaveResponse.type": "ItemType",

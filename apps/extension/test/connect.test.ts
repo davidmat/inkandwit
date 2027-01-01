@@ -25,7 +25,9 @@ async function connect(session: Session): Promise<Page> {
     session.context.waitForEvent("page"),
     page.getByRole("button", { name: "Connect", exact: true }).click(),
   ]);
-  await expect.poll(() => page.locator("#status").textContent()).toContain("Connected.");
+  await expect.poll(() => page.locator("#status").textContent()).toContain("Connected as Ada.");
+  // The tab that handed it over says so only once the extension has answered it (#780).
+  await expect.poll(() => handOff.locator("#status").textContent()).toBe("Connected");
   await handOff.close();
   return page;
 }
@@ -78,6 +80,30 @@ describe("connecting the extension", () => {
       expect(
         api.requests.some((r) => r.method === "OPTIONS" && r.path.startsWith("/changes")),
       ).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("tells the tab that handed the connection over when it failed (#780)", async () => {
+    const session = await launch({ everySite: false });
+    try {
+      session.api.refuseCodes = true;
+      const page = await connectPage(session);
+      const [handOff] = await Promise.all([
+        session.context.waitForEvent("page"),
+        page.getByRole("button", { name: "Connect", exact: true }).click(),
+      ]);
+      await expect
+        .poll(() => page.locator("#status").textContent())
+        .toBe("Not connected. This code is not valid. Try again.");
+      await expect.poll(() => handOff.locator("#status").textContent()).toBe("Not connected");
+
+      // The page says where the button is, which keys there are and which version this is.
+      expect(await page.locator("ol").textContent()).toContain("Pin the button.");
+      const keys = await page.locator("kbd:visible").allTextContents();
+      expect(keys.map((key) => key.replaceAll("+", ""))).toEqual(["AltShiftS", "AltShiftH"]);
+      expect(await page.locator(".version").textContent()).toMatch(/^Version \d+\.\d+\.\d+$/);
     } finally {
       await session.close();
     }
@@ -187,8 +213,24 @@ describe("connecting the extension", () => {
         message.getByRole("button", { name: "Connect", exact: true }).click(),
       ]);
       expect(opened.url()).toMatch(/\/connect\.html$/);
-      await connect(session);
-      expect(await clickSave(session, page)).toBeTruthy();
+      // The page that waited is offered there, by its title, and saved in its own tab (#780).
+      const connected = await connect(session);
+      await expect
+        .poll(() => connected.locator("#status").textContent())
+        .toContain("“Plain” is not saved yet.");
+      const saves = api.extensionRequests("POST", /^\/items$/).length;
+      await connected.getByRole("button", { name: "Save that page" }).click();
+      await expect
+        .poll(() => page.locator("library-extension-ui .confirmation").textContent())
+        .toContain("Already in your library");
+      expect(api.extensionRequests("POST", /^\/items$/)).toHaveLength(saves + 1);
+      await connected.reload();
+      await expect
+        .poll(() => connected.locator("#status").textContent())
+        .toContain("Disconnect the extension");
+      expect(await connected.getByRole("button", { name: "Save that page" }).isVisible()).toBe(
+        false,
+      );
     } finally {
       await session.close();
     }
