@@ -50,6 +50,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .removeNote: .removeNote
         case .readEntry: .readEntry
         case .readEntries: .readEntries
+        case .readThese: .readThese
         case .saveEntry: .saveEntry
         case .draft: .draft
         }

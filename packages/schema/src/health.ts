@@ -58,6 +58,7 @@ export const APP_FAULTS = {
     "removeNote",
     "readEntry",
     "readEntries",
+    "readThese",
     "saveEntry",
     "draft",
   ],
