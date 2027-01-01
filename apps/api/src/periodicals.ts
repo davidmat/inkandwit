@@ -17,6 +17,7 @@ import type {
   EntryList,
   EntryQuery,
   EntryState,
+  FolderUpdate,
   ImportedSource,
   MarkAllRead,
   Source,
@@ -25,6 +26,7 @@ import type {
   SourceStatus,
   SourceUpdate,
 } from "@library/schema";
+import { MAX_ENTRIES_READ } from "@library/schema";
 import {
   type Checked,
   type Connector,
@@ -183,6 +185,9 @@ function sourceFields(source: Omit<Source, "id" | "unreadCount">): Record<string
   return { ...source };
 }
 
+/** A name the owner gave, on one line; an empty one is none. */
+const cleanName = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() || null;
+
 /** Statements per D1 batch when an import writes its new subscriptions. */
 const IMPORT_BATCH = 100;
 
@@ -199,6 +204,21 @@ function prepareSubscription(
     if (error instanceof SourceError) return { error: error.message };
     throw error;
   }
+}
+
+/** The most words of a search in Feeds that are looked at. */
+const MAX_WORDS = 8;
+
+/**
+ * A word as titles may write it. SQLite's `lower` knows only the letters of English, so a word
+ * with others is also looked for in small letters and with a capital.
+ */
+function writings(word: string): string[] {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: what is outside ASCII.
+  if (/^[\x00-\x7f]*$/.test(word)) return [word];
+  const small = word.toLowerCase();
+  const [first = ""] = small;
+  return [...new Set([word, small, first.toUpperCase() + small.slice(first.length)])];
 }
 
 export class Periodicals {
@@ -248,6 +268,31 @@ export class Periodicals {
   }
 
   /**
+   * Gives every source of a folder the folder's new name, or takes them out of it, in one
+   * statement: all of them move or none does (decision 1689). Answers how many were in it.
+   */
+  async updateFolder({ folder, name }: FolderUpdate): Promise<number> {
+    const at = now();
+    const to = cleanName(name);
+    const [, updated] = await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'source', id, 'upsert', json_object('folder', ?1, 'updatedAt', ?2), ?2
+           FROM sources WHERE user_id = ?3 AND folder = ?4 AND deleted_at IS NULL ORDER BY id`,
+        )
+        .bind(to, at, this.userId, folder),
+      this.db
+        .prepare(
+          `UPDATE sources SET folder = ?1, updated_at = ?2
+           WHERE user_id = ?3 AND folder = ?4 AND deleted_at IS NULL`,
+        )
+        .bind(to, at, this.userId, folder),
+    ]);
+    return updated?.meta.changes ?? 0;
+  }
+
+  /**
    * Changes the owner's settings of a source (decision 438): its name (empty or null gives back
    * the source's own title), its folder (empty or null takes it out of any) and which version of
    * an entry opens first.
@@ -256,20 +301,19 @@ export class Periodicals {
     const current = await this.getSource(id);
     if (!current) return null;
     const at = now();
-    const clean = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() || null;
     const sets: string[] = [];
     const values: unknown[] = [];
     const fields: Record<string, unknown> = {};
     if (update.title !== undefined) {
-      const name = clean(update.title);
+      const name = cleanName(update.title);
       sets.push("name = ?");
       values.push(name);
       fields.title = name ?? current.feedTitle;
     }
     if (update.folder !== undefined) {
       sets.push("folder = ?");
-      values.push(clean(update.folder));
-      fields.folder = clean(update.folder);
+      values.push(cleanName(update.folder));
+      fields.folder = cleanName(update.folder);
     }
     if (update.content !== undefined) {
       sets.push("content = ?");
@@ -562,6 +606,13 @@ export class Periodicals {
       values.push(at);
     }
     if (query.view === "unread") conditions.push("e.read_at IS NULL");
+    for (const word of (query.q ?? "").split(/\s+/).filter(Boolean).slice(0, MAX_WORDS)) {
+      const ways = writings(word);
+      conditions.push(
+        `(${ways.map(() => "instr(lower(COALESCE(e.title, '') || ' ' || COALESCE(s.name, s.title, '')), lower(?)) > 0").join(" OR ")})`,
+      );
+      values.push(...ways);
+    }
     if (query.view === "saved") conditions.push("e.state = 'saved'");
     conditions.push("(e.sort_at < ? OR (e.sort_at = ? AND e.id > ?))");
     values.push(beforeAt, beforeAt, beforeId);
@@ -623,9 +674,9 @@ export class Periodicals {
   /**
    * Marks as read every unread entry still in Feeds, of one source, one folder or all, that
    * arrived at or before `before`: what the owner had in the list when they asked. One marked
-   * unread after `made`, when they asked, stays so.
+   * unread after `made`, when they asked, stays so. Names what it marked, for Undo.
    */
-  async markAllRead(scope: MarkAllRead, made = now()): Promise<number> {
+  async markAllRead(scope: MarkAllRead, made = now()): Promise<{ marked: number; ids?: string[] }> {
     const at = now();
     const conditions = [
       "e.user_id = ?",
@@ -655,11 +706,13 @@ export class Periodicals {
         .bind(made, at, at, ...values),
       this.db
         .prepare(
-          `UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (${due})`,
+          `UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (${due})
+           RETURNING id`,
         )
         .bind(made, made, at, ...values),
     ]);
-    return updated?.meta.changes ?? 0;
+    const ids = ((updated?.results ?? []) as { id: string }[]).map((row) => row.id);
+    return { marked: ids.length, ...(ids.length <= MAX_ENTRIES_READ ? { ids } : {}) };
   }
 
   /**

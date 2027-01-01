@@ -1343,6 +1343,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renames a folder of sources, or takes it apart */
+        post: operations["updateFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/check": {
         parameters: {
             query?: never;
@@ -3162,6 +3179,7 @@ export interface components {
         EntryQuery: {
             source?: string;
             folder?: string;
+            q?: string;
             /** @default all */
             view: components["schemas"]["EntryView"];
             state?: components["schemas"]["EntryState"];
@@ -3220,6 +3238,13 @@ export interface components {
             dailySaves: number;
             dailyXPosts: number;
             storageGb: number;
+        };
+        FolderUpdate: {
+            folder: string;
+            name: string | null;
+        };
+        FolderUpdated: {
+            sources: number;
         };
         GoogleStart: {
             /** @enum {string} */
@@ -3562,6 +3587,7 @@ export interface components {
         };
         MarkedRead: {
             marked: number;
+            ids?: string[];
         };
         MarkRead: {
             read: boolean;
@@ -7402,6 +7428,42 @@ export interface operations {
             };
         };
     };
+    updateFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    folder: string;
+                    name: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderUpdated"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     checkSources: {
         parameters: {
             query?: never;
@@ -7641,6 +7703,7 @@ export interface operations {
             query?: {
                 source?: string;
                 folder?: string;
+                q?: string;
                 view?: "unread" | "all" | "saved";
                 state?: "unread" | "read" | "promoted" | "saved" | "expired";
                 before?: string;

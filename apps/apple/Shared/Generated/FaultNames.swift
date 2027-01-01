@@ -180,6 +180,7 @@ extension Fault {
         "POST /sources",
         "POST /sources/check",
         "POST /sources/discover",
+        "POST /sources/folder",
         "POST /sources/import",
         "POST /sources/make",
         "POST /sources/{id}/check",

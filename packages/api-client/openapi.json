@@ -3462,6 +3462,10 @@
             "minLength": 1,
             "maxLength": 100
           },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
           "view": {
             "default": "all",
             "$ref": "#/components/schemas/EntryView"
@@ -3721,6 +3725,46 @@
           "dailySaves",
           "dailyXPosts",
           "storageGb"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdate": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdated": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "sources"
         ],
         "additionalProperties": false
       },
@@ -5431,6 +5475,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -13567,6 +13617,71 @@
         }
       }
     },
+    "/sources/folder": {
+      "post": {
+        "operationId": "updateFolder",
+        "summary": "Renames a folder of sources, or takes it apart",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "folder",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderUpdated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/check": {
       "post": {
         "operationId": "checkSources",
@@ -13964,6 +14079,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 100
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {

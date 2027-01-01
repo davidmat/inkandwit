@@ -67,6 +67,7 @@ export const BODIES: Record<
   subscribe: () => ({
     body: { kind: "rss", address: "https://example.com/bob.xml", settings: {} },
   }),
+  updateFolder: () => ({ body: { folder: "Alice's folder", name: "Bob's" }, outcome: "not found" }),
   checkSources: (a) => ({ body: { source: a.source }, outcome: "not found" }),
   importSources: () => ({ body: null }),
   updateSource: () => ({ body: { name: "Bob's name" } }),

@@ -143,6 +143,7 @@ export const IN_STORE = [
   "DELETE /notes/:id",
   "POST /sources/:id/check",
   "POST /sources/check",
+  "POST /sources/folder",
   // Changes measured on a library made ready for them: an item in Deleted, a recording in a
   // body, a video, a card with something to do, an answer that cites the library.
   "POST /uploads",

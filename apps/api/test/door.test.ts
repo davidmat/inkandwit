@@ -599,6 +599,15 @@ const AT_WORK: Record<string, AtWork> = {
       resetModels();
     },
   },
+  updateFolder: {
+    ready: async (alice, library) => {
+      await env.DB.prepare("UPDATE sources SET folder = 'Blogs' WHERE user_id = ? AND id = ?")
+        .bind(alice.id, library.source)
+        .run();
+      return {};
+    },
+    body: () => ({ folder: "Blogs", name: "Reading" }),
+  },
   deleteItem: { ready: inDeleted },
   restoreItem: { ready: inDeleted },
   savePlace: {

@@ -39,6 +39,8 @@ import {
   EntryQuery,
   type EntrySaved,
   ExportQuery,
+  FolderUpdate,
+  type FolderUpdated,
   type Health,
   type HighlightCreated,
   InterestCorrection,
@@ -54,6 +56,7 @@ import {
   type LinkList,
   LinkUpdate,
   MAX_UPLOAD_BYTES,
+  type MarkedRead,
   MarkRead,
   Me,
   MembershipUpdate,
@@ -1288,6 +1291,16 @@ api.post("/sources/make", async (c) => {
 /** At most this much of a list file is read. */
 const MAX_LIST_FILE_BYTES = 2_000_000;
 
+/** Renames a folder of sources, or takes it apart (decision 1689). */
+api.post("/sources/folder", async (c) => {
+  const body = FolderUpdate.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).updateFolder(body.data);
+  return sources
+    ? c.json({ sources } satisfies FolderUpdated)
+    : c.json({ error: "not found" }, 404);
+});
+
 /**
  * Checks a folder's sources or all of them now, as one request (decision 1681): a list of hundreds
  * of feeds asked for one by one would use up the member's minute.
@@ -1382,11 +1395,11 @@ api.post("/entries/read", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const feeds = new Periodicals(c.env.DB, c.var.userId);
   const made = madeAt(c.req.header(CHANGE_AGE), Date.now());
-  const marked =
-    "ids" in body.data
-      ? await feeds.markTheseRead(body.data.ids, body.data.read, made)
-      : await feeds.markAllRead(body.data, made);
-  return c.json({ marked });
+  return c.json(
+    ("ids" in body.data
+      ? { marked: await feeds.markTheseRead(body.data.ids, body.data.read, made) }
+      : await feeds.markAllRead(body.data, made)) satisfies MarkedRead,
+  );
 });
 
 api.get("/entries/:id", async (c) => {

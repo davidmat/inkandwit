@@ -148,6 +148,8 @@ import {
   EntryList,
   EntryQuery,
   EntrySaved,
+  FolderUpdate,
+  FolderUpdated,
   LinkCheckRequest,
   LinkChecks,
   MarkedRead,
@@ -957,6 +959,14 @@ export const CONTRACT: Operation[] = [
     summary: "Makes a source of a page that leads to none, to look at before subscribing",
     body: Subscribe,
     response: SourceDiscovery,
+  }),
+  op({
+    id: "updateFolder",
+    method: "post",
+    path: "/sources/folder",
+    summary: "Renames a folder of sources, or takes it apart",
+    body: FolderUpdate,
+    response: FolderUpdated,
   }),
   op({
     id: "checkSources",
