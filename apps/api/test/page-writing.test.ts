@@ -7,9 +7,11 @@ import { env } from "cloudflare:test";
 import { Page, PageList, PageVersion } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import type { TaskHost } from "../src/agent/host";
 import { pageForRun, READ_PAGE_CHARS } from "../src/agent/page-reading";
 import { memoryRunNotes } from "../src/agent/run-notes";
-import { agentRuntime } from "../src/agent/runtime";
+import { agentRuntime, type RunReceipt } from "../src/agent/runtime";
+import { upkeep } from "../src/agent/tasks/encyclopedia";
 import type { ToolHost } from "../src/agent/tools";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { askAgain, UNANSWERED } from "../src/encyclopedia/ask";
@@ -169,8 +171,13 @@ describe("sentences to check (decision 1832)", () => {
         (p) => p.id,
       );
     expect(await doubted()).toEqual([pageId]);
+    // A run that was planned and never started used up no look.
+    for (let i = 0; i < 3; i++) await planUpkeep(env.DB, t.id, 0);
+    expect(await doubted()).toEqual([pageId]);
     for (const look of [1, 2, 3]) {
-      const prompt = upkeepPrompt(await planUpkeep(env.DB, t.id, 0), 3);
+      const plan = await planUpkeep(env.DB, t.id, 0);
+      const prompt = upkeepPrompt(plan, 3);
+      if (plan.looked.length) await env.DB.batch(plan.looked);
       expect(prompt.includes("check (little of it is in its sources): “Gardeners"), `${look}`).toBe(
         look < 3,
       );
@@ -404,6 +411,40 @@ describe("reading a page in a run (decision 1835)", () => {
       expect(JSON.stringify(pageForRun(huge, asked, new Set(), null)).length).toBeLessThan(
         READ_PAGE_CHARS,
       );
+  });
+});
+
+describe("an upkeep run", () => {
+  it("counts a look at a doubt only once the Librarian took the run", async () => {
+    const t = await setUp("looks");
+    const pageId = await t.make(
+      "Archives",
+      `Gardeners prune their roses early each spring season [item:${t.itemId}].`,
+    );
+    const looks = async () =>
+      (
+        await env.DB.prepare("SELECT doubts FROM page_revisions WHERE page_id = ?")
+          .bind(pageId)
+          .first<{ doubts: string }>()
+      )?.doubts;
+    const host = (submit: () => Promise<RunReceipt>) =>
+      ({
+        env: () => testEnv,
+        userId: () => t.id,
+        submittedFor: () => null,
+        admits: async () => true,
+        submit,
+      }) as unknown as TaskHost;
+    const refused = host(async () => {
+      throw new Error("down");
+    });
+    await expect(upkeep(refused, "u:1")).rejects.toThrow("down");
+    expect(JSON.parse((await looks()) ?? "")).toMatchObject([{ looked: 0 }]);
+    await upkeep(
+      host(async () => ({ runId: "r", status: "submitted" })),
+      "u:2",
+    );
+    expect(JSON.parse((await looks()) ?? "")).toMatchObject([{ looked: 1 }]);
   });
 });
 

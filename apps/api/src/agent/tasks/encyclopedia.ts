@@ -95,6 +95,7 @@ export async function upkeep(host: TaskHost, operationId: string): Promise<RunRe
     operationId,
     upkeepPrompt(plan, GAP_SEARCHES_PER_RUN),
   );
+  if (plan.looked.length) await env.DB.batch(plan.looked);
   await upkept();
   return receipt;
 }

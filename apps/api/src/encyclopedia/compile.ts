@@ -569,6 +569,8 @@ export interface UpkeepPlan {
     /** Sentences code found reason to check against their sources (decision 1832). */
     doubts: Doubt[];
   })[];
+  /** Counts the looks at those doubts: run once the run has the prompt that holds them. */
+  looked: D1PreparedStatement[];
 }
 
 /**
@@ -607,7 +609,7 @@ export async function planUpkeep(
     added++;
   }
   const ids = [...chosen.keys()];
-  if (!ids.length) return { pages: [] };
+  if (!ids.length) return { pages: [], looked: [] };
   const marks = ids.map(() => "?").join(", ");
   const { results: linked } = await db
     .prepare(
@@ -634,7 +636,7 @@ export async function planUpkeep(
     )
     .bind(userId, ...ids)
     .all<{ page_id: string; day: string | null }>();
-  const doubts = await doubtsToCheck(db, userId, [...chosen.values()]);
+  const { doubts, looked } = await doubtsToCheck(db, userId, [...chosen.values()]);
   await db.batch(
     ids.map((id) =>
       db
@@ -643,6 +645,7 @@ export async function planUpkeep(
     ),
   );
   return {
+    looked,
     pages: [...chosen.values()].map((p) => ({
       ...p,
       orphan: p.kind !== "topic" && !hasLinks.has(p.id),
@@ -666,13 +669,14 @@ const DOUBT_CHARS = 300;
  * The sentences of these pages an upkeep run is handed to check (decision 1832). A revision written
  * before sentences were checked is checked now. Each is handed over at most `LOOKS_PER_DOUBT`
  * times: one that is left standing then has been held against its sources by a model, which knows
- * more than the words the two share.
+ * more than the words the two share. The looks are counted by the statements this returns, so a run
+ * that could not start uses up none.
  */
 async function doubtsToCheck(
   db: D1Database,
   userId: string,
   pages: PageRow[],
-): Promise<Map<string, Doubt[]>> {
+): Promise<{ doubts: Map<string, Doubt[]>; looked: D1PreparedStatement[] }> {
   const { results } = await db
     .prepare(
       `SELECT r.id, r.page_id, r.doubts FROM json_each(?1) j CROSS JOIN pages p ON p.id = j.value
@@ -703,8 +707,7 @@ async function doubtsToCheck(
         ),
     );
   }
-  if (statements.length) await db.batch(statements);
-  return out;
+  return { doubts: out, looked: statements };
 }
 
 const DOUBT_WORDS: Record<Doubt["why"], string> = {
