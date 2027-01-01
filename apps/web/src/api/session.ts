@@ -13,10 +13,15 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import { type Core, json } from "./core";
+import { type Core, json, passkeyStep } from "./core";
 
 export interface SessionApi {
   me(): Promise<Me | null>;
+  /**
+   * Whether this browser has passkeys at all, so the card and an invitation can say so before
+   * anything is pressed. Stand-in APIs can leave it out: a browser is taken to have them.
+   */
+  passkeysWork?(): boolean;
   /** Where the Chrome extension and the connector for an assistant are found (decision 848). */
   setup(): Promise<Setup>;
   /** The API's commit and environment (`GET /health`). */
@@ -69,6 +74,9 @@ export const sessionApi = ({ client, webauthn }: Core): SessionApi => ({
       throw error;
     }
   },
+  passkeysWork() {
+    return webauthn.supported?.() !== false;
+  },
   async setup() {
     return Setup.parse(await unwrap(client.GET("/setup")));
   },
@@ -82,9 +90,11 @@ export const sessionApi = ({ client, webauthn }: Core): SessionApi => ({
     const { challengeId, options } = await unwrap(
       client.POST("/auth/register/options", { body: { token, ...(name ? { name } : {}) } }),
     );
-    const response = await webauthn.startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
-    });
+    const response = await passkeyStep(webauthn, () =>
+      webauthn.startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      }),
+    );
     return Me.parse(
       await unwrap(
         client.POST("/auth/register/verify", {
@@ -123,9 +133,11 @@ export const sessionApi = ({ client, webauthn }: Core): SessionApi => ({
       },
     };
     const { challengeId, options } = await unwrap(client.POST("/auth/sign-in/options", { params }));
-    const response = await webauthn.startAuthentication({
-      optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
-    });
+    const response = await passkeyStep(webauthn, () =>
+      webauthn.startAuthentication({
+        optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+      }),
+    );
     return Me.parse(
       await unwrap(
         client.POST("/auth/sign-in/verify", {

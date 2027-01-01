@@ -16,6 +16,7 @@ import {
   type SourceUpdate,
 } from "@library/schema";
 import { type Core, json } from "./core";
+import { readRows } from "./readable";
 
 export interface FeedsApi {
   /** The kinds of source Feeds can subscribe to, with their forms. */
@@ -75,7 +76,12 @@ export const feedsApi = ({ client, id }: Core): FeedsApi => ({
     const params = Object.fromEntries(
       Object.entries(query).filter(([, value]) => value !== undefined && value !== ""),
     );
-    return EntryList.parse(await unwrap(client.GET("/entries", { params: { query: params } })));
+    return readRows(
+      EntryList,
+      "entries",
+      "entries",
+      await unwrap(client.GET("/entries", { params: { query: params } })),
+    );
   },
   async saveEntry(entryId) {
     return EntrySaved.parse(await unwrap(client.POST("/entries/{id}/save", id(entryId))));
