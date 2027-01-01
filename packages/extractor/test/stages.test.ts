@@ -8,7 +8,13 @@ import { readFileSync } from "node:fs";
 import { type Block, inlineText } from "@library/schema";
 import { describe, expect, it, vi } from "vitest";
 import * as dom from "../src/dom";
-import { DEFUDDLE_VERSION, extract, READABILITY_VERSION, STAGES } from "../src/index";
+import {
+  DEFUDDLE_VERSION,
+  extract,
+  READABILITY_VERSION,
+  REPAIR_INPUT_LIMIT,
+  STAGES,
+} from "../src/index";
 import { authorName } from "../src/title";
 
 const paragraphs = (n: number) =>
@@ -378,7 +384,9 @@ describe("model repair (#1091)", () => {
 
   it("is not asked for a page the model would be given only the beginning of", async () => {
     const repair = vi.fn(async () => "# Made up");
-    await extract({ html: page(linkList.repeat(400)), url, repair });
+    // Long by its addresses, which cost the other extractors little to read.
+    const long = linkList.replaceAll('href="', `href="/${"a".repeat(REPAIR_INPUT_LIMIT / 10)}`);
+    await extract({ html: page(long), url, repair });
     expect(repair).not.toHaveBeenCalled();
   });
 
