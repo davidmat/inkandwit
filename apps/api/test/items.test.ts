@@ -272,6 +272,32 @@ describe("saving", () => {
     expect(list.items).toHaveLength(1);
   });
 
+  it("knows one thing by all its addresses, and keeps it under a clean one (decision 1873)", async () => {
+    const { cookie } = await createUser();
+    const first = async (urls: string[]) => {
+      const ids = new Set<string>();
+      for (const url of urls)
+        ids.add(SaveResponse.parse(await (await save(cookie, { url })).json()).id);
+      expect([...ids], urls.join(" ")).toHaveLength(1);
+      const item = await env.DB.prepare("SELECT url FROM items WHERE id = ?")
+        .bind([...ids][0])
+        .first<{ url: string }>();
+      return item?.url;
+    };
+    await first([
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://youtu.be/dQw4w9WgXcQ?si=abc",
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+    ]);
+    await first(["https://en.wikipedia.org/wiki/Otter", "https://en.m.wikipedia.org/wiki/Otter"]);
+    const post = await first([
+      "https://x.com/i/web/status/1790000000000000001?s=20",
+      "https://twitter.com/ada/status/1790000000000000001",
+    ]);
+    // The steps that look for kept posts go by this form (`x-compliance.ts`).
+    expect(post).toBe("https://x.com/i/status/1790000000000000001");
+  });
+
   it("tries a failed link again when it is saved again, as the same item (#340)", async () => {
     const { cookie } = await createUser();
     const url = "https://example.com/was-down";
