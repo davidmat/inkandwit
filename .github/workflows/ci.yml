@@ -4,9 +4,6 @@ on:
   pull_request:
   # deploy.yml calls this workflow so that a commit deploys only after it passes these checks.
   workflow_call:
-  # The jobs that commit to a pull request's branch start it there: GitHub starts nothing for a push
-  # made with a workflow's own token (decision 1538). It then checks everything.
-  workflow_dispatch:
 
 # The job token reads the repository and nothing else (#253).
 permissions:
