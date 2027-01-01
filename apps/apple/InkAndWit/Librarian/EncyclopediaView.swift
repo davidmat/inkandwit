@@ -43,7 +43,6 @@ struct EncyclopediaView: View {
             TextField("Find a page", text: Bindable(model).words)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
-                .accessibilityLabel("Find a page by its name")
             if !model.words.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.words = "" }
                     .labelStyle(.iconOnly)

@@ -164,8 +164,7 @@ struct CardView: View {
                 Circle().fill(Ink.pink).frame(width: 9, height: 9).accessibilityHidden(true)
             }
             Text(card.kind.words).foregroundStyle(Ink.ink)
-                .accessibilityLabel(
-                    card.state == .new ? "New: \(card.kind.words)" : card.kind.words)
+                .accessibilityValue(card.state == .new ? "New" : "")
             if let origin = card.acquisition?.origin {
                 Text(origin.words).foregroundStyle(Ink.inkMuted)
             }

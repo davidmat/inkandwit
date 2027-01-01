@@ -314,6 +314,7 @@ private struct ItemReader: View {
                     Button("Try again") { retry(item) }.buttonStyle(QuietButton())
                 }
             }
+            .scrolledIfLong()
         } else {
             ProgressView(waiting)
         }

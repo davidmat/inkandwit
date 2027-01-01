@@ -33,6 +33,13 @@ struct NothingHere: View {
 }
 
 extension View {
+    /// In the middle of its page, and scrolled where large text makes it longer than that.
+    func scrolledIfLong() -> some View {
+        ScrollView { self }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+    }
+
     /// The switch between the views of a list or a place, right under the bar. The edge is hard, so
     /// no row is read through it (decision 1125).
     func switchBar<Switch: View>(@ViewBuilder _ picker: () -> Switch) -> some View {

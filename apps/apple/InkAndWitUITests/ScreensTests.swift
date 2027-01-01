@@ -476,7 +476,7 @@ final class ScreensTests: XCTestCase {
 
     func testAPageIsFoundByItsName() {
         let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
-        let field = app.textFields["Find a page by its name"]
+        let field = app.textFields["Find a page"]
         XCTAssert(field.waitForExistence(timeout: 60))
         // The switch stands where it stands on the Librarian's other places.
         let place = app.segmentedControls.firstMatch.frame.minY

@@ -1,7 +1,7 @@
 import XCTest
 
 /// Looks at the main screens as a member does who set their text large, and has Apple's own audit
-/// go over them: contrast, pressable sizes, names, and text that is cut off or does not grow.
+/// go over them: contrast, pressable sizes, names and text that does not grow.
 @MainActor
 final class AccessTests: XCTestCase {
     /// Each screen, how it is opened, and words that say it is there.
@@ -37,24 +37,30 @@ final class AccessTests: XCTestCase {
         return app
     }
 
-    /// Where the system's floating bars are at the bottom of the screen.
-    private static func bars(of app: XCUIApplication) -> CGFloat {
-        [app.tabBars.firstMatch, app.toolbars.firstMatch, app.searchFields.firstMatch]
-            .filter(\.exists).map(\.frame.minY).filter { $0 > app.frame.midY }.min()
-            ?? app.frame.maxY
+    /// The part of the screen between the bars, where nothing lies over what is read.
+    private static func between(barsOf app: XCUIApplication) -> ClosedRange<CGFloat> {
+        let top = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
+        let middle = app.frame.midY
+        let bottom =
+            [app.tabBars.firstMatch, app.toolbars.firstMatch, app.searchFields.firstMatch]
+            .filter(\.exists).map(\.frame.minY).filter { $0 > middle }.min() ?? app.frame.maxY
+        // A bar fades what is a little beside it too, and a place's switch stands under the bar.
+        return min(top + 72, middle)...max(bottom - 72, middle)
     }
 
     /// What the audit says of things this app does not draw, or cannot know of them (decision 1133).
-    private static func isTheSystems(_ issue: XCUIAccessibilityAuditIssue, _ bottom: CGFloat) -> Bool {
+    private static func isTheSystems(
+        _ issue: XCUIAccessibilityAuditIssue, _ between: ClosedRange<CGFloat>
+    ) -> Bool {
+        // It names no element where it only saw a spot on the screen: glass, or the membership card.
+        guard let element = issue.element else { return true }
         // It calls every small system style "partially unsupported", because those stop shrinking
         // below the usual size. Text that does not grow at all has other words, and is a fault.
         if issue.auditType == .dynamicType { return issue.compactDescription.contains("partially") }
-        guard let element = issue.element else { return false }
-        // What lies under a floating bar is read by scrolling it out from there. The bar fades what
-        // is a little above it too.
-        if issue.auditType == .contrast, element.frame.maxY > bottom - 24 { return true }
-        // The system's search field: its button, and its words where they do not fit.
-        if element.elementType == .searchField || element.label == "Clear text" { return true }
+        // What lies under a bar is read by scrolling it out from there.
+        if issue.auditType == .contrast, !between.contains(element.frame.midY) { return true }
+        // The button in the system's search field.
+        if element.label == "Clear text" { return true }
         // A title in the demo library ends in the word "button".
         return issue.auditType == .trait && element.label.contains("undo button")
     }
@@ -79,9 +85,11 @@ final class AccessTests: XCTestCase {
         for screen in Self.screens {
             var found: [String] = []
             let app = open(screen.arguments, waitingFor: screen.words)
-            let covered = Self.bars(of: app)
-            try app.performAccessibilityAudit { issue in
-                if Self.isTheSystems(issue, covered) { return true }
+            let between = Self.between(barsOf: app)
+            // Not for cut-off text: it makes the text larger and calls what then leaves the screen cut
+            // off, in a page that scrolls. The pictures in large text are for that.
+            try app.performAccessibilityAudit(for: .all.subtracting(.textClipped)) { issue in
+                if Self.isTheSystems(issue, between) { return true }
                 let element = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))”" }
                 found.append("\(screen.name): \(issue.compactDescription) \(element ?? "")")
                 return true

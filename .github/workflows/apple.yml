@@ -29,8 +29,6 @@ jobs:
     if: github.event.action != 'labeled' || github.event.label.name == 'pictures'
     runs-on: macos-26
     timeout-minutes: 40
-    # While its findings are being worked on (#677), so that the pictures are still drawn.
-    continue-on-error: ${{ matrix.part == 'accessibility' }}
     strategy:
       fail-fast: false
       matrix:
