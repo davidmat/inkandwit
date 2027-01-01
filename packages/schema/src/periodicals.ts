@@ -281,6 +281,22 @@ export const MarkAllRead = z.object({
 });
 export type MarkAllRead = z.infer<typeof MarkAllRead>;
 
+/** The most entries one request marks by name. */
+export const MAX_ENTRIES_READ = 500;
+
+/**
+ * The other body of `POST /entries/read`: marks these entries read or unread, as one change. The
+ * iPhone app sends the entries on one side of another in its list, and the same ones to undo it.
+ */
+export const MarkTheseRead = z.object({
+  ids: z.array(z.string().min(1).max(100)).min(1).max(MAX_ENTRIES_READ),
+  read: z.boolean(),
+});
+export type MarkTheseRead = z.infer<typeof MarkTheseRead>;
+
+export const EntriesRead = z.union([MarkTheseRead, MarkAllRead]);
+export type EntriesRead = z.infer<typeof EntriesRead>;
+
 /** Answer of `POST /entries/read`. */
 export const MarkedRead = z.object({ marked: z.number().int().nonnegative() });
 export type MarkedRead = z.infer<typeof MarkedRead>;

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the account's sheet leads to (decision 1114).
 enum MorePlace: Hashable {
-    case collections, desk, deleted, membership
+    case collections, desk, deleted, membership, invitations, runs, phone
     case draft(String)
     case part(MembershipPart)
 
@@ -12,6 +12,9 @@ enum MorePlace: Hashable {
         case .desk, .draft: "Writing desk"
         case .deleted: "Deleted"
         case .membership: "Membership"
+        case .invitations: "Invitations"
+        case .runs: "The Librarian’s runs"
+        case .phone: "On this \(UIDevice.current.model)"
         case .part(let part): part.words
         }
     }
@@ -22,6 +25,9 @@ enum MorePlace: Hashable {
         case .desk, .draft: "pencil.and.scribble"
         case .deleted: "trash"
         case .membership: "person.text.rectangle"
+        case .invitations: "envelope"
+        case .runs: "sparkles"
+        case .phone: "internaldrive"
         case .part(let part): part.symbol
         }
     }
@@ -33,6 +39,9 @@ enum MorePlace: Hashable {
         case .draft(let id): DraftScreen(id: id)
         case .deleted: DeletedScreen()
         case .membership: MembershipScreen()
+        case .invitations: InvitationsScreen()
+        case .runs: RunsScreen()
+        case .phone: PhoneScreen()
         case .part(let part): part.screen
         }
     }
@@ -48,6 +57,9 @@ enum MorePlace: Hashable {
             case "draft": path.append(MorePlace.draft("dr1"))
             case "deleted": path.append(MorePlace.deleted)
             case "membership": path.append(MorePlace.membership)
+            case "invitations": path.append(MorePlace.invitations)
+            case "runs": path.append(MorePlace.runs)
+            case "phone": path.append(MorePlace.phone)
             case "librarian": path.append(MorePlace.part(.librarian))
             case "about": path.append(MorePlace.part(.about))
             case "publicist": path.append(MorePlace.part(.publicist))

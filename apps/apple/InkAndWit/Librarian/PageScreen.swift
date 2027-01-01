@@ -36,6 +36,8 @@ private struct PageReader: View {
     var body: some View {
         text
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .reportsBars()
+            .handsOver(.page(model.id), model.page?.title)
             .onPaper()
             .navigationTitle(isTitleAway ? model.page?.title ?? "" : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -80,7 +82,7 @@ private struct PageReader: View {
 
     @ViewBuilder private var text: some View {
         if model.page != nil {
-            ReaderText(page: page).ignoresSafeArea()
+            ReaderText(page: page).ignoresSafeArea().paperBehindBar()
         } else if let failure = model.failure {
             FailureView(failure: failure) { await open() }
         } else {
@@ -121,6 +123,10 @@ private struct PageReader: View {
             .barSign()
         }
         if let found = model.page {
+            let headings = found.headings
+            if headings.count >= Self.worthContents {
+                ToolbarItem(placement: .bottomBar) { contents(headings) }
+            }
             if !found.comments.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
                     let count = found.comments.count
@@ -163,6 +169,22 @@ private struct PageReader: View {
         }
     }
 
+    /// From how many headings on a page has a list of them.
+    private static let worthContents = 3
+
+    private func contents(_ headings: [String]) -> some View {
+        Menu {
+            ForEach(Array(headings.enumerated()), id: \.offset) { index, heading in
+                Button(heading) { page.show(heading: index) }
+            }
+        } label: {
+            // A `Label` here would lose its words to who listens.
+            Image(systemName: "list.bullet").accessibilityLabel("Contents")
+        }
+        .menuOrder(.fixed)
+        .barSign()
+    }
+
     private func listen() {
         page.view.offer = .comment
         page.onTitle = { isTitleAway = $0 }
@@ -186,6 +208,16 @@ private struct PageReader: View {
                 note: found.standing
                     ?? (found.body.isEmpty ? "The Librarian has not written this page yet." : nil),
                 lede: found.summary.isEmpty ? nil : found.summary))
+    }
+}
+
+extension ReaderPage {
+    /// Brings a heading of an Encyclopedia page to the top, by its place among them.
+    func show(heading index: Int) {
+        Task {
+            _ = try? await view.callAsyncJavaScript(
+                "inkAndWit.heading(index)", arguments: ["index": index], contentWorld: .page)
+        }
     }
 }
 
@@ -293,6 +325,15 @@ private struct PageDetails: View {
                     Text("Yours alone: the Librarian never reads or changes them.").groupWords()
                 }
                 if !page.sourceGroups.isEmpty { Section(named: "Sources") { sources(page) } }
+                if !page.revisions.isEmpty {
+                    Section {
+                        NavigationLink {
+                            Revisions(model: model)
+                        } label: {
+                            LabeledContent("Revisions", value: "\(page.revisions.count)")
+                        }
+                    }
+                }
                 if !page.topicItems.isEmpty {
                     Section(named: "In this Topic") { ForEach(page.topicItems) { row($0) } }
                 }
@@ -367,6 +408,33 @@ private struct PageDetails: View {
 
     private func numbers(_ group: SourceGroup) -> String {
         numberRuns(group.sources.map(\.number))
+    }
+}
+
+/// How the page came to say what it says: each revision with why it was made, newest first.
+private struct Revisions: View {
+    let model: PageModel
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(model.page?.revisions ?? [], id: \.revision) { revision in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Revision \(revision.revision)").font(.rowTitle).foregroundStyle(Ink.ink)
+                        if let reason = revision.reason {
+                            Text(reason).font(.label).foregroundStyle(Ink.inkReading)
+                        }
+                        Text("\(revision.cause.words.firstLarge) · \(age(of: revision.createdAt))")
+                            .font(.meta).foregroundStyle(Ink.inkMuted)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .raisedRows()
+        }
+        .onPaper()
+        .navigationTitle("Revisions")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

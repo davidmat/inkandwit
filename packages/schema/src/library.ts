@@ -689,7 +689,8 @@ export type SyncPage = z.infer<typeof SyncPage>;
 
 /**
  * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
- * text, an edited note and an entry marked read or unread: the last one made wins, not the last to arrive (decision 1106).
+ * text, an edited note, an entry marked read or unread and an item's two flags: the last one made
+ * wins, not the last to arrive (decisions 1106 and 1430).
  */
 export const CHANGE_AGE = "Change-Age";
 

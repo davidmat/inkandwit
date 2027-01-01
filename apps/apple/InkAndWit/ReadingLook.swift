@@ -14,16 +14,42 @@ enum ReadingFace: String, CaseIterable, Identifiable {
     }
 }
 
+/// The room between the lines of a text. The web app's "Lines" is how long a line is, which a phone
+/// has no choice in (decision 1423).
+enum ReadingLines: String, CaseIterable, Identifiable {
+    case close, usual, wide
+    var id: Self { self }
+
+    var words: String {
+        switch self {
+        case .close: "Close"
+        case .usual: "Usual"
+        case .wide: "Wide"
+        }
+    }
+
+    /// Of the usual room.
+    var share: Double {
+        switch self {
+        case .close: 0.88
+        case .usual: 1
+        case .wide: 1.25
+        }
+    }
+}
+
 /// How the member reads, in every text of the app: larger or smaller than the size set on the
 /// phone, which the text follows by itself, and in which typeface.
 struct ReadingLook: Equatable {
     static let stepKey = "reading-step"
     static let faceKey = "reading-face"
+    static let linesKey = "reading-lines"
     static let scales = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75]
     static let usual = 2
 
     var step = usual
     var face = ReadingFace.newYork
+    var lines = ReadingLines.usual
 
     var scale: Double { Self.scales[min(max(step, 0), Self.scales.count - 1)] }
 
@@ -31,7 +57,8 @@ struct ReadingLook: Equatable {
         let kept = UserDefaults.standard
         return ReadingLook(
             step: kept.object(forKey: stepKey) as? Int ?? usual,
-            face: kept.string(forKey: faceKey).flatMap(ReadingFace.init) ?? .newYork)
+            face: kept.string(forKey: faceKey).flatMap(ReadingFace.init) ?? .newYork,
+            lines: kept.string(forKey: linesKey).flatMap(ReadingLines.init) ?? .usual)
     }
 }
 
@@ -40,9 +67,10 @@ struct LookButton: View {
     let page: ReaderPage
     @AppStorage(ReadingLook.stepKey) private var step = ReadingLook.usual
     @AppStorage(ReadingLook.faceKey) private var face = ReadingFace.newYork
+    @AppStorage(ReadingLook.linesKey) private var lines = ReadingLines.usual
     @State private var isOpen = false
 
-    private var look: ReadingLook { ReadingLook(step: step, face: face) }
+    private var look: ReadingLook { ReadingLook(step: step, face: face, lines: lines) }
 
     var body: some View {
         Button("Text size and typeface", systemImage: "textformat.size") { isOpen = true }
@@ -59,6 +87,13 @@ struct LookButton: View {
                         ForEach(ReadingFace.allCases) { Text($0.words).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    LabeledContent("Lines") {
+                        Picker("Lines", selection: $lines) {
+                            ForEach(ReadingLines.allCases) { Text($0.words).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    }
                 }
                 .padding(20)
                 .frame(idealWidth: 340)

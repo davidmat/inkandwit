@@ -3,10 +3,10 @@
  * one-time code with the secret it was made for, and the app's own session as a bearer token.
  */
 import { env } from "cloudflare:test";
-import { AppSession, ExtensionConnections, Me, SaveResponse } from "@library/schema";
+import { AppSession, ExtensionConnections, Me, MyInvites, SaveResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { APP_SESSION_TTL_MS, appScheme } from "../src/app-sign-in";
-import { base64url } from "../src/util";
+import { base64url, randomToken, sha256Hex } from "../src/util";
 import { call, createUser, WEB_ORIGIN } from "./helpers";
 
 const VERIFIER = "a-secret-of-the-app-that-is-long-enough-to-be-one";
@@ -76,6 +76,19 @@ describe("the app's sign-in hand-off", () => {
     const back = new URL(signIn.searchParams.get("continue") ?? "");
     expect(back.pathname).toBe("/app-sign-in");
     expect(back.searchParams.get("challenge")).toBe(await challengeOf(VERIFIER));
+  });
+
+  it("sends somebody new to the page that makes an account, and back to the sign-in", async () => {
+    const path = `/app-sign-in?challenge=${await challengeOf(VERIFIER)}&state=${STATE}`;
+    const response = await call(`${path}&join=1`, { redirect: "manual" });
+    expect(response.status).toBe(302);
+    const signUp = new URL(response.headers.get("Location") ?? "");
+    expect(signUp.origin + signUp.pathname).toBe(`${WEB_ORIGIN}/sign-up`);
+    const back = new URL(signUp.searchParams.get("continue") ?? "");
+    expect(back.pathname + back.search).toBe(path);
+    // Signed in already, they go on to the app as anybody does.
+    const { cookie } = await createUser("Ada");
+    expect((await linkFrom(await call(`${path}&join=1`, { cookie }))).host).toBe("signed-in");
   });
 
   it("refuses an address the app did not make", async () => {
@@ -193,5 +206,39 @@ describe("the app's session", () => {
     expect((await withToken(one)).status).toBe(401);
     expect((await withToken(two)).status).toBe(200);
     expect((await call("/me", { cookie })).status).toBe(200);
+  });
+
+  it("sends and withdraws a member's invitation, which the extension's token cannot (decision 1452)", async () => {
+    const { cookie, id } = await createUser("Invites from the phone");
+    await env.DB.prepare("UPDATE users SET invites_granted = 1 WHERE id = ?").bind(id).run();
+    const token = await connect(cookie);
+    const ask = (bearer: string, path: string, method: string, body?: unknown) =>
+      call(path, {
+        method,
+        headers: { Authorization: `Bearer ${bearer}` },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const email = `from-the-phone-${id.toLowerCase()}@example.test`;
+    const sent = await ask(token, "/invites", "POST", { email });
+    expect(sent.status).toBe(201);
+    const mine = MyInvites.parse(await sent.json());
+    expect(mine).toMatchObject({ left: 0, invites: [{ email, state: "open" }] });
+    const withdrawn = await ask(token, `/invites/${mine.invites[0]?.id}`, "DELETE");
+    expect(MyInvites.parse(await withdrawn.json())).toMatchObject({
+      left: 1,
+      invites: [{ state: "withdrawn" }],
+    });
+    expect((await ask(token, "/librarian/runs", "GET")).status).toBe(200);
+
+    // The same account's session as the extension holds one.
+    const extension = randomToken();
+    const at = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, client) VALUES (?, ?, ?, ?, 'extension')",
+    )
+      .bind(await sha256Hex(extension), id, at, at + 60_000)
+      .run();
+    expect((await ask(extension, "/me", "GET")).status).toBe(200);
+    expect((await ask(extension, "/invites", "POST", { email })).status).toBe(403);
   });
 });

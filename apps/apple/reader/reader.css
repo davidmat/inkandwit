@@ -16,7 +16,9 @@
   -webkit-text-size-adjust: 100%;
   --sans: system-ui, -apple-system, sans-serif;
   --face: ui-serif, "New York", Georgia, serif;
-  --leading: 1.5;
+  /* The member's own room between the lines, more or less than the usual (`look` in reader.ts). */
+  --lines: 1;
+  --leading: calc(1.5 * var(--lines));
   /* The member's own step above or below that (`look` in reader.ts). */
   --step: 1;
   --size: calc(1.1rem * var(--step));
@@ -30,7 +32,7 @@
 }
 :root[data-face="spectral"] {
   --face: Spectral, ui-serif, Georgia, serif;
-  --leading: 1.55;
+  --leading: calc(1.55 * var(--lines));
 }
 @media (prefers-contrast: more) {
   :root {
@@ -88,6 +90,10 @@ body {
   line-height: var(--leading);
 }
 /* An Encyclopedia page is the Librarian's: its text is set as the article's, its numbers are not. */
+#text.page h2 {
+  scroll-margin-top: 16px;
+  outline: none;
+}
 #text.page :is(p, ul) {
   margin: 0 0 1em;
   overflow-wrap: break-word;
@@ -219,12 +225,13 @@ body {
   color: inherit;
   text-decoration: none;
 }
-/* The line that is being said, of what plays above. */
-#text p.reader-timed {
+/* The line that is being said, of what plays above, and the paragraph a voice reads. */
+#text p.reader-timed,
+#text .said {
   border-radius: 10px;
   transition: background-color 0.3s;
 }
-#text p.reader-timed.said {
+#text .said {
   background: var(--fill);
   box-shadow: 0 0 0 8px var(--fill);
 }
@@ -301,6 +308,8 @@ body {
   --reader-highlight: rgba(255, 128, 184, 0.45);
   --reader-capture: var(--pink);
   margin: 0 -20px;
+  /* Pressing twice is the app's, which enlarges the column under the finger. */
+  touch-action: manipulation;
 }
 #text .pdf-page {
   background: #fff;

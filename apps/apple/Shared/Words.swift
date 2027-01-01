@@ -58,13 +58,13 @@ extension Shelf {
 }
 
 extension Item {
-    var isUpload: Bool { url.hasPrefix("upload:") }
+    nonisolated var isUpload: Bool { url.hasPrefix("upload:") }
     var isProcessing: Bool { status == .queued || status == .extracting }
 
     /// Its title; before the page gave one, what its address says.
-    var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
+    nonisolated var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
 
-    var place: String {
+    nonisolated var place: String {
         if isUpload { return "Uploaded file" }
         return site ?? URL(string: url)?.host().map(bareHost) ?? url
     }
@@ -108,6 +108,7 @@ extension Item {
 
 extension String {
     nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    nonisolated var firstLarge: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// Why a page or a feed was not read, without the number a site answered with, which says nothing to a reader.
@@ -123,7 +124,7 @@ nonisolated func pageWords(_ reason: String) -> String {
 }
 
 /// An address as a member reads it: whose post it is, else the site and the path alone.
-func addressInWords(_ address: String) -> String {
+nonisolated func addressInWords(_ address: String) -> String {
     guard let parts = URLComponents(string: address), let host = parts.host.map(bareHost)
     else { return address }
     if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host),
@@ -134,18 +135,19 @@ func addressInWords(_ address: String) -> String {
     return host + (parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path)
 }
 
-func bareHost(_ host: String) -> String {
+nonisolated func bareHost(_ host: String) -> String {
     host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }
 
 /// "just now", "12 min ago", "3 h ago", "2 d ago", then the day (decision 831).
+/// Its spaces do not break, so that it moves to the next line whole.
 func age(of milliseconds: Double, now: Date = .now) -> String {
     let date = Date(timeIntervalSince1970: milliseconds / 1000)
     let minutes = Int(now.timeIntervalSince(date) / 60)
     if minutes < 1 { return "just now" }
-    if minutes < 60 { return "\(minutes) min ago" }
-    if minutes < 24 * 60 { return "\(minutes / 60) h ago" }
-    if minutes < 7 * 24 * 60 { return "\(minutes / (24 * 60)) d ago" }
+    if minutes < 60 { return "\(minutes)\u{A0}min\u{A0}ago" }
+    if minutes < 24 * 60 { return "\(minutes / 60)\u{A0}h\u{A0}ago" }
+    if minutes < 7 * 24 * 60 { return "\(minutes / (24 * 60))\u{A0}d\u{A0}ago" }
     let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
     let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
     return date.formatted(sameYear ? day : day.year())

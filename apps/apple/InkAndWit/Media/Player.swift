@@ -4,7 +4,7 @@ import UIKit
 
 /// What plays over a text: the item's own video or recording, or a video of YouTube in the text.
 @Observable
-final class Player {
+final class Player: Sound {
     enum What: Equatable {
         case youtube(String)
         case video(URL)
@@ -53,18 +53,14 @@ final class Player {
     @ObservationIgnored private let onPlace: (_ at: Double, _ length: Double) -> Void
     /// Another page takes it over when a recording is come back to.
     @ObservationIgnored var onStart: () -> Void
-    @ObservationIgnored private var interruption: (any NSObjectProtocol)?
-    @ObservationIgnored private var wasInterrupted = false
+    /// The system does the lock screen and headphones itself for a video.
+    @ObservationIgnored private let lockScreen = LockScreen()
     /// Where to go once it can: the place it was left at, or what was pressed before it was ready.
     @ObservationIgnored private var wanted: Double?
     @ObservationIgnored private var observer: Any?
     /// Moves the system is still making: until then it says where it was before.
     @ObservationIgnored private var jumps = 0
     @ObservationIgnored private var kept = Date.now
-    @ObservationIgnored private var hasControls = false
-    @ObservationIgnored private var targets: [(MPRemoteCommand, Any)] = []
-    /// The one the lock screen is about.
-    private static weak var shown: Player?
 
     /// `own` is the request for a file the library keeps, with the member's session. `onPlace` is
     /// told where it is now and then, and `onStart` that it began, so nothing else goes on.
@@ -196,7 +192,7 @@ final class Player {
         if let observer { file?.removeTimeObserver(observer) }
         observer = nil
         file?.replaceCurrentItem(with: nil)
-        giveBackControls()
+        lockScreen.giveBack()
         if file != nil, !another {
             try? AVAudioSession.sharedInstance().setActive(
                 false, options: .notifyOthersOnDeactivation)
@@ -222,6 +218,8 @@ final class Player {
         }
         return picture.map { NewCapture.Picture(mediaType: "image/jpeg", data: $0.base64EncodedString()) }
     }
+
+    var left: String? { length > 0 ? "\(clock(length - at)) left" : nil }
 
     var isRecording: Bool { if case .audio = what { true } else { false } }
 
@@ -279,81 +277,37 @@ final class Player {
         onPlace(at, length)
     }
 
-    // MARK: The lock screen and headphones, for a recording. The system does it for a video.
+    // MARK: The lock screen and headphones, for a recording
+
+    /// What the lock screen shows beside its name.
+    var picture: UIImage? {
+        get { lockScreen.picture }
+        set { lockScreen.picture = newValue }
+    }
 
     private func takeControls() {
         guard isRecording else { return }
-        Self.shown = self
-        guard !hasControls else { return }
-        hasControls = true
-        let center = MPRemoteCommandCenter.shared()
-        center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.preferredIntervals = [30]
-        on(center.playCommand) { player, _ in player.play() }
-        on(center.pauseCommand) { player, _ in player.pause() }
-        on(center.togglePlayPauseCommand) { player, _ in player.toggle() }
-        on(center.skipBackwardCommand) { player, _ in player.skip(-15) }
-        on(center.skipForwardCommand) { player, _ in player.skip(30) }
-        on(center.changePlaybackPositionCommand) { player, second in player.go(to: second) }
-        goOnAfterCalls()
+        lockScreen.take(.seconds(back: 15, on: 30), isPlaying: { [weak self] in self?.isPlaying == true })
+        { [weak self] move in
+            guard let self else { return }
+            switch move {
+            case .play: play()
+            case .pause: pause()
+            case .toggle: toggle()
+            case .back: skip(-15)
+            case .on: skip(30)
+            case .go(let second): go(to: second)
+            }
+        }
         showOnLockScreen()
     }
 
-    /// A call or an alarm pauses it, and it goes on when the system says that it may.
-    private func goOnAfterCalls() {
-        interruption = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
-        ) { @Sendable [weak self] note in
-            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
-            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let begins = type == AVAudioSession.InterruptionType.began.rawValue
-            let mayGoOn = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
-            Task { @MainActor [weak self] in self?.interrupted(begins: begins, mayGoOn: mayGoOn) }
-        }
-    }
-
-    private func interrupted(begins: Bool, mayGoOn: Bool) {
-        // One the member had paused before stays so.
-        if begins { wasInterrupted = isPlaying } else if wasInterrupted, mayGoOn { play() }
-        if !begins { wasInterrupted = false }
-    }
-
-    private func on(
-        _ command: MPRemoteCommand, _ move: @escaping @MainActor @Sendable (Player, Double) -> Void
-    ) {
-        let target = command.addTarget { @Sendable [weak self] event in
-            let second = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime ?? 0
-            Task { @MainActor [weak self] in
-                if let self { move(self, second) }
-            }
-            return .success
-        }
-        targets.append((command, target))
-    }
-
-    private func giveBackControls() {
-        guard hasControls else { return }
-        hasControls = false
-        if let interruption { NotificationCenter.default.removeObserver(interruption) }
-        interruption = nil
-        // Only its own: what begins in its place has taken the controls already.
-        for (command, target) in targets { command.removeTarget(target) }
-        targets = []
-        guard Self.shown === self else { return }
-        Self.shown = nil
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-    }
-
     private func showOnLockScreen() {
-        guard hasControls, Self.shown === self else { return }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: title,
-            MPMediaItemPropertyArtist: artist,
-            MPMediaItemPropertyPlaybackDuration: length,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: at,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? speed : 0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: speed,
-        ]
+        guard lockScreen.isTaken else { return }
+        lockScreen.show(
+            .init(
+                title: title, artist: artist, at: at, length: length, speed: speed,
+                isPlaying: isPlaying))
     }
 }
 

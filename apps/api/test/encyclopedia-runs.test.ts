@@ -17,6 +17,7 @@ import {
   SearchResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Activities } from "../src/activity";
 import { AGENT_MAX_TOKENS } from "../src/agent/output-limit";
 import { agentRuntime } from "../src/agent/runtime";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
@@ -175,6 +176,11 @@ describe("the compile run", () => {
       }),
     ]);
     expect(page.revisions[0]).toMatchObject({ cause: "compile" });
+    // Each revision says why it was made, as its line of the activity log does.
+    const made = (await new Activities(env.DB, id).get(page.revisions[0]?.activityId ?? ""))
+      ?.reason;
+    expect(made).toBeTruthy();
+    expect(page.revisions[0]?.reason).toBe(made);
     const left = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM encyclopedia_pending WHERE user_id = ? AND taken_at IS NULL",
     )

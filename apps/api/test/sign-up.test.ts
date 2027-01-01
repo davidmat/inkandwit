@@ -152,6 +152,8 @@ describe("open sign-up", () => {
     expect(became.filter((what) => what === "sent")).toHaveLength(2);
     expect(sentMail.length - before).toBe(2);
     expect(await signUpRefused(env.DB)).toBe("full");
+    // Not offered either, where somebody could only be refused (decision 1365).
+    expect(await (await call("/auth/ways")).json()).toMatchObject({ signUp: false });
     expect(await ask(address("late"))).toMatchObject({ status: 403 });
     expect(await signUpRefused(env.DB, null, Date.now() + DAY + 1)).toBeNull();
   });

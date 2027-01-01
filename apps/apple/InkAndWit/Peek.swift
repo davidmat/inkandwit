@@ -44,6 +44,7 @@ struct ItemMenu: ViewModifier {
                 Button(move.words, systemImage: move.symbol) { app.move(item, to: move.shelf) }
             }
             Button("Collections…", systemImage: "square.stack") { file(item) }
+            KeepButton(item: item)
             if let url = URL(string: item.url), !item.isUpload {
                 ShareLink(item: url)
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }

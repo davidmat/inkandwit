@@ -6,18 +6,35 @@
  */
 import type { PageRect, PdfLayout } from "@library/schema";
 import { offsetAtTop, rangeToPosition, scrollToOffset } from "./dom";
+import { type Area, blockAt } from "./layout";
 import { drawPageHighlights, PdfTextLayer } from "./pdf";
 import { describe, type Selector } from "./text";
 
 /**
  * Draws one page into a canvas `width` CSS pixels wide. `destroy`, when there is one, lets go of
- * the document (#275).
+ * the document (#275). `part`, when there is one, draws only a part of the page, for a page that
+ * is enlarged: then the whole page would be `width` pixels wide.
  */
 export type PageRenderer = ((
   page: number,
   canvas: HTMLCanvasElement,
   width: number,
-) => Promise<void>) & { destroy?: () => void };
+) => Promise<void>) & {
+  destroy?: () => void;
+  part?: (page: number, canvas: HTMLCanvasElement, width: number, area: Area) => Promise<void>;
+};
+
+/** What is drawn sharper over an enlarged page. */
+interface Detail {
+  canvas: HTMLCanvasElement;
+  area: Area;
+  scale: number;
+}
+
+/** How long an enlarged page keeps still before it is drawn sharp. */
+const ENLARGED_MS = 150;
+/** How much is drawn beyond what is in sight, as a share of it, so that a small drag stays sharp. */
+const BEYOND = 0.25;
 
 export interface PdfHighlight {
   id: string;
@@ -39,6 +56,14 @@ export class PdfView {
   private shown: PdfHighlight[] = [];
   private readonly observer: IntersectionObserver | null;
   private readonly rendered = new Set<number>();
+  private readonly details = new Map<number, Detail>();
+  /** Goes up with each look at what is enlarged, so a drawing that comes late is left out. */
+  private look = 0;
+  private settling: ReturnType<typeof setTimeout> | undefined;
+  private readonly onEnlarged = () => {
+    clearTimeout(this.settling);
+    this.settling = setTimeout(() => this.sharpen(), ENLARGED_MS);
+  };
   private readonly onClick = (event: Event) => {
     const point = event as MouseEvent;
     const selection = this.root.ownerDocument.getSelection();
@@ -62,7 +87,7 @@ export class PdfView {
 
   constructor(
     readonly root: HTMLElement,
-    layout: PdfLayout,
+    private readonly layout: PdfLayout,
     /** The content's text model (text.ts), which the layout's offsets point into. */
     readonly text: string,
     private readonly render: PageRenderer,
@@ -104,6 +129,66 @@ export class PdfView {
     if (this.observer) for (const { box } of this.pages) this.observer.observe(box);
     else for (let i = 0; i < this.pages.length; i++) this.draw(i);
     root.addEventListener("click", this.onClick);
+    if (render.part) {
+      const window = doc.defaultView;
+      for (const event of ["resize", "scroll"])
+        window?.visualViewport?.addEventListener(event, this.onEnlarged);
+      window?.addEventListener("scroll", this.onEnlarged, { passive: true });
+    }
+  }
+
+  /**
+   * Draws what is in sight of an enlarged page again, as sharp as the screen shows it, over the
+   * page's own picture. Only what is in sight, so it takes no more room however far it is enlarged.
+   */
+  private sharpen(): void {
+    const look = ++this.look;
+    const seen = this.root.ownerDocument.defaultView?.visualViewport;
+    const part = this.render.part;
+    if (!seen || !part || seen.scale < 1.1) {
+      for (const index of [...this.details.keys()]) this.blur(index);
+      return;
+    }
+    this.pages.forEach(({ box }, index) => {
+      const rect = box.getBoundingClientRect();
+      const inSight = within(rect, seen, 0);
+      if (!inSight) {
+        this.blur(index);
+        return;
+      }
+      const held = this.details.get(index);
+      if (held && held.scale === seen.scale && covers(held.area, inSight)) return;
+      const area = within(rect, seen, BEYOND) as Area;
+      const canvas = box.ownerDocument.createElement("canvas");
+      canvas.className = "pdf-detail";
+      void part(index, canvas, rect.width * seen.scale, area).then(
+        () => {
+          if (look !== this.look || !box.isConnected) {
+            canvas.width = canvas.height = 0;
+            return;
+          }
+          this.blur(index);
+          canvas.style.left = `${area.x * 100}%`;
+          canvas.style.top = `${area.y * 100}%`;
+          canvas.style.width = `${area.w * 100}%`;
+          canvas.style.height = `${area.h * 100}%`;
+          // Under the highlights and the words, over the page's own picture.
+          box.querySelector("canvas")?.after(canvas);
+          this.details.set(index, { canvas, area, scale: seen.scale });
+        },
+        () => {},
+      );
+    });
+  }
+
+  /** Takes the sharper drawing away: the page's own picture is still under it. */
+  private blur(index: number): void {
+    const canvas = this.details.get(index)?.canvas;
+    if (!canvas) return;
+    this.details.delete(index);
+    canvas.remove();
+    // The browser may keep a canvas that is out of the page for a while, with all its points.
+    canvas.width = canvas.height = 0;
   }
 
   private draw(index: number): void {
@@ -243,6 +328,30 @@ export class PdfView {
     return this.shown;
   }
 
+  /** The column of text at a point of the window, where it is there; null where there is none. */
+  blockAt(x: number, y: number): DOMRect | null {
+    for (const [index, { box }] of this.pages.entries()) {
+      const page = box.getBoundingClientRect();
+      if (y < page.top || y > page.bottom) continue;
+      const block = blockAt(
+        this.layout,
+        index,
+        (x - page.left) / page.width,
+        (y - page.top) / page.height,
+      );
+      return (
+        block &&
+        new DOMRect(
+          page.left + block.x * page.width,
+          page.top + block.y * page.height,
+          block.w * page.width,
+          block.h * page.height,
+        )
+      );
+    }
+    return null;
+  }
+
   /** The page at the top of the window, from 0: the PDF's reading position. */
   pageAtTop(top = 0): number {
     const index = this.pages.findIndex(({ box }) => box.getBoundingClientRect().bottom > top);
@@ -260,10 +369,40 @@ export class PdfView {
   destroy(): void {
     this.cancelRegion();
     this.observer?.disconnect();
+    clearTimeout(this.settling);
+    this.look += 1;
+    const window = this.root.ownerDocument.defaultView;
+    for (const event of ["resize", "scroll"])
+      window?.visualViewport?.removeEventListener(event, this.onEnlarged);
+    window?.removeEventListener("scroll", this.onEnlarged);
+    for (const index of [...this.details.keys()]) this.blur(index);
     this.root.removeEventListener("click", this.onClick);
     this.root.replaceChildren();
   }
 }
+
+/**
+ * The part of a page that is in sight, as shares of the page, with some more on each side. Null
+ * when none of it is.
+ */
+function within(page: DOMRect, seen: VisualViewport, beyond: number): Area | null {
+  const side = (start: number, size: number, from: number, length: number) => {
+    const low = Math.max(0, (from - length * beyond - start) / size);
+    const high = Math.min(1, (from + length * (1 + beyond) - start) / size);
+    return { low, length: high - low };
+  };
+  if (!page.width || !page.height) return null;
+  const x = side(page.left, page.width, seen.offsetLeft, seen.width);
+  const y = side(page.top, page.height, seen.offsetTop, seen.height);
+  if (x.length <= 0 || y.length <= 0) return null;
+  return { x: x.low, y: y.low, w: x.length, h: y.length };
+}
+
+const covers = (area: Area, part: Area): boolean =>
+  area.x <= part.x + 0.001 &&
+  area.y <= part.y + 0.001 &&
+  area.x + area.w >= part.x + part.w - 0.001 &&
+  area.y + area.h >= part.y + part.h - 0.001;
 
 /** A region of a drawn page as a PNG; null when the page is not drawn or cannot be read. */
 export function cropCanvas(

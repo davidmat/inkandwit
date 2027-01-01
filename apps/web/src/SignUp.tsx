@@ -2,15 +2,25 @@
  * An account without an invitation (decision 1254; docs/accounts.md): a person types an e-mail
  * address and is sent a link that makes one. The answer is the same for every address, so this
  * page never says whether an account has it. While sign-up is closed or full, the API says so.
+ * The link opens in the browser, so whoever came from the iPhone app or another hand-off comes
+ * back to this page and goes on from it (decision 1365).
  */
 import { SIGN_UP_MINUTES } from "@library/schema";
 import { type FormEvent, useState } from "react";
 import type { Api } from "./api";
+import { continueTo, onTheWayTo } from "./Home";
 import { TermsLine } from "./Terms";
 
 const LASTS = SIGN_UP_MINUTES === 60 ? "an hour" : `${SIGN_UP_MINUTES} minutes`;
 
-export function SignUp({ api }: { api: Api }) {
+export function SignUp({
+  api,
+  next = continueTo(window.location.search),
+}: {
+  api: Api;
+  /** Where to go once there is an account: back to the app that asked. */
+  next?: string | null;
+}) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [askedFor, setAskedFor] = useState<string | null>(null);
@@ -39,8 +49,13 @@ export function SignUp({ api }: { api: Api }) {
         </p>
         <p className="welcome-line">
           Open the link in it on this device, and create your passkey there. The link works once,
-          for {LASTS}. If you came from the iPhone app, go back to it afterwards and sign in.
+          for {LASTS}.{next ? " Then come back to this page." : ""}
         </p>
+        {next ? (
+          <a className="button primary large" href={next}>
+            I have made my account
+          </a>
+        ) : null}
         <p className="muted">
           <small>
             No message after a few minutes? Look at the address above and in the spam folder. An
@@ -49,7 +64,7 @@ export function SignUp({ api }: { api: Api }) {
           </small>
         </p>
         <p className="sign-in-help">
-          <a href="/">Back to sign in</a>
+          <a href={onTheWayTo("/", next)}>Back to sign in</a>
         </p>
       </section>
     );
@@ -78,7 +93,7 @@ export function SignUp({ api }: { api: Api }) {
       </form>
       <TermsLine joining />
       <p className="sign-in-help">
-        <a href="/">I have an account</a>
+        <a href={onTheWayTo("/", next)}>I have an account</a>
       </p>
     </section>
   );

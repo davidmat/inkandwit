@@ -114,6 +114,31 @@ describe("counting errors", () => {
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
   });
 
+  it("counts what went wrong in the iPhone app with its version, and alerts nobody for it", async () => {
+    const fault = { kind: "crash", place: "app", frame: "InkAndWit+0x1a2b", version: "1.0" };
+    const line = (event: object) => ({ level: "error", message: [event], errorInfo: [] });
+    const said = run({
+      event: { request: { method: "POST", url: "https://api.inkandwit.app/app-faults" } },
+      logs: [
+        { "event.name": "app.error", message: SECRET, ...fault, build: "12" },
+        { "event.name": "app.error", ...fault, build: "12" },
+        { "event.name": "app.error", ...fault, build: "13" },
+        { "event.name": "app.error", ...fault, build: "12", place: "my diary" },
+        { "event.name": "app.error", ...fault, build: "12", kind: SECRET },
+      ].map(line),
+    });
+    await countFaults(env.KEEPER, faultsIn([said], now));
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY frame",
+    ).all();
+    const row = { worker: "iphone", place: "app", kind: "crash" };
+    expect(results).toEqual([
+      { ...row, frame: "1.0 (12) InkAndWit+0x1a2b", count: 2 },
+      { ...row, frame: "1.0 (13) InkAndWit+0x1a2b", count: 1 },
+    ]);
+    expect(await troubles(env, now)).toEqual([]);
+  });
+
   it("keeps a few rows of the web app's errors at most, however many differ", async () => {
     const at = Math.floor(now / 600_000) * 600_000;
     const many = (from: number) =>

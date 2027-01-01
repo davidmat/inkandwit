@@ -57,6 +57,7 @@ export type Section =
   | "stores"
   | "app-review"
   | "sign-up"
+  | "iphone-app"
   | "models"
   | "jobs"
   | "audit";
@@ -115,6 +116,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
             {nav("/sign-up", "Sign-up", "sign-up")}
+            {nav("/iphone-app", "iPhone app", "iphone-app")}
             {nav("/app-review", "App review", "app-review")}
             {nav("/reports", "Reports", "reports")}
             {nav("/data-requests", "Data requests", "data-requests")}
@@ -176,6 +178,7 @@ const ACTIONS: Record<string, string> = {
   "request.decline": "Declined a request",
   "requests.set": "Opened or closed the request form",
   "ways.google": "Turned signing in with Google on or off",
+  "app.oldest": "Set the oldest version of the iPhone app that is served",
   "sign-up.set": "Opened, closed or limited sign-up",
   "review.open": "Opened the way in for Apple's reviewer",
   "review.password": "Gave Apple's reviewer a new password",

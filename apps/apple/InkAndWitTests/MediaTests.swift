@@ -61,6 +61,23 @@ struct MediaTests {
         #expect(light(picture, 40, 40) > 215)
     }
 
+    @Test func aPartOfAnEnlargedPageIsDrawnAloneAndInItsPlace() async throws {
+        let pages = try #require(PDFPages(try paper()))
+        // The page would be 4,000 wide: only its second eighth, with the square's right edge in it.
+        let part = CGRect(x: 0.125, y: 0, width: 0.25, height: 0.25)
+        let data = try #require(await pages.picture(of: 0, width: 4_000, part: part))
+        let picture = try #require(UIImage(data: data)?.cgImage)
+        #expect(picture.width == 1_000 && picture.height == 1_500)
+        #expect(light(picture, 480, 900) < 40)
+        #expect(light(picture, 520, 900) > 215)
+        #expect(light(picture, 480, 1_020) > 215)
+        // However far it is enlarged, it has an end.
+        let huge = try #require(await pages.picture(of: 0, width: 90_000, part: part))
+        #expect(try #require(UIImage(data: huge)?.cgImage).height <= 4_600)
+        #expect(
+            await pages.picture(of: 0, width: 400, part: CGRect(x: 2, y: 2, width: 1, height: 1)) == nil)
+    }
+
     @Test func whatIsNoPDFHasNoPages() throws {
         #expect(PDFPages(Data("no".utf8)) == nil)
     }
@@ -151,6 +168,103 @@ struct MediaTests {
         #expect(clock(187) == "3:07")
         #expect(clock(3729) == "1:02:09")
         #expect(clock(.nan) == "0:00")
+    }
+
+    // MARK: A voice
+
+    private final class Silent: Speaker {
+        var onWord: (Int, Int) -> Void = { _, _ in }
+        var onEnd: (Int) -> Void = { _ in }
+        var said: [(words: String, number: Int)] = []
+        var stops = 0
+
+        func say(_ words: String, number: Int, voice: String, speed: Double) {
+            said.append((words, number))
+        }
+        func stop() {
+            said = []
+            stops += 1
+        }
+    }
+
+    private let spokenText = SpokenText([
+        SpokenPart(start: 0, end: 20, words: "The first paragraph."),
+        SpokenPart(start: 21, end: 42, words: "The second paragraph."),
+        SpokenPart(start: 43, end: 60, words: "And the last one."),
+    ])
+
+    @Test func aVoiceReadsOnAndKeepsItsParagraph() {
+        let voice = Silent()
+        var places: [Int] = []
+        var ends: [Double] = []
+        let spoken = Spoken(
+            spokenText, from: 21, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { offset, fraction in
+                places.append(offset)
+                ends.append(fraction)
+            })
+        spoken.play()
+        // The next one is given too, so the voice never falls silent between them.
+        #expect(voice.said.map(\.words) == ["The second paragraph.", "And the last one."])
+        voice.onWord(voice.said[0].number, 11)
+        spoken.pause()
+        #expect(!spoken.isPlaying && voice.said.isEmpty)
+        // It goes on at the word it stopped at.
+        spoken.play()
+        #expect(voice.said.first?.words == "paragraph.")
+        let old = voice.said[0].number
+        voice.onEnd(old)
+        #expect(spoken.index == 2 && places.last == 43)
+        // What was said before tells nothing of what is said now.
+        voice.onEnd(old)
+        #expect(spoken.index == 2)
+        voice.onEnd(voice.said[1].number)
+        #expect(!spoken.isPlaying && spoken.index == 0)
+        #expect(places.last == 60 && ends.last == 1)
+        spoken.stop()
+    }
+
+    @Test func aVoiceGoesBackAndOnByAParagraph() {
+        let voice = Silent()
+        let spoken = Spoken(
+            spokenText, from: 0, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { _, _ in })
+        spoken.back()
+        #expect(spoken.index == 0 && voice.said.isEmpty)
+        spoken.play()
+        spoken.on()
+        #expect(voice.said.first?.words == "The second paragraph.")
+        spoken.back()
+        #expect(spoken.index == 0)
+        spoken.on()
+        spoken.on()
+        spoken.on()
+        #expect(spoken.index == 2 && voice.said.count == 1)
+        spoken.stop()
+    }
+
+    @Test func theRateOfAVoiceGrowsWithTheSpeed() {
+        let rates = Player.speeds.map(SystemSpeaker.rate)
+        #expect(rates == rates.sorted() && Set(rates).count == rates.count)
+        #expect(SystemSpeaker.rate(1) == 0.5)
+    }
+
+    @Test func whatBeginsEndsTheVoiceThatIsListenedTo() throws {
+        let server = Server()
+        server.save("a")
+        let app = AppModel(
+            api: API(base: URL(string: "https://api.example")!, transport: server),
+            store: SessionStore(service: "listening"), demo: true, kept: Kept.inMemory(),
+            files: .temporary())
+        let voice = Silent()
+        let spoken = Spoken(
+            spokenText, from: 0, voice: "x", title: "", artist: "", speaker: voice,
+            onPlace: { _, _ in })
+        spoken.play()
+        app.listen(to: spoken, of: try #require(server.items["a"]))
+        #expect(app.takeBack("b") == nil)
+        app.endListening(another: true)
+        #expect(!spoken.isPlaying && app.listening == nil)
     }
 
     // MARK: Places

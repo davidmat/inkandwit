@@ -772,6 +772,67 @@
         ],
         "additionalProperties": false
       },
+      "AppBuild": {
+        "type": "string",
+        "pattern": "^\\d{1,9}$"
+      },
+      "AppFault": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "text",
+              "library",
+              "change",
+              "share",
+              "crash",
+              "hang"
+            ]
+          },
+          "place": {
+            "type": "string",
+            "pattern": "^([A-Z]{3,6} )?[A-Za-z/{}.-]{1,80}$"
+          },
+          "frame": {
+            "type": "string",
+            "pattern": "^(InkAndWit(Share)?\\+0x[0-9a-f]{1,8})?$"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AppVersionNumber"
+          },
+          "build": {
+            "$ref": "#/components/schemas/AppBuild"
+          }
+        },
+        "required": [
+          "kind",
+          "place",
+          "frame",
+          "version",
+          "build"
+        ],
+        "additionalProperties": false
+      },
+      "AppFaults": {
+        "type": "object",
+        "properties": {
+          "faults": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppFault"
+            }
+          }
+        },
+        "required": [
+          "faults"
+        ],
+        "additionalProperties": false
+      },
+      "AppOldestInput": {},
       "AppSession": {
         "type": "object",
         "properties": {
@@ -809,6 +870,10 @@
           "verifier"
         ],
         "additionalProperties": false
+      },
+      "AppVersionNumber": {
+        "type": "string",
+        "pattern": "^\\d{1,4}(\\.\\d{1,4}){0,2}$"
       },
       "AskDataRequest": {
         "type": "object",
@@ -3114,6 +3179,16 @@
           "failed"
         ]
       },
+      "EntriesRead": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MarkTheseRead"
+          },
+          {
+            "$ref": "#/components/schemas/MarkAllRead"
+          }
+        ]
+      },
       "Entry": {
         "type": "object",
         "properties": {
@@ -5310,6 +5385,29 @@
         ],
         "additionalProperties": false
       },
+      "MarkTheseRead": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids",
+          "read"
+        ],
+        "additionalProperties": false
+      },
       "McpOrigin": {
         "type": "object",
         "properties": {
@@ -6586,6 +6684,13 @@
               "null"
             ]
           },
+          "reason": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "number"
           }
@@ -6594,6 +6699,7 @@
           "revision",
           "cause",
           "activityId",
+          "reason",
           "createdAt"
         ],
         "additionalProperties": false
@@ -13801,7 +13907,7 @@
     "/entries/read": {
       "post": {
         "operationId": "markAllRead",
-        "summary": "Marks the unread entries of a source, a folder or all as read",
+        "summary": "Marks the unread entries of a source, a folder or all as read, or the ones named",
         "security": [
           {
             "session": []
@@ -13812,24 +13918,50 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "type": "string"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ids": {
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "read": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "ids",
+                      "read"
+                    ]
                   },
-                  "folder": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  },
-                  "before": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "folder": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "before": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "before"
+                    ]
                   }
-                },
-                "required": [
-                  "before"
                 ]
               }
             }
@@ -17043,6 +17175,92 @@
                   "kind",
                   "place",
                   "frame"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app-faults": {
+      "post": {
+        "operationId": "reportAppFaults",
+        "summary": "Counts what went wrong in the iPhone app, by its kind, place and version",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "faults": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "answer",
+                            "text",
+                            "library",
+                            "change",
+                            "share",
+                            "crash",
+                            "hang"
+                          ]
+                        },
+                        "place": {
+                          "type": "string",
+                          "pattern": "^([A-Z]{3,6} )?[A-Za-z/{}.-]{1,80}$"
+                        },
+                        "frame": {
+                          "type": "string",
+                          "pattern": "^(InkAndWit(Share)?\\+0x[0-9a-f]{1,8})?$"
+                        },
+                        "version": {
+                          "type": "string",
+                          "pattern": "^\\d{1,4}(\\.\\d{1,4}){0,2}$"
+                        },
+                        "build": {
+                          "type": "string",
+                          "pattern": "^\\d{1,9}$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "place",
+                        "frame",
+                        "version",
+                        "build"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "faults"
                 ]
               }
             }

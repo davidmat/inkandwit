@@ -310,6 +310,11 @@ struct LibrarianTests {
             capture: nil)
     }
 
+    @Test func theContentsAreTheHeadingsAsTheyAreDrawn() {
+        let drawn = page("## What **it** is\n\n#nothing\n- ## in a list\n\n### Will it last\r\nWords.", [])
+        #expect(drawn.headings == ["What it is", "Will it last"])
+    }
+
     @Test func sourcesHaveTheNumbersOfTheText() {
         let drawn = page(
             "One. [item:a][highlight:h]\n\n## No [note:head]\nTwo [figure:in]. [highlight:h][note:gone]\n\n[figure:f]\n\nThree. [item:b]",

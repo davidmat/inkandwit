@@ -23,6 +23,7 @@ struct ChatView: View {
 
     var body: some View {
         conversation
+            .reportsBars()
             .onPaper()
             .overlay { state }
             .safeAreaBar(edge: .bottom, spacing: 0) { composer }
@@ -199,7 +200,7 @@ struct ChatView: View {
 }
 
 /// "Today", "Yesterday", then the day.
-private func dayWords(_ time: Double) -> String {
+func dayWords(_ time: Double) -> String {
     let date = Date(timeIntervalSince1970: time / 1000)
     if Calendar.current.isDateInToday(date) { return "Today" }
     if Calendar.current.isDateInYesterday(date) { return "Yesterday" }

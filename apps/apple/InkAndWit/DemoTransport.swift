@@ -13,6 +13,9 @@
             UserDefaults.standard.bool(forKey: "demo") ? DemoTransport() : nil
         }
 
+        /// The first page instead of the library: `-signup open`, `closed`, or `unknown` for no answer.
+        static var signUp: String? { UserDefaults.standard.string(forKey: "signup") }
+
         init() {
             // The App Store's pictures show a library of made-up works (scripts/store-demo.ts).
             let name = UserDefaults.standard.bool(forKey: "store") ? "store" : "demo"
@@ -57,11 +60,27 @@
             let body = request.httpBody.flatMap {
                 try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
             }
+            // `-old YES`: an app too old for the API, once it has read its library.
+            if UserDefaults.standard.bool(forKey: "old"), parts != ["me"],
+                parts != ["sync"] || url.query() != nil
+            {
+                return (Data(), 426)
+            }
             switch (method, parts.first, parts.last) {
+            case ("GET", "auth", "ways"):
+                if Self.signUp == "unknown" { return (Data(), 503) }
+                let isOpen = Self.signUp != "closed"
+                return (json(SignInOffer(google: false, password: false, signUp: isOpen)), 200)
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
             case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),
                 ("POST", "items", "restore"):
                 return one(parts[1])
+            case ("PATCH", "items", _) where parts.count == 2: return hold(parts[1], body ?? [:])
+            case ("PATCH", "links", _): return dismiss(link: parts[1])
+            case ("POST", "items", "report"): return share(parts[1], body?["note"] as? String)
+            case ("DELETE", "items", "report"):
+                answers[url.path()] = json(ItemReportState(report: nil))
+                return (json(ItemReportState(report: nil)), 200)
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
             case ("POST", "items", "captures"): return capture(parts[1], body ?? [:])
             case ("GET", "highlights", "media"):
@@ -70,8 +89,9 @@
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
             case ("POST", "entries", "read"):
-                let ids = parts.count == 3 ? [parts[1]] : page?.entries.map(\.id) ?? []
-                let read = parts.count == 2 || body?["read"] as? Bool == true
+                let named = body?["ids"] as? [String]
+                let ids = parts.count == 3 ? [parts[1]] : named ?? page?.entries.map(\.id) ?? []
+                let read = (parts.count == 2 && named == nil) || body?["read"] as? Bool == true
                 return change(ids) { $0.readAt = read ? $0.createdAt : nil }
             case ("POST", "entries", "save"):
                 let item = items.first?.id
@@ -83,6 +103,7 @@
                     return (data, status)
                 }
                 return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
+            case ("POST", "links", "check"): return check(body?["urls"] as? [String] ?? [])
             case ("POST", "sources", "discover"):
                 // A site without a feed, of which one can be made.
                 let asked = (body?["settings"] as? [String: String])?.values.first ?? ""
@@ -97,6 +118,9 @@
             case ("PATCH", "sources", _): return change(source: parts[1], body ?? [:])
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
+            case ("POST", "activity", "undo"): return takeBack(parts[1])
+            case ("POST", "invites", _): return invite(body?["email"] as? String ?? "")
+            case ("DELETE", "invites", _): return withdraw(invite: parts[1])
             case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
@@ -139,6 +163,9 @@
             if path == "/search", UserDefaults.standard.bool(forKey: "away") {
                 throw URLError(.notConnectedToInternet)
             }
+            if path == "/search", let found = held(SearchResponse.self, path) {
+                return (json(narrowed(found, url)), 200)
+            }
             // Which version of an entry's text was asked for.
             if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
@@ -149,6 +176,19 @@
                 return (data, 200)
             }
             return (Data(#"{"error":"not found"}"#.utf8), 404)
+        }
+
+        /// Of what the demo finds for every word, the kind and the type that were asked for.
+        private func narrowed(_ found: SearchResponse, _ url: URL) -> SearchResponse {
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func asked(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            var found = found
+            found.results.removeAll { result in
+                if let kind = asked("kind"), result.kind.rawValue != kind { return true }
+                guard let type = asked("type") else { return false }
+                return items.first { $0.id == result.itemId }?.type.rawValue != type
+            }
+            return found
         }
 
         private var items: [Item] {
@@ -177,6 +217,22 @@
                 return (Data(), 404)
             }
             return (json(entry), 200)
+        }
+
+        /// As the web's demo library: a feed by its address, and a front page that names one.
+        private func check(_ links: [String]) -> (Data, Int) {
+            let checks = links.map { link in
+                let path = URL(string: link)?.path() ?? ""
+                let isFeed = path.contains(/feed|rss|atom/)
+                guard isFeed || ["", "/"].contains(path) else { return LinkCheck(url: link, source: nil) }
+                return LinkCheck(
+                    url: link,
+                    source: LinkSource(
+                        kind: "feed", label: "Feed",
+                        title: isFeed ? "Field Notes on Software" : "Ink & Switch",
+                        settings: ["address": link], isItself: isFeed))
+            }
+            return (json(LinkChecks(links: checks)), 200)
         }
 
         private func subscribe(_ settings: [String: String]) -> (Data, Int) {
@@ -216,6 +272,32 @@
             guard let shelf, let at = items.firstIndex(where: { $0.id == id }) else { return (Data(), 404) }
             items[at].shelf = Shelf(rawValue: shelf)
             return one(id)
+        }
+
+        private func hold(_ id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard let at = items.firstIndex(where: { $0.id == id }) else { return (Data(), 404) }
+            if let isOn = body["notForPublication"] as? Bool { items[at].notForPublication = isOn }
+            if let isOn = body["doNotProcess"] as? Bool { items[at].doNotProcess = isOn }
+            return one(id)
+        }
+
+        private func dismiss(link id: String) -> (Data, Int) {
+            for (path, _) in answers where path.hasSuffix("/links") {
+                guard var list = held(LinkList.self, path) else { continue }
+                list.links.removeAll { $0.id == id }
+                answers[path] = json(list)
+            }
+            return (Data(), 204)
+        }
+
+        private func share(_ id: String, _ note: String?) -> (Data, Int) {
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let state = ItemReportState(
+                report: ItemReport(
+                    id: "report", note: note ?? "", createdAt: now, until: now + 30 * 86_400_000,
+                    openedAt: nil))
+            answers["/items/\(id)/report"] = json(state)
+            return (json(state), 200)
         }
 
         private func highlight(_ id: String, _ body: [String: Any]) -> (Data, Int) {
@@ -424,6 +506,37 @@
             page.comments.insert(comment, at: 0)
             answers["/pages/\(id)"] = json(page)
             return (json(comment), 201)
+        }
+
+        private func invite(_ email: String) -> (Data, Int) {
+            guard var mine = held(MyInvites.self, "/invites") else { return (Data(), 404) }
+            let now = milliseconds()
+            mine.left -= 1
+            mine.invites.insert(
+                MyInvite(
+                    id: "mi\(mine.invites.count + 1)", email: email, createdAt: now,
+                    expiresAt: now + 14 * 86_400_000, state: .open), at: 0)
+            answers["/invites"] = json(mine)
+            return (json(mine), 201)
+        }
+
+        private func withdraw(invite id: String) -> (Data, Int) {
+            guard var mine = held(MyInvites.self, "/invites"),
+                let at = mine.invites.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            mine.left += 1
+            mine.invites[at].state = .withdrawn
+            answers["/invites"] = json(mine)
+            return (json(mine), 200)
+        }
+
+        private func takeBack(_ id: String) -> (Data, Int) {
+            guard var log = held(ActivityList.self, "/activity"),
+                let at = log.activities.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            log.activities[at].undoneAt = milliseconds()
+            answers["/activity"] = json(log)
+            return (json(log.activities[at]), 200)
         }
 
         private func held<Thing: Decodable>(_ type: Thing.Type, _ path: String) -> Thing? {
