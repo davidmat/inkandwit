@@ -152,10 +152,12 @@ describe("why a stage failed, as a member is told", () => {
     for (const error of [
       new TypeError("Cannot destructure property 'x' of 'y' as it is null."),
       new RangeError("Invalid array length"),
-      new SyntaxError("Unexpected token"),
       new Missing("snapshot snapshots/a/b/c.html is missing from R2"),
     ])
       expect(await failing(error), error.message).toEqual(["snapshot"]);
+    // What a page or a service sent is theirs: an address that is none, text that is no JSON.
+    expect(await failing(new TypeError("Invalid URL"))).toEqual([]);
+    expect(await failing(new SyntaxError("Unexpected token"))).toEqual([]);
     expect(await failing(new TryLater("The site could not be reached."))).toEqual([]);
     expect(await failing(new StageSkipped("There is no page here."))).toEqual([]);
     expect(await failing(new Error("Network connection lost."))).toEqual([]);

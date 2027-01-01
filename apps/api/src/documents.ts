@@ -15,7 +15,7 @@ import { type Block, type ItemType, PdfLayout, UPLOAD_TYPES } from "@library/sch
 import { changeRow } from "./changes";
 import type { Library, SnapshotRecord } from "./library";
 import { assetKey } from "./media-captures";
-import { isMistake, Missing, StageSkipped } from "./reasons";
+import { Missing, StageSkipped } from "./reasons";
 import { now, sha256Hex } from "./util";
 
 /** Where an uploaded or fetched file is stored: the item's snapshot. */
@@ -83,13 +83,15 @@ export function titleFromName(name: string, encoded = true): string {
   );
 }
 
-/** Opens a file, and says so when it is one nobody could open. A mistake of ours stays one. */
+/**
+ * Opens a file, and says so when it is one nobody could open. A reader throws any kind of error on
+ * a damaged file, so none of them is taken for a fault of ours.
+ */
 async function opened<T>(kind: string, open: () => T | Promise<T>): Promise<T> {
   try {
     return await open();
   } catch (error) {
-    if (isMistake(error)) throw error;
-    console.warn(`the ${kind} could not be opened`, (error as Error).message);
+    console.warn(`the ${kind} could not be opened`, (error as Error)?.stack ?? String(error));
     throw new StageSkipped(
       `This ${kind} could not be opened: it may be damaged or locked. Check that it opens on your own device.`,
     );

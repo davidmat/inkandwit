@@ -43,11 +43,13 @@ export class Missing extends Error {}
  */
 const SYSTEMS_WORDS = /^D1_(EXEC_)?ERROR\b/;
 
-/** Whether an error a stage threw is a fault of ours, and not something about a page. */
+/**
+ * Whether an error a stage threw is a fault of ours, and not something about a page. Text that is
+ * no JSON (a `SyntaxError`) and an address that is none came from a page or a service.
+ */
 export const isMistake = (error: unknown): boolean =>
-  error instanceof TypeError ||
+  (error instanceof TypeError && !/^Invalid URL/.test(error.message)) ||
   error instanceof RangeError ||
-  error instanceof SyntaxError ||
   error instanceof ReferenceError ||
   error instanceof Missing;
 

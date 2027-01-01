@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { extractFile } from "../src/documents";
 import { Library } from "../src/library";
+import { StageSkipped } from "../src/reasons";
 import { call, createUser, drainQueue } from "./helpers";
 
 describe("a PDF past the extraction limits (#251)", () => {
@@ -52,5 +53,12 @@ describe("a PDF past the extraction limits (#251)", () => {
       pageCount: 2_500,
       truncated: true,
     });
+    // Whatever a reader throws on a damaged file, the file is what is wrong (decision 1872).
+    for (const error of [new RangeError("Offset is outside the bounds"), new SyntaxError("x")])
+      await expect(
+        extractFile(env, library, id, "upload:long.pdf", snapshot, async () => {
+          throw error;
+        }),
+      ).rejects.toThrow(StageSkipped);
   });
 });
