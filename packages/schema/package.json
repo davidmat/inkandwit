@@ -12,6 +12,7 @@
     "./table-places": "./src/table-places.ts",
     "./fetch": "./src/fetch.ts",
     "./contract": "./src/contract.ts",
+    "./answers": "./src/answers.ts",
     "./openapi": "./src/openapi.ts"
   },
   "scripts": {

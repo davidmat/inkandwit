@@ -62,7 +62,10 @@ export function written(before: string | null, after: string) {
 /** What a run cost, as the metering hook added it up. */
 export interface RunCost {
   modelCalls: number;
+  /** Every token of the prompts, and how many of them the provider's cache was read for and given. */
   inputUnits: number;
+  cacheReadUnits: number;
+  cacheWriteUnits: number;
   outputUnits: number;
   costMicroEur: number;
 }

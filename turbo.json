@@ -30,7 +30,7 @@
       "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/screens/**",
         "$TURBO_ROOT$/docs/design/riso-tokens.json"
       ],
       "dependsOn": ["^build"]
@@ -136,11 +136,15 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift",
-        "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts"
+        "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts",
+        "$TURBO_ROOT$/apps/api/src/fair-use.ts",
+        "$TURBO_ROOT$/apps/api/src/storage.ts",
+        "$TURBO_ROOT$/apps/api/src/store/moving.ts"
       ]
     },
     "@library/scripts#conformance": {
-      "dependsOn": ["@library/api#build", "@library/mcp#build"]
+      "dependsOn": ["@library/api#build", "@library/mcp#build"],
+      "cache": false
     },
     "@library/scripts#typecheck": {
       "dependsOn": ["^build"],
@@ -158,7 +162,7 @@
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/screens/**",
         "$TURBO_ROOT$/apps/web/src/mark-path.ts",
         "$TURBO_ROOT$/docs/design/riso-tokens.json"
       ]

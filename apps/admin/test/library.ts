@@ -871,6 +871,11 @@ export class Library implements AdminApi {
       return { removed: removed ? 2 : 0 };
     });
   }
+  async repeatSharedRemovals(token: string) {
+    return this.#call(token, "repeatSharedRemovals", [], () =>
+      this.shared ? { told: 3 } : { error: "Shared work does not answer. Try again later." },
+    );
+  }
   async models(token: string) {
     return this.#call(token, "models", [], () => this.settings);
   }

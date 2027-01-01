@@ -25,6 +25,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 45
+    # Apple's key signs both apps, and belongs to the environment that only main can use (decision 1534).
+    environment: production
     steps:
       # Said before twenty minutes on a Mac are spent.
       - name: Look for Apple's key

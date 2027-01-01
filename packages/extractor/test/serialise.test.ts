@@ -34,6 +34,7 @@ describe("a page that is sent", () => {
       `<script type="math/tex; mode=display" id="MathJax-Element-1">x < y</script>`,
       `<script>var ytInitialPlayerResponse = {"videoDetails":{}};</script>`,
       `<script src="https://gist.github.com/someone/abc123.js"></script>`,
+      `<script src="https://datawrapper.dwcdn.net/abc12/embed.js" defer="" charset="utf-8"></script>`,
     ])
       expect(withoutUnread(script)).toBe(script);
   });

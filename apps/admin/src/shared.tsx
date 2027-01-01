@@ -101,5 +101,18 @@ export const SharedPage: FC<{
         </div>
       </form>
     </section>
+    <section class="card workload" aria-labelledby="repeat">
+      <h2 id="repeat">After its database was lost</h2>
+      <p>
+        Which addresses were removed is kept with shared work, and is in no backup. If that database
+        was lost or made anew, this tells it every removal again from the audit log. An address that
+        was let in again stays in.
+      </p>
+      <form method="post" action="/shared-work/repeat">
+        <div class="actions">
+          <button type="submit">Repeat the removals</button>
+        </div>
+      </form>
+    </section>
   </>
 );

@@ -5,7 +5,7 @@
  */
 import type { Checked, Connector, EntryDraft } from "../connector";
 import { SourceError } from "../connector";
-import { hashText, truncate } from "../text";
+import { boundHtml, hashText, truncate } from "../text";
 import { discoverFeeds } from "./discover";
 import { readOpml, writeOpml } from "./opml";
 import { type FeedItem, parseFeed } from "./parse";
@@ -15,8 +15,6 @@ export { decodeFeed, type FeedCursor, MAX_FEED_BYTES } from "./read";
 
 const SUMMARY_CHARS = 400;
 const CONTENT_CHARS = 100_000;
-/** An entry's HTML is cut at a block's end past this; the API turns it into blocks. */
-export const HTML_CHARS = 1_000_000;
 /** No real entry attaches more files than this. */
 const MAX_ENCLOSURES = 20;
 
@@ -147,21 +145,6 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
     };
   },
 };
-
-/**
- * HTML up to `HTML_CHARS`, cut after the last closing tag of a block before the limit, so a
- * huge or hostile entry never reaches the API whole. Nothing when no block ends before it.
- */
-export function boundHtml(html: string): string | null {
-  if (html.length <= HTML_CHARS) return html;
-  const head = html.slice(0, HTML_CHARS);
-  let end = -1;
-  for (const match of head.matchAll(
-    /<\/(?:p|div|section|article|li|ul|ol|pre|blockquote|table|figure|h[1-6])\s*>/gi,
-  ))
-    end = match.index + match[0].length;
-  return end > 0 ? head.slice(0, end) : null;
-}
 
 /** The site's `/favicon.ico`, when a feed names no icon. */
 function favicon(site: string | null): string | null {

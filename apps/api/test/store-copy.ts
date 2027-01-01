@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { MEMBER_TABLES } from "../src/account-removal";
 import { forgetSessions } from "../src/auth";
 import type { Bound } from "../src/store/database";
@@ -44,4 +44,17 @@ export async function moveToStore(userId: string): Promise<number> {
   // This instance knows the session with the flag it had.
   forgetSessions();
   return copied;
+}
+
+/**
+ * Empties the store of a test's member. The mover's own way refuses a store that says a library
+ * lives in it (decision 1500), and nothing in the app but an account's removal empties one: so a
+ * test that is done with a library takes the store's note away first, by hand.
+ */
+export async function emptyStore(userId: string): Promise<void> {
+  await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(userId).run();
+  const store = storeOf(env, userId);
+  await runInDurableObject(store, (_, state) => state.storage.delete("holds"));
+  if (!(await store.clear(userId))) throw new Error("the store was not emptied");
+  forgetSessions();
 }

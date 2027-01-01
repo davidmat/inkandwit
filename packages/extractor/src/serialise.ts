@@ -35,13 +35,15 @@ const WALL_SCRIPTS =
 
 /**
  * The scripts the extractor reads, and no other: a page's description of itself (JSON-LD), TeX
- * beside a formula, YouTube's player, a gist, which is known by its address alone, and a bot
- * check's own.
+ * beside a formula, YouTube's player, a gist and a chart of Datawrapper, which are known by their
+ * address alone, and a bot check's own.
  */
 function isRead(attributes: string, text: string): boolean {
   return (
     /\stype\s*=\s*["']?(?:application\/ld\+json|math\/)/i.test(attributes) ||
-    /\ssrc\s*=\s*["']?(?:https?:)?\/\/gist\.github\.com\//i.test(attributes) ||
+    /\ssrc\s*=\s*["']?(?:https?:)?\/\/(?:gist\.github\.com|datawrapper\.dwcdn\.net)\//i.test(
+      attributes,
+    ) ||
     /ytInitialPlayerResponse["'\]]*\s*[=:]\s*\{/.test(text) ||
     WALL_SCRIPTS.test(attributes) ||
     WALL_SCRIPTS.test(text)

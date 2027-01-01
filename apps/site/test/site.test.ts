@@ -184,7 +184,7 @@ describe("built pages", () => {
     }
     // The deploy gives the build the addresses it deploys and checks.
     const step = repo(".github/workflows/deploy-environment.yml").split(
-      "- name: Build and deploy the landing page",
+      "- name: Build the landing page",
     )[1];
     expect(step).toContain("VITE_WEB_URL: ${{ inputs.web-url }}");
     expect(step).toContain("VITE_SITE_URL: ${{ inputs.site-url }}");

@@ -1,8 +1,11 @@
 import type { Me } from "@library/schema";
 import { useContext, useEffect, useState } from "react";
 import { Account } from "./account";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { config } from "./config";
+import { SIGNED_IN } from "./events";
+import { NO_PASSKEYS, NO_PASSKEYS_BUT_GOOGLE } from "./failures";
 import {
   dayInWords,
   forgetGoogleReturn,
@@ -10,8 +13,9 @@ import {
   type GoogleReturn,
   googleReturn,
 } from "./google";
-import { Loading } from "./Layout";
+import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
+import { WaitingHere } from "./OutboxNotice";
 
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
@@ -159,6 +163,7 @@ export function SignIn({
   onSignedIn = () => {},
   initialError = null,
   navigate = (url) => window.location.assign(url),
+  again = false,
 }: {
   api: Api;
   next?: string | null;
@@ -166,7 +171,10 @@ export function SignIn({
   initialError?: string | null;
   /** Leaves the app for another address: Google's, for a round trip. */
   navigate?: (url: string) => void;
+  /** Over a page whose session ended: the card says so, and offers no new account. */
+  again?: boolean;
 }) {
+  const passkeys = api.passkeysWork?.() !== false;
   // What a round trip to Google came to, read once from the address it came back to.
   const [returned] = useState(() => googleReturn(window.location.search));
   const [error, setError] = useState<string | null>(
@@ -207,7 +215,7 @@ export function SignIn({
     try {
       const me = await api.signIn(keepAccount ? { keepAccount } : undefined);
       onSignedIn(me);
-      window.dispatchEvent(new Event("library:signed-in"));
+      window.dispatchEvent(new Event(SIGNED_IN));
     } catch (e) {
       // 409: the passkey was accepted, and the account is one its member deleted.
       if (e instanceof ApiError && e.status === 409 && !keepAccount)
@@ -257,27 +265,34 @@ export function SignIn({
               : "Your passkey is asked for once more. To leave it deleted, close this page."}
           </small>
         </p>
-        {error && <p role="alert">{error}</p>}
+        <Said message={error} />
       </section>
     );
   return (
     <section className="sign-in" aria-label="Sign in">
       <p className="welcome-line">
-        {closedOn
-          ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
-          : (next && handOff(next)?.signIn) ||
-            (google || signUp
-              ? "Everything you want to come back to. Sign in the way you made your account."
-              : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
+        {again
+          ? "You were signed out. Sign in to carry on: this page stays as it is, with what you typed."
+          : closedOn
+            ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
+            : (next && handOff(next)?.signIn) ||
+              (google || signUp
+                ? "Everything you want to come back to. Sign in the way you made your account."
+                : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
       </p>
-      <button
-        type="button"
-        className="primary large"
-        disabled={busy}
-        onClick={() => void signIn(false)}
-      >
-        Sign in with a passkey
-      </button>
+      <WaitingHere api={api} />
+      {passkeys ? (
+        <button
+          type="button"
+          className="primary large"
+          disabled={busy}
+          onClick={() => void signIn(false)}
+        >
+          Sign in with a passkey
+        </button>
+      ) : (
+        <Status>{google ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</Status>
+      )}
       {google ? (
         <button
           type="button"
@@ -289,8 +304,8 @@ export function SignIn({
           Continue with Google
         </button>
       ) : null}
-      {error && <p role="alert">{error}</p>}
-      {signUp ? (
+      <Said message={error} />
+      {signUp && !again ? (
         <p className="sign-in-help">
           New here? <a href={onTheWayTo("/sign-up", next)}>Create an account</a>
         </p>
@@ -303,7 +318,7 @@ export function SignIn({
           api={api}
           onSignedIn={(me) => {
             onSignedIn(me);
-            window.dispatchEvent(new Event("library:signed-in"));
+            window.dispatchEvent(new Event(SIGNED_IN));
           }}
         />
       ) : null}
@@ -368,7 +383,7 @@ function PasswordForm({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me) => v
         <button type="submit" className="large" disabled={busy}>
           Sign in
         </button>
-        {error && <p role="alert">{error}</p>}
+        <Said message={error} />
       </form>
     </details>
   );

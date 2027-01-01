@@ -1,0 +1,136 @@
+/** The calls of the API for the subscriptions and their entries. */
+import { unwrap } from "@library/api-client";
+import {
+  ConnectorList,
+  Entry,
+  EntryContent,
+  EntryList,
+  type EntryQuery,
+  EntrySaved,
+  type MarkAllRead,
+  MarkedRead,
+  Source,
+  SourceDiscovery,
+  SourceImport,
+  SourceList,
+  type SourceUpdate,
+} from "@library/schema";
+import { type Core, json } from "./core";
+import { readRows } from "./readable";
+
+export interface FeedsApi {
+  /** The kinds of source Feeds can subscribe to, with their forms. */
+  connectors(): Promise<ConnectorList>;
+  sources(): Promise<SourceList>;
+  subscribe(kind: string, settings: Record<string, string>): Promise<Source>;
+  /** The sources an address leads to, to choose from before subscribing (decision 1010). */
+  discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
+  /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
+  makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
+  unsubscribe(id: string): Promise<void>;
+  checkSource(id: string): Promise<void>;
+  entries(query?: Partial<EntryQuery>): Promise<EntryList>;
+  /** Saves an entry as an item. */
+  saveEntry(id: string): Promise<EntrySaved>;
+  entry(id: string): Promise<Entry>;
+  /** An entry's article as blocks: `auto` lets the source's content setting decide. */
+  entryContent(id: string, origin?: "auto" | "feed" | "page"): Promise<EntryContent>;
+  /** Marks an entry read or unread for the owner. */
+  markEntryRead(id: string, read: boolean): Promise<Entry>;
+  /** Marks a list's unread entries read, up to the newest one the list had loaded. */
+  markAllRead(body: MarkAllRead): Promise<MarkedRead>;
+  updateSource(id: string, update: SourceUpdate): Promise<Source>;
+  /** Subscribes to every source in a connector's list file (OPML for feeds). */
+  importSources(kind: string, file: File): Promise<SourceImport>;
+  /** The subscriptions of one connector as its list file, to download. */
+  exportSources(kind: string): Promise<{ blob: Blob; filename: string }>;
+}
+
+export const feedsApi = ({ client, id }: Core): FeedsApi => ({
+  async connectors() {
+    return ConnectorList.parse(await unwrap(client.GET("/connectors")));
+  },
+  async sources() {
+    return SourceList.parse(await unwrap(client.GET("/sources")));
+  },
+  async subscribe(kind, settings) {
+    return Source.parse(await unwrap(client.POST("/sources", { body: { kind, settings } })));
+  },
+  async discoverSources(kind, settings) {
+    return SourceDiscovery.parse(
+      await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+    );
+  },
+  async makeSource(kind, settings) {
+    return SourceDiscovery.parse(
+      await unwrap(client.POST("/sources/make", { body: { kind, settings } })),
+    );
+  },
+  async unsubscribe(sourceId) {
+    await unwrap(client.DELETE("/sources/{id}", id(sourceId)));
+  },
+  async checkSource(sourceId) {
+    await unwrap(client.POST("/sources/{id}/check", id(sourceId)));
+  },
+  async entries(query = {}) {
+    const params = Object.fromEntries(
+      Object.entries(query).filter(([, value]) => value !== undefined && value !== ""),
+    );
+    return readRows(
+      EntryList,
+      "entries",
+      "entries",
+      await unwrap(client.GET("/entries", { params: { query: params } })),
+    );
+  },
+  async saveEntry(entryId) {
+    return EntrySaved.parse(await unwrap(client.POST("/entries/{id}/save", id(entryId))));
+  },
+  async entry(entryId) {
+    return Entry.parse(await unwrap(client.GET("/entries/{id}", id(entryId))));
+  },
+  async entryContent(entryId, origin = "auto") {
+    return EntryContent.parse(
+      await unwrap(
+        client.GET("/entries/{id}/content", {
+          params: { path: { id: entryId }, query: { origin } },
+        }),
+      ),
+    );
+  },
+  async markEntryRead(entryId, read) {
+    return Entry.parse(
+      await unwrap(client.POST("/entries/{id}/read", { ...id(entryId), body: { read } })),
+    );
+  },
+  async markAllRead(body) {
+    return MarkedRead.parse(await unwrap(client.POST("/entries/read", { body: json(body) })));
+  },
+  async updateSource(sourceId, update) {
+    return Source.parse(
+      await unwrap(client.PATCH("/sources/{id}", { ...id(sourceId), body: json(update) })),
+    );
+  },
+  async importSources(kind, file) {
+    return SourceImport.parse(
+      await unwrap(
+        client.POST("/sources/import", {
+          params: { query: { kind } },
+          body: (await file.text()) as never,
+          bodySerializer: (body) => body,
+          headers: { "Content-Type": "text/x-opml" },
+        }),
+      ),
+    );
+  },
+  async exportSources(kind) {
+    const call = client.GET("/sources/export", {
+      params: { query: { kind } },
+      parseAs: "blob",
+    });
+    const { response } = await call;
+    const blob = (await unwrap(call)) as unknown as Blob;
+    const named = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "");
+    return { blob, filename: named?.[1] ?? `${kind}-subscriptions` };
+  },
+});

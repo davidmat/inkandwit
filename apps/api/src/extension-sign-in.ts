@@ -10,8 +10,10 @@
  *    (`postMessage` with the extension's origin as the target).
  * 3. The extension exchanges the code at `POST /extension/sessions` for its session. The code
  *    works once, for two minutes, and only from the extension it was made for.
+ * 4. The extension answers the small page, which says "connected" only then and closes (#780).
  */
 import {
+  EXTENSION_CONNECTED_MESSAGE,
   EXTENSION_SIGN_IN_MESSAGE,
   type ExtensionConnections,
   ExtensionSession,
@@ -71,9 +73,19 @@ function handOffPage(origin: string, code: string, nonce: string): string {
 <script nonce="${nonce}">
   const status = document.getElementById("status");
   if (window.opener) {
+    // Only the extension knows whether it is connected: it answers once it has used the code. One
+    // from before 2027 does not answer, and its own tab says how it went.
+    addEventListener("message", (event) => {
+      if (event.origin !== ${JSON.stringify(origin)} || event.data?.type !== ${JSON.stringify(EXTENSION_CONNECTED_MESSAGE)}) return;
+      if (event.data.connected === true) {
+        status.textContent = "The extension is connected. This tab closes by itself.";
+        setTimeout(() => window.close(), 1500);
+      } else {
+        status.textContent = "The extension is not connected. Go back to its tab and try again.";
+      }
+    });
     window.opener.postMessage(${message}, ${JSON.stringify(origin)});
-    status.textContent = "The extension is connected. You can close this tab.";
-    setTimeout(() => window.close(), 1500);
+    status.textContent = "Go back to the extension's tab: it says when it is connected.";
   } else {
     status.textContent = "Open this page from the extension: click its button in the toolbar, then Connect.";
   }

@@ -9,6 +9,9 @@ type LibrarySearch = Partial<Record<(typeof KEPT)[number], string>>;
 
 /** The Library; `?shelf=` picks the view (Reading by default), `in`, `type` and `collection` filter All. */
 export const Route = createFileRoute("/")({
+  // The Library is in the app's own file already: a chunk of its own held this function alone, and
+  // cost every start a trip (#857).
+  codeSplitGroupings: [],
   // Every parameter the Library reads is kept, so a navigation inside the app (Back from an item)
   // does not strip the All view's filters (#273).
   validateSearch: (search: Record<string, unknown>): LibrarySearch => {

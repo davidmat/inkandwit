@@ -61,7 +61,9 @@ A page a member saved can hold words meant for the assistant that reads it. What
 
 ### The extension
 
-It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens the routes the extension uses and no other (`EXTENSION_ROUTES` in `apps/api/src/extension-routes.ts`; `extension-sign-in.test.ts` holds the list to the extension's client). A page is sent without the site's own scripts, comments and what stands in its form fields (`serialise.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens the routes the extension uses and no other (`EXTENSION_ROUTES` in `apps/api/src/extension-routes.ts`; `extension-sign-in.test.ts` holds the list to the extension's client). A page is sent without the site's own scripts, comments and what stands in its form fields (`serialise.test.ts`). Its service worker takes messages from two places (`card.test.ts`, decision 1472). Its own Connect page alone may send what touches the connection: `redeem`, `connection`, `disconnect` and `save-waiting`, known by the sender's id and address. The script in a web page may send what a page needs: its highlights, a highlight, a note, a move between shelves, Collections, and opening the Connect page. Anything of the first kind from a page is refused.
+
+What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
 ### The iPhone app
 
@@ -87,7 +89,7 @@ A page somebody else made is the one thing every member brings in by hand. It me
 
 ### When it is fetched
 
-Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker.
+Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
 ### When it is shown
 
@@ -99,9 +101,10 @@ Behind that stands the web app's own policy (decision 1085): a script that got i
 
 An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
 
-- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
+- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`). It may suggest only what it was shown, a feed's entry, a cited link or a search's result, under the title its source gives it, and never an address that is longer than an address needs to be or carries the words of a highlight or a note (a cited link is held to the length alone: decision 1593, `suggest-shown.test.ts`). The card names the site it leads to.
+- **A run that answers an outside assistant** is shown that assistant's own questions and the answers to them, and nothing the member said in Chat, no standing instructions and no interest profile, because its answer leaves the app (decision 1592, `librarian-guards.test.ts`).
 - **Nothing is archived, marked as read or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
-- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
+- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and never with the words of a highlight or a note. Code refuses those in every run but one that answers the member's own message in Chat, whose words are theirs to send (decision 1592).
 - **Every change is in the activity log**, with its reason, and can be undone.
 
 What is left: the runs that write (after a save, the Encyclopedia's, upkeep, insights) read saved pages. Such a page could talk the Librarian into a wrong sentence, a wrong Topic, a merge or a card. The member sees it in the log and undoes it. Taking those tools away would take the Librarian's work away.
@@ -150,12 +153,39 @@ Merging to `main` is the one way to production, after the checks and staging. A 
 | The hand-off addresses, and what a member's session or assistant can start, had no limit a minute | Fixed (decision 1086) |
 | An upkeep run that searched the web keeps the tools that write | [#540](https://github.com/davidmat/inkandwit/issues/540) |
 | The workflows name their actions by a tag that can be moved | [#539](https://github.com/davidmat/inkandwit/issues/539) |
+| A workflow on any branch could ask for the stores' keys, Google's client, the X token and the push key, because they are secrets of the repository | The workflows are ready (decision 1534); moving the secrets is [the owner's](#where-each-secret-lives), [#844](https://github.com/davidmat/inkandwit/issues/844) |
+| What is installed and built for a deploy ran with the token that deploys, and two workflows took a member's name as an input that everybody can read | Fixed (decisions 1534 and 1535) |
 | One Cloudflare token deploys staging and production | The workflows are ready (decision 1091); the tokens are [the owner's to make](#a-cloudflare-token-for-each-environment), [#72](https://github.com/davidmat/inkandwit/issues/72) |
 
 ## What only the owner can do
 
 - **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)), in the steps below.
+- **The other secrets, each in the environment that uses it** ([#844](https://github.com/davidmat/inkandwit/issues/844)), under [Where each secret lives](#where-each-secret-lives).
 - **A second passkey on the owner's account**, on another device. An admin's account has no link back in, on purpose.
+
+## Where each secret lives
+
+A secret of the repository is given to a workflow on any branch, so whoever can push a branch can read it. A secret of an environment that allows `main` only is given to what was merged. So every secret that reaches members or a store belongs to an environment (decision 1534). A test fails when a job reads a secret and names no environment, or gives one to a whole job or to a step that installs or builds.
+
+| Secret | Environment | Made at |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | `staging` and `production`, each its own | [Below](#a-cloudflare-token-for-each-environment) |
+| `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
+| `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
+| `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
+| `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |
+| `CLOUDFLARE_ACCOUNT_ID` | the repository | It opens nothing by itself |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the repository | The review runs on the branch of every pull request, so no environment can hold its token |
+
+To move them (the owner, once):
+
+1. In [**Settings**, **Environments**](https://github.com/davidmat/inkandwit/settings/environments), open `staging`. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow `main` only. Do the same for `production`, if it is not so already.
+2. Add each secret of the table to its environments. GitHub shows no secret again, so take the value from where you kept it. Where it is gone, make a new one at the address in the table, and withdraw the old one there once a deploy with the new one went well. A secret that was never set needs nothing.
+3. Delete the same names from [the repository's secrets](https://github.com/davidmat/inkandwit/settings/secrets/actions). A deploy that finds one unset leaves the Worker's own as it is, so nothing stops working in between.
+4. Run [**Check Cloudflare tokens**](https://github.com/davidmat/inkandwit/actions/workflows/cloudflare-tokens.yml). It names every secret the repository still has and should not.
 
 ## A Cloudflare token for each environment
 
