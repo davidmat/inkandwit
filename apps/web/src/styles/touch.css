@@ -223,6 +223,31 @@
     position: absolute;
   }
 
+  /* A row that asks "Finished?" has two things to press, one over the other (#879), so it is a
+     little taller: the title answers down to the line under it, and the question from there. */
+  .item-row:has(button.finished) {
+    padding-bottom: 12px;
+  }
+
+  .item-row:has(button.finished) > .meta {
+    display: block;
+    margin-top: 10px;
+  }
+
+  .item-row:has(button.finished) > a.item-title {
+    display: block;
+    position: relative;
+  }
+
+  .item-row:has(button.finished) > a.item-title::after {
+    inset: -14px 0 -10px;
+  }
+
+  .progress button.finished::after {
+    inset: -2px -10px auto;
+    height: 44px;
+  }
+
   /* A source of an Encyclopedia page: its title answers over its title and the line under it,
      and the count that opens its passages is a row of its own. */
   .source-head {

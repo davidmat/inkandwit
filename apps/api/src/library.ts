@@ -1503,7 +1503,7 @@ export class Library {
   }
 }
 
-function parseCursor(cursor: string | undefined): [number, string] {
+export function parseCursor(cursor: string | undefined): [number, string] {
   if (!cursor) return [Number.MAX_SAFE_INTEGER, ""];
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));

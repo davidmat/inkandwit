@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import { Block, ExtractorInfo, TimeRange } from "./content";
 import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE, MAX_PAGE_HTML } from "./inline";
 import { Entry, Source } from "./periodicals";
@@ -104,6 +105,8 @@ export const Item = z.object({
   enrichment: EnrichmentStatus,
   createdAt: z.number(),
   updatedAt: z.number(),
+  /** When it was deleted: only in the list of what waits in Deleted (#875). */
+  deletedAt: z.number().optional(),
 });
 export type Item = z.infer<typeof Item>;
 
@@ -130,6 +133,29 @@ export const UPLOAD_TYPES = {
   "application/epub+zip": "epub",
 } as const satisfies Record<string, ItemType>;
 export type UploadMediaType = keyof typeof UPLOAD_TYPES;
+/**
+ * What a link is to Feeds: a source to subscribe to (`self`), a page that names one, or
+ * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
+ */
+export const LinkCheck = z.object({
+  url: z.string(),
+  source: z
+    .object({
+      kind: z.string(),
+      label: z.string(),
+      title: z.string().nullable(),
+      settings: boundedRecord(z.string().max(2000)),
+      self: z.boolean(),
+    })
+    .nullable(),
+  /** The member's own item for this page, when it is in their library already (#881). */
+  kept: z.object({ id: z.string(), title: z.string().nullable(), shelf: Shelf }).optional(),
+});
+export type LinkCheck = z.infer<typeof LinkCheck>;
+
+export const LinkChecks = z.object({ links: z.array(LinkCheck) });
+export type LinkChecks = z.infer<typeof LinkChecks>;
+
 /** The largest upload the API takes (Workers accept request bodies up to 100 MB). */
 export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
 
@@ -139,6 +165,12 @@ export const SaveResponse = z.object({
   status: ItemStatus,
   /** The shelf the item is on now: where the API filed a new one, or where a kept one is. */
   shelf: Shelf.optional(),
+  /**
+   * There when the page was in the library already and no new item was made (#779, #881), also
+   * when the save has it read again (a failed one, or with the page the browser sent): `status`
+   * is then `queued`.
+   */
+  keptBefore: z.literal(true).optional(),
 });
 export type SaveResponse = z.infer<typeof SaveResponse>;
 
@@ -328,6 +360,17 @@ export const ItemQuery = z.object({
   view: z.literal("deleted").optional(),
 });
 export type ItemQuery = z.infer<typeof ItemQuery>;
+
+/**
+ * Body of `POST /deleted/empty`: what was deleted up to this time goes for good. It is the time
+ * of the newest item the member was shown, so nothing deleted since they looked goes with it.
+ */
+export const EmptyDeleted = z.object({ upTo: z.number().int().nonnegative() });
+export type EmptyDeleted = z.infer<typeof EmptyDeleted>;
+
+/** One request deletes as many as it has time for, and says how many are left to ask for. */
+export const EmptiedDeleted = z.object({ left: z.number().int().nonnegative() });
+export type EmptiedDeleted = z.infer<typeof EmptiedDeleted>;
 
 /**
  * Body of `GET /shelves`: how many items each Library view holds. All includes Read. `deleted` is

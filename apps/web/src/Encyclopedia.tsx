@@ -36,12 +36,14 @@ import { useBarsAway } from "./bars";
 import { DropZone } from "./DropZone";
 import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
+import { ActionRow, useItemActions, useSettled } from "./ItemActions";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { LibrarianSwitch } from "./Librarian";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
+import { useRowFocus } from "./row-focus";
 import { usePageTitle } from "./title";
 import { isoDay, Time } from "./when";
 
@@ -56,7 +58,7 @@ const CAUSES: Record<string, string> = {
   comment: "revised after your comment",
   chat: "revised from Chat",
   deletion: "a source was deleted",
-  restore: "a source was restored",
+  restore: "put back as it was",
   // Said of the page that was split and of each page split out of it; a merge likewise.
   split: "after a split",
   merge: "after a merge",
@@ -1119,7 +1121,11 @@ export const TOPIC_ITEMS_SHOWN = 5;
  * A Topic's items under its page: the first five, and the rest on request (decision 822). A
  * list of forty rows under the text kept the page's end two screens further down.
  */
-function TopicItems({ items }: { items: Item[] }) {
+function TopicItems({ api, items: read }: { api: Api; items: Item[] }) {
+  const items = useSettled(read);
+  const actions = useItemActions(api);
+  const list = useRef<HTMLUListElement>(null);
+  useRowFocus(list);
   const [all, setAll] = useState(false);
   // One or two more than five are simply shown: a button to reveal two rows is not worth a press.
   const few = items.length <= TOPIC_ITEMS_SHOWN + 2;
@@ -1127,11 +1133,9 @@ function TopicItems({ items }: { items: Item[] }) {
   return (
     <section aria-label="Items in this Topic" className="topic-items">
       <h2>Items in this Topic</h2>
-      <ul className="cards">
+      <ul className="cards" ref={list}>
         {shown.map((item) => (
-          <li key={item.id}>
-            <ItemRow item={item} />
-          </li>
+          <ActionRow key={item.id} item={item} actions={actions} />
         ))}
       </ul>
       {few ? null : (
@@ -1139,6 +1143,7 @@ function TopicItems({ items }: { items: Item[] }) {
           {all ? "Show the first five" : `Show all ${items.length}`}
         </button>
       )}
+      {actions.dialog}
     </section>
   );
 }
@@ -1349,7 +1354,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
             {parts ? parts.text : <Empty>The Librarian has not written this page yet.</Empty>}
           </div>
           <CommentForm passage={passage} onClear={() => setPassage(null)} onSend={sendComment} />
-          {page.topicItems.length ? <TopicItems items={page.topicItems} /> : null}
+          {page.topicItems.length ? <TopicItems api={api} items={page.topicItems} /> : null}
         </div>
         <aside className="reader-rail" id="page-rail" aria-label="About this page">
           {groups.size ? (

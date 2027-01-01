@@ -726,6 +726,7 @@ nonisolated struct Item: Codable, Hashable, Sendable, Identifiable {
     var enrichment: EnrichmentStatus
     var createdAt: Double
     var updatedAt: Double
+    var deletedAt: Double?
 }
 
 nonisolated struct ItemCollections: Codable, Hashable, Sendable {
@@ -1381,6 +1382,7 @@ nonisolated struct SaveResponse: Codable, Hashable, Sendable, Identifiable {
     var type: ItemType
     var status: ItemStatus
     var shelf: Shelf?
+    var keptBefore: Bool?
 }
 
 nonisolated struct SearchKind: RawRepresentable, Codable, Hashable, Sendable {
@@ -1413,6 +1415,7 @@ nonisolated struct SearchResult: Codable, Hashable, Sendable, Identifiable {
     var title: String?
     var snippet: String
     var pageKind: String?
+    var pageId: String?
     var matchedBy: [String]
     var score: Double
     var withheld: Bool?

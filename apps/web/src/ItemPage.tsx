@@ -42,6 +42,7 @@ import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
+import { stepBack } from "./place";
 import {
   detailsAsSheet,
   READING_SIZES,
@@ -1244,7 +1245,12 @@ export function ItemPage({
   // The way back opens the bar in every state: while the item loads, and when it cannot be shown.
   // Back to the Library view the owner came from (Reference, All with its filters…).
   const back = (
-    <a className="icon-button" href={libraryPlace()} aria-label="Back to the Library">
+    <a
+      className="icon-button"
+      href={libraryPlace()}
+      onClick={stepBack}
+      aria-label="Back to the Library"
+    >
       <Icon name="back" size={18} />
     </a>
   );

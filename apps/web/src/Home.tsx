@@ -111,7 +111,6 @@ export function Home({
       <Library
         api={api}
         me={me}
-        onSignOut={() => setMe(null)}
         {...(view ? { view } : {})}
         {...(filter ? { initialFilter: filter } : {})}
       />

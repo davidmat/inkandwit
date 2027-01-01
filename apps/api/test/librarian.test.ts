@@ -857,6 +857,8 @@ describe("Acquisitions", () => {
     const [acquisition] = (await json("/acquisitions", cookie, AcquisitionList)).acquisitions;
     expect(acquisition).toMatchObject({
       url: "https://papers.example/at-least-once",
+      // The title is the link's own words.
+      title: "the at-least-once paper",
       origin: "reference",
       highlightId: highlight.id,
       state: "pending",
@@ -901,6 +903,18 @@ describe("web search", () => {
     )
       .bind(newId(), userId, Date.now(), Date.now())
       .run();
+    const results = gateway.webResults as { items: unknown[] };
+    gateway.webResults = {
+      ...results,
+      items: [
+        ...results.items,
+        {
+          url: "https://queues.example/what-is-a-message-queue",
+          title: "What is a message queue?",
+          description: "A message queue holds work until somebody takes it.",
+        },
+      ],
+    };
     const requests = await recorded([
       { tools: [{ name: "search_web", arguments: { query: "message queue backpressure" } }] },
       {

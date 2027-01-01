@@ -111,6 +111,8 @@ export const SearchResult = z.object({
   snippet: z.string(),
   /** A page's kind (source, Topic, concept and the rest of the catalogue); null for the rest. */
   pageKind: z.string().nullable().optional(),
+  /** The Encyclopedia page a note is on, for a note that is on no item (#883). */
+  pageId: z.string().optional(),
   /** How it matched: by keyword, by meaning, or both. */
   matchedBy: z.array(z.enum(["keyword", "meaning"])),
   score: z.number(),

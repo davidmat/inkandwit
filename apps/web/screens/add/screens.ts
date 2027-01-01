@@ -21,18 +21,20 @@ export const addScreens: Screen[] = [
         .first()
         .fill(
           [
-            "https://example.com/essays/local-first",
+            "example.com/essays/local-first",
+            "https://example.com/essays/quiet-software",
             "https://github.com/example/tool",
             "https://example.org/feed.xml",
           ].join("\n"),
         );
       await page.getByRole("list", { name: "What Save does with each link" }).waitFor();
+      await page.getByText("Already in your library").waitFor();
     },
   },
   {
     name: "search",
     path: "/search",
-    states: ["ready", "empty"],
+    states: ["ready", "empty", "loading"],
     act: async (page) => {
       const box = page.getByRole("searchbox").or(page.getByRole("textbox")).first();
       await box.fill("agent undo");

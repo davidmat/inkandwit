@@ -211,7 +211,10 @@ describe("changes made offline", () => {
       await context.setOffline(true);
       await field.fill("https://example.com/saved-offline");
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await page.getByText("kept on this device and will be saved when you are online").waitFor();
+      await page
+        .getByRole("dialog")
+        .getByText("kept on this device and will be saved when you are online")
+        .waitFor();
       await expect.poll(() => waitingChanges(page)).toBe(1);
       expect(changes()).toEqual([]);
       await context.setOffline(false);

@@ -471,14 +471,16 @@ describe("Shell", () => {
     });
     const png = new File([new Uint8Array([1])], "photo.png", { type: "image/png" });
     fireEvent.change(input, { target: { files: [pdf, png] } });
-    expect(screen.getByRole("list", { name: "Files to add" }).textContent).toContain("paper.pdf");
+    expect(screen.getByRole("list", { name: "Files to add" }).textContent).toBe("paper.pdf ×");
+    // The one that cannot be sent is named at once (#885).
+    screen.getByText("Only PDF and EPUB files can be saved; skipped photo.png.");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save 2" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });
     expect(upload).toHaveBeenCalledWith(pdf);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(within(screen.getByRole("dialog")).getByRole("status").textContent).toBe(
-      "Saved 1 item. Only PDF and EPUB files can be saved; skipped photo.png.",
+      "Saved 1 item. Open it",
     );
   });
 

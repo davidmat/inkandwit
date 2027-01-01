@@ -8,7 +8,7 @@ import type { Item, SyncedEntity } from "@library/schema";
 import { passingPrefix } from "./account-removal";
 import { changeRow } from "./changes";
 import { wordsAbout } from "./forget";
-import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "./library";
+import { ITEM_COLUMNS, type ItemRow, parseCursor, rowItem, toItem } from "./library";
 import { addStored } from "./storage";
 import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
@@ -35,22 +35,60 @@ function objectPrefixes(userId: string, itemId: string): string[] {
   ];
 }
 
+/** How long one request to empty Deleted goes on, and the most items it takes (#875). */
+const EMPTY_BUDGET_MS = 8_000;
+const EMPTY_AT_ONCE = 50;
+
 export class Deletion {
   constructor(
     private readonly db: D1Database,
     readonly userId: string,
   ) {}
 
-  /** Items in Deleted, most recently deleted first. */
-  async listDeleted(limit = 200): Promise<Item[]> {
+  /** Items in Deleted, most recently deleted first, a page at a time; each says when it was. */
+  async listDeleted(limit = 200, before?: string): Promise<{ items: Item[]; next: string | null }> {
+    const [beforeAt, beforeId] = parseCursor(before);
     const { results } = await this.db
       .prepare(
-        `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NOT NULL
-         ORDER BY deleted_at DESC, id LIMIT ?`,
+        `SELECT ${ITEM_COLUMNS}, deleted_at FROM items WHERE user_id = ? AND deleted_at IS NOT NULL
+         AND (deleted_at < ? OR (deleted_at = ? AND id > ?)) ORDER BY deleted_at DESC, id LIMIT ?`,
       )
-      .bind(this.userId, limit)
-      .all<ItemRow>();
-    return results.map(toItem);
+      .bind(this.userId, beforeAt, beforeAt, beforeId, limit + 1)
+      .all<ItemRow & { deleted_at: number }>();
+    const rows = results.slice(0, limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map((row) => ({ ...toItem(row), deletedAt: row.deleted_at })),
+      next: results.length > limit && last ? `${last.deleted_at}.${last.id}` : null,
+    };
+  }
+
+  /**
+   * Deletes for good what was deleted up to `upTo`, for as long as `budget` allows and at least
+   * one item, and answers how many of them are left. Each item goes by itself (`purge`), so a
+   * request that is cut off has lost nothing but the rest of its turn.
+   */
+  async empty(
+    env: Pick<Env, "SNAPSHOTS" | "VECTORS">,
+    upTo: number,
+    budget = EMPTY_BUDGET_MS,
+  ): Promise<number> {
+    const waiting = "user_id = ? AND deleted_at IS NOT NULL AND deleted_at <= ?";
+    const { results } = await this.db
+      .prepare(`SELECT id FROM items WHERE ${waiting} ORDER BY deleted_at DESC LIMIT ?`)
+      .bind(this.userId, upTo, EMPTY_AT_ONCE)
+      .all<{ id: string }>();
+    const until = now() + budget;
+    for (const { id } of results) {
+      // One restored or deleted elsewhere meanwhile is left alone: `purge` looks again.
+      await this.purge(env, id);
+      if (now() >= until) break;
+    }
+    const left = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM items WHERE ${waiting}`)
+      .bind(this.userId, upTo)
+      .first<{ n: number }>();
+    return left?.n ?? 0;
   }
 
   private async deletedAt(itemId: string): Promise<number | null | "missing"> {

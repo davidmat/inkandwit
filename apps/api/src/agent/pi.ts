@@ -79,7 +79,7 @@ import {
   publicistSections,
   publicistTools,
 } from "./publicist";
-import { migrateRunNotes, storedRunNotes } from "./run-notes";
+import { migrateRunNotes, noteShown, type Shown, storedRunNotes } from "./run-notes";
 import { type AgentTask, type RunReceipt, storeFlag } from "./runtime";
 import { GAP_SEARCHES_PER_RUN, librarianTools, SEARCHES_PER_RUN } from "./tools";
 
@@ -254,6 +254,9 @@ export function migrateRuns(sql: SqlStorage): void {
     // Issue #142: a reply cut off at the output limit, and the material a compile run took in.
     ["cut_off", "INTEGER NOT NULL DEFAULT 0"],
     ["pending", "TEXT"],
+    // Decision 1590: the part of the input read from the provider's prompt cache, and written to it.
+    ["cache_read_units", "INTEGER NOT NULL DEFAULT 0"],
+    ["cache_write_units", "INTEGER NOT NULL DEFAULT 0"],
   ] as const)
     if (!columns.includes(name)) sql.exec(`ALTER TABLE librarian_runs ADD COLUMN ${name} ${type}`);
   // Runs from before milestone 17 were never metered: mark them scored, or they would be scored
@@ -504,7 +507,18 @@ export class Librarian extends DurableObject<Env> {
   private installExtension(): NonNullable<typeof this.extensions> {
     if (this.extensions) return this.extensions;
     const db = () => this.hostEnv().DB;
-    const sections = async () => contextSections(db(), this.userId());
+    // What the owner set and wrote for the Librarian goes into its own runs and the owner's, and
+    // not into one that answers an outside assistant (decisions 325 and 1592).
+    const sections = async (input: { conversationId: unknown }) => {
+      const run = toolHost.run(String(input.conversationId));
+      if (
+        run &&
+        OWNER_RUNS.has(run.kind) &&
+        (await instructionOf(db(), this.userId(), run))?.author !== "owner"
+      )
+        return null;
+      return contextSections(db(), this.userId());
+    };
     const publicist = async () => publicistSections(db(), this.userId());
     const runOf = (session: string) => {
       const run = this.runFor(session);
@@ -572,9 +586,12 @@ export class Librarian extends DurableObject<Env> {
         name: "librarian",
         sections: [
           role,
-          { key: "membership", render: async () => (await sections()).membership },
-          { key: "notes_to_the_librarian", render: async () => (await sections()).notes },
-          { key: "interest_profile", render: async () => (await sections()).profile },
+          { key: "membership", render: async (input) => (await sections(input))?.membership },
+          {
+            key: "notes_to_the_librarian",
+            render: async (input) => (await sections(input))?.notes,
+          },
+          { key: "interest_profile", render: async (input) => (await sections(input))?.profile },
         ],
         tools: librarianToolset.filter(
           (t) => !OWNER_TOOLS.has(t.name) && !RECALL_TOOLS.has(t.name),
@@ -631,6 +648,10 @@ export class Librarian extends DurableObject<Env> {
     const usage = {
       input: message.usage.input + message.usage.cacheRead + message.usage.cacheWrite,
       output: message.usage.output,
+      // The harness caches every prompt: what was read from the cache costs a fraction of the
+      // input price, and what was written to it a little more (decision 1590).
+      cacheRead: message.usage.cacheRead,
+      cacheWrite: message.usage.cacheWrite,
     };
     const config = await effectiveConfig(env);
     const cost = costMicroEur(config, "agent", usage);
@@ -643,8 +664,10 @@ export class Librarian extends DurableObject<Env> {
     // The run's own total, for its scores (decision 322), and a span for the trace.
     if (run)
       this.ctx.storage.sql.exec(
-        "UPDATE librarian_runs SET model_calls = model_calls + 1, input_units = input_units + ?, output_units = output_units + ?, cost_micro_eur = cost_micro_eur + ? WHERE id = ?",
+        "UPDATE librarian_runs SET model_calls = model_calls + 1, input_units = input_units + ?, cache_read_units = cache_read_units + ?, cache_write_units = cache_write_units + ?, output_units = output_units + ?, cost_micro_eur = cost_micro_eur + ? WHERE id = ?",
         usage.input,
+        usage.cacheRead,
+        usage.cacheWrite,
         usage.output,
         cost,
         run.id,
@@ -658,6 +681,8 @@ export class Librarian extends DurableObject<Env> {
       "librarian.run_kind": run?.kind,
       "gen_ai.request.model": message.model,
       "gen_ai.usage.input_tokens": usage.input,
+      "gen_ai.usage.cache_read.input_tokens": usage.cacheRead,
+      "gen_ai.usage.cache_creation.input_tokens": usage.cacheWrite,
       "gen_ai.usage.output_tokens": usage.output,
       "gen_ai.response.finish_reasons": message.stopReason,
       "library.cost_micro_eur": cost,
@@ -874,12 +899,14 @@ export class Librarian extends DurableObject<Env> {
         items: number;
         model_calls: number;
         input_units: number;
+        cache_read_units: number;
+        cache_write_units: number;
         output_units: number;
         cost_micro_eur: number;
         created_at: number;
         scored_at: number | null;
       }>(
-        "SELECT kind, model, items, model_calls, input_units, output_units, cost_micro_eur, created_at, scored_at FROM librarian_runs WHERE id = ?",
+        "SELECT kind, model, items, model_calls, input_units, cache_read_units, cache_write_units, output_units, cost_micro_eur, created_at, scored_at FROM librarian_runs WHERE id = ?",
         runId,
       )
       .toArray()[0];
@@ -893,6 +920,8 @@ export class Librarian extends DurableObject<Env> {
       {
         modelCalls: row.model_calls,
         inputUnits: row.input_units,
+        cacheReadUnits: row.cache_read_units,
+        cacheWriteUnits: row.cache_write_units,
         outputUnits: row.output_units,
         costMicroEur: row.cost_micro_eur,
       },
@@ -900,8 +929,8 @@ export class Librarian extends DurableObject<Env> {
     );
     await registerOf(env.DB)
       .prepare(
-        `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, cache_read_units, cache_write_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         runId,
@@ -913,6 +942,8 @@ export class Librarian extends DurableObject<Env> {
         now(),
         scores.modelCalls,
         scores.inputUnits,
+        scores.cacheReadUnits,
+        scores.cacheWriteUnits,
         scores.outputUnits,
         scores.costMicroEur,
         scores.items,
@@ -934,6 +965,8 @@ export class Librarian extends DurableObject<Env> {
       "gen_ai.request.model": row.model ?? undefined,
       "library.model_calls": scores.modelCalls,
       "gen_ai.usage.input_tokens": scores.inputUnits,
+      "gen_ai.usage.cache_read.input_tokens": scores.cacheReadUnits,
+      "gen_ai.usage.cache_creation.input_tokens": scores.cacheWriteUnits,
       "gen_ai.usage.output_tokens": scores.outputUnits,
       "library.cost_micro_eur": scores.costMicroEur,
       "library.items": scores.items,
@@ -977,6 +1010,8 @@ export class Librarian extends DurableObject<Env> {
       items?: number;
       /** A compile run's pending marks and when they were taken (JSON). */
       pending?: string;
+      /** What its prompt lists that it may suggest (decision 1593). */
+      shown?: Shown;
     } = {},
   ): Promise<RunReceipt> {
     // One at a time per operation id: a second call sees the first one's run (issue #257).
@@ -1036,6 +1071,8 @@ export class Librarian extends DurableObject<Env> {
       subject.pending ?? null,
       now(),
     );
+    // Before the run reads it, so that no tool call comes first.
+    if (subject.shown) noteShown(storedRunNotes(this.ctx.storage.sql), runId, subject.shown);
     try {
       await session.submit(prompt, {
         operationId,
@@ -1368,6 +1405,7 @@ export class Librarian extends DurableObject<Env> {
       "periodicals",
       operationId,
       `New feed entries to read:\n${list}\n\nWhat the owner has been reading:\n${evidence}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Feeds.`,
+      { shown: { entries: candidates.map((e) => e.id) } },
     ).catch(async (error) => {
       await marked("read", "unread").catch(() => {});
       throw error;
@@ -1422,7 +1460,7 @@ export class Librarian extends DurableObject<Env> {
     return this.submit(
       "discover",
       operationId,
-      `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${evidence}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url, the title, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
+      `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${evidence}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url as the search gave it, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
     );
   }
 
@@ -1447,8 +1485,11 @@ export class Librarian extends DurableObject<Env> {
         .map((r) => `- ${r.url} ("${r.text}")`)
         .join(
           "\n",
-        )}\n\nA highlighted citation is a strong sign of interest. Suggest the references worth reading with propose_acquisition (url, a title if you can tell it, and a reason that names the passage). Skip ones that are not worth it, such as navigation or the author's own home page.`,
-      { highlightId },
+        )}\n\nA highlighted citation is a strong sign of interest. Suggest the references worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). Skip ones that are not worth it, such as navigation or the author's own home page.`,
+      {
+        highlightId,
+        shown: { addresses: fresh.map((r) => ({ url: r.url, title: r.text })) },
+      },
     );
   }
 

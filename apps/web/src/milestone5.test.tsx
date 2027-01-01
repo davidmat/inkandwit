@@ -6,7 +6,7 @@ import { CollectionPage, CollectionsPage } from "./Collections";
 import { ItemDetails } from "./ItemDetails";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
-import { hrefFor, marked, SEARCH_DEBOUNCE_MS, Search } from "./Search";
+import { marked, SEARCH_DEBOUNCE_MS, Search } from "./Search";
 import { emptyApi } from "./testing";
 
 const ITEM: Item = {
@@ -99,7 +99,7 @@ describe("search", () => {
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
     });
     expect(api.search).toHaveBeenCalledTimes(1);
-    expect(api.search).toHaveBeenCalledWith({ q: "errors", topic: "t1" });
+    expect(api.search).toHaveBeenCalledWith({ q: "errors", topic: "t1", limit: 31 });
     const results = screen.getByRole("list", { name: "Search results" });
     expect(within(results).getByText("Errors are values").getAttribute("href")).toBe(
       "/items/item1",
@@ -121,7 +121,12 @@ describe("search", () => {
     await act(async () => {
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
     });
-    expect(api.search).toHaveBeenLastCalledWith({ q: "errors", topic: "t1", kind: "page" });
+    expect(api.search).toHaveBeenLastCalledWith({
+      q: "errors",
+      topic: "t1",
+      kind: "page",
+      limit: 31,
+    });
     expect(everything.getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -256,7 +261,7 @@ describe("search", () => {
     const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
     render(<Search api={{ ...emptyApi(), search }} />);
     expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("retries");
-    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries" }));
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries", limit: 31 }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     expect(window.location.search).toBe("");
   });
@@ -265,7 +270,9 @@ describe("search", () => {
     window.history.replaceState(null, "", "/search?kind=page&q=retries");
     const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
     render(<Search api={{ ...emptyApi(), search }} />);
-    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries", kind: "page" }));
+    await vi.waitFor(() =>
+      expect(search).toHaveBeenCalledWith({ q: "retries", kind: "page", limit: 31 }),
+    );
     expect(new URLSearchParams(window.location.search).get("kind")).toBe("page");
   });
 
@@ -280,7 +287,7 @@ describe("search", () => {
     const { unmount } = render(<Search api={{ ...emptyApi(), search }} />);
     const box = () => screen.getByRole("searchbox") as HTMLInputElement;
     expect(box().value).toBe('"agent undo"');
-    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: '"agent undo"' }));
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: '"agent undo"', limit: 31 }));
     fireEvent.change(box(), { target: { value: "1e3" } });
     expect(new URLSearchParams(window.location.search).get("q")).toBe('"1e3"');
     fireEvent.change(box(), { target: { value: "plain words" } });
@@ -296,7 +303,7 @@ describe("search", () => {
     window.history.replaceState(null, "", "/search?kind=nonsense&q=retries");
     const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
     render(<Search api={{ ...emptyApi(), search }} />);
-    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries" }));
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries", limit: 31 }));
     expect(window.location.search).toBe("?q=retries");
   });
 
@@ -317,14 +324,31 @@ describe("search", () => {
     });
     expect(screen.getByText(/keyword matches only/)).toBeTruthy();
   });
-
-  it("links notes on Encyclopedia pages to the Encyclopedia", () => {
-    expect(hrefFor({ kind: "highlight", id: "h1", itemId: "i1" })).toBe("/items/i1");
-    expect(hrefFor({ kind: "note", id: "n1", itemId: null })).toBe("/encyclopedia");
-  });
 });
 
 describe("Collections", () => {
+  it("forgets a failed load once Try again worked, on both pages (#874)", async () => {
+    const failing = <T,>(answer: T) =>
+      vi.fn(async () => answer).mockRejectedValueOnce(new Error("The library is away."));
+    const api: Api = {
+      ...emptyApi(),
+      listCollections: failing({ collections: [collection({})] }),
+      getCollection: failing({ collection: collection({}), items: [] }),
+    };
+    for (const page of [
+      <CollectionsPage key="all" api={api} />,
+      <CollectionPage key="one" api={api} collectionId="c1" />,
+    ]) {
+      const { unmount } = render(page);
+      await flush();
+      expect(screen.getByRole("alert").textContent).toContain("The library is away.");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await flush();
+      expect(screen.queryByRole("alert")).toBeNull();
+      unmount();
+    }
+  });
+
   it("lists Collections with what each holds, and creates one", async () => {
     let list = [
       collection({ notForPublication: true, itemCount: 3 }),
@@ -359,9 +383,14 @@ describe("Collections", () => {
   it("browses a Collection, removes an item, flags it not for publication and removes it", async () => {
     let items = [ITEM];
     let current: Collection = collection({});
+    const navigate = vi.fn();
     const api: Api = {
       ...emptyApi(),
       getCollection: vi.fn(async () => ({ collection: current, items })),
+      addToCollection: vi.fn(async () => {
+        items = [ITEM];
+      }),
+      restoreCollection: vi.fn(async () => current),
       removeFromCollection: vi.fn(async () => {
         items = [];
       }),
@@ -372,7 +401,7 @@ describe("Collections", () => {
     };
     render(
       <>
-        <CollectionPage api={api} collectionId="c1" />
+        <CollectionPage api={api} collectionId="c1" navigate={navigate} />
         <Notices />
       </>,
     );
@@ -394,6 +423,11 @@ describe("Collections", () => {
     expect(api.removeFromCollection).toHaveBeenCalledWith("c1", "item1");
     expect(screen.getByText(/No items in this Collection yet\./)).toBeTruthy();
     expect(screen.getByText("No items")).toBeTruthy();
+    // Undo puts it back (#876).
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await flush();
+    expect(api.addToCollection).toHaveBeenCalledWith("c1", "item1");
+    expect(screen.getByText("1 item")).toBeTruthy();
 
     // Not for publication is set under More, and the page says so under its title.
     expect(screen.queryByTestId("not-for-publication")).toBeNull();
@@ -418,7 +452,12 @@ describe("Collections", () => {
     fireEvent.click(screen.getByText("Remove Collection"));
     await flush();
     expect(api.deleteCollection).toHaveBeenCalledWith("c1");
-    expect(screen.getByText(/Collection removed/)).toBeTruthy();
+    // The page leaves for the others, where the notice offers Undo (#876).
+    expect(navigate).toHaveBeenCalledWith("/collections");
+    expect(screen.getByText(/^Removed the Collection “Go”\. Its items are still/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await flush();
+    expect(api.restoreCollection).toHaveBeenCalledWith("c1");
   });
 
   it("renames a Collection in a dialog from its More menu (#389)", async () => {

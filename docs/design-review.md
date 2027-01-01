@@ -124,7 +124,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 ### Deleted
 
-- Design: the Library's rows with Restore and Delete permanently; Empty Deleted at the top (the owner's own click, decision 197). Reached from the account menu and from Stacks.
+- Design: the Library's rows with Restore and Delete permanently; Empty Deleted at the top (the owner's own click, decision 197), with how many wait; each row says when it was deleted (decision 1663). Reached from the account menu and from Stacks.
 
 ### Admin
 
@@ -191,6 +191,6 @@ The concept document's five walkthroughs, designed from the first click to where
 
 ## Keyboard, focus and contrast
 
-- Every screen is usable with the keyboard alone: skip link to the content, the sidebar in reading order, then the page. Shortcuts: `/` search, `n` Add, `j` and `k` next and previous row in lists, `Enter` opens, `e` Done and `a` Archive on the focused Library row, `Escape` closes menus, dialogs and sheets. Shortcuts are ignored while typing, and Membership lists them. A row counts as focused when focus is anywhere in it; after a move, focus goes to the row that took its place.
+- Every screen is usable with the keyboard alone: skip link to the content, the sidebar in reading order, then the page. Shortcuts: `/` search, `n` Add, `j` and `k` next and previous row in lists, `Enter` opens, `e` Done and `a` Archive on the focused Library row, `x` selects it (decision 1661), `Escape` closes menus, dialogs and sheets and ends selecting. Shortcuts are ignored while typing, and Membership lists them. A row counts as focused when focus is anywhere in it; after a move, focus goes to the row that took its place.
 - Menus and dialogs trap focus while open and return it to what opened them. A dialog closes on Escape, on Close and on a click on the dimmed page, and the page behind it does not scroll (decision 830).
 - Contrast is checked by an automated test over every screen in both themes: text at 4.5:1, large text and controls at 3:1. The walk over every screen (`apps/web/test/walk.ts`) runs axe (WCAG 2.1 AA) on every harness screen, size, theme and state, and walks Tab on each screen checking the skip link comes first and every stop is visible with a focus ring (decision 306).

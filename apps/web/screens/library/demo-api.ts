@@ -8,6 +8,17 @@ import { data, found, ok, state } from "../state.ts";
 /** A library of many Collections, for the screen that finds one by its name (decision 835). */
 const crowded = () => localStorage.getItem("screens.collections") === "many";
 
+/** A Reading shelf of 180 rows, each page of which takes a moment, as over a network (#870). */
+const long = () => localStorage.getItem("screens.library") === "long";
+const PAGE_TAKES_MS = 400;
+
+const longPage = async ({ limit = 50, before }: { limit?: number; before?: string }) => {
+  await new Promise((resolve) => setTimeout(resolve, PAGE_TAKES_MS));
+  const from = before ? Number(before) : 0;
+  const next = from + limit < F.LONG.length ? String(from + limit) : null;
+  return { items: F.LONG.slice(from, from + limit), next };
+};
+
 /** The library's items: all of them, or all but the Reading shelf's once that is read through. */
 const kept = () =>
   state === "nothing-to-read" ? F.ITEMS.filter((i) => i.shelf !== "reading") : F.ITEMS;
@@ -15,7 +26,7 @@ const kept = () =>
 const shelfItems = (shelf?: Shelf) => kept().filter((i) => (shelf ? i.shelf === shelf : true));
 
 const counts = () => ({
-  reading: shelfItems("reading").length,
+  reading: long() ? F.LONG.length : shelfItems("reading").length,
   reference: shelfItems("reference").length,
   stacks: shelfItems("stacks").length,
   done: shelfItems("done").length,
@@ -27,7 +38,9 @@ export const libraryDemo: LibraryApi = {
   listItems: (page = {}) =>
     page.view === "deleted"
       ? data({ items: F.DELETED, next: null }, { items: [], next: null })
-      : data({ items: shelfItems(page.shelf), next: null }, { items: [], next: null }),
+      : long()
+        ? longPage(page)
+        : data({ items: shelfItems(page.shelf), next: null }, { items: [], next: null }),
   shelves: () =>
     data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0, deleted: 0 }),
   upNext: () =>
@@ -63,6 +76,7 @@ export const libraryDemo: LibraryApi = {
   deleteItem: () => ok(undefined),
   restoreItem: async (id) => found(id),
   deleteItemPermanently: () => ok(undefined),
+  emptyDeleted: () => ok(0),
   updateItem: async (id) => found(id),
   listCollections: (forItem) =>
     ok({
@@ -92,6 +106,7 @@ export const libraryDemo: LibraryApi = {
     ),
   updateCollection: (id) => ok(F.COLLECTIONS.find((c) => c.id === id) as F.CollectionT),
   deleteCollection: () => ok(undefined),
+  restoreCollection: (id) => ok(F.COLLECTIONS.find((c) => c.id === id) as F.CollectionT),
   itemCollections: (id) => ok(id === "a1" ? ["c1"] : []),
   setItemCollections: (_id, ids) => ok(ids),
   removeFromCollection: () => ok(undefined),

@@ -16,7 +16,7 @@ import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
 import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
-import { ADD, CARDS_CHANGED, CHANGED } from "./events";
+import { ADD, CARDS_CHANGED, CHANGED, COLLECTIONS_CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { forPage, isEscape, useShortcuts } from "./keys";
@@ -31,6 +31,7 @@ import { useKeepReadingShelf, useOnline } from "./offline";
 import { setBadge } from "./push";
 import { signOutHere, signOutSteps } from "./sign-out";
 import { placeFor, usePlaceTitle } from "./title";
+import { typeAhead, typedAhead } from "./type-ahead";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -376,12 +377,16 @@ export function Shell({
     // An older list that comes late is not shown, and a list that cannot be read (offline) keeps
     // the one shown (#275).
     let current = true;
-    api
-      .listCollections()
-      .then((list) => current && setCollections(list.collections))
-      .catch(() => {});
+    const load = () =>
+      void api
+        .listCollections()
+        .then((list) => current && setCollections(list.collections))
+        .catch(() => {});
+    load();
+    window.addEventListener(COLLECTIONS_CHANGED, load);
     return () => {
       current = false;
+      window.removeEventListener(COLLECTIONS_CHANGED, load);
     };
   }, [api, me, path]);
 
@@ -495,10 +500,15 @@ export function Shell({
     return () => window.removeEventListener(ADD, open);
   }, [me]);
 
+  // No key is caught for a Search that will not come.
+  useEffect(() => () => void typedAhead(), []);
   const openSearch = useCallback(() => {
     if (window.location.pathname === "/search") {
       document.querySelector<HTMLInputElement>("input[type='search']")?.focus();
-    } else navigate("/search");
+    } else {
+      typeAhead();
+      navigate("/search");
+    }
   }, [navigate]);
 
   // Shortcuts: `/` searches and `n` adds, from anywhere but a field (decision 298); `z` does what
