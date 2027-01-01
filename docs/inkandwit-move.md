@@ -8,6 +8,8 @@ Status on 14/12/2026: the domain is bought (steps 3 to 5), the `docs` record is 
 
 Status on 18/12/2026: the repository is renamed to `davidmat/inkandwit` (steps 23 to 26, [#342](https://github.com/davidmat/inkandwit/issues/342)). The old git and web addresses redirect, so an old clone or link keeps working, but set a clone's remote to the new address.
 
+Status on 01/01/2027: the app, the landing page and the docs are on `inkandwit.app`, and nothing of the old addresses is in use. [#195](https://github.com/davidmat/inkandwit/issues/195) is still open for the owner's own steps, which only they can confirm: the account-level domain verification (step 7) and their passkey and clients (steps 11 to 22). [#194](https://github.com/davidmat/inkandwit/issues/194) is open for the trademark check.
+
 The move is a clean cutover. Nothing redirects from the old addresses: they stop working, and every client is set up again once (decision 575).
 
 Steps marked **Owner** are David's, because they spend money, need his browser or his passkey, or change a setting a thread cannot reach. Steps marked **Thread** are done by a Claude thread. Do them in order.

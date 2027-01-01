@@ -1,8 +1,10 @@
 # A library in its member's own store
 
-This is a design, not yet built. It follows the owner's choice of 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's library lives in a store of its own, and work on public content is still done once for everybody (decision 999). The page says what moves, what stays, what is shared and what never is, how members are moved, and in which order it is built. [Scaling](scaling.md) has the measurements that led here.
+Each member's library lives in a store of its own. This page is the design and, in the parts that say "as built", what came of it. It follows the owner's choice of 25/12/2026 ([#449](https://github.com/davidmat/inkandwit/issues/449), decision 998): each member's library lives in a store of its own, and work on public content is still done once for everybody (decision 999). The page says what moves, what stays, what is shared and what never is, how members are moved, and in which order it is built. [Scaling](scaling.md) has the measurements that led here.
 
-Until the build's pull requests merge, the app is as [Architecture](architecture.md) describes it: every library in one D1 database.
+**Built:** the stores and the door to them, every route and every background job through them, the shared work, backups, and the mover (issues [#552](https://github.com/davidmat/inkandwit/issues/552) to [#560](https://github.com/davidmat/inkandwit/issues/560)). Production's one library moved on 30/12/2026, and a new member's library starts in a store (decision 1165).
+
+**Not yet:** a save timed on staging both ways ([#556](https://github.com/davidmat/inkandwit/issues/556)), and taking the members' tables out of the one D1 database ([#561](https://github.com/davidmat/inkandwit/issues/561)). Until then both places work, and an account says which one holds its library (`users.store`).
 
 ## Why
 
