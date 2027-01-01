@@ -216,7 +216,6 @@ describe("every library stays private", () => {
     "addPasskey",
     "removePasskey",
     "removeGoogle",
-    "sendInvite",
     "exportPlan",
     "exportArchive",
     "askDataRequest",

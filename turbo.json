@@ -41,6 +41,9 @@
         "$TURBO_ROOT$/apps/site/privacy.html",
         "$TURBO_ROOT$/apps/site/public/_headers",
         "$TURBO_ROOT$/docs/privacy-records.md",
+        "$TURBO_ROOT$/docs/decisions.md",
+        "$TURBO_ROOT$/docs/.vitepress/*.ts",
+        "$TURBO_ROOT$/docs/.vitepress/theme/docs.css",
         "$TURBO_ROOT$/packages/schema/src/portal.ts"
       ]
     },
