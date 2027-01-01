@@ -268,7 +268,8 @@ const share = (member: FairUseMember) =>
  * leaving, with each one's allowance, spend and level. Figures of accounts: nothing of a library.
  * Those held back come first, then the one that used most of its allowance (#753), a page at a
  * time after the first `from` of them, or only those held back. So every account's spend is
- * added up for each page. The month's total and the counts are of every account.
+ * added up for each page, which a sum kept per account and month would spare (#1072). The
+ * month's total and the counts are of every account.
  */
 export async function fairUseFigures(
   db: D1Database,
