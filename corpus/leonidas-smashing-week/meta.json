@@ -1,7 +1,0 @@
-{
-  "url": "https://leonidas.net/2014/09/22/smashing-week/",
-  "capturedAt": "2027-01-01T15:34:25Z",
-  "captureMethod": "client",
-  "category": "mixed-media",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
-}

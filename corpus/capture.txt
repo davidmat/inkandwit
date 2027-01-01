@@ -136,19 +136,17 @@ wikipedia-doppler-effect mixed-media https://en.wikipedia.org/wiki/Doppler_effec
 mermaid-flowchart mixed-media https://mermaid.js.org/syntax/flowchart.html
 redblobgames-hexagons mixed-media https://www.redblobgames.com/grids/hexagons/
 # the review of 01/01/2027: code, formulas, frames and particular sites (#1098, #1099, #1101, #1119, #1120)
-mkdocs-material-code-blocks documentation https://squidfunk.github.io/mkdocs-material/reference/code-blocks/
 halyph-mkdocs-howto documentation https://halyph.github.io/wiki/howtos/mkdocs
-leaverou-mathml-fallback mixed-media https://lea.verou.me/blog/2013/03/use-mathml-today-with-css-fallback/
 fred-wang-mathml-torture mixed-media https://fred-wang.github.io/MathFonts/mozilla_mathml_test/
 datawrapper-web-components mixed-media https://www.datawrapper.de/blog/web-component-embedding
 staedi-datawrapper-mdx mixed-media https://staedi.github.io/posts/datawrapper-mdx
-webflow-embedding-podcasts mixed-media https://webflow.com/blog/a-beginners-guide-to-embedding-podcasts-with-webflow
-glebbahmutov-after-a-conference mixed-media https://glebbahmutov.com/blog/what-i-do-after-a-conference/
-leonidas-smashing-week mixed-media https://leonidas.net/2014/09/22/smashing-week/
-superuser-a-and-b-drives discussion https://superuser.com/questions/231273/what-are-the-windows-a-and-b-drives-used-for
 github-issue-type-aliases github https://github.com/simonw/sqlite-utils/issues/606
-github-pull-hono github https://github.com/honojs/hono/pull/2000
+github-discussion-hono github https://github.com/orgs/honojs/discussions/2000
+github-pull-sqlite-utils github https://github.com/simonw/sqlite-utils/pull/203
 github-release-sqlite-utils github https://github.com/simonw/sqlite-utils/releases/tag/3.35
 github-file-hookspecs github https://github.com/simonw/sqlite-utils/blob/main/sqlite_utils/hookspecs.py
 github-gist-latency github https://gist.github.com/GLMeece/b00c9c97a06a957af7426b1be5bc8be6
 github-no-readme github https://github.com/octocat/octocat.github.io
+mathoverflow-memorable-titles discussion https://mathoverflow.net/questions/44326/most-memorable-titles
+mastodon-post-gargron discussion https://mastodon.social/@Gargron/1
+bluesky-post discussion https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l
