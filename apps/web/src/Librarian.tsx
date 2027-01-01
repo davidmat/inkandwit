@@ -33,6 +33,7 @@ import { keepUnsentWords, unsentWords } from "./chat-words";
 import { cardsChanged } from "./events";
 import { useGrowingField } from "./growing-field";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { hostOf } from "./Library";
 import { notify } from "./notify";
 import { appendNew, usePages } from "./paging";
 import { useCardsSeen } from "./seen";
@@ -284,6 +285,12 @@ export function CardView({
             {acquisition.title ?? acquisition.url}
           </a>
         </div>
+      ) : null}
+      {/* Whose page it is, before it is opened or accepted. */}
+      {acquisition?.title ? (
+        <p className="meta" style={{ margin: "-4px 0 8px" }}>
+          {hostOf(acquisition.url)}
+        </p>
       ) : null}
       <p className="prose">{shown.body}</p>
       {shown.lines.length ? (
@@ -1280,7 +1287,8 @@ function ActivityLog({ api }: { api: Api }) {
       const { message } = error as Error;
       // Undone in another window or on the phone: the row says so, and nothing went wrong.
       if (message === UNDO_REFUSED.already) return put((a) => ({ ...a, undoneAt: Date.now() }));
-      if (message === UNDO_REFUSED.gone) setFinal((ids) => new Set([...ids, id]));
+      if (message === UNDO_REFUSED.gone || message === UNDO_REFUSED.unsourced)
+        setFinal((ids) => new Set([...ids, id]));
       sayFailure(error);
     }
   };

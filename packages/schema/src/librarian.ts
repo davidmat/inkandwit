@@ -477,6 +477,9 @@ export const UNDO_REFUSED = {
   already: "This was already undone.",
   restore: "Restore the deleted item from Deleted first: its pages come back with it.",
   gone: "What this would bring back was deleted for good.",
+  // A page that was written again since would lose that with it (decision 1591).
+  revised: "The page has newer changes, which this would take away too. It was left as it is.",
+  unsourced: "What this would bring back rests only on things that were deleted since.",
 } as const;
 
 /** Who wrote a Chat message: the owner, the Librarian, or an outside assistant by name. */
