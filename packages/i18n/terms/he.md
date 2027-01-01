@@ -45,3 +45,6 @@
 - Passkey is מפתח גישה. The admin is מנהל המערכת. Author is מחבר, so a connector is חיבור.
 - Quotation marks are ״…״ and the apostrophe is ׳. A Hebrew prefix is joined to a Latin name with a hyphen: ב-Chrome, ל-Ink & Wit.
 - The plural forms are `one`, `two`, `other`. "1" is written after the noun: פריט אחד.
+- The motto is לקרוא הרבה. לחשוב לבד. The two halves of the name are דיו (Ink) and דעת (Wit). Ink & Wit is אגודת קוראים עצמאית, hence נוסדה ב-2026. The docs are התיעוד.
+- In the e-mails "the person who looks after it" is מנהל המערכת; on the site "the person who runs Ink & Wit" is האדם שמפעיל את Ink & Wit.
+- A name put in after a preposition goes in quotation marks, so the prefix can stay: נשמר ב״{place}״. Write לחשבון שלך נוסף מפתח גישה, since מפתח גישה נוסף reads as "another passkey".

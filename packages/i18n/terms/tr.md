@@ -43,3 +43,7 @@ Notes
 - "More" is "Daha fazla" everywhere, "Done" is "Bitti": each English word is used for two things.
 - Some values arrive as English words (`{why}`, `{state}`, `{type}`, `{finds}`). They are translated with `select` inside the message; a form with an empty `other` leaves out a value that cannot be translated.
 - Ink & Wit takes no ending if the sentence can avoid it; otherwise an apostrophe (Ink & Wit'e).
+- The motto is "Çok oku. Kendin düşün." It and the gloss of Sapere aude ("Kendi aklını kullanma cesaretini göster") are the only sentences in the singular, as a Turkish motto is.
+- The site: reading society: okuma cemiyeti. Ink: mürekkep. Wit: akıl (the English word stays in front: "Ink: mürekkep"). Title page: iç kapak. Request slip: istek fişi. Est.: Kuruluşu. The person who runs it: uygulamayı yürüten kişi.
+- Thread: gönderi dizisi. Passage: bölüm. Bot check: bot denetimi. Connect (the extension's button): Bağlan. Kinds of page: Kavram, Kişi, Kuruluş, Teknoloji.
+- An e-mail's button is a bare imperative too (Bağlantıyı aç, Hesap oluştur). A shelf that is put in follows a colon ("Kaydedildi: {place}", "Bulunduğu raf: {shelves}").

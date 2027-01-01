@@ -46,3 +46,12 @@ Buttons: the infinitive (`Guardar`, `Abrir el original`). Instructions in a sent
 - Words that differ between regions: `añadir`, `eliminar`, `enlace`, `archivo`, `app`, `correo electrónico`; never `ordenador` or `computadora`.
 - Quotation marks are “ ”, which read well on both sides of the Atlantic.
 - `select` is used where the English value would show through (`{type, select, highlight {…} note {…} other {…}}`).
+
+## The site, the e-mails and the extension
+
+- Motto: `Lee de todo. Piensa por tu cuenta.` Descriptor: `Sociedad de lectura independiente`. Manifesto: `Comprender no se delega.`
+- Ink and Wit as halves of the name: `Tinta (Ink)`, `Ingenio (Wit)`; `ingenio` in its old sense, the faculty of thinking. `Est. 2026` is `Fund. 2026`.
+- The pink of highlights: `lo rosa`. Title page: `portada`. Request slip: `papeleta de solicitud`.
+- This computer: `este equipo`. Share sheet: `menú Compartir`. Chrome's puzzle piece and pin: `pieza de rompecabezas`, `chincheta`.
+- The person who looks after Ink & Wit: `la persona que cuida de Ink & Wit`; who runs it, on the site: `la persona que lleva Ink & Wit`.
+- Ink & Wit and the extension are feminine when they are an app (`conectada`, `instalada`).

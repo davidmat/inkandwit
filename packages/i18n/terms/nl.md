@@ -48,3 +48,8 @@ Notes
 - Lines of the activity log are participles without a subject: `“…” gearchiveerd`.
 - Labels for a screen reader that name a thing put it after a colon: `Verwijderen: {title}`.
 - Where an English word comes in as a value (`{kind}`, `{state}`, `{one}s`), a `select` gives the Dutch word.
+- The site: the motto is `Lees breed. Denk zelf.`, the manifesto `Begrijpen besteed je niet uit.`, the descriptor `Een onafhankelijk leesgezelschap`, and `Est. 2026` is `Anno 2026`. Ink and Wit as headings are `Inkt` and `Geest`: in Dutch `wit` is a colour, so the text beside it says that the English word means `verstand`.
+- The person who runs or looks after Ink & Wit is `degene die Ink & Wit beheert`. An account there is `je account bij Ink & Wit`.
+- A page of the kind Concept is a `Begrip`, since `Concept` is a draft. `Accept` is `aannemen`.
+- Saved by its address is `via het adres opgeslagen`, the share sheet is the `deelmenu`, the request slip the `aanvraagbriefje`.
+- A page and the extension are `die` or named again, never `ze` or `haar`.

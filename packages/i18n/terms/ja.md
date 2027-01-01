@@ -51,3 +51,16 @@ Form of buttons: a plain noun where it is a する-verb (保存, 削除, 購読)
 - A time (`<1/>`) can be "3分前", "たった今" or a date, so it stands after a label or before a noun, never before に.
 - Labels of relations name the other page: 裏づけ先, リンク元.
 - "For good" and "permanently" are both 完全に.
+
+## The site, the e-mails and the extension
+
+- Motto: 広く読み、自ら考える。
+- "An independent reading society": どこにも属さない読書会. "Est. 2026": 2026年創立.
+- The two halves of the name: インク（Ink）, 知恵（Wit）. Not 機知 or ウィット, which are about humour.
+- "The pink is yours": ピンクは、読み手の色。 "To compile" (the Encyclopedia): 編む.
+- "For adults" is 18歳以上の方. Never 成人向け, which means erotic matter.
+- To ask for an invitation: 招待を申し込む; the request slip: 申込票. A request about data: 依頼.
+- The person who looks after Ink & Wit: 管理者 in the app and the e-mails, 運営者 on the site.
+- "If you did not do this": ご自身による操作でない場合. "Get help": お問い合わせ.
+- The title page of the site: 表紙.
+- "More" as a level of interest (`More@level`): 多く, between どちらでもない and ずっと多く.

@@ -89,6 +89,11 @@ describe("every date in the app (decision 831)", () => {
   const NOT_DATES: [file: string, line: string, what: string][] = [
     ["MembershipCard.tsx", "const number = (n: number) => n.toLocaleString(locale());", "a number"],
     [
+      "Membership.tsx",
+      'n === null ? "–" : n.toLocaleString(locale(), { style: "percent", maximumFractionDigits: 0 });',
+      "a share of a hundred",
+    ],
+    [
       "push.ts",
       'timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",',
       "the device's time zone, read and not written",

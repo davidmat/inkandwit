@@ -45,3 +45,13 @@ Buttons: a verbal noun (Αποθήκευση, Διαγραφή, Αναίρεση
 - Avoid participles that show the reader's gender: "έχετε συνδεθεί", not "είστε συνδεδεμένος". Names of authors and sites take no article; word the sentence around them.
 - Quotation marks « », question mark ;, upper dot · or a new sentence for the English semicolon.
 - Some values come in English, one word from a fixed list (highlight, note, feed): `{type, select, …}` turns them into Greek.
+
+## The site, the e-mails and the extension
+
+- The motto: "Διαβάστε απ’ όλα. Σκεφτείτε με τον δικό σας νου." The second half echoes Kant's "δικό σου νου", as "Sapere aude" does.
+- "An independent reading society" is "Ανεξάρτητη αναγνωστική εταιρεία", as the old Greek reading societies were called. "Est." is "Έτος ιδρύσεως".
+- The two halves of the name: "Ink, το μελάνι" and "Wit, το πνεύμα".
+- The title page is "σελίδα τίτλου", the request slip "δελτίο αιτήματος", the docs "τεκμηρίωση". Whoever runs or looks after Ink & Wit is "το άτομο που φροντίζει το Ink & Wit".
+- A shelf's name given as a value stands after a colon or in "στο ράφι «…»", so it needs no case ending.
+- A button or a section named inside a sentence of the site or an e-mail stands in « ».
+- `unread` beside a count of feed entries is "προς ανάγνωση", which fits one and many.

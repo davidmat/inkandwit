@@ -51,3 +51,12 @@ Notes:
 - Where a value is a ready phrase (`{itemsOf}`, `{named}`), put it after a colon: it cannot take a case ending.
 - `ملخص` is a summary and `خلاصة` a feed. `اقتراح` is a suggestion and `فكرة` a pitch.
 - Quotation marks are « ». Digits in the text are 0 to 9. Start a sentence with an Arabic word, not with a Latin value, where possible.
+
+The site, the e-mails and the extension:
+
+- The motto "Read widely. Think for yourself." is `سعة في القراءة، واستقلال في الرأي.` ("An independent reading society": `جمعية قراءة مستقلة`; "Est. 2026": `تأسست عام 2026`).
+- Ink is `الحبر (Ink)` and Wit `الفطنة (Wit)`. "The pink is yours": `الوردي لك.`
+- "What you mean to come back to" is `ما يستحق العودة إليه`. Compiled is `مجموع`, cited `موثّق`.
+- Title page: `صفحة الغلاف` (`صفحة العنوان` would read as the page of the address). Request slip: `قسيمة طلب`. Docs: `الوثائق`.
+- "If you did not ask for this, do nothing": `إن لم يكن هذا الطلب منك، فلا يلزم فعل شيء`. The person who looks after Ink & Wit: `الشخص القائم على Ink & Wit`.
+- In the extension, where the browser is clear, `الإضافة` is enough. To connect it: `توصيل`, to disconnect: `فصل`. A shelf's name as a value stands in « ».

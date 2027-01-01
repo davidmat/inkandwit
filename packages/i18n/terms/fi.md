@@ -45,3 +45,7 @@
 7. Ink & Wit takes no case ending: "Ink & Wit -tili", "Ink & Wit -sovellus".
 8. Raw English words that arrive in a value (feed, highlight, changed) are turned with `{x, select, …}`. Where a value cannot be turned it is left out with `{x, select, other {}}`.
 9. Quotation marks are ”…”. A number and % have a no-break space between them.
+10. The motto is "Lue laajalti. Ajattele itse." The halves of the name are "Ink eli muste" and "Wit eli järki" ("Sapere aude" is traditionally "käytä omaa järkeäsi"). "Est. 2026" is "Per. 2026", the pink is "pinkki".
+11. The site: reading society lukuseura, personal knowledge library henkilökohtainen tietokirjasto, request slip pyyntölipuke, title page nimiölehti, "Not on the shelves" Ei hyllyssä.
+12. In the extension: "Tallenna / Kaappaa / Korosta Ink & Wit -kirjastoon", Connect is Yhdistä. The name of a shelf that is put in stands after a colon or in quotation marks ("Tallennettu: {place}", "hyllyyn ”{shelves}”").
+13. The person who looks after Ink & Wit: palvelusta huolehtiva henkilö (e-mails), ylläpitää (site). Get help: Hae apua.

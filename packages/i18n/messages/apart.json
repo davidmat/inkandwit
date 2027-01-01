@@ -3,7 +3,8 @@
     "a button": "action"
   },
   "Highlight": {
-    "a button": "action"
+    "a button": "action",
+    "/extension/src/ui.ts": "action"
   },
   "Done": {
     "a button": "action"

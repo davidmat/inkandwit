@@ -55,3 +55,8 @@ Buttons: a bare verb or verb and object (儲存, 加入收藏集), without 請 a
 - A downloaded ZIP archive is 壓縮檔, never 封存檔, which would read as the shelf.
 - Reasons of the API in small letters are parts of a sentence: no full stop.
 - Where the source puts in an English word from a fixed list (kind, type, state), `{kind, select, …}` translates it.
+- The motto "Read widely. Think for yourself." is 博覽群書，獨立思考。 on the site and in the app.
+- Ink and Wit, the two halves of the name on the site, are 墨 Ink and 思 Wit. "An independent reading society" is 獨立讀書會; the title page is 扉頁, the request slip 申請單.
+- Person who looks after or runs Ink & Wit: 負責 Ink & Wit 的人, on the site 經營 Ink & Wit 的人; never 他 or 她.
+- In e-mails "do nothing" is 不必理會. A thread is 串文, a passage 一段文字.
+- In the extension a shelf put into a sentence stands in 「」: 已存到「{place}」. What failed is 未 (未儲存。), and {message} follows a full stop without a space.

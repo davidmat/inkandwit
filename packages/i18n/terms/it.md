@@ -53,3 +53,8 @@ Buttons: the second person imperative, as Italian software has it (Salva, Elimin
 - Put a colon before a value whose gender or number is unknown ("Ora in Archivio: {n}.") rather than an article or a preposition that would have to change.
 - English words that arrive as a value (highlight, note, feeds, declined) are translated with a `select` in the message.
 - Dismiss is Scarta, Decline is Rifiuta, Forget is Dimentica, Restore is Ripristina.
+- The motto is "Leggi di tutto. Pensa con la tua testa."; "Don't outsource understanding" is "Capire non si delega."; "Est. 2026" is "Fondata nel 2026".
+- On the site Ink and Wit stay in English in their small swatches (the Italian words do not fit) and the text beside them opens with "L'inchiostro" and "L'ingegno".
+- The society is a "società di lettura", the title page "frontespizio", the request slip "modulo di richiesta". The Librarian "cataloga" on the site: "archivia" would mean the Archive.
+- "The person who looks after Ink & Wit" and "who runs it" are "chi se ne occupa". Before a date that is a value write "il giorno {day}", which is right for every day.
+- "Saved by its address" in the extension is "Salvato solo l'indirizzo". A citation mark is a "rimando".

@@ -1,6 +1,6 @@
 # Translations
 
-Ink & Wit is written in English and shown in 25 more languages. This page says how that works and holds the rules for whoever translates, a person or a model (decisions 1915 to 1919, issue [#1229](https://github.com/davidmat/inkandwit/issues/1229)).
+Ink & Wit is written in English and shown in 25 more languages: the web app, the site, the e-mails and the Chrome extension. The iPhone app follows. This page says how that works and holds the rules for whoever translates, a person or a model (decisions 1915 to 1922, issue [#1229](https://github.com/davidmat/inkandwit/issues/1229)).
 
 ## How it works
 
@@ -14,6 +14,12 @@ The source stays plain English. The build of the web app hands each sentence ove
 - A string that is not for reading goes in `messages/not-text.json` when the build takes it for a sentence.
 - A word that is a noun in one place and a button in another is in `messages/apart.json`. Its button form has the key `Archive@action`.
 
+Beside the web app, with the same catalogues:
+
+- **The site** (`apps/site/languages.ts`): its built English pages are made again under `/<language>/`, and each lists the languages at its foot. The words of an element are one message, with the elements inside it as tags (`packages/i18n/src/page.ts`). The legal pages are in English alone.
+- **The e-mails** (`apps/api/src/mail-language.ts`): written in English in `mail.ts` and looked up line by line as they are sent, in the language of the request that sends them. After a change to a message or its translation, run `node src/cli.ts mail`, which writes the API's file of words; a test fails until it is done. A line without a translation goes out in English.
+- **The extension** (`apps/extension/build.ts`, `src/words.ts`): its build writes Chrome's `_locales`, and Chrome picks the browser's language.
+
 Not translated: what the Librarian and the Publicist write, the admin portal, the docs, the terms and the privacy policy, and what a connected assistant reads.
 
 ## Commands
@@ -23,7 +29,8 @@ Not translated: what the Librarian and the Publicist write, the admin portal, th
 | `node src/cli.ts missing <language>` | Lists what has no translation yet, with its place in the source |
 | `node src/cli.ts add <language> <file.json>` | Checks translations (`{"English": "translation"}`) and adds the good ones |
 | `node src/cli.ts check` | Shows faults and how much each language has |
-| `node src/cli.ts prune` | Takes out what the app no longer says |
+| `node src/cli.ts prune` | Takes out what the apps no longer say |
+| `node src/cli.ts mail` | Writes the e-mails' words for the API |
 
 In `apps/web`, `node screens/languages.ts <directory> <languages> <screens>` draws screens in a language. The made-up language `xx` puts brackets around every sentence that was handed over, so English without brackets is a sentence the build missed.
 

@@ -1,3 +1,4 @@
+import { sitePath, spoken } from "@library/i18n";
 import type { Me } from "@library/schema";
 import { useContext, useEffect, useState } from "react";
 import { Account } from "./account";
@@ -126,7 +127,7 @@ export function Home({
 }
 
 /** This environment's support page, as the API names it in the same sentences (`members.ts`). */
-const HELP = `${config.siteUrl.replace("https://", "")}/support`;
+const HELP = `${config.siteUrl.replace("https://", "")}${sitePath(spoken())}/support`;
 
 /**
  * What the sign-in card says after a round trip to Google that signed nobody in (decision 816).

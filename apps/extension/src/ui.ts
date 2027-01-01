@@ -5,6 +5,7 @@
 import type { Collection, Shelf } from "@library/schema";
 import { OPEN_SHADOW } from "./config";
 import { unbroken } from "./name";
+import { inItsLanguage } from "./words";
 
 /** The Riso look (decision 194, docs/design/riso-tokens.json), light and dark with the system. */
 const STYLE = `
@@ -44,7 +45,7 @@ const STYLE = `
 .line { margin: 0 0 8px; font-size: 13px; }
 .where { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .where .line { margin: 0; }
-.where a { font-size: 12px; font-weight: 700; white-space: nowrap; margin-left: auto; }
+.where a { font-size: 12px; font-weight: 700; white-space: nowrap; margin-inline-start: auto; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chips.collections { margin-top: 8px; }
 button.chip, button.shelf {
@@ -93,12 +94,12 @@ button.highlight {
   box-shadow: 3px 3px 0 var(--line);
 }
 .lost { position: fixed; bottom: 16px; right: 16px; top: auto; }
-.lost ul { margin: 6px 0 0; padding-left: 18px; max-height: 40vh; overflow: auto; }
+.lost ul { margin: 6px 0 0; padding-inline-start: 18px; max-height: 40vh; overflow: auto; }
 .lost li { margin-bottom: 6px; }
 .lost blockquote { margin: 0; font-style: italic; font-family: Spectral, Georgia, serif; }
 .lost .note { font-size: 12px; font-weight: 500; color: var(--muted); }
 .close {
-  flex: none; width: 24px; height: 24px; margin: -3px -6px 0 0; padding: 0; border: none; border-radius: 6px;
+  flex: none; width: 24px; height: 24px; margin: -3px 0 0; margin-inline-end: -6px; padding: 0; border: none; border-radius: 6px;
   background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted);
 }
 `;
@@ -246,6 +247,7 @@ export class PageUi {
 
   constructor(document: Document) {
     this.host = document.createElement(UI_TAG);
+    inItsLanguage(this.host);
     // Closed, so the page's own scripts cannot read the owner's Collections, notes and lost
     // highlights here; every action also needs a real click or key press (#247). Test builds keep
     // it open, because Playwright reaches only into open shadow roots.
@@ -806,16 +808,14 @@ export class PageUi {
         ),
       ),
     );
-    const count = lost.length === 1 ? "1 highlight is" : `${lost.length} highlights are`;
+    const count =
+      lost.length === 1
+        ? "1 highlight is no longer on this page"
+        : `${lost.length} highlights are no longer on this page`;
     const panel = this.el(
       "section",
       { className: "card lost" },
-      this.el(
-        "div",
-        { className: "title" },
-        this.el("span", { className: "words" }, `${count} no longer on this page`),
-        close,
-      ),
+      this.el("div", { className: "title" }, this.el("span", { className: "words" }, count), close),
       this.el("div", { className: "status" }, "They are kept in your Library."),
       list,
     );

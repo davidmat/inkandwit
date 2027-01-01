@@ -46,3 +46,8 @@ Notes:
 - A connected assistant is 어시스턴트, the admin 관리자, the extension 확장 프로그램, a passkey 패스키.
 - Titles and quoted text take “ ”, names of parts of the app inside a sentence ‘ ’ when they need it.
 - A value that is an English word of the program (feed, note, highlight) is turned into Korean with `select`.
+- The motto is 널리 읽고, 스스로 생각하라. It is the one sentence in the plain 하라 form, as on a title page.
+- The site: an independent reading society is 독립 독서회, Est. 2026 is 2026년 창립, the Reading shelf 읽을거리 서가, the title page 표제지, the request slip 초대 요청서. To compile is 엮다.
+- The two halves of the name are 잉크(Ink) and 지성(Wit). Never 위트 or 재치 for Wit: those mean humour.
+- To sign in again after losing a passkey is 계정에 다시 들어가다. The person who looks after Ink & Wit is Ink & Wit를 관리하는 사람, the one who runs it 운영하는 사람.
+- On the extension's cards a shelf follows a colon (저장함: {place}), or stands in ‘ ’ before 에.

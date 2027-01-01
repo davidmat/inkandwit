@@ -46,3 +46,8 @@ Notes
 - "More" is one message for a menu and for a level of interest, so the levels are Bớt nhiều, Bớt, Giữ nguyên, Thêm, Thêm nhiều.
 - Dates come as "1 tháng 1": write "ngày" before them, but not before a relative time ("5 phút trước").
 - Spell "xóa", "khóa" (tone on the o). No plural forms: a noun stays as it is after a number.
+- The motto: "Đọc rộng. Tự mình suy nghĩ." "Est. 2026" is "Lập năm 2026". The two inks are "Mực" (Ink) and "Trí" (Wit).
+- "For adults" is "cho người từ 18 tuổi trở lên", never "dành cho người lớn", which means something else.
+- The person who runs or looks after Ink & Wit: "người vận hành" on the site, "người trông coi" in mail. "Request slip": "phiếu yêu cầu".
+- To accept a suggestion is "nhận". A thread on X: "chuỗi bài đăng". A browser tab: "thẻ trình duyệt" where "thẻ" could be taken for a card.
+- A button of the extension, or of the app in a guide, is named in quotation marks: “Kết nối”.

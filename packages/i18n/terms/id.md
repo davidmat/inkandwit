@@ -43,3 +43,8 @@ Buttons: the bare verb ("Simpan", "Hapus", "Buka"), without "-kan" unless the ve
 - A shelf is "rak". The reader (the screen) is "tampilan baca", never "pembaca", which is a person.
 - "File", "offline", "online", "browser" and "e-mail" stay; link is "tautan", extension "ekstensi", captions "subtitel".
 - Time is short: "mnt", "jam", "hari", "dtk". What is left is "{n} mnt lagi".
+- The motto is "Bacalah seluas-luasnya. Berpikirlah sendiri.", the same in the app and on the site. "An independent reading society" is "Perhimpunan pembaca merdeka", "Est. 2026" is "Sejak 2026".
+- The two halves of the name are "Tinta (Ink)" and "Akal (Wit)".
+- Compile is "menyusun", cite "mengutip". The title page is "halaman judul", the request slip "slip permintaan", docs "dokumentasi", support "bantuan".
+- A part of Membership is named as "di Keanggotaan, bagian Data Anda". Whoever looks after Ink & Wit is "orang yang mengurus Ink & Wit"; who runs it, "orang yang menjalankan Ink & Wit".
+- Disconnect is "putuskan"; "hubungan diputuskan" when it is done. Pin (Chrome) is "sematkan". A person in the Encyclopedia is "tokoh".

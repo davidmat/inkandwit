@@ -5,8 +5,9 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { LANGUAGES } from "./languages.ts";
 import { type Node, parse } from "./message.ts";
-import { MESSAGES } from "./sources.ts";
+import { findMail, MESSAGES } from "./sources.ts";
 
 export type Catalogue = Record<string, string>;
 
@@ -20,6 +21,28 @@ export function writeCatalogue(code: string, words: Catalogue) {
     Object.entries(words).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
   writeFileSync(fileOf(code), `${JSON.stringify(sorted, null, 2)}\n`);
+}
+
+/**
+ * The e-mails' words for the API (`apps/api/src/mail-words.gen.ts`): each language's as one string,
+ * which a Worker reads only when it sends a message in it.
+ */
+export function mailWords(): string {
+  const said = [...findMail().keys()];
+  const entries = LANGUAGES.flatMap(({ code }) => {
+    const all = readCatalogue(code);
+    const words = said.flatMap((text) => (Object.hasOwn(all, text) ? [[text, all[text]]] : []));
+    return words.length
+      ? [`  ${JSON.stringify(code)}: ${JSON.stringify(JSON.stringify(Object.fromEntries(words)))},`]
+      : [];
+  });
+  return [
+    "// Written by `node src/cli.ts mail` in packages/i18n. Do not edit.",
+    "export const MAIL_WORDS: Readonly<Record<string, string>> = {",
+    ...entries,
+    "};",
+    "",
+  ].join("\n");
 }
 
 /** The values and elements a message names, and the plural forms it gives. */

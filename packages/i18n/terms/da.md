@@ -54,3 +54,8 @@
 - The activity log uses the past tense without a subject (`Flyttede »x« til Arkivet`); a notice says how things are now (`»x« er flyttet til Arkivet.`).
 - Dismissed is `Afvist`, declined `Afslået`, withdrawn `Trukket tilbage`, retired (a page) `udgået`.
 - Values that arrive in English from a closed list (`{type}`, `{why}`, `{state}`) are translated with `select`; a fixed English sentence in a value is replaced with `{x, select, other {…}}`.
+- The motto is `Læs bredt. Tænk selv.` An independent reading society is `et uafhængigt læseselskab`; the two halves of the name are `Blæk` and `Vid`; `Est. 2026` is `Grundlagt 2026`; the title page is `titelbladet`.
+- The request slip is `bestillingsseddel`, what is sent with it `forespørgsel`. Pink is `lyserød`. The docs are `dokumentationen`.
+- Compiled (the Encyclopedia) is `skrevet sammen`; to cite is `henvise til`.
+- An account is `din konto hos Ink & Wit`, never with a hyphen after the name. The person who looks after it is `den der passer Ink & Wit`, the person who runs it `den der driver Ink & Wit`.
+- The extension is connected with `Forbind` and disconnected with `Afbryd`. Saved by its address is `gemt ud fra adressen`.

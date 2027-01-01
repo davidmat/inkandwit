@@ -46,3 +46,7 @@ Notes:
 8. Kinds of page arrive in English, so they stand last: `sider av typen {name}`.
 9. Where a value is an English word of a known list, the message chooses with `{x, select, …}`.
 10. The admin is `administratoren`. The visual pass is `den visuelle gjennomgangen`.
+11. The motto is `Les vidt. Tenk selv.` An independent reading society is `et uavhengig leseselskap`, Est. is `Stiftet`, Ink and Wit are `Blekk` and `Vett`.
+12. The request slip is the `bestillingsseddel`, a request is a `forespørsel`, the title page is the `tittelblad`. Support is `Hjelp`, the docs are `dokumentasjonen`.
+13. The person who looks after Ink & Wit is `den som har ansvar for Ink & Wit`; the one who runs it is `den som driver Ink & Wit`.
+14. A compound with the name takes a hyphen: `Ink & Wit-kontoen`. A shelf that is a value stands after a colon (`Lagret: {place}`), since one takes `på` and another `i`.

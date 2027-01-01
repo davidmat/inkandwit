@@ -52,3 +52,8 @@ Buttons: the imperative (Spara, Arkivera, Ta bort). A line of the activity log o
 - Quotation marks are ”…” on both sides. A percent sign has a space before it.
 - English values that arrive inside a sentence (`{kind}`, `{state}`, `{makes}`) are turned with `select`.
 - Admin is *administratören*; the admin portal is *adminportalen*.
+- The motto "Read widely. Think for yourself." is **Läs brett. Tänk själv.** "Est. 2026" is *Grundat 2026*; "Sapere aude" is glossed *våga veta*.
+- The two halves of the name, where they are explained: *Ink, bläcket* and *Wit, vettet*. The reading society is *ett oberoende läsesällskap*.
+- A request for an invitation is *förfrågan*, and its slip a *beställningssedel*, the slip of a library's stacks.
+- The shelves on the site: *hyllan Läsning*. An account is *ditt konto hos Ink & Wit*. The person who looks after it is *den som sköter Ink & Wit*, who runs it *den som driver Ink & Wit*.
+- *Accept* and *Decline* are Godta and Avböj. In the extension, *saved by its address* is *sparad med sin adress*.

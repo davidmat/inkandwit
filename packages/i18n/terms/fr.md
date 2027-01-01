@@ -46,3 +46,8 @@ Buttons: the infinitive, in sentence case ("Enregistrer", "Se connecter").
 - Never agree with the reader: "Abonnement pris", not "Abonné(e)".
 - Spaces: narrow no-break (U+202F) before ; ? !, no-break (U+00A0) before : and %, inside « » and between a number and its unit. Apostrophe ’.
 - 0 is singular in French: a count that can be 0 gets plural forms.
+- The motto "Read widely. Think for yourself." is "Lisez de tout. Pensez par vous-même." ("Lisez largement" is not French). "Est. 2026" is "Fondée en 2026" (the société de lecture).
+- Ink and Wit as words: "Ink, l’encre" and "Wit, l’esprit". The gloss of Sapere aude is Kant’s sentence as French knows it: "Ayez le courage de vous servir de votre propre entendement."
+- Who runs it is "la personne qui s’occupe d’Ink & Wit". The site's request slip is "bordereau de demande" (not "bulletin" or "fiche", which are taken); the title page "page de titre".
+- Extension: one clicks ("cliquez sur") its button; the small card on the page is "l’encart". A failure is "Non enregistré." and its like.
+- "You are invited" and its like would agree with the reader: use a noun ("Voici une invitation").

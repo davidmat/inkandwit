@@ -49,3 +49,8 @@ Notes
 - The roles are masculine, as names of roles. Of people, write "die Person, die ..." or "wer ...".
 - Values that stay English (a page kind, a state) go after a colon or in brackets, so that no ending depends on them.
 - Quotation marks „...“; a no-break space before %; "Min.", "Std.", "Tg." for short times.
+- The motto "Read widely. Think for yourself." is "Viel lesen. Selbst denken."; "Est. 2026" is "Gegr. 2026". "Dare to know" is followed by Kant's own sentence, "Habe Mut, dich deines eigenen Verstandes zu bedienen."
+- Ink and Wit as headings are "Tinte" and "Geist" (the box on the site holds six letters at most); the two inks on paper are "zwei Farben". "Reading society" is "Lesegesellschaft", the request slip "Anfragezettel", the title page "Titelblatt".
+- An account is "dein Konto bei Ink & Wit", never a compound with the name. The person who looks after it is "die Person, die Ink & Wit betreut"; who runs it, "betreibt".
+- Recall's answers are "Gewusst" and "Vergessen". Supported is "belegt". A Concept (a kind of page) is "Begriff".
+- The extension's button is "der Button"; a shelf put into a sentence stands in quotation marks: Gespeichert unter „{place}“.

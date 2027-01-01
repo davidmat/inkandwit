@@ -49,3 +49,9 @@ Form of buttons: the infinitive («Сохранить», «Удалить»). Ex
 - Values that reach a message as English words (`feeds`, `highlight`, `dismissed`) are put into Russian with `select`.
 - No dash in a sentence: reword it with a verb or a colon. Write «ё» always. No space before %.
 - Ink & Wit takes no ending; put «сервис» or «приложение» before it where a case is needed.
+- The motto is «Читайте разное. Думайте сами.», in the app and on the site. «Читайте широко» is a calque.
+- The halves of the name are «Ink, чернила» and «Wit, ум»; the two inks on paper are «две краски».
+- A request for an invitation is «просьба»; the request slip is «Бланк требования», as in a Russian library.
+- The person who runs Ink & Wit is «человек, который ведёт сервис», in e-mails «человек, который отвечает за сервис».
+- In the extension a shelf's name stands in guillemets: «Сохранено в «{place}»», «Полка: «{shelves}»».
+- E-mails and the site write «электронная почта» in full; the app keeps «эл. почта».

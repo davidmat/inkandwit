@@ -23,6 +23,7 @@
     "@earendil-works/pi-schema": "1.12.0",
     "@library/ai": "workspace:*",
     "@library/extractor": "workspace:*",
+    "@library/i18n": "workspace:*",
     "@library/reader": "workspace:*",
     "@library/schema": "workspace:*",
     "@library/sources": "workspace:*",

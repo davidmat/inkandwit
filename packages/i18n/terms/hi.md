@@ -48,3 +48,6 @@ Notes:
 - Before a time that is put in (5 मिनट पहले, 3 जन॰) use a colon or put the time first, without को.
 - The Librarian and the Publicist take respectful plural verbs (लाइब्रेरियन पढ़ते हैं). फ़ीड, प्रविष्टि, पासकी, चैट and ट्रांसक्रिप्ट are feminine; आइटम, नोट, पेज and खाता masculine.
 - Spelling keeps nukta and chandrabindu (फ़ाइल, पढ़ें, हाँ, लाएँ). A sentence ends with ।, digits are 0 to 9.
+- The motto is ख़ूब पढ़ें। ख़ुद सोचें। The two halves of the name are Ink, यानी स्याही and Wit, यानी सूझ. Est. 2026 is स्थापना 2026, the reading society एक स्वतंत्र पाठक मंडल.
+- On the site text is पाठ (in the app टेक्स्ट), margin हाशिया, compiled संकलित, a passage अंश. Privacy is निजता, Support and help मदद, Docs दस्तावेज़, the request slip अनुरोध पर्ची.
+- In the extension the name of a shelf comes after a colon (सहेजा गया: {place}), since पढ़ा हुआ would change before में. Saved by its address is केवल पते से सहेजा गया.

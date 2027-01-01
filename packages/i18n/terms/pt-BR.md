@@ -46,3 +46,8 @@ Buttons and menu lines: the infinitive (*Salvar*, *Excluir*, *Abrir original*).
 - Notices and log lines put the thing first: *“X” arquivado*. They then also read well after *Desfazer:*.
 - An agent's run is a *rodada*, not *execução*. Recall cards are *cartões para relembrar*. The visual pass is *análise visual*.
 - A file is *arquivo*, the shelf *Arquivo*, an export archive *arquivo ZIP*. Ink & Wit takes the article: *o Ink & Wit*.
+- The motto is *Leia de tudo. Pense por conta própria.* “Est. 2026” is *Fundada em 2026* (the *sociedade de leitura*).
+- On the site the two halves of the name are *Ink, a tinta* and *Wit, o engenho*. The title page is the *folha de rosto*, the request slip the *ficha de pedido*. There the Librarian *cataloga*, since *arquivar* is the button.
+- The person who looks after Ink & Wit is *quem cuida do Ink & Wit*. A closed account is *encerrada*.
+- Where a shelf or Ink & Wit arrives as a value after a verb, a colon goes before it: *Salvo em: Leitura*, *Movido para: Arquivo*.
+- The extension is clicked (*clique no botão*), the iPhone is touched (*toque em*).

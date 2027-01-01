@@ -5,21 +5,23 @@
  *   node src/cli.ts add <language> <file.json> [list]  checks translations and adds them; with the
  *                                                      list `missing` printed, a key is a place in it
  *   node src/cli.ts check                              faults, and how much each language has
+ *   node src/cli.ts mail                               writes the e-mails' words for the API
  *   node src/cli.ts prune                              takes out what the apps no longer say
  *
  * A `root` is another checkout, so that what an open pull request says can be translated ahead.
  */
-import { readFileSync } from "node:fs";
-import { faultOf, readCatalogue, writeCatalogue } from "./catalogue.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { faultOf, mailWords, readCatalogue, writeCatalogue } from "./catalogue.ts";
 import { LANGUAGES } from "./languages.ts";
-import { type Found, findMessages } from "./sources.ts";
+import { type Found, findAll, ROOT } from "./sources.ts";
 
 const [command, ...args] = process.argv.slice(2);
 
 const foundIn = (roots: string[]): Found => {
-  const all = findMessages();
+  const all = findAll();
   for (const root of roots)
-    for (const [text, places] of findMessages(root)) if (!all.has(text)) all.set(text, places);
+    for (const [text, places] of findAll(root)) if (!all.has(text)) all.set(text, places);
   return all;
 };
 
@@ -51,7 +53,7 @@ if (command === "missing") {
   console.log(`${language}: ${Object.keys(given).length - wrong} added, ${wrong} refused`);
   if (wrong) process.exitCode = 1;
 } else if (command === "check") {
-  const all = findMessages();
+  const all = findAll();
   for (const { code } of LANGUAGES) {
     const words = readCatalogue(code);
     const faults = Object.entries(words).flatMap(([text, translated]) => {
@@ -63,8 +65,10 @@ if (command === "missing") {
     for (const fault of faults) console.log(fault);
     if (faults.length) process.exitCode = 1;
   }
+} else if (command === "mail") {
+  writeFileSync(join(ROOT, "apps/api/src/mail-words.gen.ts"), mailWords());
 } else if (command === "prune") {
-  const all = findMessages();
+  const all = findAll();
   for (const { code } of LANGUAGES) {
     const words = readCatalogue(code);
     writeCatalogue(
@@ -73,6 +77,6 @@ if (command === "missing") {
     );
   }
 } else {
-  console.error("missing, add, check or prune");
+  console.error("missing, add, check, mail or prune");
   process.exitCode = 1;
 }

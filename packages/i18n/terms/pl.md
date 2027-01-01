@@ -47,3 +47,12 @@ Also: acquisition = nabytek (Nabytki), insight = spostrzeżenie, recall = powtó
 - `{LASTS}` stands after "przez" and "na", so its values are in the accusative ("godzinę").
 - Quotation marks are „ and ”. The full stop comes after them.
 - Names of sections, and Kolekcja and Temat, take a capital; pozycja, wpis, zakreślenie, notatka, szkic and pomysł do not.
+
+## The site, the e-mails and the extension
+
+- Motto: "Czytaj wiele. Myśl samodzielnie." ("sam" would show gender). "An independent reading society": "Niezależne towarzystwo czytelnicze". "Est.": "Zał."
+- The two halves of the name: "Atrament (Ink)" and "Rozum (Wit)"; "dowcip" is a joke. The pink of the highlights is "róż".
+- "Request slip" is "Rewers", the slip a Polish library takes a request on.
+- The person who runs or looks after Ink & Wit: "osoba, która prowadzi Ink & Wit". On the site a member is "czytelnik", or whoever "ma już konto".
+- "For good": "na dobre". "By its address": "według adresu". Share sheet: "menu udostępniania".
+- A shelf put in as a value: "na półce „{shelves}”", or after a colon.

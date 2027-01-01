@@ -6,6 +6,10 @@
   "description": "The apps in other languages: the build step that finds their English, the translations, and what draws them.",
   "exports": {
     ".": "./src/index.ts",
+    "./say": "./src/say.ts",
+    "./page": "./src/page.ts",
+    "./sources": "./src/sources.ts",
+    "./logical": "./src/logical.ts",
     "./start": "./src/start.ts",
     "./languages": "./src/languages.ts",
     "./compile": "./src/compile.ts",

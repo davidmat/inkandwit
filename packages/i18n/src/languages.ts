@@ -55,3 +55,6 @@ export function languageFor(asked: readonly string[]): LanguageCode {
   }
   return "en";
 }
+
+/** Where the site has its pages in a language: `/de`, and nothing before the English ones. */
+export const sitePath = (code: string): string => (languageOf(code) ? `/${code}` : "");

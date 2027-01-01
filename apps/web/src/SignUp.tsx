@@ -6,6 +6,7 @@
  * The link opens in the browser, so whoever came from the iPhone app or another hand-off comes
  * back to this page and goes on from it (decision 1365).
  */
+import { sitePath, spoken } from "@library/i18n";
 import { SIGN_UP_MINUTES } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
 import type { Api } from "./api";
@@ -14,7 +15,7 @@ import { continueTo, onTheWayTo } from "./Home";
 import { TermsLine } from "./Terms";
 
 /** The request slip on this environment's landing page, so a try on staging asks staging. */
-export const ASK_FOR_INVITATION = `${config.siteUrl}/#invitation`;
+export const ASK_FOR_INVITATION = `${config.siteUrl}${sitePath(spoken())}/#invitation`;
 
 const LASTS = SIGN_UP_MINUTES === 60 ? "an hour" : `${SIGN_UP_MINUTES} minutes`;
 

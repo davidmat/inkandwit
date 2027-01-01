@@ -45,3 +45,9 @@ Buttons: a bare verb or verb and object (保存, 新建合集), without 请, 吧
 - A space stands between Chinese and Latin letters or digits, and around a number's placeholder; none beside Chinese punctuation.
 - The ellipsis is one character (…), as on buttons of Chinese software. Short reasons that start with a small letter in English take no full stop.
 - Some values reach the message as an English word (`highlight`, `feed`, `Concept`). A `select` translates the known ones, with the value itself under `other`.
+- The motto "Read widely. Think for yourself." is 博览群书，独立思考。 in the app and on the site. "Est. 2026" is 始于 2026.
+- On the site, Ink is 墨 and Wit is 思, each with the English word behind it (墨 Ink, 思 Wit). "An independent reading society" is 独立读书会, "personal knowledge library" 个人知识书库, "request slip" 申请单, "title page" 扉页.
+- The person who looks after Ink & Wit is 负责 Ink & Wit 的人 in the app and in e-mails, 打理 Ink & Wit 的人 on the site.
+- "If you did not ask for this, do nothing" in e-mails is 如果这不是你的要求，无需理会.
+- Connect is 连接, connector 连接器, share sheet 分享菜单, thread 帖子串, decline 谢绝. The extension's menu item is 在 Ink & Wit 中划线, and its guide uses the same words.
+- A shelf's name that arrives as a value goes in “ ” too (已保存到“{place}”).

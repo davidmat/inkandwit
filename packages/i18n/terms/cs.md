@@ -46,3 +46,9 @@ Notes:
 - The app's name does not decline: "aplikace Ink & Wit", "v aplikaci Ink & Wit".
 - Some values arrive in English ("feed", "highlight", "Concept"). Those messages use `{x, select, …}` to say them in Czech.
 - Percent and units take a no-break space: "45 %".
+- The motto: "Čtěte mnohé. Myslete vlastní hlavou." The same words in the app and on the site.
+- The site: reading society is čtenářský spolek, personal knowledge library is osobní knihovna vědění, request slip is žádanka, title page is titulní list. Ink and Wit are "Ink, inkoust" and "Wit, důvtip".
+- The person who looks after an account is správce (aplikace); on the site, the person who runs Ink & Wit is "člověk, který Ink & Wit vede".
+- An account that is closed is zrušený; deleted for good is nadobro smazaný.
+- The extension: "Uloženo: {place}", "Je na polici {shelves}". A browser tab is karta, the share sheet is nabídka sdílení.
+- "I remembered" and "I forgot" are "Vybavuji si" and "Nevybavuji si", which say nothing about gender.

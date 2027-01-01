@@ -46,3 +46,6 @@ Notes:
 - A retired page is "закрита". A recording is "аудіозапис", because "запис" is an entry.
 - "{LASTS}" follows "протягом", so its messages ("an hour", "{n} minutes") are in the genitive.
 - An English word that arrives as a value ("feed", "deleted") is translated with `select`. Quotation marks are «…», the apostrophe is ’.
+- The motto "Read widely. Think for yourself." is "Читайте різне. Думайте самі." The halves of the name are "Чорнило" and "Розум"; the "two inks on paper" are "дві барви". The society is "незалежне товариство читачів".
+- The person who looks after Ink & Wit is "людина, яка дбає про Ink & Wit"; on the site, who runs it, "людина, яка веде Ink & Wit". A request slip is "бланк запиту", a margin "береги", compile "укладати", a bot check "перевірка на бота".
+- A shelf's name that arrives as a value stands after a colon ("Збережено: {place}") or after "полиця" in quotation marks. An assistant or the extension is "під’єднати", "від’єднати".

@@ -9,6 +9,7 @@
  * API is deployed with replaces it (`VITE_EXTENSION_STORE_ID`).
  */
 import { readFileSync } from "node:fs";
+import { LANGUAGES, sitePath } from "@library/i18n/languages";
 import type { Plugin } from "vite";
 
 type Env = Record<string, string | undefined>;
@@ -30,8 +31,14 @@ export function addresses(env: Env): Record<string, string> {
   };
 }
 
-/** The pages a search engine may list. The answers to the slip and the 404 say `noindex`. */
-export const LISTED = ["/", "/support", "/privacy", "/terms"];
+/** The pages a search engine may list, the first two in every language. The answers to the slip and the 404 say `noindex`. */
+export const LISTED = [
+  "/",
+  "/support",
+  "/privacy",
+  "/terms",
+  ...LANGUAGES.flatMap(({ code }) => [`${sitePath(code)}/`, `${sitePath(code)}/support`]),
+];
 
 export const sitemap = (site: string) =>
   `<?xml version="1.0" encoding="UTF-8"?>

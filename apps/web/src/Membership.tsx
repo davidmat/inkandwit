@@ -6,6 +6,7 @@
  * The Librarian loads the settings, notes and profile on every run, except what it knows about the
  * owner, which only Chat and comment runs answering the owner load.
  */
+import { locale } from "@library/i18n";
 import {
   FORMAT_LABEL,
   type Interest,
@@ -83,7 +84,8 @@ export function spoken(body: string): string {
     .replace(/\b(T|t)he owner's\b/g, (_, t: string) => (t === "T" ? "Your" : "your"));
 }
 
-const percent = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
+const percent = (n: number | null) =>
+  n === null ? "–" : n.toLocaleString(locale(), { style: "percent", maximumFractionDigits: 0 });
 
 /**
  * How well the pages the Librarian's runs wrote rest on the library (decision 322): the last 30
