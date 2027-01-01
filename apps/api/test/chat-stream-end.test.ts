@@ -5,8 +5,8 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { chatFailure } from "../src/agent/pi";
 import { agentRuntime } from "../src/agent/runtime";
+import { chatFailure } from "../src/agent/tasks/chat";
 import { Chat } from "../src/chat";
 import { faux } from "./agent";
 import { call, createUser, resetModels, testEnv } from "./helpers";
