@@ -229,9 +229,13 @@ export function CardView({
           <a className="item-title" href={acquisition.url} rel="noreferrer" target="_blank">
             {acquisition.title ?? acquisition.url}
           </a>
-          {/* Whose page it is, before it is opened or accepted. */}
-          {acquisition.title ? <p className="meta">{hostOf(acquisition.url)}</p> : null}
         </div>
+      ) : null}
+      {/* Whose page it is, before it is opened or accepted. */}
+      {acquisition?.title ? (
+        <p className="meta" style={{ margin: "-4px 0 8px" }}>
+          {hostOf(acquisition.url)}
+        </p>
       ) : null}
       <p className="prose">{shown.body}</p>
       {shown.lines.length ? (
