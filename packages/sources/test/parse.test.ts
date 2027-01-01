@@ -416,7 +416,10 @@ it("never cuts an entry's markup in the middle of a tag", () => {
   }
 });
 
-it("keeps the first blocks of a long entry whose markup is written with entities", () => {
+// Two entries of a million characters: half a second alone, and many times that on a busy runner.
+it("keeps the first blocks of a long entry whose markup is written with entities", {
+  timeout: 30_000,
+}, () => {
   const long = `&amp;lt;p&amp;gt;${"A paragraph of it. ".repeat(50)}&amp;lt;/p&amp;gt;`.repeat(
     1_200,
   );
