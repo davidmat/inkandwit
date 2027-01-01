@@ -8,11 +8,13 @@ import type { FC } from "hono/jsx";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
-/** Why a move gave a library back to the database, in the portal's words. */
+/** Why a move ended without its library in the store, in the portal's words. */
 export const MOVE_FAILURE_WORDS: Record<MoveFailure, string> = {
   differs: "The copy still differed from the library after it was made three times",
   tries: "A step failed five times in a row",
   account: "The account was closed while its library was on its way",
+  holds:
+    "The store says the library lives there already, so nothing was changed: the database is behind the stores, and the run “register” of Back up or restore puts it right",
 };
 
 const libraries = (n: number) => (n === 1 ? "1 library" : `${WHOLE.format(n)} libraries`);
@@ -113,7 +115,7 @@ export const StoresPage: FC<{
           <table>
             <thead>
               <tr>
-                <th scope="col">A move failed, and the library is in the database as before</th>
+                <th scope="col">A move failed, and the library is where it was before</th>
                 <th scope="col" class="num">
                   Libraries
                 </th>

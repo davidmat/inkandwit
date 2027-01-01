@@ -40,27 +40,28 @@ jobs:
         run: pnpm --filter @library/extension exec playwright install --with-deps chromium
       - name: Lint and format (Biome, whole repository)
         run: pnpm exec biome ci .
-      # On pull requests --affected limits work to packages changed since the base branch and
-      # their dependents. When deploy.yml calls this on main, every package runs, so a deploy
-      # never follows a partial check.
+      # On pull requests --affected limits work to the tasks that read what changed since the base
+      # branch: turbo.json names what a task reads outside its own package, and
+      # scripts/turbo-inputs.test.ts fails when it leaves something out (decision 1530).
+      # When deploy.yml calls this on main, every package runs, so a deploy never follows a partial
+      # check.
       - name: Type-check, test and build what changed
         # Turborepo looks for the base branch as a local branch, which the checkout does not
         # create, and silently falls back to running everything; point it at the remote one.
         env:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: pnpm exec turbo run typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter='!@library/web'
+        run: pnpm exec turbo run typecheck test test:sources build ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter='!@library/web'
       # The web app is type-checked and built here; its tests are the next job.
       - name: Type-check and build the web app
         run: pnpm exec turbo run typecheck build ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter=@library/web
-      # Boundary tests read other packages' sources, which --affected does not follow: a change in
-      # apps/web alone once broke @library/sources' test on main only, and every deploy after it.
-      - name: Boundary tests (read other packages' sources)
-        if: github.event_name == 'pull_request'
-        run: pnpm --filter @library/sources test
       # The MCP server against the official conformance suite, current specification revision
       # (decision 173). Runs the API Worker locally with wrangler dev; no Cloudflare credentials.
+      # It starts both Workers and takes half a minute, so a pull request runs it only when one of
+      # the two, or a package they use, changed.
       - name: MCP conformance
-        run: pnpm --filter @library/scripts conformance
+        env:
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: pnpm exec turbo run conformance ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter=@library/scripts
 
   # The web app's tests walk every harness screen in Chromium (decision 914), most of a full run's
   # work: they run on three runners of their own, beside the other packages. The files are dealt

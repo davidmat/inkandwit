@@ -1,0 +1,414 @@
+/*
+ * What lies over a page: notices, menus, dialogs, panels next to what they are about.
+ */
+
+@media (max-width: 800px) {
+  /* While More's sheet is open a notice lies under it and its scrim (decision 913): a notice
+     that stays until it is closed stood over the sheet's last rows, Sign out among them. It is
+     there again when the sheet closes. */
+  .app[data-drawer="open"] .notices {
+    z-index: var(--z-notice-under);
+  }
+}
+
+/* Floating panels: the selection toolbar and the highlight sheet. */
+.floating {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--offset);
+  left: 50%;
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: var(--z-panel);
+}
+
+.undo-notice {
+  align-items: center;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-note);
+  box-shadow: var(--offset);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+/* Notices (decision 827, #374): what the app says after something was done, in one place. They
+   are fixed to the foot of the window, so a notice never moves the page and is in sight wherever
+   the page is scrolled to. The anchor is in the page's flow and has no height: it gives them the
+   page's one left edge (decision 795). On a phone they span the screen above the tab bar. */
+.notices-anchor {
+  height: 0;
+}
+
+.notices {
+  bottom: calc(20px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(520px, calc(100vw - 40px));
+  position: fixed;
+  z-index: var(--z-notice);
+}
+
+.notice-card {
+  align-items: center;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--offset);
+  display: flex;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+}
+
+.notice-card > p,
+.notice-card > div {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-card > button,
+.notice-card > a {
+  flex: none;
+}
+
+/* Closing is the least of a notice: a cross with no ring, beside what the notice offers. */
+.icon-button.notice-close {
+  border-color: transparent;
+  height: 32px;
+  width: 32px;
+}
+
+.icon-button.notice-close:hover {
+  border-color: currentColor;
+}
+
+@media (max-width: 800px) {
+  .notices {
+    bottom: calc(76px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    max-width: none;
+    right: calc(12px + var(--safe-right));
+  }
+}
+
+/* Drag and drop: a full-page overlay while something savable is dragged over the page. */
+/* It is drawn inside the page's content, whose children keep to the page's column: the overlay
+   takes the window instead (#382). */
+.drop-overlay {
+  align-items: center;
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  border: 4px dashed var(--ink-line);
+  display: flex;
+  inset: 12px;
+  justify-content: center;
+  margin: 0;
+  max-width: none;
+  pointer-events: none;
+  position: fixed;
+  z-index: var(--z-over);
+}
+
+.drop-overlay p {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--offset);
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  padding: 16px 24px;
+}
+
+/* A dialog: the one focal card over a dimmed page; a bottom sheet on phones. */
+.dialog-backdrop {
+  align-items: flex-start;
+  background: var(--scrim);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10vh 16px 16px;
+  position: fixed;
+  z-index: var(--z-dialog);
+}
+
+/* The page behind a dialog stays where it is (decision 830): a wheel or a finger on the dimmed
+   page scrolled it under the dialog. */
+html:has(.dialog-backdrop) {
+  overflow: hidden;
+}
+
+.notice {
+  background: var(--skeleton);
+  border-left: 4px solid var(--ink-line);
+  border-radius: 0 var(--radius-note) var(--radius-note) 0;
+  padding: 8px 12px;
+}
+
+/* A menu behind a More button. */
+.menu {
+  display: inline-block;
+  position: relative;
+}
+
+.menu-button.icon-button {
+  border-color: transparent;
+  height: 36px;
+  width: 36px;
+}
+
+.menu-button.icon-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: var(--tint);
+  border-color: var(--line-control);
+}
+
+.menu-items {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+  box-shadow: var(--offset);
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: var(--z-menu);
+}
+
+/* No room below (the last rows of a list, over the phone's tab bar): the menu opens upward. */
+.menu-items[data-side="above"] {
+  bottom: calc(100% + 6px);
+  top: auto;
+}
+
+/* Taller than the room on either side: it scrolls inside the room it has. */
+.menu-items[data-scrolls] {
+  overflow-y: auto;
+}
+
+.menu-items[data-scrolls] > * {
+  flex: none;
+}
+
+.menu-items.end {
+  right: 0;
+}
+
+.menu-items.start {
+  left: 0;
+}
+
+.menu-items > button,
+.menu-items > a {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  font: 600 var(--text-label) / 1.2 var(--font-display);
+  justify-content: flex-start;
+  margin: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+  text-align: left;
+  text-decoration: none;
+}
+
+/* A link in a menu is a row like a button: its words stand in the middle of the row's height,
+   where a block's words stood a pixel and a half higher than its neighbours'. */
+.menu-items > a {
+  align-items: center;
+  display: flex;
+}
+
+.menu-items > button:hover,
+.menu-items > a:hover,
+.menu-items > button:focus-visible,
+.menu-items > a:focus-visible {
+  background: var(--paper);
+}
+
+.menu-items > .danger {
+  color: var(--danger);
+}
+
+.menu-items > hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: 4px 0;
+  width: 100%;
+}
+
+/* A setting that is on or off, in a menu (a Collection's "Not for publication", #389): its name,
+   and a tick at the row's end while it is on. */
+.menu-items > button.menu-check {
+  gap: 16px;
+  justify-content: space-between;
+}
+
+/* A choice among a few, made in the menu (the reader's text, decision 834): its name, then its
+   values side by side. The chosen one is filled, as a chosen chip is. */
+.menu-choice {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  font: 600 var(--text-label) / 1.2 var(--font-display);
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 3px 10px;
+}
+
+/* Under 700 pixels a column of text is as wide as the window: there is no line to make longer. */
+@media (max-width: 699px) {
+  .menu-choice.lines {
+    display: none;
+  }
+}
+
+.dialog-head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.dialog-head .icon-button {
+  border-color: transparent;
+}
+
+@media (max-width: 800px) {
+  .dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+}
+
+.menu-note {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  margin: 4px 10px 6px;
+  max-width: 240px;
+}
+
+/* A panel next to what it is about: a selection, a highlight, a link, an image (decision 362).
+   Popover.tsx sets top and left; without an anchor on screen it sits at the bottom centre. */
+.floating.popover {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: min(30rem, calc(100vw - 16px));
+  padding: 0.5rem;
+  transform: none;
+}
+
+.floating.popover.unanchored {
+  bottom: calc(1.5rem + var(--safe-bottom));
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  transform: translateX(-50%);
+}
+
+/* On a phone the tab bar holds the bottom: a panel without an anchor sits above it. */
+@media (max-width: 800px) {
+  .floating.popover.unanchored {
+    bottom: calc(84px + var(--safe-bottom));
+  }
+}
+
+.popover-quote {
+  margin: 0 0 0.5rem;
+  white-space: pre-wrap;
+}
+
+/* Next to its mark, the panel does not repeat the highlighted text. */
+.floating.popover:not(.unanchored) .popover-quote {
+  display: none;
+}
+
+.floating.popover[role="dialog"] {
+  max-width: min(26rem, calc(100vw - 16px));
+}
+
+.floating.popover form {
+  min-width: min(22rem, calc(100vw - 40px));
+}
+
+.popover-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.popover-body > * {
+  flex-basis: 100%;
+}
+
+.popover-body > button {
+  flex-basis: auto;
+}
+
+/* A note not being edited: its buttons sit in the row with Delete and Close. */
+.popover-body > .note-actions {
+  display: contents;
+}
+
+.popover-body .note-body {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.popover-about {
+  color: var(--ink-muted, inherit);
+  font-size: var(--text-small);
+  font-weight: 600;
+  max-width: 12rem;
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone what the panel is about has a line of its own, and its buttons the next: beside
+   them it left room for one button and pushed the other under it. */
+@media (max-width: 480px) {
+  .floating.popover > .popover-about {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+/* On a touch screen the buttons are finger-sized. */
+@media (pointer: coarse) {
+  .floating.popover button,
+  .floating.popover a.button {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+}
+
+.notice-card.outbox-notice {
+  align-items: flex-start;
+}
+
+.outbox-notice ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}

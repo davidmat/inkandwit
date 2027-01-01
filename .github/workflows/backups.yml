@@ -16,9 +16,10 @@ on:
         description: >-
           backup: make one now. test: restore into the empty trial database and compare. member: one
           member's library. files: the files that are missing. database: everything, into an empty
-          database. rehearse: on staging, put the test account's library back as it was in a backup
+          database. register: after the database went back to a moment, say again which libraries
+          live in stores. rehearse: on staging, put the test account's library back as it was in a backup
         type: choice
-        options: [test, backup, member, files, database, rehearse]
+        options: [test, backup, member, files, database, register, rehearse]
         default: test
       backup:
         description: The backup's day or name, such as 2026-12-22 (the newest when empty)
@@ -32,7 +33,7 @@ on:
         type: boolean
         default: false
       confirm:
-        description: For files, database and rehearse, type "restore staging" or "restore production". For member, with the last four characters of the account's id behind it
+        description: For files, database, register and rehearse, type "restore staging" or "restore production". For member, with the last four characters of the account's id behind it
         type: string
 
 # The job token reads the repository and nothing else (#253).

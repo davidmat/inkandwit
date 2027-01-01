@@ -25,13 +25,22 @@ export type AiWorkload = (typeof AI_WORKLOADS)[number];
 export const AiModelKind = z.enum(["chat", "decision", "embedding", "video", "speech", "search"]);
 export type AiModelKind = z.infer<typeof AiModelKind>;
 
+const dollars = z.number().nonnegative().max(10_000);
+const AiRates = z.object({
+  input: dollars,
+  output: dollars,
+  /** Prompt tokens read from the provider's cache, and written to it; absent, the input price. */
+  cacheRead: dollars.optional(),
+  cacheWrite: dollars.optional(),
+});
+
 /**
  * US dollars per million tokens in and out (per million seconds of audio for speech, per million
- * searches for search).
+ * searches for search). `above` is the price of a call whose prompt is longer than that many
+ * tokens (decision 1590).
  */
-export const AiPrice = z.object({
-  input: z.number().nonnegative().max(10_000),
-  output: z.number().nonnegative().max(10_000),
+export const AiPrice = AiRates.extend({
+  above: AiRates.extend({ tokens: z.number().int().positive() }).optional(),
 });
 export type AiPrice = z.infer<typeof AiPrice>;
 

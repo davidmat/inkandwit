@@ -84,9 +84,14 @@ function replaceOnError(media: HTMLMediaElement, instead: () => HTMLElement): vo
   );
 }
 
-/** The second a figure's player starts at: the place kept for it, or 0 (decision 1055). */
-const placeOf = (player: Element) =>
-  Number(player.closest<HTMLElement>("figure")?.dataset.place) || 0;
+/**
+ * The second a figure's player starts at: the place kept for it (decision 1055), else the one its
+ * page starts it at, or 0.
+ */
+const placeOf = (player: Element) => {
+  const { place, from } = player.closest<HTMLElement>("figure")?.dataset ?? {};
+  return Number(place) || Number(from) || 0;
+};
 
 /** Starts a file at its place, once there is something of it to move in. */
 function startAtPlace(media: HTMLMediaElement): void {

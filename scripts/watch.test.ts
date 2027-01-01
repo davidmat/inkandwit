@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TROUBLES } from "../packages/schema/src/keeper.ts";
-import { type Alert, deploys, type GitHub, look, settle } from "./watch.ts";
+import { type Alert, deploys, type GitHub, look, secrets, settle } from "./watch.ts";
 
 const now = async () => {};
 /** Every address answers, but for those given. */
@@ -105,6 +106,26 @@ describe("the last deploy", () => {
     expect(await deploys(runs("cancelled", "failure", "success"))).toMatchObject([
       { key: "deploy", body: expect.stringContaining("https://run") },
     ]);
+  });
+});
+
+describe("the scan for secrets", () => {
+  const workflow = (name: string) =>
+    readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+
+  it("is an alert when it found something, and not known when it was not made", () => {
+    expect(secrets("no")).toEqual({ alerts: [], unknown: [] });
+    expect(secrets("yes").alerts).toMatchObject([{ key: "secrets" }]);
+    for (const none of [undefined, ""])
+      expect(secrets(none)).toEqual({ alerts: [], unknown: ["secrets"] });
+  });
+
+  it("reads every branch in the watch, with the gitleaks a pull request is read with", () => {
+    const image = /gitleaks\/gitleaks:v[\d.]+/;
+    const [scan, watch] = [workflow("secret-scan"), workflow("watch")];
+    expect(watch.match(image)?.[0]).toBe(scan.match(image)?.[0]);
+    expect(watch).toContain('--log-opts="--diff-merges=first-parent --all"');
+    expect(watch).toContain("fetch-depth: 0");
   });
 });
 

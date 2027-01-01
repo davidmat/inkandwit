@@ -13,7 +13,7 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
 
 /** Where each surface declares its tokens. */
 const SURFACES: Record<string, string> = {
-  "the web app": "apps/web/src/riso.css",
+  "the web app": "apps/web/src/styles/tokens.css",
   "the landing page": "apps/site/src/site.css",
   "the admin portal": "apps/admin/public/admin.css",
   "the bench": "apps/bench/public/bench.css",

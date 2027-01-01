@@ -1,6 +1,14 @@
 # Base de données
 
+base de données.
+
 Une **base de données** permet de stocker et de retrouver des données structurées, semi-structurées ou des données brutes ou de l'information, souvent en rapport avec un thème ou une activité ; celles-ci peuvent être de natures différentes et plus ou moins reliées entre elles.
+
+| Type | Jeu de données, œuvre, objet numérique , donnée, information content or representation form |
+|---|---|
+| Composé de | Donnée\ Enregistrement\ Schéma de base de données\ Contrainte d'intégrité\ Table\ Dictionnaire des données\ Base de données |
+| Utilisateur | Système de gestion de base de données |
+| Utilise | Logical database model |
 
 Leurs données peuvent être stockées sous une forme très structurée (base de données relationnelles par exemple), ou bien sous la forme de données brutes peu structurées (avec les bases de données NoSQL par exemple). Une base de données peut être localisée dans un même lieu et sur un même support informatisé, ou répartie sur plusieurs machines à plusieurs endroits.
 

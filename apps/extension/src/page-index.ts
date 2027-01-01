@@ -11,6 +11,8 @@ import { pageKey } from "@library/schema/urls";
 import { api } from "./api";
 
 interface IndexState {
+  /** The rule its page keys were made by (`KEYS`). */
+  keys: number;
   cursor: number;
   /** The hash of a page's key to its item's ID. */
   pages: Record<string, string>;
@@ -18,8 +20,11 @@ interface IndexState {
 }
 
 const KEY = "pageIndex";
-/** The list before decision 1475, by address: dropped, and read again from the API. */
-const OLD = (state: unknown): boolean => typeof state === "object" && !!state && "items" in state;
+/**
+ * Raised when `pageKey` or how a page is kept changes: an index made by another rule is dropped
+ * and read from the start again. Since 3 a page is kept as a hash (decision 1475).
+ */
+const KEYS = 3;
 /** How stale the index may be before a lookup pulls the change log again. */
 const MAX_AGE_MS = 30_000;
 
@@ -31,7 +36,7 @@ export async function pageHash(url: string): Promise<string> {
 
 async function load(): Promise<IndexState> {
   const stored = (await chrome.storage.local.get(KEY))[KEY] as IndexState | undefined;
-  return stored && !OLD(stored) ? stored : { cursor: 0, pages: {}, syncedAt: 0 };
+  return stored?.keys === KEYS ? stored : { keys: KEYS, cursor: 0, pages: {}, syncedAt: 0 };
 }
 
 async function store(state: IndexState): Promise<void> {

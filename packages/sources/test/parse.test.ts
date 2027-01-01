@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SourceError } from "../src";
 import { type Feed, parseDate, parseFeed } from "../src/feed/parse";
+import { htmlToText } from "../src/text";
 import { fixture } from "./fixtures";
 
 function feed(name: string, address = "https://feed.example.com/feed"): Feed {
@@ -392,5 +393,94 @@ describe("JSON Feed entries of pictures alone (#277)", () => {
       html: expect.stringContaining("The whole text of the entry."),
     });
     expect(parsed.items[0]?.html).not.toContain("p.gif");
+  });
+});
+
+it("never cuts an entry's markup in the middle of a tag", () => {
+  const endless = `<p>${'<b title="long">word '.repeat(60_000)}`;
+  const json = parseFeed(
+    JSON.stringify({
+      version: "https://jsonfeed.org/version/1.1",
+      title: "Long",
+      items: [{ id: "1", url: "https://long.example.org/1", content_html: endless }],
+    }),
+    "https://long.example.org/feed",
+  );
+  const atom = parseFeed(
+    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html"><![CDATA[${endless}]]></content></entry></feed>`,
+    "https://long.example.org/feed",
+  );
+  for (const feed of [json, atom]) {
+    if (feed.format === "html") throw new Error("no feed");
+    expect(feed.items[0]?.html ?? null, feed.format).toBeNull();
+  }
+});
+
+it("keeps the first blocks of a long entry whose markup is written with entities", () => {
+  const long = `&amp;lt;p&amp;gt;${"A paragraph of it. ".repeat(50)}&amp;lt;/p&amp;gt;`.repeat(
+    1_200,
+  );
+  for (const body of [
+    `<rss version="2.0"><channel><title>Long</title><item><title>One</title><description>${long}</description></item></channel></rss>`,
+    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html">${long}</content></entry></feed>`,
+  ]) {
+    const feed = parseFeed(body, "https://long.example.org/feed");
+    if (feed.format === "html") throw new Error("no feed");
+    const html = feed.items[0]?.html ?? "";
+    expect(html.startsWith("<p>A paragraph of it. "), feed.format).toBe(true);
+    expect(html.endsWith("</p>")).toBe(true);
+    expect(html.length).toBeGreaterThan(900_000);
+  }
+});
+
+it("reads every entry of a feed whose entries hold line breaks that nothing closes", () => {
+  const item = `<item><title>One</title><description>${"Words<br>".repeat(50)}</description></item>`;
+  const feed = parseFeed(
+    `<rss version="2.0"><channel><title>Breaks</title>${item.repeat(400)}</channel></rss>`,
+    "https://breaks.example.org/feed",
+  );
+  if (feed.format === "html") throw new Error("no feed");
+  expect(feed.items).toHaveLength(400);
+});
+
+describe("a feed that is made to be slow (#1150)", () => {
+  const MANY = 1_000_000;
+  const many = (text: string) => text.repeat(Math.ceil(MANY / text.length));
+  const rss = (items: string) =>
+    `<rss version="2.0"><channel><title>Slow</title>${items}</channel></rss>`;
+  const atom = (entries: string) => `<feed xmlns="http://www.w3.org/2005/Atom">${entries}</feed>`;
+  const entry = (fields: string) => rss(`<item><title>One</title>${fields}</item>`);
+  const cdata = (text: string) => `<![CDATA[${text}]]>`;
+
+  it.each([
+    ["comments never closed", entry(`<description>${cdata(many("<!-- "))}</description>`)],
+    ["scripts never closed", entry(`<description>${cdata(many("<script "))}</description>`)],
+    ["tags never closed", entry(`<description>${cdata(many("<p "))}</description>`)],
+    ["brackets before one tag", entry(`<description>${cdata(`${many("<")}<p>`)}</description>`)],
+    ["escaped tags", entry(`<description>${cdata(many("&lt;a "))}</description>`)],
+    ["an endless author", entry(`<author>${cdata(many("(a@b."))}</author>`)],
+    ["an endless address", entry(`<author>${cdata(many("a@"))}</author>`)],
+    ["entries never closed", rss(many("<item><title>One"))],
+    ["elements never closed", entry(many("<b>"))],
+    ["Atom entries never closed", atom(many("<entry><title>One</title><content>One"))],
+    ["Atom markup never closed", atom(many('<entry><content type="html">One &lt;b '))],
+  ])("reads %s in the time its length asks for", (_name, body) => {
+    const started = performance.now();
+    const feed = parseFeed(body, "https://slow.example.org/feed");
+    // Some tens of milliseconds here; what grew with the square of it took minutes.
+    expect(performance.now() - started).toBeLessThan(4000);
+    expect(feed.format).toBe(body.startsWith("<rss") ? "rss" : "atom");
+  });
+
+  it("takes out what is never shown, and keeps what a missing closing leaves", () => {
+    expect(
+      htmlToText("<p>One<!-- no --> <script>no</script ><STYLE>no</style>two</p><!-- <p>three</p>"),
+    ).toBe("One two\n\nthree");
+    expect(htmlToText("a <!-- <script> --> b <script>no</script> 1 < 2")).toBe("a b 1 < 2");
+  });
+
+  it("ends a field where the next entry begins", () => {
+    const feed = parseFeed(rss("<item><title>One<item><title>Two"), "https://slow.example.org/");
+    expect(feed.format === "rss" && feed.items.map((i) => i.title)).toEqual(["One", "Two"]);
   });
 });

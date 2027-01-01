@@ -1,5 +1,6 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { portalStores } from "../src/admin-stores";
 import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
 import { runJob } from "../src/jobs";
 import { storeOf } from "../src/store/door";
@@ -17,6 +18,7 @@ import { libraryOf } from "../src/store/remote";
 import { addRows, NO_ROWS } from "../src/store/sums";
 import { call, createUser, drainQueue, queued, settleBackground, testEnv } from "./helpers";
 import { CANARY, seed } from "./isolation-seed";
+import { emptyStore } from "./store-copy";
 
 /**
  * The mover (#560, decision 1158): a library goes from the database into its member's store, and
@@ -67,13 +69,6 @@ async function drive(member: string, until?: (state: string) => boolean): Promis
   forgetSessions();
 }
 
-/** A store's rows are not the next test's: the account is the database's again, and emptied. */
-async function putBack(member: string): Promise<void> {
-  await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(member).run();
-  await storeOf(testEnv, member).clear(member);
-  forgetSessions();
-}
-
 describe.skipIf(Boolean(env.STORE))("the mover", () => {
   const members: string[] = [];
   const member = async (name: string) => {
@@ -89,7 +84,8 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     useStoreBindings(() => ({ AI: testEnv.AI, VECTORS: testEnv.VECTORS, INGEST: testEnv.INGEST }));
   });
   afterAll(async () => {
-    for (const id of members) await putBack(id);
+    // A store's rows are not the next test's.
+    for (const id of members) await emptyStore(id);
     useStoreBindings(null);
   });
 
@@ -417,7 +413,7 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     queued.length = 0;
     // The move is not gone on with here: the library is the database's again.
     await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(kim.id).run();
-    await putBack(kim.id);
+    await emptyStore(kim.id);
   }, 120_000);
 
   it("gives back a library that says it is on its way when no move holds it", async () => {
@@ -482,6 +478,72 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     expect(await runDurableObjectAlarm(storeOf(testEnv, hal.id))).toBe(true);
     expect(await told()).toBeDefined();
   }, 120_000);
+
+  // A register that was put back to a moment before the move ended (decision 1500): it says
+  // `moving` or `shared` of a library that is in its store and nowhere else.
+  describe("a library the register forgot", () => {
+    const moved = async (name: string) => {
+      const user = await member(name);
+      const rows = await kept(user.id, env.DB);
+      await askMove(testEnv, user.id);
+      await drive(user.id);
+      expect(await move(user.id)).toMatchObject({ state: "done" });
+      expect(await storeOf(testEnv, user.id).holds(user.id)).toBe(true);
+      return { id: user.id, rows };
+    };
+    const says = (id: string, flag: string) =>
+      env.DB.prepare("UPDATE users SET store = ? WHERE id = ?").bind(flag, id).run();
+
+    it("is not emptied, whatever the register says", async () => {
+      const lou = await moved("Lou, forgotten");
+      for (const flag of ["shared", "moving"]) {
+        await says(lou.id, flag);
+        expect(await storeOf(testEnv, lou.id).clear(lou.id)).toBe(false);
+        expect(await kept(lou.id, store(lou.id))).toEqual(lou.rows);
+      }
+      await says(lou.id, "own");
+    }, 120_000);
+
+    it("is left whole by the schedule's step, which names it once", async () => {
+      const mia = await moved("Mia, no move left");
+      await env.DB.prepare("DELETE FROM store_moves WHERE user_id = ?").bind(mia.id).run();
+      await says(mia.id, "moving");
+      expect(await runJob(testEnv, "moves", false)).toMatchObject({ freed: 0 });
+      expect(await kept(mia.id, store(mia.id))).toEqual(mia.rows);
+      // Closed as it was: the database's rows of that day are not changed beside the store's.
+      expect(await flagOf(mia.id)).toBe("moving");
+      const noted = await move(mia.id);
+      expect(noted).toMatchObject({ state: "failed", reason: "holds" });
+      await runJob(testEnv, "moves", false);
+      expect(await move(mia.id)).toEqual(noted);
+      const page = await portalStores(env.DB, mia.id);
+      expect(page.failed).toContainEqual({ reason: "holds", libraries: 1 });
+    }, 120_000);
+
+    it("ends a move that was under way at any point, with neither copy changed", async () => {
+      const ned = await moved("Ned, half a move left");
+      for (const state of ["asked", "waiting", "copying", "checking"]) {
+        await says(ned.id, state === "asked" ? "shared" : "moving");
+        await env.DB.prepare(
+          `UPDATE store_moves SET state = ?, table_at = 0, row_at = 0, counts = '{}', sums = '',
+             ended_at = NULL, reason = NULL, turned_at = NULL WHERE user_id = ?`,
+        )
+          .bind(state, ned.id)
+          .run();
+        expect(await moveStep(testEnv, ned.id, Date.now() + 3600_000)).toEqual({ ended: "failed" });
+        expect(await move(ned.id)).toMatchObject({ state: "failed", reason: "holds" });
+        expect(await flagOf(ned.id)).toBe(state === "asked" ? "shared" : "moving");
+        expect(await kept(ned.id, store(ned.id))).toEqual(ned.rows);
+      }
+      // Asked for anew in the portal, because the register says `shared`: the same.
+      await says(ned.id, "shared");
+      expect(await askMove(testEnv, ned.id)).toBe(true);
+      await drive(ned.id);
+      expect(await move(ned.id)).toMatchObject({ state: "failed", reason: "holds" });
+      expect(await kept(ned.id, store(ned.id))).toEqual(ned.rows);
+      queued.length = 0;
+    }, 120_000);
+  });
 
   it("sums rows the same whatever their order, and differently for one value", () => {
     const a = { id: "a", title: "One", n: 1, blob: [1, 2, 3] };

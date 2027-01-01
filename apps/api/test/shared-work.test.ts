@@ -51,6 +51,38 @@ describe("a public page is read once for everybody (decision 999)", () => {
     expect(await new Library(env.DB, bob.id).origin(second)).toBe("fetched");
   });
 
+  it("reads an address whose fragment chooses the page for its member alone", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const site = `https://routes-${crypto.randomUUID().slice(0, 8)}.example/`;
+    const fetchPage = vi.fn(async (url: string) =>
+      ARTICLE.replace("Paragraph 1 of", `This is ${url} and`),
+    );
+    const first = await saved(alice.cookie, { url: `${site}#/one` });
+    const second = await saved(bob.cookie, { url: `${site}#/two` });
+    // Another page of the site is another item of the same member, too.
+    const third = await saved(alice.cookie, { url: `${site}#/three` });
+    await drainQueue({ fetchPage });
+    expect(fetchPage.mock.calls.map(([url]) => url).sort()).toEqual(
+      [`${site}#/one`, `${site}#/two`, `${site}#/three`].sort(),
+    );
+    expect(await text(alice.cookie, first)).toContain("#/one");
+    expect(await text(bob.cookie, second)).toContain("#/two");
+    expect(await text(alice.cookie, third)).toContain("#/three");
+    expect(await new Library(env.DB, alice.id).origin(first)).toBe("private");
+    expect(shared.calls).toEqual([]);
+  });
+
+  it("reads a page for everybody at its address without the place on it", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = `https://example.com/shared-${crypto.randomUUID().slice(0, 8)}`;
+    const fetchPage = vi.fn(async (_url: string) => ARTICLE);
+    await saved(alice.cookie, { url: `${url}#section` });
+    await drainQueue({ fetchPage });
+    await saved(bob.cookie, { url });
+    await drainQueue({ fetchPage });
+    expect(fetchPage.mock.calls.map(([asked]) => asked)).toEqual([url]);
+  });
+
   it("is given a hash and never the address", async () => {
     const { cookie } = await createUser();
     const url = "https://example.com/shared-hashed";
@@ -92,18 +124,88 @@ describe("a public page is read once for everybody (decision 999)", () => {
     expect(await text(cookie, id)).toContain("saving things");
   });
 
-  it("does not keep a read that had to do without a browser", async () => {
-    const { cookie } = await createUser();
-    await saved(cookie, { url: "https://example.com/shared-unrendered" });
+  it.each(["off", "failed"] as const)("does not keep a read whose browser was %s", async (why) => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saved(cookie, { url: `https://example.com/shared-unrendered-${why}` });
     await drainQueue({
       fetchPage: async (_url, unrendered) => {
-        await unrendered?.();
+        await unrendered?.(why);
         return ARTICLE;
       },
     });
+    // Only the switch has a moment after which the page is worth trying again by itself.
+    const job = await env.DB.prepare(
+      "SELECT unrendered_at FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'snapshot'",
+    )
+      .bind(userId, id)
+      .first<{ unrendered_at: number | null }>();
+    expect(job?.unrendered_at !== null).toBe(why === "off");
     expect(shared.calls.filter(([, kind]) => kind === "fetch").map(([name]) => name)).toEqual([
       "find",
     ]);
+  });
+});
+
+describe("a read that was not the page is nobody else's (decision 1510)", () => {
+  /** A block page inside the site's own menus: the words of it show once it is extracted. */
+  const BLOCKED = `<html><head><title>Your access has been blocked</title></head><body><nav>${"<a href='/x'>Politics</a> ".repeat(200)}</nav><main><article><h1>Your access has been blocked</h1><p>Our site's security protections triggered a block. If you think this was in error, email us. Please include how you got to this webpage and the Cloudflare Ray ID located at the bottom of the page.</p><p>If you would like to inquire about permission to access our content, email us as well.</p><p>Cloudflare Ray ID: a73045cafb6e5e16</p></article></main></body></html>`;
+  const status = async (cookie: string, id: string) =>
+    ((await (await call(`/items/${id}`, { cookie })).json()) as { status: string }).status;
+
+  it("forgets a block page extraction found, so a Retry and the next save read anew", async () => {
+    const [alice, bob] = [await createUser(), await createUser()];
+    const url = "https://example-news.com/shared-blocked";
+    const first = await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: async () => BLOCKED });
+    expect(await status(alice.cookie, first)).toBe("failed");
+    expect(shared.kept.size).toBe(0);
+
+    const second = await saved(bob.cookie, { url });
+    const again = vi.fn(async () => ARTICLE);
+    await drainQueue({ fetchPage: again });
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(await status(bob.cookie, second)).toBe("ready");
+
+    shared.kept.clear();
+    await saved(alice.cookie, { url });
+    await drainQueue({ fetchPage: again });
+    expect(again).toHaveBeenCalledTimes(2);
+    expect(await status(alice.cookie, first)).toBe("ready");
+  });
+
+  it("gives nobody a bot check that was kept", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example.com/shared-wall";
+    const key = await sharedKey("fetch", sharedAddress(url) ?? "");
+    await shared.keep(
+      "fetch",
+      key,
+      key,
+      "<html><head><title>Just a moment...</title></head><body><script src='/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1'></script></body></html>",
+    );
+    const id = await saved(cookie, { url });
+    const read = vi.fn(async () => ARTICLE);
+    await drainQueue({ fetchPage: read });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await status(cookie, id)).toBe("ready");
+    expect(shared.kept.get(`fetch/${key}`)?.value).toBe(ARTICLE);
+  });
+
+  it("asks nothing for a block page the member's own browser sent", async () => {
+    const { cookie } = await createUser();
+    await saved(cookie, { url: "https://example-news.com/shared-blocked-sent", html: BLOCKED });
+    await drainQueue();
+    expect(shared.calls).toEqual([]);
+  });
+
+  it("asks nothing for an address with a port, or without https", async () => {
+    const { id: userId, cookie } = await createUser();
+    for (const url of ["https://example.com:8443/shared-port", "http://example.com/shared-plain"]) {
+      const id = await saved(cookie, { url });
+      await drainQueue({ fetchPage: async () => ARTICLE });
+      expect(await new Library(env.DB, userId).origin(id)).toBe("private");
+    }
+    expect(shared.calls).toEqual([]);
   });
 });
 

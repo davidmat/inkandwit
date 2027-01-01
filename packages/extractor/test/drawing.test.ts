@@ -115,6 +115,18 @@ describe("a drawing made in the page", () => {
     expect(svg).toContain("A <b>label</b><br/>");
   });
 
+  it("reads an attribute's escapes before it trusts it", () => {
+    const svg = drawing(
+      blocks(
+        chart(
+          '<circle r="4" fill="u\\72l(https://evil.example/a)" stroke="url(#grad)"/><text clip-path="ur/**/l(//evil.example/b)">A</text>',
+        ),
+      )[0],
+    );
+    expect(svg).not.toContain("evil");
+    expect(svg).toContain('stroke="url(#grad)"');
+  });
+
   it("is written as XML a picture can be read from", () => {
     const [block] = blocks(
       chart(

@@ -191,16 +191,28 @@ export class Chat {
     return { message, answer };
   }
 
-  /** The messages before one, newest last, for the run's prompt. */
+  /**
+   * The messages before one, newest last, for the run's prompt. The owner's message is shown the
+   * whole conversation. An outside assistant's is shown its own exchanges alone, what it asked
+   * under that name and what it was answered (decision 1592).
+   */
   async before(messageId: string, limit = HISTORY_IN_PROMPT): Promise<MessageRow[]> {
     const row = await this.row(messageId);
     if (!row) return [];
+    const own =
+      row.author === "owner"
+        ? { sql: "", bind: [] }
+        : {
+            sql: `AND ((author = 'assistant' AND author_name IS ?) OR reply_to IN (
+              SELECT q.id FROM chat_messages q WHERE q.user_id = ? AND q.author = 'assistant' AND q.author_name IS ?))`,
+            bind: [row.author_name, this.userId, row.author_name],
+          };
     const { results } = await this.db
       .prepare(
         `SELECT ${COLUMNS} FROM chat_messages WHERE user_id = ? AND created_at < ? AND created_at >= ?
-         AND status = 'done' ORDER BY created_at DESC, id LIMIT ?`,
+         AND status = 'done' ${own.sql} ORDER BY created_at DESC, id LIMIT ?`,
       )
-      .bind(this.userId, row.created_at, now() - KEEP_MS, limit)
+      .bind(this.userId, row.created_at, now() - KEEP_MS, ...own.bind, limit)
       .all<MessageRow>();
     return results.reverse();
   }
