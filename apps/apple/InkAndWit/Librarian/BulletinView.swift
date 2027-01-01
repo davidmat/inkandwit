@@ -38,18 +38,24 @@ private struct Board: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ForEach(model.cards ?? []) { card in
-                    BoardCard(card: card) { model.saw(card) }
+                    BoardCard(card: card, isHistory: isHistory) { model.saw(card) }
                 }
                 if model.hasMore {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .id(model.cards?.count)
                         .task { await model.more() }
+                } else if model.isCutShort {
+                    Button("Load more cards") { model.again() }
+                        .buttonStyle(QuietButton())
+                        .frame(maxWidth: .infinity)
                 }
                 if model.cards != nil, !isHistory { beside }
             }
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 12)
+            // A card that is done folds, and those under it move up.
+            .animation(.snappy, value: model.cards?.map(\.state))
         }
         .onPaper()
         .overlay { state }
@@ -59,9 +65,14 @@ private struct Board: View {
 
     private var beside: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NavigationLink("Cards that left the board", value: LibraryPlace.history)
-                .frame(minHeight: 44)
-            Link("What the Librarian changed", destination: Self.changes).frame(minHeight: 44)
+            NavigationLink(value: LibraryPlace.history) {
+                Label("Cards that left the board", systemImage: "clock.arrow.circlepath")
+                    .frame(minHeight: 44)
+            }
+            Link(destination: Self.changes) {
+                Label("What the Librarian changed", systemImage: "arrow.up.right.square")
+                    .frame(minHeight: 44)
+            }
         }
         .foregroundStyle(Ink.link)
     }
@@ -96,12 +107,13 @@ private struct Board: View {
 /// A card on the board, which says when it was looked at.
 private struct BoardCard: View {
     let card: Card
+    let isHistory: Bool
     let saw: () -> Void
 
     @State private var isInSight = false
 
     var body: some View {
-        CardView(card: card)
+        CardView(card: card, isFolding: !isHistory)
             .onScrollVisibilityChange(threshold: 0.3) { isInSight = $0 }
             .task(id: isInSight) {
                 guard isInSight, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
@@ -116,6 +128,9 @@ struct CardView: View {
     let card: Card
     /// Under an answer: Chat is where the member is already.
     var isInChat = false
+    /// On the board a card that is done is two lines and how it ended. All of it stays in the list of
+    /// those that left.
+    var isFolding = false
 
     @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
@@ -133,10 +148,11 @@ struct CardView: View {
             Text(card.body)
                 .font(.prose)
                 .foregroundStyle(Ink.inkReading)
+                .lineLimit(isFolded ? 2 : nil)
                 .fixedSize(horizontal: false, vertical: true)
-            if !card.lines.isEmpty { lines }
-            if card.kind == .recall, let answer = card.answer, !isHidden { quote(answer, marked: true) }
-            if !isHidden {
+            if !card.lines.isEmpty, !isFolded { lines }
+            if card.kind == .recall, let answer = card.answer, !isHidden, !isFolded { quote(answer, marked: true) }
+            if !isHidden, !isFolded {
                 ForEach(quotes) { quote($0.label ?? "", marked: false) }
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 0) { ForEach(links) { link($0) } }
@@ -152,9 +168,14 @@ struct CardView: View {
         }
         .boxed()
         .opacity(card.isOnBoard ? 1 : 0.85)
+        .sensoryFeedback(.impact(weight: .light), trigger: card.isOnBoard) { was, isNow in
+            was && !isNow
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.kind.words)
     }
+
+    private var isFolded: Bool { isFolding && !card.isOnBoard }
 
     private var isHidden: Bool { card.kind == .recall && card.isOnBoard && !isRevealed }
 
@@ -180,11 +201,22 @@ struct CardView: View {
     }
 
     @ViewBuilder private func acquisition(_ found: Acquisition) -> some View {
-        let title = Text(found.title ?? found.url).font(.rowTitle).multilineTextAlignment(.leading)
         if let url = webAddress(found.url) {
-            Link(destination: url) { title }.foregroundStyle(Ink.link)
+            Link(destination: url) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(found.title ?? addressInWords(found.url)).font(.rowTitle)
+                        .foregroundStyle(Ink.link)
+                    // Whose page it is, before it is opened or accepted.
+                    if found.title != nil, let host = url.host().map(bareHost) {
+                        Text(host).font(.meta).foregroundStyle(Ink.inkMuted)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
         } else {
-            title.foregroundStyle(Ink.ink)
+            Text(found.title ?? found.url).font(.rowTitle).foregroundStyle(Ink.ink)
         }
     }
 
@@ -240,7 +272,7 @@ struct CardView: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: 4) {
             if isHidden {
-                Button("Show the answer") { isRevealed = true }.buttonStyle(FilledButton())
+                Button("Show the answer") { withAnimation(.snappy) { isRevealed = true } }.buttonStyle(FilledButton())
             } else {
                 // Beside each other where there is room for their words.
                 ViewThatFits(in: .horizontal) {
@@ -366,6 +398,8 @@ struct QuoteView: View {
         .overlay(alignment: .leading) {
             if !isMarked { Ink.pink.color.frame(width: 4) }
         }
+        // In a list, the line under it starts where the lines of the other rows do.
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
     private var isLong: Bool { words.count > Self.shown }

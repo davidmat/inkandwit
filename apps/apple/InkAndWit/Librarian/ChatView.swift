@@ -7,14 +7,47 @@ struct ChatView: View {
     @Environment(LibrarianModel.self) private var librarian
     @Environment(\.scenePhase) private var phase
     @State private var position = ScrollPosition(edge: .bottom)
+    /// The end of the conversation is out of sight.
+    @State private var isAway = false
     @FocusState private var isTyping: Bool
 
     private var chat: ChatModel { librarian.chat }
+
+    /// Ways to begin, for who has not asked anything yet.
+    private static let starters = [
+        "What did I save this week?", "Which of my sources disagree?", "What have I highlighted lately?",
+    ]
 
     /// A question asked after it, or an answer still being written, takes nothing away from it.
     private var lastAnswer: String? { chat.messages?.last(where: \.isSourced)?.id }
 
     var body: some View {
+        conversation
+            .onPaper()
+            .overlay { state }
+            .safeAreaBar(edge: .bottom, spacing: 0) { composer }
+            // The conversation ends at the field: no line of it is read through the field or the tabs.
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
+            .sensoryFeedback(trigger: chat.finished) { _, answer in
+                answer?.status == .failed ? SensoryFeedback.error : SensoryFeedback.success
+            }
+            .onChange(of: chat.finished) { _, answer in
+                guard let answer else { return }
+                let words: String =
+                    answer.status == .failed
+                    ? "The Librarian could not answer." : "The Librarian answered."
+                AccessibilityNotification.Announcement(words).post()
+            }
+            .onChange(of: chat.subject?.id, initial: true) {
+                if chat.subject != nil { isTyping = true }
+            }
+            .onDisappear { chat.keepDraft() }
+            .task(id: phase) {
+                if phase == .active { await chat.load() } else { chat.keepDraft() }
+            }
+    }
+
+    private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 ForEach(days, id: \.first?.id) { day in
@@ -31,26 +64,22 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
+        .onScrollGeometryChange(for: Bool.self) { place in
+            place.contentSize.height - place.visibleRect.maxY > 300
+        } action: { _, isFar in
+            isAway = isFar
+        }
+        .overlay(alignment: .bottom) { toTheEnd }
         .scrollDismissesKeyboard(.interactively)
-        .onPaper()
-        .overlay { state }
-        .safeAreaBar(edge: .bottom, spacing: 0) { composer }
-        // The conversation ends at the field: no line of it is read through the field or the tabs.
-        .scrollEdgeEffectStyle(.hard, for: .bottom)
-        .onChange(of: chat.messages?.count) { before, _ in
+        .onChange(of: chat.shown?.count) { before, _ in
             // The conversation opens at its end; only a new message is scrolled to.
             withAnimation(before == nil ? nil : .default) { position.scrollTo(edge: .bottom) }
-        }
-        .onChange(of: chat.subject?.id, initial: true) { if chat.subject != nil { isTyping = true } }
-        .onDisappear { chat.keepDraft() }
-        .task(id: phase) {
-            if phase == .active { await chat.load() } else { chat.keepDraft() }
         }
     }
 
     /// The messages by the day they were written, said once over the first of them.
     private var days: [[ChatMessage]] {
-        (chat.messages ?? []).reduce(into: []) { days, message in
+        (chat.shown ?? []).reduce(into: []) { days, message in
             if let last = days.last?.last, dayWords(last.createdAt) == dayWords(message.createdAt) {
                 days[days.count - 1].append(message)
             } else {
@@ -60,20 +89,55 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var state: some View {
-        if let messages = chat.messages {
-            if messages.isEmpty {
-                NothingHere(
-                    title: "Ask the Librarian", symbol: "bubble.left.and.text.bubble.right",
-                    words:
-                        "Ask about your library, or say what to do: “What have I saved about undo?” It keeps 7 days of conversation."
-                )
-                .allowsHitTesting(false)
-            }
+        if let messages = chat.shown {
+            if messages.isEmpty { beginning }
         } else if let failure = chat.failure {
             FailureView(failure: failure) { await chat.load() }
         } else {
             ProgressView("Loading…")
         }
+    }
+
+    private var beginning: some View {
+        ContentUnavailableView {
+            Label("Ask the Librarian", systemImage: "bubble.left.and.text.bubble.right")
+        } description: {
+            Text("Ask about your library, or say what to do. A conversation is kept for 7 days.")
+                .foregroundStyle(Ink.inkMuted)
+        } actions: {
+            ForEach(Self.starters, id: \.self) { words in
+                // In the field and not sent, so that it can be made the member's own.
+                Button(words) {
+                    chat.draft = words
+                    isTyping = true
+                }
+                .buttonStyle(PaleButton())
+            }
+        }
+        .scrolledIfLong()
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Back to the newest words, once the member scrolled up from them.
+    private var toTheEnd: some View {
+        ZStack {
+            if isAway {
+                Button {
+                    withAnimation { position.scrollTo(edge: .bottom) }
+                } label: {
+                    Label("To the newest message", systemImage: "chevron.down")
+                        .labelStyle(.iconOnly)
+                        .fontWeight(.semibold)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .padding(.bottom, 8)
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: isAway)
     }
 
     private var composer: some View {
@@ -151,6 +215,7 @@ private struct MessageView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
     @State private var isSaving = false
+    @State private var showsAllSources = false
 
     var body: some View {
         if message.author == .owner {
@@ -169,11 +234,15 @@ private struct MessageView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Ink.action, in: RoundedRectangle(cornerRadius: 20))
+        .opacity(isLeaving ? 0.6 : 1)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 40)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You said: \(message.body)")
+        .accessibilityValue(isLeaving ? "Sending" : "")
     }
+
+    private var isLeaving: Bool { librarian.chat.leaving?.id == message.id }
 
     @ViewBuilder private var subject: some View {
         if let subject = message.subject {
@@ -192,30 +261,47 @@ private struct MessageView: View {
                 if message.status == .done, !message.body.isEmpty { others }
             }
             .font(.meta)
-            if isWriting { steps }
-            if !message.body.isEmpty { ChatText(message.body) }
+            if !message.body.isEmpty { ChatText(message.body, isWriting: isWriting) }
             if isWriting {
                 HStack(spacing: 8) {
-                    ProgressView()
-                    Text(message.body.isEmpty ? "Thinking…" : "Writing…").font(.meta)
+                    ProgressView().controlSize(.small)
+                    // What it did last, in one place: a long search is not a growing list.
+                    Text(message.body.isEmpty ? message.steps.last ?? "Thinking…" : "Writing…")
+                        .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
+                        .contentTransition(.opacity)
                 }
-            } else if message.status == .failed, message.body.isEmpty {
-                Text("The Librarian could not answer. Try again.")
-                    .foregroundStyle(Ink.danger)
+                .animation(.default, value: message.steps.count)
+            } else if message.status == .failed {
+                Text(
+                    message.body.isEmpty
+                        ? "The Librarian could not answer." : "The Librarian could not finish this answer."
+                )
+                .font(.label)
+                .foregroundStyle(Ink.danger)
+                if canAskAgain {
+                    Button("Ask again") { Task { await librarian.chat.askAgain(message) } }
+                        .buttonStyle(PaleButton())
+                }
             } else if !message.isFinished {
                 Text("The rest of this answer comes when you are online.").font(.meta)
                     .foregroundStyle(Ink.inkMuted)
             }
             if !sources.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(sources) { source in
-                        NavigationLink(value: source.place) {
+                    ForEach(shownSources) { source in
+                        NavigationLink(value: source.target) {
                             SourceLabel(
                                 title: source.title, kind: source.isPage ? "Page" : "Item",
                                 symbol: source.isPage ? "book.closed" : "doc.text",
                                 note: source.note)
                         }
+                    }
+                    if shownSources.count < sources.count {
+                        Button("\(sources.count - shownSources.count) more sources") {
+                            withAnimation(.snappy) { showsAllSources = true }
+                        }
+                        .buttonStyle(QuietButton())
                     }
                 }
             }
@@ -254,10 +340,11 @@ private struct MessageView: View {
         }
     }
 
-    private var steps: some View {
-        ForEach(Array(message.steps.enumerated()), id: \.offset) { _, step in
-            Text(step).font(.meta).foregroundStyle(Ink.inkMuted)
-        }
+    /// Only the end of the conversation is taken up again.
+    private var canAskAgain: Bool {
+        let chat = librarian.chat
+        return !chat.isSending && chat.messages?.last?.id == message.id
+            && chat.question(of: message) != nil
     }
 
     /// An answer with sources can be kept as a page of the Encyclopedia.
@@ -285,6 +372,13 @@ private struct MessageView: View {
     }
 
     private var sources: [ChatSource] { ChatSource.of(message.citations) }
+
+    /// An answer that rests on many things names the first of them. One more is no longer than the
+    /// words that would hide it.
+    private var shownSources: [ChatSource] {
+        let all = sources
+        return showsAllSources || all.count <= 4 ? all : Array(all.prefix(3))
+    }
 }
 
 extension ChatMessage {
@@ -301,7 +395,15 @@ struct ChatSource: Identifiable, Equatable {
     var place: LibraryPlace
     var title: String
     var highlights: Int
+    /// The one highlight it cites, when it is one.
+    var highlight: String?
     var id: LibraryPlace { place }
+
+    /// What it opens: an item at the passage the answer rests on, when that is one passage.
+    var target: LibraryPlace {
+        guard case .item(let item, _) = place, let highlight else { return place }
+        return .item(item, at: highlight)
+    }
 
     var isPage: Bool { if case .page = place { true } else { false } }
     var note: String? {
@@ -316,10 +418,14 @@ struct ChatSource: Identifiable, Equatable {
             let count = citation.type == "highlight" ? 1 : 0
             if let at = found.firstIndex(where: { $0.place == place }) {
                 found[at].highlights += count
+                if count == 1 {
+                    found[at].highlight = found[at].highlights == 1 ? citation.id : nil
+                }
             } else {
                 found.append(
                     ChatSource(
-                        place: place, title: citation.title ?? "Untitled", highlights: count))
+                        place: place, title: citation.title ?? "Untitled", highlights: count,
+                        highlight: count == 1 ? citation.id : nil))
             }
         }
     }

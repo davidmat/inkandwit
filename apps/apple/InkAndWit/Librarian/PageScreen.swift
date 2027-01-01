@@ -57,6 +57,13 @@ private struct PageReader: View {
                 if phase == .active { await model.watch() }
             }
             .onChange(of: model.page, initial: true) { draw() }
+            // The Librarian answered a comment while the page was open.
+            .sensoryFeedback(.success, trigger: model.waiting.count) { before, now in now < before }
+            .onChange(of: model.waiting.count) { before, now in
+                guard now < before else { return }
+                let words: String = "The Librarian answered your comment."
+                AccessibilityNotification.Announcement(words).post()
+            }
             .onDisappear { page.quiet() }
     }
 
@@ -117,18 +124,37 @@ private struct PageReader: View {
             if !found.comments.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
                     let count = found.comments.count
-                    Button("\(count) \(count == 1 ? "comment" : "comments")") { sheet = .comments }
-                        .barSign()
+                    let isWaiting = !model.waiting.isEmpty
+                    // A number and a sign: in words it would read as a second Comment beside it.
+                    Button {
+                        sheet = .comments
+                    } label: {
+                        Label("\(count)", systemImage: isWaiting ? "ellipsis.bubble" : "text.bubble")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .barSign()
+                    .accessibilityLabel("\(count) \(count == 1 ? "comment" : "comments")")
+                    .accessibilityValue(isWaiting ? "Waiting for the Librarian" : "")
                 }
             }
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
-                Button {
-                    sheet = .comment(nil)
-                } label: {
-                    Text("Comment").onFill()
+                if let kept = found.mergedInto {
+                    // Nobody writes on this page any more: what it said goes on there.
+                    Button {
+                        led = .page(kept)
+                    } label: {
+                        Text("Open the merged page").onFill()
+                    }
+                    .prominentGlass()
+                } else {
+                    Button {
+                        sheet = .comment(nil)
+                    } label: {
+                        Text("Comment").onFill()
+                    }
+                    .prominentGlass()
                 }
-                .prominentGlass()
             }
         }
     }
@@ -162,9 +188,12 @@ private struct PageReader: View {
 /// The frame of each sheet over a page: its name, and the way to close it.
 private struct PageSheet<Content: View>: View {
     let title: String
+    /// Something typed in it is not sent or saved yet, which Close asks about first.
+    var isUnsaved = false
     @ViewBuilder let content: Content
 
     @Environment(\.dismiss) private var dismiss
+    @State private var asksToDiscard = false
 
     var body: some View {
         Form {
@@ -176,7 +205,16 @@ private struct PageSheet<Content: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                Button("Close", systemImage: "xmark", role: .close) {
+                    if isUnsaved { asksToDiscard = true } else { dismiss() }
+                }
+                .barSign()
+                .confirmationDialog(
+                    "What you wrote is not kept.", isPresented: $asksToDiscard,
+                    titleVisibility: .visible
+                ) {
+                    Button("Discard", role: .destructive) { dismiss() }
+                }
             }
         }
     }
@@ -353,6 +391,14 @@ private struct CommentChoice: Hashable {
     var mark: CommentMark?
     var words: String
 
+    /// What its field asks for.
+    var asks: String {
+        if kind == .question { return "What do you want to know?" }
+        if mark == .key { return "What makes it a key point?" }
+        if mark == .doubt { return "What makes you doubt it?" }
+        return "What should the Librarian know or change?"
+    }
+
     static let all = [
         CommentChoice(kind: .correction, words: "Correction"),
         CommentChoice(kind: .suggestion, words: "Suggestion"),
@@ -373,9 +419,10 @@ private struct CommentForm: View {
     @State private var isWhole = false
     @State private var isSending = false
     @State private var error: String?
+    @FocusState private var isTyping: Bool
 
     var body: some View {
-        PageSheet(title: "Comment") {
+        PageSheet(title: "Comment", isUnsaved: !trimmed.isEmpty) {
             if let passage, !isWhole {
                 Section {
                     QuoteView(words: passage.quote, isMarked: true)
@@ -387,10 +434,9 @@ private struct CommentForm: View {
                     ForEach(CommentChoice.all, id: \.self) { Text($0.words).tag($0) }
                 }
                 .pickerStyle(.menu)
-                TextField(
-                    "What should the Librarian know or change?", text: $words, axis: .vertical
-                )
-                .lineLimit(4...12)
+                TextField(choice.asks, text: $words, axis: .vertical)
+                    .lineLimit(4...12)
+                    .focused($isTyping)
             } footer: {
                 if let error {
                     Text(error).foregroundStyle(Ink.danger)
@@ -409,6 +455,7 @@ private struct CommentForm: View {
             }
         }
         .interactiveDismissDisabled(!trimmed.isEmpty)
+        .onAppear { isTyping = true }
     }
 
     private var trimmed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -472,15 +519,23 @@ private struct CommentThread: View {
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
             HStack(spacing: 8) {
                 TextField("Reply", text: $reply, axis: .vertical).lineLimit(1...5)
-                Button("Send") {
-                    act {
-                        try await model.reply(to: comment, trimmed)
-                        reply = ""
+                // As in Chat, there once there is something to send.
+                if !trimmed.isEmpty {
+                    Button {
+                        act {
+                            try await model.reply(to: comment, trimmed)
+                            reply = ""
+                        }
+                    } label: {
+                        Label("Send the reply", systemImage: "arrow.up.circle.fill")
+                            .labelStyle(.iconOnly)
+                            .font(.title2)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .tint(Ink.action.color)
                 }
-                .buttonStyle(QuietButton())
-                .disabled(trimmed.isEmpty)
-                .accessibilityLabel("Send the reply")
             }
         } header: {
             GroupName(said)
@@ -505,7 +560,8 @@ private struct CommentThread: View {
         let name =
             message.author == "librarian"
             ? "Librarian" : message.author == "owner" ? "You" : "Assistant"
-        return message.revision.map { "\(name) · revision \($0)" } ?? name
+        return [name, message.revision.map { "revision \($0)" }, age(of: message.createdAt)]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     private func move(_ move: CommentMove) -> some View {
@@ -556,7 +612,7 @@ private struct NoteForm: View {
     @State private var error: String?
 
     var body: some View {
-        PageSheet(title: "Your note") {
+        PageSheet(title: "Your note", isUnsaved: words != note?.body ?? "") {
             TextField("Your note", text: $words, axis: .vertical)
                 .lineLimit(4...12)
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }

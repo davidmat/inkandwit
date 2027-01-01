@@ -542,6 +542,17 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Recent changes"].waitForNonExistence(timeout: 15))
         app.buttons["Clear"].tap()
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+        // A kind that is chosen is named over its pages, with the way back.
+        app.buttons["Kind of page"].tap()
+        let concepts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Concept ('"))
+            .firstMatch
+        XCTAssert(concepts.waitForExistence(timeout: 15))
+        concepts.tap()
+        let all = app.buttons["All pages"]
+        XCTAssert(all.waitForExistence(timeout: 15))
+        picture("encyclopedia-kind", dark: false)
+        all.tap()
+        XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {
