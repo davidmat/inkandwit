@@ -35,6 +35,9 @@ export interface SharedFigures {
   bytes: number;
 }
 
+/** Sources one call of `removeAll` takes: a call counts against the caller's limit, a source does not. */
+export const SHARED_REMOVED_AT_ONCE = 1000;
+
 /**
  * Every argument is a kind, a hash or the work itself. `key` is the hash the work is kept under
  * and `source` the hash of the address or public id the content came from (`sharedKey`), so that
@@ -49,6 +52,8 @@ export interface SharedWorkApi {
   drop(kind: SharedKind, key: string): Promise<void>;
   /** Removes all that came from a source, and keeps it out from then on. Answers how many entries went. */
   remove(source: string): Promise<number>;
+  /** Removes many sources in one call, at most `SHARED_REMOVED_AT_ONCE`. Answers how many entries went. */
+  removeAll(sources: string[]): Promise<number>;
   /** Lets a removed source in again. */
   allow(source: string): Promise<void>;
   /** Whether a source was removed. */

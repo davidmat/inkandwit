@@ -6,7 +6,16 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { SharedFigures, SharedKind, SharedWorkApi } from "@library/schema";
 import { isSharedKey } from "@library/schema";
-import { allowSource, drop, figures, find, isRemoved, keep, removeSource } from "./store";
+import {
+  allowSource,
+  drop,
+  figures,
+  find,
+  isRemoved,
+  keep,
+  removeSource,
+  removeSources,
+} from "./store";
 
 export class SharedWorkService extends WorkerEntrypoint<Env> implements SharedWorkApi {
   find(kind: SharedKind, key: string, source: string): Promise<string | null> {
@@ -20,6 +29,9 @@ export class SharedWorkService extends WorkerEntrypoint<Env> implements SharedWo
   }
   remove(source: string): Promise<number> {
     return removeSource(this.env, source, Date.now());
+  }
+  removeAll(sources: string[]): Promise<number> {
+    return removeSources(this.env, sources, Date.now());
   }
   allow(source: string): Promise<void> {
     return allowSource(this.env.DB, source);

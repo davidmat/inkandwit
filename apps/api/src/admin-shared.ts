@@ -6,7 +6,7 @@
  * then did not make leaves a second record that says so. A record names the hash of the address,
  * as the Worker itself does, and never the address, which the admin typed (decision 800).
  */
-import type { Failed, PortalSharedWork } from "@library/schema";
+import { type Failed, type PortalSharedWork, SHARED_REMOVED_AT_ONCE } from "@library/schema";
 import { type Actor, auditRecord } from "./admin-audit";
 import { sharedSource, sharedWork } from "./shared-work";
 
@@ -95,7 +95,12 @@ export async function repeatSharedRemovals(
     after: { removed: results.length },
   }).run();
   try {
-    for (const { source } of results) await api.remove(source);
+    // Many in one call: a call for each would meet the limit on what one request may ask, and
+    // asking again would stop at the same place.
+    for (let from = 0; from < results.length; from += SHARED_REMOVED_AT_ONCE)
+      await api.removeAll(
+        results.slice(from, from + SHARED_REMOVED_AT_ONCE).map(({ source }) => source),
+      );
     return { told: results.length };
   } catch (error) {
     // Those told so far stay removed, and asking again begins from the first.

@@ -966,6 +966,8 @@ describe("the audit log", () => {
     useSharedWork(anew);
     const answer = await api.repeatSharedRemovals(token);
     expect(answer).toEqual({ told: anew.gone.size });
+    // All in one call, however many: a call for each would meet the limit of one request.
+    expect(anew.calls.filter(([name]) => name === "removeAll")).toHaveLength(1);
     expect(await anew.removed(await source(gone))).toBe(true);
     expect(await anew.removed(await source(back))).toBe(false);
     expect(

@@ -55,6 +55,12 @@ export class StandInShared implements SharedWorkApi {
     this.#call("allow", null, source);
     this.gone.delete(source);
   }
+  async removeAll(sources: string[]): Promise<number> {
+    this.#call("removeAll", null, sources.join());
+    let gone = 0;
+    for (const source of sources) gone += await this.remove(source);
+    return gone;
+  }
   async removed(source: string): Promise<boolean> {
     if (this.away) throw new Error("the shared work Worker is away");
     return this.gone.has(source);

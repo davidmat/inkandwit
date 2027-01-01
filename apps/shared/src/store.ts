@@ -8,6 +8,7 @@ import {
   isSharedKey,
   SHARED_KINDS,
   SHARED_MAX_BYTES,
+  SHARED_REMOVED_AT_ONCE,
   type SharedFigures,
   type SharedKind,
   WORK_KEPT_MS,
@@ -148,18 +149,30 @@ export async function drop(store: Store, kind: SharedKind, key: string): Promise
 }
 
 /** Removes all that came from a source and keeps it out from then on. */
-export async function removeSource(store: Store, source: string, at: number): Promise<number> {
-  if (!isSharedKey(source)) return 0;
-  // Marked first, so nothing of the source is kept or given while its entries go.
-  await store.DB.prepare("INSERT INTO removed (source, at) VALUES (?1, ?2) ON CONFLICT DO NOTHING")
-    .bind(source, at)
+export function removeSource(store: Store, source: string, at: number): Promise<number> {
+  return removeSources(store, [source], at);
+}
+
+/** The same for many sources, in as many statements as for one while little is kept for them. */
+export async function removeSources(store: Store, sources: string[], at: number): Promise<number> {
+  const list = sources.filter(isSharedKey);
+  if (!list.length) return 0;
+  if (list.length > SHARED_REMOVED_AT_ONCE) throw new Error("too many sources in one call");
+  const given = JSON.stringify(list);
+  // Marked first, so nothing of a source is kept or given while its entries go.
+  await store.DB.prepare(
+    `INSERT INTO removed (source, at) SELECT value, ?2 FROM json_each(?1) WHERE true
+     ON CONFLICT DO NOTHING`,
+  )
+    .bind(given, at)
     .run();
   let gone = 0;
   for (;;) {
     const { results } = await store.DB.prepare(
-      "SELECT kind, key FROM sources WHERE source = ?1 LIMIT ?2",
+      `SELECT DISTINCT s.kind, s.key FROM json_each(?1) j CROSS JOIN sources s ON s.source = j.value
+       LIMIT ?2`,
     )
-      .bind(source, GO_AT_ONCE)
+      .bind(given, GO_AT_ONCE)
       .all<{ kind: SharedKind; key: string }>();
     if (!results.length) return gone;
     await go(store, results);
