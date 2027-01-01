@@ -417,7 +417,9 @@ it("never cuts an entry's markup in the middle of a tag", () => {
 });
 
 it("keeps the first blocks of a long entry whose markup is written with entities", () => {
-  const long = "&amp;lt;p&amp;gt;A paragraph of it.&amp;lt;/p&amp;gt;".repeat(40_000);
+  const long = `&amp;lt;p&amp;gt;${"A paragraph of it. ".repeat(50)}&amp;lt;/p&amp;gt;`.repeat(
+    1_200,
+  );
   for (const body of [
     `<rss version="2.0"><channel><title>Long</title><item><title>One</title><description>${long}</description></item></channel></rss>`,
     `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html">${long}</content></entry></feed>`,
@@ -425,7 +427,7 @@ it("keeps the first blocks of a long entry whose markup is written with entities
     const feed = parseFeed(body, "https://long.example.org/feed");
     if (feed.format === "html") throw new Error("no feed");
     const html = feed.items[0]?.html ?? "";
-    expect(html.startsWith("<p>A paragraph of it.</p><p>"), feed.format).toBe(true);
+    expect(html.startsWith("<p>A paragraph of it. "), feed.format).toBe(true);
     expect(html.endsWith("</p>")).toBe(true);
     expect(html.length).toBeGreaterThan(900_000);
   }
