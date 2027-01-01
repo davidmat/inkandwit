@@ -401,6 +401,7 @@ describe("a feed that is made to be slow (#1150)", () => {
   const many = (text: string) => text.repeat(Math.ceil(MANY / text.length));
   const rss = (items: string) =>
     `<rss version="2.0"><channel><title>Slow</title>${items}</channel></rss>`;
+  const atom = (entries: string) => `<feed xmlns="http://www.w3.org/2005/Atom">${entries}</feed>`;
   const entry = (fields: string) => rss(`<item><title>One</title>${fields}</item>`);
   const cdata = (text: string) => `<![CDATA[${text}]]>`;
 
@@ -414,12 +415,14 @@ describe("a feed that is made to be slow (#1150)", () => {
     ["an endless address", entry(`<author>${cdata(many("a@"))}</author>`)],
     ["entries never closed", rss(many("<item><title>One"))],
     ["elements never closed", entry(many("<b>"))],
+    ["Atom entries never closed", atom(many("<entry><title>One</title><content>One"))],
+    ["Atom markup never closed", atom(many('<entry><content type="html">One &lt;b '))],
   ])("reads %s in the time its length asks for", (_name, body) => {
     const started = performance.now();
     const feed = parseFeed(body, "https://slow.example.org/feed");
     // Some tens of milliseconds here; what grew with the square of it took minutes.
     expect(performance.now() - started).toBeLessThan(4000);
-    expect(feed.format).toBe("rss");
+    expect(feed.format).toBe(body.startsWith("<rss") ? "rss" : "atom");
   });
 
   it("takes out what is never shown, and keeps what a missing closing leaves", () => {

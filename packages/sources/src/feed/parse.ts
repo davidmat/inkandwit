@@ -449,10 +449,10 @@ function atomHtml(element: XmlElement, base: string): string | null {
     return markup(inner.replace(/<(\/?)xhtml:/g, "<$1"), base);
   }
   if (type === "text" || type === "text/plain") {
-    const plain = tidy(decodeLeftovers(element.textContent ?? ""));
+    const plain = tidy(decodeLeftovers(text(element) ?? ""));
     return plain ? textToHtml(plain) : null;
   }
-  return markup(bounded(element.textContent), base);
+  return markup(bounded(text(element)), base);
 }
 
 /** An Atom text construct as plain text: `html` content is markup to strip, `xhtml` is elements. */
@@ -461,8 +461,8 @@ function atomText(element: XmlElement | null): string | null {
   const type = element.getAttribute("type")?.toLowerCase() ?? "text";
   const value =
     type === "xhtml" || type === "text" || type === "text/plain"
-      ? decodeLeftovers(element.textContent ?? "")
-      : htmlToText(decodeLeftovers(bounded(element.textContent) ?? ""));
+      ? decodeLeftovers(text(element) ?? "")
+      : htmlToText(decodeLeftovers(bounded(text(element)) ?? ""));
   return tidy(value) || null;
 }
 
@@ -691,7 +691,7 @@ function text(element: XmlElement | null): string | null {
   for (let node = ahead.pop(); node; node = ahead.pop()) {
     if (node.nodeType === TEXT || node.nodeType === CDATA) read += node.textContent ?? "";
     else if (node.nodeType === ELEMENT) {
-      if (node.tagName?.toLowerCase() === "item") break;
+      if (/^(?:item|(?:atom:)?entry)$/i.test(node.tagName ?? "")) break;
       for (const inside of [...(node.childNodes ?? [])].reverse()) ahead.push(inside);
     }
   }
