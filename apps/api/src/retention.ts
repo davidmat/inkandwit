@@ -21,6 +21,7 @@
  */
 import type { SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
+import { CONNECTION_KEPT_DAYS } from "./assistant-connections";
 import { erased, wordsAbout } from "./forget";
 import { addStored } from "./storage";
 import { registerOf } from "./store/database";
@@ -86,11 +87,18 @@ export const KEPT: Record<string, Kept> = {
   auth_challenges: { how: EXPIRY, what: "A sign-in under way (5 minutes)" },
   sign_in_flows: { how: EXPIRY, what: "A round trip to Google under way (10 minutes)" },
   assistant_sign_ins: { how: EXPIRY, what: "Connecting an assistant, under way (10 minutes)" },
+  assistant_connections: {
+    how: `Until ${CONNECTION_KEPT_DAYS} days after its last use, or after it was disconnected; at most as long as the account`,
+    what: "An assistant connected to the account: the name it gave, and when it connected and was last used",
+  },
   extension_sign_ins: {
     how: EXPIRY,
     what: "Connecting the extension or the iPhone app, under way (2 minutes)",
   },
-  bench_sign_ins: { how: EXPIRY, what: "The admin's way into the test bench (2 minutes)" },
+  bench_sign_ins: {
+    how: EXPIRY,
+    what: "The admin's way into the test bench (2 minutes), then the 12 hours it is open",
+  },
   admin_sign_ins: { how: EXPIRY, what: "The admin's way into the portal (2 minutes)" },
   admin_sessions: { how: "12 hours", what: "The admin's session in the portal" },
   email_confirmations: { how: "A day", what: "A link that confirms an e-mail address" },
@@ -352,6 +360,12 @@ const BY_AGE: { table: string; column: string; days: number; count: "leftovers" 
     "admin_sessions",
   ].map((table) => ({ table, column: "expires_at", days: 0, count: "leftovers" as const })),
   { table: "email_confirmations", column: "created_at", days: 1, count: "leftovers" },
+  {
+    table: "assistant_connections",
+    column: "last_used_at",
+    days: CONNECTION_KEPT_DAYS,
+    count: "leftovers",
+  },
   { table: "idempotency_keys", column: "created_at", days: 7, count: "leftovers" },
   { table: "x_compliance_jobs", column: "created_at", days: 30, count: "leftovers" },
   { table: "dead_letters", column: "created_at", days: 30, count: "leftovers" },

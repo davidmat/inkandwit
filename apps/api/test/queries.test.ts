@@ -247,7 +247,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "auth.ts: DELETE FROM sessions WHERE token_hash = ? #86e3fd40": "secret",
   "auth.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'web' #756f01c9": "secret",
   "bench-service.ts: DELETE FROM bench_sign_ins WHERE expires_at < ? #70eff7dd": "secret",
-  "bench-service.ts: UPDATE bench_sign_ins SET used_at = ? WHERE ticket_hash = ? AND state_hash = ? AND expires #1aa003cd":
+  "bench-service.ts: UPDATE bench_sign_ins SET used_at = ?, expires_at = ? WHERE ticket_hash = ? AND state_hash #5ab4209f":
     "secret",
   "cards.ts: EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ? #024db7d0":
     "part",

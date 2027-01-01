@@ -221,6 +221,8 @@ describe("every library stays private", () => {
     "askDataRequest",
     "extensionConnections",
     "disconnectExtension",
+    "assistantConnections",
+    "disconnectAssistant",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has
@@ -502,6 +504,7 @@ describe("every library stays private", () => {
       "constructor",
       "signIn",
       "userActive",
+      "connectionEnded",
       "userGone",
       "fetch",
       "actions",

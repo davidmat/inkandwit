@@ -3,6 +3,7 @@ import { unwrap } from "@library/api-client";
 import {
   AccountEmail,
   type AskDataRequest,
+  AssistantConnections,
   DataRequest,
   DataRequestList,
   EmailConfirmed,
@@ -74,6 +75,10 @@ export interface MembershipApi {
   extensionConnections(): Promise<ExtensionConnections>;
   /** Disconnects one of them: its session ends. Answers the ones left. */
   disconnectExtension(id: string): Promise<ExtensionConnections>;
+  /** The assistants connected to the account (decision 1493). */
+  assistantConnections(): Promise<AssistantConnections>;
+  /** Disconnects one: its next call is refused. Answers with the ones left. */
+  disconnectAssistant(id: string): Promise<AssistantConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -171,6 +176,14 @@ export const membershipApi = ({ client, id, baseUrl, webauthn }: Core): Membersh
   },
   async extensionConnections() {
     return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+  },
+  async assistantConnections() {
+    return AssistantConnections.parse(await unwrap(client.GET("/membership/assistants")));
+  },
+  async disconnectAssistant(connectionId) {
+    return AssistantConnections.parse(
+      await unwrap(client.DELETE("/membership/assistants/{id}", id(connectionId))),
+    );
   },
   async disconnectExtension(connectionId) {
     return ExtensionConnections.parse(

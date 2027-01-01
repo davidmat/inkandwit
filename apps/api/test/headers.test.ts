@@ -37,4 +37,23 @@ describe("the API's security headers", () => {
     expect(policy).toContain("frame-ancestors 'none'");
     expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
+
+  it("let a browser keep the leave it asked for before a change (#805)", async () => {
+    const ask = (origin: string) =>
+      call("/notes", {
+        method: "OPTIONS",
+        headers: {
+          Origin: origin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type,idempotency-key",
+        },
+      });
+    const given = await ask(env.WEB_ORIGIN);
+    expect(given.status).toBe(204);
+    expect(given.headers.get("Access-Control-Allow-Origin")).toBe(env.WEB_ORIGIN);
+    expect(given.headers.get("Access-Control-Max-Age")).toBe("7200");
+    // Another site is given no leave, however long that is kept.
+    const refused = await ask("https://elsewhere.example");
+    expect(refused.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
 });

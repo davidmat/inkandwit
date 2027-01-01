@@ -78,6 +78,7 @@ import {
   tryWebSearch,
 } from "./admin";
 import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import { adminAtTheDoor, STATE } from "./admin-door";
 import {
   changeFeed,
   NO_FEED,
@@ -115,54 +116,21 @@ import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
-/** How old the session's passkey check may be when the portal is opened. */
-export const PASSKEY_FRESH_MS = 5 * 60_000;
 /** How long a portal sign-in ticket lasts: one redirect. */
 export const ADMIN_TICKET_TTL_MS = 2 * 60_000;
 /** How long a portal session lasts, whatever is done in it. */
 export const ADMIN_SESSION_TTL_MS = 12 * 3600_000;
 
-const STATE = /^[A-Za-z0-9_-]{16,128}$/;
 const REFUSED: Refused = { refused: true };
 
 /**
- * `GET /admin-sign-in?state=<the portal's state>`. Signed out: to the web app's sign-in, which
- * comes back here. Not an admin: 403. An admin whose passkey check is older than five minutes, or
- * who never made one in this session: to the web app's `/confirm`, which asks for the passkey and
- * comes back here. Otherwise: to the portal's `/auth` with a ticket.
- *
- * Only for a person going to a page: a browser says what a request is for, and a picture, a frame
- * or a script's fetch is never given a ticket.
+ * `GET /admin-sign-in?state=<the portal's state>`: to the portal's `/auth` with a ticket, for an
+ * admin `adminAtTheDoor` lets through.
  */
 export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
-  const state = c.req.query("state") ?? "";
-  const [mode, dest] = [c.req.header("Sec-Fetch-Mode"), c.req.header("Sec-Fetch-Dest")];
-  const page = (mode ?? "navigate") === "navigate" && (dest ?? "document") === "document";
-  if (!STATE.test(state) || !page) return c.text("This is not a sign-in to the admin portal.", 400);
-  c.header("Cache-Control", "no-store");
-  c.header("Referrer-Policy", "no-referrer");
-  const token = getCookie(c, SESSION_COOKIE);
+  const door = await adminAtTheDoor(c, "the admin portal");
+  if (door instanceof Response) return door;
   const at = now();
-  // Read from the database each time: a session cached by this instance says nothing of its
-  // passkey check, and this door should not open on a session that ended a moment ago.
-  const session = token
-    ? await c.env.DB.prepare(
-        `SELECT u.id, u.admin, s.passkey_at FROM sessions s
-         JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
-         WHERE s.token_hash = ? AND s.client = 'web' AND s.expires_at > ?`,
-      )
-        .bind(await sha256Hex(token), at)
-        .first<{ id: string; admin: number; passkey_at: number | null }>()
-    : null;
-  const back = (path: string) => {
-    const to = new URL(path, c.env.WEB_ORIGIN);
-    to.searchParams.set("continue", c.req.url);
-    return c.redirect(to.href, 302);
-  };
-  if (!session) return back("/");
-  if (session.admin !== 1) return c.text("Only an admin can open the admin portal.", 403);
-  if (session.passkey_at === null || at - session.passkey_at > PASSKEY_FRESH_MS)
-    return back("/confirm");
   const ticket = randomToken();
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM admin_sign_ins WHERE expires_at < ?").bind(at),
@@ -170,15 +138,15 @@ export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
       "INSERT INTO admin_sign_ins (ticket_hash, admin_id, state_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
     ).bind(
       await sha256Hex(ticket),
-      session.id,
-      await sha256Hex(state),
+      door.adminId,
+      await sha256Hex(door.state),
       at + ADMIN_TICKET_TTL_MS,
       at,
     ),
   ]);
   const target = new URL("/auth", c.env.ADMIN_ORIGIN);
   target.searchParams.set("ticket", ticket);
-  target.searchParams.set("state", state);
+  target.searchParams.set("state", door.state);
   return c.redirect(target.href, 302);
 }
 

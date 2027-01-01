@@ -448,6 +448,8 @@ describe("the assistant's library", () => {
         "signIn",
         "tag",
         "userActive",
+        // The account's side of a grant (decision 1493).
+        "connectionEnded",
         "userGone",
         // Milestone 12: the Encyclopedia, Acquisitions and Feeds.
         "readPage",

@@ -30,6 +30,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { noteSeen } from "./agent/idle";
+import { endWhatWasOpened } from "./assistant-connections";
 import { extensionMay, NOT_FOR_EXTENSION } from "./extension-routes";
 import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
@@ -447,7 +448,19 @@ auth.post("/register/verify", async (c) => {
          AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)`,
     ).bind(challenge.user_id, credential.id);
     try {
-      [added] = await c.env.DB.batch(existing.recovery === 1 ? [add, signOut] : [add]);
+      [added] = await c.env.DB.batch(
+        existing.recovery === 1
+          ? [
+              add,
+              signOut,
+              // And what those devices opened elsewhere, its assistants among them (decision 1493).
+              ...endWhatWasOpened(c.env.DB, challenge.user_id, at, {
+                sql: "EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)",
+                binds: [credential.id],
+              }),
+            ]
+          : [add],
+      );
     } catch (error) {
       await release();
       if (!registeredAlready(error)) throw error;
