@@ -61,7 +61,7 @@ A page a member saved can hold words meant for the assistant that reads it. What
 
 ### The extension
 
-It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens the routes the extension uses and no other (`EXTENSION_ROUTES` in `apps/api/src/extension-routes.ts`; `extension-sign-in.test.ts` holds the list to the extension's client). A page is sent without the site's own scripts, comments and what stands in its form fields (`serialise.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
 ### The iPhone app
 

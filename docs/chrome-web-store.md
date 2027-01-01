@@ -93,7 +93,7 @@ The manifest names no site, so the dashboard shows no **Host permission justific
 
 | Category | Collected | What and why |
 |---|---|---|
-| Website content | Yes | The text, images and address of the pages the user saves, and the passages they highlight, sent to their own Ink & Wit library. |
+| Website content | Yes | The text, images and address of the pages the user saves, and the passages they highlight, sent to their own Ink & Wit library. A page is sent without the site's own scripts and without what stands in its form fields. |
 | Web history | No | The addresses of visited pages are compared on the user's computer and never sent. |
 | Authentication information | Yes | A session token for the user's own Ink & Wit library, made when they connect the extension. It is kept in the extension's storage on their computer and sent only to the Ink & Wit API. The extension never sees a password or a passkey. |
 | Personally identifiable information, health, financial, personal communications, location, user activity | No | |

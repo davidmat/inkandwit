@@ -9,12 +9,16 @@
  * with a parameter means Alice owns a thing of that kind (`OWNED`), and for a route with a body
  * means a body that points at Alice's things (`BODIES`).
  */
+import { env } from "cloudflare:test";
 import { ExtensionSession, Me, SaveResponse } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
+import { APP_TOKEN } from "../src/auth";
+import { EXTENSION_ROUTES } from "../src/extension-routes";
 import { useLinkWeb } from "../src/link-check";
 import type { PipelineMessage } from "../src/pipeline";
+import { randomToken, sha256Hex } from "../src/util";
 import { newVapidKey } from "../src/web-push";
 import { BODIES, QUERIES } from "./bodies";
 import {
@@ -200,9 +204,10 @@ describe("every library stays private", () => {
   /**
    * What only the web app's own session may do (`webSession` in index.ts): change the account's
    * address or its ways to sign in, close it, send an invitation, download the whole library, or
-   * see and end its extensions' sessions. The extension's session is
+   * see and end its extensions' sessions. The iPhone app's session is
    * answered 403 there before anything is looked up, for its own account too, so that answer says
-   * nothing about anyone's things.
+   * nothing about anyone's things. The extension's session is answered so at every route the
+   * extension does not use (decision 1480).
    */
   const WEB_APP_ONLY = [
     "leaveMembership",
@@ -244,7 +249,11 @@ describe("every library stays private", () => {
     expect(Me.parse(await (await call("/me", door)).json()).id).toBe(carol.id);
 
     const before = await everythingOf(alice.id);
-    expect(await reach(door, WEB_APP_ONLY)).toEqual([]);
+    const open = new Set<string>(EXTENSION_ROUTES);
+    const shut = personal
+      .filter((o) => !open.has(`${o.method.toUpperCase()} ${o.path.replace(/\{(\w+)\}/g, ":$1")}`))
+      .map((o) => o.id as string);
+    expect(await reach(door, shut)).toEqual([]);
     expect(await everythingOf(alice.id), "nothing of Alice's changed").toEqual(before);
     await expectNothingOfAlice(carol.id);
 
@@ -259,6 +268,22 @@ describe("every library stays private", () => {
     expect((await call(`/items/${id}`, { cookie: alice.cookie })).status).toBe(404);
     await settleBackground();
     queued.length = 0;
+  });
+
+  it("another member's iPhone app reaches nothing of Alice's through any route", async () => {
+    const dora = await createUser("Dora");
+    const token = `${APP_TOKEN}${randomToken()}`;
+    await env.DB.prepare(
+      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at) VALUES (?, ?, 'app', ?, ?)",
+    )
+      .bind(await sha256Hex(token), dora.id, Date.now(), Date.now() + 3600_000)
+      .run();
+    const door = { headers: { Authorization: `Bearer ${token}` } };
+    expect(Me.parse(await (await call("/me", door)).json()).id).toBe(dora.id);
+    const before = await everythingOf(alice.id);
+    expect(await reach(door, WEB_APP_ONLY)).toEqual([]);
+    expect(await everythingOf(alice.id), "nothing of Alice's changed").toEqual(before);
+    await expectNothingOfAlice(dora.id);
   });
 
   /** Bob's own library holds no id of Alice's, and the canary only where Bob typed it himself. */

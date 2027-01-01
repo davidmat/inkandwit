@@ -30,6 +30,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { noteSeen } from "./agent/idle";
+import { extensionMay, NOT_FOR_EXTENSION } from "./extension-routes";
 import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
@@ -711,6 +712,9 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     ? await sessionUser(c.env.DB, token, sessionClient(token))
     : await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ error: "sign in first" }, 401);
+  // Not 401: the extension would take that for the end of its session, and forget it.
+  if (token && sessionClient(token) === "extension" && !extensionMay(c.req.method, c.req.path))
+    return c.json({ error: NOT_FOR_EXTENSION }, 403);
   // The outbox names the account a change was made in (decision 526): a session that now belongs
   // to someone else is treated as no session, so the change waits for its own user.
   const expected = c.req.header(EXPECTED_USER);
