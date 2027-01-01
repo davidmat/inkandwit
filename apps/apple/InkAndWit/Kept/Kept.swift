@@ -701,9 +701,11 @@ final class Kept {
 
     /// The newest first. Of the unread ones, `beside` stay in the list once they were read.
     func entries(
-        _ scope: Scope, unread: Bool = false, beside: [String] = [], limit: Int
+        _ scope: Scope, unread: Bool = false, saved: Bool = false, beside: [String] = [],
+        limit: Int
     ) -> [Entry] {
         var (which, values) = inside(scope)
+        if saved { which += " AND json_extract(CAST(json AS TEXT), '$.state') = 'saved'" }
         if unread {
             which += " AND (unread = 1 OR id IN (SELECT value FROM json_each(?)))"
             let list = (try? Self.json(beside)).map { String(decoding: $0, as: UTF8.self) }

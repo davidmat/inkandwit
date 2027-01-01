@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What an action says after it was done, with a way back where there is one (decision 827).
 struct Notice: Identifiable {
-    /// What it says went well, or did not: the phone is felt to say it too (`feels`).
+    /// What it says went well, or did not: the phone is felt to say it too (`NoticeBar`).
     enum Kind { case done, failed }
 
     let id = UUID()

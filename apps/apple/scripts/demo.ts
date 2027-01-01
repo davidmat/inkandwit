@@ -287,6 +287,7 @@ export const DEMO = {
     ...entryTexts,
     "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,
     "/sources/discover": F.DISCOVERY,
+    "/sources/make": F.MADE,
     "/bulletin": { cards: [...F.CARDS, F.QUOTED_CARD], next: null } satisfies CardList,
     "/bulletin?history=true": { cards: F.PAST_CARDS, next: null } satisfies CardList,
     "/chat": { messages: F.CHAT, keepDays: 7 } satisfies ChatHistory,

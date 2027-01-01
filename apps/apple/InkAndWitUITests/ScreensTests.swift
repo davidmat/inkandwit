@@ -311,6 +311,47 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "You have read everything").waitForExistence(timeout: 15))
     }
 
+    func testASourceIsSetUpAndAFeedIsMade() {
+        let app = open(["-place", "periodicals", "-sources", "YES"])
+        let settings = app.buttons["Settings of Quanta Magazine"]
+        XCTAssert(settings.waitForExistence(timeout: 60))
+        settings.tap()
+        let name = app.textFields["Name"]
+        XCTAssert(name.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "there is nothing to save yet")
+        picture("source-settings", dark: false)
+        name.tap()
+        name.typeText("Quanta")
+        app.buttons["Save"].tap()
+        let renamed = app.buttons["Settings of Quanta"]
+        XCTAssert(renamed.waitForExistence(timeout: 15), "the new name is not in the list")
+        // The rest of the row still chooses the source.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Quanta, '")).firstMatch.tap()
+        let which = app.buttons["Sources: Quanta"]
+        XCTAssert(which.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("feeds-source", dark: false)
+        app.segmentedControls.buttons["Saved"].tap()
+        XCTAssert(text(app, "Nothing saved yet").waitForExistence(timeout: 15))
+        picture("feeds-saved", dark: false)
+        app.terminate()
+
+        let none = open(
+            ["-place", "periodicals", "-sources", "YES", "-subscribe", "no-feed.example.org"])
+        let add = none.buttons["Subscribe"].firstMatch
+        XCTAssert(add.waitForExistence(timeout: 60))
+        add.tap()
+        let make = none.buttons["Make a feed from this page"]
+        XCTAssert(make.waitForExistence(timeout: 30))
+        picture("subscribe-none", dark: false)
+        make.tap()
+        let made = none.buttons["Subscribe to Notes from the engineering team"]
+        XCTAssert(made.waitForExistence(timeout: 30))
+        made.tap()
+        // It was the only one, so the sheet closes and says so.
+        XCTAssert(text(none, "Subscribed to Notes from").waitForExistence(timeout: 15))
+    }
+
     func testTheNextEntryIsAPullAway() {
         let app = open(["-place", "periodicals"])
         let title = "Mathematicians find a new kind of tiling"

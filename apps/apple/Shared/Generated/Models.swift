@@ -654,6 +654,14 @@ nonisolated struct HighlightKind: RawRepresentable, Codable, Hashable, Sendable 
     }
 }
 
+nonisolated struct ImportedSource: Codable, Hashable, Sendable {
+    var address: String
+    var title: String?
+    var outcome: String
+    var reason: String?
+    var sourceId: String?
+}
+
 nonisolated struct Item: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var type: ItemType
@@ -1308,6 +1316,10 @@ nonisolated struct SourceField: Codable, Hashable, Sendable {
     var required: Bool
     var placeholder: String?
     var help: String?
+}
+
+nonisolated struct SourceImport: Codable, Hashable, Sendable {
+    var sources: [ImportedSource]
 }
 
 nonisolated struct SourceRefType: RawRepresentable, Codable, Hashable, Sendable {
