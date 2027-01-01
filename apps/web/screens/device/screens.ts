@@ -102,7 +102,10 @@ export const deviceScreens: Screen[] = [
       await page.evaluate(() => localStorage.setItem("screens.outbox", "1"));
       await page.evaluate(FILL_OUTBOX);
       await page.reload();
-      await page.getByText(/2 changes wait to be sent from this device/).waitFor();
+      await page
+        .locator(".sign-in")
+        .getByText(/2 changes wait to be sent from this device/)
+        .waitFor();
     },
   },
   {
