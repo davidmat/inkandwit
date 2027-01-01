@@ -61,7 +61,7 @@ export interface KeptBackup {
 
 export interface KeptRestore {
   id: string;
-  kind: "test" | "member" | "database" | "files";
+  kind: "test" | "member" | "database" | "files" | "register";
   backup: string | null;
   startedAt: number;
   finishedAt: number | null;
