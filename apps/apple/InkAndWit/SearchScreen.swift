@@ -14,7 +14,7 @@ struct SearchScreen: View {
             let found = model.shown(app.library)
             List {
                 if model.ask.isNarrowed {
-                    NarrowedRow(to: model.ask.narrowedTo) { model.ask = model.ask.wide }
+                    NarrowedRow(words: "Filtered by: \(model.ask.narrowedTo.joined(separator: ", "))") { model.ask = model.ask.wide }
                 }
                 ForEach(model.offers) { offer($0) }
                 if !model.ask.isAsked, !model.ask.isNarrowed, !model.recent.isEmpty { earlier }
@@ -271,12 +271,12 @@ func marked(_ text: String, _ asked: String) -> AttributedString {
 
 /// The first row of a list that is held to something, with what it is held to and the way back.
 struct NarrowedRow: View {
-    let to: [String]
+    let words: String
     let clear: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Filtered by: \(to.joined(separator: ", "))")
+            Text(words)
                 .font(.meta).foregroundStyle(Ink.inkMuted)
             Spacer(minLength: 8)
             Button("Clear") { withAnimation { clear() } }

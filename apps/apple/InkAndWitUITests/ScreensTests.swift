@@ -304,6 +304,7 @@ final class ScreensTests: XCTestCase {
         picture("read", dark: false)
         view("Unread").tap()
 
+        app.buttons["List options"].tap()
         app.buttons["Select"].tap()
         XCTAssert(app.buttons["Select all"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.tabBars.firstMatch.isHittable, "the tab bar covers what is done with them")
@@ -320,7 +321,7 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Marked 2 items as read.").waitForExistence(timeout: 15))
         view("Read").tap()
         for name in names { XCTAssert(text(app, name).waitForExistence(timeout: 15), name) }
-        XCTAssert(app.buttons["Select"].exists, "still selecting")
+        XCTAssert(app.buttons["List options"].exists, "still selecting")
 
         // The way back is the same swipe.
         let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", read)).firstMatch
@@ -1019,6 +1020,29 @@ final class ScreensTests: XCTestCase {
         app.buttons["Reference"].firstMatch.tap()
         app.buttons["Save 3 links"].tap()
         XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
+    }
+
+    /// A list of one kind, the oldest first, and back to all of it (#721).
+    func testAListIsHeldToOneKind() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["List options"].tap()
+        XCTAssert(app.buttons["Oldest first"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("reading-options", dark: false)
+        app.buttons["Oldest first"].tap()
+        XCTAssert(text(app, "Oldest first").waitForExistence(timeout: 15))
+        app.buttons["List options"].tap()
+        let kind = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kind'")).firstMatch
+        XCTAssert(kind.waitForExistence(timeout: 15))
+        kind.tap()
+        app.buttons["Videos"].tap()
+        XCTAssert(text(app, "Filtered by: Videos · Oldest first").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Up next"].exists, "what is up next is of every kind")
+        sleep(1)
+        picture("reading-filtered", dark: false)
+        app.buttons["Clear the filter"].tap()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
     }
 
     /// A search held to a Topic and to one kind of result, which its list says (#720).
