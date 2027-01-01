@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { JOB_NAMES } from "@library/schema";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   countFaults,
   FAULT_DAYS,
@@ -11,6 +12,7 @@ import {
 } from "../src/faults";
 import { health, troubles } from "../src/health";
 import worker from "../src/index";
+import { useStores } from "../src/stores";
 
 const HOUR = 3600_000;
 const now = Date.now();
@@ -265,7 +267,80 @@ describe("whether all is well", () => {
     ]);
   });
 
-  it("counts the errors of the last hour, not those before it", async () => {
+  const MINUTE = 60_000;
+  const TICK = 15 * MINUTE;
+
+  it("names a step that never ends, as one that fails (#836)", async () => {
+    // Four ticks; the newest may still be at work.
+    for (let tick = 0; tick < 4; tick++)
+      for (const [n, name] of JOB_NAMES.entries()) {
+        const ago = tick * TICK + 5 * MINUTE - n;
+        if (n < 2) await job(name, "ok", ago);
+        if (n === 2) await job(name, "running", ago);
+      }
+    const first = await troubles(env, now);
+    expect(first.filter((t) => t.what === "step")).toEqual([]);
+    // Once the third of them is lost, the step has failed three times.
+    await job("librarian", "running", 4 * TICK);
+    expect(await troubles(env, now)).toEqual([{ what: "step", step: "librarian" }]);
+  });
+
+  it("names the steps that are never reached, and none that was slow once", async () => {
+    await job("retention", "ok", 26 * HOUR);
+    // Slow once: one tick without it, and a good run since.
+    await job("push", "ok", 24 * HOUR);
+    await job("push", "running", 90 * MINUTE);
+    await job("push", "ok", 5 * MINUTE);
+    // New: it has no run yet, and may come with the next tick.
+    for (let ago = 25 * HOUR; ago > 0; ago -= TICK) await job("stalled", "ok", ago);
+    expect(await troubles(env, now)).toEqual([{ what: "step", step: "retention" }]);
+  });
+
+  it("names no step for the time in which the whole schedule stood still", async () => {
+    await job("stalled", "ok", 10 * HOUR);
+    await job("retention", "ok", 10 * HOUR);
+    for (const ago of [40, 25, 10]) await job("stalled", "ok", ago * MINUTE);
+    expect(await troubles(env, now)).toEqual([]);
+  });
+
+  it("names files that were lost until everybody's were put back", async () => {
+    await env.KEEPER.prepare(
+      "INSERT INTO backups (id, started_at, finished_at, files_gone, files_lost) VALUES ('lost', ?, ?, 9, 2)",
+    )
+      .bind(now - 3 * HOUR, now - 3 * HOUR)
+      .run();
+    await backup(HOUR);
+    expect(await troubles(env, now)).toEqual([{ what: "files" }]);
+    expect((await health(env, now)).backups[1]).toMatchObject({ filesGone: 9, filesLost: 2 });
+    const restored = (member: string | null, ago: number) =>
+      env.KEEPER.prepare(
+        "INSERT INTO restores (id, kind, member, started_at, finished_at) VALUES (?, 'files', ?, ?, ?)",
+      )
+        .bind(crypto.randomUUID(), member, now - ago, now - ago)
+        .run();
+    // One member's are not everybody's, and a restore of before found none of these.
+    await restored("somebody", HOUR);
+    await restored(null, 4 * HOUR);
+    expect(await troubles(env, now)).toEqual([{ what: "files" }]);
+    await restored(null, 2 * HOUR);
+    expect(await troubles(env, now)).toEqual([]);
+  });
+
+  it("still names a burst of errors hours later, and not a few spread over the day (#838)", async () => {
+    const fault = { worker: "api", place: "queue", kind: "Error", frame: "", release: "a" };
+    const many = (n: number, ago: number) =>
+      countFaults(
+        env.KEEPER,
+        Array.from({ length: n }, () => ({ ...fault, at: now - ago })),
+      );
+    await many(30, 25 * HOUR);
+    for (let hour = 1; hour <= 24; hour++) await many(1, hour * HOUR - 30 * MINUTE);
+    expect(await troubles(env, now)).toEqual([]);
+    await many(30, 5 * HOUR);
+    expect(await troubles(env, now)).toEqual([{ what: "errors" }]);
+  });
+
+  it("counts an hour's errors together, not those of two", async () => {
     await backup(HOUR);
     await tested(HOUR);
     const at = Date.UTC(2026, 11, 22, 11, 30);
@@ -290,6 +365,122 @@ describe("whether all is well", () => {
   it("notices when no backup was ever made", async () => {
     const later = await troubles(env, now + 10 * 24 * HOUR);
     expect(later).toEqual([{ what: "backup" }, { what: "restore-test" }]);
+  });
+
+  describe("what waits for the admin (#761)", () => {
+    const DAY = 24 * HOUR;
+    const member = crypto.randomUUID();
+    const db = env.LIBRARY_DB;
+    const clear = async () => {
+      useStores(null);
+      for (const where of [db, env.STORES]) {
+        for (const table of ["reports", "report_marks", "data_requests", "items"])
+          await where.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(member).run();
+        await where.prepare("DELETE FROM users WHERE id = ?").bind(member).run();
+        await where.prepare("DELETE FROM invites WHERE id = ?").bind(member).run();
+      }
+      await db.prepare("DELETE FROM invite_requests").run();
+    };
+    beforeEach(async () => {
+      await clear();
+      for (const where of [db, env.STORES])
+        await where.batch([
+          where
+            .prepare(
+              "INSERT INTO invites (id, token_hash, created_at, expires_at) VALUES (?1, ?1, 0, 0)",
+            )
+            .bind(member),
+          where
+            .prepare(
+              "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?1, 'Ann', ?1, 0, 0)",
+            )
+            .bind(member),
+        ]);
+    });
+    afterEach(clear);
+    const share = async (where: D1Database, ago: number) => {
+      const at = now - ago;
+      await where.batch([
+        where
+          .prepare(
+            `INSERT INTO items (id, user_id, url, status, created_at, updated_at)
+             VALUES ('shared', ?, 'https://example.test/', 'ready', 0, 0)`,
+          )
+          .bind(member),
+        where
+          .prepare(
+            `INSERT INTO reports (id, user_id, item_id, note, activity_id, created_at, updated_at, expires_at)
+             VALUES ('share', ?, 'shared', 'Private words', 'a', ?2, ?2, ?3)`,
+          )
+          .bind(member, at, at + 30 * DAY),
+      ]);
+    };
+
+    it("is a request about personal data from a week before its day, until it is answered", async () => {
+      const ask = db.prepare(
+        `INSERT INTO data_requests (id, user_id, kind, words, created_at, due_at)
+         VALUES ('asked', ?, 'access', 'Private words', 0, ?)`,
+      );
+      await ask.bind(member, now + 8 * DAY).run();
+      expect(await troubles(env, now)).toEqual([]);
+      expect(await troubles(env, now + DAY)).toEqual([{ what: "data-request" }]);
+      // And past it.
+      expect(await troubles(env, now + 9 * DAY)).toContainEqual({ what: "data-request" });
+      await db.prepare("UPDATE data_requests SET answered_at = 1, answer = 'x'").run();
+      expect(await troubles(env, now + DAY)).toEqual([]);
+    });
+
+    it("is a request for an invitation after a week", async () => {
+      await db
+        .prepare("INSERT INTO invite_requests (id, email, created_at) VALUES ('r', 'a@b.test', ?)")
+        .bind(now - 6 * DAY)
+        .run();
+      expect(await troubles(env, now)).toEqual([]);
+      expect(await troubles(env, now + DAY)).toEqual([{ what: "invite-request" }]);
+    });
+
+    it("is a shared page that nobody opened for three days, while the portal shows it", async () => {
+      await share(db, 2 * DAY);
+      expect(await troubles(env, now)).toEqual([]);
+      const later = now + DAY;
+      expect(await troubles(env, later)).toEqual([{ what: "shared-page" }]);
+      await db.prepare("UPDATE items SET deleted_at = 1 WHERE id = 'shared'").run();
+      expect(await troubles(env, later)).toEqual([]);
+      await db.prepare("UPDATE items SET deleted_at = NULL WHERE id = 'shared'").run();
+      await db.prepare("UPDATE reports SET opened_at = 1 WHERE id = 'share'").run();
+      expect(await troubles(env, later)).toEqual([]);
+    });
+
+    it("is one of a library in a store of its own too, and a store that is away is no trouble", async () => {
+      await share(env.STORES, 4 * DAY);
+      await db.prepare("UPDATE users SET store = 'own' WHERE id = ?").bind(member).run();
+      await db
+        .prepare("INSERT INTO report_marks (id, user_id, expires_at) VALUES ('share', ?, ?)")
+        .bind(member, now + 26 * DAY)
+        .run();
+      useStores(() => env.STORES);
+      // Any number that were opened, and are marked until they run out, stand in front of it.
+      await db.batch(
+        Array.from({ length: 60 }, (_, i) => [
+          db
+            .prepare("INSERT INTO report_marks (id, user_id, expires_at) VALUES (?, ?, ?)")
+            .bind(`opened-${i}`, member, now + 20 * DAY),
+          db
+            .prepare(
+              `INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, created_at)
+               VALUES (?1, 'admin', 'Owner', 'portal', 'report.read', ?1, 0)`,
+            )
+            .bind(`opened-${i}`),
+        ]).flat(),
+      );
+      expect(await troubles(env, now)).toEqual([{ what: "shared-page" }]);
+      await env.STORES.prepare("UPDATE reports SET opened_at = 1 WHERE id = 'share'").run();
+      expect(await troubles(env, now)).toEqual([]);
+      useStores(() => {
+        throw new Error("the store is away");
+      });
+      expect(await troubles(env, now)).toEqual([]);
+    });
   });
 
   it("says so when the library's database does not answer", async () => {

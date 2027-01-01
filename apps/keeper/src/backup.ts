@@ -11,6 +11,7 @@
  * were written and after a file moved (`scripts/provision.ts`), and until then they refuse to have
  * the rows overwritten or deleted, by this Worker too.
  */
+import { neededFiles } from "./needed";
 import { hashOf, nextRows, pack } from "./rows";
 import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
@@ -94,7 +95,9 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
       let after: string | null = "";
       for (let n = 1; after !== null; n++) {
         const from: string = after;
-        const done = await steps.do(`files ${place} ${n}`, () => copyFiles(env, place, from));
+        const done = await steps.do(`files ${place} ${n}`, () =>
+          copyFiles(env, begun.id, place, from),
+        );
         files.copied += done.copied;
         files.bytes += done.bytes;
         files.gone += done.gone;
@@ -388,6 +391,7 @@ const COPY_OF = "copyOf";
  */
 async function copyFiles(
   env: Env,
+  id: string,
   place: string,
   after: string,
 ): Promise<{ copied: number; bytes: number; gone: number; after: string | null }> {
@@ -401,27 +405,55 @@ async function copyFiles(
   const kept = await copiesBetween(env.BACKUPS, `files/${place}/`, after, end);
   const now = new Map(listed.objects.map((object) => [object.key, object]));
   const keys = [...new Set([...now.keys(), ...kept.keys()])].sort(byBytes);
-  const done = { copied: 0, bytes: 0, gone: 0 };
+  // What this step does, before it does any of it.
+  const todo: { key: string; gone: boolean }[] = [];
+  let bytes = 0;
+  let until: string | null = end;
   for (const key of keys) {
     const file = now.get(key);
-    if (file && kept.get(key) !== file.etag) {
-      const object = await env.FILES.get(key);
-      // Deleted since it was listed: the next backup finds it gone.
-      if (object) {
-        await copy(object, env.BACKUPS, `files/${key}`, { [COPY_OF]: object.etag });
-        done.copied++;
-        done.bytes += object.size;
-      }
-    } else if (!file) {
-      const object = await env.BACKUPS.get(`files/${key}`);
+    if (file && kept.get(key) === file.etag) continue;
+    todo.push({ key, gone: !file });
+    bytes += file?.size ?? 0;
+    if (todo.length >= FILES_A_STEP || bytes >= BYTES_A_STEP) {
+      until = key;
+      break;
+    }
+  }
+  // Written down before their copies move: a step that is tried again finds them moved already.
+  // One that stopped between the two counts some twice, which is no harm to an alert.
+  const lost = await lostFiles(
+    env,
+    todo.filter((one) => one.gone).map((one) => one.key),
+  );
+  if (lost)
+    await env.KEEPER.prepare("UPDATE backups SET files_lost = files_lost + ? WHERE id = ?")
+      .bind(lost, id)
+      .run();
+  const done = { copied: 0, bytes: 0, gone: 0 };
+  for (const { key, gone } of todo) {
+    const object = await (gone ? env.BACKUPS.get(`files/${key}`) : env.FILES.get(key));
+    if (gone) {
       if (object) await copy(object, env.BACKUPS, `gone/${key}`);
       await env.BACKUPS.delete(`files/${key}`);
       done.gone++;
+    } else if (object) {
+      // One deleted since it was listed is found gone by the next backup.
+      await copy(object, env.BACKUPS, `files/${key}`, { [COPY_OF]: object.etag });
+      done.copied++;
+      done.bytes += object.size;
     }
-    if (done.copied + done.gone >= FILES_A_STEP || done.bytes >= BYTES_A_STEP)
-      return { ...done, after: key };
   }
-  return { ...done, after: end };
+  return { ...done, after: until };
+}
+
+/** How many of the files that are gone a row still names (#839). Never a reason to stop the night. */
+async function lostFiles(env: Env, keys: string[]): Promise<number> {
+  try {
+    return (await neededFiles(env, keys)).size;
+  } catch (error) {
+    console.error("could not ask whether files that are gone are still needed", failure(error));
+    return 0;
+  }
 }
 
 /** R2 lists keys by their bytes; JavaScript sorts by UTF-16 units. The same for the keys here. */
