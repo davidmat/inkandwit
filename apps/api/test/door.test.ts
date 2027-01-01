@@ -1584,7 +1584,15 @@ describe("the assistant's tools, for a library in a store", () => {
       }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
-  const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+  const NOT_LIBRARY = [
+    "constructor",
+    "signIn",
+    "userActive",
+    "connectionEnded",
+    "userGone",
+    "fetch",
+    "actions",
+  ];
   const HELPERS = ["library"];
 
   it("names every method of the service", () => {

@@ -1926,6 +1926,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The assistants connected to the account, newest first */
+        get: operations["assistantConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/assistants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnects one of the account's assistants: its next call is refused */
+        delete: operations["disconnectAssistant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites": {
         parameters: {
             query?: never;
@@ -2717,6 +2751,9 @@ export interface components {
         AssistantCommented: {
             commentId: string;
         };
+        AssistantConnections: {
+            connections: components["schemas"]["ConnectedAssistant"][];
+        };
         AssistantConnector: {
             kind: string;
             label: string;
@@ -2995,6 +3032,8 @@ export interface components {
             src: string;
             alt: string;
             caption?: components["schemas"]["Inline"][];
+            width?: number;
+            height?: number;
             description?: string;
         } | {
             /** @constant */
@@ -3003,6 +3042,8 @@ export interface components {
                 cells: {
                     header: boolean;
                     content: components["schemas"]["Inline"][];
+                    colspan?: number;
+                    rowspan?: number;
                 }[];
             }[];
         } | {
@@ -3015,7 +3056,10 @@ export interface components {
             src: string;
             poster?: string;
             caption?: components["schemas"]["Inline"][];
+            width?: number;
+            height?: number;
             duration?: number;
+            start?: number;
             loop?: boolean;
             captions?: {
                 src: string;
@@ -3039,6 +3083,9 @@ export interface components {
             type: "embed";
             url: string;
             title?: string;
+        } | {
+            /** @constant */
+            type: "rule";
         };
         BlockTranscript: {
             src: string;
@@ -3046,7 +3093,7 @@ export interface components {
             error: string | null;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed" | "rule";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {
@@ -3257,6 +3304,12 @@ export interface components {
         CommentState: "open" | "answered" | "reopened";
         ConfirmEmail: {
             token: string;
+        };
+        ConnectedAssistant: {
+            id: string;
+            name: string;
+            connectedAt: number;
+            lastUsedAt: number | null;
         };
         ConnectorInfo: {
             kind: string;
@@ -3603,6 +3656,8 @@ export interface components {
             text: string;
             marks?: components["schemas"]["Mark"][];
             href?: string;
+            id?: string;
+            to?: string;
         } | {
             math: string;
         };
@@ -4385,6 +4440,8 @@ export interface components {
             type: components["schemas"]["ItemType"];
             status: components["schemas"]["ItemStatus"];
             shelf?: components["schemas"]["Shelf"];
+            /** @constant */
+            keptBefore?: true;
         };
         /** @enum {string} */
         SearchKind: "item" | "highlight" | "note" | "page";
@@ -4633,6 +4690,7 @@ export interface components {
         };
         WebMcpCommented: {
             commentId: string;
+            /** @default null */
             activityId: string | null;
         };
         WebMcpHighlight: {
@@ -4643,6 +4701,7 @@ export interface components {
         WebMcpHighlighted: {
             highlight: components["schemas"]["Highlight"];
             note: components["schemas"]["Note"] | null;
+            /** @default null */
             activityId: string | null;
         };
         WebMcpNote: {
@@ -4651,6 +4710,7 @@ export interface components {
         };
         WebMcpNoted: {
             note: components["schemas"]["Note"];
+            /** @default null */
             activityId: string | null;
         };
         WebMcpOrigin: {
@@ -4665,6 +4725,7 @@ export interface components {
         WebMcpSaved: {
             item: components["schemas"]["Item"];
             existing: boolean;
+            /** @default null */
             activityId: string | null;
         };
         WebSearchTrial: {
@@ -9004,6 +9065,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtensionConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    assistantConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConnections"];
                 };
             };
             /** @description The request failed; `error` says why. */

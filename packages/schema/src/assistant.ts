@@ -375,18 +375,41 @@ export interface AssistantItemsQuery extends AssistantPaging {
   savedSince?: string | undefined;
 }
 
+/**
+ * A grant the connector's Worker holds, as the account knows it (decision 1493). The id is made
+ * with the grant and is no part of a token.
+ */
+export interface AssistantConnection {
+  id: string;
+  /** The name the assistant registered itself under. */
+  clientName: string;
+  /** A grant made before connections were recorded: taken up at its first call, for a while. */
+  before?: true;
+}
+
 /** The methods the API Worker's `AssistantService` entrypoint offers the MCP Worker. */
 export interface AssistantApi {
   /**
    * The user a sign-in hand-off names (`GET /assistant-sign-in` on the API), when the ticket was
    * issued for this authorisation request and has not expired or been used. `consume` spends it.
    */
-  signIn(ticket: string, authorizeUrl: string, consume: boolean): Promise<AssistantSignIn | null>;
+  signIn(
+    ticket: string,
+    authorizeUrl: string,
+    consume: boolean,
+    /** Given when the owner approved: recorded as the account's, as the ticket is spent. */
+    connection?: AssistantConnection,
+  ): Promise<AssistantSignIn | null>;
   /**
    * Whether the account is open: a paused or removed member's tokens stop working at once. Asked
-   * before every call.
+   * before every call, with the connection the token belongs to, which must be open as well.
    */
-  userActive(userId: string): Promise<boolean>;
+  userActive(userId: string, connection?: AssistantConnection): Promise<boolean>;
+  /**
+   * Whether a connection was disconnected, or was never recorded. The connector then revokes its
+   * grant. Never true while the account is paused: its grants wait for it to be resumed.
+   */
+  connectionEnded(userId: string, id: string): Promise<boolean>;
   /**
    * Whether the account was deleted for good. The connector then revokes the grants it holds for
    * it. False for a paused account, whose grants wait for it to be resumed.

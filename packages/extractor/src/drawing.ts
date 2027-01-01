@@ -133,9 +133,12 @@ export function isDrawing(el: Element): boolean {
   if (name(el) !== "svg" || el.parentElement?.closest("svg")) return false;
   if (el.parentElement?.closest(MARKS) || isHidden(el)) return false;
   for (let box = el.parentElement; box; box = box.parentElement) if (isHidden(box)) return false;
+  // Far over what is kept: cleaning takes out a part of a drawing, not most of it.
+  if (isLarger(el, 4 * MAX_DRAWING_BYTES)) return false;
   const words = Array.from(el.querySelectorAll("text, foreignObject, foreignobject")).some((text) =>
     text.textContent?.trim(),
   );
+  const made = new Set(Array.from(el.querySelectorAll("[id]"), (part) => part.getAttribute("id")));
   const shapes =
     el.querySelectorAll(SHAPES).length +
     // A picture from elsewhere is not kept, so a drawing that only frames one is none.
@@ -145,7 +148,7 @@ export function isDrawing(el: Element): boolean {
     // A shape of the page's own sheet of icons is not in the drawing, so it would draw nothing.
     Array.from(el.querySelectorAll("use")).filter((use) => {
       const id = /^#(.+)$/.exec(use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "");
-      return id && Array.from(el.querySelectorAll("[id]")).some((made) => made.id === id[1]);
+      return id?.[1] !== undefined && made.has(id[1]);
     }).length;
   const { width } = sizeOf(el);
   if (el.closest("figure")) return words || (shapes > 0 && (width ?? ICON_WIDTH) >= ICON_WIDTH);
@@ -153,6 +156,20 @@ export function isDrawing(el: Element): boolean {
   // the page's own header or footer is its logo.
   if (el.getAttribute("aria-hidden") === "true" || el.closest("header, footer")) return false;
   return (width ?? 0) >= MIN_WIDTH && (words || shapes > 1);
+}
+
+/** Whether an element's markup is longer than `most`, without writing it out. */
+function isLarger(el: Element, most: number): boolean {
+  let length = 0;
+  for (const part of [el, ...Array.from(el.querySelectorAll("*"))]) {
+    length += 2 * part.tagName.length + 5;
+    for (const { name: key, value } of Array.from(part.attributes))
+      length += key.length + value.length + 4;
+    for (let node = part.firstChild; node; node = node.nextSibling)
+      if (node.nodeType === 3) length += node.textContent?.length ?? 0;
+    if (length > most) return true;
+  }
+  return false;
 }
 
 /** Takes out every stretch of `text` from `start` to the next `end`, or to where it stops. */
@@ -181,14 +198,17 @@ function cleanStyle(css: string): string {
   clean = without(clean, "@namespace", ";");
   clean = without(clean, "@font-face", "}");
   clean = clean.replace(/url\(\s*(?!["']?#)[^)]{0,4000}\)/gi, "none");
-  // An escape can spell any of these another way.
-  const plain = clean
+  return REACHES_OUT.test(plainCss(clean)) ? "" : clean.trim();
+}
+
+/** A style with its comments out and its escapes undone: either can spell a word another way. */
+function plainCss(css: string): string {
+  return without(css, "/*", "*/")
     .replace(/\\([0-9a-f]{1,6})\s?/gi, (_, code: string) => {
       const point = Number.parseInt(code, 16);
       return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "";
     })
     .replace(/\\/g, "");
-  return REACHES_OUT.test(plain) ? "" : clean.trim();
 }
 
 /** Text as XML takes it: no control characters, and no half of a character. */
@@ -230,7 +250,7 @@ function attributesOf(el: Element, label: boolean): Map<string, string> {
     }
     // An event, what only the page's scripts and screen readers read, and any other namespace.
     if (/^(?:on|data-|aria-|xmlns)|^(?:role|tabindex|src|srcdoc)$/.test(lower)) continue;
-    if (!/^[a-z_][\w.-]*$/i.test(raw) || REACHES_OUT.test(value)) continue;
+    if (!/^[a-z_][\w.-]*$/i.test(raw) || REACHES_OUT.test(plainCss(value))) continue;
     kept.set(CASED.get(lower) ?? raw, value);
   }
   return kept;

@@ -9,9 +9,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTRACT } from "@library/schema/contract";
 import { type Browser, chromium, type Page } from "playwright";
 import { build } from "vite";
+import { demoAnswer, ROUTES } from "../screens/wire.ts";
 import type { Api } from "../src/api";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -33,19 +33,6 @@ const listen = (server: Server) =>
   new Promise<number>((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
   );
-
-/** A route of the contract as a pattern: `/items/{id}` matches `/items/a1` with `["a1"]`. */
-const ROUTES = CONTRACT.map((op) => ({
-  op,
-  pattern: new RegExp(`^${op.path.replace(/\{[^}]+\}/g, "([^/]+)")}$`),
-}));
-
-/** Operations whose method on the `Api` has another name. */
-const ALIASES: Record<string, string> = {
-  getLayout: "layout",
-  getMedia: "media",
-  getDraft: "draft",
-};
 
 export interface ApiCall {
   method: string;
@@ -158,17 +145,16 @@ export async function startBuiltApp(
     const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
     const dir = dirs[served] ?? "";
     let file = normalize(join(dir, path === "/" ? "index.html" : path));
-    let exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
-    if (!exists && !extname(path)) {
-      file = join(dir, "index.html");
-      exists = true;
-    }
-    if (!exists) return void response.writeHead(404).end();
+    const exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
+    // Cloudflare answers every other path with the app's page and 200, a file that is gone too.
+    if (!exists) file = join(dir, "index.html");
     response.writeHead(200, {
-      // The headers the build wrote, so every browser test runs under the app's own policy.
-      ...headersOf(dir, path),
-      "content-type": TYPES[extname(file)] ?? "application/octet-stream",
       "cache-control": "max-age=0, must-revalidate",
+      // The headers the build wrote, so every browser test runs under the app's own policy.
+      ...Object.fromEntries(
+        Object.entries(headersOf(dir, path)).map(([name, value]) => [name.toLowerCase(), value]),
+      ),
+      "content-type": TYPES[extname(file)] ?? "application/octet-stream",
     });
     response.end(readFileSync(file));
   });
@@ -281,9 +267,7 @@ export async function startBuiltApp(
       if (op.method.toUpperCase() !== method) continue;
       const match = pattern.exec(url.pathname);
       if (!match) continue;
-      const call = (demoApi as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[
-        ALIASES[op.id] ?? op.id
-      ];
+      const call = demoAnswer(demoApi, op.id);
       if (!call) return send(404, { error: `No fixture for ${op.id}` });
       const params = match.slice(1).map(decodeURIComponent);
       const rest = method === "GET" ? Object.fromEntries(url.searchParams) : json;

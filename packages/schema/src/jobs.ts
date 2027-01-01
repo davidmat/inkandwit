@@ -28,6 +28,12 @@ export const JOB_NAMES = [
 export const JobName = z.enum(JOB_NAMES);
 export type JobName = z.infer<typeof JobName>;
 
+/**
+ * A run is lost when it is still queued this long after it was asked for, or still running this
+ * long after it started: longer than an invocation may last, which is 15 minutes.
+ */
+export const RUN_LOST_AFTER_MS = 20 * 60_000;
+
 /** One run of a job: by the schedule (`cron`) or asked for in the admin portal (`admin`). */
 export const JobRun = z.object({
   id: z.string(),

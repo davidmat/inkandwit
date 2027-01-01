@@ -191,7 +191,7 @@ describe("a paused member", () => {
     const refused = await signIn(alice.authenticator);
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({
-      error: "This account is paused. Ask the person who invited you.",
+      error: `This account is paused. Get help at ${env.SITE_ORIGIN}/support.`,
     });
     expect(refused.headers.get("Set-Cookie")).toBeNull();
     // Asking to keep the account opens nothing that the admin closed.
@@ -530,6 +530,10 @@ async function everyTable(userId: string, library: { page: string; highlight: st
         .first<{ id: string }>()
     )?.id as string;
   const rows: [string, Record<string, unknown>][] = [
+    [
+      "assistant_connections",
+      { id: newId(), client_name: "Claude", connected_at: at, last_used_at: at },
+    ],
     [
       "assistant_sign_ins",
       { ticket_hash: newId(), request_hash: "hash", expires_at: at, created_at: at },

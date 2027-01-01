@@ -11,9 +11,9 @@ const reason = z.string().trim().max(500).optional();
 
 /**
  * The record of a change in the activity log, which the app's notice undoes it by; null when
- * nothing changed.
+ * nothing changed, and when the API is older than the app.
  */
-const activityId = z.string().nullable();
+const activityId = z.string().nullable().default(null);
 
 /** Body of `POST /webmcp/items`: save a link. */
 // Only web pages: like `SaveRequest`, never `file:`, `data:`, `javascript:` or `upload:` (#250).

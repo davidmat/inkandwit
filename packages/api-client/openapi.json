@@ -1255,6 +1255,21 @@
         ],
         "additionalProperties": false
       },
+      "AssistantConnections": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAssistant"
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
+      },
       "AssistantConnector": {
         "type": "object",
         "properties": {
@@ -2488,6 +2503,14 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "description": {
                 "type": "string"
               }
@@ -2524,6 +2547,16 @@
                             "items": {
                               "$ref": "#/components/schemas/Inline"
                             }
+                          },
+                          "colspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
+                          },
+                          "rowspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -2583,9 +2616,21 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "duration": {
                 "type": "number",
                 "minimum": 0
+              },
+              "start": {
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "loop": {
                 "type": "boolean"
@@ -2694,6 +2739,19 @@
               "url"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "rule"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -2733,7 +2791,8 @@
           "math",
           "video",
           "audio",
-          "embed"
+          "embed",
+          "rule"
         ]
       },
       "Boldness": {
@@ -3741,6 +3800,41 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectedAssistant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "connectedAt",
+          "lastUsedAt"
         ],
         "additionalProperties": false
       },
@@ -5347,6 +5441,12 @@
                 }
               },
               "href": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "to": {
                 "type": "string"
               }
             },
@@ -9006,6 +9106,10 @@
           },
           "shelf": {
             "$ref": "#/components/schemas/Shelf"
+          },
+          "keptBefore": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -10173,6 +10277,7 @@
             "type": "string"
           },
           "activityId": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -10225,6 +10330,7 @@
             ]
           },
           "activityId": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -10263,6 +10369,7 @@
             "$ref": "#/components/schemas/Note"
           },
           "activityId": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -10316,6 +10423,7 @@
             "type": "boolean"
           },
           "activityId": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -16928,6 +17036,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExtensionConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/assistants": {
+      "get": {
+        "operationId": "assistantConnections",
+        "summary": "The assistants connected to the account, newest first",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/assistants/{id}": {
+      "delete": {
+        "operationId": "disconnectAssistant",
+        "summary": "Disconnects one of the account's assistants: its next call is refused",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConnections"
                 }
               }
             }

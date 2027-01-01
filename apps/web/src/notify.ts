@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 /** How long a notice stays when nothing holds it: time enough to read it and to press Undo. */
 export const NOTICE_MS = 8000;
 
-/** No more than this many at once: the oldest gives way. */
+/** No more than this many at once: the oldest that would leave by itself gives way. */
 const MOST = 3;
 
 export interface Notice {
@@ -50,7 +50,13 @@ export function notify(notice: Omit<Notice, "id" | "busy" | "failed">): number {
     named < 0
       ? [...notices, { ...notice, id }]
       : notices.map((shown, at) => (at === named ? { ...notice, id } : shown));
-  show(next.slice(-MOST));
+  // One that must stay is read before it goes, and one at work still has something to say (#863).
+  while (next.length > MOST) {
+    const at = next.slice(0, -1).findIndex((shown) => !shown.stays && !shown.busy);
+    if (at < 0) break;
+    next.splice(at, 1);
+  }
+  show(next);
   return id;
 }
 
