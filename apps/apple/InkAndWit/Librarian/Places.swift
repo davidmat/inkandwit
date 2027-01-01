@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where a link inside the app leads, from any of its stacks.
-enum LibraryPlace: Hashable {
+enum LibraryPlace: Hashable, Codable {
     /// An item, at one of its highlights when it is about one.
     case item(String, at: String? = nil)
     case page(String)
@@ -15,7 +15,6 @@ extension View {
     /// Says what a stack opens for each place.
     func libraryPlaces() -> some View {
         navigationDestination(for: LibraryPlace.self) { $0.screen }
-            .navigationDestination(for: String.self) { ItemScreen(id: $0) }
     }
 }
 
