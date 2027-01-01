@@ -169,7 +169,7 @@ final class AppModel {
     func saveLink(_ url: URL) async {
         do {
             let saved = try await api.save(url.absoluteString)
-            notice = Notice(words: "Saved to \((saved.shelf ?? .reading).words).")
+            notice = Notice(words: "Saved to \((saved.shelf ?? .reading).place).")
             await library.sync()
         } catch let failure as Failure where failure.isOffline && keepLink(url.absoluteString) {
             notice = Notice(words: "Kept on this iPhone. It is saved when you are online.")

@@ -502,7 +502,7 @@ private struct ItemReader: View {
         page.on.region = { rect, image in
             isCapturing = false
             guard let image else {
-                app.notice = Notice(words: "That page is not drawn yet. Try again in a moment.")
+                app.notice = Notice(words: "That page is not drawn yet. Try again in a moment.", kind: .failed)
                 return
             }
             keep(
@@ -638,7 +638,7 @@ private struct ItemReader: View {
                 if src == nil {
                     if let player { player.play(from: second) } else { page.reveal(highlight.id) }
                 } else {
-                    app.notice = Notice(words: "That video is no longer in the text.")
+                    app.notice = Notice(words: "That video is no longer in the text.", kind: .failed)
                 }
             }
         }
