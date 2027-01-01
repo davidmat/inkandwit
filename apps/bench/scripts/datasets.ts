@@ -470,7 +470,13 @@ function decide(paths: Paths): Dataset<"decide"> {
 function relate(paths: Paths): Dataset<"relate"> {
   const set = readJson<{
     relationTypes: { key: string; name: string; definition: string }[];
-    cases: { id: string; a: string; b: string; relation: string | null }[];
+    cases: {
+      id: string;
+      a: string;
+      b: string;
+      relation: string | null;
+      accepts?: (string | null)[];
+    }[];
     concepts: { id: string; title: string; passages: string[] }[];
   }>(join(paths.sets, "relate.json"));
   const cases: RelateCase[] = [

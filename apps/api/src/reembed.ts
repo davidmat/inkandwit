@@ -123,13 +123,16 @@ interface Run {
   done: number;
 }
 
-/** Texts to embed for the next batch of one kind, after the cursor, in id order. */
+/**
+ * Texts to embed for the next batch of one kind, after the cursor, in id order. A page nothing was
+ * written on has none: it loses the vector it may still have (#1037).
+ */
 async function batchOf(
   db: D1Database,
   userId: string,
   kind: VectorKind,
   cursor: string,
-): Promise<{ id: string; text: string; metadata: Record<string, string> }[]> {
+): Promise<{ id: string; text: string | null; metadata: Record<string, string> }[]> {
   if (kind === "item") {
     const { results } = await db
       .prepare(
@@ -207,7 +210,7 @@ async function batchOf(
     .all<{ id: string; title: string; summary: string; body: string }>();
   return results.map((r) => ({
     id: r.id,
-    text: pageEmbeddingText(r),
+    text: r.body.trim() ? pageEmbeddingText(r) : null,
     metadata: {},
   }));
 }
@@ -237,13 +240,22 @@ export async function reembedBatch(
 
   const kind = run.kind as VectorKind;
   const batch = await batchOf(env.DB, message.userId, kind, run.cursor);
-  if (batch.length) {
+  const texts = batch.filter((entry) => entry.text !== null);
+  const empty = batch.filter((entry) => entry.text === null);
+  await deleteVectors(
+    env.VECTORS,
+    empty.flatMap(({ id }) => [
+      { kind, id },
+      { kind: "concept_page" as const, id },
+    ]),
+  );
+  if (texts.length) {
     const vectors = await models.embed(
-      batch.map((b) => b.text || " "),
+      texts.map((b) => b.text || " "),
       "essential",
     );
     const written: string[] = [];
-    for (const [i, entry] of batch.entries()) {
+    for (const [i, entry] of texts.entries()) {
       const vector = vectors[i];
       if (!vector) continue;
       await upsertVector(env.VECTORS, message.userId, kind, entry.id, vector, entry.metadata);

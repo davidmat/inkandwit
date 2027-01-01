@@ -1,0 +1,67 @@
+/**
+ * Decision 1853 (#1041): migration 0081 writes again the explanations that call a text by a letter
+ * of the prompt's, and leaves every other one as it was.
+ */
+import { applyD1Migrations, env } from "cloudflare:test";
+import { beforeAll, expect, it } from "vitest";
+
+const db = () => env.LINKS_MIGRATION_DB;
+const EXPLANATIONS: Record<string, [string, string]> = {
+  both: [
+    "A states a master gives 40 copies, and B0 independently backs this.",
+    "The highlight states a master gives 40 copies, and the other text independently backs this.",
+  ],
+  passage: [
+    "Passage A's claim rests on passage A and on passage B1.",
+    "The highlight's claim rests on the highlight and on the other text.",
+  ],
+  first: ["B3 disputes what A says.", "The other text disputes what the highlight says."],
+  plain: ["A later study finds the same.", "A later study finds the same."],
+  visa: ["Both explain the B2 visa.", "Both explain the B2 visa."],
+};
+
+beforeAll(async () => {
+  const migrations = env.TEST_MIGRATIONS;
+  const at = migrations.findIndex((m) => m.name.endsWith("_link_names.sql"));
+  expect(at).toBeGreaterThan(0);
+  await applyD1Migrations(db(), migrations.slice(0, at));
+  await db().batch([
+    db().prepare(
+      "INSERT INTO invites (id, token_hash, created_at, expires_at) VALUES ('inv', 'hash', 1, 2)",
+    ),
+    db().prepare(
+      "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES ('u1', 'Owner', 'inv', 1, 1)",
+    ),
+    ...Object.entries(EXPLANATIONS).map(([id, [before]]) =>
+      db()
+        .prepare(
+          `INSERT INTO links (id, user_id, source_type, source_id, target_type, target_id, relation_type_id,
+             explanation, evidence, confidence, decided_by, created_at, updated_at)
+           VALUES (?, 'u1', 'highlight', 'h1', 'item', ?, 'rel-supports', ?, '{}', 0.9, 'decision', 1, 1)`,
+        )
+        .bind(id, `item-${id}`, before),
+    ),
+  ]);
+  await applyD1Migrations(db(), migrations.slice(at, at + 1));
+});
+
+it("names the texts in words, and tells the clients which links changed", async () => {
+  const { results } = await db()
+    .prepare("SELECT id, explanation FROM links")
+    .all<{ id: string; explanation: string }>();
+  expect(Object.fromEntries(results.map((r) => [r.id, r.explanation]))).toEqual(
+    Object.fromEntries(Object.entries(EXPLANATIONS).map(([id, [, after]]) => [id, after])),
+  );
+  const { results: changes } = await db()
+    .prepare("SELECT entity_id, fields FROM changes WHERE entity = 'link' ORDER BY entity_id")
+    .all<{ entity_id: string; fields: string }>();
+  expect(changes.map((c) => c.entity_id)).toEqual(["both", "first", "passage"]);
+  expect(JSON.parse(changes[0]?.fields ?? "{}").explanation).toBe(EXPLANATIONS.both?.[1]);
+});
+
+it("says what a contradiction is", async () => {
+  const row = await db()
+    .prepare("SELECT definition FROM relation_types WHERE id = 'rel-contradicts'")
+    .first<{ definition: string }>();
+  expect(row?.definition).toContain("cannot both be true");
+});

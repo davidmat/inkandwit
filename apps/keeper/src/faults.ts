@@ -85,7 +85,7 @@ const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect"
 
 /**
  * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
- * stage of a save that failed through a fault of ours, and what the web app and the iPhone app met.
+ * stage of a save that failed through a fault of ours, a search without its meaning half, and what the web app and the iPhone app met.
  * Each field is checked again here, because what a browser or a phone sent is a stranger's word.
  */
 function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
@@ -96,6 +96,10 @@ function eventFaults(item: TraceItem, base: { at: number; release: string }): Fa
     const stage = event.stage;
     if (event["event.name"] === "stage.failed" && typeof stage === "string" && STAGES.has(stage))
       faults.push({ ...base, worker: "api", place: `stage ${stage}`, kind: "failed", frame: "" });
+    // A search that had to do without its matches by meaning (decision 1851).
+    const kind = event.kind;
+    if (event["event.name"] === "search.meaning" && (kind === "failed" || kind === "slow"))
+      faults.push({ ...base, worker: "api", place: "search by meaning", kind, frame: "" });
     if (event["event.name"] === "web.error") {
       const seen = ClientError.safeParse(event);
       // The build is in the file's name; the API's own release says nothing of the web app.

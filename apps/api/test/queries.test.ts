@@ -331,8 +331,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "part",
   // Which posts some library holds, whoever's: the kept copies are everyone's.
   "retention.ts: SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%' #176226c5": "held",
-  'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")} #cd348152':
-    "built",
 };
 
 describe("queries name the person", () => {

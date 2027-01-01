@@ -17,9 +17,8 @@ import type { Library } from "./library";
 import { newId, now } from "./util";
 import { deleteVectors, queryVectors, upsertVector, type VectorKind } from "./vectors";
 
-/** Nearest neighbours considered as link candidates, and the least similarity worth a look. */
+/** Nearest neighbours considered as link candidates. */
 const CANDIDATES = 6;
-const MIN_SIMILARITY = 0.35;
 
 export async function connectHighlight(
   db: D1Database,
@@ -65,7 +64,8 @@ export async function connectHighlight(
   try {
     const neighbours = (await queryVectors(vectors, userId, vector, 20)).filter(
       (n) =>
-        n.score >= MIN_SIMILARITY &&
+        // The embedding model's own floor: below it search calls two texts unrelated too (#1041).
+        n.score >= models.minSimilarity &&
         (n.kind === "highlight" || n.kind === "item") &&
         !(n.kind === "highlight" && n.id === highlightId),
     );

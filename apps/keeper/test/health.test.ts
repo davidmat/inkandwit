@@ -88,6 +88,8 @@ describe("counting errors", () => {
     const items = [
       said(
         { message: SECRET, "event.name": "stage.failed", stage: "snapshot" },
+        { message: SECRET, "event.name": "search.meaning", kind: "failed" },
+        { message: SECRET, "event.name": "search.meaning", kind: SECRET },
         { message: SECRET, "event.name": "web.error", ...seen },
         // None of these is a name of the program's.
         { "event.name": "stage.failed", stage: "diary" },
@@ -103,9 +105,10 @@ describe("counting errors", () => {
     expect(await troubles(env, now)).toEqual([]);
     await countFaults(env.KEEPER, faultsIn(items, now));
     const { results } = await env.KEEPER.prepare(
-      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker",
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker, place",
     ).all();
     expect(results).toEqual([
+      { worker: "api", place: "search by meaning", kind: "failed", frame: "", count: 1 },
       { worker: "api", place: "stage snapshot", kind: "failed", frame: "", count: 1 },
       { worker: "web", ...seen, count: 1 },
     ]);

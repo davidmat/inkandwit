@@ -190,7 +190,7 @@ import { stageFault } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
-import { search } from "./search";
+import { search, TYPING_PATIENCE } from "./search";
 import { setup } from "./setup";
 import {
   addPasskey,
@@ -1213,7 +1213,7 @@ api.get("/search", async (c) => {
       await modelsFor(c.env, c.var.userId),
       c.var.userId,
       q,
-      { type, topic, collection, kind },
+      { type, topic, collection, kind, patience: TYPING_PATIENCE },
       limit,
     ),
   );

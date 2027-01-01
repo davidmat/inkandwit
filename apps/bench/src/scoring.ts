@@ -21,6 +21,7 @@ import {
   linkQuestions,
   MAX_KEY_POINTS,
   type Models,
+  namesByLabel,
   parseExplanations,
   parseJsonReply,
   type Questions,
@@ -442,7 +443,8 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
   }
   const related = reply.related_0?.answer === true || reply.related_0?.answer === "true";
   const relation = reply.relation_0?.answer;
-  const correct = c.relation === null ? !related : related && relation === c.relation;
+  const found = related ? String(relation) : null;
+  const correct = found === c.relation || (c.accepts?.includes(found) ?? false);
   const got = related ? String(relation) : "no link";
   if (c.relation === null)
     return ok(
@@ -459,7 +461,7 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
     const entry = parseExplanations(
       await ctx.models.chatJson(
         "relate",
-        explainMessages(source, [{ pair: 0, relation: name, target }]),
+        explainMessages(source, [{ pair: 0, relation: name, target }], relationTypes),
         "standard",
         { maxTokens: 550 },
       ),
@@ -471,7 +473,7 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
         entry.explanation
           .trim()
           .split(/(?<=[.!?])\s+/)
-          .filter(Boolean).length === 1
+          .filter(Boolean).length === 1 && !namesByLabel(entry.explanation, `${c.a}\n${c.b}`)
           ? 1
           : 0;
     }
