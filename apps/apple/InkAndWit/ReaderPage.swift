@@ -111,6 +111,8 @@ final class ReaderPage: NSObject {
     private var pages: PDFPages?
     /// The name of the text that comes after this one.
     private var next: String?
+    /// A text waits for the view to be on the screen.
+    private var isOwed = false
     private var isReadingOn = false
     /// Whose way back by a swipe is off, while a region is marked.
     private weak var navigation: UINavigationController?
@@ -151,6 +153,9 @@ final class ReaderPage: NSObject {
         #if DEBUG
             view.isInspectable = true
         #endif
+        view.onShown = { [weak self] in
+            if self?.isOwed == true { self?.drawNow() }
+        }
         // One that was ready said so before it had a page to say it to.
         if surface.isReady { begin() }
         // Once this text is open, the next web view is made ready.
@@ -225,9 +230,12 @@ final class ReaderPage: NSObject {
         drawNow()
     }
 
+    /// Drawn only where it is seen: WebKit paints nothing for a view that is in no window or has no
+    /// size, and now and then did not make up for it once the view was shown.
     private func drawNow() {
         guard isReady, let drawn else { return }
-        paint.isThere = false
+        isOwed = surface?.view.isShown != true
+        guard !isOwed else { return }
         call(
             """
             inkAndWit.open(content, head, layout);
@@ -513,9 +521,15 @@ final class ReaderPage: NSObject {
             configuration.websiteDataStore = .nonPersistent()
             configuration.setURLSchemeHandler(ear, forURLScheme: ReaderPage.scheme)
             configuration.userContentController.add(ear, name: "reader")
-            view = SelectableWebView(frame: .zero, configuration: configuration)
+            // Of the screen's size from the start, so that the page is laid out once.
+            view = SelectableWebView(frame: Self.room, configuration: configuration)
             view.navigationDelegate = ear
             view.load(URLRequest(url: ReaderPage.home))
+        }
+
+        private static var room: CGRect {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scenes.first?.coordinateSpace.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         }
     }
 
@@ -576,6 +590,7 @@ final class ReaderPage: NSObject {
         /// iOS took the page's process away: it is loaded again, and says when it is ready.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             isReady = false
+            page?.paint.isThere = false
             webView.load(URLRequest(url: ReaderPage.home))
         }
     }
@@ -589,6 +604,20 @@ final class SelectableWebView: WKWebView {
     var offer = Offer.highlight
     var onHighlight: (_ withNote: Bool) -> Void = { _ in }
     var onComment: () -> Void = {}
+    /// The view came into a window with a size.
+    var onShown: () -> Void = {}
+
+    var isShown: Bool { window != nil && !bounds.isEmpty }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if isShown { onShown() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if isShown { onShown() }
+    }
 
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)

@@ -475,8 +475,8 @@ final class ScreensTests: XCTestCase {
     }
 
     /// The text can be there for VoiceOver and not be painted, which only a picture tells. Twenty
-    /// openings in one launch were all painted; the two blank ones were the first after a launch,
-    /// which the walk's `isPainted` holds. So a few are enough here.
+    /// openings in one launch were all painted; the blank ones were the first after a launch, which the
+    /// test below looks at. So a few are enough here.
     func testTheTextIsPaintedEachTimeItIsOpened() {
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
@@ -496,6 +496,35 @@ final class ScreensTests: XCTestCase {
             XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
         }
         XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
+    }
+
+    /// The first text after a launch was now and then blank, and only the first. An even launch opens
+    /// it at once, an odd one when a web view was made ready for it. `TEST_RUNNER_LAUNCHES=30` looks
+    /// harder than the run of every day.
+    func testTheFirstTextAfterALaunchIsPainted() {
+        let launches = ProcessInfo.processInfo.environment["LAUNCHES"].flatMap(Int.init) ?? 4
+        var blank: [String] = []
+        for launch in 1...launches {
+            let app = open()
+            XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+            if launch % 2 == 1 { sleep(3) }
+            openArticle(app)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            if !isPainted {
+                picture("blank-\(launch)", dark: false)
+                sleep(3)
+                let waited = isPainted
+                app.webViews.firstMatch.swipeUp()
+                sleep(1)
+                blank.append("\(launch) (after 3 s: \(waited), after a scroll: \(isPainted))")
+            }
+            app.terminate()
+        }
+        XCTAssert(
+            blank.isEmpty,
+            "nothing was painted at \(blank.count) of \(launches) launches: "
+                + blank.joined(separator: ", "))
     }
 
     /// Whether the middle of the screen shows anything but one colour.
