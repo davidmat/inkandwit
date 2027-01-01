@@ -262,6 +262,15 @@ describe("what the explanation of a link may say (#1041)", () => {
     expect((await propose("contradicts", {})).links).toEqual([]);
     expect((await propose("contradicts", { keep: false })).links).toEqual([]);
     expect((await propose("supports", { relation: "made_up" })).links).toEqual([]);
+    // A contradiction raises a card, so this call alone does not make one.
+    expect((await propose("supports", { relation: "contradicts" })).links).toEqual([]);
+    // The name of a relation is as good as its key.
+    expect((await propose("supports", { relation: "example of" })).links).toMatchObject([
+      { relationType: "example_of" },
+    ]);
+    expect((await propose("example_of", {})).asked.join()).toContain(
+      "proposed relation: example_of",
+    );
     expect((await propose("supports", {})).links).toMatchObject([{ relationType: "supports" }]);
   });
 

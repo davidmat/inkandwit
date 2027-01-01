@@ -175,7 +175,7 @@ export class FakeGateway {
         links: pairs.map(([, pair, relation, text]) => ({
           pair: Number(pair),
           keep: true,
-          relation: (relation as string).replaceAll(" ", "_"),
+          relation,
           explanation: "Both passages describe saving pages. They agree.",
           sourceQuote: a.slice(0, 30),
           targetQuote: (text as string).slice(0, 30),

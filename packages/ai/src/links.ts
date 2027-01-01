@@ -142,8 +142,7 @@ export async function proposeLinks(
       source,
       accepted.map(({ target, i, relation }) => ({
         pair: i,
-        relation:
-          relationTypes.find((t) => t.key === relation?.value)?.name ?? String(relation?.value),
+        relation: String(relation?.value),
         target,
       })),
       relationTypes,
@@ -165,11 +164,15 @@ export async function proposeLinks(
     // The member reads it under a highlight, where nothing is called "A" or "B0" (#1041).
     if (namesByLabel(explanation, `${source.quote}\n${target.text}`)) continue;
     // This call reads both texts, so it has the last word on how they relate (decision 1853). A
-    // contradiction it does not confirm is none: that is what a card is raised for.
+    // contradiction is what a card is raised for, so both calls have to find it: one that this
+    // call does not confirm is none, and neither is one that only this call sees.
     const given = relation.value as string;
-    const read = relationTypes.find((t) => t.key === entry.relation)?.key;
+    const read = relationTypes.find(
+      (t) => t.key === entry.relation || t.name === entry.relation,
+    )?.key;
     if (entry.relation && !read) continue;
     if (!read && given === "contradicts") continue;
+    if (read === "contradicts" && given !== "contradicts") continue;
     const changed = read !== undefined && read !== given;
     links.push({
       target,
@@ -207,6 +210,7 @@ export type Explanations = z.infer<typeof Explanations>;
  */
 export function explainMessages(
   source: LinkSource,
+  /** `relation` is the key of the proposed one, as the reply names it. */
   pairs: { pair: number; relation: string; target: LinkCandidate }[],
   relationTypes: RelationType[],
 ): ChatMessage[] {

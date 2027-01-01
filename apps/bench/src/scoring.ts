@@ -453,7 +453,6 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
       got,
       correct ? null : `expected no link, got ${got}`,
     );
-  const name = relationTypes.find((t) => t.key === c.relation)?.name ?? c.relation;
   let explanation = "";
   let quotes = 0;
   let sentence = 0;
@@ -461,7 +460,7 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
     const entry = parseExplanations(
       await ctx.models.chatJson(
         "relate",
-        explainMessages(source, [{ pair: 0, relation: name, target }], relationTypes),
+        explainMessages(source, [{ pair: 0, relation: c.relation, target }], relationTypes),
         "standard",
         { maxTokens: 550 },
       ),
