@@ -371,14 +371,15 @@ final class ReaderPage: NSObject {
                 return (x, w)
             }
             // Where there is no column, as on a drawing, the spot itself is enlarged.
-            let most = scroll.maximumZoomScale / usual
+            let room = (width: Double(scroll.bounds.width), height: Double(scroll.bounds.height))
+            let most = Double(scroll.maximumZoomScale / usual)
             let margin = 6.0
-            let width = max((block?.w ?? scroll.bounds.width / 2.5) + 2 * margin, scroll.bounds.width / most)
-            let height = width * scroll.bounds.height / max(scroll.bounds.width, 1)
-            let middle = block.map { $0.x + $0.w / 2 } ?? spot.x
+            let width = max((block?.w ?? room.width / 2.5) + 2 * margin, room.width / most)
+            let height = width * room.height / max(room.width, 1)
+            let middle = block.map { $0.x + $0.w / 2 } ?? Double(spot.x)
             scroll.zoom(
                 to: CGRect(
-                    x: max(0, middle - width / 2), y: max(0, spot.y - height / 2), width: width,
+                    x: max(0, middle - width / 2), y: max(0, Double(spot.y) - height / 2), width: width,
                     height: height),
                 animated: !UIAccessibility.isReduceMotionEnabled)
         }
@@ -724,7 +725,7 @@ struct AlongLine: View {
     let along: Along
 
     var body: some View {
-        Ink.ink
+        Rectangle().fill(Ink.ink)
             .frame(height: 2)
             .scaleEffect(x: along.fraction, anchor: .leading)
             .accessibilityHidden(true)
