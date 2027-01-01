@@ -46,6 +46,11 @@ say() {
   id="$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")"
   sed -e "s/\$(INK_ID)/$app_id/g" -e "s/\$(INK_WEB)/$web/g" -e "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" \
     -e 's/>development</>production</' "$root/Config/$from" >"$asks"
+  # Signing asks Apple for what is named here, and turns it on for the App ID. The links of the web
+  # app wait until the owner turned that on (decision 1140).
+  if [ "${APP_LINKS:-}" != on ] && grep -q associated-domains "$asks"; then
+    plutil -remove 'com\.apple\.developer\.associated-domains' "$asks"
+  fi
   plutil -insert application-identifier -string "$APPLE_TEAM_ID.$id" "$asks"
   plutil -insert 'com\.apple\.developer\.team-identifier' -string "$APPLE_TEAM_ID" "$asks"
   run "The app was not prepared for signing" codesign --force --sign - --entitlements "$asks" "$bundle"

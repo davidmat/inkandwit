@@ -85,7 +85,7 @@ Every other address opens in the browser, and so does a link the app itself open
 
 An item or a page that is open is offered to the member's other devices (Handoff): on a Mac without the app it opens in the browser, and what is open in Safari there is offered to the phone. Only its title and address go from one device to the other, between devices of the same Apple account.
 
-iOS learns the addresses from a file of the web app, `/.well-known/apple-app-site-association`, which the deploy writes with the owner's team (`apps/web/app-links.ts`). The list there and the one in `InkAndWit/Links.swift` are held to each other by a test. The App ID needs the capability Associated Domains ([Operations](operations.md#testflight)).
+iOS learns the addresses from a file of the web app, `/.well-known/apple-app-site-association`, which the deploy writes with the owner's team (`apps/web/app-links.ts`). The list there and the one in `InkAndWit/Links.swift` are held to each other by a test. The App ID needs the capability Associated Domains. Until the owner turned that on and set the repository variable `APP_LINKS` to `on`, both the file and the app's request for it are left out, and links open in the browser (decision 1140, [Operations](operations.md#testflight)).
 
 ## Notifications
 
