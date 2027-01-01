@@ -7,8 +7,13 @@ struct NextGlance: View {
     /// Nil when nobody is signed in.
     let glance: Glance?
     let family: WidgetFamily
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
+        shown.dynamicTypeSize(...family.largest)
+    }
+
+    @ViewBuilder private var shown: some View {
         switch family {
         case .accessoryInline: inline
         case .accessoryCircular: circle.widgetURL(glance == nil ? nil : GlanceLink.reading)
@@ -66,7 +71,10 @@ struct NextGlance: View {
                 Text(text.title).font(.rowTitle).foregroundStyle(Ink.ink)
                     .lineLimit(4).minimumScaleFactor(0.8).layoutPriority(1)
                 Spacer(minLength: 0)
-                Text(text.line).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(1)
+                // In large text the title needs its room.
+                if !size.isAccessibilitySize {
+                    Text(text.line).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(1)
+                }
             } else {
                 Nothing(symbol: "book", words: Nothing.words(glance))
             }
@@ -139,11 +147,35 @@ struct BulletinGlance: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .privacySensitive()
         .widgetURL(glance == nil ? nil : GlanceLink.bulletin)
+        .dynamicTypeSize(...family.largest)
     }
 }
 
-/// The name of the widget, and its number.
+extension WidgetFamily {
+    /// A widget does not grow with its text, so past this size less of it would be read, not more.
+    fileprivate var largest: DynamicTypeSize {
+        switch self {
+        case .systemMedium: .accessibility5
+        case .systemSmall: .accessibility2
+        default: .accessibility1
+        }
+    }
+}
+
+/// The name of the widget, and its number. It has one line to be on, so what it stands over grows
+/// further than it does.
 private struct GlanceHead: View {
+    let words: String
+    let symbol: String
+    var count: String?
+
+    var body: some View {
+        HeadLine(words: words, symbol: symbol, count: count)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+private struct HeadLine: View {
     let words: String
     let symbol: String
     var count: String?
@@ -158,8 +190,6 @@ private struct GlanceHead: View {
         }
         .font(.meta.weight(.semibold)).foregroundStyle(Ink.inkMuted).lineLimit(1)
         .widgetAccentable()
-        // A name of two words has one line to be on; what it stands over grows further.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func row(sign: Bool, count: String?) -> some View {
