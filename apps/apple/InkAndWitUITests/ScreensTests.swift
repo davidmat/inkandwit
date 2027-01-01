@@ -687,7 +687,11 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [isThere], timeout: 60), .completed, "what came is not counted")
         remove.tap()
-        app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex.last?.tap()
+        XCTAssert(text(app, "Remove what is kept on this").waitForExistence(timeout: 15))
+        sleep(1)
+        // The button behind the question has the same name, and cannot be pressed now.
+        app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex
+            .first(where: \.isHittable)?.tap()
         XCTAssert(text(app, "Removed.").waitForExistence(timeout: 15))
         XCTAssertFalse(remove.isEnabled)
     }
