@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// Add: a link to save, or a PDF or an EPUB from Files.
+/// Add: links to save or to subscribe to, each with what Save will do with it, or files.
 struct AddSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var isSaving = false
+    @State private var model = AddModel()
     @State private var isChoosing = false
-    @State private var error: String?
-    /// The file that is on its way, by its name: a large one takes a while.
-    @State private var sending: String?
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -18,24 +14,25 @@ struct AddSheet: View {
                 Group {
                     Section {
                         HStack {
-                            TextField("Paste a link", text: $text)
+                            TextField("Paste a link", text: $model.text)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .submitLabel(.done)
                                 .focused($isTyping)
                                 .onSubmit { Task { await save() } }
-                            if text.isEmpty {
+                            if model.text.isEmpty {
                                 PasteButton(payloadType: String.self) { pasted in
-                                    guard let first = pasted.first else { return }
-                                    text = link(in: first) ?? first
+                                    let all = pasted.joined(separator: " ")
+                                    let found = links(in: all)
+                                    model.text = found.isEmpty ? all : found.joined(separator: " ")
                                 }
                                 .labelStyle(.iconOnly)
                                 .buttonBorderShape(.capsule)
                                 .tint(Ink.action.color)
                             } else {
                                 Button("Clear", systemImage: "xmark.circle.fill") {
-                                    text = ""
+                                    model.text = ""
                                     isTyping = true
                                 }
                                 .labelStyle(.iconOnly)
@@ -47,27 +44,34 @@ struct AddSheet: View {
                         // The room a finger needs is in the row already.
                         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 12))
                     } footer: {
-                        if isSaving {
+                        if model.isSaving {
                             HStack(spacing: 8) {
                                 ProgressView()
-                                Text(sending.map { "Sending “\($0)”…" } ?? "Saving…").lineLimit(2)
+                                Text(model.doing ?? "Saving…").lineLimit(2)
                             }
                             .groupWords()
                             .accessibilityElement(children: .combine)
-                        } else if let error {
+                        } else if let error = model.error {
                             Text(error).foregroundStyle(Ink.danger)
+                        } else if let said = model.said {
+                            Text(said).groupWords()
+                        }
+                    }
+                    if !model.links.isEmpty {
+                        Section {
+                            ForEach(model.links, id: \.self) { LinkRow(link: $0, model: model) }
                         }
                     }
                     Section {
-                        Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
+                        Button("Choose PDFs or EPUBs", systemImage: "doc") { isChoosing = true }
                             .rowAction()
                     }
                 }
                 .raisedRows()
             }
-            .disabled(isSaving)
+            .disabled(model.isSaving)
             .onPaper()
-            .onChange(of: text) { error = nil }
+            .task(id: model.links) { await model.check(with: app.api) }
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -75,67 +79,79 @@ struct AddSheet: View {
                     Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    SaveButton(isSaving: isSaving) { Task { await save() } }
-                        .disabled(isSaving || link(in: text) == nil)
+                    SaveButton(
+                        words: model.links.count > 1 ? "Save \(model.links.count) links" : "Save",
+                        isSaving: model.isSaving
+                    ) { Task { await save() } }
+                    .disabled(model.isSaving || model.links.isEmpty)
                 }
             }
         }
-        .partSheet([.medium])
-        .interactiveDismissDisabled(isSaving)
+        .partSheet([.medium, .large])
+        .interactiveDismissDisabled(model.isSaving)
         .onAppear { isTyping = true }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type)) {
-            chosen in
+        .fileImporter(
+            isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type),
+            allowsMultipleSelection: true
+        ) { chosen in
             switch chosen {
-            case .success(let file): Task { await upload(file) }
-            case .failure: error = "This file could not be read."
+            case .success(let files): Task { await send(files) }
+            case .failure: model.refuse("This file could not be read.")
             }
         }
     }
 
     private func save() async {
-        guard let url = link(in: text) else {
-            // Done on the keyboard, which put it away.
-            if !text.trimmed.isEmpty { error = "That is not a web address." }
-            isTyping = true
-            return
-        }
-        await keep {
-            do {
-                return try await app.api.save(url)
-            } catch let failure as Failure where failure.isOffline && app.keepLink(url) {
-                return nil
-            }
-        }
+        let words = await model.save(with: app.library) { app.keepLink($0, for: $1) }
+        // Done on the keyboard, which put it away.
+        if words == nil { isTyping = true }
+        await end(words)
     }
 
-    private func upload(_ file: URL) async {
-        guard !isSaving else { return }
-        sending = file.lastPathComponent
-        defer { sending = nil }
-        await keep {
-            guard let kind = UploadKind(file) else { throw Failure.otherFile }
-            // A file of another app's is lent for as long as it is asked for.
-            let isLent = file.startAccessingSecurityScopedResource()
-            defer { if isLent { file.stopAccessingSecurityScopedResource() } }
-            return try await app.api.upload(file, as: kind)
-        }
+    private func send(_ files: [URL]) async {
+        let words = await model.send(files, with: app.library) { app.keepFile($0) }
+        await end(words)
     }
 
-    /// `send` answers nothing for what waits on the phone.
-    private func keep(_ send: () async throws -> SaveResponse?) async {
-        guard !isSaving else { return }
-        isSaving = true
-        error = nil
-        defer { isSaving = false }
-        do {
-            let saved = try await send()
-            app.notice = Notice(
-                words: saved.map { "Saved to \(($0.shelf ?? .reading).words)." }
-                    ?? "Kept on this iPhone. It is saved when you are online.")
+    /// Closes once nothing is left to do here.
+    private func end(_ words: String?) async {
+        if let words {
+            app.notice = Notice(words: words)
             dismiss()
-            await app.library.sync()
-        } catch {
-            self.error = error.localizedDescription
+        }
+        await app.library.sync()
+    }
+}
+
+/// A link, with what Save does with it: the system's own row for a choice.
+private struct LinkRow: View {
+    let link: String
+    let model: AddModel
+
+    var body: some View {
+        Picker(selection: Binding { model.choice(for: link) } set: { model.pick($0, for: link) }) {
+            ForEach(model.choices(for: link), id: \.self) { Text(words(for: $0)) }
+        } label: {
+            Text(addressInWords(link)).lineLimit(1).truncationMode(.middle)
+            Text(detail).lineLimit(1)
+        }
+        .pickerStyle(.menu)
+        .tint(Ink.action.color)
+    }
+
+    private var detail: String {
+        if let source = model.source(of: link) {
+            let name = source.title ?? source.label
+            return source.isItself ? name : "Has a feed: \(name)"
+        }
+        return model.isChecked(link) ? itemType(ofLink: link).words : "Checking…"
+    }
+
+    private func words(for choice: AddModel.Choice) -> String {
+        switch choice {
+        case .reading: "Reading"
+        case .reference: "Reference"
+        case .subscribe: "Subscribe"
         }
     }
 }

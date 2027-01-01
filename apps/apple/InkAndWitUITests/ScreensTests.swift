@@ -998,6 +998,29 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
     }
 
+    /// Several links, each with what Save does with it, and one of them changed (#719).
+    func testSeveralLinksAreAddedWithOnePress() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Add"].tap()
+        let field = app.textFields["Paste a link"]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.typeText("https://notes.example/feed.xml")
+        XCTAssert(text(app, "Field Notes on Software").waitForExistence(timeout: 15))
+        picture("add-link", dark: false)
+        field.typeText(" https://github.com/acme/tool https://example.com/trees")
+        XCTAssert(text(app, "Repository").waitForExistence(timeout: 15))
+        app.swipeUp()
+        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'")).firstMatch
+        XCTAssert(article.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("add-links", dark: false)
+        article.tap()
+        app.buttons["Reference"].firstMatch.tap()
+        app.buttons["Save 3 links"].tap()
+        XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
+    }
+
     func testWhatIsFoundHasItsMenuAndGoesWhenDeleted() {
         let app = open(["-place", "search", "-search", "agents"])
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'undo button'")).firstMatch

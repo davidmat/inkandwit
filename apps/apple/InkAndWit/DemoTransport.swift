@@ -83,6 +83,7 @@
                     return (data, status)
                 }
                 return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
+            case ("POST", "links", "check"): return check(body?["urls"] as? [String] ?? [])
             case ("POST", "sources", "discover"):
                 // A site without a feed, of which one can be made.
                 let asked = (body?["settings"] as? [String: String])?.values.first ?? ""
@@ -177,6 +178,22 @@
                 return (Data(), 404)
             }
             return (json(entry), 200)
+        }
+
+        /// As the web's demo library: a feed by its address, and a front page that names one.
+        private func check(_ links: [String]) -> (Data, Int) {
+            let checks = links.map { link in
+                let path = URL(string: link)?.path() ?? ""
+                let isFeed = path.contains(/feed|rss|atom/)
+                guard isFeed || ["", "/"].contains(path) else { return LinkCheck(url: link, source: nil) }
+                return LinkCheck(
+                    url: link,
+                    source: LinkSource(
+                        kind: "feed", label: "Feed",
+                        title: isFeed ? "Field Notes on Software" : "Ink & Switch",
+                        settings: ["address": link], isItself: isFeed))
+            }
+            return (json(LinkChecks(links: checks)), 200)
         }
 
         private func subscribe(_ settings: [String: String]) -> (Data, Int) {
