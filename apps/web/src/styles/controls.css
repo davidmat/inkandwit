@@ -1,0 +1,327 @@
+/*
+ * What is pressed or filled in: buttons, fields, chips and the forms that hold them.
+ */
+
+/* Controls */
+button,
+a.button {
+  align-items: center;
+  background: transparent;
+  border: 2px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 var(--text-label) / 1 var(--font-display);
+  gap: 6px;
+  margin: 2px 6px 2px 0;
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+button:hover,
+a.button:hover {
+  background: var(--tint);
+}
+
+a.button {
+  text-decoration: none;
+}
+
+/*
+ * The button a page is about is filled with ink. Pink is kept for Add and for what is the
+ * member's own (#363, decision 794).
+ */
+button[type="submit"],
+button.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+button[type="submit"]:hover,
+button.primary:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+/*
+ * Signed out there is no Add, so the card's one button is the screen's pink: the one thing the
+ * visitor is invited to do (docs/brand.md).
+ */
+.welcome button[type="submit"]:enabled,
+.welcome button.primary:enabled,
+.welcome a.button.primary {
+  background: var(--pink);
+  border-color: var(--ink-line);
+  color: var(--on-pink);
+}
+
+.welcome button[type="submit"]:enabled:hover,
+.welcome button.primary:enabled:hover,
+.welcome a.button.primary:hover {
+  box-shadow: var(--offset);
+}
+
+/*
+ * A button that cannot be pressed yet keeps its solid outline, quieter: a dashed one read as a
+ * place to drop a file (#371, decision 793).
+ */
+button:disabled,
+button[type="submit"]:disabled,
+button.primary:disabled {
+  background: var(--skeleton);
+  border-color: var(--hairline);
+  box-shadow: none;
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+select,
+textarea {
+  background: var(--paper-raised);
+  border: 2px solid var(--line-control);
+  border-radius: 12px;
+  color: var(--ink);
+  font: 400 var(--text-body) / 1.4 var(--font-display);
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+/* A field is set in the display face whatever its height (#390): the lines of a text area stood
+   in the reading face beside fields that did not. A draft's body alone is text to read while it
+   is written, and says so itself. */
+textarea {
+  line-height: 1.5;
+  width: 100%;
+}
+
+/* The muted ink at full strength: thinned to 80% it was 4.2:1 on a field (decision 782). */
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--ink);
+}
+
+label {
+  font-weight: 600;
+}
+
+/* A fieldset groups fields and draws nothing itself (decision 783): a card is a `.card`. */
+fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+legend {
+  font-weight: 800;
+  padding: 0;
+}
+
+.chip {
+  border: 2px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  display: inline-block;
+  font-size: var(--text-meta);
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 10px;
+  text-decoration: none;
+}
+
+.chip.filled {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.inline-form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.inline-form input:not([type="checkbox"], [type="radio"]) {
+  flex: 1 1 14rem;
+}
+
+/* A form beside a page's title keeps its field and button on one line (issue #105). */
+.page-actions .inline-form {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+
+.page-actions .inline-form input:not([type="checkbox"], [type="radio"]) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.stack-form {
+  display: grid;
+  gap: 12px;
+}
+
+.stack-form label {
+  display: grid;
+  font-weight: 600;
+  gap: 6px;
+}
+
+/* A form's own button is as wide as its words, at the form's left edge (decision 908). */
+.stack-form > button {
+  justify-self: start;
+}
+
+/* A title edited in place: its words start at the page's edge, not its border's (#362). It wraps
+   and is as tall as its words (`TitleField`, decision 908), so a long title is never cut. It is
+   printed like every page's title. */
+textarea.title-input {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  display: block;
+  font-size: var(--text-display-l);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin-left: -10px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 8px;
+  resize: none;
+  text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
+  width: calc(100% + 10px);
+}
+
+textarea.title-input:hover,
+textarea.title-input:focus {
+  border-color: var(--line-control);
+}
+
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.stack-form label:has(> input[type="checkbox"]) {
+  align-items: center;
+  display: flex;
+  font-weight: 600;
+  gap: 8px;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  color: var(--link);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+button.large,
+a.button.large {
+  font-size: var(--text-title);
+  justify-content: center;
+  min-height: 48px;
+  width: 100%;
+}
+
+.quiet-action,
+button.quiet-action {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  min-height: 0;
+  padding: 4px 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quiet-action:hover {
+  color: var(--ink);
+}
+
+.segmented {
+  display: inline-flex;
+}
+
+.segmented button {
+  border-radius: 0;
+  margin: 0;
+}
+
+.segmented button + button {
+  border-left: 0;
+}
+
+.segmented button:first-child {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.segmented button:last-child {
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.chip {
+  min-height: 32px;
+  padding: 6px 12px;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.chip[aria-pressed="true"] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+button.small {
+  font-size: var(--text-meta);
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+/* Text inside a chosen chip takes the chip's own colour, never the muted ink. */
+.chip.filled small,
+.chip.filled .muted {
+  color: inherit;
+}

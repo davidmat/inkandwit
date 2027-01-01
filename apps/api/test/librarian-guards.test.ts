@@ -149,6 +149,94 @@ describe("an outside assistant's Chat question", () => {
   });
 });
 
+describe("what an outside assistant's Chat question is shown", () => {
+  /** Asks as the owner, and waits for the answer. */
+  async function ownerAsks(userId: string, cookie: string, body: string, answer: string) {
+    const requests = recorded([{ text: answer }]);
+    const sent = (await (
+      await call("/chat", { cookie, method: "POST", body: JSON.stringify({ body }) })
+    ).json()) as { answer: { id: string } };
+    await settleAll(userId);
+    await answered(cookie, sent.answer.id);
+    return requests[0] ?? "";
+  }
+
+  async function member() {
+    const { id, cookie } = await createUser();
+    await settleAll(id);
+    const set = await call("/membership", {
+      cookie,
+      method: "PATCH",
+      body: JSON.stringify({
+        notes: "Call me Captain Quill.",
+        settings: { interests: ["lighthouses"] },
+      }),
+    });
+    expect(set.status).toBe(200);
+    return { id, cookie };
+  }
+
+  it("is its own exchanges, and nothing the owner wrote", async () => {
+    const { id, cookie } = await member();
+    const first = await ownerAsks(id, cookie, "My sister moved to Porto.", "Noted, to Porto.");
+    expect(first).toContain("Captain Quill");
+    expect(first).toContain("lighthouses");
+
+    const ask = async (clientName: string, question: string, answer: string) => {
+      const requests = recorded([{ text: answer }]);
+      expect(await service().ask({ userId: id, clientName } as never, { question })).toMatchObject({
+        answer,
+      });
+      return requests[0] ?? "";
+    };
+    await ask("Client one", "Do herons sleep?", "They do, standing.");
+    await ask("Client two", "Do otters swim?", "Otters swim well.");
+    const shown = await ask("Client one", "And at night?", "At night too.");
+    expect(shown).toContain("Do herons sleep?");
+    expect(shown).toContain("They do, standing.");
+    for (const not of ["Porto", "otters", "Otters", "Captain Quill", "lighthouses"])
+      expect(shown, not).not.toContain(not);
+
+    // The owner still sees the whole conversation.
+    const last = await ownerAsks(id, cookie, "What was asked today?", "About herons and otters.");
+    for (const words of ["Porto", "herons", "otters", "Captain Quill"])
+      expect(last, words).toContain(words);
+  }, 30_000);
+
+  it("is the same for an agent in the browser", async () => {
+    const { id, cookie } = await member();
+    await ownerAsks(id, cookie, "My sister moved to Porto.", "Noted, to Porto.");
+    const requests = recorded([{ text: "They do, standing." }]);
+    const reply = await call("/webmcp/ask", {
+      cookie,
+      method: "POST",
+      body: JSON.stringify({ question: "Do herons sleep?" }),
+    });
+    expect(reply.status).toBe(200);
+    expect(requests[0]).toContain("Do herons sleep?");
+    for (const not of ["Porto", "Captain Quill", "lighthouses"])
+      expect(requests[0], not).not.toContain(not);
+  }, 30_000);
+
+  it("holds its web searches to the rule of every other run", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://blog.example/queues-asked", QUEUES);
+    await settleAll(userId);
+    recorded([{ text: "Nothing to do." }]);
+    await highlightPassage(cookie, itemId, "turns one failure into a storm");
+    await settleAll(userId);
+    const query = "turns one failure into a storm";
+    const requests = recorded([
+      { tools: [{ name: "search_web", arguments: { query } }] },
+      { text: "I cannot search for that." },
+    ]);
+    await service().ask({ userId, clientName: "Client one" } as never, {
+      question: "Who wrote the passage about storms?",
+    });
+    expect(requests[1]).toMatch(/word for word/);
+  }, 30_000);
+});
+
 describe("a standing instruction", () => {
   it("is kept only with the owner's words quoted from the message", async () => {
     const { id: userId, cookie } = await createUser();

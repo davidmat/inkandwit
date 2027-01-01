@@ -161,11 +161,14 @@ export function discardKeptDrafts(user: string) {
 // The pages that are open. What an open page wrote is that page's to send: sent by another, its
 // next words would find a version the page does not know.
 
-const open = new Set<string>();
+const open = new Map<string, () => Promise<void>>();
 
-/** Says that a page is open, to this window and to the others; the answer says it was left. */
-export function pageOpen(page: string): () => void {
-  open.add(page);
+/**
+ * Says that a page is open, to this window and to the others; the answer says it was left.
+ * `finish` has the page send what it wrote, after any save of it that is on its way.
+ */
+export function pageOpen(page: string, finish: () => Promise<void>): () => void {
+  open.set(page, finish);
   let close = () => {};
   const closed = new Promise<void>((resolve) => {
     close = resolve;
@@ -179,7 +182,7 @@ export function pageOpen(page: string): () => void {
 
 async function openPages(): Promise<Set<string>> {
   const held = (await navigator.locks?.query().catch(() => null))?.held ?? [];
-  return new Set([...open, ...held.map((lock) => (lock.name ?? "").slice(PREFIX.length))]);
+  return new Set([...open.keys(), ...held.map((lock) => (lock.name ?? "").slice(PREFIX.length))]);
 }
 
 /** One at a time over every window: those who send what was left, and a page that takes it over. */
@@ -310,10 +313,17 @@ export function sayApart(
 
 /**
  * Sends what no open page is left to send. At sign-out the words of open pages go too, since
- * those pages close with it (`all`). What fails stays kept.
+ * those pages close with it (`all`): a page of this window sends its own, in its own order. Sent
+ * from here beside a save of the page's that is on its way, the two could arrive the other way
+ * round, and the older words would become a draft of their own. What fails stays kept.
  */
 export async function sendKeptDrafts(api: Api, user: string, all = false): Promise<void> {
   for (const { page } of keptDrafts(user)) {
+    const finish = all ? open.get(page) : undefined;
+    if (finish) {
+      await finish().catch(() => {});
+      continue;
+    }
     await inTurn(async () => {
       if (!all && (await openPages()).has(page)) return;
       // Read again in its turn: a page may have opened the draft, or another window sent it.

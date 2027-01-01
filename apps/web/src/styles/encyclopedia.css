@@ -1,0 +1,306 @@
+/*
+ * The Encyclopedia: its home, a page and what stands beside it.
+ */
+
+/* An Encyclopedia page's text reads like the reader. */
+.generated {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: 1.65;
+  margin-bottom: 32px;
+}
+
+.generated h2,
+.generated h3 {
+  color: var(--ink);
+  font-family: var(--font-display);
+}
+
+.generated .meta {
+  font-family: var(--font-display);
+}
+
+.search-form {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.search-form label {
+  flex: 1;
+}
+
+.search-form input[type="search"] {
+  width: 100%;
+}
+
+.chips.kinds {
+  margin-bottom: 24px;
+}
+
+.chips.kinds small {
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+/* On a phone the kinds are one row that scrolls sideways (#387), as Search's are: eight chips
+   stood in three rows over the first page. The row runs to the screen's edges (the page's own
+   margin, taken back), so a chip cut off there says there is more; it is padded above and below
+   by what a chip of 32 answers a finger with (44) and a focus ring needs, which a row that
+   scrolls would cut. */
+@media (max-width: 800px) {
+  .chips.kinds {
+    flex-wrap: nowrap;
+    margin: 2px calc(-16px - var(--safe-right)) 18px calc(-16px - var(--safe-left));
+    overflow-x: auto;
+    padding: 6px calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+    scrollbar-width: none;
+  }
+
+  .chips.kinds .chip {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* Under the pages a name found: how many more there are, and the way into the pages' text. */
+.found-more {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 8px 14px;
+  margin: 16px 0 0;
+}
+
+.page-links p {
+  margin: 0 0 4px;
+}
+
+.page-links {
+  margin: 0 0 20px;
+}
+
+.source-item {
+  margin-bottom: 24px;
+}
+
+.cite {
+  font-family: var(--font-display);
+  font-size: 0.6em;
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.cite a {
+  text-decoration: none;
+}
+
+.sources {
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+
+.sources q {
+  font-style: italic;
+}
+
+.comments .comment blockquote {
+  border-left: 3px solid var(--mark);
+  margin: 6px 0;
+  padding-left: 10px;
+}
+
+.comments .messages {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.comments .messages li {
+  margin-bottom: 6px;
+}
+
+.comments .messages li p {
+  margin: 0;
+}
+
+.comments .messages li.librarian {
+  border-left: 3px solid var(--line-control);
+  padding-left: 10px;
+}
+
+.comment-moves ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.comment-moves li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+
+.comments .reply,
+.comment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comment-form {
+  flex-direction: column;
+  margin: 16px 0 28px;
+}
+
+.comment-form textarea,
+.comments .reply label {
+  flex: 1;
+  width: 100%;
+}
+
+/* A button is as wide as its words (decision 908): stretched over the form's width, pale while
+   there was nothing to send, it read as a field that could not be typed in. */
+.comment-form > button {
+  align-self: flex-start;
+}
+
+/* A reply is one row: the field takes the room, and the button stands level with it. */
+.comments .reply {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.comments .reply label {
+  min-width: 0;
+}
+
+.comments .reply input {
+  width: 100%;
+}
+
+.comments .reply button {
+  flex: none;
+  margin: 0;
+}
+
+.comment-form .chip:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.revisions {
+  margin: 24px 0;
+}
+
+.page-figure {
+  margin: 1.5rem 0;
+}
+
+.page-figure img {
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-note);
+  display: block;
+  max-width: 100%;
+  background: var(--paper-raised);
+}
+
+.page-figure figcaption {
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+  margin-top: 0.6rem;
+}
+
+.page-figure .play {
+  white-space: nowrap;
+}
+
+/* An Encyclopedia page's Sources (decision 822): one entry an item. The numbers it is cited
+   under stand in a column of their own, then its title, where it sits and when it was true, and
+   its passages behind their count. */
+.reader-rail .sources {
+  font-size: var(--text-label);
+}
+
+.source-groups,
+.rail-section ul.source-groups {
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(1.5em, max-content) minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  row-gap: 10px;
+}
+
+/* Every source shares the one column of numbers, so the titles start on one line. */
+.source-groups > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.source-numbers {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.75;
+  max-width: 5.5em;
+  text-align: right;
+}
+
+.source-title {
+  margin: 0;
+}
+
+.source-groups .meta {
+  display: block;
+}
+
+.source-groups summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: var(--text-small);
+  width: fit-content;
+}
+
+.source-groups summary:hover,
+.source-groups details[open] > summary {
+  color: var(--ink);
+}
+
+.source-groups ol {
+  margin: 6px 0 2px;
+  padding-left: 20px;
+}
+
+.source-groups ol > li {
+  margin-bottom: 6px;
+}
+
+.source-groups ol > li .meta {
+  display: inline;
+}
+
+/* A Topic's items under its page: five, and a quiet button for the rest. */
+.topic-items {
+  margin-top: 40px;
+}
+
+.topic-items > button {
+  margin-top: 12px;
+}
+
+.reader-rail .page-links p {
+  margin: 0 0 4px;
+}
+
+.encyclopedia-page .comment-form {
+  margin-top: 40px;
+}

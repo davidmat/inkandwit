@@ -297,6 +297,34 @@ describe("the words of a draft (#934, decision 1540)", () => {
     expect(keptDrafts(ME)).toEqual([]);
   });
 
+  it("go in the page's own order at sign-out, while a save of it is on its way", async () => {
+    const { api, drafts, body } = library();
+    const update = api.updateDraft;
+    let arrive = () => {};
+    // The first save is slow on its way: sent beside it, the next one would arrive first.
+    api.updateDraft = vi.fn(async (id, change) => {
+      if (change.body === "One.")
+        await new Promise<void>((done) => {
+          arrive = done;
+        });
+      return update(id, change);
+    });
+    open(api);
+    const field = await editor();
+    type(field, "One.");
+    fireEvent.blur(field);
+    await waitFor(() => expect(api.updateDraft).toHaveBeenCalledTimes(1));
+    type(field, "One. Two.");
+    const sent = sendKeptDrafts(api, ME, true);
+    await settle();
+    arrive();
+    await sent;
+    await settle();
+    expect(body()).toBe("One. Two.");
+    expect(drafts.size).toBe(1);
+    expect(keptDrafts(ME)).toEqual([]);
+  });
+
   it("make the page ask before it is closed only where the browser keeps nothing", async () => {
     const { api } = library();
     api.updateDraft = vi.fn(() => Promise.reject(offline()));

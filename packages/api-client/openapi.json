@@ -456,6 +456,52 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000
+          },
+          "cacheRead": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "cacheWrite": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "above": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "cacheWrite": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "tokens": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "tokens"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

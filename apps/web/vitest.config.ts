@@ -18,15 +18,20 @@ const BROWSER = [
   "test/webmcp.test.ts",
 ];
 
-const DESIGN = "test/design.test.ts";
+const DESIGN = "test/design/*.test.ts";
+
+/** The design tests that take the longest, by the same measure as below (#852). */
+const LONG_DESIGN: Record<string, number> = { "every-screen": 24, shell: 15, membership: 9 };
 
 /**
  * How much of a runner a file takes, roughly, measured on 22/12/2026 (#480): a walk over a part
- * of the screens or the design tests take minutes, a file that drives its own Chromium tens of
- * seconds, any other a few.
+ * of the screens takes minutes, a file that drives its own Chromium tens of seconds, any other a
+ * few.
  */
 function weight(file: string): number {
-  if (/test\/walk-\d+\.test\.ts$/.test(file) || file.endsWith(DESIGN)) return 60;
+  if (/test\/walk-\d+\.test\.ts$/.test(file)) return 60;
+  const design = file.match(/test\/design\/([a-z-]+)\.test\.ts$/)?.[1];
+  if (design) return LONG_DESIGN[design] ?? 3;
   if (BROWSER.some((browser) => file.endsWith(browser))) return 6;
   return 1;
 }

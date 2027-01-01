@@ -1,0 +1,83 @@
+/*
+ * The Writing desk: pitches and drafts.
+ */
+
+/* Writing desk. */
+/* A pitch's heading is its few words; its angle, a sentence or two, is set to be read (#389,
+   decision 838). */
+.pitch-topic {
+  font-size: var(--text-heading);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 10px 0 0;
+}
+
+.pitch .pitch-angle {
+  margin: 8px 0 0;
+}
+
+/* What a pitch or a claim rests on: each item named once, its passages under its name. */
+ul.pitch-sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding-left: 0;
+}
+
+.pitch-sources > li > a {
+  font-weight: 600;
+}
+
+.pitch-sources p {
+  margin: 2px 0 0;
+}
+
+.pitch ol .pitch-sources {
+  margin-bottom: 10px;
+}
+
+.pitch details {
+  margin: 8px 0;
+}
+
+.pitch summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.draft-form {
+  display: grid;
+  gap: 12px;
+}
+
+.draft-form .title-input {
+  font-size: var(--text-display-m);
+}
+
+textarea.draft-body {
+  box-shadow: var(--offset);
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: 1.6;
+  min-height: 420px;
+  padding: 18px 20px;
+}
+
+/* A draft's sources under their numbers: the passage or the note is a line under the title. */
+.draft-sources q,
+.draft-sources em,
+.draft-sources code,
+.draft-sources strong {
+  display: block;
+  margin-top: 2px;
+}
+
+/* A draft's title on a phone is a size smaller, so that most titles are two lines at most. Type
+   this small carries no overprint, which would read as a blur (#383). */
+@media (max-width: 800px) {
+  .draft-form .title-input {
+    font-size: var(--text-heading);
+    letter-spacing: -0.01em;
+    text-shadow: none;
+  }
+}
