@@ -7,6 +7,8 @@ final class Library {
     let api: API
     let kept: Kept
     let files: Files
+    /// Finds the kept texts by what they say.
+    @ObservationIgnored let texts: Texts
     /// Goes up when the library on the phone changed, so each list reads itself again.
     private(set) var changes = 0
     private(set) var me: Me?
@@ -22,7 +24,10 @@ final class Library {
     @ObservationIgnored var checkPoll = Duration.seconds(2)
 
     /// Goes up when the library stops being this member's, so nothing asked for them is kept.
-    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private(set) var turn = 0
+    /// The index of the texts is brought in step, and another text came meanwhile.
+    @ObservationIgnored var isFollowing = false
+    @ObservationIgnored var isTextAdded = false
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var isAskedAgain = false
     @ObservationIgnored private var wantsUpNext = false
@@ -33,6 +38,8 @@ final class Library {
     @ObservationIgnored private var retries = 0
     /// Something was not taken and waits, though the API can be reached.
     @ObservationIgnored private var isHeldUp = false
+    @ObservationIgnored private var isHomelessSaid = false
+    @ObservationIgnored private var isLossSaid = false
     /// How long until it is tried again, longer each time: a fault of a moment is over soon, and a
     /// long one is not asked about all the time.
     @ObservationIgnored var waits: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)]
@@ -49,6 +56,8 @@ final class Library {
         self.api = api
         self.kept = kept
         self.files = files
+        texts = Texts(
+            file: kept.file?.deletingLastPathComponent().appending(path: "texts.sqlite"))
         me = kept.me
         isWhole = kept.isWhole
         files.only { kept.item($0) != nil }
@@ -58,7 +67,10 @@ final class Library {
 
     func belong(to me: Me) throws {
         do {
-            if let before = kept.me, before.id != me.id { files.clear() }
+            if let before = kept.me, before.id != me.id {
+                files.clear()
+                clearTexts()
+            }
             try kept.belong(to: me)
         } catch {
             throw Failure.phoneFull
@@ -87,6 +99,11 @@ final class Library {
         me = nil
         isWhole = false
         changes += 1
+        clearTexts()
+    }
+
+    private func clearTexts() {
+        Task { [texts, turn] in await texts.clear(turn: turn) }
     }
 
     /// What the member did that the API does not know yet.
@@ -100,7 +117,10 @@ final class Library {
     /// Makes a change on the phone, and sends it when it can be.
     func make(_ edit: Edit) throws {
         do {
-            try kept.add(edit)
+            do { try kept.add(edit) } catch {
+                guard mended(error) else { throw error }
+                try kept.add(edit)
+            }
         } catch {
             throw Failure.phoneFull
         }
@@ -118,14 +138,19 @@ final class Library {
 
     // MARK: In step with the API
 
-    /// Reads everything anew that can have changed, Up next included.
-    func refresh() async {
+    /// Reads everything anew that can have changed, Up next included. The texts that are read ahead
+    /// are waited for only when asked: nobody who pulls a list down waits for those.
+    func refresh(toTheEnd: Bool = false) async {
+        lookAtTheFile()
         wantsUpNext = true
         await sync()
-        Task {
+        let ahead = Task {
+            await followTexts()
             await readAhead()
             await readEntriesAhead()
+            await readPagesAhead()
         }
+        if toTheEnd { await ahead.value }
     }
 
     /// Sends what waits, and reads what changed. Asked for while it is at it, it goes around again.
@@ -208,9 +233,49 @@ final class Library {
             }
         } catch let failure as Failure {
             if mine == turn { self.failure = failure }
-        } catch is Database.Fault {
-            if mine == turn { failure = .phoneFull }
+        } catch let fault as Database.Fault {
+            guard mine == turn else { return }
+            if mended(fault) {
+                // Read again from the start, in the file that is there now.
+                isAskedAgain = true
+            } else {
+                failure = .phoneFull
+            }
         } catch {}
+    }
+
+    // MARK: Its file
+
+    /// Whether the file was damaged and is made anew, so that it is worth trying again.
+    private func mended(_ error: Error) -> Bool {
+        guard kept.mend(error) else { return false }
+        isWhole = kept.isWhole
+        changes += 1
+        sayWhatWasLost()
+        return true
+    }
+
+    /// A library that is in memory, because its file could not be opened, goes back into it as soon
+    /// as that can be. Until then the member is told, once.
+    private func lookAtTheFile() {
+        // Not while a change is on its way: its place in the queue would be another.
+        if kept.isHomeless, running == nil, kept.comeBack() {
+            me = kept.me
+            isWhole = kept.isWhole
+            changes += 1
+            isHomelessSaid = false
+        }
+        sayWhatWasLost()
+    }
+
+    private func sayWhatWasLost() {
+        if kept.isSomethingLost, !isLossSaid {
+            isLossSaid = true
+            say("The library on this iPhone was damaged and is read again. Something you did without a connection may be lost.")
+        } else if kept.isHomeless, !isHomelessSaid {
+            isHomelessSaid = true
+            say("This iPhone could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
+        }
     }
 
     private func sendWaiting(_ mine: Int) async throws {
@@ -231,6 +296,7 @@ final class Library {
                 case .gone: try kept.settle(next, .nothing)
                 case .refused:
                     let words = try kept.drop(next)
+                    if failure.status != 403 { Faults.shared.note(.change(next.edit.name)) }
                     // The API says which of the two it is in the app's own words.
                     say(failure.status == 403 ? "\(words) \(failure.words)" : words)
                 case .later:
@@ -258,7 +324,8 @@ final class Library {
             // The day's saves are used up, or there is no room for a picture: said now, since
             // waiting would hold up all behind it.
             case 403 where waiting.edit.isHeldToUse: self = .refused
-            case nil, 401, 403: self = .away
+            // So does all that waits for an update of the app.
+            case nil, 401, 403, Failure.tooOld.status: self = .away
             case 404 where !waiting.edit.isMissed: self = .gone
             // The item is still being read, or the change is being made right now.
             case .some(let status) where failure.isRefusal && status != 409: self = .refused
@@ -298,7 +365,10 @@ final class Library {
         let version = kept.version(item)
         let text = try await api.content(item, patience: patience)
         // Not keeping it is no reason not to show it.
-        if mine == turn, let version { try? kept.keep(text: text, of: item, version: version) }
+        if mine == turn, let version {
+            try? kept.keep(text: text, of: item, version: version)
+            Task { await followTexts() }
+        }
         return text
     }
 
@@ -310,7 +380,10 @@ final class Library {
             let found = try? await api.enrichment(
                 item, patience: held == nil ? nil : Self.patience)
         else { return held }
-        if mine == turn { try? kept.keep(found, of: item) }
+        if mine == turn {
+            try? kept.keep(found, of: item)
+            Task { await followTexts() }
+        }
         return found
     }
 
@@ -333,6 +406,7 @@ final class Library {
                     let found = try await api.enrichment(item.id)
                     guard mine == turn else { return }
                     try kept.keep(found, of: item.id)
+                    Task { await followTexts() }
                 }
             } catch let failure as Failure {
                 if failure.isOffline || failure.status == 401 { return }
@@ -402,6 +476,30 @@ extension Library {
         let found = try await ask()
         if mine == turn { try? kept.keep(found, as: name) }
         return found
+    }
+
+    /// The name of every page of the Encyclopedia.
+    func readPages() async throws -> [PageSummary] {
+        try await read("pages") {
+            var all: [PageSummary] = []
+            var asked: Set<String> = []
+            var before: String?
+            repeat {
+                let found = try await api.pages(before: before)
+                all += found.pages
+                before = found.next
+                // One that comes twice would never end.
+            } while before.map({ asked.insert($0).inserted }) ?? false
+            return all
+        }
+    }
+
+    /// Reads those names once a day, so that the iPhone's own search finds a page, and the
+    /// Encyclopedia one without a connection.
+    private func readPagesAhead() async {
+        guard !isSparing, failure == nil, isWhole, kept.age(of: "pages") > 24 * 3_600_000
+        else { return }
+        _ = try? await readPages()
     }
 }
 

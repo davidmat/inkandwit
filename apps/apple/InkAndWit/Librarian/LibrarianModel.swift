@@ -237,7 +237,7 @@ final class ChatModel {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, !isSending else { return }
         guard words.utf16.count <= Self.longest else {
-            failure = Failure(words: "A message can be up to \(Self.longest) characters.", status: 0)
+            failure = Self.tooLong
             return
         }
         let card = subject
@@ -249,6 +249,24 @@ final class ChatModel {
         draft = [words, draft].filter { !$0.isEmpty }.joined(separator: "\n")
         subject = subject ?? card
     }
+
+    /// Asks a question that was asked outside the app, of Siri or in a shortcut. What was half typed
+    /// stays in the field, and so does the question when it could not be sent, with the reason.
+    func ask(_ question: String) async {
+        let words = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        // The conversation first, which the question is then a part of.
+        if messages == nil { await load() }
+        while isSending { try? await Task.sleep(for: .milliseconds(100)) }
+        let isTooLong = words.utf16.count > Self.longest
+        if !isTooLong, await say(words, about: nil) { return }
+        draft = [words, draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        if isTooLong { failure = Self.tooLong }
+        keepDraft()
+    }
+
+    private static let tooLong = Failure(
+        words: "A message can be up to \(longest) characters.", status: 0)
 
     /// The question of an answer that failed, asked once more.
     func askAgain(_ answer: ChatMessage) async {
@@ -422,18 +440,7 @@ final class EncyclopediaModel {
         isReadingPages = true
         defer { isReadingPages = false }
         do {
-            pages = try await library.read("pages") {
-                var all: [PageSummary] = []
-                var asked: Set<String> = []
-                var before: String?
-                repeat {
-                    let found = try await library.api.pages(before: before)
-                    all += found.pages
-                    before = found.next
-                    // One that comes twice would never end.
-                } while before.map({ asked.insert($0).inserted }) ?? false
-                return all
-            }
+            pages = try await library.readPages()
             failure = nil
         } catch let failure as Failure {
             self.failure = failure

@@ -117,7 +117,6 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var app
     @State private var view: LibraryView
     @State private var models: [LibraryView: ShelfModel]
-    @State private var path = LibraryScreen.first
     /// The items that are picked, while several are.
     @State private var picked: Set<String>?
 
@@ -128,19 +127,14 @@ struct LibraryScreen: View {
             initialValue: Dictionary(uniqueKeysWithValues: shelves.map { ($0, ShelfModel($0)) }))
     }
 
-    /// The tests and the pictures open the app on an item: `-item p1`.
-    private static var first: [String] {
-        #if DEBUG
-            if let item = UserDefaults.standard.string(forKey: "item") { return [item] }
-        #endif
-        return []
-    }
-
+    private var tab: Standing.Tab { shelves[0] == .reference ? .reference : .reading }
     private var model: ShelfModel { models[view]! }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[tab]) {
             list
+                .reportsBars()
                 .navigationTitle(title)
                 .toolbarTitleDisplayMode(picked == nil ? .inlineLarge : .inline)
                 .toolbar {
@@ -154,13 +148,20 @@ struct LibraryScreen: View {
                     }
                 }
                 .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
-                .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
+                .navigationDestination(for: LibraryPlace.self) { place in
+                    if case .item(let id, let highlight) = place {
+                        ItemScreen(id: id, highlight: highlight, order: model)
+                    } else {
+                        place.screen
+                    }
+                }
         }
-        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
-            guard let item, shelves[0] == .reading else { return }
-            Doorbell.shared.item = nil
+        // Led somewhere from outside the app, nobody picks items any more.
+        .onChange(of: app.standing[tab]) { _, open in if !open.isEmpty { picked = nil } }
+        .onChange(of: app.standing.home) {
+            guard tab == .reading else { return }
             picked = nil
-            path = [item]
+            view = shelves[0]
         }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
@@ -426,7 +427,7 @@ struct ShelfList: View {
     }
 
     private func row(_ item: Item) -> some View {
-        NavigationLink(value: item.id) {
+        NavigationLink(value: LibraryPlace.item(item.id)) {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
         // A press picks the row then, and opens nothing.
@@ -504,7 +505,7 @@ struct UpNextStrip: View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(entries, id: \.rank) { entry in
-                    NavigationLink(value: entry.item.id) { card(entry) }
+                    NavigationLink(value: LibraryPlace.item(entry.item.id)) { card(entry) }
                         .buttonStyle(.plain)
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: 26))
                         .modifier(ItemMenu(item: entry.item, reason: entry.reason, file: file))

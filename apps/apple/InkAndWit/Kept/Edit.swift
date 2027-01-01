@@ -23,12 +23,37 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     case readEntry(id: String, read: Bool)
     /// Every unread entry of a source, of a folder or of all that had arrived by `before`.
     case readEntries(source: String?, folder: String?, before: Double)
+    /// The entries on one side of another in a list, or that taken back.
+    case readThese(entries: [String], read: Bool)
     case saveEntry(id: String, title: String)
     /// A draft's words as they stand. `base` is the version they were written on, by the API's
     /// clock: one that was changed elsewhere since is not written over (decision 1115).
     case draft(id: String, title: String, body: String, format: PitchFormat, base: Double)
 
     static func newID() -> String { "phone-\(UUID().uuidString)" }
+
+    /// Its name alone, for a fault that is told (`Fault`).
+    var name: Fault.Change {
+        switch self {
+        case .move: .move
+        case .delete: .delete
+        case .restore: .restore
+        case .opened: .opened
+        case .place: .place
+        case .playing: .playing
+        case .heard: .heard
+        case .highlight: .highlight
+        case .capture: .capture
+        case .removeHighlight: .removeHighlight
+        case .addNote: .addNote
+        case .editNote: .editNote
+        case .removeNote: .removeNote
+        case .readEntry: .readEntry
+        case .readEntries: .readEntries
+        case .saveEntry: .saveEntry
+        case .draft: .draft
+        }
+    }
 
     /// The item, the entry or the draft it is about; none for a change to many.
     var item: String {
@@ -39,7 +64,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
             .readEntry(let item, _), .saveEntry(let item, _), .draft(let item, _, _, _, _):
             item
-        case .readEntries: ""
+        case .readEntries, .readThese: ""
         }
     }
 
@@ -60,7 +85,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Whether Up next can be another after it.
     var isOnLibrary: Bool {
         switch self {
-        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .draft: false
+        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .readThese, .draft: false
         default: true
         }
     }
@@ -108,7 +133,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .restore: "Could not bring back an item."
         case .move: "Could not move an item."
         case .opened, .place, .playing, .heard: "Could not save where you were."
-        case .readEntry, .readEntries: "Could not save what you read."
+        case .readEntry, .readEntries, .readThese: "Could not save what you read."
         case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
         case .draft(_, let title, _, _, _): "Could not save your draft “\(start(title))”."
         }
@@ -250,6 +275,19 @@ extension API {
             try await run(
                 "POST", ["entries", "read"],
                 body: Read(source: source, folder: folder, before: Int(before)), headers: headers)
+            return .nothing
+        case .readThese(let entries, let read):
+            struct Read: Encodable {
+                var ids: [String]
+                var read: Bool
+            }
+            // The most the API takes at once (`MAX_ENTRIES_READ` in packages/schema). Sent again, each
+            // sets the same.
+            for start in stride(from: 0, to: entries.count, by: 500) {
+                let some = Array(entries[start..<min(start + 500, entries.count)])
+                try await run(
+                    "POST", ["entries", "read"], body: Read(ids: some, read: read), headers: headers)
+            }
             return .nothing
         case .saveEntry(let id, _):
             let saved: EntrySaved = try await send(

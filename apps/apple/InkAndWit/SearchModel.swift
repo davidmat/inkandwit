@@ -229,7 +229,7 @@ final class SearchModel {
             failure = nil
         } catch let error as Failure where error.isOffline {
             guard !Task.isCancelled else { return }
-            searchPhone(library)
+            await searchPhone(ask, library)
         } catch let error as Failure {
             results = nil
             failure = error
@@ -256,15 +256,18 @@ final class SearchModel {
 
     /// What the phone holds of it. Which Topic an item is about, and its Collections, only the API
     /// knows.
-    private func searchPhone(_ library: Library) {
+    private func searchPhone(_ ask: SearchAsk, _ library: Library) async {
         failure = nil
         guard ask.topic == nil, ask.collection == nil else {
             reach = .needsConnection
             results = []
             return
         }
+        let all = await library.find(ask.words, limit: ask.isNarrowed ? 500 : 50)
+        // Something else is asked by now.
+        guard ask == self.ask, !Task.isCancelled else { return }
         reach = .phone
-        let found = library.kept.search(ask.words, limit: ask.isNarrowed ? 500 : 50).filter { result in
+        let found = all.filter { result in
             (ask.kind == nil || result.kind == ask.kind)
                 && (ask.type == nil || result.itemId.flatMap(library.kept.item)?.type == ask.type)
         }
@@ -272,8 +275,8 @@ final class SearchModel {
     }
 
     /// What is found on the phone follows what the phone holds: its first reading may still run.
-    func follow(_ library: Library) {
-        if reach == .phone, results != nil { searchPhone(library) }
+    func follow(_ library: Library) async {
+        if reach == .phone, results != nil, ask.isAsked { await searchPhone(ask, library) }
     }
 
     private func take(_ found: [SearchResult], _ library: Library) {

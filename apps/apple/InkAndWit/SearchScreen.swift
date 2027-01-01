@@ -5,16 +5,18 @@ struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = SearchScreen.first
     @State private var attempt = 0
-    @State private var path = NavigationPath()
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[.search]) {
             let found = model.shown(app.library)
             List {
                 if model.ask.isNarrowed {
-                    NarrowedRow(words: "Filtered by: \(model.ask.narrowedTo.joined(separator: ", "))") { model.ask = model.ask.wide }
+                    NarrowedRow(words: "Filtered by: \(model.ask.narrowedTo.joined(separator: ", "))") {
+                        model.ask = model.ask.wide
+                    }
                 }
                 ForEach(model.offers) { offer($0) }
                 if !model.ask.isAsked, !model.ask.isNarrowed, !model.recent.isEmpty { earlier }
@@ -57,16 +59,16 @@ struct SearchScreen: View {
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
         .onAppear { model.readRecent(app.library) }
         // A search that led somewhere is one to come back to.
-        .onChange(of: path.count) { before, now in
+        .onChange(of: app.standing[.search].count) { before, now in
             if before == 0, now > 0 { model.remember(app.library) }
         }
         .task { await model.readPlaces(app.library) }
         .task(id: Asked(ask: model.ask, attempt: attempt)) { await model.search(app.library) }
-        .onChange(of: app.changes) { model.follow(app.library) }
+        .onChange(of: app.changes) { Task { await model.follow(app.library) } }
         .onChange(of: Doorbell.shared.search, initial: true) { _, ask in
             guard let ask else { return }
             Doorbell.shared.search = nil
-            path = NavigationPath()
+            app.standing[.search] = []
             model.ask = ask
         }
     }
@@ -170,7 +172,7 @@ struct SearchScreen: View {
     // MARK: What was found
 
     private static let local =
-        "Without a connection, only titles, highlights and notes on this iPhone are searched."
+        "Without a connection, only titles, highlights, notes and the texts on this iPhone are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure = model.failure {
@@ -209,8 +211,8 @@ struct SearchScreen: View {
             if let title = result.title {
                 Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
             }
-            // Found on the phone, an item has no words beside that line.
-            if !(model.reach == .phone && item != nil), !result.snippet.isEmpty {
+            // Found on the phone by its title, an item has no words beside that line.
+            if !result.snippet.isEmpty {
                 Text(marked(result.snippet, model.ask.typed))
                     .font(.label).foregroundStyle(Ink.inkReading).lines(4)
             }

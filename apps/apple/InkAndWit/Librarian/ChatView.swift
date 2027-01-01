@@ -23,6 +23,7 @@ struct ChatView: View {
 
     var body: some View {
         conversation
+            .reportsBars()
             .onPaper()
             .overlay { state }
             .safeAreaBar(edge: .bottom, spacing: 0) { composer }

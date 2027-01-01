@@ -57,6 +57,12 @@
             let body = request.httpBody.flatMap {
                 try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
             }
+            // `-old YES`: an app too old for the API, once it has read its library.
+            if UserDefaults.standard.bool(forKey: "old"), parts != ["me"],
+                parts != ["sync"] || url.query() != nil
+            {
+                return (Data(), 426)
+            }
             switch (method, parts.first, parts.last) {
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
             case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),

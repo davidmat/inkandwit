@@ -14,13 +14,16 @@ struct InkAndWitApp: App {
                 .environment(model)
                 .tint(Ink.ink.color)
                 .onContinueUserActivity(CSSearchableItemActionType) { found in
-                    Doorbell.shared.item = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                    let id = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                    Doorbell.shared.place = id.map(Findable.place)
                 }
+                .takesLinks()
                 #if DEBUG
                     // The night's pictures: the tests cannot count on the simulator's own switch.
                     .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
                 #endif
         }
+        .backgroundTask(.appRefresh(Errand.name)) { [model] in await Errand.run(model) }
     }
 
     @ViewBuilder private var screen: some View {
@@ -43,14 +46,33 @@ struct InkAndWitApp: App {
                 let permission = Permission(settings: settings)
                 // The tests and the pictures look at the question: `-asks YES`.
                 if !UserDefaults.standard.bool(forKey: "asks") { permission.give() }
+                Doorbell.shared.askedForInATest()
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true, kept: Kept.inMemory(), files: Files.temporary(),
+                    demo: true, kept: demoLibrary(), files: Files.temporary(),
                     phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif
-        return AppModel(index: SystemIndex())
+        Faults.shared.start(Faults.settings)
+        let model = AppModel(index: SystemIndex())
+        SystemFaults.shared.follow(for: model)
+        return model
     }
+
+    #if DEBUG
+        /// The demo library is gone with the app, but for a test that starts it again: `-stays new`
+        /// begins one on the disk, and `-stays YES` goes on with it.
+        private static func demoLibrary() -> Kept {
+            guard let stays = UserDefaults.standard.string(forKey: "stays") else { return .inMemory() }
+            let file = URL.temporaryDirectory.appending(path: "demo.sqlite")
+            if stays == "new" {
+                for end in ["", "-wal", "-shm"] {
+                    try? FileManager.default.removeItem(atPath: file.path() + end)
+                }
+            }
+            return .open(file)
+        }
+    #endif
 }
 
 struct RootView: View {
@@ -61,57 +83,57 @@ struct RootView: View {
             if app.isSignedIn, !app.isAllowed {
                 PermissionView().transition(.opacity)
             } else if app.isSignedIn {
-                Tabs(library: app.library).id(app.member).transition(.opacity)
+                Tabs(library: app.library, standing: app.standing).id(app.member).transition(.opacity)
             } else {
                 SignInView().transition(.opacity)
             }
         }
+        .updateScreen()
         .animation(.smooth, value: app.isSignedIn)
         .animation(.smooth, value: app.isAllowed)
     }
 }
 
 struct Tabs: View {
-    enum Place: Hashable { case reading, reference, periodicals, librarian, search }
-
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
-    @State private var place = Tabs.first
+    @Environment(\.undoManager) private var undoManager
     @State private var librarian: LibrarianModel
     /// What is shown was read since the app was last opened. Notification Centre or a call over the
     /// app is no reason to read all of it again.
     @State private var isFresh = false
 
-    init(library: Library) { _librarian = State(wrappedValue: LibrarianModel(library: library)) }
+    init(library: Library, standing: Standing) {
+        let librarian = LibrarianModel(library: library)
+        if let place = standing.librarian.flatMap(LibrarianModel.Place.init) { librarian.place = place }
+        _librarian = State(wrappedValue: librarian)
+    }
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $place) {
-            Tab("Reading", systemImage: "book", value: Place.reading) {
-                LibraryScreen(shelves: [.reading, .done, .stacks, .all])
+        @Bindable var standing = app.standing
+        TabView(selection: $standing.tab) {
+            Tab("Reading", systemImage: "book", value: Standing.Tab.reading) {
+                LibraryScreen(shelves: [.reading, .done, .stacks, .all]).reportsBars()
             }
-            Tab("Reference", systemImage: "books.vertical", value: Place.reference) {
-                LibraryScreen(shelves: [.reference])
+            Tab("Reference", systemImage: "books.vertical", value: Standing.Tab.reference) {
+                LibraryScreen(shelves: [.reference]).reportsBars()
             }
-            Tab("Feeds", systemImage: "newspaper", value: Place.periodicals) {
-                PeriodicalsScreen()
+            Tab("Feeds", systemImage: "newspaper", value: Standing.Tab.periodicals) {
+                PeriodicalsScreen().reportsBars()
             }
-            Tab("Librarian", systemImage: "sparkles", value: Place.librarian) {
-                LibrarianScreen()
+            Tab("Librarian", systemImage: "sparkles", value: Standing.Tab.librarian) {
+                LibrarianScreen().reportsBars()
             }
             .badge(librarian.bulletin.fresh)
-            Tab(value: Place.search, role: .search) {
-                SearchScreen()
+            Tab(value: Standing.Tab.search, role: .search) {
+                SearchScreen().reportsBars()
             }
         }
         .listeningBar()
         .environment(librarian)
         // The account's sheet and an item's details have their own, over what they cover.
-        .overlay(alignment: .bottom) {
-            if !app.showsAccount, !app.isCovered {
-                NoticeBar().padding(.bottom, app.listening == nil ? 64 : 124)
-            }
-        }
+        .overlay { if !app.showsAccount, !app.isCovered { NoticeOverBars() } }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }
         .task(id: phase) {
@@ -119,6 +141,7 @@ struct Tabs: View {
             if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
+            if app.library.failure == nil { standing.check(in: app.library.kept) }
             // Its number of new cards stands on the tab and on the app's icon.
             await librarian.bulletin.load()
             if librarian.bulletin.failure == nil {
@@ -130,21 +153,20 @@ struct Tabs: View {
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
         }
-        .onChange(of: Doorbell.shared.search, initial: true) { _, asked in
-            if asked != nil { place = .search }
-        }
-        .onChange(of: Doorbell.shared.way, initial: true) { _, way in
-            guard let way else { return }
-            Doorbell.shared.way = nil
-            go(way)
-        }
         .task(id: phase) {
             // The list comes first: a web view is made on the same thread that draws it.
             guard phase == .active, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             ReaderPage.prepare()
         }
-        .onChange(of: phase) { _, phase in
-            guard phase == .background else { return }
+        .onChange(of: phase, initial: true) { before, phase in
+            if phase == .active {
+                app.cameBack()
+                standing.forget(in: app.library.kept)
+            }
+            guard phase == .background, before != phase else { return }
+            app.left()
+            standing.keep(librarian: librarian.place.rawValue, in: app.library.kept)
+            Errand.ask()
             isFresh = false
             ReaderPage.letGoOfReady()
             Task { await app.finish() }
@@ -156,15 +178,55 @@ struct Tabs: View {
             ReaderPage.letGoOfReady()
             app.library.makeRoom()
         }
-        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
-            guard item != nil else { return }
-            app.isAdding = false
-            app.showsAccount = false
-            // Its list opens it.
-            place = .reading
+        .modifier(WaysIn(librarian: librarian))
+        // The last thing that can be undone is offered as the system offers it too: by a shake, and by
+        // a swipe with three fingers (decision 1402).
+        .onChange(of: app.notice?.id) {
+            guard let notice = app.notice, notice.undo != nil, let undoManager else { return }
+            undoManager.removeAllActions(withTarget: app)
+            undoManager.registerUndo(withTarget: app) { $0.undo(notice) }
+            undoManager.setActionName(notice.act)
         }
+        .onChange(of: app.undone) { undoManager?.removeAllActions(withTarget: app) }
         // Signed out: nobody is there to read the answers any more.
-        .onDisappear { librarian.chat.leave() }
+        .onDisappear {
+            undoManager?.removeAllActions(withTarget: app)
+            librarian.chat.leave()
+        }
+    }
+}
+
+/// Leads where somebody asked to go from outside the app, over whatever was open there.
+private struct WaysIn: ViewModifier {
+    let librarian: LibrarianModel
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: Doorbell.shared.way, initial: true) { _, way in
+                guard let way else { return }
+                Doorbell.shared.way = nil
+                go(way)
+            }
+            // Search itself takes what is looked for.
+            .onChange(of: Doorbell.shared.search, initial: true) { _, asked in
+                guard asked != nil else { return }
+                app.showsAccount = false
+                app.standing.go(to: .search)
+            }
+            .onChange(of: Doorbell.shared.place, initial: true) { _, place in
+                guard let place else { return }
+                Doorbell.shared.place = nil
+                app.isAdding = false
+                app.showsAccount = false
+                // A page belongs to the Librarian; its list opens an item, and a Collection too.
+                if case .page = place {
+                    librarian.place = .encyclopedia
+                    app.standing.go(to: .librarian, [place])
+                } else {
+                    app.standing.go(to: .reading, [place])
+                }
+            }
     }
 
     private func go(_ way: WayIn) {
@@ -178,24 +240,14 @@ struct Tabs: View {
                 if isCovered { try? await Task.sleep(for: .seconds(0.6)) }
                 app.isAdding = true
             }
-        case .search: place = .search
+        case .search: app.standing.go(to: .search)
+        case .next: app.standing.goHome()
         case .bulletin, .ask:
             librarian.place = way == .ask ? .chat : .bulletin
-            place = .librarian
-        }
-    }
-
-    /// The tests and the pictures open the app at a place.
-    private static var first: Place {
-        #if DEBUG
-            switch UserDefaults.standard.string(forKey: "place") {
-            case "reference": return .reference
-            case "periodicals": return .periodicals
-            case "librarian": return .librarian
-            case "search": return .search
-            default: break
+            app.standing.go(to: .librarian)
+            if way == .ask, let question = Doorbell.shared.takeQuestion() {
+                Task { await librarian.chat.ask(question) }
             }
-        #endif
-        return .reading
+        }
     }
 }

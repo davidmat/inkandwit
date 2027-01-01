@@ -172,6 +172,7 @@ private struct EntryReader: View {
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .steps(steps, pull: page.pull)
         }
+        .reportsBars()
         .onPaper()
         .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -276,7 +277,7 @@ private struct EntryReader: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
             if let item = entry.itemId, entry.isSaved {
                 ToolbarItem(placement: .bottomBar) {
-                    NavigationLink("Open in the library", value: item).barSign()
+                    NavigationLink("Open in the library", value: LibraryPlace.item(item)).barSign()
                 }
             } else if entry.isSaved {
                 ToolbarItem(placement: .bottomBar) {
