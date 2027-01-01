@@ -8,6 +8,7 @@ import { type ItemContent, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchFile } from "../src/file-fetch";
 import { XApi } from "../src/integrations/x-api";
+import { LibrarianActions } from "../src/librarian";
 import { Library } from "../src/library";
 import { storeMedia } from "../src/media";
 import { fetchPage, movedTo, sentOn } from "../src/page-fetch";
@@ -15,7 +16,7 @@ import { handleBatch, type PipelineMessage, type StageDeps } from "../src/pipeli
 import { StageSkipped, TryLater } from "../src/reasons";
 import { useSharedWork } from "../src/shared-work";
 import { unfetched } from "../src/what-came";
-import { call, createUser, drainQueue, noFetch, testEnv } from "./helpers";
+import { call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
 import { clearQueue } from "./intelligence";
 import { StandInShared } from "./shared";
 
@@ -102,6 +103,32 @@ describe("a link that leads to another address (#1081)", () => {
       status: "failed",
       error: "This link leads to a page that is in your library already.",
     });
+  });
+
+  it("is tried again when the two items could not be merged for a moment", async () => {
+    const { id: userId, cookie } = await createUser();
+    const pages = web({ [short]: { to: long }, [long]: STORY });
+    const first = await save(cookie, long);
+    await drainQueue(reading(pages.fetchImpl));
+    const again = await save(cookie, short);
+    const merge = vi
+      .spyOn(LibrarianActions.prototype, "mergeItems")
+      .mockRejectedValueOnce(new Error("Network connection lost."));
+    try {
+      const library = new Library(env.DB, userId);
+      await drainQueue(reading(pages.fetchImpl), 1);
+      expect(await library.jobStatus(again, "snapshot")).toBe("queued");
+      expect(await library.getItem(again)).toMatchObject({ status: "queued", error: null });
+      queued.push({ stage: "snapshot", userId, itemId: again });
+      await drainQueue(reading(pages.fetchImpl));
+      expect(merge).toHaveBeenCalledTimes(2);
+    } finally {
+      merge.mockRestore();
+    }
+    const { items } = (await (await call("/items", { cookie })).json()) as {
+      items: { id: string }[];
+    };
+    expect(items.map((item) => item.id)).toEqual([first]);
   });
 
   it("gives the second member the same links from the shared copy", async () => {

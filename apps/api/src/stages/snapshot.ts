@@ -170,14 +170,19 @@ async function mergedInto(
   if (!known || known.item.status === "failed") return false;
   // Said on the item before it goes, so that an undo brings back one that can be tried again.
   await library.endCapture(item.id, "This link leads to a page that is in your library already.");
-  const merged = await new LibrarianActions(env.DB, library.userId).mergeItems(
-    item.id,
-    known.item.id,
-    `The link ${item.url} leads to this page, which was saved before`,
-  );
-  if (!("error" in merged)) return true;
-  await library.jobRow(item.id, "snapshot", "running", now()).run();
-  return false;
+  let done = false;
+  try {
+    const merged = await new LibrarianActions(env.DB, library.userId).mergeItems(
+      item.id,
+      known.item.id,
+      `The link ${item.url} leads to this page, which was saved before`,
+    );
+    done = !("error" in merged);
+  } finally {
+    // Not merged, or the merge broke off: the stage has its job again, to go on or to be tried again.
+    if (!done) await library.goOnWithCapture(item.id);
+  }
+  return done;
 }
 
 /**

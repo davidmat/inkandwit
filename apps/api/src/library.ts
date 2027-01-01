@@ -557,6 +557,15 @@ export class Library {
     await this.forgetJob(itemId, "snapshot", "");
   }
 
+  /** Takes back `endCapture`: the stage that called it goes on, or fails for a reason of its own. */
+  async goOnWithCapture(itemId: string): Promise<void> {
+    const at = now();
+    await this.db.batch([
+      ...this.itemUpdate(itemId, { status: "queued", error: null }, at),
+      this.jobRow(itemId, "snapshot", "running", at),
+    ]);
+  }
+
   /** Puts an item back as it was before a restarted capture that could not be started. */
   async abandonRestart(item: Pick<Item, "id" | "status" | "error" | "enrichment">): Promise<void> {
     const at = now();
