@@ -596,6 +596,25 @@ final class ScreensTests: XCTestCase {
         picture("find", dark: false)
     }
 
+    func testTheIconsMenuOpensWhereItSays() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for (words, sign) in [
+            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose a PDF"),
+        ] {
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            let icon = home.icons["Ink & Wit staging"].firstMatch
+            for _ in 0..<3 where !icon.isHittable { home.swipeLeft() }
+            icon.press(forDuration: 1.5)
+            let way = home.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”")
+            way.tap()
+            XCTAssert(text(app, sign).waitForExistence(timeout: 30), "“\(words)” led elsewhere")
+        }
+    }
+
     func testARegionOfAPageIsCaptured() {
         let app = open(["-item", "p1"])
         XCTAssert(text(app, "A demo page in place").waitForExistence(timeout: 60))

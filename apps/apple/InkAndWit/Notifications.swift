@@ -216,13 +216,6 @@ final class SystemPhone: Phone {
     }
 }
 
-/// What a notification that was pressed opens; the tabs go there.
-@Observable
-final class Doorbell {
-    static let shared = Doorbell()
-    var path: String?
-}
-
 /// The system tells some things only to the application's delegate.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     private static var waiting: [CheckedContinuation<String, Error>] = []
@@ -233,6 +226,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    func application(
+        _ application: UIApplication, configurationForConnecting session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
     }
 
     /// Asks Apple's service for the token. Without a connection the system says nothing at all, so
@@ -281,8 +283,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler done: @escaping () -> Void
     ) {
-        let path = response.notification.request.content.userInfo["open"] as? String
-        Task { @MainActor in Doorbell.shared.path = path }
+        if response.notification.request.content.userInfo["open"] is String {
+            Task { @MainActor in Doorbell.shared.way = .bulletin }
+        }
         done()
     }
 }

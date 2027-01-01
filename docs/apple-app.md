@@ -85,6 +85,8 @@ Membership also links the privacy policy, the terms and support, and leads to th
 - **Without a connection** a link waits on the phone, with its page (by its address alone once 100 MB wait), and is saved when the app next opens (`Shared/Waiting.swift`). It is saved only for the member who shared it, and signing out deletes it, which the app asks about first. When a sign-in ends by itself, the link waits for the same member to sign in again and goes when another does. A file does not wait: the sheet says that Ink & Wit could not be reached.
 - **Signed out**, it says so and keeps nothing.
 
+The app's main actions are offered outside it too (`InkAndWit/Ways.swift`, decision 1137): **Add a link**, **Search** and **Ask the Librarian** are in the menu of its icon, in Spotlight, Siri and the Shortcuts app, and can be put on the Action button. Shortcuts also has **Save a link**, which saves as the share sheet does, without opening the app. What each opens goes through `Doorbell`, as a pressed notification does; the icon's menu is named in `Config/Info.plist`.
+
 The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
 
 ## Without a connection
