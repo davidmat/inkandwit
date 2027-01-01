@@ -60,3 +60,62 @@ struct KeptSign: View {
         }
     }
 }
+
+/// The recordings kept on this iPhone, with what each takes: a part of the page that says what the
+/// phone keeps (#727). Nothing when there is none.
+struct KeptRecordings: View {
+    @Environment(AppModel.self) private var app
+    @State private var isAsking = false
+
+    private struct Row: Identifiable {
+        var id: String
+        var name: String
+        var bytes: Int
+    }
+
+    private var rows: [Row] {
+        app.library.recordings.states.compactMap { id, state in
+            guard case .kept(let bytes) = state, let item = app.library.kept.item(id) else {
+                return nil
+            }
+            return Row(id: id, name: item.name, bytes: bytes)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        let rows = rows
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { row in
+                    LabeledContent(row.name, value: Self.size(row.bytes))
+                        .swipeActions {
+                            Button("Remove", role: .destructive) {
+                                app.library.recordings.remove(row.id)
+                            }
+                        }
+                }
+                Button("Remove all recordings", role: .destructive) { isAsking = true }
+                    .confirmationDialog(
+                        "Remove the recordings you kept?", isPresented: $isAsking,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Remove all recordings", role: .destructive) {
+                            for row in rows { app.library.recordings.remove(row.id) }
+                        }
+                    } message: {
+                        Text("Without a connection you cannot play them until you keep them again.")
+                    }
+            } header: {
+                GroupName("Recordings you kept")
+            } footer: {
+                Text("\(Self.size(app.library.recordings.size)) of \(Self.size(Recordings.room)) at most.")
+                    .groupWords()
+            }
+        }
+    }
+
+    private static func size(_ bytes: Int) -> String {
+        Int64(bytes).formatted(.byteCount(style: .file))
+    }
+}
