@@ -35,9 +35,12 @@ function objectPrefixes(userId: string, itemId: string): string[] {
   ];
 }
 
-/** What a restore's batch fails with when the item is no longer in Deleted. */
-const NOT_IN_DELETED = "not in Deleted";
-export const restoredMeanwhile = (error: unknown) => String(error).includes("malformed JSON");
+/**
+ * What a restore's batch fails with when the item is no longer in Deleted: an overflow nothing else
+ * in the batch can raise. A JSON error would not do, since a fault in stored data reads the same.
+ */
+const NOT_IN_DELETED = "abs(-9223372036854775808)";
+export const restoredMeanwhile = (error: unknown) => String(error).includes("integer overflow");
 
 export class Deletion {
   constructor(
@@ -186,13 +189,13 @@ export class Deletion {
         changes.push(changeRow(this.db, this.userId, entity, found.id, rowFields(found)));
     }
     // Every statement after this one may take for granted that the item is in Deleted with the
-    // stamp read above: when it is not, this one fails (a JSON error SQLite raises only then) and
+    // stamp read above: when it is not, this one fails (an error SQLite raises only then) and
     // with it the batch, so a restore or purge that ran in between is not undone (#263).
     const statements: D1PreparedStatement[] = [
       this.db
         .prepare(
           `SELECT CASE WHEN EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ?)
-             THEN 1 ELSE json('${NOT_IN_DELETED}') END AS there`,
+             THEN 1 ELSE ${NOT_IN_DELETED} END AS there`,
         )
         .bind(this.userId, itemId, stamp),
     ];
