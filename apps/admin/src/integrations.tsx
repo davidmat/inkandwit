@@ -6,7 +6,7 @@
  */
 import type { IntegrationCalls, PortalIntegration } from "@library/schema";
 import type { FC } from "hono/jsx";
-import { When } from "./pages";
+import { When } from "./layout";
 import { duration } from "./statistics";
 import { INTEGRATION_FAILURE_WORDS, INTEGRATION_WORDS } from "./words";
 

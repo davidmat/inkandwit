@@ -35,7 +35,7 @@ Every member has a few invitations to give, as early Gmail did (decision 808). I
 
 The list there shows what the member sent and what became of it. **Withdraw** closes an open invitation. One that is withdrawn or expires comes back to the member's supply; one that was used is spent.
 
-A new member starts with 3. The admin sets how many each member has left in the portal, under Members, in the column "Invitations left": type the number and choose **Set**. Setting it to 0 stops a member inviting.
+A new member starts with 3. The admin sets how many each member has left in the portal, under Members, in the column "Invitations": choose the number there ("3 left"), type another and choose **Set**. Setting it to 0 stops a member inviting.
 
 An invitation is refused, and uses nothing up, when the member already has an open invitation to that address, when the ceiling is reached, or when the mail service does not take the message. A member's invitations are at most 10 messages in any 24 hours, counting those withdrawn since: the supply says how many people a member brings in, and this says how often the app writes to an address on a member's word. It is sent only from the web app's own session: the extension's session and a connected assistant cannot invite.
 

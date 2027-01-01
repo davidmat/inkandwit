@@ -17,7 +17,7 @@ import {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
-import { When } from "./pages";
+import { When } from "./layout";
 import { STAGES } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
