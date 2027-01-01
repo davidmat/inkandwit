@@ -288,6 +288,8 @@ private struct ItemReader: View {
             text.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .steps(steps, pull: page.pull)
         }
+        .reportsBars()
+        .handsOver(.item(model.id), model.item?.name)
         .onPaper()
         .navigationTitle(isTitleAway ? model.item?.name ?? "" : "")
         .navigationSubtitle(isTitleAway ? pageWords ?? "" : "")

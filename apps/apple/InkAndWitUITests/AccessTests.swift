@@ -141,4 +141,25 @@ final class AccessTests: XCTestCase {
             XCTAssert(found.isEmpty, "\n" + found.joined(separator: "\n"))
         }
     }
+
+    /// With VoiceOver on, the way to Undo takes longer than the notice stays for others (WCAG 2.2.1).
+    func testUndoWaitsForWhoUsesVoiceOver() {
+        let app = open(["-place", "reference", "-voiceover", "YES"], waitingFor: nil)
+        let row = app.cells.firstMatch
+        XCTAssert(row.waitForExistence(timeout: 30))
+        let count = app.cells.count
+        row.press(forDuration: 1.2)
+        let delete = app.buttons["Delete"]
+        XCTAssert(delete.waitForExistence(timeout: 15))
+        delete.tap()
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssert(undo.waitForExistence(timeout: 15))
+        sleep(12)
+        XCTAssert(undo.exists, "the notice went by itself")
+        XCTAssert(app.buttons["Dismiss"].exists)
+        XCTAssertEqual(app.cells.count, count - 1)
+        undo.tap()
+        XCTAssert(undo.waitForNonExistence(timeout: 15))
+        XCTAssertEqual(app.cells.count, count)
+    }
 }

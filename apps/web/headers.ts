@@ -10,6 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Plugin } from "vite";
+import { APP_LINKS_PATH } from "./app-links";
 
 /** The players the reader and an item's page put in a frame (`packages/reader/src/players.ts`). */
 export const FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com"] as const;
@@ -84,6 +85,10 @@ export function headersFile(api: string, html: string): string {
     WORKER_PATH,
     `  ! ${policy}`,
     `  ${policy}: ${contentPolicy(api, html, true)}`,
+    "",
+    // Its name has no ending to tell its type by, and iOS reads it as JSON alone (decision 1403).
+    APP_LINKS_PATH,
+    "  Content-Type: application/json",
     "",
   ].join("\n");
 }

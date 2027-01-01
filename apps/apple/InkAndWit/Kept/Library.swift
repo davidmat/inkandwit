@@ -144,17 +144,19 @@ final class Library {
 
     // MARK: In step with the API
 
-    /// Reads everything anew that can have changed, Up next included.
-    func refresh() async {
+    /// Reads everything anew that can have changed, Up next included. The texts that are read ahead
+    /// are waited for only when asked: nobody who pulls a list down waits for those.
+    func refresh(toTheEnd: Bool = false) async {
         lookAtTheFile()
         wantsUpNext = true
         await sync()
-        Task {
+        let ahead = Task {
             await followTexts()
             await readAhead()
             await readEntriesAhead()
             await readPagesAhead()
         }
+        if toTheEnd { await ahead.value }
     }
 
     /// Sends what waits, and reads what changed. Asked for while it is at it, it goes around again.

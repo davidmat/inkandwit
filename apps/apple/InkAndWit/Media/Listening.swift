@@ -41,7 +41,7 @@ private struct ListeningBar: View {
     var body: some View {
         HStack(spacing: 0) {
             Button {
-                Doorbell.shared.item = listening.item.id
+                Doorbell.shared.place = .item(listening.item.id)
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(listening.item.name).font(.label.weight(.medium)).foregroundStyle(Ink.ink)

@@ -110,11 +110,6 @@ final class PeriodicalsModel {
     var isCheckingHere: Bool { sources.contains { $0.status == .pending && isInside($0) } }
 }
 
-/// Where the reader of an entry is in the way back.
-struct EntryPlace: Hashable {
-    var id: String
-}
-
 struct PeriodicalsScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = PeriodicalsModel()
@@ -122,8 +117,10 @@ struct PeriodicalsScreen: View {
     @State private var asksAll = false
 
     var body: some View {
-        NavigationStack {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[.periodicals]) {
             list
+                .reportsBars()
                 .switchBar { if !model.sources.isEmpty { views } }
                 .navigationTitle("Feeds")
                 .toolbarTitleDisplayMode(.inlineLarge)
@@ -134,10 +131,13 @@ struct PeriodicalsScreen: View {
                     }
                     LibraryToolbar()
                 }
-                .navigationDestination(for: EntryPlace.self) { place in
-                    EntryScreen(id: place.id, order: model)
+                .navigationDestination(for: LibraryPlace.self) { place in
+                    if case .entry(let id) = place {
+                        EntryScreen(id: id, order: model)
+                    } else {
+                        place.screen
+                    }
                 }
-                .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
         .onChange(of: app.changes, initial: true) { model.read(app.library.kept) }
         .sheet(item: $sheet) { SourcesSheet(model: model, path: $0.path) }
@@ -330,7 +330,7 @@ struct PeriodicalsScreen: View {
     }
 
     private func row(_ entry: Entry) -> some View {
-        NavigationLink(value: EntryPlace(id: entry.id)) {
+        NavigationLink(value: LibraryPlace.entry(entry.id)) {
             EntryRow(
                 entry: entry, source: model.source(of: entry), isInSource: model.only != nil)
         }
