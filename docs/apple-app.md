@@ -94,7 +94,7 @@ Notifications are offered in the account sheet only while the API can send them.
 
 The app's main actions are offered outside it too (`InkAndWit/Ways.swift`, decision 1137): **Add a link**, **Search** and **Ask the Librarian** are in the menu of its icon, in Spotlight, Siri and the Shortcuts app, and can be put on the Action button. Shortcuts also has **Save a link**, which saves as the share sheet does, without opening the app. What each opens goes through `Doorbell`, as a pressed notification does; the icon's menu is named in `Config/Info.plist`.
 
-The iPhone's own search finds an item by its title, author and site (`InkAndWit/PhoneSearch.swift`, decision 1138). The index is the phone's, is brought in step when the app is left, and is emptied when the member signs out or their session ends. A found item opens in Reading.
+The iPhone's own search finds an item by its title, author and site (`InkAndWit/PhoneSearch.swift`, decision 1138). The index is the phone's, is brought in step when the app is left (with the 20,000 newest saves, of a library that holds more), and is emptied when the member signs out or their session ends. A found item opens in Reading.
 
 The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
 
