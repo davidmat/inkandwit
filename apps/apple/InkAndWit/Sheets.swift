@@ -8,6 +8,8 @@ struct AddSheet: View {
     @State private var isSaving = false
     @State private var isChoosing = false
     @State private var error: String?
+    /// The file that is on its way, by its name: a large one takes a while.
+    @State private var sending: String?
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -23,16 +25,38 @@ struct AddSheet: View {
                                 .submitLabel(.done)
                                 .focused($isTyping)
                                 .onSubmit { Task { await save() } }
-                            PasteButton(payloadType: String.self) { pasted in
-                                guard let first = pasted.first else { return }
-                                text = link(in: first) ?? first
+                            if text.isEmpty {
+                                PasteButton(payloadType: String.self) { pasted in
+                                    guard let first = pasted.first else { return }
+                                    text = link(in: first) ?? first
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonBorderShape(.capsule)
+                                .tint(Ink.action.color)
+                            } else {
+                                Button("Clear", systemImage: "xmark.circle.fill") {
+                                    text = ""
+                                    isTyping = true
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .tint(Ink.inkMuted.color)
+                                .frame(minWidth: 44, minHeight: 44)
                             }
-                            .labelStyle(.iconOnly)
-                            .buttonBorderShape(.capsule)
-                            .tint(Ink.action.color)
                         }
+                        // The room a finger needs is in the row already.
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 12))
                     } footer: {
-                        if let error { Text(error).foregroundStyle(Ink.danger) }
+                        if isSaving {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text(sending.map { "Sending “\($0)”…" } ?? "Saving…").lineLimit(2)
+                            }
+                            .groupWords()
+                            .accessibilityElement(children: .combine)
+                        } else if let error {
+                            Text(error).foregroundStyle(Ink.danger)
+                        }
                     }
                     Section {
                         Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
@@ -43,6 +67,7 @@ struct AddSheet: View {
             }
             .disabled(isSaving)
             .onPaper()
+            .onChange(of: text) { error = nil }
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,6 +81,7 @@ struct AddSheet: View {
             }
         }
         .partSheet([.medium])
+        .interactiveDismissDisabled(isSaving)
         .onAppear { isTyping = true }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type)) {
             chosen in
@@ -67,7 +93,12 @@ struct AddSheet: View {
     }
 
     private func save() async {
-        guard let url = link(in: text) else { return }
+        guard let url = link(in: text) else {
+            // Done on the keyboard, which put it away.
+            if !text.trimmed.isEmpty { error = "That is not a web address." }
+            isTyping = true
+            return
+        }
         await keep {
             do {
                 return try await app.api.save(url)
@@ -78,6 +109,9 @@ struct AddSheet: View {
     }
 
     private func upload(_ file: URL) async {
+        guard !isSaving else { return }
+        sending = file.lastPathComponent
+        defer { sending = nil }
         await keep {
             guard let kind = UploadKind(file) else { throw Failure.otherFile }
             // A file of another app's is lent for as long as it is asked for.
@@ -107,7 +141,7 @@ struct AddSheet: View {
 }
 
 /// Who is signed in, and what the tab bar has no place for: the Collections, the Writing desk,
-/// what was deleted and Membership (decision 1114).
+/// what was deleted, the settings and Membership (decisions 1114 and 1361).
 struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -125,30 +159,23 @@ struct AccountSheet: View {
                 Section {
                 } header: {
                     Group {
-                        if let card = membership.card {
-                            HoloCard(card: card).cardRoom()
-                        } else {
-                            Text(app.me?.name ?? "Your library").font(.heading)
-                                .foregroundStyle(Ink.ink)
-                        }
+                        if let card = membership.card { HoloCard(card: card) } else { noCard }
                     }
+                    .cardRoom()
                     .frame(maxWidth: .infinity)
                     .textCase(nil)
                     .listRowInsets(EdgeInsets())
                 }
                 Group {
                     Section {
-                        ForEach([MorePlace.collections, .desk, .deleted, .membership], id: \.self) {
-                            place in
-                            NavigationLink(value: place) {
-                                Label(place.words, systemImage: place.symbol)
-                            }
-                        }
+                        ForEach([MorePlace.collections, .desk, .deleted], id: \.self) { row($0) }
+                    }
+                    Section(named: "Settings") {
+                        ForEach(membership.parts) { row(.part($0)) }
                     }
                     Section {
-                        Link(destination: AppEnvironment.web) {
-                            Label("Open the web app", systemImage: "safari")
-                        }
+                        row(.membership)
+                        WebRow("Open the web app", AppEnvironment.web)
                     }
                     Section {
                         SignOutButton()
@@ -173,6 +200,22 @@ struct AccountSheet: View {
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
         .task { await app.loadMe() }
         .task { await membership.load() }
+    }
+
+    private func row(_ place: MorePlace) -> some View {
+        NavigationLink(value: place) { Label(place.words, systemImage: place.symbol) }
+    }
+
+    /// The card's own room until it was read once, so nothing moves when it comes.
+    private var noCard: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(Ink.tint)
+            .aspectRatio(1.586, contentMode: .fit)
+            .frame(maxWidth: 460)
+            .overlay {
+                Text(app.me?.name ?? "Your library").font(.heading).foregroundStyle(Ink.ink)
+                    .padding(Theme.margin)
+            }
     }
 
     private var version: String {

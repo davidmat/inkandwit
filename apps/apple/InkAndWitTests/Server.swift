@@ -212,6 +212,18 @@ final class Server: Transport {
         case ("POST", "sources", "sources"):
             subscribe("new")
             return json(sources["new"]!, 201)
+        case ("PATCH", "sources", _):
+            guard sources[id] != nil else { return (Data(), 404) }
+            if let title = asked.body["title"] { sources[id]?.title = title as? String }
+            if let folder = asked.body["folder"] { sources[id]?.folder = folder as? String }
+            if let content = asked.body["content"] as? String {
+                sources[id]?.content = SourceContent(rawValue: content)
+            }
+            return json(sources[id]!)
+        case ("POST", "sources", "check"):
+            sources[id]?.lastCheckedAt = 7
+            publish("checked", in: id, at: 7)
+            return (Data(), 202)
         case ("DELETE", "sources", _):
             sources[id] = nil
             entries = entries.filter { $0.value.sourceId != id }

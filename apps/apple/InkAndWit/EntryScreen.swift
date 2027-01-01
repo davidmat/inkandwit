@@ -151,6 +151,8 @@ private struct EntryReader: View {
     @Environment(\.openURL) private var openURL
     /// The title is out of sight, so the bar says it.
     @State private var isTitleAway = false
+    /// The member reads on, and the bar at the bottom steps aside.
+    @State private var isReadingOn = false
     @State private var model: EntryModel
     @State private var page: ReaderPage
     /// A video of YouTube in the text, which plays above it.
@@ -175,24 +177,35 @@ private struct EntryReader: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbarVisibility(isReadingOn ? .hidden : .automatic, for: .bottomBar)
         .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
         .task {
+            page.view.uiDelegate = page
+            page.onReadingOn = { isOn in withAnimation(.snappy) { isReadingOn = isOn } }
+            page.onSave = { [app] url in Task { await app.saveLink(url) } }
             page.onStep = steps.go
             page.onTitle = { isTitleAway = $0 }
             page.onLink = { openURL($0, prefersInApp: true) }
-            page.on.playing = { player?.pause() }
+            page.on.playing = {
+                player?.pause()
+                app.endListening(another: true)
+            }
             page.on.image = { picture = PressedPicture(src: $0, alt: $1) }
-            page.on.video = { [weak page = page] src, id, second in
+            page.on.video = { [weak page = page, app] src, id, second in
                 player?.stop()
                 player = Player(
                     .youtube(id), src: src, title: model.entry?.name ?? "", artist: "",
-                    from: second, starts: true, onStart: { page?.pause() })
+                    from: second, starts: true, onStart: {
+                        page?.pause()
+                        app.endListening(another: true)
+                    })
             }
             // An entry is not in the library yet, so nothing in it can be marked (decision 441).
             page.view.offer = .nothing
             await model.load()
         }
         .onChange(of: app.changes) { model.read() }
+        .onChange(of: steps.after, initial: true) { page.foot(steps.after?.name) }
         .onChange(of: model.text) { draw() }
         .onChange(of: model.note) { page.note(model.note, page: model.unread) }
         .onDisappear {
@@ -203,7 +216,7 @@ private struct EntryReader: View {
 
     @ViewBuilder private var text: some View {
         if model.text != nil {
-            ReaderWebView(page: page)
+            ReaderText(page: page)
                 .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
         } else if let failure = model.failure {
             VStack(spacing: 0) {

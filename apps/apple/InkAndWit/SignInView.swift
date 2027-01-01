@@ -1,61 +1,87 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The welcome: the wordmark on the plate, and one button.
+/// The first page: the membership card before it is anybody's, what the app is, and one button
+/// (decision 1360).
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var browser
+    @Environment(\.openURL) private var openURL
     @State private var isBusy = false
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Image("Wordmark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 260)
-                    .accessibilityLabel("Ink & Wit")
-                    .accessibilityAddTraits(.isHeader)
-                Text("Read widely. Think for yourself.")
-                    .font(.quote)
-                    .foregroundStyle(Ink.inkReading)
-                Button {
-                    Task { await signIn() }
-                } label: {
-                    Text(isBusy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
+        GeometryReader { room in
+            ScrollView {
+                VStack(spacing: 28) {
+                    Spacer(minLength: 0)
+                    HoloCard(card: .blank).cardRoom().frame(maxWidth: 380)
+                    words
+                    Spacer(minLength: 0)
+                    entrance
                 }
-                .buttonStyle(FilledButton(fill: Ink.pink, words: Ink.onPink))
-                .disabled(isBusy)
-                if let error {
-                    Text(error).font(.meta).foregroundStyle(Ink.danger)
-                }
-                Text("New here? Press Sign in. While sign-up is open, you can create an account there.")
-                    .font(.meta)
-                    .foregroundStyle(Ink.inkMuted)
-                // Under each other where the words are set large.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { pages }
-                    VStack(alignment: .leading, spacing: 0) { pages }
-                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity, minHeight: room.size.height)
             }
-            .padding(24)
-            .risoCard()
-            .frame(maxWidth: 420)
-            .padding(24)
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Halftone().ignoresSafeArea())
+        .background(Ink.paper.color.ignoresSafeArea())
+    }
+
+    private var words: some View {
+        VStack(spacing: 12) {
+            Text("Read widely.\nThink for yourself.")
+                .font(.display(30, .extraBold, relativeTo: .title))
+                .foregroundStyle(Ink.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(
+                "A library for all you want to come back to, and a Librarian who keeps it."
+            )
+            .foregroundStyle(Ink.inkMuted)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var entrance: some View {
+        VStack(spacing: 12) {
+            if let error {
+                Text(error).font(.label).foregroundStyle(Ink.danger)
+            } else if app.hasEnded {
+                Text("Your sign-in has ended. Sign in again to open your library.")
+                    .font(.label).foregroundStyle(Ink.ink)
+            }
+            Button {
+                Task { await signIn() }
+            } label: {
+                Text(isBusy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FilledButton(fill: Ink.pink, words: Ink.onPink))
+            .disabled(isBusy)
+            Text("New here? Press Sign in. While sign-up is open, you can create an account there.")
+                .font(.meta)
+                .foregroundStyle(Ink.inkMuted)
+            // Under each other where the words are set large.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { pages }
+                VStack(spacing: 0) { pages }
+            }
+        }
+        .multilineTextAlignment(.center)
     }
 
     private var pages: some View {
         ForEach(SitePage.allCases) { page in
-            Link(page.words, destination: page.address)
+            Button(page.words) { openURL(page.address, prefersInApp: true) }
+                .buttonStyle(.plain)
                 .font(.meta)
                 .foregroundStyle(Ink.link)
                 .frame(minHeight: 44)
+                .contentShape(.rect)
+                .accessibilityRemoveTraits(.isButton)
+                .accessibilityAddTraits(.isLink)
         }
     }
 
@@ -68,24 +94,5 @@ struct SignInView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-/// The plate, printed with its dots.
-struct Halftone: View {
-    var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .style(Ink.plate))
-            var dots = Path()
-            let step = 9.0
-            for (row, y) in stride(from: 0, to: size.height, by: step).enumerated() {
-                let shift = row.isMultiple(of: 2) ? 0 : step / 2
-                for x in stride(from: shift, to: size.width, by: step) {
-                    dots.addEllipse(in: CGRect(x: x, y: y, width: 2.4, height: 2.4))
-                }
-            }
-            context.fill(dots, with: .color(.white.opacity(0.22)))
-        }
-        .accessibilityHidden(true)
     }
 }

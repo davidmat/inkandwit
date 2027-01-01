@@ -37,6 +37,10 @@ nonisolated final class Database {
 
     private var handle: OpaquePointer?
     private var isTogether = false
+    /// Statements that were asked before, ready to be asked again: reading a page of changes asks
+    /// the same few hundreds of times.
+    private var ready: [String: OpaquePointer] = [:]
+    private static let mostReady = 64
 
     /// `:memory:` makes one that is gone with the app.
     init(path: String) throws {
@@ -56,7 +60,10 @@ nonisolated final class Database {
             """)
     }
 
-    deinit { sqlite3_close_v2(handle) }
+    deinit {
+        for statement in ready.values { sqlite3_finalize(statement) }
+        sqlite3_close_v2(handle)
+    }
 
     /// Statements without values, one after the other.
     func script(_ sql: String) throws {
@@ -77,10 +84,8 @@ nonisolated final class Database {
     func ask<Found>(_ sql: String, _ values: [Value], _ read: (Row) throws -> Found) throws
         -> [Found]
     {
-        var prepared: OpaquePointer?
-        let code = sqlite3_prepare_v2(handle, sql, -1, &prepared, nil)
-        guard code == SQLITE_OK, let statement = prepared else { throw Fault(code: code) }
-        defer { sqlite3_finalize(statement) }
+        let statement = try statement(sql)
+        defer { putBack(statement, sql) }
         for (index, value) in values.enumerated() {
             let code = bind(value, to: statement, at: Int32(index + 1))
             guard code == SQLITE_OK else { throw Fault(code: code) }
@@ -92,6 +97,26 @@ nonisolated final class Database {
             guard code == SQLITE_ROW else { throw Fault(code: code) }
             found.append(try read(Row(statement: statement)))
         }
+    }
+
+    /// The one that is ready, which is then nobody else's until it is put back.
+    private func statement(_ sql: String) throws -> OpaquePointer {
+        if let held = ready.removeValue(forKey: sql) { return held }
+        var prepared: OpaquePointer?
+        let code = sqlite3_prepare_v2(handle, sql, -1, &prepared, nil)
+        guard code == SQLITE_OK, let prepared else { throw Fault(code: code) }
+        return prepared
+    }
+
+    private func putBack(_ statement: OpaquePointer, _ sql: String) {
+        guard ready.count < Self.mostReady, ready[sql] == nil else {
+            sqlite3_finalize(statement)
+            return
+        }
+        // It holds no row open, and none of the values it was given.
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
+        ready[sql] = statement
     }
 
     private func bind(_ value: Value, to statement: OpaquePointer, at place: Int32) -> Int32 {

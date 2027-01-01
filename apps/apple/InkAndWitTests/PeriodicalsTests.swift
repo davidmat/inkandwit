@@ -77,8 +77,64 @@ struct PeriodicalsTests {
         #expect(model.entries[1].isRead)
         model.begin(library.kept)
         #expect(model.entries.map(\.id) == ["a2", "b1", "a1"])
-        model.show(.source("c"), all: true, library.kept)
+        model.show(.source("c"), .all, library.kept)
         #expect(model.entries.map(\.id) == ["c1"])
+    }
+
+    @Test func whatFollowsIsReadBeforeTheEnd() async throws {
+        let server = Server()
+        server.subscribe("a")
+        for n in 1...60 { server.publish("e\(n)", in: "a", at: Double(n)) }
+        let library = server.library()
+        await library.sync()
+        let model = PeriodicalsModel()
+        model.read(library.kept)
+        #expect(model.entries.count == 50)
+        #expect(!model.isNearEnd("e60"))
+        #expect(model.isNearEnd("e15"))
+        model.more(library.kept)
+        #expect(model.entries.count == 60)
+        #expect(!model.isNearEnd("e1"), "there is nothing more")
+    }
+
+    @Test func whatWasSavedIsAListOfItsOwn() async throws {
+        let server = filled()
+        let library = server.library()
+        await library.sync()
+        let model = PeriodicalsModel()
+        model.show(.all, .saved, library.kept)
+        #expect(model.entries.isEmpty)
+        try library.make(.saveEntry(id: "a1", title: "Entry a1"))
+        model.read(library.kept)
+        #expect(model.entries.map(\.id) == ["a1"])
+        model.show(.source("b"), .saved, library.kept)
+        #expect(model.entries.isEmpty)
+    }
+
+    @Test func aPostWithoutATitleIsNamedByItsWords() {
+        let server = filled()
+        var entry = server.entries["a1"]!
+        entry.title = nil
+        #expect(entry.name == "example.com/a1")
+        entry.summary = "A short post"
+        #expect(entry.name == "A short post")
+        entry.summary = String(repeating: "word ", count: 40)
+        #expect(entry.name.count < 90 && entry.name.hasSuffix("word…"))
+        entry.author = "Source a"
+        #expect(!entry.metaInSource("Source a").contains("Source a"), "it is not said twice")
+        entry.author = "Ada"
+        #expect(entry.metaInSource("Source a").hasPrefix("Ada · "))
+    }
+
+    @Test func aSourceSaysWhatIsWrongInWords() {
+        let server = filled()
+        var source = server.sources["a"]!
+        source.error = "The feed answered 404."
+        #expect(source.trouble == nil, "it is read again")
+        source.status = .failing
+        #expect(source.trouble == "The feed is no longer there.")
+        source.error = "the source could not be read (TypeError: fetch failed)"
+        #expect(source.trouble == "It could not be read the last time.")
     }
 
     @Test func anEntryLeavesOnItsDayWithoutBeingToldSo() async throws {
@@ -204,6 +260,20 @@ struct PeriodicalsTests {
         #expect(ids(library, .all, unread: true) == ["c1", "b1"])
     }
 
+    @Test func anotherAnswerUndoesNothingThatWasDoneAfterMarkingAll() async throws {
+        let server = filled()
+        server.save("a")
+        let library = server.library()
+        await library.sync()
+        server.isAway = true
+        try library.make(.move(item: "a", shelf: .done))
+        try library.make(.readEntries(source: nil, folder: "Science", before: 4))
+        try library.make(.readEntry(id: "b1", read: false))
+        let item = try #require(library.kept.item("a"))
+        try library.kept.settle(try #require(library.kept.next()), .item(item))
+        #expect(ids(library, .all, unread: true) == ["c1", "b1"])
+    }
+
     @Test func savingOfflineSavesLater() async throws {
         let server = filled()
         let library = server.library()
@@ -258,7 +328,7 @@ struct PeriodicalsTests {
 
         try library.kept.keep(text: Data("{}".utf8), ofEntry: "a1", .feed)
         let model = PeriodicalsModel()
-        model.show(.source("a"), all: false, library.kept)
+        model.show(.source("a"), .unread, library.kept)
         try await library.unsubscribe(try #require(library.kept.source("a")))
         #expect(ids(library, .all) == ["c1", "b1"])
         #expect(library.kept.text("a1", .feed) == nil)
@@ -271,6 +341,60 @@ struct PeriodicalsTests {
             try await library.unsubscribe(try #require(library.kept.source("c")))
         }
         #expect(library.kept.source("c") != nil)
+    }
+
+    @Test func onlyWhatWasChangedOfASourceIsSent() async throws {
+        let server = filled()
+        let library = server.library()
+        await library.sync()
+        let source = try #require(library.kept.source("a"))
+        var form = SourceForm(source)
+        #expect(form.changes(from: source).isEmpty)
+        form.name = " Mine "
+        form.folder = nil
+        #expect(form.changes(from: source) == ["title": "Mine", "folder": nil])
+        try await library.change(source, form.changes(from: source))
+        let sent = try #require(server.changes.last { $0.method == "PATCH" })
+        #expect(sent.path == "/sources/a")
+        #expect(sent.body["title"] as? String == "Mine")
+        #expect(sent.body["folder"] is NSNull, "taken out of its folder, not left in it")
+        #expect(sent.body["content"] == nil)
+        #expect(library.kept.source("a")?.name == "Mine")
+        #expect(ids(library, .folder("Science")) == ["b1"])
+    }
+
+    @Test func aCheckBringsWhatIsNew() async throws {
+        let server = filled()
+        let library = server.library()
+        library.checkPoll = .milliseconds(5)
+        await library.sync()
+        try await library.check(try #require(library.kept.source("a")))
+        #expect(library.kept.entry("checked") != nil)
+        #expect(library.kept.source("a")?.lastCheckedAt == 7)
+        server.isAway = true
+        await #expect(throws: Failure.unreachable) {
+            try await library.check(try #require(library.kept.source("a")))
+        }
+    }
+
+    @Test func aListFromAnotherReaderSaysWhatCameOfIt() async throws {
+        let server = filled()
+        let library = server.library()
+        let list = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).opml")
+        try Data("<opml/>".utf8).write(to: list)
+        defer { try? FileManager.default.removeItem(at: list) }
+        server.instead = { asked in
+            guard asked.path == "/sources/import" else { return nil }
+            server.subscribe("listed")
+            return (
+                #"{"sources":[{"address":"https://listed.example/feed","title":null,"outcome":"added","reason":null,"sourceId":"listed"}]}"#,
+                200
+            )
+        }
+        let report = try await library.importSources("feed", list)
+        #expect(report.sources.map(\.outcome) == ["added"])
+        #expect(server.asked.first { $0.path == "/sources/import" }?.query == "kind=feed")
+        #expect(library.kept.source("listed") != nil)
     }
 
     @Test func aSourceLeftElsewhereLeavesThePhoneWithItsEntries() async throws {

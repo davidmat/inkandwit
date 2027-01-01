@@ -92,13 +92,17 @@ extension Item {
             .joined(separator: " ")
     }
 
-    /// The line under the title in the reader.
-    var byline: String {
-        let day = publishedOn.flatMap { day in
+    /// The day it was published.
+    var published: String? {
+        publishedOn.flatMap { day in
             try? Date(day.prefix(10), strategy: .iso8601.year().month().day())
         }
-        return [author, place, day.map { $0.formatted(date: .abbreviated, time: .omitted) }]
-            .compactMap { $0 }.joined(separator: " · ")
+        .map { $0.formatted(date: .abbreviated, time: .omitted) }
+    }
+
+    /// The line under the title in the reader.
+    var byline: String {
+        [author, place, published].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -164,16 +168,37 @@ func link(in text: String) -> String? {
 extension SyncSource {
     /// The member's name for it, else its own, else where it is.
     var name: String { title ?? feedTitle ?? URL(string: address)?.host().map(bareHost) ?? address }
+
+    /// Why it was not read the last time, when it was not. What the API could not put in words holds
+    /// those of a program.
+    var trouble: String? {
+        guard status == .failing else { return nil }
+        guard let error, !error.hasPrefix("the source could not be read") else {
+            return "It could not be read the last time."
+        }
+        return pageWords(error)
+    }
 }
 
 extension Entry {
-    var name: String { title ?? addressInWords(url) }
+    /// Its title; of a post that has none, how it begins.
+    var name: String {
+        if let title { return title }
+        guard let summary else { return addressInWords(url) }
+        return summary.count > 80 ? "\(String(summary.prefix(80)).trimmed)…" : summary
+    }
     var isRead: Bool { readAt != nil }
     var isSaved: Bool { state == .saved }
 
     /// The line over its title in a list.
     func meta(source: String?, now: Date = .now) -> String {
         [source ?? sourceTitle, age(of: publishedAt ?? createdAt, now: now)]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The same in the list of its one source, which says the source itself.
+    func metaInSource(_ source: String?, now: Date = .now) -> String {
+        [author == source ? nil : author, age(of: publishedAt ?? createdAt, now: now)]
             .compactMap { $0 }.joined(separator: " · ")
     }
 

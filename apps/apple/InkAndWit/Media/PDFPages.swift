@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// reader's page lays the words over them, as the web app does.
 actor PDFPages {
     private let document: CGPDFDocument
+    nonisolated let count: Int
     private nonisolated static let widest = 2_400
 
     init?(_ file: Data) {
@@ -15,6 +16,7 @@ actor PDFPages {
             document.isUnlocked
         else { return nil }
         self.document = document
+        count = document.numberOfPages
     }
 
     /// One page as a JPEG this many pixels wide, on white, turned the way the page says.

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The parts of Membership the app has itself; the account's own affairs are the web app's
-/// (docs/accounts.md).
+/// The settings the app has itself, each a row of the account sheet (decision 1361); the account's
+/// own affairs are the web app's (docs/accounts.md).
 enum MembershipPart: String, CaseIterable, Identifiable {
-    case librarian, about, publicist, notifications, ai
+    case librarian, publicist, about, notifications, ai
 
     var id: Self { self }
 
@@ -17,13 +17,13 @@ enum MembershipPart: String, CaseIterable, Identifiable {
         }
     }
 
-    var about: String {
+    var symbol: String {
         switch self {
-        case .librarian: "What it looks for, how often it writes to you, and your notes to it."
-        case .about: "What the Librarian knows about you."
-        case .publicist: "What it may pitch, how often, and your notes to it."
-        case .notifications: "Whether this iPhone says that the Bulletin has something new."
-        case .ai: "Which companies get what, and taking your permission back."
+        case .librarian: "sparkles"
+        case .publicist: "megaphone"
+        case .about: "person"
+        case .notifications: "bell"
+        case .ai: "hand.raised"
         }
     }
 
@@ -38,7 +38,7 @@ enum MembershipPart: String, CaseIterable, Identifiable {
     }
 }
 
-/// The member's card, the settings and what the Librarian knows about them, each as last read.
+/// What the account sheet opens with: the member's card, as last read, and which settings there are.
 @Observable
 final class MembershipModel {
     private let library: Library
@@ -70,65 +70,40 @@ final class MembershipModel {
     }
 }
 
+/// The account's own affairs, which the member sees to in the web app, and our public pages.
 struct MembershipScreen: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View { MembershipPage(library: app.library) }
-}
-
-private struct MembershipPage: View {
-    @State private var model: MembershipModel
-
-    init(library: Library) { _model = State(wrappedValue: MembershipModel(library: library)) }
-
-    /// What the web app has the member do itself, by its name there.
+    /// By their names in the web app.
     private static let onTheWeb = [
         ("account", "Your e-mail address and ways to sign in"),
         ("data", "Your data"),
         ("invitations", "Invitations"),
         ("connections", "Extension and assistants"),
-        ("runs", "The Librarian's runs"),
+        ("runs", "The Librarian’s runs"),
     ]
 
     var body: some View {
         List {
             Section {
-            } header: {
-                // Not a row: a list clips one to its section's corners, and the card has its own.
-                Group {
-                    if let card = model.card {
-                        HoloCard(card: card).cardRoom()
-                    } else if let failure = model.failure {
-                        FailureView(failure: failure) { await model.load() }
-                    } else {
-                        ProgressView("Loading…")
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 200)
-                .listRowInsets(EdgeInsets())
-            }
-            Section {
-                ForEach(model.parts) { part in
-                    NavigationLink(value: MorePlace.part(part)) { row(part) }
-                }
-            }
-            .raisedRows()
-            Section(named: "Your account") {
-                Link(destination: Self.address("account")) {
-                    Label("Delete your account", systemImage: "trash")
-                }
-            }
-            .raisedRows()
-            Section(named: "In the web app") {
                 ForEach(Self.onTheWeb, id: \.0) { id, words in
-                    Link(destination: Self.address(id)) { Label(words, systemImage: "safari") }
+                    WebRow(words, Self.address(id))
                 }
+            } header: {
+                GroupName("In the web app")
+            } footer: {
+                Text("These open in your browser, where you may be asked to sign in.").groupWords()
+            }
+            .raisedRows()
+            Section {
+                WebRow("Delete your account", Self.address("account"))
+            } footer: {
+                Text(
+                    "You do this in the web app. Your account closes at once, and everything in it is deleted 30 days later."
+                )
+                    .groupWords()
             }
             .raisedRows()
             Section(named: "About Ink & Wit") {
-                ForEach(SitePage.allCases) { page in
-                    Link(destination: page.address) { Label(page.words, systemImage: "safari") }
-                }
+                ForEach(SitePage.allCases) { WebRow($0) }
             }
             .raisedRows()
         }
@@ -136,15 +111,6 @@ private struct MembershipPage: View {
         .onPaper()
         .navigationTitle("Membership")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await model.load() }
-        .task { await model.load() }
-    }
-
-    private func row(_ part: MembershipPart) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(part.words).font(.rowTitle).foregroundStyle(Ink.ink)
-            Text(part.about).font(.meta).foregroundStyle(Ink.inkMuted)
-        }
     }
 
     static func address(_ part: String) -> URL {
@@ -323,7 +289,8 @@ private struct SettingsPage: View {
             }
             Toggle(isOn: $model.form.recall) {
                 Text("Recall cards")
-                Text("Up to two questions a day on what you highlighted.").font(.meta)
+                Text("Up to two questions a day on what you highlighted.")
+                    .font(.meta).foregroundStyle(Ink.inkMuted)
             }
         } footer: {
             Text("The Librarian reads these on every run, and follows a change from its next one.")
@@ -380,7 +347,8 @@ private struct SettingsPage: View {
     }
 }
 
-/// Words of the member's, a row for each, with a field under them for one more. A row is swiped away.
+/// Words of the member's, a row for each, with a field under them for one more. A row goes with a
+/// swipe, or from its menu.
 struct LineRows: View {
     let name: String
     let asked: String
@@ -399,12 +367,17 @@ struct LineRows: View {
 
     var body: some View {
         Section(named: name) {
-            ForEach(Array(Self.rows(text).enumerated()), id: \.offset) { _, row in Text(row) }
-                .onDelete { gone in
-                    var rows = Self.rows(text)
-                    rows.remove(atOffsets: gone)
-                    text = Self.text(rows) + Self.typed(text)
-                }
+            ForEach(Array(Self.rows(text).enumerated()), id: \.offset) { place, row in
+                Text(row)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                    .contextMenu {
+                        Button("Remove", systemImage: "trash", role: .destructive) {
+                            remove([place])
+                        }
+                    }
+            }
+            .onDelete { remove($0) }
             TextField(
                 asked,
                 text: Binding(
@@ -422,6 +395,12 @@ struct LineRows: View {
                 isTyping = true
             }
         }
+    }
+
+    private func remove(_ gone: IndexSet) {
+        var rows = Self.rows(text)
+        rows.remove(atOffsets: gone)
+        text = Self.text(rows) + Self.typed(text)
     }
 }
 
@@ -500,10 +479,7 @@ private struct AboutPage: View {
                 }
                 .raisedRows()
                 Section {
-                    Link(destination: MembershipPage.address("about-you")) {
-                        Label("Your interest profile is in the web app", systemImage: "safari")
-                    }
-                    .foregroundStyle(Ink.ink)
+                    WebRow("Your interest profile", MembershipScreen.address("about-you"))
                 }
                 .raisedRows()
             }

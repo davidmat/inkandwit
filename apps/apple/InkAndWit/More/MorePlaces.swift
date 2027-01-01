@@ -21,7 +21,8 @@ enum MorePlace: Hashable {
         case .collections: "square.stack"
         case .desk, .draft: "pencil.and.scribble"
         case .deleted: "trash"
-        case .membership, .part: "person.text.rectangle"
+        case .membership: "person.text.rectangle"
+        case .part(let part): part.symbol
         }
     }
 

@@ -78,6 +78,27 @@ struct LibrarianTests {
         #expect(later.cards?.count == 2)
     }
 
+    @Test func theRestOfTheBoardIsAskedForAgain() async throws {
+        let server = Server()
+        let first = try text(CardList(cards: [card("a")], next: "a"))
+        let rest = try text(CardList(cards: [card("b")], next: nil))
+        server.instead = { asked in
+            asked.path == "/bulletin" ? (asked.query.contains("before=a") ? rest : first, 200) : nil
+        }
+        let board = BulletinModel(library: try await signedIn(server))
+        await board.load()
+        server.isAway = true
+        await board.more()
+        #expect(board.isCutShort)
+        #expect(!board.hasMore)
+        server.isAway = false
+        board.again()
+        #expect(board.hasMore)
+        await board.more()
+        #expect(!board.isCutShort)
+        #expect(board.cards?.map(\.id) == ["a", "b"])
+    }
+
     @Test func aCardThatIsActedOnIsDoneInChatToo() async throws {
         let server = Server()
         let acted = try text(CardActed(card: card("a", .acted), itemId: "x", sourceId: nil))
@@ -166,6 +187,79 @@ struct LibrarianTests {
         #expect(ChatModel(library: library).draft.isEmpty)
     }
 
+    @Test func aMessageIsInTheConversationWhileItIsSent() async throws {
+        let server = Server()
+        let sent = try text(
+            ChatSent(message: message("q", .owner, "Why?"), answer: message("m", .librarian, "Because.")))
+        let library = try await signedIn(server)
+        let chat = ChatModel(library: library)
+        var drawn: [String]?
+        var kept: String?
+        server.instead = { asked in
+            guard asked.path == "/chat", asked.method == "POST" else { return nil }
+            drawn = chat.shown?.map(\.body)
+            chat.draft = "And then?"
+            chat.keepDraft()
+            kept = library.kept.last("draft", as: String.self)
+            return (sent, 202)
+        }
+        chat.draft = "Why?"
+        await chat.send()
+        #expect(drawn == ["Why?"])
+        #expect(kept == "Why?\nAnd then?", "the app can end before it has arrived")
+        #expect(chat.leaving == nil)
+        #expect(chat.shown?.map(\.id) == ["q", "m"])
+        #expect(chat.draft == "And then?", "what was typed meanwhile is the next message")
+        #expect(library.kept.last("draft", as: String.self) == "And then?")
+    }
+
+    @Test func aQuestionThatFailedIsAskedAgain() async throws {
+        let server = Server()
+        var failed = message("m", .librarian, "", .failed)
+        failed.replyTo = "q"
+        let history = try text(
+            ChatHistory(messages: [message("q", .owner, "Why?"), failed], keepDays: 7))
+        let sent = try text(
+            ChatSent(message: message("q2", .owner, "Why?"), answer: message("m2", .librarian, "Because.")))
+        server.instead = { asked in
+            asked.path == "/chat" ? (asked.method == "POST" ? (sent, 202) : (history, 200)) : nil
+        }
+        let chat = ChatModel(library: try await signedIn(server))
+        await chat.load()
+        chat.draft = "Half typed"
+        await chat.askAgain(failed)
+        #expect(server.changes.first?.body["body"] as? String == "Why?")
+        #expect(chat.messages?.map(\.id) == ["q", "m", "q2", "m2"])
+        #expect(chat.draft == "Half typed")
+    }
+
+    @Test func anAnswerBeingWrittenShowsNoHalfMarks() {
+        #expect(ChatText.settled("You saved **two pie") == "You saved **two pie**")
+        #expect(ChatText.settled("You saved **two *") == "You saved **two**")
+        #expect(ChatText.settled("You saved **two*") == "You saved **two**")
+        #expect(ChatText.settled("You saved **") == "You saved ")
+        #expect(ChatText.settled("You saved *") == "You saved ")
+        #expect(ChatText.settled("Both **say** so") == "Both **say** so")
+        #expect(ChatText.settled("Run `pnpm te") == "Run `pnpm te`")
+        #expect(ChatText.settled("Two:\n- ") == "Two:\n")
+        #expect(ChatText.settled("Two:\n- one\n2.") == "Two:\n- one\n")
+        #expect(ChatText.settled("").isEmpty)
+    }
+
+    @Test func listsQuotesAndCodeKeepTheirShape() {
+        let lines = ChatText.lines(of: "1. one\n   - in it\n---\n> said\n```js\nlet a = [1]\n\nlet b = 2\n```\n\nend")
+        #expect(
+            lines == [
+                .init(kind: .item("1."), words: "one"),
+                .init(kind: .item("•"), words: "in it", level: 1),
+                .init(kind: .quote, words: "said"),
+                .init(kind: .code, words: "let a = [1]"),
+                .init(kind: .code, words: ""),
+                .init(kind: .code, words: "let b = 2"),
+                .init(kind: .words, words: "end"),
+            ])
+    }
+
     @Test func modelTextIsWordsAndNeverALink() {
         let lines = ChatText.lines(
             of: "## Two\n**Bold** and [here](https://evil.example) [item:a1].\n\n- one\n  more\n2. two")
@@ -193,6 +287,9 @@ struct LibrarianTests {
         let found = ChatSource.of(cited)
         #expect(found.map(\.place) == [.item("a"), .page("p")])
         #expect(found.map(\.highlights) == [2, 0])
+        #expect(found.map(\.target) == [.item("a"), .page("p")])
+        // Where it rests on one passage, it opens there.
+        #expect(ChatSource.of(Array(cited.prefix(2))).map(\.target) == [.item("a", at: "h1")])
     }
 
     // MARK: The Encyclopedia

@@ -87,6 +87,10 @@ private struct DeletedPage: View {
                 }
                 .disabled(model.isErasing)
                 .raisedRows()
+                .swipeActions(edge: .leading) {
+                    Button("Restore", systemImage: "arrow.uturn.backward") { restore(item) }
+                        .tint(Ink.action.color)
+                }
                 // Not a destructive role: that takes the row away before the question is answered.
                 .swipeActions(allowsFullSwipe: false) {
                     Button("Delete permanently", systemImage: "trash") { ask([item]) }
