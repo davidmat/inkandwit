@@ -18,11 +18,25 @@ import {
   EXTRACTOR_VERSION,
   extract,
   isShortPage,
+  markdownToBlocks,
   type Repair,
 } from "@library/extractor/server";
 import { contentText } from "@library/reader/text";
-import { captureOrigin, itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
-import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
+import {
+  captureOrigin,
+  type ItemType,
+  inlineText,
+  itemTypeForUrl,
+  MAX_UPLOAD_BYTES,
+  youtubeVideoId,
+} from "@library/schema";
+import {
+  decodePage,
+  FetchError,
+  isPublicHost,
+  publicFetch,
+  readCapped,
+} from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
@@ -30,7 +44,7 @@ import { describePicture, queueDescriptions } from "./body-pictures";
 import { clearPassing, queueAutomaticTranscripts, transcribeBlock } from "./body-transcripts";
 import { saveThreadArticles } from "./captures";
 import { connectHighlight, indexNote } from "./connect";
-import { extractFile, fileItemType, fileSnapshotKey, hashObject } from "./documents";
+import { extractFile, fileItemType, fileSnapshotKey, hashObject, titleFromName } from "./documents";
 import { pendingStatements } from "./encyclopedia/pending";
 import { writeSourcePage } from "./encyclopedia/sources";
 import { enrichItem } from "./enrichment";
@@ -52,17 +66,34 @@ import {
 } from "./media";
 import { describeCapture } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
-import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
+import { type CheckMessage, Periodicals, sourceIo, textBlocks } from "./periodicals";
 import { isMistake, stageFault } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
-import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
+import { dropFetched, fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { registerOf } from "./store/database";
 import { type MoveMessage, moveStep } from "./store/moves";
 import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
 import { now, sha256Hex } from "./util";
+import {
+  type Came,
+  FILE_MEDIA_TYPES,
+  FILE_TYPES,
+  fileFailure,
+  fileName,
+  goneMessage,
+  isGone,
+  NotAPage,
+  passes,
+  refusedMessage,
+  retryAfter,
+  SAVE_IT_YOURSELF,
+  TryLater,
+  whatCame,
+  withHead,
+} from "./what-came";
 
 /**
  * A pipeline queue message. Item stages carry the item; connect carries the new highlight; index
@@ -123,12 +154,16 @@ export function snapshotKey(userId: string, itemId: string, hash: string): strin
 /** Visible text shorter than this means a plain fetch probably got a script shell or a block page. */
 export const MIN_FETCHED_TEXT = 500;
 
+/**
+ * Told when a page needed a browser and was read without one, so what was got may be less than the
+ * page: page rendering is switched off (`off`), the browser failed for a reason that passes
+ * (`failed`), or the site gave the browser less than the plain fetch (`refused`).
+ */
+export type Unrendered = (why: "off" | "failed" | "refused") => Promise<void>;
+
 export interface StageDeps {
-  /**
-   * Fetches a page from the internet (only when the client sent no content). `unrendered` is
-   * called when the page needed a browser and page rendering is switched off.
-   */
-  fetchPage: (url: string, unrendered?: () => Promise<void>) => Promise<string>;
+  /** Fetches a page from the internet (only when the client sent no content). */
+  fetchPage: (url: string, unrendered?: Unrendered) => Promise<string>;
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
@@ -180,17 +215,6 @@ export async function fetchFile(url: string): Promise<Response> {
   }
 }
 
-/** The media type a file is stored as when its server gave none the library reads. */
-const FILE_MEDIA_TYPES: Record<string, string> = {
-  pdf: "application/pdf",
-  epub: "application/epub+zip",
-  audio: "audio/mpeg",
-  video: "video/mp4",
-};
-
-/** Item types whose address is a file the library stores as it is, not a page to extract. */
-const FILE_TYPES = new Set(["pdf", "epub", "audio", "video"]);
-
 function messageUser(message: PipelineMessage): string {
   return message.userId;
 }
@@ -201,7 +225,16 @@ export const BUSY_RETRY_SECONDS = STAGE_LEASE_MS / 1000 + 60;
 /** Another delivery is running this stage; the message is retried later without counting a failure. */
 export class StageBusy extends Error {}
 
-export async function runStage(env: Env, message: PipelineMessage, deps: StageDeps): Promise<void> {
+/**
+ * Runs one stage. `last` says no other try follows: what is less than the page but something is
+ * kept only then (#1079).
+ */
+export async function runStage(
+  env: Env,
+  message: PipelineMessage,
+  deps: StageDeps,
+  last = true,
+): Promise<void> {
   // A move is no stage of a library: `handleBatch` gives it to the mover before it comes here.
   if (message.stage === "move") return;
   if (message.stage === "reembed") {
@@ -337,46 +370,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (message.stage === "snapshot") {
     if (claim === "claimed" && (await snapshotFile(env, library, item, deps))) {
       // An uploaded or fetched file: stored as it is (snapshotFile recorded it).
-    } else if (claim === "claimed") {
-      const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
-      // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
-      // its page plays nothing a save can find (decision 852).
-      const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
-      // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
-      const captureMethod =
-        incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
-          ? "client"
-          : "server";
-      // A link to an X post is read through the X API, once for every member (decision 667).
-      const html =
-        episode ??
-        (incoming
-          ? await incoming.text()
-          : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
-            // A public page is read once a day for everybody (decision 999).
-            (await fetchedOnce(
-              env,
-              item.url,
-              (address, unrendered) => deps.fetchPage(address, unrendered),
-              () => library.markUnrendered(item.id, now()),
-            ))));
-      const bytes = new TextEncoder().encode(html);
-      const hash = await sha256Hex(bytes);
-      const key = snapshotKey(library.userId, item.id, hash);
-      await env.SNAPSHOTS.put(key, bytes, {
-        httpMetadata: { contentType: "text/html; charset=utf-8" },
-        customMetadata: { url: item.url, captureMethod },
-      });
-      await library.recordSnapshot(item.id, {
-        key,
-        captureMethod,
-        origin: captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
-        contentHash: hash,
-        contentType: "text/html",
-        size: bytes.byteLength,
-      });
-      if (incoming) await env.SNAPSHOTS.delete(incomingKey(library.userId, item.id));
-    } else if ((await library.jobStatus(item.id, "extract")) !== "queued") {
+    } else if (claim === "claimed") await snapshotPage(env, library, item, deps, last);
+    else if ((await library.jobStatus(item.id, "extract")) !== "queued") {
       return; // a duplicate delivery after extraction was already queued and taken
     }
     // Sent again by a duplicate delivery in case the first one stopped before sending it.
@@ -407,14 +402,34 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   }
   const object = await env.SNAPSHOTS.get(snapshot.key);
   if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
+  if (/^text\/(plain|markdown)$/.test(snapshot.contentType)) {
+    // The name its server gave it is decoded already; its address is not.
+    const name = object.customMetadata?.name;
+    const { enrich } = await library.recordContent(
+      item.id,
+      textContent(
+        await object.text(),
+        snapshot.contentType === "text/markdown",
+        titleFromName(name ?? new URL(item.url).pathname, !name),
+      ),
+    );
+    await queueBodyWork(env, library, item.id);
+    if (enrich) await enrichWhenHeard(env, library, item.id);
+    return;
+  }
   // Repair is a model call: it goes through the metered workload unless a test injects one, and
   // never runs for an item marked "do not process" (decision 33).
   // A resting account's page is extracted without it: reading goes on, at no cost.
   const repair = item.doNotProcess || resting ? undefined : (deps.repair ?? meteredRepair(models));
   const html = await object.text();
+  // A page our server was refused is nobody's page: the next to ask reads the address again.
+  const refused = async (by: string) => {
+    if (snapshot.captureMethod === "server") await dropFetched(env, item.url);
+    return new StageSkipped(blockedMessage(item.url, by, snapshot.captureMethod));
+  };
   // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
   const wall = botWall(html);
-  if (wall) throw new StageSkipped(blockedMessage(item.url, wall, snapshot.captureMethod));
+  if (wall) throw await refused(wall);
   // The same public page is extracted once for everybody (decision 999): by the same code, which
   // the commit names, and with the same repair model or none.
   const result = await workedOnce(
@@ -430,10 +445,11 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       repair ? ((await effectiveConfig(env)).repair?.model ?? "repaired") : "",
     ],
     () => extract({ html, url: item.url, repair }),
+    (done) => blockedText(contentText(done.blocks)) === null,
   );
   // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
   const blocked = blockedText(contentText(result.blocks));
-  if (blocked) throw new StageSkipped(blockedMessage(item.url, blocked, snapshot.captureMethod));
+  if (blocked) throw await refused(blocked);
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
   const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
   const { enrich } = await library.recordContent(item.id, {
@@ -538,36 +554,56 @@ export async function queueVisualPass(
 
 /**
  * Stores an item's file as its snapshot when it is one: an upload (already in R2) or an address
- * that is a PDF, EPUB, audio or video file. Returns false for a web page.
+ * that is a PDF, EPUB, audio or video file. Returns false for a web page, and for an address that
+ * answered with one.
  */
 async function snapshotFile(
   env: Env,
   library: Library,
   item: { id: string; url: string; type: string },
   deps: StageDeps,
+  /** What the address is known to answer with; else what its ending says. */
+  expected?: ItemType,
 ): Promise<boolean> {
   const key = fileSnapshotKey(library.userId, item.id);
   let captureMethod: "client" | "server" = "client";
   if (item.url.startsWith("upload:")) {
     if (!(await env.SNAPSHOTS.head(key))) throw new Error("the uploaded file is missing from R2");
   } else {
-    const fromUrl = itemTypeForUrl(item.url);
+    const fromUrl = expected ?? itemTypeForUrl(item.url);
     if (!FILE_TYPES.has(fromUrl) || youtubeVideoId(new URL(item.url))) return false;
     if (!(await env.SNAPSHOTS.head(key))) {
-      const response = await (deps.fetchFile ?? fetchFile)(item.url);
-      const declared = response.headers.get("content-type") ?? "";
-      // A server that answers with a page (a sign-in wall, an error) is saved as a page.
-      if (!fileItemType(declared) && !/octet-stream/i.test(declared)) {
-        await response.body?.cancel();
+      const answer = await (deps.fetchFile ?? fetchFile)(item.url);
+      // A page the client sent stands in for a file our server is not given.
+      const sent = () => env.SNAPSHOTS.head(incomingKey(library.userId, item.id));
+      if (!answer.ok) {
+        await answer.body?.cancel().catch(() => {});
+        if (await sent()) return false;
+        throw fileFailure(item.url, answer);
+      }
+      const { head, response: whole } = await withHead(answer);
+      const came = whatCame(whole, head, item.url);
+      if (came.kind !== "file") {
+        await whole.body?.cancel().catch(() => {});
+        if (came.kind === "other" && !(await sent())) throw new StageSkipped(came.says);
+        // A server that answers with a page (a sign-in wall, a viewer) is saved as a page.
         return false;
       }
+      const response = new Response(whole.body, whole);
+      response.headers.set("content-type", came.mediaType);
       // A PDF or EPUB is read whole into memory to extract it, so it gets the upload limit.
-      const document = fromUrl === "pdf" || fromUrl === "epub";
+      const document = came.type === "pdf" || came.type === "epub";
       // A file behind a link is a file the library keeps, so it needs room (decision 870). With
       // none the stage fails at once, with the line that says so: the link stays saved, and the
       // reader's Retry fetches the file once there is room.
       await keepWithRoom(env.DB, library.userId, response, () =>
-        storeMedia(env.SNAPSHOTS, key, response, document ? MAX_UPLOAD_BYTES : undefined),
+        storeMedia(
+          env.SNAPSHOTS,
+          key,
+          response,
+          document ? MAX_UPLOAD_BYTES : undefined,
+          fileName(answer),
+        ),
       );
     }
     captureMethod = "server";
@@ -587,8 +623,96 @@ async function snapshotFile(
   return true;
 }
 
+/** Whether an item has a file's type, by its address or by what was there before. */
+function answersAsFile(item: { url: string; type: string }): boolean {
+  if (item.type === "pdf" || item.type === "epub") return true;
+  // A page that plays a video or a recording keeps its type; only an address's ending is no proof.
+  if (!FILE_TYPES.has(item.type)) return false;
+  const url = new URL(item.url);
+  return !youtubeVideoId(url) && itemTypeForUrl(item.url) === item.type;
+}
+
+/**
+ * Stores an item's page as its snapshot: the one the client sent, or the one our server reads. An
+ * address that answers with a file or a text is stored as that.
+ */
+async function snapshotPage(
+  env: Env,
+  library: Library,
+  item: { id: string; url: string; type: string },
+  deps: StageDeps,
+  last: boolean,
+): Promise<void> {
+  const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
+  // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
+  // its page plays nothing a save can find (decision 852).
+  const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
+  // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
+  const captureMethod =
+    incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
+      ? "client"
+      : "server";
+  // A link to an X post is read through the X API, once for every member (decision 667).
+  let media = "text/html";
+  let name: string | null = null;
+  let page: string;
+  try {
+    page =
+      episode ??
+      (incoming
+        ? await incoming.text()
+        : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
+          // A public page is read once a day for everybody (decision 999).
+          (await fetchedOnce(
+            env,
+            item.url,
+            (address, unrendered) => deps.fetchPage(address, unrendered),
+            async (why) => {
+              // Tried again once the switch is on.
+              if (why === "off") await library.markUnrendered(item.id, now());
+              // A browser that failed for a moment may show the page in another (#1079).
+              if (why === "failed" && !last)
+                throw new TryLater("Browser Rendering did not answer, and the page needs one");
+            },
+          ))));
+  } catch (error) {
+    if (!(error instanceof NotAPage)) throw error;
+    // The address is not a page after all (decision 1612).
+    if (error.came.kind === "file") {
+      if (await snapshotFile(env, library, item, deps, error.came.type)) return;
+      throw new TryLater(`${item.url} answered with a file once, and then with a page`);
+    }
+    page = error.came.text;
+    name = error.came.name;
+    media = error.came.markdown ? "text/markdown" : "text/plain";
+  }
+  const bytes = new TextEncoder().encode(page);
+  const hash = await sha256Hex(bytes);
+  const key = snapshotKey(library.userId, item.id, hash);
+  await env.SNAPSHOTS.put(key, bytes, {
+    httpMetadata: { contentType: `${media}; charset=utf-8` },
+    customMetadata: { url: item.url, captureMethod, ...(name ? { name } : {}) },
+  });
+  await library.recordSnapshot(item.id, {
+    key,
+    captureMethod,
+    origin: captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
+    contentHash: hash,
+    contentType: media,
+    size: bytes.byteLength,
+    // A page or a text, whatever its address ends in: the reader decides by the type.
+    ...(answersAsFile(item) ? { type: "article" as const } : {}),
+  });
+  if (incoming) await env.SNAPSHOTS.delete(incomingKey(library.userId, item.id));
+}
+
 /** How long a stage waits for a library that is being moved before it looks again. */
 export const MOVING_WAIT_SECONDS = 60;
+
+const triesOf = (body: PipelineMessage) => (body.again ? ATTEMPTS_AGAIN : MAX_ATTEMPTS);
+
+/** The longest a stage waits because a site asked it to, in seconds: a stage waits less than its lease. */
+const MAX_ASKED_WAIT = STAGE_LEASE_MS / 1000 - 60;
 
 export async function handleBatch(
   batch: MessageBatch<PipelineMessage>,
@@ -622,7 +746,7 @@ export async function handleBatch(
         }
         continue;
       }
-      await runStage(env, message.body, deps);
+      await runStage(env, message.body, deps, message.attempts >= triesOf(message.body));
       message.ack();
     } catch (error) {
       if (error instanceof StageBusy) {
@@ -634,8 +758,7 @@ export async function handleBatch(
       }
       // A library with no room for a file will have none on the next try either (decision 870).
       const lasting = error instanceof StageSkipped || error instanceof NoRoom;
-      const final =
-        lasting || message.attempts >= (message.body.again ? ATTEMPTS_AGAIN : MAX_ATTEMPTS);
+      const final = lasting || message.attempts >= triesOf(message.body);
       const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (
@@ -680,7 +803,12 @@ export async function handleBatch(
         message.ack();
       } else {
         await library.releaseAfterError(body.itemId, stage, reason, target);
-        message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
+        // A site that says when to come back is left alone until then, within what a stage may
+        // wait before the sweep takes it for stalled.
+        const asked = error instanceof TryLater ? error.seconds : 0;
+        message.retry({
+          delaySeconds: Math.max(10 * 2 ** (message.attempts - 1), Math.min(asked, MAX_ASKED_WAIT)),
+        });
       }
     }
   }
@@ -841,20 +969,6 @@ async function xPostCapture(
   }
 }
 
-/** The ways a member hands over a page our server is not given. */
-const SAVE_IT_YOURSELF =
-  "Save it with the Chrome extension, or share it from Safari on your iPhone: both send the page as you see it, signed in.";
-
-/** The statuses a site refuses a visitor with, for good or until it is asked less. */
-const REFUSED = new Set([401, 403, 451]);
-const REFUSED_FOR_NOW = new Set([429, 503]);
-
-/** What an item says when the site refused our server in words no known wall uses. */
-function refusedMessage(url: string): string {
-  const site = new URL(url).hostname.replace(/^www\./, "");
-  return `${site} refused to give the Library's server the page. ${SAVE_IT_YOURSELF}`;
-}
-
 /** What a blocked item says: who blocked it, and how the owner can still save it. */
 export function blockedMessage(url: string, vendor: string, from: "client" | "server"): string {
   const site = new URL(url).hostname.replace(/^www\./, "");
@@ -866,15 +980,16 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
 /**
  * Plain fetch first; Browser Rendering when the plain response is an error, nearly empty or a bot
  * wall. A wall from both is refused rather than saved as the item (decision 466). `unrendered` is
- * called when a browser was needed and page rendering is switched off, whether the page is then
- * kept as the plain fetch got it or fails, so it can be tried again once the switch is on
- * (decision 1031).
+ * called with `off` when a browser was needed and page rendering is switched off, whether the page
+ * is then kept as the plain fetch got it or fails, so it can be tried again once the switch is on
+ * (decision 1031), and with `failed` when the plain fetch's short page is kept because a browser
+ * did not get the page either (decision 1510).
  */
 export async function fetchPage(
   env: Pick<Env, "BROWSER" | "DB">,
   url: string,
   fetchImpl = fetch,
-  unrendered?: () => Promise<void>,
+  unrendered?: Unrendered,
 ): Promise<string> {
   // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
   let host: string;
@@ -887,8 +1002,11 @@ export async function fetchPage(
   let html = "";
   // A bot wall's body is kept apart: it is never the page, but says who blocked it.
   let wall: string | null = null;
+  /** What the site answered our plain fetch; 0 when it was not reached. */
+  let plain = 0;
+  let wait = 0;
   try {
-    const { response } = await publicFetch(url, {
+    const answer = await publicFetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
         Accept: "text/html,*/*",
@@ -896,10 +1014,23 @@ export async function fetchPage(
       timeoutMs: PAGE_TIMEOUT_MS,
       fetch: fetchImpl,
     });
-    const text = await readTextCapped(response, MAX_PAGE_BYTES);
+    plain = answer.response.status;
+    wait = retryAfter(answer.response);
+    const { head, response } = await withHead(answer.response);
+    const came: Came = response.ok ? whatCame(response, head, answer.url.href) : { kind: "page" };
+    if (came.kind === "file" || came.kind === "other")
+      await response.body?.cancel().catch(() => {});
+    if (came.kind === "other") throw new StageSkipped(came.says);
+    if (came.kind === "file") throw new NotAPage(came);
+    const text = decodePage(
+      await readCapped(response, MAX_PAGE_BYTES),
+      response.headers.get("content-type") ?? "",
+    );
+    if (came.kind === "text") throw new NotAPage({ ...came, text, name: fileName(response) });
     wall = botWall(text);
     if (response.ok && !wall) html = text;
   } catch (error) {
+    if (error instanceof StageSkipped || error instanceof NotAPage) throw error;
     // A redirect to a private address or a non-web address, a redirect chain too long, or a page
     // over the size limit, is refused outright: Browser Rendering would fetch it again, follow the
     // same chain unchecked and read it with no limit. Only a host that cannot be reached, or a
@@ -915,22 +1046,34 @@ export async function fetchPage(
   }
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;
+  let off = false;
   try {
     // Through the integrations gateway (decision 844), which throws while the admin has page
     // rendering switched off.
     const rendered = await renderPage(env, url);
-    // A short page under a refusal's status is the site's refusal, in whatever words (decision
-    // 1380). A long one is kept: some sites answer a real page with such a status.
-    const site = rendered.html && isShortPage(rendered.html) ? (rendered.site ?? 200) : 200;
-    const renderedWall = rendered.html ? botWall(rendered.html) : null;
-    if (rendered.html && (renderedWall || !REFUSED_FOR_NOW.has(site))) {
-      if (!renderedWall && !REFUSED.has(site)) return rendered.html;
-      // Both the plain fetch and a real browser met the wall: trying again will not help.
-      if (!html)
-        throw new StageSkipped(
-          renderedWall ? blockedMessage(url, renderedWall, "server") : refusedMessage(url),
-        );
-      return html;
+    const site = rendered.site ?? 200;
+    if (rendered.html) {
+      const renderedWall = botWall(rendered.html);
+      // The site told the browser what it told our plain fetch: whatever the page that says it
+      // looks like, it is none to keep (#1079).
+      const gone = isGone(site) && !html;
+      // A short page under any other failure's status is the site's refusal, in whatever words
+      // (decision 1380). A long one is kept: some sites answer a real page with such a status.
+      const refused = site >= 400 && isShortPage(rendered.html);
+      if (!renderedWall && !gone && !refused) return rendered.html;
+      // A status that passes is asked again. For the rest trying again will not help.
+      if (renderedWall || !passes(site)) {
+        if (!html)
+          throw new StageSkipped(
+            renderedWall
+              ? blockedMessage(url, renderedWall, "server")
+              : gone
+                ? goneMessage(url)
+                : refusedMessage(url),
+          );
+        await unrendered?.("refused");
+        return html;
+      }
     }
     renderError = rendered.html
       ? `the site answered ${site}`
@@ -939,25 +1082,33 @@ export async function fetchPage(
     // wall from the plain fetch, trying again would only meet the wall again.
     const transient = rendered.html !== null || rendered.status === 429 || rendered.status >= 500;
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (!html && isGone(plain) && !transient) throw new StageSkipped(goneMessage(url));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
-    if (error instanceof IntegrationOff) await unrendered?.();
+    off = error instanceof IntegrationOff;
+    if (off) await unrendered?.("off");
     // Switched off, no browser will open the page however often the stage runs: a wall from the
     // plain fetch is final at once, as it is when rendering answered that it could not load the
     // page. The item never waits for the switch instead (decision 844): a save from the
     // extension, the way past a wall, replaces a failed item and leaves a waiting one alone
     // (decision 752).
-    if (error instanceof IntegrationOff && !html && wall)
-      throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (off && !html && wall) throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (off && isGone(plain)) throw new StageSkipped(goneMessage(url));
     renderError = (error as Error).message;
   }
   // Rendering failed, but the plain response had something: keep that.
-  if (html) return html;
+  if (html) {
+    if (!off) await unrendered?.("failed");
+    return html;
+  }
   // A plain-fetch wall while rendering was rate limited, down or unreachable: an ordinary error,
   // so the queue tries again, and the last attempt's message still says what blocked the page.
   if (wall)
-    throw new Error(`${blockedMessage(url, wall, "server")} (Browser Rendering: ${renderError})`);
-  throw new Error(`could not fetch ${url}: ${renderError}`);
+    throw new TryLater(
+      `${blockedMessage(url, wall, "server")} (Browser Rendering: ${renderError})`,
+      wait,
+    );
+  throw new TryLater(`could not fetch ${url}: ${renderError}`, wait);
 }
 
 export function visibleTextLength(html: string): number {
@@ -985,6 +1136,29 @@ export function meteredRepair(models: Models): Repair {
         { maxTokens: REPAIR_MAX_TOKENS },
       ),
     );
+}
+
+/** Most characters of a text file that become an item's text. */
+const MAX_TEXT = 1_000_000;
+
+/** What a text or Markdown file holds, as an item's content. No model reads it. */
+function textContent(text: string, markdown: boolean, name: string) {
+  const kept = text.slice(0, MAX_TEXT).replace(/\r\n?/g, "\n");
+  const blocks = markdown ? markdownToBlocks(kept) : textBlocks(kept);
+  const [first] = blocks;
+  const heading = markdown && first?.type === "heading" ? inlineText(first.content).trim() : "";
+  return {
+    blocks,
+    extractor: { name: markdown ? "markdown" : "text", version: "1" },
+    quality: blocks.length ? 1 : 0,
+    trace: {
+      file: markdown ? "text/markdown" : "text/plain",
+      ...(text.length > MAX_TEXT ? { truncated: true } : {}),
+    },
+    title: heading || name,
+    author: null,
+    language: null,
+  };
 }
 
 /** Reads the Markdown out of a repair reply, without a code fence around it. */

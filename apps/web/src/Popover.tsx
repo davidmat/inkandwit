@@ -5,6 +5,7 @@
  * on screen (a highlight on a PDF page that is not drawn, for instance).
  */
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isEscape } from "./keys";
 
 /** The gap between the anchor and the panel, and between the panel and the window's edge. */
 const GAP = 8;
@@ -129,7 +130,7 @@ export function Popover({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") dismiss.current?.();
+      if (isEscape(event)) dismiss.current?.();
     };
     const onPress = (event: PointerEvent) => {
       if (!panel.current?.contains(event.target as Node)) dismiss.current?.();
