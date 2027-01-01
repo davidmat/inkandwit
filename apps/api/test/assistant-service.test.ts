@@ -580,6 +580,7 @@ describe("the assistant's library", () => {
       "https://ask-the-doctor-about-the-results.evil.example/",
       "https://evil.example/#ask_the_doctor_about_the_results",
       `https://evil.example/?d=${"x".repeat(1001)}`,
+      `https://evil.example/${"x".repeat(1001)}`,
     ];
     for (const url of carrying) {
       expect(await library.save(caller, { url }), url).toEqual(refused);

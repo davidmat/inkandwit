@@ -26,7 +26,7 @@ import { Highlights } from "./highlights";
 import { type ActionResult, itemLabel, LibrarianActions } from "./librarian";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
-import { addressQuotes, MAX_ADDRESS_TAIL } from "./specific";
+import { addressQuotes, MAX_ADDRESS_TAIL, tailOf } from "./specific";
 import { now } from "./util";
 
 export type AssistantResult<T> = ({ ok: true; activityId: string | null } & T) | { error: string };
@@ -68,12 +68,13 @@ export class AssistantActions {
   /**
    * Why an address is refused, or null. The library fetches what an agent names, so an address is
    * also a way to send something out: one that repeats the owner's highlights or notes, or whose
-   * query is longer than an address needs, is left to the owner to save.
+   * path and query are longer than an address needs, is left to the owner to save. A
+   * subscription's other settings (a name to look for) go to an outside site too, so they are
+   * held to it as well: it takes six words in a row, which no name or keyword shares by chance.
    */
   private async carriesMore(address: string): Promise<string | null> {
-    const query = URL.canParse(address) ? new URL(address).search : "";
     if (
-      query.length <= MAX_ADDRESS_TAIL &&
+      tailOf(address).length <= MAX_ADDRESS_TAIL &&
       !(await addressQuotes(this.env.DB, this.userId, address))
     )
       return null;
