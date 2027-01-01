@@ -791,6 +791,14 @@ export const SIZES = {
   "tablet-landscape": { width: 1180, height: 820 },
 } as const;
 
+/**
+ * Draws a screen on the library made to be shown (`show.ts`, #784) in place of the fixtures, which
+ * hold a failed save on purpose: for a picture a visitor sees. Given to `open` as its `before`.
+ */
+export const toBeShown = async (page: Page) => {
+  await page.addInitScript(() => localStorage.setItem("screens.show", "1"));
+};
+
 /** Starts the fixture server and Chromium; `open` draws one screen and gives its page. */
 export async function startHarness(port = 5199) {
   const root = fileURLToPath(new URL("..", import.meta.url));

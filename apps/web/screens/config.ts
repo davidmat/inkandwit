@@ -1,5 +1,6 @@
 /** Stands in for `src/config.ts` when the app is built for the screens (`vite --mode screens`). */
 import { demoApi } from "./demo-api";
+import { show } from "./show";
 
 export const config = {
   apiUrl: "https://api.screens.test",
@@ -10,4 +11,5 @@ export const config = {
   viewTransitions: localStorage.getItem("screens.transitions") === "on",
   serviceWorker: false,
 };
-export const api = demoApi;
+/** The fixtures, or the library made to be shown, for the landing page's pictures (#784). */
+export const api = localStorage.getItem("screens.show") ? show(demoApi) : demoApi;
