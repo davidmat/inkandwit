@@ -45,6 +45,8 @@ export interface SharedWorkApi {
   find(kind: SharedKind, key: string, source: string): Promise<string | null>;
   /** Keeps the work. False when it was not kept: too large, its source removed, or a fetch that is still good. */
   keep(kind: SharedKind, key: string, source: string, value: string): Promise<boolean>;
+  /** Forgets one piece of work that turned out to be no good, so that it is done again. */
+  drop(kind: SharedKind, key: string): Promise<void>;
   /** Removes all that came from a source, and keeps it out from then on. Answers how many entries went. */
   remove(source: string): Promise<number>;
   /** Lets a removed source in again. */

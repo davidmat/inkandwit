@@ -13,7 +13,7 @@ import { sharedSource, sharedWork } from "./shared-work";
 const NOT_HERE: Failed = { error: "Shared work does not answer. Try again later." };
 const NO_ADDRESS: Failed = {
   error:
-    "Nothing is ever kept for this address: it is no web address, it has a question mark, a sign-in or a long code in it, or it is a post on X.",
+    "Nothing is ever kept for this address: it is no web address, it has a question mark, a sign-in, a port or a long code in it, or it is a post on X.",
 };
 
 export async function portalSharedWork(env: Pick<Env, "SHARED">): Promise<PortalSharedWork> {
@@ -38,7 +38,12 @@ export async function setSharedRemoved(
 ): Promise<{ removed: number } | Failed> {
   const api = sharedWork(env);
   if (!api) return NOT_HERE;
-  const source = await sharedSource(String(address).trim());
+  // A page is shared as it is read over https, however the admin was given its address.
+  const source = await sharedSource(
+    String(address)
+      .trim()
+      .replace(/^http:/i, "https:"),
+  );
   if (!source) return NO_ADDRESS;
   let before: boolean;
   try {
@@ -62,6 +67,41 @@ export async function setSharedRemoved(
     // The record above says it was asked for: this one says it may not have happened.
     await auditRecord(env.DB, actor, "shared.unanswered", source, {
       after: { asked: action },
+    }).run();
+    return NOT_HERE;
+  }
+}
+
+/**
+ * Tells the Worker again which addresses were removed (decision 1512). Its own list is in no
+ * backup, and a removal was promised to somebody, so it must outlive that database. The audit log
+ * is backed up, only grows, and holds the hash of each: an address is removed when the last of
+ * its records that changed it says so. A removal the Worker did not answer counts, since it was
+ * asked for.
+ */
+export async function repeatSharedRemovals(
+  env: Pick<Env, "DB" | "SHARED">,
+  actor: Actor,
+): Promise<{ told: number } | Failed> {
+  const api = sharedWork(env);
+  if (!api) return NOT_HERE;
+  const { results } = await env.DB.prepare(
+    `SELECT subject AS source FROM (
+       SELECT subject, action, MAX(seq) FROM admin_audit
+       WHERE action IN ('shared.remove', 'shared.allow') AND subject IS NOT NULL GROUP BY subject)
+     WHERE action = 'shared.remove'`,
+  ).all<{ source: string }>();
+  await auditRecord(env.DB, actor, "shared.repeat", null, {
+    after: { removed: results.length },
+  }).run();
+  try {
+    for (const { source } of results) await api.remove(source);
+    return { told: results.length };
+  } catch (error) {
+    // Those told so far stay removed, and asking again begins from the first.
+    console.warn("shared work was not told every removal", { error: (error as Error).name });
+    await auditRecord(env.DB, actor, "shared.unanswered", null, {
+      after: { asked: "shared.repeat" },
     }).run();
     return NOT_HERE;
   }

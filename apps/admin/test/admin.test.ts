@@ -769,6 +769,11 @@ describe("the pages", () => {
     );
     expect(called("setSharedRemoved")).toHaveLength(3);
 
+    const repeated = await post("/shared-work/repeat", cookie, {});
+    expect(repeated.status).toBe(200);
+    expect(await repeated.text()).toContain("Shared work was told 3 removed addresses.");
+    expect(called("repeatSharedRemovals")).toHaveLength(1);
+
     library.shared = null;
     expect(await (await get("/shared-work", cookie)).text()).toContain(
       "Shared work does not answer.",

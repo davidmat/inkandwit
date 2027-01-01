@@ -97,6 +97,12 @@ describe("where content came from (decision 999)", () => {
     expect(sharedAddress("https://example.com/search?q=bees")).toBeNull();
     expect(sharedAddress("https://name:word@example.com/post")).toBeNull();
     expect(sharedAddress("https://name@example.com/post")).toBeNull();
+    // The key names no scheme and no port, so an address with others is never shared.
+    expect(sharedAddress("https://example.com:443/post")).toBe("example.com/post");
+    expect(sharedAddress("https://example.com:8443/post")).toBeNull();
+    expect(sharedAddress("http://example.com/post")).toBeNull();
+    expect(sharedAddress("http://example.com:8081/post")).toBeNull();
+    expect(sharedAddress("https://youtube.com:8443/watch?v=dQw4w9WgXcQ")).toBeNull();
     // A made-up id in the path is as good as a token: an unlisted document, a share link.
     expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
     expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();

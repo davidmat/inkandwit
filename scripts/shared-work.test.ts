@@ -27,6 +27,7 @@ describe("the shared work contract", () => {
     expect(methods.map(({ name }) => name)).toEqual([
       "find",
       "keep",
+      "drop",
       "remove",
       "allow",
       "removed",
@@ -55,6 +56,7 @@ describe("the shared work contract", () => {
     expect(methods.map(({ answer }) => answer)).toEqual([
       "string | null",
       "boolean",
+      "void",
       "number",
       "void",
       "boolean",

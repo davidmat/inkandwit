@@ -554,6 +554,21 @@ app.post("/shared-work", async (c) => {
   });
 });
 
+// The removals told again, after shared work's own database was lost (decision 1512).
+app.post("/shared-work/repeat", async (c) => {
+  const api = library(c.env);
+  const done = need(await api.repeatSharedRemovals(c.var.token));
+  const shared = need(await api.sharedWork(c.var.token));
+  const said = isFailed(done)
+    ? { error: done.error }
+    : {
+        done: `Shared work was told ${done.told === 1 ? "1 removed address" : `${done.told} removed addresses`}. Nothing is kept for ${done.told === 1 ? "it" : "them"}.`,
+      };
+  return page(c, "Shared work", "shared", <SharedPage shared={shared} {...said} />, {
+    status: isFailed(done) ? 400 : 200,
+  });
+});
+
 // Where the libraries live, and the asking for moves into stores (decision 1164).
 app.get("/stores", async (c) => {
   const stores = need(await library(c.env).stores(c.var.token));

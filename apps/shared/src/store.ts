@@ -142,6 +142,11 @@ async function go(
   ]);
 }
 
+/** Forgets one piece of work: the next to ask finds nothing and does it again. */
+export async function drop(store: Store, kind: SharedKind, key: string): Promise<void> {
+  if (isKind(kind) && isSharedKey(key)) await go(store, [{ kind, key }]);
+}
+
 /** Removes all that came from a source and keeps it out from then on. */
 export async function removeSource(store: Store, source: string, at: number): Promise<number> {
   if (!isSharedKey(source)) return 0;

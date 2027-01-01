@@ -36,6 +36,10 @@ export class StandInShared implements SharedWorkApi {
     else this.kept.set(place, { value, sources: new Set([source]) });
     return true;
   }
+  async drop(kind: SharedKind, key: string): Promise<void> {
+    this.#call("drop", kind, key);
+    this.kept.delete(`${kind}/${key}`);
+  }
   async remove(source: string): Promise<number> {
     this.#call("remove", null, source);
     this.gone.add(source);
