@@ -36,7 +36,7 @@ export async function knownPages(
       .all<{ url: string }>(),
     db
       .prepare(
-        // After a host comes a "/", and "0" is the character after it; or a ":" before a port.
+        // After a host comes a "/", or a ":" before a port, and ";" is the character after that.
         `SELECT a.url, a.state FROM json_each(?2) s CROSS JOIN acquisitions a INDEXED BY acquisitions_user_url
            ON a.user_id = ?1 AND a.url >= s.value || '/' AND a.url < s.value || ';'
          WHERE a.state != 'withdrawn'`,
