@@ -288,6 +288,18 @@ describe("telling what came", () => {
 
   it("goes by the bytes, then the type, then the ending", async () => {
     expect(await tell({ type: "application/pdf", body: LONG })).toEqual({ kind: "page" });
+    // A page or a text about PDFs is none, and a PDF may have other bytes in front of its mark.
+    const about =
+      '<!doctype html><html><head><meta name="description" content="What %PDF-1.7 means">';
+    expect(await tell({ body: about })).toEqual({ kind: "page" });
+    expect(await tell({ body: "<title>About</title><p>A file starts with %PDF-1.7" })).toEqual({
+      kind: "page",
+    });
+    expect(await tell({ type: "text/plain", body: "A file starts with %PDF-1.7" })).toEqual({
+      kind: "text",
+      markdown: false,
+    });
+    expect(await tell({ type: null, body: "junk\n%PDF-1.7\n" })).toMatchObject({ type: "pdf" });
     expect(await tell({ type: "text/plain", body: LONG })).toEqual({ kind: "page" });
     expect(await tell({ type: null, body: "<title>Hi</title><p>There" })).toEqual({ kind: "page" });
     expect(await tell({ type: "text/markdown", body: "<p align=center>Hi</p>" })).toEqual({

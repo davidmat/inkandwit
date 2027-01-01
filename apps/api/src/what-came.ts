@@ -83,6 +83,8 @@ const mediaTypeOf = (response: Response) =>
 /** Types a server gives a file it knows nothing of, or wants downloaded. */
 const SAYS_NOTHING =
   /^$|octet-stream|^(application|binary)\/(x-)?(force-)?(download|binary|unknown|file)$/;
+/** A PDF's mark, with no more in front of it than a byte order mark and white space. */
+const PDF = /^(?:\u00ef\u00bb\u00bf)?\s*%PDF-/;
 const MARKDOWN = /^text\/(x-)?markdown$/;
 /** A whole page, and markup that could be one where nothing else is said. */
 const DOCUMENT = /^(?:<\?xml[^>]*>|<!--[^>]*-->|\s)*<(?:!doctype\s+html|html|head|body)\b/i;
@@ -98,11 +100,13 @@ export function whatCame(response: Response, head: Uint8Array, address: string):
     type,
     mediaType: fileItemType(declared) === type ? declared : (FILE_MEDIA_TYPES[type] as string),
   });
-  if (start.includes("%PDF-")) return file("pdf");
+  if (PDF.test(start)) return file("pdf");
   // An EPUB is a zip whose first entry says so, uncompressed.
   if (start.startsWith("PK") && start.includes("application/epub+zip")) return file("epub");
   const text = start.replace(/^\u00ef\u00bb\u00bf/, "");
   if (DOCUMENT.test(text)) return { kind: "page" };
+  // Some PDFs have other bytes in front of the mark. A text that names it is none.
+  if (SAYS_NOTHING.test(declared) && start.includes("%PDF-")) return file("pdf");
   const known = fileItemType(declared);
   if (known) return file(known);
   if (/^(text\/html|application\/xhtml\+xml)$/.test(declared)) return { kind: "page" };
