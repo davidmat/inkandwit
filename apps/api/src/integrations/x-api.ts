@@ -861,9 +861,9 @@ interface CaptureRow {
 
 /**
  * The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346),
- * 3 its videos' files (decision 1044).
+ * 3 its videos' files (decision 1044), 4 the size of its pictures and videos (decision 1631).
  */
-export const ARTICLE_LAYOUT = 3;
+export const ARTICLE_LAYOUT = 4;
 
 /**
  * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the
