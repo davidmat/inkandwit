@@ -63,6 +63,8 @@ final class BulletinModel {
     private(set) var cards: [Card]?
     private(set) var hasMore = false
     private(set) var failure: Failure?
+    /// The board ends before its last card, because the rest could not be read.
+    private(set) var isCutShort = false
     /// Goes up with each reading and each change: an answer to an earlier question is not shown.
     private var turn = 0
     private var next: String?
@@ -92,6 +94,7 @@ final class BulletinModel {
             cards = found.cards
             next = found.next
             hasMore = next != nil
+            isCutShort = false
             failure = nil
         } catch let failure as Failure {
             if mine == turn { self.failure = failure }
@@ -112,12 +115,18 @@ final class BulletinModel {
             next = found.next
             hasMore = next != nil
         } catch let failure as Failure {
-            // The rest is asked for again by pulling the board down.
             if mine == turn {
                 self.failure = failure
                 hasMore = false
+                isCutShort = true
             }
         } catch {}
+    }
+
+    /// Asks for the rest once more: the board does so itself when it shows that there is more.
+    func again() {
+        isCutShort = false
+        hasMore = next != nil
     }
 
     /// The day's changes are no card here: what the Librarian changed is a list of its own. A page
@@ -177,6 +186,10 @@ final class ChatModel {
     private(set) var messages: [ChatMessage]?
     private(set) var failure: Failure?
     private(set) var isSending = false
+    /// A message on its way, in the conversation before the API has it.
+    private(set) var leaving: ChatMessage?
+    /// The answer that was finished last while the app was open.
+    private(set) var finished: ChatMessage?
     var draft: String
     /// The card the next message is about.
     var subject: Card?
@@ -197,6 +210,9 @@ final class ChatModel {
             keepDays = kept.keepDays
         }
     }
+
+    /// The conversation as it is drawn, with the message that is on its way.
+    var shown: [ChatMessage]? { leaving.map { (messages ?? []) + [$0] } ?? messages }
 
     /// Whether an answer is on its way. One that was cut off, and is not asked for now, is not.
     func isWriting(_ message: ChatMessage) -> Bool {
@@ -224,24 +240,54 @@ final class ChatModel {
             failure = Failure(words: "A message can be up to \(Self.longest) characters.", status: 0)
             return
         }
+        let card = subject
+        // What is typed while it is sent is the next message.
+        draft = ""
+        subject = nil
+        guard await !say(words, about: card) else { return }
+        // What was typed is in the field again, to send once more.
+        draft = [words, draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        subject = subject ?? card
+    }
+
+    /// The question of an answer that failed, asked once more.
+    func askAgain(_ answer: ChatMessage) async {
+        guard !isSending, let question = question(of: answer) else { return }
+        // A question that did not leave is in the conversation still, and is no draft.
+        if await !say(question.body, about: question.subject) { keepDraft() }
+    }
+
+    /// The member's own message that an answer is to.
+    func question(of answer: ChatMessage) -> ChatMessage? {
+        messages?.first { $0.id == answer.replyTo && $0.author == .owner }
+    }
+
+    /// Whether the API took the message.
+    private func say(_ words: String, about card: Card?) async -> Bool {
         isSending = true
-        defer { isSending = false }
         turn += 1
+        failure = nil
+        leaving = ChatMessage(
+            id: "leaving", author: .owner, authorName: nil, body: words, outside: nil, citations: [],
+            steps: [], status: .pending, replyTo: nil, subject: card, cards: [], pageId: nil,
+            createdAt: milliseconds())
+        defer {
+            isSending = false
+            leaving = nil
+        }
         do {
-            let sent = try await library.api.say(words, about: subject?.id)
-            // What was typed while it was sent is the next message.
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == words { draft = "" }
-            subject = nil
-            failure = nil
+            let sent = try await library.api.say(words, about: card?.id)
+            leaving = nil
             keepDraft()
             put(sent.message)
             put(sent.answer)
             keep()
             if !sent.answer.isFinished { follow(sent.answer.id) }
+            return true
         } catch let failure as Failure {
-            // What was typed stays in the field, to send again.
             self.failure = failure
         } catch {}
+        return false
     }
 
     /// Makes a page of an answer.
@@ -254,10 +300,12 @@ final class ChatModel {
     func keepDraft() {
         // Signed out, the phone keeps nothing for the member who comes next.
         guard library.me != nil else { return }
-        if draft.isEmpty {
+        // A message on its way is not known to have arrived.
+        let words = [leaving?.body ?? "", draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        if words.isEmpty {
             library.kept.forget("draft")
         } else {
-            try? library.kept.keep(draft, as: "draft")
+            try? library.kept.keep(words, as: "draft")
         }
     }
 
@@ -298,6 +346,11 @@ final class ChatModel {
         }
     }
 
+    private func finish(_ answer: String) {
+        keep()
+        finished = messages?.first { $0.id == answer }
+    }
+
     /// Shows an answer as it is written. The stream is a convenience: the API keeps the answer, so
     /// when the stream ends early the conversation is read, and the stream taken up again.
     private func wait(for answer: String) async {
@@ -309,7 +362,7 @@ final class ChatModel {
             }
             guard !Task.isCancelled else { return }
             if isFinished {
-                keep()
+                finish(answer)
                 return
             }
             if let found = try? await library.api.chat() {
@@ -318,7 +371,7 @@ final class ChatModel {
                 else { return }
                 put(message)
                 if message.isFinished {
-                    keep()
+                    finish(answer)
                     return
                 }
             }
