@@ -33,21 +33,40 @@ function expected(error: Error): boolean {
   );
 }
 
+/** Sends one, unless it was sent before or the visit has said enough. */
+function tell(seen: ClientError): void {
+  const key = JSON.stringify(seen);
+  if (!send || told.has(key) || told.size >= MOST) return;
+  told.add(key);
+  // Whether it arrived is of no use to anyone here.
+  void send(seen).catch(() => {});
+}
+
+/**
+ * Counts an answer the app could not read (decision 1643): the call and the field, by the names
+ * the program gives them, as `UnparsedListItemsItemsType`. Never a value, which is a library's.
+ */
+export function reportUnparsed(call: string, path: readonly PropertyKey[]): void {
+  // Two names are enough to find the field, and what lies deeper can be a key of somebody's data.
+  const names = path.filter((part) => typeof part === "string").slice(0, 2);
+  const kind = ["unparsed", call, ...names]
+    .map((name) => name.replace(/[^A-Za-z0-9]/g, ""))
+    .map((name) => name.slice(0, 1).toUpperCase() + name.slice(1))
+    .join("")
+    .slice(0, 41);
+  tell({ kind, place: place(), frame: "" });
+}
+
 /** Counts an error. One the app did not draw a page for has to come from the app's own files. */
 export function reportError(error: unknown, drawn = false): void {
   if (!send || !(error instanceof Error) || expected(error)) return;
   const frame = frameOf(error);
   if (!frame && !drawn) return;
-  const seen: ClientError = {
+  tell({
     kind: /^[A-Z][A-Za-z0-9]{1,40}$/.test(error.name) ? error.name : "Error",
     place: place(),
     frame,
-  };
-  const key = JSON.stringify(seen);
-  if (told.has(key) || told.size >= MOST) return;
-  told.add(key);
-  // Whether it arrived is of no use to anyone here.
-  void send(seen).catch(() => {});
+  });
 }
 
 export function watchErrors(

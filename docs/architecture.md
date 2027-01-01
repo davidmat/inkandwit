@@ -194,6 +194,15 @@ Three services are in beta as well, and have no version to pin:
 | AI Gateway's Web Search API | The Librarian finds nothing new on the web | Its switch in the portal turns it off, and runs go on without it. All searches go through `searchWeb` (`apps/api/src/integrations/models.ts`), where a provider's own API would go |
 | Decision models (`apps/api/config/models.json`) | A model is withdrawn or changes | The admin chooses another in the portal, after a run on the [test bench](test-bench.md) |
 
+## Changing an answer of the API
+
+An answer is read by versions of the app from other days: a copy kept for offline reading is read by whatever version is installed later, and a tab left open, or an installed iPhone app, reads the answers of a later API. So an answer only grows (decision 1643):
+
+- **A new field is optional or has a default** in its schema.
+- **A field is never taken away or made null**, and a value an answer may carry stays allowed. New values may be added: a list leaves out a row it cannot read and shows the others.
+
+`packages/api-client/answers.json` holds every field of every answer, one to a line. `pnpm --filter @library/api-client generate` adds what is new to it, and `test/answers.test.ts` there fails and names the field when a change breaks the rule. A change made on purpose goes in `ALLOWED` in that test with its decision. The iPhone app has one rule more ("When a field may go" in [the iPhone app](apple-app.md)).
+
 ## Changing the database
 
 Migrations run before the new code goes live, in staging and in production, so for some seconds the old code meets the new schema, and after a rollback it does for longer.

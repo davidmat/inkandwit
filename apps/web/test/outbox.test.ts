@@ -618,7 +618,8 @@ describe("changes made offline", () => {
       await page.goto(`${app.origin}/`);
       await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
       // Any try the first user's page made was refused: nothing went into the other account.
-      expect(app.calls.filter((c) => c.path === "/items/a1/highlights" && !c.otherUser)).toEqual(
+      // (The page itself may have loaded again as the second user's, and read what is there.)
+      expect(changes().filter((c) => c.path === "/items/a1/highlights" && !c.otherUser)).toEqual(
         [],
       );
     } finally {

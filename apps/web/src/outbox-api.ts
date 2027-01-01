@@ -41,6 +41,7 @@ import {
   waiting,
   waitingId,
 } from "./outbox";
+import { sessionEnded } from "./session-end";
 
 export interface OutboxApiOptions {
   /** The API's base address. */
@@ -78,6 +79,9 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     if (!user) return new Map();
     const result = await flush({ api: options.api, user, send: options.send });
     clearTimeout(retry);
+    // The session ended: the changes wait, and the member is asked to sign in again (decision
+    // 1640). The shell sends what waits once they have.
+    if (result.stopped === "signed-out") void sessionEnded("change");
     if (result.stopped === "later" || (result.stopped === "offline" && navigator.onLine))
       retry = setTimeout(() => void sendNow().catch(() => {}), (result.retryAfter ?? 30) * 1000);
     return result.results;

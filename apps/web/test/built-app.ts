@@ -45,6 +45,17 @@ const ALIASES: Record<string, string> = {
   getLayout: "layout",
   getMedia: "media",
   getDraft: "draft",
+  getEntry: "entry",
+  getItemReport: "itemReport",
+  endItemReport: "stopItemReport",
+};
+
+/** What the API answers where the `Api` hands the app only what is in it. */
+const WRAPPED: Record<string, string> = {
+  itemCollections: "collectionIds",
+  setItemCollections: "collectionIds",
+  getItemReport: "report",
+  reportItem: "report",
 };
 
 export interface ApiCall {
@@ -288,7 +299,9 @@ export async function startBuiltApp(
       const params = match.slice(1).map(decodeURIComponent);
       const rest = method === "GET" ? Object.fromEntries(url.searchParams) : json;
       try {
-        const value = await call(...params, rest);
+        const said = await call(...params, rest);
+        const inside = WRAPPED[op.id];
+        const value = inside ? { [inside]: said } : said;
         return send(value === undefined ? 204 : 200, value);
       } catch (error) {
         const status = (error as { status?: number }).status ?? 500;
