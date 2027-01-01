@@ -11,6 +11,7 @@ import {
   type SharedWorkApi,
   sharedAddress,
   sharedKey,
+  withoutFragment,
 } from "@library/schema";
 
 import { effectiveConfig } from "./ai";
@@ -77,23 +78,25 @@ async function kept(
 /**
  * A page as our own servers read it, read once a day for everybody. Only an address that may be
  * shared is looked up (`sharedAddress`: no query string, no name or password, no made-up id in
- * its path); any other is read for its member alone. A read that had to do without a browser
+ * its path, no fragment that chooses what is shown); any other is read for its member alone, as it
+ * is written. A shared page is read at the address without its fragment, so that what is kept is
+ * the same whoever asked first. A read that had to do without a browser
  * (`unrendered` was called) is the member's and is not kept: the page may hold more than it got.
  */
 export async function fetchedOnce(
   env: Pick<Env, "SHARED">,
   url: string,
-  read: (unrendered: () => Promise<void>) => Promise<string>,
+  read: (address: string, unrendered: () => Promise<void>) => Promise<string>,
   unrendered: () => Promise<void>,
 ): Promise<string> {
   const api = sharedWork(env);
   const address = api && shareable(url);
-  if (!api || !address) return read(unrendered);
+  if (!api || !address) return read(url, unrendered);
   const key = await sharedKey("fetch", address);
   const page = await found(api, "fetch", key, key);
   if (page !== null) return page;
   let whole = true;
-  const html = await read(async () => {
+  const html = await read(withoutFragment(url), async () => {
     whole = false;
     await unrendered();
   });

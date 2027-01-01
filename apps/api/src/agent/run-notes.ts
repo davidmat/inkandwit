@@ -1,6 +1,6 @@
 /**
- * What a run has done so far that its tools limit: web searches, pages read, and the open comments
- * it was shown (issue #257). Kept in the Librarian's own SQLite storage, so an eviction in the
+ * What a run has done so far that its tools limit: web searches, pages read, the open comments
+ * it was shown (issue #257), and the entries and addresses it was shown (decision 1593). Kept in the Librarian's own SQLite storage, so an eviction in the
  * middle of a run does not reset a cap or forget a comment the run read, and removed when the run
  * is scored.
  */
@@ -11,6 +11,32 @@ export interface RunNotes {
   add(runId: string, what: string, values: string[]): void;
   /** Whether a value of `what` was noted for a run. */
   has(runId: string, what: string, value: string): boolean;
+  /** The values of `what` noted for a run. */
+  all(runId: string, what: string): string[];
+}
+
+/** What a run was shown that it may suggest: a feed's entries, and addresses with their titles. */
+export interface Shown {
+  entries?: string[];
+  addresses?: { url: string; title: string | null }[];
+}
+
+/** Notes what a run was shown, before it reads it. */
+export function noteShown(notes: RunNotes, runId: string, shown: Shown): void {
+  notes.add(runId, "entry", shown.entries ?? []);
+  notes.add(
+    runId,
+    "address",
+    (shown.addresses ?? []).map(({ url, title }) => JSON.stringify({ url, title })),
+  );
+}
+
+/** The addresses a run was shown. */
+export function shownAddresses(
+  notes: RunNotes,
+  runId: string,
+): { url: string; title: string | null }[] {
+  return notes.all(runId, "address").map((value) => JSON.parse(value));
 }
 
 /** Creates the table the notes live in. */
@@ -61,6 +87,16 @@ export function storedRunNotes(sql: SqlStorage): RunNotes {
           .toArray().length > 0
       );
     },
+    all(runId, what) {
+      return sql
+        .exec<{ value: string }>(
+          "SELECT value FROM librarian_run_notes WHERE run_id = ? AND what = ?",
+          runId,
+          what,
+        )
+        .toArray()
+        .map((row) => row.value);
+    },
   };
 }
 
@@ -85,6 +121,9 @@ export function memoryRunNotes(): RunNotes {
     },
     has(runId, what, value) {
       return set(runId, what).has(value);
+    },
+    all(runId, what) {
+      return [...set(runId, what)];
     },
   };
 }

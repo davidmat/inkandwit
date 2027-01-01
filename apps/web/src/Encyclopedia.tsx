@@ -57,7 +57,7 @@ const CAUSES: Record<string, string> = {
   comment: "revised after your comment",
   chat: "revised from Chat",
   deletion: "a source was deleted",
-  restore: "a source was restored",
+  restore: "put back as it was",
   // Said of the page that was split and of each page split out of it; a merge likewise.
   split: "after a split",
   merge: "after a merge",
