@@ -1,6 +1,23 @@
 # Accounts, invites and passkeys
 
-A guide for the admin, with what a member can do about their own account. Accounts are invite-only (decision 241): there is no sign-up page, and the landing page says "Membership is by invitation." A person who knows no member can [ask for an invitation](#requests-for-an-invitation) there. Each environment, staging and production, has its own accounts.
+A guide for the admin, with what a member can do about their own account. An account is made from an invitation, or, while the admin has it open, by [sign-up](#sign-up) with an e-mail address (decision 1254, which replaces the rule of decision 241 that accounts are invite-only). A person can also [ask for an invitation](#requests-for-an-invitation) on the landing page. Each environment, staging and production, has its own accounts.
+
+## Sign-up
+
+While it is open, the sign-in card has **Create an account**, in the web app and so in the iPhone app, whose sign-in is the same card. A person types an e-mail address and is sent a link that works once, for an hour. It opens the page an invitation opens: a name, and a passkey or Google. The address is confirmed by then, because only its mailbox held the link.
+
+It is closed until the admin opens it, in the [admin portal](admin-portal.md) under **Sign-up**. The owner pays for what these accounts use, so four settings hold them:
+
+| Setting | Unless changed | What it does |
+|---|---|---|
+| Anybody can make an account | Off | Off, the card does not offer it and the page says that new accounts are closed. Accounts that were made stay |
+| Accounts made this way, at most | 50 | Counts accounts, those being removed included, so that nobody gets a fresh allowance by deleting an account, and links that can still be used. It is apart from the [ceiling on members](#limits), so strangers never take the place of somebody who is invited |
+| Messages with a link in 24 hours, at most | 20 | Every message counts, whatever became of it. One address gets one an hour and three in 24 hours, whoever asks; a newer link never ends an older one. One connection can ask for five in 24 hours, so that a script with made-up addresses cannot use up the day for everybody |
+| Monthly allowance | 1 euro | What the account starts with under [Fair use](#fair-use), where the admin can change it for one account. The ceiling for everyone holds these accounts too |
+
+Such an account starts with no invitations to give; the admin can give it some under Members. Otherwise it is an account like any other.
+
+The page says the same for every address. One that has an account is sent a message that says so, without a link. When the accounts or the day's messages are used up, everybody is told to try again tomorrow or to ask for an invitation. A link nobody used is deleted after a day, with its address.
 
 ## Invite someone
 
@@ -73,7 +90,7 @@ A second member's extension and connector reach only their own library: the isol
 
 Two numbers, set in the portal under Invites (decision 808):
 
-- **Ceiling on members**, 25 unless changed. No invite is made, by the admin or by a member, once members and open invites together reach it. Accounts that are being removed do not count. An invite that was made is always honoured, so the ceiling is checked when an invite is made, not when it is used.
+- **Ceiling on members**, 25 unless changed. No invite is made, by the admin or by a member, once members and open invites together reach it. Accounts that are being removed do not count, nor do accounts made by [sign-up](#sign-up). An invite that was made is always honoured, so the ceiling is checked when an invite is made, not when it is used.
 - **Invitations a new member starts with**, 3 unless changed. It applies to accounts made afterwards.
 
 An invite nobody used is deleted 30 days after it expired or was withdrawn, with the address it was for, by the background job **Account removals** (decision 812). Until then it shows in the lists as expired or withdrawn. An invite that was used stays: it is how its member joined. A link back into an account ([Lost your passkey](#lost-your-passkey)) is deleted a day after it was made, used or not.
@@ -90,7 +107,7 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Going on to an assistant, the extension, the test bench or the portal with the app's session, and signing out | 60 calls a minute | the caller's connection |
 | What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail (decision 1086) | 240 calls a minute, all together | the member |
 | A connected assistant's calls | 240 a minute, all of a member's assistants together | the member |
-| Asking for a link back into an account | 5 calls a minute | the caller's connection |
+| Asking for a link back into an account, or for one to sign up with, together | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
 | Links Add checks before saving (whether each is a feed), and looks for a site's feeds in Subscribe, each of which counts as twelve (a look reads 24 addresses at most, most under ten) | 120 links a minute | the member |
 

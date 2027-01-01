@@ -10,7 +10,12 @@
  * whether the message was taken and decides what that means (an admin's invite is then shown as a
  * link to pass on). An address is never written to the log.
  */
-import { RECOVERY_HOLD_DAYS, RECOVERY_MINUTES, REMOVAL_GRACE_DAYS } from "@library/schema";
+import {
+  RECOVERY_HOLD_DAYS,
+  RECOVERY_MINUTES,
+  REMOVAL_GRACE_DAYS,
+  SIGN_UP_MINUTES,
+} from "@library/schema";
 
 export interface Mail {
   to: string;
@@ -214,6 +219,32 @@ export function recoveryMail(to: string, link: string): Mail {
         `Open this link within ${RECOVERY_MINUTES} minutes to create a new passkey for it. It works once.`,
       link,
       "If you did not ask for this, do nothing: the account stays as it is, and the link stops working by itself. Do not pass it on: whoever opens it can sign in to your account.",
+    ],
+  };
+}
+
+/** The link that makes an account for an address somebody typed to sign up (decision 1254). */
+export function signUpMail(to: string, link: string): Mail {
+  return {
+    to,
+    subject: "Your Ink & Wit account",
+    lines: [
+      "Someone, probably you, asked to make an Ink & Wit account with this address. " +
+        `Open this link within ${SIGN_UP_MINUTES} minutes, choose a name and create a passkey. It works once.`,
+      link,
+      "If you did not ask for this, do nothing: no account exists until the link is used.",
+    ],
+  };
+}
+
+/** To an address that has an account already, when somebody types it to sign up. */
+export function haveAccountMail(to: string): Mail {
+  return {
+    to,
+    subject: "You already have an Ink & Wit account",
+    lines: [
+      "Someone, probably you, asked to make an Ink & Wit account with this address. It has one already, so nothing changed.",
+      "Sign in the way you did before, with your passkey or with Google. If your passkey is lost, choose “Lost your passkey?” where you sign in, and a way back in is sent here.",
     ],
   };
 }

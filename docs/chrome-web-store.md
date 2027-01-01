@@ -54,7 +54,7 @@ From then on, a version that changes the extension goes to the store after each 
 >
 > Capture images: right-click an image and choose "Capture image to Ink & Wit".
 >
-> The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. Membership is by invitation.
+> The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. An account is free, at inkandwit.app.
 
 **Images:**
 

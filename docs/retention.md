@@ -55,7 +55,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |
 | `email_confirmations` | A link that confirms an e-mail address | A day |
-| `invites` | Invitations, with the address each is for | Used: as long as the account it made. Unused: 30 days after it closed. A link back into an account: a day |
+| `invites` | Invitations, with the address each is for | Used: as long as the account it made. Unused: 30 days after it closed. A link back into an account, and a link to sign up with that nobody used: a day |
 | `invite_requests` | A request for an invitation from the landing page | Until answered, 90 days at most |
 | `items` | What was saved. An item in Deleted waits there until its member restores it or deletes it for good | Until its member deletes it for good; at most as long as the account |
 | `snapshots` | Where the saved copy of a page is | As long as the item it belongs to |

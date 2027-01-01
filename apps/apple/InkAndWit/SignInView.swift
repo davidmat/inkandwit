@@ -30,7 +30,7 @@ struct SignInView: View {
                 if let error {
                     Text(error).font(.meta).foregroundStyle(Ink.danger)
                 }
-                Text("Ink & Wit is by invitation. Open your invitation’s link first to make your account.")
+                Text("New here? Press Sign in. While sign-up is open, you can create an account there.")
                     .font(.meta)
                     .foregroundStyle(Ink.inkMuted)
                 // Under each other where the words are set large.

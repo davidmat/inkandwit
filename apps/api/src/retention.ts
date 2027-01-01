@@ -94,7 +94,7 @@ export const KEPT: Record<string, Kept> = {
   admin_sessions: { how: "12 hours", what: "The admin's session in the portal" },
   email_confirmations: { how: "A day", what: "A link that confirms an e-mail address" },
   invites: {
-    how: "Used: as long as the account it made. Unused: 30 days after it closed. A link back into an account: a day",
+    how: "Used: as long as the account it made. Unused: 30 days after it closed. A link back into an account, and a link to sign up with that nobody used: a day",
     what: "Invitations, with the address each is for",
   },
   invite_requests: {

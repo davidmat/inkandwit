@@ -68,15 +68,21 @@ export async function setMemberLimits(
   return limits.data;
 }
 
-/** An invitation that can still be used. A passkey link (`user_id` set) is not an invitation. */
-export const OPEN_INVITE = "user_id IS NULL AND used_at IS NULL AND revoked_at IS NULL";
+/** A link that makes an account and can still be used. A passkey link (`user_id` set) makes none. */
+const OPEN_LINK = "user_id IS NULL AND used_at IS NULL AND revoked_at IS NULL";
+/** An invitation that can still be used: such a link that somebody was sent by a person. */
+export const OPEN_INVITE = `${OPEN_LINK} AND signup = 0`;
+
+/** An account made by open sign-up (decision 1254), in a statement that reads `users`. */
+export const SIGNED_UP =
+  "EXISTS (SELECT 1 FROM invites via WHERE via.id = users.invite_id AND via.signup = 1)";
 
 /**
  * True while there is room for one more: members and open invitations together are under the
- * ceiling. Part of the statement that writes an invitation, so two at once cannot both pass.
+ * ceiling. Accounts made by open sign-up have a ceiling of their own and take no place here. Part of the statement that writes an invitation, so two at once cannot both pass.
  */
 export const roomFor = (ceiling: number, at: number): Condition => ({
-  sql: `(SELECT COUNT(*) FROM users WHERE removal_at IS NULL)
+  sql: `(SELECT COUNT(*) FROM users WHERE removal_at IS NULL AND NOT ${SIGNED_UP})
         + (SELECT COUNT(*) FROM invites WHERE ${OPEN_INVITE} AND expires_at > ?) < ?`,
   binds: [at, ceiling],
 });

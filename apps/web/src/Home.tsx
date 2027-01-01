@@ -168,6 +168,7 @@ export function SignIn({
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(false);
   const [password, setPassword] = useState(false);
+  const [signUp, setSignUp] = useState(false);
   // A member who deleted their own account and can still keep it: the words for it, and the way
   // they signed in, which is the way they keep it.
   const [deleted, setDeleted] = useState<{ said: string; by: "passkey" | "google" } | null>(
@@ -187,6 +188,7 @@ export function SignIn({
       (offer) => {
         setGoogle(offer.google);
         setPassword(offer.password);
+        setSignUp(offer.signUp);
       },
       () => {},
     );
@@ -257,7 +259,7 @@ export function SignIn({
         {closedOn
           ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
           : (next && handOff(next)?.signIn) ||
-            (google
+            (google || signUp
               ? "Everything you want to come back to. Sign in the way you made your account."
               : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
       </p>
@@ -281,6 +283,11 @@ export function SignIn({
         </button>
       ) : null}
       {error && <p role="alert">{error}</p>}
+      {signUp ? (
+        <p className="sign-in-help">
+          New here? <a href="/sign-up">Create an account</a>
+        </p>
+      ) : null}
       <p className="sign-in-help">
         <a href="/recover">Lost your passkey?</a>
       </p>

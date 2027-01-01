@@ -337,7 +337,10 @@ export function Shell({
     me === null
       ? path.startsWith("/register")
         ? "Join"
-        : path === "/confirm" || path === "/confirm-email" || path === "/recover"
+        : path === "/confirm" ||
+            path === "/confirm-email" ||
+            path === "/recover" ||
+            path === "/sign-up"
           ? placeFor(path)
           : "Sign in"
       : me
@@ -558,7 +561,8 @@ export function Shell({
           path.startsWith("/register") ||
           path === "/confirm" ||
           path === "/confirm-email" ||
-          path === "/recover" ? (
+          path === "/recover" ||
+          path === "/sign-up" ? (
             <Account.Provider value={me}>{children}</Account.Provider>
           ) : (
             <SignIn api={api} />

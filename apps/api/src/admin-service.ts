@@ -48,12 +48,14 @@ import type {
   PortalReview,
   PortalSession,
   PortalSharedWork,
+  PortalSignUp,
   PortalStatistics,
   PortalStores,
   PortalWays,
   Refused,
   ReportCopy,
   ReviewOpened,
+  SignUpSettings,
   WebSearchTrial,
 } from "@library/schema";
 import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
@@ -99,12 +101,13 @@ import {
 } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
-import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
+import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
 import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
+import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -245,6 +248,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const counts = await this.env.DB.prepare(
       `SELECT
          (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members,
+         (SELECT COUNT(*) FROM users WHERE removal_at IS NULL AND ${SIGNED_UP}) AS signed_up,
          (SELECT COUNT(*) FROM users WHERE admin = 1) AS admins,
          (SELECT COUNT(*) FROM users WHERE paused_at IS NOT NULL AND removal_at IS NULL) AS paused,
          (SELECT COUNT(*) FROM users WHERE removal_at IS NOT NULL) AS leaving,
@@ -253,6 +257,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       .bind(at)
       .first<{
         members: number;
+        signed_up: number;
         admins: number;
         paused: number;
         leaving: number;
@@ -262,6 +267,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const reembed = await reembedProgress(this.env.DB);
     return {
       members: counts?.members ?? 0,
+      signedUp: counts?.signed_up ?? 0,
       admins: counts?.admins ?? 0,
       paused: counts?.paused ?? 0,
       leaving: counts?.leaving ?? 0,
@@ -639,6 +645,18 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setGoogle(this.env, actor, on === true);
+    return isProblem(set) ? failed(set) : set;
+  }
+
+  async signUp(token: string): Promise<Answer<PortalSignUp>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalSignUp(this.env.DB);
+  }
+
+  async setSignUp(token: string, input: unknown): Promise<Answer<SignUpSettings | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setSignUp(this.env.DB, actor, input);
     return isProblem(set) ? failed(set) : set;
   }
 

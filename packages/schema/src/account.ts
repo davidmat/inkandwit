@@ -162,6 +162,8 @@ export type InviteLinkRequest = z.infer<typeof InviteLinkRequest>;
 export const InviteLink = z.object({
   /** The name of the account the link adds a passkey to; null when it makes a new account. */
   account: z.string().nullable(),
+  /** The link was asked for by the person themself, without an invitation (decision 1254). */
+  signUp: z.literal(true).optional(),
 });
 export type InviteLink = z.infer<typeof InviteLink>;
 
@@ -236,8 +238,39 @@ export const SignInOffer = z.object({
   google: z.boolean(),
   /** Whether Apple's reviewer can sign in with a password now (decision 1252). */
   password: z.boolean(),
+  /** Whether anybody can make an account (decision 1254). */
+  signUp: z.boolean(),
 });
 export type SignInOffer = z.infer<typeof SignInOffer>;
+
+/** Minutes a link of open sign-up works (decision 1254). */
+export const SIGN_UP_MINUTES = 60;
+
+/** Body of `POST /auth/sign-up`: the address of whoever wants an account. */
+export const SignUpRequest = z.object({ email: EmailAddress });
+export type SignUpRequest = z.infer<typeof SignUpRequest>;
+/** Its answer, the same for every address. */
+export const SignUpAnswer = z.object({ ok: z.literal(true) });
+export type SignUpAnswer = z.infer<typeof SignUpAnswer>;
+
+/** Open sign-up as an admin sets it in the portal: whether anybody can make an account, and how many. */
+export const SignUpSettings = z.object({
+  open: z.boolean(),
+  /** Accounts there may be that were made this way, those on their way out included. */
+  ceiling: z.number().int().min(0).max(10_000),
+  /** Messages with a link that go out in 24 hours. */
+  aDay: z.number().int().min(0).max(1_000),
+  /** The monthly allowance such an account starts with, in euros. */
+  allowanceEur: z.number().min(0).max(ALLOWANCE_MAX_EUR),
+});
+export type SignUpSettings = z.infer<typeof SignUpSettings>;
+
+export const SIGN_UP_DEFAULTS: SignUpSettings = {
+  open: false,
+  ceiling: 50,
+  aDay: 20,
+  allowanceEur: 1,
+};
 
 /** The one user name there is: the demo account's, for whoever reviews the iPhone app. */
 export const REVIEW_USERNAME = "app-review";

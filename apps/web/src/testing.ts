@@ -192,7 +192,8 @@ export function emptyApi(): Api {
     inviteLink: fail("inviteLink"),
     register: fail("register"),
     recover: fail("recover"),
-    signInOffer: vi.fn(async () => ({ google: false, password: false })),
+    signUp: fail("signUp"),
+    signInOffer: vi.fn(async () => ({ google: false, password: false, signUp: false })),
     reviewSignIn: vi.fn(async () => {
       throw new Error("not signed in");
     }),

@@ -73,6 +73,10 @@ describe("Register", () => {
       "pathname",
       "/recover",
     );
+    expect(screen.getByRole("link", { name: /new link to sign up/ })).toHaveProperty(
+      "pathname",
+      "/sign-up",
+    );
     expect(screen.queryByRole("button", { name: "Create passkey" })).toBeNull();
     expect(api.register).not.toHaveBeenCalled();
   });
