@@ -375,6 +375,38 @@ struct KeptTests {
         #expect(app.library.kept.searches.isEmpty)
     }
 
+    /// What the iPhone's search was told, in place of it.
+    private actor Told: PhoneIndex {
+        private(set) var titles: [String: String] = [:]
+        func add(_ things: [Findable]) { for thing in things { titles[thing.id] = thing.title } }
+        func remove(_ ids: [String]) { for id in ids { titles[id] = nil } }
+        func clear() { titles = [:] }
+    }
+
+    @Test func theIPhonesSearchFollowsTheLibraryAndIsEmptiedAtSigningOut() async throws {
+        let server = Server()
+        server.save("a")
+        server.save("b")
+        let told = Told()
+        let store = SessionStore(service: "test.\(UUID())")
+        #expect(store.write("app.secret"))
+        let app = AppModel(
+            api: API(base: URL(string: "https://api.example")!, transport: server), store: store,
+            waiting: nil, kept: try open(), permission: .given(), index: told)
+        defer { store.delete() }
+        await app.refresh()
+        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.keys.sorted() == ["a", "b"])
+        app.delete(try #require(app.library.kept.item("a")))
+        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.keys.sorted() == ["b"])
+        await app.signOut()
+        await app.phoneSearch.running?.value
+        #expect(await told.titles.isEmpty)
+    }
+
     @Test func thePermissionForAIEndsWithTheSession() async throws {
         let server = Server()
         server.save("a")

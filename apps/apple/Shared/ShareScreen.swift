@@ -6,46 +6,38 @@ struct ShareScreen: View {
     let close: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer(minLength: 0)
-            symbol
-                .frame(width: 88, height: 88)
-                .risoCard()
-                .accessibilityHidden(true)
-            Text(words)
-                .font(.heading)
-                .foregroundStyle(Ink.ink)
-                .multilineTextAlignment(.center)
-            if model.state == .waiting {
-                Text("It is on this iPhone, and is saved to your library when you next open Ink & Wit.")
-                    .font(.meta)
-                    .foregroundStyle(Ink.inkMuted)
-                    .multilineTextAlignment(.center)
+        NavigationStack {
+            ContentUnavailableView {
+                Label {
+                    Text(words)
+                } icon: {
+                    sign
+                }
+            } description: {
+                if model.state == .waiting {
+                    Text("It is on this iPhone, and is saved to your library when you next open Ink & Wit.")
+                }
             }
-            Spacer(minLength: 0)
-            // Leaving ends the share sheet, and what it was still sending with it.
-            Button(action: close) {
-                Text(model.state == .saving ? "Cancel" : "Close").frame(maxWidth: .infinity)
+            .onPaper()
+            .navigationTitle("Ink & Wit")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Leaving ends the share sheet, and what it was still sending with it.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark", role: .close, action: close).barSign()
+                }
             }
-                .buttonStyle(FilledButton())
         }
-        .padding(Theme.margin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onPaper()
         .onChange(of: model.state) { AccessibilityNotification.Announcement(words).post() }
     }
 
-    @ViewBuilder private var symbol: some View {
+    @ViewBuilder private var sign: some View {
         switch model.state {
-        case .saving: ProgressView().tint(Ink.ink.color)
-        case .saved: mark("checkmark")
-        case .waiting: mark("wifi.slash")
-        case .refused: mark("exclamationmark")
+        case .saving: ProgressView().controlSize(.large)
+        case .saved: Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.success)
+        case .waiting: Image(systemName: "wifi.slash")
+        case .refused: Image(systemName: "exclamationmark.circle")
         }
-    }
-
-    private func mark(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 34, weight: .bold)).foregroundStyle(Ink.ink)
     }
 
     private var words: String {

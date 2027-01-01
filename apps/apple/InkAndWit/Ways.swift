@@ -13,6 +13,8 @@ nonisolated enum WayIn: String, Sendable {
 final class Doorbell {
     static let shared = Doorbell()
     var way: WayIn?
+    /// An item that was pressed in the iPhone's own search.
+    var item: String?
 }
 
 // MARK: The system's actions

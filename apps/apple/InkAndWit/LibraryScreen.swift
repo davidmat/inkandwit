@@ -106,6 +106,12 @@ struct LibraryScreen: View {
                 .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
                 .navigationDestination(for: String.self) { ItemScreen(id: $0, order: model) }
         }
+        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
+            guard let item, shelves[0] == .reading else { return }
+            Doorbell.shared.item = nil
+            picked = nil
+            path = [item]
+        }
         // Read again when the library changed, and when the member comes to another view.
         .onChange(of: Asked(view: view, changes: app.changes), initial: true) {
             model.read(app.library.kept)

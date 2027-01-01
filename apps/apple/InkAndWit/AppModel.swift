@@ -27,6 +27,7 @@ final class AppModel {
     /// nothing of it is read or sent.
     private(set) var isAllowed: Bool
     private let permission: Permission
+    let phoneSearch: PhoneSearch
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
@@ -37,8 +38,10 @@ final class AppModel {
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
-        settings: UserDefaults = .standard, permission: Permission = Permission()
+        settings: UserDefaults = .standard, permission: Permission = Permission(),
+        index: (any PhoneIndex)? = nil
     ) {
+        phoneSearch = PhoneSearch(index)
         self.permission = permission
         isAllowed = permission.isGiven
         library = Library(api: api, kept: kept, files: files)
@@ -310,6 +313,7 @@ final class AppModel {
         api.token = nil
         notifications.forget()
         library.leave(withChanges: false)
+        phoneSearch.clear()
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -12,6 +13,9 @@ struct InkAndWitApp: App {
             screen
                 .environment(model)
                 .tint(Ink.ink.color)
+                .onContinueUserActivity(CSSearchableItemActionType) { found in
+                    Doorbell.shared.item = found.userInfo?[CSSearchableItemActivityIdentifier] as? String
+                }
                 #if DEBUG
                     // The night's pictures: the tests cannot count on the simulator's own switch.
                     .preferredColorScheme(UserDefaults.standard.bool(forKey: "night") ? .dark : nil)
@@ -45,7 +49,7 @@ struct InkAndWitApp: App {
                     phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif
-        return AppModel()
+        return AppModel(index: SystemIndex())
     }
 }
 
@@ -118,6 +122,17 @@ struct Tabs: View {
             guard let way else { return }
             Doorbell.shared.way = nil
             go(way)
+        }
+        // The iPhone's search is used outside the app, so it is brought in step on the way out.
+        .onChange(of: phase) { _, phase in
+            if phase == .background { app.phoneSearch.hold(app.library.kept.items(limit: 20_000)) }
+        }
+        .onChange(of: Doorbell.shared.item, initial: true) { _, item in
+            guard item != nil else { return }
+            app.isAdding = false
+            app.showsAccount = false
+            // Its list opens it.
+            place = .reading
         }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear { librarian.chat.leave() }

@@ -77,7 +77,7 @@ Membership also links the privacy policy, the terms and support, and leads to th
 
 ## Saving from other apps
 
-**Ink & Wit** is in the share sheet of any app that shares a link or a file (decision 1104). It saves at once, says where it went and closes itself.
+**Ink & Wit** is in the share sheet of any app that shares a link or a file (decision 1104). It saves at once, says where it went and closes itself. Its page is the system's: a sign, the words and a cross (decision 1138).
 
 - **From Safari** it saves the page as Safari shows it, so a page behind a sign-in is saved as the member sees it. `share/page.ts` runs in the page and hands it over; it uses what the Chrome extension uses (`@library/extractor/serialise`). A very large page is saved by its address.
 - **From another app** it saves the link, or the first link in a text.
@@ -86,6 +86,8 @@ Membership also links the privacy policy, the terms and support, and leads to th
 - **Signed out**, it says so and keeps nothing.
 
 The app's main actions are offered outside it too (`InkAndWit/Ways.swift`, decision 1137): **Add a link**, **Search** and **Ask the Librarian** are in the menu of its icon, in Spotlight, Siri and the Shortcuts app, and can be put on the Action button. Shortcuts also has **Save a link**, which saves as the share sheet does, without opening the app. What each opens goes through `Doorbell`, as a pressed notification does; the icon's menu is named in `Config/Info.plist`.
+
+The iPhone's own search finds an item by its title, author and site (`InkAndWit/PhoneSearch.swift`, decision 1138). The index is the phone's, is brought in step when the app is left, and is emptied when the member signs out or their session ends. A found item opens in Reading.
 
 The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
 

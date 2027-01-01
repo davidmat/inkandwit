@@ -102,31 +102,35 @@ struct ChatView: View {
                     .focused($isTyping)
                     .padding(.vertical, 12)
                     .accessibilityLabel("Message the Librarian")
-                Button {
-                    Task { await chat.send() }
-                } label: {
-                    // The system's grey while there is nothing to send.
-                    Label("Send", systemImage: "arrow.up").fontWeight(.semibold)
-                        .foregroundStyle(waits ? AnyShapeStyle(.secondary) : AnyShapeStyle(Ink.onAction))
+                // As in Messages, there once there is something to send.
+                if !isBlank {
+                    Button {
+                        Task { await chat.send() }
+                    } label: {
+                        Label("Send", systemImage: "arrow.up").fontWeight(.semibold)
+                            .foregroundStyle(Ink.onAction)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.circle)
+                    .tint(Ink.action.color)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(chat.isSending)
+                    .transition(.scale.combined(with: .opacity))
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.circle)
-                .tint(Ink.action.color)
-                .frame(minWidth: 44, minHeight: 44)
-                .disabled(waits)
             }
+            .animation(.snappy, value: isBlank)
         }
         .padding(.leading, 18)
-        .padding(.trailing, 4)
+        .padding(.trailing, isBlank ? 18 : 4)
         .padding(.vertical, 2)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
         .padding(.horizontal, Theme.margin)
         .padding(.vertical, 8)
     }
 
-    private var waits: Bool {
-        chat.isSending || chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var isBlank: Bool {
+        chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
