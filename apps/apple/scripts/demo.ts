@@ -2,6 +2,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import { contentText } from "@library/reader";
 import type {
+  ActivityList,
   Block,
   CardList,
   ChatHistory,
@@ -290,6 +291,7 @@ export const DEMO = {
     "/sources/make": F.MADE,
     "/bulletin": { cards: [...F.CARDS, F.QUOTED_CARD], next: null } satisfies CardList,
     "/bulletin?history=true": { cards: F.PAST_CARDS, next: null } satisfies CardList,
+    "/activity": { activities: F.ACTIVITY, next: null } satisfies ActivityList,
     "/chat": { messages: F.CHAT, keepDays: 7 } satisfies ChatHistory,
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,

@@ -684,6 +684,56 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
     }
 
+    func testWhatTheLibrarianChangedIsReadAndTakenBack() {
+        let app = open(["-place", "librarian"])
+        XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
+        let changes = app.buttons["What the Librarian changed"]
+        for _ in 0..<12 where !(changes.exists && changes.isHittable) { app.swipeUp() }
+        changes.tap()
+        XCTAssert(app.navigationBars["Changes"].waitForExistence(timeout: 15))
+        let archived = text(app, "Archived “Ten predictions for the browser in 2027”")
+        XCTAssert(archived.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("changes", dark: false)
+        // A morning of one page's upkeep is one row, which opens.
+        text(app, "10 times").tap()
+        XCTAssert(text(app, "Revised “Agent scaffolding” (Planning)").waitForExistence(timeout: 15))
+        picture("changes-open", dark: false)
+        archived.swipeLeft()
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssert(text(app, "Undone: Archived").waitForExistence(timeout: 15))
+        picture("changes-undone", dark: false)
+    }
+
+    func testAPageShowsItsContentsAndItsRevisions() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI agents'")).firstMatch
+        for _ in 0..<6 where !(page.exists && page.isHittable) { app.swipeUp() }
+        page.tap()
+        let contents = app.buttons["Contents"]
+        XCTAssert(contents.waitForExistence(timeout: 60))
+        sleep(2)
+        contents.tap()
+        sleep(1)
+        picture("page-contents", dark: false)
+        let heading = app.buttons["How they are built"].firstMatch
+        XCTAssert(heading.waitForExistence(timeout: 15))
+        heading.tap()
+        // The title has gone up, so the bar says it.
+        XCTAssert(app.navigationBars["AI agents"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("page-heading", dark: false)
+
+        app.buttons["Details"].tap()
+        let revisions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Revisions'"))
+            .firstMatch
+        XCTAssert(text(app, "Your notes").waitForExistence(timeout: 15))
+        for _ in 0..<20 where !(revisions.exists && revisions.isHittable) { app.swipeUp() }
+        revisions.tap()
+        XCTAssert(text(app, "Two sections said the same").waitForExistence(timeout: 15))
+        picture("page-revisions", dark: false)
+    }
+
     func testAPageShowsItsSourcesAndTakesAComment() {
         let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
         let page = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Agent scaffolding'"))

@@ -9,6 +9,8 @@ enum LibraryPlace: Hashable {
     case collection(String)
     /// The cards that left the board.
     case history
+    /// What was changed for the member, at one of the changes when it is about one.
+    case changes(at: String? = nil)
 }
 
 extension View {
@@ -27,6 +29,7 @@ extension LibraryPlace {
         case .entry(let id): EntryScreen(id: id)
         case .collection(let id): CollectionScreen(id: id)
         case .history: HistoryScreen()
+        case .changes(let id): ChangesScreen(at: id)
         }
     }
 }
@@ -38,30 +41,43 @@ func webAddress(_ text: String) -> URL? {
     return url
 }
 
-extension CardRef {
-    /// What the app opens for it itself.
-    func place(in kept: Kept) -> LibraryPlace? {
+extension LibraryPlace {
+    /// What the app opens for a thing the API names by its type and its id.
+    init?(_ type: String, _ id: String, in kept: Kept) {
         switch type {
-        case "item": return .item(id)
-        case "page": return .page(id)
-        case "entry": return kept.entry(id) == nil ? nil : .entry(id)
-        case "collection": return .collection(id)
+        case "item": self = .item(id)
+        case "page": self = .page(id)
+        case "entry":
+            guard kept.entry(id) != nil else { return nil }
+            self = .entry(id)
+        case "collection": self = .collection(id)
+        case "activity": self = .changes(at: id)
         case "topic":
             // A Topic is its page, which the index knows by the Topic.
-            return kept.last("encyclopedia", as: EncyclopediaIndex.self)?
-                .topics.first { $0.page.topicId == id }.map { .page($0.page.id) }
+            guard
+                let topic = kept.last("encyclopedia", as: EncyclopediaIndex.self)?
+                    .topics.first(where: { $0.page.topicId == id })
+            else { return nil }
+            self = .page(topic.page.id)
         default: return nil
         }
     }
+}
 
-    /// What the web app has for it, where the app has nothing yet.
-    var address: URL? {
-        switch type {
-        case "topic": AppEnvironment.web.appending(path: "topics").appending(path: id)
-        case "activity": AppEnvironment.web.appending(path: "activity")
-        default: nil
+extension Activity {
+    /// What the change was made to, where the app can show it.
+    func place(in kept: Kept) -> LibraryPlace? {
+        switch targetType {
+        // The library on the phone is whole: what it does not hold is deleted.
+        case "item": return kept.item(targetId) == nil ? nil : .item(targetId)
+        case "page_comment": return origin?.pageId.map { .page($0) }
+        default: return LibraryPlace(targetType, targetId, in: kept)
         }
     }
+}
+
+extension CardRef {
+    func place(in kept: Kept) -> LibraryPlace? { LibraryPlace(type, id, in: kept) }
 
     var kind: String {
         switch type {
@@ -70,6 +86,7 @@ extension CardRef {
         case "topic": "Topic"
         case "collection": "Collection"
         case "entry": "Feeds"
+        case "activity": "Change"
         default: ""
         }
     }
@@ -81,6 +98,7 @@ extension CardRef {
         case "topic": "tag"
         case "collection": "square.stack"
         case "entry": "newspaper"
+        case "activity": "checklist"
         default: "link"
         }
     }

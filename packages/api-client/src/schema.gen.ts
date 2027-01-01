@@ -3780,6 +3780,7 @@ export interface components {
             revision: number;
             cause: components["schemas"]["PageRevisionCause"];
             activityId: string | null;
+            reason: string | null;
             createdAt: number;
         };
         /** @enum {string} */

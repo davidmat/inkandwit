@@ -48,7 +48,7 @@ Of the last three only `src` and `url` are always there (decision 1041). No file
 |---|---|---|
 | Page kind | Entry in the catalogue of page kinds | name, definition, who added it (seed or Librarian), status. Seeded with source, Topic, concept, technology, organisation, person, answer |
 | Page | One Encyclopedia page, written by the Librarian | kind; title; generated body with a citation on every sentence (to a Highlight, Note or Item); the Item or Topic it stands for, where it has one; current revision; owner Notes kept separately |
-| Page revision | One version of a page's body | belongs to Page; body; what caused it (compile, upkeep, a Comment, Chat); the Comments it answers |
+| Page revision | One version of a page's body | belongs to Page; body; what caused it (compile, upkeep, a Comment, Chat); the Comments it answers; its reason is read from its line in the activity log (decision 1451) |
 | Comment | The owner's steer on a page | belongs to Page; quoted text with prefix and suffix context, or the whole page; kind (correction, suggestion, mark, question); state (open, answered, reopened); the Librarian's reply and the revision that answered it |
 | Relation type | Entry in the relationship catalogue | name, definition, who added it (seed or Librarian), status |
 | Link | A typed relationship | source and target (each a Highlight, Item or Page); Relation type; one-sentence explanation; evidence quotes; confidence; how it was decided (decision model, generative or capture) |

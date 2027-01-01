@@ -51,6 +51,13 @@ struct SearchScreen: View {
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
         .onAppear { recent = app.library.kept.searches }
+        // Another place of the app sent the member here with something to look for.
+        .onChange(of: Doorbell.shared.words, initial: true) { _, asked in
+            guard let asked else { return }
+            Doorbell.shared.words = nil
+            path = NavigationPath()
+            words = asked
+        }
         // A search that led somewhere is one to come back to.
         .onChange(of: path.count) { before, now in if before == 0, now > 0 { remember() } }
         .task(id: "\(attempt) \(words)") { await search() }

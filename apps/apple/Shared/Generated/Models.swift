@@ -51,6 +51,24 @@ nonisolated struct AcquisitionState: RawRepresentable, Codable, Hashable, Sendab
     }
 }
 
+nonisolated struct Activity: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var role: ActivityRole
+    var origin: ActivityOrigin?
+    var action: String
+    var targetType: String
+    var targetId: String
+    var summary: String
+    var reason: String
+    var undoneAt: Double?
+    var createdAt: Double
+}
+
+nonisolated struct ActivityList: Codable, Hashable, Sendable {
+    var activities: [Activity]
+    var next: String?
+}
+
 nonisolated struct ActivityOrigin: Codable, Hashable, Sendable {
     var via: String
     var clientId: String?
@@ -58,6 +76,24 @@ nonisolated struct ActivityOrigin: Codable, Hashable, Sendable {
     var commentId: String?
     var pageId: String?
     var messageId: String?
+}
+
+nonisolated struct ActivityRole: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let librarian = ActivityRole(rawValue: "librarian")
+    static let publicist = ActivityRole(rawValue: "publicist")
+    static let assistant = ActivityRole(rawValue: "assistant")
+    static let owner = ActivityRole(rawValue: "owner")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 nonisolated struct ApiError: Codable, Hashable, Sendable {
@@ -1031,6 +1067,7 @@ nonisolated struct PageRevision: Codable, Hashable, Sendable {
     var revision: Int
     var cause: PageRevisionCause
     var activityId: String?
+    var reason: String?
     var createdAt: Double
 }
 

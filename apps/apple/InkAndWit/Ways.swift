@@ -15,6 +15,13 @@ final class Doorbell {
     var way: WayIn?
     /// An item that was pressed in the iPhone's own search.
     var item: String?
+    /// What Search is to look for.
+    var words: String?
+
+    func search(for words: String) {
+        self.words = words
+        way = .search
+    }
 }
 
 // MARK: The system's actions

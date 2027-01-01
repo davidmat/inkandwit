@@ -97,6 +97,7 @@
             case ("PATCH", "sources", _): return change(source: parts[1], body ?? [:])
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
+            case ("POST", "activity", "undo"): return takeBack(parts[1])
             case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
@@ -424,6 +425,15 @@
             page.comments.insert(comment, at: 0)
             answers["/pages/\(id)"] = json(page)
             return (json(comment), 201)
+        }
+
+        private func takeBack(_ id: String) -> (Data, Int) {
+            guard var log = held(ActivityList.self, "/activity"),
+                let at = log.activities.firstIndex(where: { $0.id == id })
+            else { return (Data(), 404) }
+            log.activities[at].undoneAt = milliseconds()
+            answers["/activity"] = json(log)
+            return (json(log.activities[at]), 200)
         }
 
         private func held<Thing: Decodable>(_ type: Thing.Type, _ path: String) -> Thing? {

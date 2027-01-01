@@ -25,6 +25,7 @@ type Document = { components: { schemas: Record<string, Schema> } };
 
 /** What the app reads. What these name comes with them. */
 export const ROOTS = [
+  "ActivityList",
   "ApiError",
   "AppSession",
   "CardActed",
