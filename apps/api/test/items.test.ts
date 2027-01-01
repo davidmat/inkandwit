@@ -189,7 +189,13 @@ describe("saving", () => {
         })
       ).json(),
     );
-    expect(again).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(again).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage: blocked });
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "ready",
@@ -251,7 +257,13 @@ describe("saving", () => {
     const { id } = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
     // A second click while the first save is still in the pipeline, and a link to the same page.
     const clicked = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(clicked).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(clicked).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     const linked = SaveResponse.parse(
       await (await save(cookie, { url: "https://example.com/twice/" })).json(),
     );
@@ -260,7 +272,13 @@ describe("saving", () => {
     await drainQueue({ fetchPage });
     // Once it is ready, a link to it is still the same item, and nothing is fetched or re-read.
     const later = SaveResponse.parse(await (await save(cookie, { url })).json());
-    expect(later).toEqual({ id, type: "article", status: "ready", shelf: "reading" });
+    expect(later).toEqual({
+      id,
+      type: "article",
+      status: "ready",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage });
     expect(fetchPage).not.toHaveBeenCalled();
     const snapshots = await env.DB.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE item_id = ?")
@@ -284,7 +302,13 @@ describe("saving", () => {
       status: "failed",
     });
     const again = SaveResponse.parse(await (await save(cookie, { url })).json());
-    expect(again).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(again).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage: async () => ARTICLE });
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "ready",
@@ -327,6 +351,8 @@ describe("saving", () => {
       await (await save(owner.cookie, { url, html: ARTICLE })).json(),
     );
     expect(first.id).not.toBe(theirs.id);
+    // Nor does the answer tell that somebody else keeps it (#881).
+    expect(first).not.toHaveProperty("keptBefore");
     await drainQueue();
     await env.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ?")
       .bind(Date.now(), first.id)
@@ -335,6 +361,7 @@ describe("saving", () => {
       await (await save(owner.cookie, { url, html: ARTICLE })).json(),
     );
     expect(again.id).not.toBe(first.id);
+    expect(again).not.toHaveProperty("keptBefore");
     await drainQueue();
   });
 
@@ -359,6 +386,7 @@ describe("saving", () => {
       type: "article",
       status: "extracting",
       shelf: "reading",
+      keptBefore: true,
     });
     await drainQueue();
     expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
@@ -367,7 +395,13 @@ describe("saving", () => {
     });
     // The next save from the browser replaces the server's page, as decision 466 has it.
     const third = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(third).toEqual({ id: first.id, type: "article", status: "queued", shelf: "reading" });
+    expect(third).toEqual({
+      id: first.id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue();
     expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
       title: "On saving things",

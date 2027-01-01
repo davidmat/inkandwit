@@ -26,6 +26,7 @@ import { erased, wordsAbout } from "./forget";
 import { addStored } from "./storage";
 import { registerOf } from "./store/database";
 import { PLACE } from "./store/places";
+import { libraryOf } from "./store/remote";
 import { errorText, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -316,7 +317,7 @@ export const STORES: Record<string, Kept> = {
     what: "Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy",
   },
   "The member's own devices": {
-    how: "Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
+    how: "Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
     what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read",
   },
 };
@@ -583,7 +584,7 @@ export const ERASABLE: Erasable[] = [
 
 /** The `retention` step. Safe to run twice; `calls` bounds what one run deletes. */
 export async function runRetention(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "MEMBER_STORE" | "ENVIRONMENT">,
   at = now(),
   calls = RETENTION_CALLS,
 ): Promise<Counts> {
@@ -622,7 +623,7 @@ export async function runRetention(
       const looked = await env.DB.prepare("SELECT 1 FROM x_captures WHERE looked_at > ? LIMIT 1")
         .bind(at - DAY_MS)
         .first();
-      if (!looked) counts.posts = await forgetXPosts(env.DB, at);
+      if (!looked) counts.posts = await forgetXPosts(env, at);
     } catch (error) {
       failures.push(error);
     }
@@ -764,18 +765,25 @@ async function erase(
 /** Kept posts looked at together, and how many times that in a run, which is once a day. */
 const POSTS = 2000;
 const POST_PAGES = 10;
+/** How many libraries in a store of their own are asked side by side for the posts they hold. */
+const STORES_AT_ONCE = 6;
 
 /**
  * Deletes the kept X posts that no library holds: none of the thread's posts is the address of
  * an item, one in Deleted included. A post is looked at once it was kept thirty days, and again
  * every seven days. The members' own copies are their items' and go with those.
+ *
+ * A library in its member's own store is asked there (decision 1611, #1138). When one of them
+ * cannot be asked nothing is deleted: a post it holds cannot be told from one that nobody holds,
+ * so the whole look waits for the next run.
  */
 export async function forgetXPosts(
-  db: D1Database,
+  env: Pick<Env, "DB" | "MEMBER_STORE" | "ENVIRONMENT">,
   at = now(),
   page = POSTS,
   pages = POST_PAGES,
 ): Promise<number> {
+  const db = env.DB;
   const due = async () =>
     (
       await db
@@ -790,18 +798,29 @@ export async function forgetXPosts(
   let found = await due();
   if (!found.length) return 0;
   // Every post that is some item's address, in one reading of the items.
-  const { results: items } = await db
-    .prepare("SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%'")
-    .all<{ url: string }>();
   const held = new Set<string>();
-  for (const { url } of items) {
-    try {
-      const post = xPost(new URL(url));
-      if (post) held.add(post.id);
-    } catch {
-      // Not an address: not a post's item.
+  const hold = async (library: D1Database) => {
+    const { results: items } = await library
+      .prepare("SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%'")
+      .all<{ url: string }>();
+    for (const { url } of items) {
+      try {
+        const post = xPost(new URL(url));
+        if (post) held.add(post.id);
+      } catch {
+        // Not an address: not a post's item.
+      }
     }
-  }
+  };
+  await hold(db);
+  // Asked for after the database was read: a library that moves meanwhile is then in one of the two.
+  const { results: stores } = await db
+    .prepare("SELECT id FROM users WHERE store = 'own'")
+    .all<{ id: string }>();
+  for (let from = 0; from < stores.length; from += STORES_AT_ONCE)
+    await Promise.all(
+      stores.slice(from, from + STORES_AT_ONCE).map(({ id }) => hold(libraryOf(env, id, "own"))),
+    );
   const chosen = "(SELECT value FROM json_each(?))";
   let forgotten = 0;
   for (let read = 1; found.length; read++) {

@@ -1381,6 +1381,7 @@ nonisolated struct SaveResponse: Codable, Hashable, Sendable, Identifiable {
     var type: ItemType
     var status: ItemStatus
     var shelf: Shelf?
+    var keptBefore: Bool?
 }
 
 nonisolated struct SearchKind: RawRepresentable, Codable, Hashable, Sendable {

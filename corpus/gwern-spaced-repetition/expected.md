@@ -390,7 +390,7 @@ OK, but what does one do with it? It’s a surprisingly difficult question, actu
 
 The most difficult task, beyond that of just persisting until the benefits become clear, is deciding what’s valuable enough to add in. In a 3 year period, one can expect to spend “30–40 seconds”⁠ on any given item. The long run theoretical predictions⁠ are a little hairier. Given a single item, the formula for daily time spent on it is Time = 1⁄500 × *n*thYear−1.5 + 1⧸30,000. During our 20th year, we would spend *t* = 1⁄500 × 20−1.5 + 1⧸3,000, or `3.557e-4` minutes a day. This is the average daily time, so to recover the annual time spent, we simply multiply by 365. Suppose we were interested in how much time a flashcard would cost us over 20 years. The average daily time changes every year (the graph looks like an exponential decay, remember), so we have to run the formula for each year and sum them all; in Haskell:
 
-```
+```haskell
 sum $ map (\year -> ((1/500 * year ** (-(1.5))) + 1/30000) * 365.25) [1..20]
 # 1.8291
 ```

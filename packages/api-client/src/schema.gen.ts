@@ -2546,6 +2546,15 @@ export interface components {
         AiPrice: {
             input: number;
             output: number;
+            cacheRead?: number;
+            cacheWrite?: number;
+            above?: {
+                input: number;
+                output: number;
+                cacheRead?: number;
+                cacheWrite?: number;
+                tokens: number;
+            };
         };
         AiSetting: {
             /** @constant */
@@ -2674,6 +2683,8 @@ export interface components {
             src: string;
             alt: string;
             caption?: components["schemas"]["Inline"][];
+            width?: number;
+            height?: number;
             description?: string;
         } | {
             /** @constant */
@@ -2682,6 +2693,8 @@ export interface components {
                 cells: {
                     header: boolean;
                     content: components["schemas"]["Inline"][];
+                    colspan?: number;
+                    rowspan?: number;
                 }[];
             }[];
         } | {
@@ -2694,7 +2707,10 @@ export interface components {
             src: string;
             poster?: string;
             caption?: components["schemas"]["Inline"][];
+            width?: number;
+            height?: number;
             duration?: number;
+            start?: number;
             loop?: boolean;
             captions?: {
                 src: string;
@@ -2718,6 +2734,9 @@ export interface components {
             type: "embed";
             url: string;
             title?: string;
+        } | {
+            /** @constant */
+            type: "rule";
         };
         BlockTranscript: {
             src: string;
@@ -2725,7 +2744,7 @@ export interface components {
             error: string | null;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed" | "rule";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {
@@ -3288,6 +3307,8 @@ export interface components {
             text: string;
             marks?: components["schemas"]["Mark"][];
             href?: string;
+            id?: string;
+            to?: string;
         } | {
             math: string;
         };
@@ -4070,6 +4091,8 @@ export interface components {
             type: components["schemas"]["ItemType"];
             status: components["schemas"]["ItemStatus"];
             shelf?: components["schemas"]["Shelf"];
+            /** @constant */
+            keptBefore?: true;
         };
         /** @enum {string} */
         SearchKind: "item" | "highlight" | "note" | "page";

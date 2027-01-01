@@ -487,6 +487,7 @@ const CALLS: Record<
   removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   sharedWork: (api, token) => api.sharedWork(token),
   setSharedRemoved: (api, token) => api.setSharedRemoved(token, "https://example.com/a-page", true),
+  repeatSharedRemovals: (api, token) => api.repeatSharedRemovals(token),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -678,12 +679,19 @@ describe("the audit log", () => {
     // What was refused is not recorded as done.
     expect(await api.setModel(token, "no-such-workload", setting)).toEqual({
       error: "no such workload",
+      kind: "missing",
     });
     expect(await api.setModel(token, "embed", setting)).toMatchObject({
       error: expect.stringContaining("embed needs"),
     });
-    expect(await api.runJob(token, "no-such-job")).toEqual({ error: "no such job" });
-    expect(await api.createInvite(token, { days: 400 })).toEqual({ error: "invalid invite" });
+    expect(await api.runJob(token, "no-such-job")).toEqual({
+      error: "no such job",
+      kind: "missing",
+    });
+    expect(await api.createInvite(token, { days: 400 })).toEqual({
+      error: "invalid invite",
+      kind: "refused",
+    });
     expect((await auditOf(admin.id)).length).toBe(log.length);
   });
 
@@ -704,6 +712,7 @@ describe("the audit log", () => {
     ])
       expect(await api.recordOutsideRead(token, reason as never, store as never)).toEqual({
         error: "Choose what was read and why.",
+        kind: "refused",
       });
     const log = (await auditOf(admin.id)).filter((e) => e.action === "outside.read");
     expect(log.map((e) => [e.via, e.admin_name, e.subject, e.before, e.after])).toEqual([
@@ -805,8 +814,12 @@ describe("the audit log", () => {
     // Nobody else's is asked for while the admin's own library is the database's.
     expect(await api.askMoves(token, "next")).toEqual({
       error: "Your own library moves first: the others wait for it.",
+      kind: "taken",
     });
-    expect(await api.askMoves(token, "everyone" as never)).toEqual({ error: "no such group" });
+    expect(await api.askMoves(token, "everyone" as never)).toEqual({
+      error: "no such group",
+      kind: "refused",
+    });
     expect(await moves()).toEqual([]);
     expect(queued.filter((message) => message.stage === "move")).toEqual([]);
 
@@ -943,6 +956,40 @@ describe("the audit log", () => {
     ]);
   });
 
+  it("tells an empty shared database every removal again, and none that was taken back", async () => {
+    const { admin, token } = await signedIn("Repeats");
+    const lost = new StandInShared();
+    useSharedWork(lost);
+    onTestFinished(() => useSharedWork(null));
+    const source = async (address: string) => sharedKey("fetch", sharedAddress(address) ?? "");
+    const [gone, back] = ["https://example.com/gone-for-good", "https://example.com/let-in-again"];
+    const api = service();
+    // Written with http, it is still the page that is shared over https.
+    await api.setSharedRemoved(token, gone.replace("https:", "http:"), true);
+    expect(await lost.removed(await source(gone))).toBe(true);
+    await api.setSharedRemoved(token, back, true);
+    await api.setSharedRemoved(token, back, false);
+
+    const anew = new StandInShared();
+    useSharedWork(anew);
+    const answer = await api.repeatSharedRemovals(token);
+    expect(answer).toEqual({ told: anew.gone.size });
+    // All in one call, however many: a call for each would meet the limit of one request.
+    expect(anew.calls.filter(([name]) => name === "removeAll")).toHaveLength(1);
+    expect(await anew.removed(await source(gone))).toBe(true);
+    expect(await anew.removed(await source(back))).toBe(false);
+    expect(
+      (await auditOf(admin.id)).filter((r) => r.action === "shared.repeat").map((r) => r.after),
+    ).toEqual([{ removed: anew.gone.size }]);
+
+    anew.away = true;
+    expect(await api.repeatSharedRemovals(token)).toHaveProperty("error");
+    expect((await auditOf(admin.id)).slice(-2).map((r) => [r.action, r.after])).toEqual([
+      ["shared.repeat", { removed: anew.gone.size }],
+      ["shared.unanswered", { asked: "shared.repeat" }],
+    ]);
+  });
+
   it("hands on what the keeper knows, and says when it does not answer", async () => {
     const { token } = await signedIn("Watches");
     const known = { troubles: [], faults: [], backups: [], restores: [] };
@@ -970,6 +1017,7 @@ describe("the audit log", () => {
     });
     expect(await service().health(token)).toEqual({
       error: expect.stringContaining("does not answer"),
+      kind: "away",
     });
   });
 
@@ -1184,8 +1232,12 @@ describe("the audit log", () => {
     for (const eur of [-1, 1001, Number.NaN])
       expect(await api.setAllowance(token, member.id, eur)).toEqual({
         error: "An allowance is from 0 to 1000 euros a month.",
+        kind: "refused",
       });
-    expect(await api.setAllowance(token, "no-such-member", 5)).toEqual({ error: "no such member" });
+    expect(await api.setAllowance(token, "no-such-member", 5)).toEqual({
+      error: "no such member",
+      kind: "missing",
+    });
     expect(await api.setFairUse(token, { ...TEST_FAIR_USE, dailySaves: 1.5 })).toMatchObject({
       error: expect.stringContaining("whole numbers"),
     });
@@ -1397,6 +1449,7 @@ describe("requests for an invitation, in the portal", () => {
     expect(await api.declineRequest(token, no)).toEqual({ ok: true });
     expect(await api.approveRequest(token, no)).toEqual({
       error: "This request is gone: it was answered already, or it waited 90 days.",
+      kind: "missing",
     });
     const after = await api.overview(token);
     expect(!isRefused(after) && after.waitingRequests).toBe(0);
@@ -1513,6 +1566,7 @@ describe("what the portal can see", () => {
     });
     expect(await api.report(token, first)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     // What she asked about her data is written to the admin, so her words are there. Beside them
     // the answer holds nothing of her library.

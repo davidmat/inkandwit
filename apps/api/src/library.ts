@@ -621,7 +621,16 @@ export class Library {
   }
 
   /** Records the stored snapshot, moves the item on to extraction and queues that job. */
-  async recordSnapshot(itemId: string, snapshot: Omit<SnapshotRecord, "id">): Promise<void> {
+  async recordSnapshot(
+    itemId: string,
+    {
+      type,
+      ...snapshot
+    }: Omit<SnapshotRecord, "id"> & {
+      /** Set when what came is not what the address said: open again until the content settles it. */
+      type?: ItemType;
+    },
+  ): Promise<void> {
     const at = now();
     const id = newId();
     await this.db.batch([
@@ -651,7 +660,14 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
-      ...this.itemUpdate(itemId, { status: "extracting" }, at),
+      ...this.itemUpdate(itemId, { status: "extracting", ...(type ? { type } : {}) }, at),
+      ...(type
+        ? [
+            this.db
+              .prepare("UPDATE items SET type_settled = 0 WHERE user_id = ? AND id = ?")
+              .bind(this.userId, itemId),
+          ]
+        : []),
       this.jobUpdate(itemId, "snapshot", "done", null, at),
       this.jobRow(itemId, "extract", "queued", at),
     ]);

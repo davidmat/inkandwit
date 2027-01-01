@@ -530,7 +530,8 @@ function itemMarkdown(
   if (own.length) parts.push("## Notes", ...own.map((note) => String(note.body)));
   const blocks = with_.content ? shown(with_.content).blocks : null;
   // A text that cannot be read is in the item's JSON as it is, and holds up no other item.
-  if (Array.isArray(blocks)) parts.push("## Text", blocksToMarkdown(blocks as Block[]).trim());
+  if (Array.isArray(blocks))
+    parts.push("## Text", blocksToMarkdown(blocks as Block[], { links: true, media: true }).trim());
 
   return `${frontMatter({
     title: item.title,
@@ -550,6 +551,8 @@ function itemMarkdown(
 /** The endings of the types that are kept, for a file whose name has none. */
 const ENDINGS: Record<string, string> = {
   "text/html": ".html",
+  "text/plain": ".txt",
+  "text/markdown": ".md",
   "application/pdf": ".pdf",
   "application/epub+zip": ".epub",
   "application/json": ".json",

@@ -62,7 +62,9 @@ A page a member saved can hold words meant for the assistant that reads it. What
 
 ### The extension
 
-It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). Its service worker takes messages from two places (`card.test.ts`, decision 1472). Its own Connect page alone may send what touches the connection: `redeem`, `connection`, `disconnect` and `save-waiting`, known by the sender's id and address. The script in a web page may send what a page needs: its highlights, a highlight, a note, a move between shelves, Collections, and opening the Connect page. Anything of the first kind from a page is refused.
+
+What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
 
 ### The iPhone app
 
@@ -88,7 +90,7 @@ A page somebody else made is the one thing every member brings in by hand. It me
 
 ### When it is fetched
 
-Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker.
+Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
 ### When it is shown
 
@@ -100,9 +102,10 @@ Behind that stands the web app's own policy (decision 1085): a script that got i
 
 An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
 
-- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
+- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`). It may suggest only what it was shown, a feed's entry, a cited link or a search's result, under the title its source gives it, and never an address that is longer than an address needs to be or carries the words of a highlight or a note (a cited link is held to the length alone: decision 1593, `suggest-shown.test.ts`). The card names the site it leads to.
+- **A run that answers an outside assistant** is shown that assistant's own questions and the answers to them, and nothing the member said in Chat, no standing instructions and no interest profile, because its answer leaves the app (decision 1592, `librarian-guards.test.ts`).
 - **Nothing is archived, marked as read or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
-- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
+- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and never with the words of a highlight or a note. Code refuses those in every run but one that answers the member's own message in Chat, whose words are theirs to send (decision 1592).
 - **Every change is in the activity log**, with its reason, and can be undone.
 
 What is left: the runs that write (after a save, the Encyclopedia's, upkeep, insights) read saved pages. Such a page could talk the Librarian into a wrong sentence, a wrong Topic, a merge or a card. The member sees it in the log and undoes it. Taking those tools away would take the Librarian's work away.
@@ -142,7 +145,7 @@ All of them send `nosniff`, may be framed by nobody, and ask the browser to use 
 
 ## Builds and deploys
 
-Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`. No package has a vulnerability known to `pnpm audit` (22/12/2026, decision 1088), and what is still young is pinned and listed under [Young dependencies](architecture.md#young-dependencies).
+Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`. The Watch asks several times a day whether a package the app runs on has a known vulnerability, and one that is high or critical stands in the alert issue until it is put right ([Alerts](operations.md#alerts), decision 1600); what only tests use is in GitHub's Dependabot alerts. What is still young is pinned and listed under [Young dependencies](architecture.md#young-dependencies).
 
 ## What was found
 

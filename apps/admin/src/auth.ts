@@ -95,22 +95,25 @@ export async function finishSignIn(c: Context<PortalEnv>): Promise<SignedIn> {
   return { admin: session.admin };
 }
 
+/** Takes away the cookie of a session that is no more. */
+export const forgetSession = (c: Context<PortalEnv>) =>
+  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
+
 /** `POST /sign-out`. */
 export async function signOut(c: Context<PortalEnv>): Promise<Response> {
   await library(c.env).signOut(c.var.token);
-  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
+  forgetSession(c);
   return c.redirect("/signed-out", 303);
 }
 
-/** Thrown when the service refuses a call: the session ended between two steps of a request. */
+/** Thrown when there is no session, or it ended between two steps of a request. */
 export class SignedOut extends Error {}
 
 /**
- * What to answer when there is no session: a person going to a page is sent to sign in; a change,
- * and any request that is not for a page, is refused.
+ * What to answer when there is no session: a person going to a page is sent to sign in, and any
+ * other request is refused. A form that was sent is answered with a page (`index.tsx`, #741).
  */
 export function toSignIn(c: Context<PortalEnv>): Response {
-  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
   return (c.req.method === "GET" || c.req.method === "HEAD") && isNavigation(c.req.raw)
     ? c.redirect("/sign-in", 302)
     : c.text("Sign in again.", 401);
@@ -120,7 +123,7 @@ export function toSignIn(c: Context<PortalEnv>): Response {
 export const requireAdmin: MiddlewareHandler<PortalEnv> = async (c, next) => {
   const token = getCookie(c, sessionCookie(c.env));
   const admin = token ? await library(c.env).session(token) : null;
-  if (!token || !admin) return toSignIn(c);
+  if (!token || !admin) throw new SignedOut();
   c.set("admin", admin);
   c.set("token", token);
   await next();

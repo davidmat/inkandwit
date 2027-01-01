@@ -28,13 +28,13 @@ In the app, press `n` (or Add) and paste one or more links, or drop a PDF or EPU
 
 The extension saves the page as you see it, paywalled and script-heavy pages included, and lets you highlight on the live page. Use it for anything on X, anything you pay for and anything behind a sign-in: [Link or extension](link-or-extension.md) says which pages need it.
 
-In the app, the first screen of a new library and **Extension and assistants** in Membership offer **Get the extension** where the extension is in the Chrome Web Store: it installs from there and updates by itself. Where the app offers **How to install the extension** instead (staging, and production until the owner has finished the store's setup, [Chrome Web Store](chrome-web-store.md)), load it unpacked:
+In the app, the first screen of a new library and **Extension and assistants** in Membership offer **Get the extension**: it installs from the [Chrome Web Store](chrome-web-store.md) and updates by itself. Staging's extension is not in the store, so the app offers **How to install the extension** there instead: load it unpacked.
 
-1. On GitHub, open Actions, then the latest successful **Deploy** run, and download the artifact `inkandwit-extension-production` (`inkandwit-extension-staging` for staging).
+1. On GitHub, open Actions, then the latest successful **Deploy** run, and download the artifact `inkandwit-extension-staging` (`inkandwit-extension-production` is production's, should you need it unpacked).
 2. Unzip it. In Chrome, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** with the unzipped folder.
 3. Connect it. The extension opens its **Connect** page when it is installed: click **Connect**, and sign in with your passkey in the tab that opens if it asks. The extension then stays connected on this computer; if it ever says "Connect the extension to Ink & Wit to save", click **Connect** in that message.
 
-Both builds have the same extension ID, so only one is installed at a time. However it was installed, it is connected the same way, as in step 3.
+Both unpacked builds have the same extension ID, so only one is installed at a time. However it was installed, it is connected the same way, as in step 3.
 
 ### From Android and ChromeOS
 

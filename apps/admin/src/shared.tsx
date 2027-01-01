@@ -7,6 +7,7 @@
 import type { PortalSharedWork, SharedKind } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
+import type { Typed } from "./route";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -25,7 +26,9 @@ export const SharedPage: FC<{
   /** What the last change did, or why it did nothing. */
   done?: string;
   error?: string;
-}> = ({ shared, done, error }) => (
+  /** What was typed and refused. */
+  typed?: Typed;
+}> = ({ shared, done, error, typed }) => (
   <>
     <header class="head">
       <div>
@@ -88,7 +91,14 @@ export const SharedPage: FC<{
           <label>
             The page's address
             <br />
-            <input name="address" type="url" class="address" required autocomplete="off" />
+            <input
+              name="address"
+              type="url"
+              class="address"
+              value={typed?.address ?? ""}
+              required
+              autocomplete="off"
+            />
           </label>
         </p>
         <div class="actions">
@@ -98,6 +108,19 @@ export const SharedPage: FC<{
           <button type="submit" name="removed" value="0">
             Let it in again
           </button>
+        </div>
+      </form>
+    </section>
+    <section class="card workload" aria-labelledby="repeat">
+      <h2 id="repeat">After its database was lost</h2>
+      <p>
+        Which addresses were removed is kept with shared work, and is in no backup. If that database
+        was lost or made anew, this tells it every removal again from the audit log. An address that
+        was let in again stays in.
+      </p>
+      <form method="post" action="/shared-work/repeat">
+        <div class="actions">
+          <button type="submit">Repeat the removals</button>
         </div>
       </form>
     </section>

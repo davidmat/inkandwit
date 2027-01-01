@@ -20,7 +20,7 @@
  *   A quoted post keeps the version that was quoted, as it does on X.
  */
 import { integrationOn } from "./gateway";
-import { type XApi, XPostUnavailable, xCapture } from "./x-api";
+import { replacedCopy, type XApi, XPostUnavailable, xCapture } from "./x-api";
 import { xUpkeep } from "./x-booking";
 import { captureAgain, itemsOfPosts } from "./x-refresh";
 
@@ -35,8 +35,6 @@ export const TRIES = 2;
 interface Kept {
   /** The post it was saved for. */
   id: string;
-  /** The thread's own posts. */
-  thread: string[];
   /** Those and the posts they quote. */
   all: Set<string>;
 }
@@ -59,16 +57,15 @@ async function capturesHolding(db: D1Database, postIds: Iterable<string>): Promi
     const asked = ids.slice(from, from + POSTS_A_STATEMENT);
     const captures = await db
       .prepare(
-        `SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL
+        `SELECT post_id, all_ids FROM x_captures WHERE removed_at IS NULL
            AND (${asked.map(() => "all_ids LIKE ?").join(" OR ")})`,
       )
       // The ids are kept as a list of quoted ids, so the quotes end the id on both sides.
       .bind(...asked.map((id) => `%"${id}"%`))
-      .all<{ post_id: string; post_ids: string; all_ids: string }>();
+      .all<{ post_id: string; all_ids: string }>();
     for (const row of captures.results)
       found.set(row.post_id, {
         id: row.post_id,
-        thread: JSON.parse(row.post_ids) as string[],
         all: new Set(JSON.parse(row.all_ids) as string[]),
       });
   }
@@ -154,7 +151,7 @@ export async function rereadEditedPosts(
         try {
           await xCapture(env.DB, api, `https://x.com/i/status/${capture.id}`, {
             reader: xUpkeep(env),
-            edited: true,
+            again: true,
             now,
           });
         } catch (error) {
@@ -163,20 +160,14 @@ export async function rereadEditedPosts(
           answered = error instanceof XPostUnavailable;
           console.error("Reading an edited X post again failed; trying on the next run", error);
         }
-        const copy = await keptNow(env.DB, capture.id);
-        result =
-          copy?.fetched_at === now
-            ? "whole"
-            : answered && api.requests > asked
-              ? "short"
-              : "nothing";
+        const copy = await replacedCopy(env.DB, capture.id, now);
+        result = copy ? "whole" : answered && api.requests > asked ? "short" : "nothing";
         read.set(capture.id, result);
-        if (copy && result === "whole") {
+        if (copy) {
           edited++;
           // Every post of the thread, under the ids it had before and has now: a member may have
-          // saved any of them.
-          const ids = new Set([...capture.thread, ...copy.thread]);
-          recaptured += await captureAgain(env, await itemsOfPosts(env.DB, [...ids]));
+          // saved any of them. An item of a post that is gone from the thread keeps what it has.
+          recaptured += await captureAgain(env, await itemsOfPosts(env.DB, copy));
         }
       }
       brought.add(result);
@@ -194,16 +185,4 @@ export async function rereadEditedPosts(
       .run();
   }
   return edited || recaptured ? { edited, recaptured } : {};
-}
-
-/** One kept capture as it is now, by its key: when it was read and its thread's posts. */
-async function keptNow(
-  db: D1Database,
-  captureId: string,
-): Promise<{ fetched_at: number; thread: string[] } | null> {
-  const row = await db
-    .prepare("SELECT fetched_at, post_ids FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
-    .bind(captureId)
-    .first<{ fetched_at: number; post_ids: string }>();
-  return row ? { fetched_at: row.fetched_at, thread: JSON.parse(row.post_ids) as string[] } : null;
 }

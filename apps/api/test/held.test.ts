@@ -131,10 +131,13 @@ describe("a limit on every door", () => {
   });
 
   it("refuses a stranger past the limit at every open door", async () => {
-    for (const op of CONTRACT) {
+    // A number of its own for each door: doors share a limit, so two that are knocked at from one
+    // address find it used up by the other.
+    const run = newId().slice(0, 4);
+    for (const [door, op] of CONTRACT.entries()) {
       const limit = OPEN[op.id];
       if (!limit || REDIRECTED.includes(op.id)) continue;
-      const address = `2001:db8:d::${newId().slice(0, 4).toLowerCase()}`;
+      const address = `2001:db8:d:${run}::${door.toString(16)}`;
       const knock = () =>
         call(op.path, {
           method: op.method,

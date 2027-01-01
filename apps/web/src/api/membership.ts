@@ -25,7 +25,7 @@ import {
   SignInWays,
 } from "@library/schema";
 import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import { type Core, json, outlivesPage } from "./core";
+import { type Core, json, outlivesPage, passkeyStep } from "./core";
 
 export interface MembershipApi {
   /** What the member asked about their data, with the answers (decision 966). */
@@ -153,9 +153,11 @@ export const membershipApi = ({ client, id, baseUrl, webauthn }: Core): Membersh
   },
   async addPasskey() {
     const { challengeId, options } = await unwrap(client.POST("/membership/passkeys/options"));
-    const response = await webauthn.startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
-    });
+    const response = await passkeyStep(webauthn, () =>
+      webauthn.startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      }),
+    );
     return SignInWays.parse(
       await unwrap(
         client.POST("/membership/passkeys/verify", {
