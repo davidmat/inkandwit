@@ -576,7 +576,7 @@ auth.post("/sign-in/verify", async (c) => {
   if (stored.paused_at !== null) {
     const kept = c.req.query("keep") === "account" && (await stay(c.env.DB, stored.user_id));
     if (!kept) {
-      const closed = await closedAccount(c.env.DB, stored.user_id);
+      const closed = await closedAccount(c.env, stored.user_id);
       return c.json({ error: closed.message }, closed.status);
     }
   }

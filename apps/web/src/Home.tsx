@@ -126,11 +126,11 @@ export function googleSaid({ outcome, until }: GoogleReturn): string | null {
     case "unknown":
       return "No account opens with that Google account. Sign in with your passkey, or choose the Google account you added in Membership. If you were invited, open the link in your invitation first.";
     case "paused":
-      return "This account is paused. Ask the person who invited you.";
+      return "This account is paused. Get help at inkandwit.app/support.";
     case "closed":
-      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. Ask the person who invited you if that is a mistake.`;
+      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. If that is a mistake, get help at inkandwit.app/support.`;
     case "invite":
-      return "That invitation no longer works: it was used or withdrawn, or it is too old. Ask the person who invited you for a new one.";
+      return "That invitation no longer works: it was used or withdrawn, or it is too old. If somebody invited you, ask them for a new one.";
     case "off":
       return "Signing in with Google is not available.";
     case "failed":
