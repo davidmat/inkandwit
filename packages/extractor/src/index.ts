@@ -63,6 +63,25 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
   const url = new URL(input.url);
   const allowed = new Set(input.stages ?? STAGES);
   const trace: StageOutcome[] = [];
+  // A file's bytes read as text are no page: nothing is read from them, and no model is asked.
+  if (isFileBytes(input.html))
+    return {
+      blocks: [],
+      title: null,
+      author: null,
+      published: null,
+      language: null,
+      type: null,
+      extractor: { name: "none", version: EXTRACTOR_VERSION },
+      quality: 0,
+      trace: STAGES.map((stage) => ({ stage, outcome: "skipped" })),
+    };
+  // A page may leave its <html> out, and text has no element at all: both get one to be read in.
+  if (parseDocument(input.html).documentElement?.tagName.toUpperCase() !== "HTML")
+    input = {
+      ...input,
+      html: `<!doctype html><html><body>${input.html.replace(/^\s*<!doctype[^>]*>/i, "")}</body></html>`,
+    };
   const meta = metadata(input.html, input.url);
   const words = pageWords(parseDocument(input.html));
   let best: Candidate | null = null;
@@ -212,6 +231,18 @@ function siteTitle({ blocks, title }: Candidate, heading: string | null): string
   const first = blocks[0];
   const opens = first?.type === "heading" && first.level === 1;
   return opens && inlineText(first.content) === title ? null : heading;
+}
+
+/** Whether a page's text is a PDF's, or holds what no text does: nulls, or many control characters. */
+function isFileBytes(html: string): boolean {
+  const start = html.slice(0, 1024);
+  if (/^\s*%PDF-/.test(start) || start.includes("\0")) return true;
+  let controls = 0;
+  for (let i = 0; i < start.length; i++) {
+    const code = start.charCodeAt(i);
+    if (code === 0xfffd || (code < 32 && (code < 9 || code > 13) && code !== 27)) controls++;
+  }
+  return controls > start.length / 10;
 }
 
 const RESTORED = new Set([

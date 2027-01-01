@@ -12,6 +12,7 @@
  *   nothing.
  */
 import type { CardRef } from "@library/schema";
+import { interestWeight, Members } from "./membership";
 
 /** What a suggestion or card may build on: the owner's own material. */
 export type AnchorType = "item" | "highlight" | "page" | "entry" | "collection";
@@ -382,4 +383,17 @@ export async function quotesPrivateText(
     for (const run of runs) if (kept.includes(` ${run} `)) return true;
   }
   return false;
+}
+
+/**
+ * What a run's evidence leaves out (decision 460): Topics the owner avoids (weight -0.5 or less)
+ * and the subjects Membership excludes, so such material is never a seed for a card or a search.
+ */
+export async function avoidedSubjects(db: D1Database, userId: string): Promise<string[]> {
+  const members = new Members(db, userId);
+  const [membership, interests] = await Promise.all([members.get(), members.interests()]);
+  return [
+    ...interests.filter((i) => i.kind === "topic" && interestWeight(i) <= -0.5).map((i) => i.key),
+    ...membership.settings.exclusions,
+  ];
 }

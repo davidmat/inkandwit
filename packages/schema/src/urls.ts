@@ -258,11 +258,12 @@ function opaque(segment: string): boolean {
 }
 
 /**
- * The key a fetch of this address is shared under, or null when the address looks as if it may
- * itself be a secret: one with a name or password in it, with a query string left once the
- * tracking parameters the library drops are gone, or with a made-up id in its path (an unlisted
- * document, a link with a token). A secret in a path that is short, or made of words and numbers
- * alone, cannot be told from a page's name: that much is accepted in decision 999. The key is the library's own for "already saved"
+ * The key a fetch of this address is shared under, or null when it is not read over https on the
+ * usual port (decision 1511), or when the address looks as if it may itself be a secret: one with
+ * a name or password in it, with a query string left once the tracking parameters the library
+ * drops are gone, or with a made-up id in its path (an unlisted document, a link with a token). A
+ * secret in a path that is short, or made of words and numbers alone, cannot be told from a page's
+ * name: that much is accepted in decision 999. The key is the library's own for "already saved"
  * and takes nothing else off the address but a place on the page, which is why what is shared is
  * read at the address without one (`withoutFragment`). A fragment that can choose or unlock what
  * is shown (a route, a setting, a made-up id) makes the address private.
@@ -274,7 +275,8 @@ export function sharedAddress(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  // The key names neither a scheme nor a port, so only one of each is ever shared.
+  if (url.protocol !== "https:" || url.port) return null;
   if (url.username || url.password) return null;
   if (url.pathname.split("/").some(opaque)) return null;
   const key = pageKey(input);

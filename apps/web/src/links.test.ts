@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { appHref, handleAppLinks } from "./links";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appHref, handleAppLinks, REST_MS } from "./links";
 import * as serviceWorker from "./service-worker";
 
 function anchor(html: string) {
@@ -29,7 +29,21 @@ describe("appHref", () => {
 
 describe("handleAppLinks", () => {
   let stop = () => {};
-  afterEach(() => stop());
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+  });
+  const routers = () => ({
+    navigate: vi.fn(async () => {}),
+    preloadRoute: vi.fn(async () => {}),
+  });
+  const point = (on: Element, type: string) =>
+    on.dispatchEvent(
+      type.startsWith("touch")
+        ? Object.assign(new Event(type, { bubbles: true }), { touches: [{}] })
+        : new MouseEvent(type, { bubbles: true }),
+    );
 
   it("navigates in the app on a plain click and loads ahead on hover", () => {
     const router = {
@@ -40,6 +54,7 @@ describe("handleAppLinks", () => {
     const link = anchor('<a href="/items/i1">Title</a>');
     link.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     link.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(REST_MS);
     expect(router.preloadRoute).toHaveBeenCalledTimes(1);
     expect(router.preloadRoute).toHaveBeenCalledWith({ href: "/items/i1" });
 
@@ -52,6 +67,56 @@ describe("handleAppLinks", () => {
     link.dispatchEvent(newTab);
     expect(newTab.defaultPrevented).toBe(false);
     expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads nothing for rows the pointer or the keyboard only passes (#866)", () => {
+    const router = routers();
+    stop = handleAppLinks(router);
+    document.body.innerHTML = Array.from(
+      { length: 10 },
+      (_, i) => `<a href="/items/i${i}">Row ${i}</a>`,
+    ).join("");
+    const rows = [...document.body.querySelectorAll("a")];
+    for (const [on, off] of [
+      ["mouseover", "mouseout"],
+      ["focusin", "focusout"],
+    ] as const)
+      for (const row of rows) {
+        point(row, on);
+        vi.advanceTimersByTime(40);
+        point(row, off);
+      }
+    vi.advanceTimersByTime(1000);
+    expect(router.preloadRoute).not.toHaveBeenCalled();
+    // Rested on, its screen is loaded once; the click that follows loads nothing more.
+    point(rows[3] as Element, "mouseover");
+    vi.advanceTimersByTime(REST_MS);
+    point(rows[3] as Element, "mouseover");
+    vi.advanceTimersByTime(REST_MS);
+    expect(router.preloadRoute.mock.calls).toEqual([[{ href: "/items/i3" }]]);
+  });
+
+  it("loads for a tap, and not for a touch that scrolls or a member who saves data (#866)", () => {
+    const router = routers();
+    stop = handleAppLinks(router);
+    const row = anchor('<a href="/items/i1">Title</a>');
+    for (const type of ["touchstart", "touchmove", "touchend"]) point(row, type);
+    for (const type of ["touchstart", "touchcancel"]) point(row, type);
+    vi.advanceTimersByTime(1000);
+    expect(router.preloadRoute).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: true },
+    });
+    try {
+      for (const type of ["touchstart", "touchend", "mouseover"]) point(row, type);
+      vi.advanceTimersByTime(1000);
+      expect(router.preloadRoute).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, "connection");
+    }
+    for (const type of ["touchstart", "touchend"]) point(row, type);
+    expect(router.preloadRoute).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a click that a screen already handled", () => {

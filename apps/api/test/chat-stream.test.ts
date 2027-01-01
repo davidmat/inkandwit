@@ -8,7 +8,7 @@ import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/provid
 import { ChatMessage, ChatSent } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { agentHost } from "../src/agent/host";
-import { generatedText, partialToShow } from "../src/agent/pi";
+import { generatedText, partialToShow } from "../src/agent/tasks/chat";
 import { Cards } from "../src/cards";
 import { Chat, partialText } from "../src/chat";
 import { call, createUser, resetModels } from "./helpers";

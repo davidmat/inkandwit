@@ -45,6 +45,7 @@ A run of the keeper may take 25,000 steps, and a store takes two or more of them
 - **The Librarian's own memory** of its conversations (its Durable Object). Everything it wrote is in the database: pages, cards, Chat, what it remembers about its member.
 - **The assistants' grants** (Workers KV). An assistant is connected again.
 - **The feeds made from pages, and the test bench's runs.** Neither holds anything of a library. A lost feed is made again by subscribing again.
+- **Shared work** (the database and bucket of the Worker `apps/shared`). What it keeps can be done again, and a library has its own copy of what it used. What cannot be made again is its list of the addresses an admin removed, which was promised to somebody. So after that database was lost or made anew (a new `database_name` makes an empty one), press **Repeat the removals** on the portal's Shared work page: it tells the Worker every removal again from the audit log, which is in the backup (decision 1512). Until then a removed page can be kept and given again.
 - **Secrets.** They are in GitHub, or made again by the deploy. A new `VAPID_KEY` ends every device's notifications, which each member then turns on again.
 
 The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new table is in the next backup by itself.

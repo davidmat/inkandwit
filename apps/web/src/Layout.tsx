@@ -5,6 +5,7 @@
 import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,6 +14,8 @@ import {
 } from "react";
 import { failureKind } from "./failures";
 import { Icon } from "./Icon";
+import { isEscape } from "./keys";
+import { giveBack, isTopLayer, useModalLayer } from "./layer";
 
 export function PageHeader({
   title,
@@ -127,6 +130,48 @@ function clearOfBars(): { top: number; bottom: number } {
 }
 
 /**
+ * The keys of an open menu: the focus goes to its first item, the arrows move along the items,
+ * and Escape closes the menu alone, not the dialog or the sheet it is in.
+ */
+export function useMenuKeys(
+  open: boolean,
+  items: RefObject<HTMLElement | null>,
+  button: RefObject<HTMLElement | null>,
+  close: () => void,
+) {
+  const closing = useRef(close);
+  closing.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const all = () => [
+      ...(items.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]") ?? []),
+    ];
+    all()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (isEscape(event)) {
+        event.stopPropagation();
+        closing.current();
+        button.current?.focus();
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const list = all();
+        const at = list.indexOf(document.activeElement as HTMLElement);
+        const next = event.key === "ArrowDown" ? at + 1 : Math.max(at, 0) - 1;
+        list[(next + list.length) % list.length]?.focus();
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, items, button]);
+}
+
+/** Whether a click in a menu is a choice, and not on a line of text between the items. */
+export function isChoice(event: ReactMouseEvent): boolean {
+  return (event.target as Element).closest("button, a[href]") !== null;
+}
+
+/**
  * A menu behind a button: opens below it, or above it where there is no room below, closes on
  * Escape, on a click outside and after a choice, and gives focus back to the button. `label` names
  * the button for screen readers.
@@ -170,37 +215,13 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    const first = root.current?.querySelector<HTMLElement>(
-      ".menu-items button:not(:disabled), .menu-items a[href]",
-    );
-    first?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const items = [
-          ...(root.current?.querySelectorAll<HTMLElement>(
-            ".menu-items button:not(:disabled), .menu-items a[href]",
-          ) ?? []),
-        ];
-        const at = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "ArrowDown" ? at + 1 : at - 1;
-        items[(next + items.length) % items.length]?.focus();
-        event.preventDefault();
-      }
-    };
     const onClick = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onClick);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClick);
-    };
+    return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
+  useMenuKeys(open, items, trigger, () => setOpen(false));
 
   return (
     <div className="menu" ref={root}>
@@ -226,6 +247,11 @@ export function Menu({
           data-side={placed?.side}
           data-scrolls={placed?.maxHeight == null ? undefined : ""}
           style={placed?.maxHeight == null ? undefined : { maxHeight: placed.maxHeight }}
+          // Before the choice's own work runs: a dialog it opens takes the button for its opener,
+          // and the keyboard keeps its place when the menu goes (#862).
+          onClickCapture={(event) => {
+            if (isChoice(event)) trigger.current?.focus();
+          }}
           onClick={() => setOpen(false)}
         >
           {children}
@@ -257,8 +283,8 @@ export function useBackdropClose(close: () => void) {
 /**
  * A modal dialog: the one focal card over a dimmed page, a bottom sheet on phones (milestone 15).
  * Focus starts on its first field, stays inside it (Tab wraps), and goes back to the opener when it
- * closes; Escape closes it, and so does a click on the dimmed page. The page behind it does not
- * scroll while it is open (`riso.css`).
+ * closes, or to the page when the opener is gone; Escape closes it, and so does a click on the
+ * dimmed page. The page behind it is out of reach while it is open, and does not scroll.
  */
 export function Dialog({
   title,
@@ -269,11 +295,14 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const backdropRef = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // Read before the page goes out of reach, which takes the focus from what opened this.
+  const [opener] = useState(() => document.activeElement);
+  useModalLayer(backdropRef);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const focusable = () => [
       ...(box.current?.querySelectorAll<HTMLElement>(
         "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]",
@@ -287,7 +316,9 @@ export function Dialog({
       box.current;
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      // A dialog over this one (the sign-in of an ended session) has the keys.
+      if (!isTopLayer(backdropRef)) return;
+      if (isEscape(e)) close.current();
       if (e.key !== "Tab") return;
       const all = focusable();
       const head = all[0];
@@ -307,9 +338,9 @@ export function Dialog({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      giveBack(opener);
     };
-  }, []);
+  }, [opener]);
   // Content that loads after the dialog opens (such as a form built from the server's answer)
   // takes focus from the dialog itself once it is there.
   useEffect(() => {
@@ -319,7 +350,7 @@ export function Dialog({
   const backdrop = useBackdropClose(onClose);
   return (
     // The dimmed page: Escape and Close are the keyboard's way.
-    <div className="dialog-backdrop" {...backdrop}>
+    <div ref={backdropRef} className="dialog-backdrop" {...backdrop}>
       <div
         ref={box}
         tabIndex={-1}

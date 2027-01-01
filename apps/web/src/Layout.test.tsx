@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_ANSWER, NOT_THERE, UNREACHABLE } from "./failures";
 import { Dialog, Failure, Menu, menuPlacement } from "./Layout";
+import { Notices } from "./Notices";
+import { clearNotices, notify } from "./notify";
 import { OFFLINE_MESSAGE } from "./offline-rules";
 
 afterEach(cleanup);
@@ -20,6 +23,26 @@ function renderMenu(onRename = vi.fn()) {
     </div>,
   );
   return screen.getByRole("button", { name: "More for Notes" });
+}
+
+/** A page whose menu opens a dialog. */
+function MenuWithDialog() {
+  const [asked, setAsked] = useState(false);
+  return (
+    <>
+      <Menu label="More for Notes">
+        <button type="button">Copy link</button>
+        <button type="button" onClick={() => setAsked(true)}>
+          Rename
+        </button>
+      </Menu>
+      {asked ? (
+        <Dialog title="Rename" onClose={() => setAsked(false)}>
+          <input aria-label="Name" />
+        </Dialog>
+      ) : null}
+    </>
+  );
 }
 
 describe("where a menu opens (#370)", () => {
@@ -117,6 +140,20 @@ describe("Menu", () => {
     expect(list?.hasAttribute("role")).toBe(false);
   });
 
+  it("gives the focus back to its button after a choice, and after the dialog it opened (#862)", () => {
+    render(<MenuWithDialog />);
+    const trigger = screen.getByRole("button", { name: "More for Notes" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("runs an item, then closes", () => {
     const onRename = vi.fn();
     fireEvent.click(renderMenu(onRename));
@@ -186,6 +223,102 @@ describe("Dialog", () => {
     unmount();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it("puts the page behind it out of reach, and only what is behind the latest one (#865)", () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const shut = vi.fn();
+    const first = (second: boolean) => (
+      <>
+        <p>Behind</p>
+        <Dialog title="First" onClose={shut}>
+          <button type="button">In the first</button>
+        </Dialog>
+        {second ? (
+          <Dialog title="Second" onClose={() => {}}>
+            <input aria-label="Name" />
+          </Dialog>
+        ) : null}
+      </>
+    );
+    const out = (el: Element) => el.closest("[inert]") !== null;
+    const { rerender, unmount } = render(first(false));
+    expect(out(screen.getByText("Behind"))).toBe(true);
+    expect(out(opener)).toBe(true);
+    expect(out(screen.getByText("In the first"))).toBe(false);
+    rerender(first(true));
+    expect(out(screen.getByText("In the first"))).toBe(true);
+    expect(out(screen.getByLabelText("Name"))).toBe(false);
+    // The keys are the latest one's.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(shut).not.toHaveBeenCalled();
+    rerender(first(false));
+    expect(out(screen.getByText("In the first"))).toBe(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(shut).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(document.querySelector("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("leaves the notices in reach, so one that comes from the dialog is heard (#863)", async () => {
+    const out = (el: Element) => el.closest("[inert]") !== null;
+    const page = (more: boolean) => (
+      <main>
+        <p>The page</p>
+        {more ? <p>Drawn since</p> : null}
+        <Notices />
+        <Dialog title="Rename" onClose={() => {}}>
+          <input aria-label="Name" />
+        </Dialog>
+      </main>
+    );
+    const { rerender } = render(page(false));
+    act(() => void notify({ text: "The name was not saved." }));
+    expect(out(screen.getByText("The name was not saved."))).toBe(false);
+    expect(out(screen.getByRole("button", { name: "Close the notice" }))).toBe(false);
+    expect(out(screen.getByText("The page"))).toBe(true);
+    // What the page draws while the dialog is open is behind it as well.
+    await act(async () => rerender(page(true)));
+    expect(out(screen.getByText("Drawn since"))).toBe(true);
+    act(() => clearNotices());
+  });
+
+  it("stays open on the Escape that cancels what an input method offers (#864)", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Subscribe" onClose={onClose}>
+        <input aria-label="Address" />
+      </Dialog>,
+    );
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(window, { key: "Escape", keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the focus to the page when its opener is gone (#862)", () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const page = (open: boolean) => (
+      <>
+        <main id="content" tabIndex={-1} />
+        {open ? (
+          <Dialog title="Delete" onClose={() => {}}>
+            <button type="button">Delete</button>
+          </Dialog>
+        ) : null}
+      </>
+    );
+    const { rerender } = render(page(true));
+    opener.remove();
+    rerender(page(false));
+    expect(document.activeElement?.id).toBe("content");
   });
 
   it("closes on a click on the dimmed page, and on no other (#379)", () => {
