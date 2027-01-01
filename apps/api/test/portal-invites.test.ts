@@ -16,6 +16,7 @@ import {
 import { actorOf } from "../src/admin-audit";
 import { approveRequests, declineRequests } from "../src/invite-requests";
 import { inviteInsert, sendInvite } from "../src/invites";
+import { OPEN_INVITE, SIGNED_UP } from "../src/limits";
 import { newId, randomToken } from "../src/util";
 import { call, createUser, testEnv } from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
@@ -40,15 +41,18 @@ const setCeiling = (ceiling: number) =>
     .bind(String(ceiling))
     .run();
 
-/** Leaves room for this many more, counting members and open invites as the ceiling does. */
+/**
+ * Leaves room for this many more, counted by the ceiling's own rule: the list of invites is not
+ * that count, since it also holds the links made for an account that exists.
+ */
 async function roomForOnly(places: number) {
-  await setCeiling(10_000);
-  const { total } = await listInvites(env.DB, 0, "open");
   const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM users u LEFT JOIN invites v ON v.id = u.invite_id AND v.signup = 1
-     WHERE u.removal_at IS NULL AND v.id IS NULL`,
-  ).first<{ n: number }>();
-  await setCeiling(total + (row?.n ?? 0) + places);
+    `SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL AND NOT ${SIGNED_UP})
+          + (SELECT COUNT(*) FROM invites WHERE ${OPEN_INVITE} AND expires_at > ?) AS n`,
+  )
+    .bind(Date.now())
+    .first<{ n: number }>();
+  await setCeiling((row?.n ?? 0) + places);
 }
 
 afterEach(async () => {
@@ -90,6 +94,12 @@ describe("several addresses in one form (#756)", () => {
 
   it("never pass the ceiling", async () => {
     const actor = await admin();
+    // A link made for an account that exists takes no place.
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, created_at, expires_at, user_id) VALUES (?, ?, 1, ?, ?)",
+    )
+      .bind(newId(), newId(), Date.now() + DAY, actor.id)
+      .run();
     await roomForOnly(2);
     const five = Array.from({ length: 5 }, (_, i) => address(`c${i}`));
     const made = await createInvites(testEnv, actor, { addresses: five });
