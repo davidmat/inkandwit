@@ -213,25 +213,29 @@ struct NoticeBar: View {
     }
 
     private func bar(_ notice: Notice) -> some View {
-        HStack(spacing: 12) {
+        // Very large text has the whole width, with its buttons under it.
+        Beside(spacing: 12) {
             Text(notice.words).font(.label).lines(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityActions {
                     if notice.undo != nil {
                         Button("Undo") { app.undo(notice) }
                         Button("Dismiss") { dismiss(notice) }
                     }
                 }
-            Spacer(minLength: 0)
             if notice.undo != nil {
-                Button("Undo") { app.undo(notice) }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Ink.link)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            if stays(notice) {
-                Button("Dismiss", systemImage: "xmark") { dismiss(notice) }
-                    .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                HStack(spacing: 12) {
+                    Button("Undo") { app.undo(notice) }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Ink.link)
+                        .frame(minWidth: 44, minHeight: 44)
+                    // Only a notice with Undo stays, so only that one has to be put away.
+                    if stays(notice) {
+                        Button("Dismiss", systemImage: "xmark") { dismiss(notice) }
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                }
             }
         }
         .foregroundStyle(Ink.ink)

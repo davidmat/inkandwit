@@ -30,9 +30,9 @@ enum AppLink: Equatable {
     /// Where the web app shows the same, for the member's other devices.
     static func address(of place: LibraryPlace, web: URL = AppEnvironment.web) -> URL? {
         switch place {
-        case .item(let id, _): web.appending(path: "items").appending(path: id)
-        case .page(let id): web.appending(path: "encyclopedia").appending(path: id)
-        case .collection(let id): web.appending(path: "collections").appending(path: id)
+        case .item(let id, _): web.appending(path: "items").appending(component: id)
+        case .page(let id): web.appending(path: "encyclopedia").appending(component: id)
+        case .collection(let id): web.appending(path: "collections").appending(component: id)
         case .entry, .history: nil
         }
     }
