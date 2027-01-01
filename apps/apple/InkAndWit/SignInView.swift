@@ -1,14 +1,20 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The first page: the membership card before it is anybody's, what the app is, and one button
-/// (decision 1360).
+/// The first page: the membership card before it is anybody's, what the app is, and the way in
+/// (decision 1360), with one for somebody new while anybody can make an account (decision 1365).
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var browser
     @Environment(\.openURL) private var openURL
-    @State private var isBusy = false
+    @Environment(\.scenePhase) private var phase
+    /// Which button is at work.
+    @State private var busy: Entrance?
+    /// Whether anybody can make an account. Nil until the API has said so: nothing is promised.
+    @State private var takesNew: Bool?
     @State private var error: String?
+
+    private enum Entrance { case signIn, create }
 
     var body: some View {
         GeometryReader { room in
@@ -28,6 +34,12 @@ struct SignInView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Ink.paper.color.ignoresSafeArea())
+        // Asked again when the app is opened again: the door can have opened or closed since, or the
+        // connection be back.
+        .task(id: phase) {
+            guard phase == .active, let offer = try? await app.api.signInOffer() else { return }
+            withAnimation(.smooth) { takesNew = offer.signUp }
+        }
     }
 
     private var words: some View {
@@ -56,15 +68,28 @@ struct SignInView: View {
                     .font(.label).foregroundStyle(Ink.ink)
             }
             Button {
-                Task { await signIn() }
+                Task { await enter(.signIn) }
             } label: {
-                Text(isBusy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
+                Text(busy == .signIn ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
             }
             .buttonStyle(FilledButton(fill: Ink.pink, words: Ink.onPink))
-            .disabled(isBusy)
-            Text("New here? Press Sign in. While sign-up is open, you can create an account there.")
-                .font(.meta)
-                .foregroundStyle(Ink.inkMuted)
+            .disabled(busy != nil)
+            if takesNew == true {
+                Button {
+                    Task { await enter(.create) }
+                } label: {
+                    Text("Create an account").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PaleButton())
+                .disabled(busy != nil)
+            } else if takesNew == false {
+                VStack(spacing: 0) {
+                    Text("New accounts are closed at the moment.")
+                        .font(.meta)
+                        .foregroundStyle(Ink.inkMuted)
+                    link("Ask for an invitation", to: SitePage.requestSlip)
+                }
+            }
             // Under each other where the words are set large.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 20) { pages }
@@ -76,23 +101,27 @@ struct SignInView: View {
 
     private var pages: some View {
         ForEach(SitePage.allCases) { page in
-            Button(page.words) { openURL(page.address, prefersInApp: true) }
-                .buttonStyle(.plain)
-                .font(.meta)
-                .foregroundStyle(Ink.link)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-                .accessibilityRemoveTraits(.isButton)
-                .accessibilityAddTraits(.isLink)
+            link(page.words, to: page.address)
         }
     }
 
-    private func signIn() async {
-        isBusy = true
+    private func link(_ words: String, to address: URL) -> some View {
+        Button(words) { openURL(address, prefersInApp: true) }
+            .buttonStyle(.plain)
+            .font(.meta)
+            .foregroundStyle(Ink.link)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            .accessibilityRemoveTraits(.isButton)
+            .accessibilityAddTraits(.isLink)
+    }
+
+    private func enter(_ entrance: Entrance) async {
+        busy = entrance
         error = nil
-        defer { isBusy = false }
+        defer { busy = nil }
         do {
-            try await app.signIn(with: browser)
+            try await app.signIn(with: browser, asNew: entrance == .create)
         } catch {
             self.error = error.localizedDescription
         }

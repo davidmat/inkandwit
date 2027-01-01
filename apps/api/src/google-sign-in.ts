@@ -52,7 +52,7 @@ import { closedState, stay, tellWays } from "./members";
 import { callerAddress, tooMany, withinLimit } from "./rate-limits";
 import { reviewOpen } from "./review-sign-in";
 import { fresh, GOOGLE_AGAIN, heldBack, PASSKEY_AGAIN, wayCheck } from "./sign-in-ways";
-import { signUpSettings } from "./sign-up";
+import { signUpRefused } from "./sign-up";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
 /** Ties a round trip to the browser that began it. `__Host-`: only this host can set it. */
@@ -66,12 +66,13 @@ const redirectUri = (c: Context<AppEnv>) =>
 
 /** `GET /auth/ways`: what the sign-in card offers beside a passkey. */
 export async function signInOffer(c: Context<AppEnv>): Promise<Response> {
-  const [google, password, signUp] = await Promise.all([
+  const [google, password, refused] = await Promise.all([
     googleSignIn(c.env),
     reviewOpen(c.env.DB),
-    signUpSettings(c.env.DB),
+    // Open, and with room: an account is not offered to somebody who then cannot have one.
+    signUpRefused(c.env.DB),
   ]);
-  return c.json({ google: google === "on", password, signUp: signUp.open });
+  return c.json({ google: google === "on", password, signUp: refused === null });
 }
 
 interface Flow {

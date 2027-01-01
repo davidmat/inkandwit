@@ -49,7 +49,7 @@ struct InkAndWitApp: App {
                 Doorbell.shared.askedForInATest()
                 return AppModel(
                     api: API(transport: demo), store: SessionStore(service: "demo"),
-                    demo: true, kept: demoLibrary(), files: Files.temporary(),
+                    demo: true, demoIsSignedOut: DemoTransport.signUp != nil, kept: demoLibrary(), files: Files.temporary(),
                     phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif

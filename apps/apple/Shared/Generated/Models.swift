@@ -1453,6 +1453,12 @@ nonisolated struct ShelfMover: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct SignInOffer: Codable, Hashable, Sendable {
+    var google: Bool
+    var password: Bool
+    var signUp: Bool
+}
+
 nonisolated struct SourceContent: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 

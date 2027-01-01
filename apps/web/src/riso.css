@@ -294,14 +294,16 @@ button.primary:hover {
  * visitor is invited to do (docs/brand.md).
  */
 .welcome button[type="submit"]:enabled,
-.welcome button.primary:enabled {
+.welcome button.primary:enabled,
+.welcome a.button.primary {
   background: var(--pink);
   border-color: var(--ink-line);
   color: var(--on-pink);
 }
 
 .welcome button[type="submit"]:enabled:hover,
-.welcome button.primary:enabled:hover {
+.welcome button.primary:enabled:hover,
+.welcome a.button.primary:hover {
   box-shadow: var(--offset);
 }
 
@@ -3246,7 +3248,8 @@ button.link {
   margin: 12px 0 16px;
 }
 
-button.large {
+button.large,
+a.button.large {
   font-size: var(--text-title);
   justify-content: center;
   min-height: 48px;
@@ -5663,6 +5666,11 @@ button.large.with-google {
    (decision 910). */
 .content > .sign-in > :not(.page-header) {
   max-width: 28rem;
+}
+
+/* So does what is said under a link that is a button. */
+.sign-in > a.button + p {
+  margin-top: 16px;
 }
 
 /* What went wrong stands clear of the button above it. */

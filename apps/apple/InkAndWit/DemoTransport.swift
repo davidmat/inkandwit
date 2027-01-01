@@ -13,6 +13,9 @@
             UserDefaults.standard.bool(forKey: "demo") ? DemoTransport() : nil
         }
 
+        /// The first page instead of the library: `-signup open`, `closed`, or `unknown` for no answer.
+        static var signUp: String? { UserDefaults.standard.string(forKey: "signup") }
+
         init() {
             // The App Store's pictures show a library of made-up works (scripts/store-demo.ts).
             let name = UserDefaults.standard.bool(forKey: "store") ? "store" : "demo"
@@ -64,6 +67,10 @@
                 return (Data(), 426)
             }
             switch (method, parts.first, parts.last) {
+            case ("GET", "auth", "ways"):
+                if Self.signUp == "unknown" { return (Data(), 503) }
+                let isOpen = Self.signUp != "closed"
+                return (json(SignInOffer(google: false, password: false, signUp: isOpen)), 200)
             case ("PUT", "items", "shelf"): return move(parts[1], to: body?["shelf"] as? String)
             case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),
                 ("POST", "items", "restore"):

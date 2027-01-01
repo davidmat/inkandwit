@@ -95,7 +95,9 @@ The phone asks for permission only when the member turns them on. It is then one
 
 ## Signing in
 
-The first page shows the membership card with room for a name, what the app is, and one button (decision 1360). After a sign-in that ended by itself it says so.
+The first page shows the membership card with room for a name, what the app is, and **Sign in** (decision 1360). After a sign-in that ended by itself it says so.
+
+Under it stands **Create an account** while anybody can make one (decision 1365). The app asks the API's `GET /auth/ways` each time the page is opened. While [sign-up](accounts.md#sign-up) is closed or has no room, the page says that new accounts are closed and leads to the request slip on the landing page. Until the API has answered, and without a connection, Sign in stands alone. The button opens the same sheet at the web app's page for making an account (`&join=1`). The link that is mailed opens in Safari, where the account is made; back in the app, **I have made my account** goes on to the sign-in and into the app.
 
 The app holds no way to sign in of its own (decision 1102). **Sign in** opens the web app's sign-in in the system's sign-in sheet, so a passkey, Google and an invitation work as they do on the web, and any later way will too.
 
@@ -240,7 +242,7 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-old YES` shows an app that is too old, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-signup open`, `closed` or `unknown` beside it shows the first page instead, as it is for each answer; `-away YES` beside it answers Search as without a connection, `-old YES` shows an app that is too old, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time. TestFlight and notifications need the paid membership: with it, add `INK_ENTITLEMENTS = Config/Push.entitlements` to the same file to have notifications in a build from Xcode.
 
 ## The acceptance walk

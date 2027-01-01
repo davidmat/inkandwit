@@ -78,6 +78,19 @@ describe("the app's sign-in hand-off", () => {
     expect(back.searchParams.get("challenge")).toBe(await challengeOf(VERIFIER));
   });
 
+  it("sends somebody new to the page that makes an account, and back to the sign-in", async () => {
+    const path = `/app-sign-in?challenge=${await challengeOf(VERIFIER)}&state=${STATE}`;
+    const response = await call(`${path}&join=1`, { redirect: "manual" });
+    expect(response.status).toBe(302);
+    const signUp = new URL(response.headers.get("Location") ?? "");
+    expect(signUp.origin + signUp.pathname).toBe(`${WEB_ORIGIN}/sign-up`);
+    const back = new URL(signUp.searchParams.get("continue") ?? "");
+    expect(back.pathname + back.search).toBe(path);
+    // Signed in already, they go on to the app as anybody does.
+    const { cookie } = await createUser("Ada");
+    expect((await linkFrom(await call(`${path}&join=1`, { cookie }))).host).toBe("signed-in");
+  });
+
   it("refuses an address the app did not make", async () => {
     const { cookie } = await createUser();
     const challenge = await challengeOf(VERIFIER);

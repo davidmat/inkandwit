@@ -207,13 +207,32 @@ final class ScreensTests: XCTestCase {
 
     func testSignedOut() {
         for dark in [false, true] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-night", dark ? "YES" : "NO", "-still", "YES"]
-            app.launch()
-            XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
+            let app = open(["-signup", "open"], dark: dark)
+            XCTAssert(app.buttons["Create an account"].waitForExistence(timeout: 60))
+            XCTAssert(app.buttons["Sign in"].exists)
+            sleep(1)
             picture("signed-out", dark: dark)
             app.terminate()
         }
+    }
+
+    /// Nothing promises an account while none can be made, nor before the API has answered.
+    func testSignedOutWhileSignUpIsClosed() {
+        for dark in [false, true] {
+            let app = open(["-signup", "closed"], dark: dark)
+            XCTAssert(text(app, "New accounts are closed at the moment.").waitForExistence(timeout: 60))
+            XCTAssert(
+                app.links["Ask for an invitation"].exists || app.buttons["Ask for an invitation"].exists)
+            XCTAssertFalse(app.buttons["Create an account"].exists)
+            sleep(1)
+            picture("signed-out-closed", dark: dark)
+            app.terminate()
+        }
+        let app = open(["-signup", "unknown"])
+        XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
+        sleep(2)
+        XCTAssertFalse(app.buttons["Create an account"].exists)
+        XCTAssertFalse(text(app, "New accounts are closed at the moment.").exists)
     }
 
     /// Left to move by itself, as it does in a hand: it turns over, and back.

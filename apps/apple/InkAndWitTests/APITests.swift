@@ -85,6 +85,13 @@ struct SignInTests {
         #expect(request.verifier != SignInRequest().verifier)
     }
 
+    @Test func beginsWhereAnAccountIsMadeForSomebodyNew() {
+        let request = SignInRequest()
+        let asked = request.address(api: base).absoluteString
+        #expect(!asked.contains("join"))
+        #expect(request.address(api: base, asNew: true).absoluteString == asked + "&join=1")
+    }
+
     @Test func takesTheCodeOnlyInAnswerToItsOwnQuestion() {
         let request = SignInRequest()
         let mine = URL(string: "inkandwit://signed-in?code=abc&state=\(request.state)")!

@@ -116,7 +116,7 @@ The terms ask for 18 or older, so under **Additional Information** choose **Over
 
 The user name and the password go in their own fields, never on this page. The text for **Notes**:
 
-> Ink & Wit is a personal reading library. Anybody can make an account from the sign-in page with an e-mail address, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
+> Ink & Wit is a personal reading library. Anybody can make an account with an e-mail address: press "Create an account" on the first page. Members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
 >
 > What to try: open an article in Reading and select words to highlight them; share a page from Safari to Ink & Wit; read an entry in Feeds; open the Librarian for the Bulletin, Chat and the Encyclopedia.
 >

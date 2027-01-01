@@ -111,6 +111,9 @@ final class API {
         return other
     }
 
+    /// What the page for signing in offers: whether anybody can make an account now.
+    func signInOffer() async throws -> SignInOffer { try await send("GET", ["auth", "ways"]) }
+
     func session(code: String, verifier: String) async throws -> AppSession {
         try await send("POST", ["app", "sessions"], body: ["code": code, "verifier": verifier])
     }

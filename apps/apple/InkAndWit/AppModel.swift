@@ -61,6 +61,7 @@ final class AppModel {
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
+        demoIsSignedOut: Bool = false,
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
         settings: UserDefaults = .standard, permission: Permission = Permission(),
@@ -74,7 +75,7 @@ final class AppModel {
         self.waiting = waiting
         self.store = store
         isDemo = demo
-        api.token = demo ? "demo" : store.read()
+        api.token = demo ? (demoIsSignedOut ? nil : "demo") : store.read()
         isSignedIn = api.token != nil
         api.onSessionEnded = { [weak self] in
             guard let self else { return }
@@ -355,13 +356,14 @@ final class AppModel {
         isAllowed = true
     }
 
-    /// Signs in on the web app's own page, in the system's sign-in sheet (decision 1102).
-    func signIn(with browser: WebAuthenticationSession) async throws {
+    /// Signs in on the web app's own page, in the system's sign-in sheet (decision 1102). Somebody
+    /// new begins at the page that makes an account, and comes back the same way (decision 1365).
+    func signIn(with browser: WebAuthenticationSession, asNew: Bool = false) async throws {
         let request = SignInRequest()
         let answer: URL
         do {
             answer = try await browser.authenticate(
-                using: request.address(api: api.base),
+                using: request.address(api: api.base, asNew: asNew),
                 callback: .customScheme(AppEnvironment.scheme),
                 additionalHeaderFields: [:])
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
@@ -503,11 +505,12 @@ struct SignInRequest {
 
     var challenge: String { Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8)))) }
 
-    func address(api: URL) -> URL {
-        api.appending(path: "app-sign-in").appending(queryItems: [
-            URLQueryItem(name: "challenge", value: challenge),
-            URLQueryItem(name: "state", value: state),
-        ])
+    func address(api: URL, asNew: Bool = false) -> URL {
+        api.appending(path: "app-sign-in").appending(
+            queryItems: [
+                URLQueryItem(name: "challenge", value: challenge),
+                URLQueryItem(name: "state", value: state),
+            ] + (asNew ? [URLQueryItem(name: "join", value: "1")] : []))
     }
 
     func code(in answer: URL) -> String? {

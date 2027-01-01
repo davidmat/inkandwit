@@ -65,6 +65,7 @@ export const ROOTS = [
   "PushTest",
   "SaveResponse",
   "SearchResponse",
+  "SignInOffer",
   "SourceDiscovery",
   "SourceImport",
   "SyncPage",

@@ -238,7 +238,7 @@ export const SignInOffer = z.object({
   google: z.boolean(),
   /** Whether Apple's reviewer can sign in with a password now (decision 1252). */
   password: z.boolean(),
-  /** Whether anybody can make an account (decision 1254). */
+  /** Whether anybody can make an account now: it is open and has room (decisions 1254 and 1365). */
   signUp: z.boolean(),
 });
 export type SignInOffer = z.infer<typeof SignInOffer>;

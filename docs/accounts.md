@@ -4,7 +4,7 @@ A guide for the admin, with what a member can do about their own account. An acc
 
 ## Sign-up
 
-While it is open, the sign-in card has **Create an account**, in the web app and so in the iPhone app, whose sign-in is the same card. A person types an e-mail address and is sent a link that works once, for an hour. It opens the page an invitation opens: a name, and a passkey or Google. The address is confirmed by then, because only its mailbox held the link.
+While it is open, the sign-in card has **Create an account**, in the web app and so in the iPhone app, whose sign-in is the same card; the app has the button on its own first page too (decision 1365). It is gone while there is no room for another account or message. A person types an e-mail address and is sent a link that works once, for an hour. It opens the page an invitation opens: a name, and a passkey or Google. The address is confirmed by then, because only its mailbox held the link.
 
 It is closed until the admin opens it, in the [admin portal](admin-portal.md) under **Sign-up**. The owner pays for what these accounts use, so four settings hold them:
 
