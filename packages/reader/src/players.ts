@@ -179,6 +179,9 @@ export function videoPlayer(
   player.preload = "none";
   player.setAttribute("playsinline", "");
   if (poster) player.poster = poster;
+  // Its own ratio once it is known takes this one's place.
+  if (block.width && block.height)
+    player.style.aspectRatio = `auto ${block.width} / ${block.height}`;
   if (block.loop) {
     player.loop = true;
     player.muted = true;

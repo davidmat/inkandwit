@@ -8,15 +8,16 @@ import {
   withoutShown,
   youtubeId,
 } from "@library/reader";
+import "@library/reader/lazy";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
-import { hideRepeatedTitle } from "./ItemPage";
 import { Failure, Loading, Menu, Said } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
 import { notify } from "./notify";
+import { hideRepeatedTitle, offerWayBack } from "./text-body";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -230,6 +231,7 @@ export function PeriodicalsArticle({
     const view = new ReaderView(
       element,
       withoutShown(content.blocks, content.enclosures, entry?.url ?? null),
+      { onMoved: offerWayBack },
     );
     hideRepeatedTitle(element, entry?.title ?? null);
     for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"))) {

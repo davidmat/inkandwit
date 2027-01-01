@@ -34,6 +34,7 @@ import { setShortcuts, useShortcuts } from "./keys";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { READER_SHORTCUTS } from "./reader-keys";
 import { restingLine } from "./rest";
 import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
@@ -592,6 +593,8 @@ function ShortcutsSection() {
         </span>
       </label>
       <ShortcutList shortcuts={SHORTCUTS} />
+      <h3>In the reader</h3>
+      <ShortcutList shortcuts={READER_SHORTCUTS} />
       <h3>In Feeds</h3>
       <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
     </section>
