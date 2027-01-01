@@ -18,9 +18,9 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
-import { chatFailure } from "../src/agent/pi";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
+import { chatFailure } from "../src/agent/tasks/chat";
 import { AssistantService } from "../src/assistant-service";
 import { KEEP_MS, pruneChat } from "../src/chat";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";

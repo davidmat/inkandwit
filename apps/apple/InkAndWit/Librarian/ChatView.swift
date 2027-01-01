@@ -63,6 +63,7 @@ struct ChatView: View {
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 12)
         }
+        .readableRows()
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .onScrollGeometryChange(for: Bool.self) { place in
@@ -176,6 +177,7 @@ struct ChatView: View {
                             .foregroundStyle(Ink.onAction)
                     }
                     .labelStyle(.iconOnly)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.circle)
                     .tint(Ink.action.color)
@@ -190,6 +192,7 @@ struct ChatView: View {
         .padding(.trailing, isBlank ? 18 : 4)
         .padding(.vertical, 2)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        .frame(maxWidth: ThisDevice.isPad ? 720 : nil)
         .padding(.horizontal, Theme.margin)
         .padding(.vertical, 8)
     }

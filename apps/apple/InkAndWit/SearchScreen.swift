@@ -5,6 +5,9 @@ struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = SearchScreen.first
     @State private var attempt = 0
+    @State private var wasAsked = false
+    @FocusState private var isTyping: Bool
+    @Environment(\.hasRoom) private var hasRoom
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
@@ -39,21 +42,32 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
+            .readableRows()
             .onPaper()
             .scrollDismissesKeyboard(.immediately)
             .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
                 text: $model.ask.words, tokens: $model.ask.tokens,
+                // In the bar of an iPad it is a sign alone once there are words in it.
+                placement: hasRoom ? .navigationBarDrawer(displayMode: .always) : .automatic,
                 prompt: "Items, highlights, notes and pages"
             ) { Label($0.words, systemImage: $0.symbol) }
             .searchScopes($model.ask.scope) {
                 Text("All").tag(SearchKind?.none)
                 ForEach(SearchKind.scopes, id: \.self) { Text($0.plural).tag(Optional($0)) }
             }
+            .searchFocused($isTyping)
+            .onChange(of: app.searches, initial: true) { before, now in
+                // Also when it is this key that brought the tab up for the first time.
+                if now > 0, before != now || !wasAsked { isTyping = true }
+                wasAsked = true
+            }
+            // A search that is left while its field is typed in would keep the tabs away from the others.
+            .onChange(of: app.standing.tab) { _, tab in if tab != .search { isTyping = false } }
             .onSubmit(of: .search) { model.remember(app.library) }
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
@@ -173,7 +187,7 @@ struct SearchScreen: View {
     // MARK: What was found
 
     private static let local =
-        "Without a connection, only titles, highlights, notes and the texts on this iPhone are searched."
+        "Without a connection, only titles, highlights, notes and the texts on this \(ThisDevice.name) are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure = model.failure {

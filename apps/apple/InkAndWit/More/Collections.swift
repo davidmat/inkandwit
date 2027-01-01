@@ -116,6 +116,7 @@ private struct CollectionsPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await app.library.refresh() }
             .overlay {
@@ -129,7 +130,7 @@ private struct CollectionsPage: View {
             }
         }
         .navigationTitle("Collections")
-        .navigationBarTitleDisplayMode(.inline)
+        .placeTitle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Collection", systemImage: "plus") {
@@ -211,6 +212,7 @@ private struct CollectionPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await app.library.refresh() }
             .overlay {
@@ -311,7 +313,8 @@ struct CollectionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
             }
         }

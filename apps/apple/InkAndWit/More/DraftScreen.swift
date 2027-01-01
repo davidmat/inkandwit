@@ -188,6 +188,7 @@ private struct DraftPage: View {
                 .raisedRows()
             }
             .scrollDismissesKeyboard(.interactively)
+            .readableRows()
             .onPaper()
         }
         .navigationTitle("Draft")
