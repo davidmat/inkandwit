@@ -13,6 +13,7 @@ import idempotencyHtml from "../../../corpus/brandur-idempotency-keys/source.htm
 import queuesHtml from "../../../corpus/brandur-postgres-queues/source.html?raw";
 import { migrateRuns } from "../src/agent/pi";
 import { agentRuntime } from "../src/agent/runtime";
+import { workloadConfig } from "../src/ai";
 import {
   churn,
   contentWords,
@@ -172,6 +173,49 @@ describe("a scored run", () => {
     // Settling again does not score twice.
     await settleAll(id);
     expect((await runs(cookie)).runs).toHaveLength(1);
+  });
+
+  it("books what the provider's cache was read for and given at their own prices", async () => {
+    const { id } = await createUser();
+    const stub = librarian(id);
+    await runInDurableObject(stub, async (instance, state) => {
+      const self = instance as unknown as {
+        remember: (userId: string) => void;
+        meter: (message: unknown, run: unknown) => Promise<void>;
+        runFor: (session: string) => unknown;
+        scoreRun: (runId: string, status: string) => Promise<void>;
+      };
+      self.remember(id);
+      state.storage.sql.exec(
+        "INSERT INTO librarian_runs (id, operation_id, session, kind, priority, created_at) VALUES ('cached', 'op:cached', 'cached', 'compile', 'standard', 1)",
+      );
+      await self.meter(
+        {
+          model: "librarian",
+          stopReason: "stop",
+          usage: { input: 500, output: 0, cacheRead: 10_000, cacheWrite: 1_000 },
+        },
+        self.runFor("cached"),
+      );
+      await self.scoreRun("cached", "done");
+    });
+    // (500 × 2 + 10,000 × 0.1 + 1,000 × 2.5) / 1,000,000 dollars, in micro-euros.
+    const cost = Math.round(4500 * workloadConfig(testEnv).eurPerUsd);
+    const score = await env.DB.prepare(
+      "SELECT input_units, cache_read_units, cache_write_units, cost_micro_eur FROM run_scores WHERE run_id = 'cached'",
+    ).first();
+    expect(score).toEqual({
+      input_units: 11_500,
+      cache_read_units: 10_000,
+      cache_write_units: 1_000,
+      cost_micro_eur: cost,
+    });
+    const booked = await env.DB.prepare(
+      "SELECT input_units, cost_micro_eur FROM usage WHERE user_id = ? AND workload = 'agent'",
+    )
+      .bind(id)
+      .first();
+    expect(booked).toEqual({ input_units: 11_500, cost_micro_eur: cost });
   });
 
   it("scores a finished run without anyone waiting on it", async () => {
