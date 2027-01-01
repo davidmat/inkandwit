@@ -128,6 +128,10 @@ final class Server: Transport {
         case ("PUT", "items", "shelf"):
             items[id]?.shelf = Shelf(rawValue: asked.body["shelf"] as? String ?? "")
             return item(id)
+        case ("PATCH", "items", _):
+            if let isOn = asked.body["notForPublication"] as? Bool { items[id]?.notForPublication = isOn }
+            if let isOn = asked.body["doNotProcess"] as? Bool { items[id]?.doNotProcess = isOn }
+            return item(id)
         case ("PUT", "items", "progress"):
             if let offset = asked.body["offset"] as? Int { items[id]?.readingOffset = offset }
             if let at = asked.body["position"] as? Double { items[id]?.mediaPosition = at }

@@ -988,15 +988,44 @@ export class Library {
     return { enrich: enrichment === "pending" };
   }
 
-  /** Sets the flags the owner controls: "not for publication" and "do not process". */
-  async update(itemId: string, update: ItemUpdate): Promise<Item | null> {
+  /**
+   * Sets the flags the owner controls: "not for publication" and "do not process". One that was set
+   * again after `made` stays as it is (decision 1430).
+   */
+  async update(itemId: string, update: ItemUpdate, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
     const at = now();
-    const fields = Object.fromEntries(
-      Object.entries(update).filter(([, value]) => value !== undefined),
-    ) as { notForPublication?: boolean; doNotProcess?: boolean };
-    await this.db.batch(this.itemUpdate(itemId, fields, at));
+    const setAt = made ?? at;
+    const before = await this.db
+      .prepare(
+        "SELECT not_for_publication_set_at AS notForPublication, do_not_process_set_at AS doNotProcess FROM items WHERE user_id = ? AND id = ?",
+      )
+      .bind(this.userId, itemId)
+      .first<Record<keyof ItemUpdate, number | null>>();
+    const fields: { notForPublication?: boolean; doNotProcess?: boolean } = {};
+    for (const flag of ["notForPublication", "doNotProcess"] as const) {
+      const value = update[flag];
+      if (value !== undefined && (before?.[flag] ?? 0) <= setAt) fields[flag] = value;
+    }
+    if (Object.keys(fields).length === 0) return item;
+    await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE items SET
+             not_for_publication_set_at = CASE WHEN ?1 THEN ?3 ELSE not_for_publication_set_at END,
+             do_not_process_set_at = CASE WHEN ?2 THEN ?3 ELSE do_not_process_set_at END
+           WHERE user_id = ?4 AND id = ?5`,
+        )
+        .bind(
+          fields.notForPublication === undefined ? 0 : 1,
+          fields.doNotProcess === undefined ? 0 : 1,
+          setAt,
+          this.userId,
+          itemId,
+        ),
+      ...this.itemUpdate(itemId, fields, at),
+    ]);
     return { ...item, ...fields, updatedAt: at };
   }
 

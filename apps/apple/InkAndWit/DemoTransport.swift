@@ -62,6 +62,12 @@
             case ("PUT", "items", "progress"), ("PUT", "items", "place"), ("POST", "items", "opened"),
                 ("POST", "items", "restore"):
                 return one(parts[1])
+            case ("PATCH", "items", _) where parts.count == 2: return hold(parts[1], body ?? [:])
+            case ("PATCH", "links", _): return dismiss(link: parts[1])
+            case ("POST", "items", "report"): return share(parts[1], body?["note"] as? String)
+            case ("DELETE", "items", "report"):
+                answers[url.path()] = json(ItemReportState(report: nil))
+                return (json(ItemReportState(report: nil)), 200)
             case ("POST", "items", "highlights"): return highlight(parts[1], body ?? [:])
             case ("POST", "items", "captures"): return capture(parts[1], body ?? [:])
             case ("GET", "highlights", "media"):
@@ -216,6 +222,32 @@
             guard let shelf, let at = items.firstIndex(where: { $0.id == id }) else { return (Data(), 404) }
             items[at].shelf = Shelf(rawValue: shelf)
             return one(id)
+        }
+
+        private func hold(_ id: String, _ body: [String: Any]) -> (Data, Int) {
+            guard let at = items.firstIndex(where: { $0.id == id }) else { return (Data(), 404) }
+            if let isOn = body["notForPublication"] as? Bool { items[at].notForPublication = isOn }
+            if let isOn = body["doNotProcess"] as? Bool { items[at].doNotProcess = isOn }
+            return one(id)
+        }
+
+        private func dismiss(link id: String) -> (Data, Int) {
+            for (path, _) in answers where path.hasSuffix("/links") {
+                guard var list = held(LinkList.self, path) else { continue }
+                list.links.removeAll { $0.id == id }
+                answers[path] = json(list)
+            }
+            return (Data(), 204)
+        }
+
+        private func share(_ id: String, _ note: String?) -> (Data, Int) {
+            let now = Date.now.timeIntervalSince1970 * 1000
+            let state = ItemReportState(
+                report: ItemReport(
+                    id: "report", note: note ?? "", createdAt: now, until: now + 30 * 86_400_000,
+                    openedAt: nil))
+            answers["/items/\(id)/report"] = json(state)
+            return (json(state), 200)
         }
 
         private func highlight(_ id: String, _ body: [String: Any]) -> (Data, Int) {

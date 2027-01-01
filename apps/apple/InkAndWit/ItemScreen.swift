@@ -150,6 +150,11 @@ final class ItemModel {
         }
     }
 
+    /// Keeps the item from the Publicist or from every model, or no longer.
+    func hold(from held: Held, _ isOn: Bool) throws {
+        try change(.hold(item: id, from: held, isOn: isOn))
+    }
+
     private func change(_ edit: Edit) throws {
         try library.make(edit)
         read()
@@ -228,6 +233,10 @@ private struct ItemReader: View {
     @State private var opened: Highlight?
     @State private var showsDetails = false
     @State private var showsCollections = false
+    @State private var sharing: Sharing
+    @State private var isReporting = false
+    /// What its details lead to, once they are out of the way.
+    @State private var leads: LibraryPlace?
     /// The page of an item that could not be read, opened here.
     @State private var browsed: Browsed?
     @AppStorage("pdf-pages") private var showsPages = true
@@ -252,6 +261,7 @@ private struct ItemReader: View {
         self.steps = steps
         _led = State(wrappedValue: highlight)
         _model = State(wrappedValue: ItemModel(id: id, library: library))
+        _sharing = State(wrappedValue: Sharing(item: id, api: library.api))
         let page = ReaderPage.make(api: library.api)
         page.opensAt = highlight
         _page = State(wrappedValue: page)
@@ -265,6 +275,7 @@ private struct ItemReader: View {
                 await model.load()
             }
             .task(id: model.item?.status == .ready) { await openPlayer() }
+            .task { await sharing.load() }
             .onChange(of: app.changes) { model.read() }
             .onChange(of: model.content) { draw() }
             .onChange(of: showsPages) { draw() }
@@ -309,11 +320,16 @@ private struct ItemReader: View {
                 HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
             }
             .sheet(isPresented: $showsDetails) {
-                DetailsSheet(model: model) { highlight in
+                DetailsSheet(model: model, sharing: sharing, library: app.library) { highlight in
                     showsDetails = false
                     if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+                } go: { place in
+                    showsDetails = false
+                    leads = place
                 }
             }
+            .navigationDestination(item: $leads) { $0.screen }
+            .sheet(isPresented: $isReporting) { ReportSheet(sharing: sharing) }
             .sheet(isPresented: $showsCollections) { CollectionsSheet(item: model.id, library: app.library) }
             .fullScreenCover(item: $browsed) { browsed in
                 BrowserSheet(item: browsed.item, address: browsed.address) { Task { await again() } }
@@ -359,10 +375,23 @@ private struct ItemReader: View {
                         .buttonStyle(FilledButton())
                     Button("Try again") { retry(item) }.buttonStyle(QuietButton())
                 }
+                // What could not be read is what the admin can help with, once it is shared.
+                reportButton.buttonStyle(QuietButton())
             }
             .scrolledIfLong()
         } else {
             ProgressView(waiting)
+        }
+    }
+
+    /// Shares the item with the admin, or stops that.
+    @ViewBuilder private var reportButton: some View {
+        if sharing.report == nil {
+            Button("Report a problem…", systemImage: "exclamationmark.bubble") { isReporting = true }
+        } else {
+            Button("Stop sharing with the admin", systemImage: "person.slash") {
+                Task { await sharing.stop(saying: app) }
+            }
         }
     }
 
@@ -441,6 +470,7 @@ private struct ItemReader: View {
                         }
                     }
                     Button("Collections…", systemImage: "square.stack") { showsCollections = true }
+                    reportButton
                     Button("Delete", systemImage: "trash", role: .destructive) {
                         if app.delete(item) { dismiss() }
                     }

@@ -1,21 +1,44 @@
 import SwiftUI
 
-/// The item's details: what it says in short, why it matters, its Topics, and what was marked.
+/// The item's details: what it says in short, why it matters, its Topics and tags, what was marked,
+/// what the Librarian connected it to, and what it is kept from.
 struct DetailsSheet: View {
     let model: ItemModel
+    let sharing: Sharing
     let reveal: (Highlight) -> Void
+    /// Opens what a row leads to, in place of this sheet.
+    let go: (LibraryPlace) -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var enrichment: ItemEnrichment?
+    @State private var details: DetailsModel
     /// The highlight whose note is written, over the details.
     @State private var opened: Highlight?
     @State private var removing: Highlight?
+    @State private var dismissing: Set<String> = []
+
+    init(
+        model: ItemModel, sharing: Sharing, library: Library, reveal: @escaping (Highlight) -> Void,
+        go: @escaping (LibraryPlace) -> Void
+    ) {
+        self.model = model
+        self.sharing = sharing
+        self.reveal = reveal
+        self.go = go
+        _details = State(wrappedValue: DetailsModel(id: model.id, library: library))
+    }
+
+    private var enrichment: ItemEnrichment? { details.enrichment }
 
     var body: some View {
         NavigationStack {
             List {
                 Group {
+                    if let report = sharing.report {
+                        Section(named: "With the admin") {
+                            SharedRows(sharing: sharing, report: report)
+                        }
+                    }
                     if let summary = enrichment?.summary {
                         Section(named: "Summary") { Text(summary).font(.prose) }
                     }
@@ -27,13 +50,21 @@ struct DetailsSheet: View {
                     if let why = enrichment?.whyItMatters {
                         Section(named: "Why it matters to you") { Text(why).font(.prose) }
                     }
-                    if let topics = enrichment?.topics, !topics.isEmpty {
-                        Section(named: "Topics") {
-                            Text(topics.map(\.name).joined(separator: " · "))
+                    topics
+                    Section(named: "Highlights and notes") { marks }
+                    if !details.links.isEmpty {
+                        Section(named: "Links") { ForEach(details.links) { link($0) } }
+                    }
+                    if let item = model.item {
+                        Section(named: "About") { About(item: item) }
+                        ForEach(Held.allCases) { held in
+                            Section {
+                                Toggle(held.words, isOn: holding(item, from: held))
+                            } footer: {
+                                Text(held.meaning).groupWords()
+                            }
                         }
                     }
-                    Section(named: "Highlights and notes") { marks }
-                    if let item = model.item { Section(named: "About") { About(item: item) } }
                 }
                 .foregroundStyle(Ink.inkReading)
                 .raisedRows()
@@ -53,9 +84,7 @@ struct DetailsSheet: View {
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
         .onAppear { app.isCovered = true }
         .onDisappear { app.isCovered = false }
-        .task {
-            enrichment = await app.library.enrichment(model.id)
-        }
+        .task { await details.load() }
         .task {
             // A capture is described in the background: looked for again for a minute.
             for _ in 0..<12 {
@@ -66,6 +95,103 @@ struct DetailsSheet: View {
             }
         }
     }
+
+    // MARK: What it belongs to
+
+    @ViewBuilder private var topics: some View {
+        let (topics, tags) = (enrichment?.topics ?? [], enrichment?.tags ?? [])
+        if !topics.isEmpty || !tags.isEmpty {
+            Section(named: topics.isEmpty ? "Tags" : "Topics") {
+                ForEach(topics) { topic in
+                    Button {
+                        open(topic)
+                    } label: {
+                        Text(topic.name).font(.rowTitle).foregroundStyle(Ink.ink)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .accessibilityHint(
+                        details.page(of: topic) == nil ? "Searches for the Topic" : "Opens its page")
+                }
+                if !tags.isEmpty {
+                    Text(tags.map { "#\($0.name)" }.joined(separator: "  "))
+                        .font(.label).foregroundStyle(Ink.inkMuted)
+                        .accessibilityLabel("Tags: \(tags.map(\.name).joined(separator: ", "))")
+                }
+            }
+        }
+    }
+
+    /// A Topic is a page of the Encyclopedia. One that has none yet is looked for.
+    private func open(_ topic: Topic) {
+        if let page = details.page(of: topic) {
+            go(.page(page))
+        } else {
+            dismiss()
+            Doorbell.shared.search = SearchAsk(
+                words: "", topic: SearchPlace(id: topic.id, name: topic.name))
+        }
+    }
+
+    private func link(_ link: ItemLink) -> some View {
+        let other = link.other(than: model.id)
+        return Button {
+            follow(other)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(link.words(from: model.id)).font(.meta).foregroundStyle(Ink.inkMuted)
+                Text(other.title ?? "Untitled").font(.rowTitle).foregroundStyle(Ink.ink)
+                Text(link.explanation).font(.label)
+                ForEach(link.passages, id: \.self) { passage in
+                    Text("“\(passage)”").font(.quote).foregroundStyle(Ink.inkMuted).lines(4)
+                }
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .disabled(dismissing.contains(link.id))
+        .swipeActions { dismissal(of: link).tint(Ink.inkMuted.color) }
+        .contextMenu { dismissal(of: link) }
+    }
+
+    /// Opens the other end: a page, an item, or the passage of an item it is about.
+    private func follow(_ end: LinkEnd) {
+        if end.type == .page {
+            go(.page(end.id))
+        } else if end.itemId == model.id {
+            if let highlight = model.highlights.first(where: { $0.id == end.id }) { reveal(highlight) }
+        } else {
+            go(.item(end.itemId ?? end.id, at: end.type == .highlight ? end.id : nil))
+        }
+    }
+
+    private func dismissal(of link: ItemLink) -> some View {
+        Button("Dismiss", systemImage: "xmark") { dismiss(link) }
+    }
+
+    private func dismiss(_ link: ItemLink) {
+        guard dismissing.insert(link.id).inserted else { return }
+        let place = details.links.firstIndex { $0.id == link.id } ?? 0
+        Task {
+            defer { dismissing.remove(link.id) }
+            do {
+                try await details.dismiss(link)
+                app.notice = Notice(words: "Link dismissed.") { [app, details] in
+                    Task {
+                        do { try await details.bringBack(link, at: place) } catch { app.say(error) }
+                    }
+                }
+            } catch { app.say(error) }
+        }
+    }
+
+    private func holding(_ item: Item, from held: Held) -> Binding<Bool> {
+        Binding {
+            held.isOn(item)
+        } set: { isOn in
+            do { try model.hold(from: held, isOn) } catch { app.say(error) }
+        }
+    }
+
+    // MARK: What was marked
 
     @ViewBuilder private var marks: some View {
         if model.highlights.isEmpty {

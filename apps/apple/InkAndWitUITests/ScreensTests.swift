@@ -252,6 +252,81 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    /// Brings something of the sheet on top into sight, which the sheet grows for first.
+    private func show(_ element: XCUIElement, in app: XCUIApplication) {
+        let sheet = app.collectionViews.firstMatch
+        for _ in 0..<10 where !(element.exists && element.isHittable) { sheet.swipeUp(velocity: .slow) }
+    }
+
+    func testDetailsLeadOn() {
+        for dark in [false, true] {
+            let app = open(["-item", "a1"], dark: dark)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            app.buttons["Details"].tap()
+            XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
+            let tags = text(app, "#scaling")
+            show(tags, in: app)
+            XCTAssert(tags.exists, "no tags")
+            picture("details-topics", dark: dark)
+            let link = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'why every agent needs an undo button'")
+            ).firstMatch
+            show(link, in: app)
+            XCTAssert(link.exists, "no links")
+            sleep(1)
+            picture("details-links", dark: dark)
+            let process = app.switches["Do not process"].firstMatch
+            show(process, in: app)
+            XCTAssert(process.exists, "no switches")
+            sleep(1)
+            picture("details-settings", dark: dark)
+            app.terminate()
+        }
+
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["Details"].tap()
+        let link = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'why every agent needs an undo button'")
+        ).firstMatch
+        XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
+        show(link, in: app)
+        link.swipeLeft()
+        let dismiss = app.buttons["Dismiss"].firstMatch
+        if dismiss.waitForExistence(timeout: 5) { dismiss.tap() }
+        XCTAssert(text(app, "Link dismissed.").waitForExistence(timeout: 15))
+        XCTAssert(link.waitForNonExistence(timeout: 15))
+        let topic = app.buttons["AI agents"].firstMatch
+        for _ in 0..<10 where !(topic.exists && topic.isHittable) {
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        }
+        topic.tap()
+        // A page has Comment in its bar, and an article has not.
+        XCTAssert(app.buttons["Comment"].waitForExistence(timeout: 30), "the Topic's page did not open")
+    }
+
+    func testAPageIsReportedAndNoLongerShared() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["More"].tap()
+        app.buttons["Report a problem…"].tap()
+        let send = app.buttons["Share with the admin"]
+        XCTAssert(send.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("report", dark: false)
+        send.tap()
+        XCTAssert(text(app, "Shared with the admin for 30 days.").waitForExistence(timeout: 15))
+        app.buttons["Details"].tap()
+        XCTAssert(text(app, "The admin has not opened it yet.").waitForExistence(timeout: 15))
+        picture("details-shared", dark: false)
+        app.buttons["Close"].tap()
+        app.buttons["More"].tap()
+        let stop = app.buttons["Stop sharing with the admin"]
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        XCTAssert(text(app, "No longer shared with the admin.").waitForExistence(timeout: 15))
+    }
+
     /// Over the account sheet, which is itself over the app.
     func testAPublicPageOpensInsideTheApp() {
         let app = open(["-more", "membership"])

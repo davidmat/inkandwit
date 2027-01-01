@@ -47,6 +47,8 @@ export const ROOTS = [
   "ItemHighlights",
   "ItemList",
   "ItemMedia",
+  "ItemReportState",
+  "LinkList",
   "Me",
   "Membership",
   "MembershipCard",

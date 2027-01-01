@@ -5,6 +5,8 @@ import Foundation
 /// gave it one (`Edit.newID`).
 nonisolated enum Edit: Codable, Equatable, Sendable {
     case move(item: String, shelf: Shelf)
+    /// What the member keeps an item from (decision 1430).
+    case hold(item: String, from: Held, isOn: Bool)
     case delete(item: String)
     case restore(item: String)
     case opened(item: String)
@@ -33,7 +35,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// The item, the entry or the draft it is about; none for a change to many.
     var item: String {
         switch self {
-        case .move(let item, _), .delete(let item), .restore(let item), .opened(let item),
+        case .move(let item, _), .hold(let item, _, _), .delete(let item), .restore(let item), .opened(let item),
             .place(let item, _, _, _), .playing(let item, _, _), .heard(let item, _, _, _),
             .highlight(_, let item, _), .capture(_, let item, _), .removeHighlight(_, let item),
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
@@ -53,14 +55,16 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
 
     /// Reading by itself: the member would miss nothing of it, so signing out does not ask about it.
     var isReading: Bool {
-        if case .draft = self { return false }
-        return replaces != nil
+        switch self {
+        case .draft, .hold: false
+        default: replaces != nil
+        }
     }
 
     /// Whether Up next can be another after it.
     var isOnLibrary: Bool {
         switch self {
-        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .draft: false
+        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .draft, .hold: false
         default: true
         }
     }
@@ -68,6 +72,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// The kind of which an item needs only the last to be sent.
     var replaces: String? {
         switch self {
+        case .hold(_, let held, _): "hold \(held.rawValue)"
         case .opened: "opened"
         case .place, .playing: "place"
         case .heard(_, let src, _, _): "heard \(src)"
@@ -107,10 +112,44 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .delete: "Could not delete an item."
         case .restore: "Could not bring back an item."
         case .move: "Could not move an item."
+        case .hold(_, let held, _): "Could not change “\(held.words)” of an item."
         case .opened, .place, .playing, .heard: "Could not save where you were."
         case .readEntry, .readEntries: "Could not save what you read."
         case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
         case .draft(_, let title, _, _, _): "Could not save your draft “\(start(title))”."
+        }
+    }
+}
+
+/// What an item can be kept from, by the names the API has for it.
+nonisolated enum Held: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// From the Publicist (decision 50).
+    case publication = "notForPublication"
+    /// From every model (decision 33).
+    case processing = "doNotProcess"
+
+    var id: Self { self }
+
+    var words: String {
+        switch self {
+        case .publication: "Not for publication"
+        case .processing: "Do not process"
+        }
+    }
+
+    /// What it does, which the words alone do not say.
+    var meaning: String {
+        switch self {
+        case .publication: "The Publicist never uses it in a pitch or a draft."
+        case .processing:
+            "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too."
+        }
+    }
+
+    func isOn(_ item: Item) -> Bool {
+        switch self {
+        case .publication: item.notForPublication
+        case .processing: item.doNotProcess
         }
     }
 }
@@ -169,6 +208,10 @@ extension API {
                 try await send(
                     "PUT", ["items", item, "shelf"], body: ["shelf": shelf.rawValue],
                     headers: headers))
+        case .hold(let item, let held, let isOn):
+            return .item(
+                try await send(
+                    "PATCH", ["items", item], body: [held.rawValue: isOn], headers: headers))
         case .delete(let item):
             do {
                 try await run("DELETE", ["items", item], headers: headers)

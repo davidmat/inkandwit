@@ -15,6 +15,9 @@ import type {
   ItemContent,
   ItemList,
   ItemMedia,
+  ItemReportState,
+  Link,
+  LinkList,
   OwnerMemoryList,
   Page,
   PageList,
@@ -240,6 +243,17 @@ const collections = Object.fromEntries(
   ]),
 );
 
+/** A page of the Encyclopedia that rests on the article, beside the post it is connected to. */
+const PAGE_LINK: Link = {
+  ...(F.LINKS[0] as Link),
+  id: "l2",
+  source: { type: "item", id: "a1", itemId: "a1", title: null, quote: "" },
+  target: { type: "page", id: F.PAGE.id, itemId: null, title: F.PAGE.title, quote: "" },
+  relation: { key: "supports", name: "supports" },
+  explanation: "The page takes its main claim from this article.",
+  evidence: { source: "", target: "" },
+};
+
 export const DEMO = {
   now: F.NOW,
   /** What is no JSON, in Base64. */
@@ -283,6 +297,9 @@ export const DEMO = {
     "/items/v1/media": media("v1", { kind: "youtube", videoId: "aqz-KE-bpKQ" }),
     "/items/rec1/media": media("rec1", { kind: "audio", src: "demo:recording" }),
     "/items/*/enrichment": F.ENRICHMENT,
+    "/items/*/links": { links: [] } satisfies LinkList,
+    "/items/a1/links": { links: [...F.LINKS, PAGE_LINK] } satisfies LinkList,
+    "/items/*/report": { report: null } satisfies ItemReportState,
     "/entries/*/content": F.entryContent("en1", "feed"),
     ...entryTexts,
     "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,

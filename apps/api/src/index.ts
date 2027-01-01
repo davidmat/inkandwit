@@ -1059,7 +1059,11 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
 api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).update(c.req.param("id"), body.data);
+  const item = await new Library(c.env.DB, c.var.userId).update(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 

@@ -737,6 +737,18 @@ nonisolated struct ItemMediaVisual: Codable, Hashable, Sendable {
     var error: String?
 }
 
+nonisolated struct ItemReport: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var note: String
+    var createdAt: Double
+    var until: Double
+    var openedAt: Double?
+}
+
+nonisolated struct ItemReportState: Codable, Hashable, Sendable {
+    var report: ItemReport?
+}
+
 nonisolated struct ItemStatus: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
 
@@ -775,6 +787,58 @@ nonisolated struct ItemType: RawRepresentable, Codable, Hashable, Sendable {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
+}
+
+nonisolated struct ItemLink: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var source: LinkEnd
+    var target: LinkEnd
+    var relation: LinkRelation
+    var explanation: String
+    var evidence: LinkEvidence
+    var confidence: Double
+    var decidedBy: String
+    var dismissed: Bool
+    var createdAt: Double
+}
+
+nonisolated struct LinkEnd: Codable, Hashable, Sendable, Identifiable {
+    var type: LinkEndType
+    var id: String
+    var itemId: String?
+    var title: String?
+    var quote: String
+}
+
+nonisolated struct LinkEndType: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let highlight = LinkEndType(rawValue: "highlight")
+    static let item = LinkEndType(rawValue: "item")
+    static let page = LinkEndType(rawValue: "page")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct LinkEvidence: Codable, Hashable, Sendable {
+    var source: String
+    var target: String
+}
+
+nonisolated struct LinkList: Codable, Hashable, Sendable {
+    var links: [ItemLink]
+}
+
+nonisolated struct LinkRelation: Codable, Hashable, Sendable {
+    var key: String
+    var name: String
 }
 
 nonisolated struct ListedCollection: Codable, Hashable, Sendable, Identifiable {

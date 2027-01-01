@@ -105,6 +105,8 @@ final class Kept {
                 DELETE FROM highlights WHERE item NOT IN (SELECT id FROM items);
                 DELETE FROM notes WHERE item <> '' AND item NOT IN (SELECT id FROM items);
                 DELETE FROM texts WHERE item NOT IN (SELECT id FROM items);
+                DELETE FROM lasts WHERE name LIKE 'links:%'
+                  AND substr(name, 7) NOT IN (SELECT id FROM items);
                 """)
             try sweepEntries()
             if try database.rows("SELECT COUNT(*) FROM queue", read: { $0.whole(0) }) == [0] {
@@ -478,6 +480,13 @@ final class Kept {
                 item.shelfChangedAt = made
                 item.shelfChangedBy = .owner
                 item.resurfaced = false
+            }
+        case .hold(let id, let held, let isOn):
+            try change(id) { item in
+                switch held {
+                case .publication: item.notForPublication = isOn
+                case .processing: item.doNotProcess = isOn
+                }
             }
         case .delete(let id):
             try database.run("UPDATE items SET deleted = 1 WHERE id = ?", .text(id))
@@ -893,11 +902,14 @@ final class Kept {
             try database.run(
                 "INSERT OR REPLACE INTO lasts (name, json, used) VALUES (?, ?, ?)",
                 .text(name), .data(try Self.json(thing)), .number(milliseconds()))
-            try database.run(
-                """
-                DELETE FROM lasts WHERE name IN (
-                  SELECT name FROM lasts WHERE name LIKE 'page:%' ORDER BY used DESC LIMIT -1 OFFSET ?)
-                """, .whole(Self.pages))
+            // Of the pages and of what items are connected to, those that were opened last stay.
+            for kind in ["page:%", "links:%"] where name.hasPrefix(kind.dropLast()) {
+                try database.run(
+                    """
+                    DELETE FROM lasts WHERE name IN (
+                      SELECT name FROM lasts WHERE name LIKE ? ORDER BY used DESC LIMIT -1 OFFSET ?)
+                    """, .text(kind), .whole(Self.pages))
+            }
         }
     }
 
