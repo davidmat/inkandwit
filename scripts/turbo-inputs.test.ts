@@ -96,11 +96,13 @@ function unfollowed(place: string, path: string, { globalDependencies, tasks }: 
   ];
   const others = followed(place);
   const directory = path.replace(/\/?$/, "/");
+  const glob = /[*{]/.test(path);
   return files.filter((file) => {
-    if (!(file === path || file.startsWith(directory) || matchesGlob(file, path))) return false;
+    if (!(file === path || file.startsWith(directory) || (glob && matchesGlob(file, path))))
+      return false;
     const owner = packageOf(file);
     if (owner && (owner === place || others.has(owner))) return false;
-    return !globs.some((glob) => matchesGlob(file, glob));
+    return !globs.some((named) => matchesGlob(file, named));
   });
 }
 
@@ -110,6 +112,13 @@ describe("what a pull request runs", () => {
   });
 
   it("follows every path one package writes to another part of the repository", () => {
+    // Many files read the same path, and each look goes over the whole repository.
+    const known = new Map<string, boolean>();
+    const lost = (place: string, path: string) => {
+      const key = `${place} ${path}`;
+      if (!known.has(key)) known.set(key, unfollowed(place, path, turbo).length > 0);
+      return known.get(key);
+    };
     const missing = files
       .filter((file) => /\.(ts|tsx|mts|mjs|js)$/.test(file) && !(file in NOT_READ))
       .filter((file) => !/^(corpus|feed-corpus|listing-corpus)\/|\/fixtures\//.test(file))
@@ -118,7 +127,7 @@ describe("what a pull request runs", () => {
         if (!place) return [];
         return readsOutside(file, readFileSync(join(ROOT, file), "utf8"))
           .filter((path) => !(path.endsWith("/") && BY_HAND.includes(place)))
-          .filter((path) => unfollowed(place, path, turbo).length > 0)
+          .filter((path) => lost(place, path))
           .map((path) => `${file} reads ${path}: name it in turbo.json`);
       });
     expect(missing).toEqual([]);
