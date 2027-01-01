@@ -35,6 +35,11 @@ describe("a form of the portal in a browser", () => {
       noticeInSight: true,
       marked: "solid",
     });
+    // The same address, typed or from a bookmark, did nothing and says nothing.
+    await page.goto("about:blank");
+    await page.goto(`${PORTAL}/members?done=paused#member-more-30`);
+    await page.getByRole("button", { name: "Resume: Member 30" }).waitFor();
+    expect(await page.getByText("The account is paused.").count()).toBe(0);
   });
 
   it("keeps a long answer when it is refused, and when the session ended (#741)", async () => {

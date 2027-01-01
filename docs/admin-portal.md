@@ -238,7 +238,7 @@ The contract between the two Workers is `AdminApi` in `packages/schema/src/porta
 
 What every form does is settled in one place each:
 
-- **After a change** the route redirects with `doneAt` (`done.ts`): the address names what was done by a name of the list `DONE` and the fragment names the row or card it was done to. `Layout` says it once, with `role="status"`, and the stylesheet keeps it in sight and marks the place (`:target`). No words of a person go into an address. `test/forms.test.ts` fails when a name of the list is never used.
+- **After a change** the route redirects with `doneAt` (`done.ts`): the address names what was done by a name of the list `DONE` and the fragment names the row or card it was done to. `Layout` says it once, with `role="status"`, and the stylesheet keeps it in sight and marks the place (`:target`). A link from elsewhere or a typed address with such a name says nothing (`Sec-Fetch-Site`). No words of a person go into an address. `test/forms.test.ts` fails when a name of the list is never used.
 - **A refusal** has a kind (`RefusalKind`: `missing`, `refused`, `taken` or `away`), which `statusOf` (`route.tsx`) alone turns into 404, 400, 409 or 503. The page is drawn again with what was typed (`typedIn`), so a new field takes its value from there first, and needs its words in `FIELD_WORDS` (`written.tsx`) for the page after an ended session.
 - **A number** is read with `amount`, for which an empty field is no number.
 - **An error, or an address with no page**, is a page of the portal. The error's words never say that nothing was changed: a change can have gone through before it.

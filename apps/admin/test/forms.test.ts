@@ -97,6 +97,17 @@ describe("after a change", () => {
       expect(html, query).not.toContain("hacked");
     }
   });
+
+  it("says nothing for a link from elsewhere or a typed address, which did not do it", async () => {
+    const portal = await signedIn();
+    const told = async (from: string) =>
+      (await (await portal.get("/members?done=removed", { "Sec-Fetch-Site": from })).text())
+        // The notice, and not the words of a member's row.
+        .includes("The account is closed. It is deleted for good");
+    expect(await told("same-origin")).toBe(true);
+    for (const from of ["none", "same-site", "cross-site"])
+      expect(await told(from), from).toBe(false);
+  });
 });
 
 /** A refused form of each that has a field to type in, and what must still be in it. */
