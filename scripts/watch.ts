@@ -207,9 +207,16 @@ export function packages(audit: string): { alerts: Alert[]; unknown: string[] } 
     const id = String(github_advisory_id);
     const name = String(module_name);
     if (severity !== "high" && severity !== "critical") continue;
-    // Names of the registry's own, and nothing else it says.
-    if (!/^GHSA(-[0-9a-z]{4}){3}$/.test(id) || !/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(name))
+    // Names of the registry's own, and nothing else it says: one that is not such a name is told too,
+    // without it.
+    if (!/^GHSA(-[0-9a-z]{4}){3}$/.test(id) || !/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(name)) {
+      alerts.set("unnamed", {
+        key: "package/unnamed",
+        title: "A package has a known vulnerability",
+        body: "The registry named it in a form the Watch does not know. `pnpm audit --prod` says which package and version.",
+      });
       continue;
+    }
     alerts.set(id, {
       key: `package/${id}`,
       title: `A package has a known vulnerability: ${name}`,

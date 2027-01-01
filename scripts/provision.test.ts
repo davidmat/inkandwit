@@ -234,8 +234,18 @@ describe("keepWhatIsLive (decision 1537)", () => {
   it("lets through what is meant, what is new and what is lost", async () => {
     const changed = config.replaceAll(/"(library-staging-(?:weur|snapshots))"/g, '"$1-2"');
     const moves = { "library-staging-weur-2": { from: "library-staging-weur", location: "weur" } };
-    const replaced = { "library-staging-snapshots-2": "9999" };
+    const replaced = {
+      "library-staging-snapshots-2": { from: "library-staging-snapshots", decision: 9999 },
+    };
     await keepWhatIsLive(account(live, names), changed, "staging", replaced, moves);
+    // An entry that is left behind lets no other resource go.
+    await expect(
+      keepWhatIsLive(account(live, { one: "another" }), changed, "staging", replaced, moves),
+    ).rejects.toThrow("uses another as DB");
+    const elsewhere = live.map((b) => (b.bucket_name ? { ...b, bucket_name: "another" } : b));
+    await expect(
+      keepWhatIsLive(account(elsewhere, names), changed, "staging", replaced, moves),
+    ).rejects.toThrow("uses another as SNAPSHOTS");
     // A first deploy, a binding the live Worker does not have yet, and a database that is gone.
     await keepWhatIsLive(account(404), changed, "staging");
     await keepWhatIsLive(account([]), changed, "staging");

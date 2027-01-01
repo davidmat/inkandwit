@@ -230,10 +230,11 @@ const COPY_ATTEMPTS = 3;
 
 /**
  * A new name for a bucket, an index, a queue or a KV namespace that a live Worker already has under
- * another: the new name, and the decision that says what becomes of what the old one holds. A
- * database that moves goes in `MOVES` instead, which copies it.
+ * another: the new name, the old one it takes the place of, and the decision that says what becomes of
+ * what the old one holds. A database that moves goes in `MOVES` instead, which copies it.
  */
-export const REPLACED: Record<string, string> = {};
+type Replaced = Record<string, { from: string; decision: number }>;
+export const REPLACED: Replaced = {};
 
 /**
  * Stops a deploy that would give a live Worker another resource than the one it uses (decision
@@ -246,7 +247,7 @@ export async function keepWhatIsLive(
   api: Api,
   configText: string,
   environment: string,
-  replaced: Record<string, string> = REPLACED,
+  replaced: Replaced = REPLACED,
   moves: Moves = MOVES,
 ): Promise<void> {
   const env = (parse(configText) as { env?: Record<string, EnvConfig> }).env?.[environment];
@@ -269,9 +270,11 @@ export async function keepWhatIsLive(
   ] as [string, string, string][];
   for (const [type, binding, name] of wanted) {
     const held = bindings.find((b) => b.type === type && b.name === binding);
-    if (!held || name in replaced || (type === "d1" && name in moves)) continue;
+    if (!held) continue;
     const now = await nameOf(api, held);
-    if (now !== null && now !== name)
+    // An entry lets its own old name go and no other, so one left behind excuses nothing later.
+    const meant = (type === "d1" ? moves : replaced)[name]?.from;
+    if (now !== null && now !== name && now !== meant)
       throw new Error(
         `${worker} uses ${now} as ${binding}, and its configuration names ${name}: a deploy would leave what is in ${now} behind. ` +
           `Put the name back, or say that it is meant: a database in MOVES (scripts/move-database.ts), anything else in REPLACED (scripts/provision.ts).`,

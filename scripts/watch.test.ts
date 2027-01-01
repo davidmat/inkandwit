@@ -153,8 +153,9 @@ describe("the packages", () => {
     expect(alerts.map(({ key, title }) => `${key} ${title}`)).toEqual([
       "package/GHSA-aaaa-bbbb-cccc A package has a known vulnerability: hono",
       "package/GHSA-aaaa-bbbb-dddd A package has a known vulnerability: @scope/name",
+      "package/unnamed A package has a known vulnerability",
     ]);
-    expect(JSON.stringify(alerts)).not.toContain("words of the registry");
+    expect(JSON.stringify(alerts)).not.toMatch(/words of the registry|<b>|elsewhere/);
   });
 
   it("are well when the audit finds nothing, and not known when it did not answer", () => {
