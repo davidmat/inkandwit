@@ -24,8 +24,13 @@ import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { citationsIn, figuresIn, sentencesOf, withoutSources } from "../src/encyclopedia/text";
 import { Library } from "../src/library";
 import { fetchImage, regionText, transcriptAround } from "../src/media-captures";
-import type { StageDeps } from "../src/pipeline";
-import { call, createUser, drainQueue, noFetch, resetModels } from "./helpers";
+import {
+  MAX_ATTEMPTS,
+  recoverStalledJobs,
+  STALLED_AFTER_MS,
+  type StageDeps,
+} from "../src/pipeline";
+import { call, createUser, drainQueue, noFetch, resetModels, testEnv } from "./helpers";
 import { clearQueue, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
 
@@ -445,6 +450,75 @@ describe("capturing a moment in a video", () => {
     });
     expect((await call(`/highlights/${highlight.id}/media`, { cookie })).status).toBe(404);
     // The description is searched like the transcript.
+    const found = await search(cookie, "backpressure");
+    expect(found.results.some((r) => r.id === highlight.id)).toBe(true);
+  });
+
+  it("waits while the account rests, and is described once it does not (#1129)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await videoItem(userId);
+    await env.DB.prepare("UPDATE users SET monthly_budget_micro_eur = 0 WHERE id = ?")
+      .bind(userId)
+      .run();
+    await capture(cookie, itemId, { kind: "video_moment", at: 45 });
+    await drainQueue();
+    const state = async () =>
+      (await listed(cookie, itemId)).highlights[0]?.capture?.descriptionStatus;
+    const old = () =>
+      env.DB.prepare("UPDATE jobs SET updated_at = ? WHERE user_id = ?")
+        .bind(Date.now() - STALLED_AFTER_MS - 1000, userId)
+        .run();
+    expect(await state()).toBe("pending");
+    // However many sweeps find it waiting, none of them counts.
+    for (let i = 0; i < MAX_ATTEMPTS + 1; i++) {
+      await old();
+      await recoverStalledJobs(testEnv);
+      await drainQueue();
+    }
+    expect(gateway.callsFor("watch")).toEqual([]);
+    const job = await env.DB.prepare(
+      "SELECT status, attempts FROM jobs WHERE user_id = ? AND stage = 'connect'",
+    )
+      .bind(userId)
+      .first();
+    expect(job).toEqual({ status: "queued", attempts: 0 });
+    await env.DB.prepare("UPDATE users SET monthly_budget_micro_eur = 10000000 WHERE id = ?")
+      .bind(userId)
+      .run();
+    await old();
+    await recoverStalledJobs(testEnv);
+    await drainQueue();
+    expect(await state()).toBe("done");
+  });
+
+  it("is tried again after a failed call, and can be asked for again (#1129)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await videoItem(userId);
+    const { highlight } = HighlightCreated.parse(
+      (await capture(cookie, itemId, { kind: "video_moment", at: 45 })).body,
+    );
+    const down: StageDeps = {
+      ...noFetch,
+      runner: () => async (model, body, workload) => {
+        if (workload === "watch") throw new Error("the video model is down");
+        return gateway.runner(model, body, workload);
+      },
+    };
+    const now = async () => (await listed(cookie, itemId)).highlights[0]?.capture;
+    const ask = (who = cookie) =>
+      call(`/highlights/${highlight.id}/describe`, { method: "POST", cookie: who });
+    expect((await drainQueue(down)).map((o) => o.result)).toEqual(["retry"]);
+    expect((await now())?.descriptionStatus).toBe("pending");
+    await testEnv.INGEST.send({ stage: "connect", userId, itemId, highlightId: highlight.id });
+    expect((await drainQueue(down, MAX_ATTEMPTS)).map((o) => o.result)).toEqual(["ack"]);
+    expect((await now())?.descriptionStatus).toBe("failed");
+
+    expect((await ask((await createUser()).cookie)).status).toBe(404);
+    expect((await ask()).status).toBe(202);
+    expect((await now())?.descriptionStatus).toBe("pending");
+    await drainQueue();
+    expect(await now()).toMatchObject({ descriptionStatus: "done", description: gateway.moment });
+    expect((await ask()).status).toBe(409);
     const found = await search(cookie, "backpressure");
     expect(found.results.some((r) => r.id === highlight.id)).toBe(true);
   });

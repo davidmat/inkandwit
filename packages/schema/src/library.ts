@@ -148,6 +148,8 @@ export const MediaPlayer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("youtube"), videoId: z.string() }),
   /** An audio or video file, played from `src` (the API's copy, or the original address). */
   z.object({ kind: z.enum(["audio", "video"]), src: z.string() }),
+  /** A video on Vimeo, by the address of its page, played in Vimeo's embedded player. */
+  z.object({ kind: z.literal("vimeo"), src: z.string() }),
 ]);
 export type MediaPlayer = z.infer<typeof MediaPlayer>;
 
@@ -198,6 +200,11 @@ export const ItemMedia = z.object({
      */
     partial: z.boolean(),
     error: z.string().nullable(),
+    /**
+     * False when nothing of the item can be heard or read for one: no captions, no file, a player
+     * of another site's. Then none is tried, and none is offered (decision 1894).
+     */
+    possible: z.boolean().optional(),
   }),
   visual: z.object({
     status: MediaStageStatus,

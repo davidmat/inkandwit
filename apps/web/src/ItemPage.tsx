@@ -1086,6 +1086,15 @@ export function ItemPage({
   };
 
   /** What a capture shows: its image, its description, and the text that goes with it. */
+  const describeAgain = async (id: string) => {
+    try {
+      await api.describeCapture(id);
+      setHighlights((await api.listHighlights(itemId)).highlights);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const captureView = (h: Highlight) => {
     const c = h.capture;
     if (!c) return null;
@@ -1105,11 +1114,16 @@ export function ItemPage({
             (c.descriptionStatus === "pending"
               ? "Describing…"
               : c.descriptionStatus === "skipped"
-                ? item?.doNotProcess || !videoInText(h)
+                ? item?.doNotProcess || h.kind !== "video_moment"
                   ? "Not described: this item is never sent to a model."
                   : "Not described: the app cannot see this video."
                 : "No description could be made.")}
         </p>
+        {c.descriptionStatus === "failed" && !item?.doNotProcess ? (
+          <button type="button" className="small" onClick={() => void describeAgain(h.id)}>
+            Describe again
+          </button>
+        ) : null}
         {h.quote ? (
           <blockquote style={{ whiteSpace: "pre-wrap", margin: 0 }}>{h.quote}</blockquote>
         ) : null}

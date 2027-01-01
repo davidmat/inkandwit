@@ -76,6 +76,7 @@ export const COSTLY: readonly (readonly [method: string, path: string])[] = [
   ["POST", "/items/:id/enrich"],
   ["POST", "/items/:id/highlights"],
   ["POST", "/items/:id/captures"],
+  ["POST", "/highlights/:id/describe"],
   ["POST", "/notes"],
   ["PATCH", "/notes/:id"],
   ["POST", "/pages/:id/comments"],

@@ -17,8 +17,9 @@ const bodyTranscripts = (id: string): BlockTranscript[] =>
     : [];
 
 export const readerDemo: ReaderApi = {
-  media: (id) =>
-    data(
+  media: (id) => {
+    if (id === F.SILENT_ITEM.id) return ok(F.SILENT_MEDIA);
+    return data(
       {
         itemId: id,
         player: { kind: "youtube", videoId: "durable-vid1" },
@@ -42,13 +43,15 @@ export const readerDemo: ReaderApi = {
         visual: { status: "none", scenes: [], partial: false, error: null },
         body: [],
       },
-    ),
+    );
+  },
   requestTranscript: () => ok(undefined),
   requestBlockTranscript: (_, src) => {
     asked.add(src);
     return ok(undefined);
   },
   requestVisualPass: () => ok(undefined),
+  describeCapture: () => ok(undefined),
   layout: () => ok({ pages: [] }),
   file: () => fail(),
   itemReport: (id) => ok(shares.get(id) ?? null),

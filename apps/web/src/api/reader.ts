@@ -35,6 +35,8 @@ export interface ReaderApi {
   requestBlockTranscript(id: string, src: string): Promise<void>;
   /** Asks for the visual pass over a video. */
   requestVisualPass(id: string): Promise<void>;
+  /** Asks again for the description of a capture that could not be made. */
+  describeCapture(highlightId: string): Promise<void>;
   /** Where a PDF's text is on its pages. */
   layout(id: string): Promise<PdfLayout>;
   /** An item's stored file (a PDF's original). */
@@ -95,6 +97,9 @@ export const readerApi = ({ client, id, ask, baseUrl }: Core): ReaderApi => ({
   },
   async requestVisualPass(itemId) {
     await unwrap(client.POST("/items/{id}/visual-pass", id(itemId)));
+  },
+  async describeCapture(highlightId) {
+    await unwrap(client.POST("/highlights/{id}/describe", id(highlightId)));
   },
   async layout(itemId) {
     return PdfLayout.parse(await unwrap(client.GET("/items/{id}/layout", id(itemId))));

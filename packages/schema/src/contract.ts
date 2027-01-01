@@ -697,6 +697,14 @@ export const CONTRACT: Operation[] = [
     response: "binary",
   }),
   op({
+    id: "describeCapture",
+    method: "post",
+    path: "/highlights/{id}/describe",
+    summary: "Makes the description of a capture again, when it could not be made",
+    status: 202,
+    response: null,
+  }),
+  op({
     id: "deleteHighlight",
     method: "delete",
     path: "/highlights/{id}",

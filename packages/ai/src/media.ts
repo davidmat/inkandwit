@@ -157,23 +157,40 @@ function cleanCues(cues: Cue[]): Cue[] {
     .sort((a, b) => a.start - b.start);
 }
 
-/** A transcript of a public YouTube video from the video model. */
+/**
+ * A stretch's times as the whole video's. The model gives them from the start of the stretch or
+ * from the start of the video, whatever it was asked for; a stretch is never longer than what comes
+ * before it, so times from its own start are all before it.
+ */
+function inVideo(cues: Cue[], clip?: { start: number; end: number }): Cue[] {
+  const middle = cues[Math.floor(cues.length / 2)];
+  if (!clip || !middle || middle.start >= clip.start) return cues;
+  return cues.map((cue) => ({
+    ...cue,
+    start: cue.start + clip.start,
+    end: cue.end + clip.start,
+  }));
+}
+
+/** A transcript of a public YouTube video, or of one stretch of it, from the video model. */
 export async function watchTranscript(
   models: Models,
   videoUrl: string,
   priority: Priority,
+  clip?: { start: number; end: number },
 ): Promise<{ cues: Cue[]; language: string | null; partial: boolean }> {
   const read = readTimedReply(
     await models.watch(videoUrl, TRANSCRIPT_PROMPT, priority, {
       json: true,
       low: true,
       maxTokens: 60_000,
+      ...(clip ? { clip } : {}),
     }),
     "segments",
   );
   const reply = TranscriptReply.parse({ language: read.language, segments: read.pieces });
   const language = reply.language && reply.language !== "und" ? reply.language : null;
-  const cues = cleanCues(reply.segments);
+  const cues = inVideo(cleanCues(reply.segments), clip);
   // A broken reply with no usable segment is a failure, not an empty transcript.
   if (read.partial && !cues.length)
     throw new Error("the video model's reply held no readable segments");

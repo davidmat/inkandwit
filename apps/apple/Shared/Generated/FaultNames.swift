@@ -150,6 +150,7 @@ extension Fault {
         "POST /entries/{id}/read",
         "POST /entries/{id}/save",
         "POST /extension/sessions",
+        "POST /highlights/{id}/describe",
         "POST /invite-requests",
         "POST /invites",
         "POST /items",

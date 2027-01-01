@@ -18,6 +18,7 @@ import {
   parseMarkup,
 } from "./drawing";
 import { framedPost } from "./embeds";
+import { bestFile } from "./files";
 
 /**
  * Sites whose frames are kept as a card with a name and a link: Spotify, SoundCloud, Apple
@@ -76,28 +77,13 @@ function webAddress(value: string | undefined, base: string | undefined): string
   }
 }
 
-/** An HLS playlist: some browsers play it by themselves, and every one plays a file. */
-function isPlaylist({ src, type }: { src: string; type: string }): boolean {
-  return /mpegurl/i.test(type) || /\.m3u8(?:[?#]|$)/i.test(src);
-}
-
-/** What plays nowhere without a script of the page's (`blob:`, DASH), or not at all (Flash). */
-function needsScript({ src, type }: { src: string; type: string }): boolean {
-  return (
-    /^(?:blob|data|about):/i.test(src) ||
-    /dash\+xml|x-flv/i.test(type) ||
-    /\.(?:mpd|flv)(?:[?#]|$)/i.test(src)
-  );
-}
-
-/** The first file of a `<video>` or an `<audio>` a browser can play, else its first playlist. */
-function fileAddress(el: Element): string {
+/** The file of a `<video>` or an `<audio>` that plays on every device, else one a browser can play. */
+export function fileAddress(el: Element): string {
   const own = attribute(el, "src", "data-src");
   const found = own ? [{ src: own, type: "" }] : [];
   for (const source of Array.from(el.querySelectorAll("source")))
     found.push({ src: attribute(source, "src", "data-src"), type: attribute(source, "type") });
-  const playable = found.filter((file) => file.src && !needsScript(file));
-  return (playable.find((file) => !isPlaylist(file)) ?? playable[0])?.src ?? wikiFile(el);
+  return bestFile(found) ?? wikiFile(el);
 }
 
 /**

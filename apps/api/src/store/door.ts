@@ -152,6 +152,7 @@ export const IN_STORE = [
   "POST /items/:id/transcript",
   "POST /items/:id/visual-pass",
   "POST /items/:id/captures",
+  "POST /highlights/:id/describe",
   "POST /cards/:id/act",
   "POST /chat/:id/page",
   "POST /links/check",

@@ -31,7 +31,14 @@ export {
   type PdfViewOptions,
 } from "./pdf-view";
 export { isLong, type LongRecording, type MediaTime } from "./played";
-export { FRAME_REFERRER, hearPlayer } from "./players";
+export {
+  FRAME_REFERRER,
+  frameSays,
+  hearPlayer,
+  playFrameFrom,
+  safeMediaSrc,
+  vimeoFrame,
+} from "./players";
 export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
 export {
   formatTime,

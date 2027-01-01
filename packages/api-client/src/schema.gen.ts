@@ -861,6 +861,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/highlights/{id}/describe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes the description of a capture again, when it could not be made */
+        post: operations["describeCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/highlights/{id}": {
         parameters: {
             query?: never;
@@ -3368,6 +3385,7 @@ export interface components {
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
                 partial: boolean;
                 error: string | null;
+                possible?: boolean;
             };
             visual: {
                 status: components["schemas"]["MediaStageStatus"];
@@ -3572,6 +3590,10 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "audio" | "video";
+            src: string;
+        } | {
+            /** @constant */
+            kind: "vimeo";
             src: string;
         };
         /** @enum {string} */
@@ -6240,6 +6262,35 @@ export interface operations {
                 content: {
                     "application/octet-stream": string;
                 };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    describeCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request failed; `error` says why. */
             default: {

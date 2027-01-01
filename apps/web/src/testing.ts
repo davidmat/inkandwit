@@ -66,6 +66,7 @@ export function emptyApi(): Api {
     requestTranscript: vi.fn(async () => {}),
     requestBlockTranscript: vi.fn(async () => {}),
     requestVisualPass: vi.fn(async () => {}),
+    describeCapture: vi.fn(async () => {}),
     layout: fail("layout"),
     file: fail("file"),
     listItems: vi.fn(async () => ({ items: [], next: null })),

@@ -1,6 +1,5 @@
 /** The extract stage: an item's text is read out of its snapshot. */
 import { type Models, REPAIR_MAX_TOKENS, REPAIR_PROMPT } from "@library/ai";
-import { findMedia } from "@library/extractor/documents";
 import {
   blockedText,
   botWall,
@@ -18,6 +17,7 @@ import { extractFile, titleFromName } from "../documents";
 import type { Library } from "../library";
 import { StageSkipped } from "../media";
 import { blockedMessage } from "../page-fetch";
+import { canBeHeard, pageMedia } from "../page-media";
 import { textBlocks } from "../periodicals";
 import { dropFetched, workedOnce } from "../shared-work";
 import { enrichWhenHeard, queueBodyWork, sendTranscribe } from "./send";
@@ -104,7 +104,8 @@ export async function extractStage(
   const blocked = blockedText(contentText(result.blocks));
   if (blocked) throw await refused(blocked);
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
-  const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
+  const media = await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot, html);
+  const type = result.type ?? (item.type === "article" ? (media?.kind ?? null) : null);
   const { enrich } = await library.recordContent(item.id, {
     blocks: result.blocks,
     extractor: result.extractor,
@@ -120,7 +121,9 @@ export async function extractStage(
   const final = type ?? item.type;
   // A thread's linked articles become items of their own (decision 14).
   if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
-  if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
+  // One that plays nothing the app can hear has no transcript to wait for (decision 1894).
+  if ((final === "video" || final === "audio") && canBeHeard(item, snapshot, media, result.blocks))
+    await sendTranscribe(env, library, item.id);
   await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);
 }
@@ -135,9 +138,19 @@ async function afterExtract(env: Env, library: Library, itemId: string): Promise
   const item = await library.getItem(itemId);
   if (!item) return;
   if (item.type === "video" || item.type === "audio") {
-    if ((await library.jobStatus(itemId, "transcribe")) === null)
+    const snapshot = await library.getSnapshot(itemId);
+    const heard =
+      snapshot &&
+      canBeHeard(
+        item,
+        snapshot,
+        await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot),
+        (await library.getContent(itemId))?.blocks,
+      );
+    if (heard && (await library.jobStatus(itemId, "transcribe")) === null)
       await sendTranscribe(env, library, itemId);
     await queueBodyWork(env, library, itemId);
+    if (!heard) await enrichWhenHeard(env, library, itemId);
     return;
   }
   await queueBodyWork(env, library, itemId);

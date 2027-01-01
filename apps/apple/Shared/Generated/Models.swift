@@ -764,6 +764,7 @@ nonisolated struct ItemMediaTranscript: Codable, Hashable, Sendable {
     var source: String?
     var partial: Bool
     var error: String?
+    var possible: Bool?
 }
 
 nonisolated struct ItemMediaVisual: Codable, Hashable, Sendable {
