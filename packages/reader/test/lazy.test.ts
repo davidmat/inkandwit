@@ -1,4 +1,6 @@
 /** Code and formulas whose library comes after the text (#896). */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Block } from "@library/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rangeBetween, select } from "./helpers";
@@ -21,6 +23,20 @@ async function page() {
 }
 const katex = async () => (await import("katex")).default;
 const hljs = async () => (await import("highlight.js/lib/common")).default;
+
+describe("the package's own files", () => {
+  it("name the two libraries only in the two that load them", () => {
+    const at = join(import.meta.dirname, "../src");
+    const naming = readdirSync(at)
+      .filter((name) => name.endsWith(".ts"))
+      .filter((name) =>
+        /(?:from|import)\s*\(?\s*["'](?:katex|highlight\.js)/.test(
+          readFileSync(join(at, name), "utf8"),
+        ),
+      );
+    expect(naming.sort()).toEqual(["lazy.ts", "painted.ts"]);
+  });
+});
 
 describe("a text whose painters come later", () => {
   it("is plain at first, then painted, with its highlights and its selection as they were", async () => {

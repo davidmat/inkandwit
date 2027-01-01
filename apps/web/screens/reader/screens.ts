@@ -222,6 +222,9 @@ export const readerTitles: Title[] = [
   ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
+  ["/items/p1", "Attention is all you need · Library · Ink & Wit"],
+  ["/items/e1", "A Pattern Language · Library · Ink & Wit"],
+  ["/items/q1", "Saving a page from a slow site · Library · Ink & Wit"],
   // No title was found for it: the reader's heading is the site's name.
   ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
   [

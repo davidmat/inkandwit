@@ -961,11 +961,7 @@ export function ItemPage({
       )}
 
       {capturingRegion && (
-        <p
-          role="status"
-          className="floating"
-          style={{ bottom: "1.5rem", padding: "0.5rem 0.9rem" }}
-        >
+        <p role="status" className="floating region-help">
           {phone
             ? "Drag a rectangle on a page, or press two of its corners."
             : "Drag a rectangle on a page, or press two of its corners. With the keyboard, the arrows move a frame, Shift and the arrows size it, and Enter captures it. Esc cancels."}

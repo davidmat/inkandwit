@@ -19,13 +19,13 @@ export async function pdfRenderer(data: ArrayBuffer): Promise<PageRenderer> {
   const files = new URL(pdfFilesAt(pdfjs.version), location.origin).href;
   const task = pdfjs.getDocument({
     data: new Uint8Array(data),
-    // The app's policy lets no WebAssembly run, so PDF.js takes the decoders written as plain
-    // script, from the same folder.
+    // The app's policy lets no WebAssembly run, so PDF.js is told to take the decoders written as
+    // plain script, from the same folder.
+    useWasm: false,
     wasmUrl: `${files}/wasm/`,
     cMapUrl: `${files}/cmaps/`,
     cMapPacked: true,
     standardFontDataUrl: `${files}/standard_fonts/`,
-    iccUrl: `${files}/iccs/`,
   });
   const pdf = await task.promise;
   const render: PageRenderer = async (index, canvas, width) => {

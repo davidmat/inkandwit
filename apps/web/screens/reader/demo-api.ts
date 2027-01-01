@@ -3,8 +3,8 @@
 import { type BlockTranscript, type ItemReport, REPORT_DAYS } from "@library/schema";
 import type { ReaderApi } from "../../src/api/reader.ts";
 import * as F from "../fixtures.ts";
-import { PAPER, PAPER_FILE, PAPER_HIGHLIGHTS, PAPER_LAYOUT, PAPER_NOTES } from "./paper.ts";
 import { data, fail, found, never, ok, state } from "../state.ts";
+import { PAPER, PAPER_FILE, PAPER_HIGHLIGHTS, PAPER_LAYOUT, PAPER_NOTES } from "./paper.ts";
 
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
 const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
@@ -77,7 +77,18 @@ export const readerDemo: ReaderApi = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : id === "p1" ? PAPER : F.ARTICLE,
+      blocks:
+        id === "v1"
+          ? F.VIDEO
+          : id === "mm1"
+            ? F.MIXED
+            : id === "mm2"
+              ? F.DRAWN
+              : id === "p1"
+                ? PAPER
+                : id === "e1"
+                  ? F.BOOK
+                  : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),

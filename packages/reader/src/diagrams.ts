@@ -122,6 +122,16 @@ function themeOf({ ground, fill, line, text, accent }: Colours) {
         [`cScaleLabel${i}`, text],
       ]).flat(),
     ),
+    rowOdd: ground,
+    rowEven: fill,
+    // The branches of a git graph, whose first colour is the middle of a mind map too: strong
+    // enough for a line, and light enough for the words on them.
+    ...Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [
+        [`git${i}`, mix(accent, ground, i % 2 ? 0.3 : 0.42)],
+        [`gitBranchLabel${i}`, text],
+      ]).flat(),
+    ),
   };
 }
 
