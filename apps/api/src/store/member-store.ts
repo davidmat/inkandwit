@@ -349,12 +349,15 @@ export class MemberStore extends DurableObject<Env> {
   }
 
   /**
-   * Empties the store for the mover (#560), before a copy begins and after one that failed. It
-   * asks the register for itself: a store whose library lives in it is never emptied this way.
-   * What it told the statistics is taken back, as when an account goes.
+   * Empties the store for the mover (#560), before a copy begins and after one that failed. A
+   * store whose library lives in it is never emptied this way, whoever says otherwise: it asks
+   * the register for itself, and then its own note (`holds`), because a register that was put
+   * back to an earlier moment says `shared` or `moving` of a library that is nowhere but here
+   * (decision 1500). What it told the statistics is taken back, as when an account goes.
    */
   async clear(member: string): Promise<boolean> {
-    if (!(await this.isOf(member)) || (await this.lives(member))) return false;
+    if (!(await this.isOf(member)) || (await this.lives(member)) || (await this.holds(member)))
+      return false;
     const given = standIns?.() ?? {};
     await untellStatistics(given.DB ?? this.env.DB, await this.ctx.storage.get<Told>(TOLD));
     await this.ctx.storage.deleteAlarm();
