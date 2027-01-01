@@ -403,12 +403,14 @@ export async function runStage(
   const object = await env.SNAPSHOTS.get(snapshot.key);
   if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
   if (/^text\/(plain|markdown)$/.test(snapshot.contentType)) {
+    // The name its server gave it is decoded already; its address is not.
+    const name = object.customMetadata?.name;
     const { enrich } = await library.recordContent(
       item.id,
       textContent(
         await object.text(),
         snapshot.contentType === "text/markdown",
-        titleFromName(object.customMetadata?.name ?? new URL(item.url).pathname),
+        titleFromName(name ?? new URL(item.url).pathname, !name),
       ),
     );
     await queueBodyWork(env, library, item.id);

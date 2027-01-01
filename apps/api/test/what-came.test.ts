@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import { Item, ItemContent, SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makePdf, samplePaper } from "../../../packages/extractor/test/make-pdf";
+import { titleFromName } from "../src/documents";
 import { fetchPage, handleBatch, type PipelineMessage, type StageDeps } from "../src/pipeline";
 import { useSharedWork } from "../src/shared-work";
 import { fileName, retryAfter, whatCame, withHead } from "../src/what-came";
@@ -125,6 +126,25 @@ describe("an item is what its address answers with (#1077)", () => {
     const headers = { "content-disposition": 'attachment; filename="Quiet_rooms.pdf"' };
     await drainQueue(site({ type: "application/octet-stream", headers, body }).deps);
     expect((await file.look()).item).toMatchObject({ type: "pdf", title: "Quiet rooms" });
+  });
+
+  it("takes a name the server gives a text file as it is, and decodes its address", async () => {
+    const named = await save("https://files.example.com/download?id=13");
+    const headers = { "content-disposition": 'attachment; filename="A%20B is 100%25.txt"' };
+    await drainQueue(site({ type: "text/plain", headers, body: "One line.\n" }).deps);
+    expect((await named.look()).item).toMatchObject({ status: "ready", title: "A%20B is 100%25" });
+
+    const bare = await save("https://files.example.com/quiet%20rooms.txt");
+    await drainQueue(site({ type: "text/plain", body: "One line.\n" }).deps);
+    expect((await bare.look()).item).toMatchObject({ status: "ready", title: "quiet rooms" });
+  });
+
+  it("takes an ending off a title, and never a number", () => {
+    expect(titleFromName("/pdf/1706.03762")).toBe("1706.03762");
+    // An upload's name too: a year at its end says which one it is.
+    expect(titleFromName("minutes.2024", false)).toBe("minutes.2024");
+    expect(titleFromName("minutes.2024.pdf", false)).toBe("minutes.2024");
+    expect(titleFromName("talk.mp3", false)).toBe("talk");
   });
 
   it("keeps a page behind a .pdf address as an article", async () => {
