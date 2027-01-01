@@ -749,14 +749,15 @@ async function newestVersion(
 /**
  * Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. `complete`
  * is false when the search reached its cap with more to read: such a thread is not kept for
- * others, since its first posts may be missing. With `newest`, the thread is read at the newest
- * version of the post, for a post X reported as edited.
+ * others, since its first posts may be missing. `versions` names every version of the thread's
+ * posts X told of, since an edit gives a post another id. With `newest`, the thread is read at
+ * the newest version of the post.
  */
 export async function readThread(
   api: XApi,
   saved: string,
   { newest = false }: { newest?: boolean } = {},
-): Promise<{ thread: XPostData[]; complete: boolean } | null> {
+): Promise<{ thread: XPostData[]; versions: string[]; complete: boolean } | null> {
   const mapper = new Mapper();
   const answer = await api.lookup(saved);
   mapper.add(answer);
@@ -837,7 +838,11 @@ export async function readThread(
       });
     }
   }
-  return { thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)), complete };
+  return {
+    thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)),
+    versions: thread.flatMap((post) => mapper.post(post.id)?.edit_history_tweet_ids ?? []),
+    complete,
+  };
 }
 
 /** Every post ID a capture holds, quoted posts included, for the compliance check. */
@@ -880,10 +885,11 @@ export interface XCaptureOptions {
   waitMs?: number;
   reader?: XReader;
   /**
-   * The kept capture holds a post X reported as edited (`x-edits.ts`): it is not used, the post
-   * is read again at its newest version, and the new copy takes the old one's place.
+   * The kept capture is to be replaced: it holds a post X reported as edited (`x-edits.ts`) or
+   * is in an older layout (`x-refresh.ts`). It is not used, the post is read again at its newest
+   * version, and the new copy takes the old one's place, if it is whole.
    */
-  edited?: boolean;
+  again?: boolean;
 }
 
 /**
@@ -895,7 +901,7 @@ export async function xCapture(
   library: D1Database,
   api: XApi | null,
   url: string,
-  { now = Date.now(), waitMs = WAIT_MS, reader, edited = false }: XCaptureOptions = {},
+  { now = Date.now(), waitMs = WAIT_MS, reader, again = false }: XCaptureOptions = {},
 ): Promise<string | null> {
   // A save hands in its member's library, which may be a store of the member's own: the kept
   // posts, the claims and the day's count are beside the register, never in a store.
@@ -903,7 +909,7 @@ export async function xCapture(
   const target = xPost(new URL(url));
   // X is not asked for an id no post can have: it would answer that the request is wrong.
   if (!target || !api || !POST_ID.test(target.id)) return null;
-  const cached = edited ? null : await keptThread(db, target.id);
+  const cached = again ? null : await keptThread(db, target.id);
   if (cached) return renderXCapture(cached, url);
   // Switched off in the portal (decision 844): nothing is read from X, and the caller reads the
   // address as a page. What is already kept is still used, above.
@@ -914,13 +920,13 @@ export async function xCapture(
   const token = crypto.randomUUID();
   if (!(await claim(db, target.id, token))) {
     // A save reading this post now would keep the copy this read is to replace: tried again.
-    if (edited) throw new XReadInProgress(`A save is reading X post ${target.id}`);
+    if (again) throw new XReadInProgress(`A save is reading X post ${target.id}`);
     const waited = await waitForCapture(db, target.id, token, waitMs);
     if (waited) return renderXCapture(waited, url);
   }
   try {
     // Another save may have kept it between the first look and the claim.
-    const kept = edited ? null : await keptThread(db, target.id);
+    const kept = again ? null : await keptThread(db, target.id);
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
@@ -936,7 +942,7 @@ export async function xCapture(
     }
     const before = api.postsRead;
     try {
-      return await readAndKeep(db, api, target.id, url, now, edited);
+      return await readAndKeep(db, api, target.id, url, now, again);
     } finally {
       const read = api.postsRead - before;
       // Each by itself: the day's count failing must not keep the reader's posts from being
@@ -998,17 +1004,28 @@ async function spend(db: D1Database, now: number, posts: number): Promise<void> 
     .run();
 }
 
-/** The kept thread holding a post, if any: an indexed lookup in the table every member shares. */
-async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
+/**
+ * The whole copy that is kept of a post's thread, if any, whatever it was read in: an indexed
+ * lookup in the table every member shares. Only a whole read is in that index, and a copy that
+ * does not name the post is none of it: before decision 1610 a short read could take a whole
+ * copy's place and leave the index as it was.
+ */
+async function wholeCopy(db: D1Database, postId: string): Promise<XPostData[] | null> {
   const row = await db
     .prepare(
-      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+      `SELECT c.thread, c.post_ids FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
        WHERE p.post_id = ? AND c.removed_at IS NULL`,
     )
     .bind(postId)
-    .first<CaptureRow>();
-  if (!row) return null;
-  const thread = JSON.parse(row.thread) as XPostData[];
+    .first<CaptureRow & { post_ids: string }>();
+  if (!row || !(JSON.parse(row.post_ids) as string[]).includes(postId)) return null;
+  return JSON.parse(row.thread) as XPostData[];
+}
+
+/** The kept thread holding a post, if it is whole and holds all that is asked of X today. */
+async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
+  const thread = await wholeCopy(db, postId);
+  if (!thread) return null;
   // A capture kept before #346 with an Article X gave no text for, or with an Article read in an
   // older layout, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
@@ -1102,11 +1119,11 @@ async function readAndKeep(
   postId: string,
   url: string,
   now: number,
-  edited = false,
+  again = false,
 ): Promise<string | null> {
   let read: Awaited<ReturnType<typeof readThread>>;
   try {
-    read = await readThread(api, postId, { newest: edited });
+    read = await readThread(api, postId, { newest: again });
   } catch (error) {
     // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
     // A post X does not show fails the save.
@@ -1119,34 +1136,50 @@ async function readAndKeep(
   // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
   // check covers it) but not offered to later saves, which read it again (decision 667).
   const reusable = read?.complete === true;
-  // A read made to replace a kept copy replaces it with a whole one or not at all.
-  if (edited && !reusable) return null;
-  let threadIds = thread.map((p) => p.id);
-  let allIds = captureIds(thread);
-  if (edited) {
-    // The copy this one replaces was kept under other ids (each version of a post has its own).
-    // They stay with the capture: an item saved at an older version's address is still found
-    // when X reports the post deleted, and the check for deleted posts still asks about them.
-    const before = await db
-      .prepare("SELECT post_ids, all_ids FROM x_captures WHERE post_id = ?")
-      .bind(postId)
-      .first<{ post_ids: string; all_ids: string }>();
-    if (before) {
-      threadIds = [...new Set([...(JSON.parse(before.post_ids) as string[]), ...threadIds])];
-      allIds = [...new Set([...(JSON.parse(before.all_ids) as string[]), ...allIds])];
-    }
+  // A read that is not whole never takes the place of a whole copy (decision 1610): a thread search
+  // that fails for a moment would otherwise cost every member the thread they saved. The save is
+  // given the copy that is kept, out of date as it is.
+  if (!reusable) {
+    if (again) return null;
+    const whole = await wholeCopy(db, postId);
+    if (whole) return renderXCapture(whole, url);
   }
+  // The copy this one replaces may name posts that this one does not: a post's older versions,
+  // each with an id of its own, and posts that are gone from the thread. Their ids stay with the
+  // capture, since an item can still hold them: the check for deleted posts goes on asking about
+  // them, and finds the item when X reports one.
+  const before = await db
+    .prepare("SELECT post_ids, all_ids FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
+    .bind(postId)
+    .first<{ post_ids: string; all_ids: string }>();
+  const earlier = before ? (JSON.parse(before.post_ids) as string[]) : [];
+  const threadIds = [...new Set([...earlier, postId, ...thread.map((p) => p.id)])];
+  const allIds = [
+    ...new Set([
+      ...(before ? (JSON.parse(before.all_ids) as string[]) : []),
+      postId,
+      ...captureIds(thread),
+    ]),
+  ];
+  // Only what this copy holds is found in it: the post it was read for, the thread's posts, and
+  // older versions of them.
+  const versions = new Set(read?.versions);
+  const holds = [
+    ...new Set([postId, ...thread.map((p) => p.id), ...earlier.filter((id) => versions.has(id))]),
+  ];
   await db.batch([
     db
       .prepare(
         `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at, checked_at, removed_at)
          VALUES (?, ?, ?, ?, ?, NULL, NULL)
          ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
-           all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
+           all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL,
+           read_short_at = NULL`,
       )
       .bind(postId, JSON.stringify(thread), JSON.stringify(threadIds), JSON.stringify(allIds), now),
+    db.prepare("DELETE FROM x_capture_posts WHERE capture_id = ?").bind(postId),
     // Each of the thread's posts points at this capture (the newest read wins).
-    ...(reusable ? threadIds : []).map((threadPostId) =>
+    ...(reusable ? holds : []).map((threadPostId) =>
       db
         .prepare(
           `INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)
@@ -1156,6 +1189,25 @@ async function readAndKeep(
     ),
   ]);
   return renderXCapture(thread, url);
+}
+
+/**
+ * The capture as a read at `now` left it: the posts found in it, or null when that read did not
+ * replace it with a whole copy.
+ */
+export async function replacedCopy(
+  db: D1Database,
+  captureId: string,
+  now: number,
+): Promise<string[] | null> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.post_id FROM x_captures c JOIN x_capture_posts p ON p.capture_id = c.post_id
+       WHERE c.post_id = ? AND c.removed_at IS NULL AND c.fetched_at = ?`,
+    )
+    .bind(captureId, now)
+    .all<{ post_id: string }>();
+  return results.length ? results.map((row) => row.post_id) : null;
 }
 
 /** The posts this Worker may read from X in a day: its variable, or the default. */
