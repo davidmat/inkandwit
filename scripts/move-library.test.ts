@@ -26,6 +26,7 @@ const moves = (db: DatabaseSync) =>
 describe("asking for a move", () => {
   it("names somebody, and an environment there is", () => {
     expect(() => askSql("staging", "  ", 1)).toThrow();
+    expect(() => askSql("staging", "Ann", 1)).toThrow('say "test account" or "all"');
     expect(() => askSql("elsewhere", "all", 1)).toThrow();
   });
 
@@ -49,20 +50,17 @@ describe("asking for a move", () => {
     expect(moves(db)).toEqual([]);
   });
 
-  it("asks for one account by its name, as a row the schedule's step sends", () => {
+  it("asks for the test account alone, as a row the schedule's step sends", () => {
     const db = database();
-    db.exec(askSql("staging", "Ann", 5));
+    db.exec("UPDATE users SET name = 'Claude (test)' WHERE id = 'a'");
+    db.exec(askSql("staging", "test account", 5));
     expect(moves(db)).toEqual([{ user_id: "a", state: "asked", touched_at: 0 }]);
-    // A name cannot end the string.
-    db.exec(askSql("staging", "O'Brien", 5));
-    db.exec(askSql("staging", "x' OR 1 = 1; --", 5));
-    expect(moves(db).map((row) => row.user_id)).toEqual(["a", "b"]);
   });
 
   it("asks for nobody when two accounts carry the name", () => {
     const db = database();
-    db.exec("UPDATE users SET name = 'Cy' WHERE id = 'a'");
-    db.exec(askSql("staging", "Cy", 5));
+    db.exec("UPDATE users SET name = 'Claude (test)' WHERE id IN ('a', 'c')");
+    db.exec(askSql("staging", "test account", 5));
     expect(moves(db)).toEqual([]);
   });
 
