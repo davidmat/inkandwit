@@ -65,7 +65,18 @@
                     return (data, status)
                 }
                 return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
-            case ("POST", "sources", "discover"): return try read(parts, url)
+            case ("POST", "sources", "discover"):
+                // A site without a feed, of which one can be made.
+                let asked = (body?["settings"] as? [String: String])?.values.first ?? ""
+                if asked.contains("no-feed") {
+                    return (Data(#"{"sources":[],"problem":null}"#.utf8), 200)
+                }
+                return try read(parts, url)
+            case ("POST", "sources", "make"): return try read(parts, url)
+            case ("POST", "sources", "check"): return (Data(), 202)
+            case ("POST", "sources", "sources"):
+                return subscribe(body?["settings"] as? [String: String] ?? [:])
+            case ("PATCH", "sources", _): return change(source: parts[1], body ?? [:])
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
             case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
@@ -139,6 +150,34 @@
                 return (Data(), 404)
             }
             return (json(entry), 200)
+        }
+
+        private func subscribe(_ settings: [String: String]) -> (Data, Int) {
+            guard var page, var source = page.sources.first else { return (Data(), 404) }
+            made += 1
+            source.id = "made-\(made)"
+            source.address = settings.values.first ?? ""
+            source.title = nil
+            source.feedTitle = nil
+            source.folder = nil
+            page.sources.append(source)
+            answers["/sync"] = json(page)
+            return (json(source), 201)
+        }
+
+        private func change(source id: String, _ change: [String: Any]) -> (Data, Int) {
+            guard var page, let at = page.sources.firstIndex(where: { $0.id == id }) else {
+                return (Data(), 404)
+            }
+            if let title = change["title"] {
+                page.sources[at].title = title as? String ?? page.sources[at].feedTitle
+            }
+            if let folder = change["folder"] { page.sources[at].folder = folder as? String }
+            if let content = change["content"] as? String {
+                page.sources[at].content = SourceContent(rawValue: content)
+            }
+            answers["/sync"] = json(page)
+            return (json(page.sources[at]), 200)
         }
 
         private func one(_ id: String) -> (Data, Int) {

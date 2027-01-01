@@ -60,6 +60,7 @@ export const ROOTS = [
   "SaveResponse",
   "SearchResponse",
   "SourceDiscovery",
+  "SourceImport",
   "SyncPage",
   "UpNext",
 ];

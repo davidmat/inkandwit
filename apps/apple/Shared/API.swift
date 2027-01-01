@@ -205,6 +205,27 @@ final class API {
 
     func unsubscribe(_ source: String) async throws { try await run("DELETE", ["sources", source]) }
 
+    /// Has a feed made of a page that names none (decision 1012), to choose as one that was found.
+    func makeSource(_ kind: String, _ settings: [String: String]) async throws -> SourceDiscovery {
+        try await send(
+            "POST", ["sources", "make"], body: Subscription(kind: kind, settings: settings),
+            patience: 120)
+    }
+
+    /// Sets a source's name, folder or what opens first. Nothing clears a name or a folder.
+    func change(source: String, _ change: [String: String?]) async throws -> SyncSource {
+        try await send("PATCH", ["sources", source], body: change)
+    }
+
+    func check(source: String) async throws { try await run("POST", ["sources", source, "check"]) }
+
+    /// Subscribes to what a list from another reader holds.
+    func importSources(_ kind: String, _ list: URL) async throws -> SourceImport {
+        try answer(
+            await data(
+                "POST", ["sources", "import"], query: ["kind": kind], file: (list, "text/xml")))
+    }
+
     private struct Subscription: Encodable {
         var kind: String
         var settings: [String: String]

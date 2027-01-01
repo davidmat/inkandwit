@@ -18,6 +18,8 @@ final class Library {
     @ObservationIgnored var say: (String) -> Void = { _ in }
     /// On a connection the member wants spared, no text is read ahead.
     @ObservationIgnored var isSparing = false
+    /// How long a source that is being read is waited for, before it is looked at again.
+    @ObservationIgnored var checkPoll = Duration.seconds(2)
 
     /// Goes up when the library stops being this member's, so nothing asked for them is kept.
     @ObservationIgnored private var turn = 0
@@ -362,13 +364,15 @@ extension Library {
 
 extension Library {
     /// Subscribes, which only the API can: it reads the source.
-    func subscribe(_ kind: String, _ settings: [String: String]) async throws {
+    @discardableResult
+    func subscribe(_ kind: String, _ settings: [String: String]) async throws -> SyncSource {
         let mine = turn
         let source = try await api.subscribe(kind, settings)
-        guard mine == turn else { return }
+        guard mine == turn else { return source }
         try? kept.add(source)
         changes += 1
         await sync()
+        return source
     }
 
     func unsubscribe(_ source: SyncSource) async throws {
@@ -382,6 +386,35 @@ extension Library {
         try? kept.removeSource(source.id)
         changes += 1
         await sync()
+    }
+
+    /// Changes a source's name, folder or what opens first.
+    func change(_ source: SyncSource, _ change: [String: String?]) async throws {
+        let mine = turn
+        let changed = try await api.change(source: source.id, change)
+        guard mine == turn else { return }
+        try? kept.add(changed)
+        changes += 1
+        await sync()
+    }
+
+    /// Has a source read now, and waits a moment for what it brings.
+    func check(_ source: SyncSource) async throws {
+        try await api.check(source: source.id)
+        for _ in 0..<5 {
+            try await Task.sleep(for: checkPoll)
+            await sync()
+            guard let now = kept.source(source.id) else { return }
+            if now.lastCheckedAt != source.lastCheckedAt { return }
+        }
+    }
+
+    /// Subscribes to what a list from another reader holds, and says what came of each.
+    func importSources(_ kind: String, _ list: URL) async throws -> SourceImport {
+        let mine = turn
+        let report = try await api.importSources(kind, list)
+        if mine == turn { await sync() }
+        return report
     }
 
     /// Asks the API for an entry's text and keeps it. The answer says which of the two it is: a
