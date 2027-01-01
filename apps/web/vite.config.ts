@@ -3,6 +3,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { appLinksPlugin } from "./app-links";
 import { headersPlugin } from "./headers";
 import { manifestPlugin } from "./manifest";
 import { serviceWorkerPlugin } from "./sw-plugin";
@@ -31,6 +32,7 @@ export default defineConfig(({ mode }) => ({
     ...(mode === "screens" ? [screens()] : []),
     manifestPlugin(),
     headersPlugin(),
+    appLinksPlugin(),
     serviceWorkerPlugin(),
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),

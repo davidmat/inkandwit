@@ -36,6 +36,8 @@ private struct PageReader: View {
     var body: some View {
         text
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .reportsBars()
+            .handsOver(.page(model.id), model.page?.title)
             .onPaper()
             .navigationTitle(isTitleAway ? model.page?.title ?? "" : "")
             .navigationBarTitleDisplayMode(.inline)

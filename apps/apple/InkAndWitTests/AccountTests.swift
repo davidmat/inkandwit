@@ -96,7 +96,7 @@ struct AccountTests {
         try library.make(.move(item: "a", shelf: .stacks))
         let waiting = library.kept.waiting().map(\.key)
         #expect(waiting.count == 1)
-        try library.letGoOfWhatIsKept()
+        try await library.letGoOfWhatIsKept()
         #expect(library.room().isEmpty)
         #expect(library.kept.waiting().map(\.key) == waiting)
         #expect(library.kept.item("a")?.shelf == .stacks)

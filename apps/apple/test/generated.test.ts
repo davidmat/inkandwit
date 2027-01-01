@@ -1,18 +1,21 @@
 /**
  * The Swift that is generated is current: the models from the API's OpenAPI document and the
- * colours from the design tokens, and the app's mark. `pnpm --filter @library/apple generate`
+ * colours from the design tokens, the names a fault is reported with, and the app's mark. `pnpm --filter @library/apple generate`
  * rewrites them.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import openapi from "@library/api-client/openapi.json" with { type: "json" };
+import { APP_FAULTS, APP_FAULTS_A_DAY } from "@library/schema";
+import { CONTRACT } from "@library/schema/contract";
 import { describe, expect, it } from "vitest";
 import tokens from "../../../docs/design/riso-tokens.json" with { type: "json" };
 import { MARK } from "../../web/src/mark-path.ts";
-import { swiftModels, swiftTokens } from "../scripts/swift.ts";
+import { swiftFaults, swiftModels, swiftTokens } from "../scripts/swift.ts";
 
 const FILES = {
   "Models.swift": swiftModels(openapi as unknown as Parameters<typeof swiftModels>[0]),
   "Tokens.swift": swiftTokens(tokens as unknown as Parameters<typeof swiftTokens>[0]),
+  "FaultNames.swift": swiftFaults(APP_FAULTS, CONTRACT, APP_FAULTS_A_DAY),
   "MarkPath.swift": `// Written by \`pnpm --filter @library/apple generate\` from apps/web/src/mark-path.ts.
 
 nonisolated let MARK =

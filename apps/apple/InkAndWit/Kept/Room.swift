@@ -47,12 +47,14 @@ extension Files {
 
 extension Library {
     func room() -> KeptRoom {
-        KeptRoom(
-            texts: kept.room(
-                """
-                SELECT COUNT(*), COALESCE(SUM(LENGTH(json) + COALESCE(LENGTH(enrichment), 0)), 0)
-                FROM texts WHERE json IS NOT NULL
-                """),
+        var texts = kept.room(
+            """
+            SELECT COUNT(*), COALESCE(SUM(LENGTH(json) + COALESCE(LENGTH(enrichment), 0)), 0)
+            FROM texts WHERE json IS NOT NULL
+            """)
+        if texts.count > 0 { texts.bytes += indexSize }
+        return KeptRoom(
+            texts: texts,
             entries: kept.room(
                 "SELECT COUNT(DISTINCT entry), COALESCE(SUM(LENGTH(json)), 0) FROM entry_texts"),
             pages: kept.room(
@@ -60,10 +62,21 @@ extension Library {
             files: files.measured)
     }
 
+    /// The index the texts are searched by (`Texts.swift`), which goes with them.
+    private var indexSize: Int {
+        guard let folder = kept.file?.deletingLastPathComponent() else { return 0 }
+        return ["", "-wal", "-shm"].reduce(0) { total, end in
+            let file = folder.appending(path: "texts.sqlite\(end)")
+            return total + ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
     /// Lets go of what the API can give again. The library, what was read of the Librarian and the
     /// changes that wait stay.
-    func letGoOfWhatIsKept() throws {
+    func letGoOfWhatIsKept() async throws {
         files.clear()
         do { try kept.letGoOfTexts() } catch { throw Failure.phoneFull }
+        await texts.clear(turn: turn)
+        await followTexts()
     }
 }

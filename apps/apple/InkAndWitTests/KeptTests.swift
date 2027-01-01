@@ -406,9 +406,18 @@ struct KeptTests {
     /// What the iPhone's search was told, in place of it.
     private actor Told: PhoneIndex {
         private(set) var titles: [String: String] = [:]
-        func add(_ things: [Findable]) { for thing in things { titles[thing.id] = thing.title } }
-        func remove(_ ids: [String]) { for id in ids { titles[id] = nil } }
-        func clear() { titles = [:] }
+        func add(_ things: [Findable]) -> Bool {
+            for thing in things { titles[thing.id] = thing.title }
+            return true
+        }
+        func remove(_ ids: [String]) -> Bool {
+            for id in ids { titles[id] = nil }
+            return true
+        }
+        func clear() -> Bool {
+            titles = [:]
+            return true
+        }
     }
 
     @Test func theIPhonesSearchFollowsTheLibraryAndIsEmptiedAtSigningOut() async throws {
@@ -423,11 +432,11 @@ struct KeptTests {
             waiting: nil, kept: try open(), permission: .given(), index: told)
         defer { store.delete() }
         await app.refresh()
-        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        app.phoneSearch.tell(app.library.kept)
         await app.phoneSearch.running?.value
         #expect(await told.titles.keys.sorted() == ["a", "b"])
         app.delete(try #require(app.library.kept.item("a")))
-        app.phoneSearch.hold(app.library.kept.items(limit: 100))
+        app.phoneSearch.tell(app.library.kept)
         await app.phoneSearch.running?.value
         #expect(await told.titles.keys.sorted() == ["b"])
         await app.signOut()

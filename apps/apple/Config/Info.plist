@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(INK_ID).refresh</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>$(INK_NAME)</string>
 	<key>InkAPI</key>
@@ -16,6 +20,10 @@
 	<string>$(INK_SCHEME)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>$(INK_ID).reading</string>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>BricolageGrotesque-SemiBold.ttf</string>
@@ -60,6 +68,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

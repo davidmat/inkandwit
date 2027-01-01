@@ -49,6 +49,8 @@ struct SignInView: View {
         VStack(spacing: 12) {
             if let error {
                 Text(error).font(.label).foregroundStyle(Ink.danger)
+            } else if Doorbell.shared.place != nil {
+                Text("Sign in to open that link.").font(.label).foregroundStyle(Ink.ink)
             } else if app.hasEnded {
                 Text("Your sign-in has ended. Sign in again to open your library.")
                     .font(.label).foregroundStyle(Ink.ink)

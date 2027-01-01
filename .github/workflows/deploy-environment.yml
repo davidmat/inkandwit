@@ -156,6 +156,10 @@ jobs:
           # The way back (decision 524): the repository variable SERVICE_WORKER=off builds a
           # service worker that removes itself and its caches from every device.
           VITE_SERVICE_WORKER: ${{ vars.SERVICE_WORKER }}
+          # The iPhone app that opens this environment's links (decision 1403). Without the team iOS is
+          # told of no app, and every link opens in the browser.
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_ID: ${{ inputs.environment == 'production' && 'app.inkandwit' || 'app.inkandwit.staging' }}
         run: |
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy

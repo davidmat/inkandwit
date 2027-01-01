@@ -30,6 +30,29 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
 
     static func newID() -> String { "phone-\(UUID().uuidString)" }
 
+    /// Its name alone, for a fault that is told (`Fault`).
+    var name: Fault.Change {
+        switch self {
+        case .move: .move
+        case .delete: .delete
+        case .restore: .restore
+        case .opened: .opened
+        case .place: .place
+        case .playing: .playing
+        case .heard: .heard
+        case .highlight: .highlight
+        case .capture: .capture
+        case .removeHighlight: .removeHighlight
+        case .addNote: .addNote
+        case .editNote: .editNote
+        case .removeNote: .removeNote
+        case .readEntry: .readEntry
+        case .readEntries: .readEntries
+        case .saveEntry: .saveEntry
+        case .draft: .draft
+        }
+    }
+
     /// The item, the entry or the draft it is about; none for a change to many.
     var item: String {
         switch self {

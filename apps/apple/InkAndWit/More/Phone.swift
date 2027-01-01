@@ -74,12 +74,14 @@ struct PhoneScreen: View {
     }
 
     private func remove() {
-        do {
-            try app.library.letGoOfWhatIsKept()
-            app.notice = Notice(words: "Removed.")
-        } catch {
-            app.say(error)
+        Task {
+            do {
+                try await app.library.letGoOfWhatIsKept()
+                app.notice = Notice(words: "Removed.")
+            } catch {
+                app.say(error)
+            }
+            room = app.library.room()
         }
-        room = app.library.room()
     }
 }

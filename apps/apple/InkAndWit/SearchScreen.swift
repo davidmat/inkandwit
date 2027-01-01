@@ -9,7 +9,6 @@ struct SearchScreen: View {
     @State private var attempt = 0
     /// The API could not be reached, and these were found on the phone.
     @State private var isLocal = false
-    @State private var path = NavigationPath()
     @State private var recent: [String] = []
     /// The items of what was found that the phone held then: one it holds no more was deleted since.
     @State private var held: Set<String> = []
@@ -17,7 +16,8 @@ struct SearchScreen: View {
     @State private var filed: Item?
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[.search]) {
             let found = shown
             List {
                 if asked.isEmpty, !recent.isEmpty { earlier }
@@ -55,11 +55,10 @@ struct SearchScreen: View {
         .onChange(of: Doorbell.shared.words, initial: true) { _, asked in
             guard let asked else { return }
             Doorbell.shared.words = nil
-            path = NavigationPath()
             words = asked
         }
         // A search that led somewhere is one to come back to.
-        .onChange(of: path.count) { before, now in if before == 0, now > 0 { remember() } }
+        .onChange(of: app.standing[.search].count) { before, now in if before == 0, now > 0 { remember() } }
         .task(id: "\(attempt) \(words)") { await search() }
         // What is found on the phone follows what the phone holds: its first reading may still run.
         .onChange(of: app.changes) {

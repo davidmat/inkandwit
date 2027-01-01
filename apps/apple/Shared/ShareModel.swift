@@ -66,13 +66,33 @@ final class ShareModel {
                 waiting?.keep(url, html: html) == true
             {
                 state = .waiting
+            } else if failure.isTooOld {
+                // A link waits for the update as it does for a connection.
+                if case .page(let url, let html) = shared, waiting?.keep(url, html: html) == true {
+                    state = .refused(
+                        "Ink & Wit needs an update. The link waits on this iPhone until then.")
+                } else {
+                    state = .refused("Update Ink & Wit in the App Store, then try again.")
+                }
             } else if failure.status == 401 {
                 state = .refused("Your sign-in ended. Open Ink & Wit and sign in, then try again.")
             } else {
                 state = .refused(failure.words)
+                note(failure, of: shared)
             }
         } catch {
             state = .refused(Failure.unreachable.words)
+        }
+    }
+
+    /// A share that failed through no doing of the member's: without a word of what it was.
+    private func note(_ failure: Failure, of shared: Shared) {
+        if shared == .nothing {
+            Faults.shared.note(.share(.empty))
+        } else if failure.isOffline, case .page = shared {
+            Faults.shared.note(.share(.lost))
+        } else if failure.isRefusal, ![0, 413, 415, 422].contains(failure.status) {
+            Faults.shared.note(.share(.refused))
         }
     }
 
