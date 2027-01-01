@@ -111,7 +111,7 @@ if (__SW_OFF__) {
     if (data?.type === "pictures" && Array.isArray(data.urls))
       event.waitUntil(picturesAhead(data.urls));
     // The app changed something: a copy from before that is not shown while the network is slow.
-    if (data?.type === "changed") changedAt = Date.now();
+    if (data?.type === "changed") event.waitUntil(setChanged(Date.now()));
   });
 
   // Background Sync (decision 486): the outbox is sent with no page open, by the same code as in
@@ -320,9 +320,11 @@ async function setReading(ids: unknown[]) {
 async function forgetUser() {
   user = null;
   reading = new Set();
+  changedAt = 0;
   const meta = await caches.open(META);
   await meta.delete("/user");
   await meta.delete("/reading");
+  await meta.delete("/changed");
   for (const key of await caches.keys()) if (isUserCache(key)) await caches.delete(key);
 }
 
@@ -347,8 +349,25 @@ const pause = (ms: number) => new Promise<"slow">((resolve) => setTimeout(resolv
 
 /** The network let a read wait and has answered nothing since: the next ones wait less. */
 let stalled = false;
-/** When the app last changed something: a copy from before that is not shown as what is there. */
-let changedAt = 0;
+
+// When the app last changed something: a copy from before that is not shown as what is there.
+// Kept in a cache too, since the browser stops a worker that has nothing to do.
+let changedAt: number | undefined;
+
+async function lastChange(): Promise<number> {
+  if (changedAt === undefined) {
+    const kept = await (await caches.open(META)).match("/changed");
+    const at = kept ? Number(await kept.text()) : 0;
+    // A change may have been told while this was read.
+    changedAt ??= at;
+  }
+  return changedAt;
+}
+
+async function setChanged(at: number) {
+  changedAt = at;
+  await (await caches.open(META)).put("/changed", new Response(String(at)));
+}
 
 /** What is kept for a request, marked as such. */
 async function keptCopy(request: Request, after = 0): Promise<Response | null> {
@@ -385,7 +404,7 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
     const first = await Promise.race([answer, pause(stalled ? STALLED_WAIT_MS : ANSWER_WAIT_MS)]);
     if (first === "slow") {
       stalled = true;
-      const kept = await keptCopy(request, changedAt);
+      const kept = await keptCopy(request, await lastChange());
       if (kept) {
         event.waitUntil(answer);
         return kept;

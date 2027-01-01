@@ -484,6 +484,37 @@ describe("offline reading", () => {
     }
   });
 
+  it("shows no copy from before a change, also once the browser stopped the worker (#950)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const slow = ANSWER_WAIT_MS * 2;
+      const read = () =>
+        page.evaluate(async (url) => {
+          const from = performance.now();
+          await (await fetch(url, { credentials: "include" })).text();
+          return performance.now() - from;
+        }, `${app.apiUrl}/collections`);
+      await page.evaluate(() =>
+        navigator.serviceWorker.controller?.postMessage({ type: "changed" }),
+      );
+      await page.waitForTimeout(500);
+      const devtools = await context.newCDPSession(page);
+      await devtools.send("ServiceWorker.enable");
+      await devtools.send("ServiceWorker.stopAllWorkers");
+      app.answer = (method, path) =>
+        method === "GET" && path === "/collections"
+          ? { status: 200, body: { collections: [] }, delayMs: slow }
+          : undefined;
+      // The copy is from before the change: the network is waited for.
+      expect(await read()).toBeGreaterThan(slow - 500);
+      // What it answered is from after it, and is shown.
+      expect(await read()).toBeLessThan(slow - 1_000);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("removes what is kept of an item that is gone (#951)", async () => {
     const { context, page } = await keptAhead();
     try {
