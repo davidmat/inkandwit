@@ -129,12 +129,16 @@ private struct PageReader: View {
                     Button {
                         sheet = .comments
                     } label: {
-                        Label("\(count)", systemImage: isWaiting ? "ellipsis.bubble" : "text.bubble")
-                            .labelStyle(.titleAndIcon)
+                        // No `Label`: the bar would show its sign alone, and read the number out as it is.
+                        HStack(spacing: 6) {
+                            Image(systemName: isWaiting ? "ellipsis.bubble" : "text.bubble")
+                            Text("\(count)")
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(count) \(count == 1 ? "comment" : "comments")")
+                        .accessibilityValue(isWaiting ? "Waiting for the Librarian" : "")
                     }
                     .barSign()
-                    .accessibilityLabel("\(count) \(count == 1 ? "comment" : "comments")")
-                    .accessibilityValue(isWaiting ? "Waiting for the Librarian" : "")
                 }
             }
             ToolbarSpacer(.flexible, placement: .bottomBar)
