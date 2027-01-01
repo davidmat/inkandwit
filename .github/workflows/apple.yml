@@ -48,6 +48,17 @@ jobs:
               -only-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
               -only-testing:InkAndWitUITests/ScreensTests/testPressingAndHoldingSaysWhatAnItemHolds
               -only-testing:InkAndWitUITests/ScreensTests/testTheBarStepsAsideAndALinkIsSaved
+          - part: lists and account
+            only: >-
+              --short
+              -only-testing:InkAndWitUITests/ScreensTests/testANewMemberIsToldHowToFillTheLibrary
+              -only-testing:InkAndWitUITests/ScreensTests/testSigningOutIsAskedFirst
+              -only-testing:InkAndWitUITests/ScreensTests/testASourceIsSetUpAndAFeedIsMade
+              -only-testing:InkAndWitUITests/ScreensTests/testARecordingGoesOnAfterItsPage
+              -only-testing:InkAndWitUITests/ScreensTests/testADraftIsDeletedOnceAsked
+              -only-testing:InkAndWitUITests/ScreensTests/testACollectionIsMadeRenamedAndRemovedInTheList
+              -only-testing:InkAndWitUITests/ScreensTests/testAWrongAddressIsSaidAndCleared
+              -only-testing:InkAndWitUITests/ScreensTests/testWhatIsFoundHasItsMenuAndGoesWhenDeleted
           # What is in no other part, so a new test is run without being named here.
           - part: other moves
             only: >-
@@ -65,6 +76,14 @@ jobs:
               -skip-testing:InkAndWitUITests/ScreensTests/testARecordingPlaysFromALineOfItsTranscript
               -skip-testing:InkAndWitUITests/ScreensTests/testPressingAndHoldingSaysWhatAnItemHolds
               -skip-testing:InkAndWitUITests/ScreensTests/testTheBarStepsAsideAndALinkIsSaved
+              -skip-testing:InkAndWitUITests/ScreensTests/testANewMemberIsToldHowToFillTheLibrary
+              -skip-testing:InkAndWitUITests/ScreensTests/testSigningOutIsAskedFirst
+              -skip-testing:InkAndWitUITests/ScreensTests/testASourceIsSetUpAndAFeedIsMade
+              -skip-testing:InkAndWitUITests/ScreensTests/testARecordingGoesOnAfterItsPage
+              -skip-testing:InkAndWitUITests/ScreensTests/testADraftIsDeletedOnceAsked
+              -skip-testing:InkAndWitUITests/ScreensTests/testACollectionIsMadeRenamedAndRemovedInTheList
+              -skip-testing:InkAndWitUITests/ScreensTests/testAWrongAddressIsSaidAndCleared
+              -skip-testing:InkAndWitUITests/ScreensTests/testWhatIsFoundHasItsMenuAndGoesWhenDeleted
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay
               -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
           - part: screens by day
