@@ -147,6 +147,8 @@ describe("a session that ends while the app is open", () => {
   it("goes on when the member signed in again in another tab", async () => {
     const { on, dialog } = await open();
     expect(dialog).toBeTruthy();
+    // The dialog is drawn a moment before the shell listens for the way back.
+    await act(async () => {});
     on.user = DANA;
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
