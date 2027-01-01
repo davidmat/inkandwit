@@ -589,6 +589,7 @@ private struct ItemReader: View {
                 item: .init(type: item.type, url: item.url, places: item.mediaPlaces),
                 note: model.noPages),
             pdf: showsPages ? model.pdf : nil)
+        if let player, player.picture == nil { Task { await showPicture(for: player) } }
         // A link to a moment of a video in the text plays it. One of the item itself waits for
         // the item's player.
         guard let highlight = model.highlights.first(where: { $0.id == led }),
