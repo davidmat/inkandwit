@@ -27,8 +27,14 @@ struct PhoneScreen: View {
         .onPaper()
         .navigationTitle(MorePlace.phone.words)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { room = app.library.room() }
-        .refreshable { room = app.library.room() }
+        // Texts are read ahead while the page is open, and each counts at once.
+        .task {
+            while !Task.isCancelled {
+                count()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        .refreshable { count() }
     }
 
     @ViewBuilder private func kept(_ room: KeptRoom) -> some View {
@@ -43,6 +49,7 @@ struct PhoneScreen: View {
         }
         Section {
             Button("Remove kept files", role: .destructive) { isAsking = true }
+                .foregroundStyle(room.isEmpty ? Ink.inkMuted : Ink.danger)
                 .disabled(room.isEmpty)
                 .confirmationDialog(
                     "Remove what is kept on this \(device)?", isPresented: $isAsking,
@@ -81,7 +88,12 @@ struct PhoneScreen: View {
             } catch {
                 app.say(error)
             }
-            room = app.library.room()
+            count()
         }
+    }
+
+    private func count() {
+        let now = app.library.room()
+        if now != room { room = now }
     }
 }

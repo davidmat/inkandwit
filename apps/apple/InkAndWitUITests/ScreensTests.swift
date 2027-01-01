@@ -682,10 +682,8 @@ final class ScreensTests: XCTestCase {
         XCTAssert(remove.waitForExistence(timeout: 60))
         // The demo library reads its texts ahead as the app opens.
         let isThere = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: remove)
-        if XCTWaiter.wait(for: [isThere], timeout: 10) != .completed {
-            app.swipeDown()
-            XCTAssert(remove.isEnabled, "nothing is kept")
-        }
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [isThere], timeout: 60), .completed, "what came is not counted")
         remove.tap()
         app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex.last?.tap()
         XCTAssert(text(app, "Removed.").waitForExistence(timeout: 15))
