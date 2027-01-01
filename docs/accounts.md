@@ -10,7 +10,7 @@ It is closed until the admin opens it, in the [admin portal](admin-portal.md) un
 
 | Setting | Unless changed | What it does |
 |---|---|---|
-| Anybody can make an account | Off | Off, the card does not offer it and the page says that new accounts are closed. Accounts that were made stay |
+| Anybody can make an account | Off | Off, the card does not offer it, and the page the landing page leads to says so before anything is typed and points to the request slip. Accounts that were made stay |
 | Accounts made this way, at most | 50 | Counts accounts, those being removed included, so that nobody gets a fresh allowance by deleting an account, and links that can still be used. It is apart from the [ceiling on members](#limits), so strangers never take the place of somebody who is invited |
 | Messages with a link in 24 hours, at most | 20 | Every message counts, whatever became of it. One address gets one an hour and three in 24 hours, whoever asks; a newer link never ends an older one. One connection can ask for five in 24 hours, so that a script with made-up addresses cannot use up the day for everybody |
 | Monthly allowance | 1 euro | What the account starts with under [Fair use](#fair-use), where the admin can change it for one account. The ceiling for everyone holds these accounts too |
@@ -45,7 +45,7 @@ An invitation opens nothing while the account that sent it is paused or being re
 
 ## Requests for an invitation
 
-The landing page has a request slip, "Ask for an invitation" (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
+The landing page has a request slip, under "No room just now? Ask for an invitation." (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
 
 Nothing is sent to the address at that point. The request waits in the [admin portal](admin-portal.md), under **Requests**, oldest first, with the address, the line, when it was asked and the day it will be deleted. The Overview says how many wait.
 

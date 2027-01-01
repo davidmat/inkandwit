@@ -76,11 +76,18 @@
       "dependsOn": ["^build"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
+    "@library/site#build": {
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/wrangler.jsonc"],
+      "dependsOn": ["^build"]
+    },
     "@library/site#test": {
       "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/deploy.yml",
+        "$TURBO_ROOT$/.github/workflows/deploy-environment.yml",
+        "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/api/wrangler.jsonc",
         "$TURBO_ROOT$/apps/api/src/invite-requests.ts"
       ],

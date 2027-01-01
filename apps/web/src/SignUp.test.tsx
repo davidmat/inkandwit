@@ -27,7 +27,7 @@ const send = (email: string) =>
 describe("creating an account without an invitation", () => {
   it("sends a link to the address typed, and names the terms before", async () => {
     const signUp = vi.fn(async () => undefined);
-    render(<SignUp api={{ ...emptyApi(), signUp }} />);
+    render(<SignUp api={{ ...offering(true), signUp }} />);
     expect(screen.getByText(/You must be 18 or older/)).toBeTruthy();
     await send(" ada@example.test ");
     expect(signUp).toHaveBeenCalledWith("ada@example.test");
@@ -39,10 +39,29 @@ describe("creating an account without an invitation", () => {
     const signUp = vi.fn(async () => {
       throw new ApiError(403, "New accounts are closed at the moment.");
     });
-    render(<SignUp api={{ ...emptyApi(), signUp }} />);
+    render(<SignUp api={{ ...offering(true), signUp }} />);
     await send("ada@example.test");
     expect((await screen.findByRole("alert")).textContent).toContain("closed at the moment");
     expect(screen.getByRole("button", { name: "Send me a link" })).toBeTruthy();
+  });
+
+  it("says that new accounts are closed before anything is typed, with the other way in", async () => {
+    const { unmount } = render(<SignUp api={offering(false)} />);
+    const ask = await screen.findByRole("link", { name: "Ask for an invitation" });
+    expect(ask.getAttribute("href")).toBe("https://inkandwit.app/#invitation");
+    expect(screen.queryByLabelText("Your e-mail address")).toBeNull();
+    unmount();
+    // An offer that cannot be read closes nothing.
+    const failing = {
+      ...emptyApi(),
+      signInOffer: async () => {
+        throw new ApiError(503, "Away.");
+      },
+    };
+    await act(async () => {
+      render(<SignUp api={failing} />);
+    });
+    expect(screen.getByLabelText("Your e-mail address")).toBeTruthy();
   });
 
   it("keeps the way back to the app that asked, and goes on from there", async () => {
@@ -52,7 +71,7 @@ describe("creating an account without an invitation", () => {
     const link = await screen.findByRole("link", { name: "Create an account" });
     expect(link.getAttribute("href")).toBe(`/sign-up?continue=${kept}`);
     unmount();
-    render(<SignUp api={{ ...emptyApi(), signUp: async () => undefined }} next={next} />);
+    render(<SignUp api={{ ...offering(true), signUp: async () => undefined }} next={next} />);
     expect(screen.getByRole("link", { name: "I have an account" }).getAttribute("href")).toBe(
       `/?continue=${kept}`,
     );
@@ -63,7 +82,7 @@ describe("creating an account without an invitation", () => {
   });
 
   it("offers no way on to somebody who came from nowhere", async () => {
-    render(<SignUp api={{ ...emptyApi(), signUp: async () => undefined }} />);
+    render(<SignUp api={{ ...offering(true), signUp: async () => undefined }} />);
     await send("ada@example.test");
     await screen.findByRole("status");
     expect(screen.queryByRole("link", { name: "I have made my account" })).toBeNull();

@@ -187,6 +187,7 @@ describe("the tab's title (#361)", () => {
     ["/confirm-email#token=demo", "Confirm your e-mail address · Ink & Wit"],
     ["/recover", "Lost your passkey? · Ink & Wit"],
     ["/sign-up", "Create an account · Ink & Wit"],
+    ["/sign-up?closed", "Create an account · Ink & Wit"],
     [
       `/sign-up?continue=${encodeURIComponent("https://api.screens.test/app-sign-in?challenge=c&state=s")}`,
       "Create an account · Ink & Wit",

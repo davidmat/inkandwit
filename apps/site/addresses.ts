@@ -40,8 +40,7 @@ ${LISTED.map((path) => `  <url><loc>${site}${path}</loc></url>`).join("\n")}
 </urlset>
 `;
 
-export const robots = (site: string) =>
-  `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`;
+export const robots = (site: string) => `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`;
 
 /** Writes `sitemap.xml` and `robots.txt`, which both name the site's own address. */
 export const sitemapPlugin = (): Plugin => ({

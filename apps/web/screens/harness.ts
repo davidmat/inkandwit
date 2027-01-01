@@ -755,6 +755,8 @@ export const SCREENS: Screen[] = [
   { name: "register-account", path: "/register#invite=demo-account", states: ["signed-out"] },
   // An account without an invitation: the address is asked for, and the answer for every address.
   { name: "sign-up", path: "/sign-up", states: ["signed-out"] },
+  // The same while new accounts are closed: said before anything is typed (#785).
+  { name: "sign-up-closed", path: "/sign-up?closed", states: ["signed-out"] },
   {
     name: "sign-up-sent",
     path: "/sign-up",
