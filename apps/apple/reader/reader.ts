@@ -9,6 +9,7 @@ import {
   fileName,
   hideVideoPoster,
   isLong,
+  languageTag,
   type MediaTime,
   markCaptured,
   type PageRenderer,
@@ -18,7 +19,11 @@ import {
   rectsFor,
   shownEnclosures,
   showsSource,
+  sourceOf,
+  timeLeft,
+  WORDS_A_MINUTE,
   withoutShown,
+  wordsToRead,
   youtubeId,
 } from "@library/reader";
 import type { Block, Enclosure, Item, MediaPlace, PageRect, PdfLayout } from "@library/schema";
@@ -50,7 +55,7 @@ export interface Drawn {
   /** Of an entry of Feeds: its address, and the files its feed attaches to it. */
   entry?: string;
   /** Of an item: what it is, and where the member stopped in the players of its text. */
-  item?: Pick<Item, "type" | "url"> & { places: MediaPlace[] };
+  item?: Pick<Item, "type" | "url"> & { language?: string | null; places: MediaPlace[] };
   /** Of a PDF whose pages are drawn: where its text is on them. */
   layout?: PdfLayout | null;
   enclosures?: Enclosure[];
@@ -66,6 +71,8 @@ export interface Drawn {
 export type Said =
   | { type: "ready" }
   | { type: "place"; offset: number; fraction: number; settled: boolean; page?: number }
+  /** How far the text of an item is read, and how long the rest takes. */
+  | { type: "along"; fraction: number; left: string | null }
   /** The title went out of sight under the bar, or came back. */
   | { type: "title"; isAway: boolean }
   | { type: "highlight"; id: string }
@@ -132,17 +139,18 @@ function fraction(): number {
   return Math.min(1, Math.max(0, (window.innerHeight - rect.top) / rect.height));
 }
 
-const words = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+const plain = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** How many words are read in a minute, and from how many minutes on it is worth saying. */
-const PACE = 230;
+/** From how many minutes on the length of a text is worth saying. */
 const SAID_FROM = 2;
+/** How many words the text has that is read now: nothing of what is played or not an item. */
+let length = 0;
 
 /** "8 min", of a text that is read; nothing of what is played, of a post or of a short text. */
-function readingTime(drawn: Drawn, blocks: Block[]): string | null {
+function readingTime(drawn: Drawn, words: number): string | null {
   if (drawn.layout) return null;
   if (drawn.item && /^(video|audio|tweet)$/.test(drawn.item.type)) return null;
-  const minutes = Math.round((contentText(blocks).match(/\S+/g)?.length ?? 0) / PACE);
+  const minutes = Math.ceil(words / WORDS_A_MINUTE);
   return minutes >= SAID_FROM ? `${minutes} min` : null;
 }
 
@@ -190,6 +198,19 @@ const drawPdfPage: PageRenderer = async (index, canvas, width) => {
   canvas.getContext("2d")?.drawImage(picture, 0, 0);
 };
 
+/** What is in sight of a page that is enlarged, sharp at that size. */
+drawPdfPage.part = async (index, canvas, width, { x, y, w, h }) => {
+  const picture = new Image();
+  const whole = Math.round(width * Math.min(3, window.devicePixelRatio || 1));
+  picture.src = `/pdf/${index}?${new URLSearchParams(
+    Object.entries({ w: whole, x, y, pw: w, ph: h }).map(([name, value]) => [name, `${value}`]),
+  )}`;
+  await picture.decode();
+  canvas.width = picture.naturalWidth;
+  canvas.height = picture.naturalHeight;
+  canvas.getContext("2d")?.drawImage(picture, 0, 0);
+};
+
 /** When the place in each player was last told. */
 const heard = new Map<string, number>();
 /** A place is kept of what is ten minutes or longer, as the web app has it (decision 1055). */
@@ -213,6 +234,8 @@ function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
     });
   const places = drawn.item?.places ?? [];
   return new ReaderView(text, blocks, {
+    // Swift keeps the pictures of a text, to have them without a connection.
+    pictureFrom: (src) => `/picture?src=${encodeURIComponent(src)}`,
     copy: async (code) => say({ type: "copy", text: code }),
     onHighlightClick,
     onTimeClick: (seconds) => say({ type: "time", seconds }),
@@ -260,12 +283,20 @@ const bridge = {
     // A post is headed by who wrote it: its first line stands in the post itself.
     const author = poster(drawn);
     document.body.classList.toggle("post", author !== null);
+    // The title is the text's own words; the line under it is the app's.
+    const language = (!page && languageTag(drawn.item?.language)) || "";
+    text.lang = language;
+    if (!language) text.removeAttribute("lang");
     const heading = document.createElement("h1");
+    if (language && title) heading.lang = language;
     heading.textContent = author ?? title ?? "";
     const line = document.createElement("p");
+    const words = page ? 0 : wordsToRead(blocks);
+    const isPlayed = /^(video|audio)$/.test(drawn.item?.type ?? "");
+    length = drawn.item && !isPlayed ? words : 0;
     line.textContent = [
       author ? byline.replace(`${author} (`, "").replace(")", "") : byline,
-      page ? null : readingTime(drawn, blocks),
+      page ? null : readingTime(drawn, words),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -292,12 +323,13 @@ const bridge = {
     if (
       first &&
       /^H[12]$/.test(first.tagName) &&
-      words(first.textContent ?? "") === words(title ?? "")
+      plain(first.textContent ?? "") === plain(title ?? "")
     )
       first.hidden = true;
     if (drawn.item) hideVideoPoster(text, drawn.item);
     bridge.show(highlights);
     if (offset) openAt(() => view?.scrollToOffset(offset));
+    tellAlong();
     tellDrawn();
   },
 
@@ -431,12 +463,26 @@ const bridge = {
     else view.cancelRegion();
   },
 
-  /** The size of the text, beside the one set on the phone, and its typeface. */
-  look(step: number, face: string): void {
+  /**
+   * The column of a PDF's page at a point of the document, in its points; null when there is none,
+   * or when it is as wide as the screen already.
+   */
+  blockAt(x: number, y: number): { x: number; y: number; w: number; h: number } | null {
+    // Pressing twice selects a word too, which was not meant.
+    document.getSelection()?.removeAllRanges();
+    const { scrollX, scrollY } = window;
+    const at = view instanceof PdfView ? view.blockAt(x - scrollX, y - scrollY) : null;
+    if (!at || at.width > document.documentElement.clientWidth * 0.9) return null;
+    return { x: at.x + scrollX, y: at.y + scrollY, w: at.width, h: at.height };
+  },
+
+  /** The size of the text, beside the one set on the phone, its typeface, and the room between lines. */
+  look(step: number, face: string, lines: number): void {
     const { style, dataset } = document.documentElement;
     // The words at the top stay there, whatever room they take now.
     const at = window.scrollY > 0 ? view?.offsetAtTop() : 0;
     style.setProperty("--step", String(step));
+    style.setProperty("--lines", String(lines));
     dataset.face = face;
     if (at) view?.scrollToOffset(at);
   },
@@ -469,6 +515,19 @@ function tellTitle(): void {
   say({ type: "title", isAway });
 }
 
+let along = "";
+/** Tells how far the text is read, when that is another than was told. */
+function tellAlong(): void {
+  const far = Math.round(fraction() * 1000) / 1000;
+  const left = length ? timeLeft(length, far) : null;
+  const now = `${far} ${left}`;
+  if (now === along) return;
+  along = now;
+  say({ type: "along", fraction: length ? far : 0, left });
+}
+// Pictures that come make the text longer.
+new ResizeObserver(() => tellAlong()).observe(text);
+
 let settle: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 const place = (settled: boolean) => {
@@ -483,6 +542,7 @@ window.addEventListener(
       frame = requestAnimationFrame(() => {
         frame = 0;
         tellTitle();
+        tellAlong();
         place(false);
       });
     clearTimeout(settle);
@@ -492,10 +552,12 @@ window.addEventListener(
 );
 
 // The words over a page are laid out for one width: turned, the phone shows it at another.
-let width = window.innerWidth;
+// `innerWidth` is also another while a page is enlarged, which draws nothing again.
+const wide = () => document.documentElement.clientWidth;
+let width = wide();
 window.addEventListener("resize", () => {
-  if (width === window.innerWidth) return;
-  width = window.innerWidth;
+  if (width === wide()) return;
+  width = wide();
   if (shown && view instanceof PdfView) bridge.draw({ ...shown, offset: view.offsetAtTop() });
 });
 
@@ -515,7 +577,7 @@ document.addEventListener("click", (event) => {
   const image = event.target;
   if (!(image instanceof HTMLImageElement) || image.closest("a[href], .reader-drawing")) return;
   if (!image.closest(".reader-image, #text.page figure")) return;
-  say({ type: "image", src: image.getAttribute("src") ?? image.src, alt: image.alt });
+  say({ type: "image", src: sourceOf(image), alt: image.alt });
 });
 
 // A link is the app's to open: the page itself never leaves the text.

@@ -4,12 +4,17 @@ import Foundation
 /// where its text is on its pages. They are the API's to give again, so they are in no backup.
 final class Files {
     static let room = 500 * 1024 * 1024
+    /// The pictures of texts, which have a room of their own.
+    let pictures: Pictures
     private let folder: URL
     private let room: Int
 
-    init(folder: URL, room: Int = Files.room) {
+    init(folder: URL, room: Int = Files.room, pictures: Pictures? = nil) {
         self.folder = folder
         self.room = room
+        self.pictures =
+            pictures
+            ?? Pictures(folder: folder.deletingLastPathComponent().appending(path: "\(folder.lastPathComponent)-pictures"))
     }
 
     static func open() -> Files {
@@ -17,9 +22,10 @@ final class Files {
     }
 
     /// For the tests and the demo library.
-    static func temporary(room: Int = Files.room) -> Files {
+    static func temporary(room: Int = Files.room, pictures: Pictures? = nil) -> Files {
         Files(
-            folder: URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)"), room: room)
+            folder: URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)"), room: room,
+            pictures: pictures)
     }
 
     /// The PDF of an item, kept with the text of this version: the places on its pages count in it.
@@ -52,7 +58,10 @@ final class Files {
         return place
     }
 
-    func clear() { try? FileManager.default.removeItem(at: folder) }
+    func clear() {
+        try? FileManager.default.removeItem(at: folder)
+        pictures.clear()
+    }
 
     /// Deletes the files of what is in the library no more.
     func only(_ isThere: (String) -> Bool) {

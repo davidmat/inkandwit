@@ -21,6 +21,8 @@ struct PageHead: Encodable {
     struct About: Encodable {
         var type: ItemType
         var url: String
+        /// What it is written in, which VoiceOver reads it in.
+        var language: String?
         var places: [MediaPlace]
     }
 }
@@ -103,6 +105,10 @@ final class ReaderPage: NSObject {
     /// is drawn, and keeps only the first.
     private(set) lazy var view = makeView()
     private let api: API
+    /// Where the pictures of this text are kept; nothing for a page of the Encyclopedia.
+    private let keeper: Keeper?
+    /// How far an item's text is read.
+    let along = Along()
     private var surface: Surface?
     private var isReady: Bool { surface?.isReady ?? false }
     /// What is drawn, kept to draw it again when iOS took the page's process away.
@@ -114,14 +120,34 @@ final class ReaderPage: NSObject {
     /// A text waits for the view to be on the screen.
     private var isOwed = false
     private var isReadingOn = false
+    /// The next drag marks a region of a page.
+    private var isMarking = false
     /// Whose way back by a swipe is off, while a region is marked.
     private weak var navigation: UINavigationController?
     /// The highlight a link led to, brought into sight once the text is drawn.
     var opensAt: String?
 
-    static func make(api: API) -> ReaderPage { ReaderPage(api: api) }
+    struct Keeper {
+        var pictures: Pictures
+        /// The item or the entry they are of.
+        var owner: String
+        fileprivate let turn: Int
 
-    private init(api: API) { self.api = api }
+        init(_ pictures: Pictures, of owner: String) {
+            self.pictures = pictures
+            self.owner = owner
+            turn = pictures.turn
+        }
+    }
+
+    static func make(api: API, keeper: Keeper? = nil) -> ReaderPage {
+        ReaderPage(api: api, keeper: keeper)
+    }
+
+    private init(api: API, keeper: Keeper?) {
+        self.api = api
+        self.keeper = keeper
+    }
 
     // MARK: The web view, ready before it is asked for
 
@@ -150,6 +176,11 @@ final class ReaderPage: NSObject {
         view.scrollView.alwaysBounceVertical = true
         view.isFindInteractionEnabled = true
         view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(dragged))
+        let twice = UITapGestureRecognizer(target: self, action: #selector(pressedTwice))
+        twice.numberOfTapsRequired = 2
+        twice.cancelsTouchesInView = false
+        twice.delegate = self
+        view.addGestureRecognizer(twice)
         #if DEBUG
             view.isInspectable = true
         #endif
@@ -236,6 +267,10 @@ final class ReaderPage: NSObject {
         guard isReady, let drawn else { return }
         isOwed = surface?.view.isShown != true
         guard !isOwed else { return }
+        // Another text is read at its usual size.
+        if let scroll = surface?.view.scrollView, scroll.zoomScale > scroll.minimumZoomScale {
+            scroll.zoomScale = scroll.minimumZoomScale
+        }
         call(
             """
             inkAndWit.open(content, head, layout);
@@ -280,7 +315,9 @@ final class ReaderPage: NSObject {
     func dress() {
         guard isReady else { return }
         let look = ReadingLook.kept
-        call("inkAndWit.look(step, face)", ["step": look.scale, "face": look.face.rawValue])
+        call(
+            "inkAndWit.look(step, face, lines)",
+            ["step": look.scale, "face": look.face.rawValue, "lines": look.lines.share])
     }
 
     func reveal(_ highlight: String) { call("inkAndWit.reveal(id)", ["id": highlight]) }
@@ -301,8 +338,44 @@ final class ReaderPage: NSObject {
 
     /// The next drag over a page captures that region of it.
     func captures(region isOn: Bool) {
+        isMarking = isOn
         swipesBack(!isOn)
         call("inkAndWit.region(on)", ["on": isOn])
+    }
+
+    /// On a page of a PDF, pressing twice fits the column under the finger to the screen, and pressing
+    /// twice again shows the whole page.
+    @objc private func pressedTwice(_ press: UITapGestureRecognizer) {
+        guard pages != nil, !isMarking else { return }
+        let scroll = view.scrollView
+        let usual = scroll.minimumZoomScale
+        guard scroll.zoomScale < usual * 1.05 else {
+            scroll.setZoomScale(usual, animated: true)
+            return
+        }
+        // In the page's own points, which are the scroll view's while nothing is enlarged.
+        let spot = press.location(in: scroll)
+        Task {
+            let found = try? await view.callAsyncJavaScript(
+                "return inkAndWit.blockAt(x, y)", arguments: ["x": spot.x, "y": spot.y],
+                contentWorld: .page)
+            guard pages != nil, !isMarking, scroll.zoomScale < usual * 1.05 else { return }
+            let block = (found as? [String: Any]).flatMap { found -> (x: Double, w: Double)? in
+                guard let x = found["x"] as? Double, let w = found["w"] as? Double, w > 0 else { return nil }
+                return (x, w)
+            }
+            // Where there is no column, as on a drawing, the spot itself is enlarged.
+            let most = scroll.maximumZoomScale / usual
+            let margin = 6.0
+            let width = max((block?.w ?? scroll.bounds.width / 2.5) + 2 * margin, scroll.bounds.width / most)
+            let height = width * scroll.bounds.height / max(scroll.bounds.width, 1)
+            let middle = block.map { $0.x + $0.w / 2 } ?? spot.x
+            scroll.zoom(
+                to: CGRect(
+                    x: max(0, middle - width / 2), y: max(0, spot.y - height / 2), width: width,
+                    height: height),
+                animated: !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 
     /// A drag to the right over the page leaves the screen, but not one that marks a region.
@@ -366,6 +439,9 @@ final class ReaderPage: NSObject {
                 Spot(
                     offset: offset, fraction: fraction, page: said["page"] as? Int,
                     isSettled: said["settled"] as? Bool ?? false))
+        case "along":
+            guard let fraction = said["fraction"] as? Double else { return }
+            along.is(at: fraction, left: said["left"] as? String)
         case "title":
             if let isAway = said["isAway"] as? Bool { onTitle(isAway) }
         case "highlight":
@@ -402,70 +478,49 @@ final class ReaderPage: NSObject {
 
     // MARK: What the page loads
 
-    /// Asks a site for a picture as the page does: without cookies, and without saying where it stands.
-    private static let sites: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 30
-        return URLSession(configuration: configuration)
-    }()
-
-    /// The most one picture may weigh: what a site sends is not taken into memory without an end.
-    nonisolated private static let mostBytes = 25_000_000
-
-    /// What a site answers with, whole or not at all. What kind of picture it is, is told by its bytes
-    /// and not by what the site calls it, as the page does.
-    @concurrent nonisolated private static func fetched(
-        _ address: URL, from session: URLSession
-    ) async -> Data? {
-        guard let (bytes, response) = try? await session.bytes(from: address),
-            let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
-            response.expectedContentLength <= Int64(mostBytes)
-        else { return nil }
-        var data = Data()
-        data.reserveCapacity(max(0, Int(response.expectedContentLength)))
-        do {
-            for try await byte in bytes {
-                guard data.count < mostBytes else { return nil }
-                data.append(byte)
-            }
-        } catch { return nil }
-        return data
-    }
-
     /// A picture of the text, by the address the text has for it, to be shown by itself.
     func picture(at src: String) async -> UIImage? {
-        guard let url = URL(string: src, relativeTo: Self.home)?.absoluteURL else { return nil }
-        let data: Data?
-        switch url.scheme {
-        case Self.scheme: data = await file(at: url)?.0
-        case "data": data = try? Data(contentsOf: url)
-        case "https", "http":
-            // The page asks for every picture over HTTPS too.
-            var safe = URLComponents(url: url, resolvingAgainstBaseURL: true)
-            safe?.scheme = "https"
-            guard let address = safe?.url else { return nil }
-            data = await Self.fetched(address, from: Self.sites)
-        default: data = nil
-        }
+        let data = src.hasPrefix("data:") ? URL(string: src).flatMap { try? Data(contentsOf: $0) } : await picture(src)
         guard let data else { return nil }
         return await UIImage.looked(at: data)
     }
 
-    private func file(at url: URL) async -> (Data, String)? {
-        let path = url.path(percentEncoded: true)
+    /// The bytes of a picture, kept with the text it is of, or asked for where it is.
+    private func picture(_ src: String) async -> Data? {
         // A picture of a book and one the member captured are at the API's own paths. No other path
         // of the API is asked for.
-        if path.wholeMatch(of: /\/items\/[^\/]+\/assets\/[^\/]+|\/highlights\/[^\/]+\/media/) != nil {
-            guard let data = try? await api.asset(path: path), let type = Self.picture(data)
-            else { return nil }
+        if src.hasPrefix("/"), src.wholeMatch(of: Self.ownPicture) == nil { return nil }
+        let own: @Sendable (String) async -> Data? = { [api] in try? await api.asset(path: $0) }
+        if let keeper {
+            return await keeper.pictures.picture(src, of: keeper.owner, turn: keeper.turn, own: own)
+        }
+        if src.hasPrefix("/") { return await own(src) }
+        guard let address = Pictures.address(src) else { return nil }
+        return try? await PictureAsk.site(address, isAhead: false)
+    }
+
+    private static let ownPicture = /\/items\/[^\/]+\/assets\/[^\/]+|\/highlights\/[^\/]+\/media/
+
+    private func file(at url: URL) async -> (Data, String)? {
+        let path = url.path(percentEncoded: true)
+        let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in asked.first { $0.name == name }?.value }
+        let src = path == "/picture" ? value("src") : path.wholeMatch(of: Self.ownPicture).map { _ in path }
+        if let src {
+            guard let data = await picture(src), let type = Pictures.kind(of: data) else { return nil }
             return (data, type)
         }
         // A page of the PDF that is open, drawn here.
         if let match = path.wholeMatch(of: /\/pdf\/(\d{1,6})/) {
-            guard let pages, let index = Int(match.output.1),
-                let width = url.query()?.split(separator: "=").last.flatMap({ Int($0) }),
-                let picture = await pages.picture(of: index, width: width)
+            let number = { (name: String) in value(name).flatMap { Double($0) } }
+            guard let pages, let index = Int(match.output.1), let width = number("w"),
+                (1...100_000).contains(width)
+            else { return nil }
+            var part: CGRect?
+            if let x = number("x"), let y = number("y"), let w = number("pw"), let h = number("ph") {
+                part = CGRect(x: x, y: y, width: w, height: h)
+            }
+            guard let picture = await pages.picture(of: index, width: Int(width), part: part)
             else { return nil }
             return (picture, "image/jpeg")
         }
@@ -485,20 +540,6 @@ final class ReaderPage: NSObject {
             "css": "text/css; charset=utf-8", "woff2": "font/woff2",
         ]
         return types[file.pathExtension].map { (data, $0) }
-    }
-
-    /// What a picture is, by its first bytes. A drawing (SVG) is told by its text.
-    static func picture(_ data: Data) -> String? {
-        let start = [UInt8](data.prefix(12))
-        if start.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
-        if start.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
-        if start.starts(with: Array("GIF8".utf8)) { return "image/gif" }
-        if start.starts(with: Array("RIFF".utf8)), start.dropFirst(8) == ArraySlice("WEBP".utf8) {
-            return "image/webp"
-        }
-        if start.dropFirst(4).starts(with: Array("ftypavif".utf8)) { return "image/avif" }
-        let text = String(decoding: data.prefix(1024), as: UTF8.self)
-        return text.contains("<svg") ? "image/svg+xml" : nil
     }
 
     /// A web view that has the reader's page, and what WebKit asks and tells of it. It is made before
@@ -656,6 +697,40 @@ struct ReaderWebView: UIViewRepresentable {
 @Observable
 final class Paint {
     fileprivate(set) var isThere = false
+}
+
+/// How far an item's text is read, and how long the rest takes as the web app counts it.
+@Observable
+final class Along {
+    private(set) var fraction = 0.0
+    /// "12 min left".
+    private(set) var left: String?
+
+    fileprivate func `is`(at fraction: Double, left: String?) {
+        self.fraction = fraction
+        // It changes a few times over a text, and the bar that says it is drawn again only then.
+        if self.left != left { self.left = left }
+    }
+}
+
+/// The place in a text, as a thin line under the reader's bar. VoiceOver hears it from the bar.
+struct AlongLine: View {
+    let along: Along
+
+    var body: some View {
+        Ink.ink
+            .frame(height: 2)
+            .scaleEffect(x: along.fraction, anchor: .leading)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+}
+
+extension ReaderPage: UIGestureRecognizerDelegate {
+    /// WebKit has presses of its own for the same finger.
+    func gestureRecognizer(
+        _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
 }
 
 /// Pressing and holding a link offers what the app can do with it, and loads nothing of its page.

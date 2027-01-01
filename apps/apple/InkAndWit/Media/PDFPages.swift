@@ -9,6 +9,8 @@ actor PDFPages {
     private let document: CGPDFDocument
     nonisolated let count: Int
     private nonisolated static let widest = 2_400
+    /// The longest side of a part, in pixels.
+    private nonisolated static let longest: CGFloat = 4_600
 
     init?(_ file: Data) {
         guard let source = CGDataProvider(data: file as CFData),
@@ -19,18 +21,28 @@ actor PDFPages {
         count = document.numberOfPages
     }
 
-    /// One page as a JPEG this many pixels wide, on white, turned the way the page says.
-    func picture(of index: Int, width: Int) -> Data? {
+    /// One page as a JPEG this many pixels wide, on white, turned the way the page says. With `part`,
+    /// in shares of the page from its top left corner, only that much of it is drawn, as it is on a
+    /// page of that width: so an enlarged page is sharp, and takes no more room than the screen does.
+    func picture(of index: Int, width: Int, part: CGRect? = nil) -> Data? {
         guard index >= 0, let page = document.page(at: index + 1) else { return nil }
         let box = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
         guard box.width > 0, box.height > 0 else { return nil }
         let isOnItsSide = page.rotationAngle % 180 != 0
         let size = isOnItsSide ? CGSize(width: box.height, height: box.width) : box.size
-        let width = min(max(width, 1), Self.widest)
-        let scale = CGFloat(width) / size.width
-        let height = Int((size.height * scale).rounded())
+        let all = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let part = (part ?? all).intersection(all)
+        guard part.width > 0, part.height > 0 else { return nil }
+        let isWhole = part == all
+        var scale = CGFloat(isWhole ? min(max(width, 1), Self.widest) : width) / size.width
+        if !isWhole {
+            let longest = max(size.width * part.width, size.height * part.height) * scale
+            scale *= min(1, Self.longest / longest)
+        }
+        let width = Int((size.width * part.width * scale).rounded())
+        let height = Int((size.height * part.height * scale).rounded())
         // A page as long as a scroll has no picture a phone could hold.
-        guard height > 0, height <= Self.widest * 6,
+        guard width > 0, height > 0, height <= Self.widest * 6,
             let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(),
@@ -39,6 +51,9 @@ actor PDFPages {
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .high
+        // The context counts from the bottom, the part from the top.
+        context.translateBy(
+            x: -part.minX * size.width * scale, y: -(1 - part.maxY) * size.height * scale)
         context.scaleBy(x: scale, y: scale)
         context.concatenate(
             page.getDrawingTransform(

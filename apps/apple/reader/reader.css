@@ -16,7 +16,9 @@
   -webkit-text-size-adjust: 100%;
   --sans: system-ui, -apple-system, sans-serif;
   --face: ui-serif, "New York", Georgia, serif;
-  --leading: 1.5;
+  /* The member's own room between the lines, more or less than the usual (`look` in reader.ts). */
+  --lines: 1;
+  --leading: calc(1.5 * var(--lines));
   /* The member's own step above or below that (`look` in reader.ts). */
   --step: 1;
   --size: calc(1.1rem * var(--step));
@@ -30,7 +32,7 @@
 }
 :root[data-face="spectral"] {
   --face: Spectral, ui-serif, Georgia, serif;
-  --leading: 1.55;
+  --leading: calc(1.55 * var(--lines));
 }
 @media (prefers-contrast: more) {
   :root {
@@ -301,6 +303,8 @@ body {
   --reader-highlight: rgba(255, 128, 184, 0.45);
   --reader-capture: var(--pink);
   margin: 0 -20px;
+  /* Pressing twice is the app's, which enlarges the column under the finger. */
+  touch-action: manipulation;
 }
 #text .pdf-page {
   background: #fff;

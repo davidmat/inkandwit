@@ -24,7 +24,8 @@ type Bridge = {
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
     note(words: string, url?: string): void;
-    look(step: number, face: string): void;
+    look(step: number, face: string, lines: number): void;
+    blockAt(x: number, y: number): { x: number; y: number; w: number; h: number } | null;
     region(on: boolean): void;
     play(id: string, at: number, src: string | null): boolean;
     foot(name: string | null): void;
@@ -38,6 +39,8 @@ let page: Page;
 let drawn: Drawn;
 const elsewhere: string[] = [];
 const pdfPages: string[] = [];
+/** The pictures of other sites that were asked of the app. */
+const kept: string[] = [];
 
 beforeAll(async () => {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
@@ -57,6 +60,15 @@ beforeAll(async () => {
     const name = url.pathname.slice(1);
     // The one that is pressed: a figure whose picture does not come is taken out of the page.
     if (name === "highlights/shown/media") {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>',
+      });
+    }
+    // A picture of another site, which the app keeps: here it has those that are named "kept".
+    if (name === "picture") {
+      kept.push(url.searchParams.get("src") ?? "");
+      if (!kept.at(-1)?.includes("kept")) return route.abort();
       return route.fulfill({
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>',
@@ -196,7 +208,9 @@ it("shows a picture the feed attaches above a text that has none, and never as a
       entry: "https://a.test/",
     });
     expect(await page.locator("#text a").count()).toBe(0);
-    return page.locator("#text img").evaluateAll((all) => all.map((it) => it.getAttribute("src")));
+    return page
+      .locator("#text img")
+      .evaluateAll((all) => all.map((it) => (it as HTMLElement).dataset.source));
   };
   const words = { type: "paragraph" as const, content: [{ text: "An excerpt." }] };
   expect(await images([words])).toEqual([picture.url]);
@@ -359,7 +373,7 @@ it("follows the phone's text size, a step of the member's and a typeface", async
       return { size: Number.parseFloat(fontSize), face: fontFamily };
     });
   const look = (step: number, face: string) =>
-    page.evaluate(([step, face]) => (window as unknown as Bridge).inkAndWit.look(step, face), [
+    page.evaluate(([step, face]) => (window as unknown as Bridge).inkAndWit.look(step, face, 1), [
       step,
       face,
     ] as const);
@@ -512,4 +526,183 @@ it("hands the code of a listing to Swift, which has the clipboard", async () => 
   await page.getByRole("button", { name: "Copy code" }).click();
   expect(await said()).toContainEqual({ type: "copy", text: "git init" });
   await expect.poll(() => page.locator(".reader-copy").textContent()).toBe("Copied");
+});
+
+it("says the text and its title are in the item's language, and breaks its long words", async () => {
+  const blocks: Block[] = [
+    {
+      type: "paragraph",
+      content: [
+        { text: "Die Donaudampfschifffahrtsgesellschaft beschäftigte Kapitäne. ".repeat(6) },
+      ],
+    },
+  ];
+  const look = () =>
+    page.evaluate(() => {
+      const text = document.querySelector("#text") as HTMLElement;
+      return [
+        text.getAttribute("lang"),
+        document.querySelector("#head h1")?.getAttribute("lang"),
+        document.querySelector("#head p")?.getAttribute("lang"),
+        getComputedStyle(text).hyphens,
+      ];
+    });
+  await draw({ blocks, item: { ...about, language: "nl" } });
+  expect(await look()).toEqual(["nl", "nl", null, "auto"]);
+  await draw({ blocks, item: { ...about, language: "en_GB" } });
+  expect((await look())[0]).toBe("en-GB");
+  // Without one it reads as before, in the page's own.
+  for (const language of [null, "", "no language"]) {
+    await draw({ blocks, item: { ...about, language } });
+    expect(await look()).toEqual([null, null, null, "manual"]);
+  }
+});
+
+it("asks the app for the pictures of other sites, and the site itself where the app has none", async () => {
+  const src = (name: string) => `http://pictures.example/a b/${name}.png?w=1&h=2+3`;
+  const before = elsewhere.length;
+  await draw({
+    blocks: [
+      { type: "image", src: src("kept"), alt: "One" },
+      { type: "image", src: src("gone"), alt: "Two" },
+      { type: "image", src: "/highlights/x/media", alt: "Three" },
+    ],
+    item: about,
+    highlights: [{ id: "c", source: src("kept") }],
+  });
+  await expect.poll(() => kept.slice(-2)).toEqual([src("kept"), src("gone")]);
+  await expect
+    .poll(() => elsewhere.slice(before))
+    .toEqual([expect.stringMatching(/^https:.*gone/)]);
+  // A capture of it, and who presses it, know it by the address the text has.
+  expect(await page.locator(".reader-image.captured").count()).toBe(1);
+  await page.locator(".reader-image img").first().click();
+  expect(await said()).toContainEqual({ type: "image", src: src("kept"), alt: "One" });
+});
+
+it("tells how much of a text is left, and nothing of what is played", async () => {
+  const blocks: Block[] = Array.from({ length: 20 }, () => ({
+    type: "paragraph",
+    content: [{ text: "word ".repeat(119) }],
+  }));
+  const along = async () => (await said()).findLast((it) => it.type === "along");
+  await draw({ byline: "Ada", blocks, item: about });
+  await expect.poll(along).toMatchObject({ left: expect.stringMatching(/^(9|10) min left$/) });
+  // The same count as in the line under the title.
+  expect(await page.locator("#head p").first().textContent()).toBe("Ada · 10 min");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
+  await expect.poll(along).toMatchObject({ left: expect.stringMatching(/^[3-6] min left$/) });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(along).toMatchObject({ fraction: 1, left: null });
+  await draw({ blocks, item: { ...about, type: "audio" } });
+  await expect.poll(along).toMatchObject({ fraction: 0, left: null });
+});
+
+it("gives the lines the room the member chose, in each typeface", async () => {
+  await fresh();
+  const room = (face: string, lines: number) =>
+    page.evaluate(
+      ([face, lines]) => {
+        (window as unknown as Bridge).inkAndWit.look(1, face, lines);
+        const style = getComputedStyle(document.querySelector("#text p") as Element);
+        return Number.parseFloat(style.lineHeight) / Number.parseFloat(style.fontSize);
+      },
+      [face, lines] as const,
+    );
+  expect(await room("newYork", 1)).toBeCloseTo(1.5, 2);
+  expect(await room("newYork", 1.25)).toBeCloseTo(1.875, 2);
+  expect(await room("spectral", 0.88)).toBeCloseTo(1.364, 2);
+  await room("newYork", 1);
+});
+
+it("draws what is in sight of an enlarged page sharp, and lets go of it again", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 700 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  const asked: URLSearchParams[] = [];
+  await phone.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    const name = url.pathname.slice(1);
+    if (!name.startsWith("pdf/")) {
+      const body = await file(`Reader/${name}`);
+      return route.fulfill({ body, contentType: TYPES[name.split(".").pop() ?? ""] ?? "" });
+    }
+    asked.push(url.searchParams);
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"/>',
+    });
+  });
+  await phone.goto("https://app.test/index.html");
+  // Two columns of 30 lines under a title that is as wide as both.
+  const line = (at: number, x: number, w: number, y: number) => ({
+    o: at,
+    l: 1,
+    x,
+    y,
+    w,
+    h: 0.012,
+  });
+  const spans = [line(0, 0.1, 0.8, 0.05)];
+  for (let row = 0; row < 30; row++)
+    for (const x of [0.1, 0.52])
+      spans.push(line(0, x, row % 7 === 6 ? 0.2 : 0.38, 0.1 + row * 0.02));
+  const sheet = { width: 612, height: 792, spans };
+  await phone.evaluate(
+    (it) => (window as unknown as Bridge).inkAndWit.draw(it as unknown as Drawn),
+    {
+      title: null,
+      byline: "",
+      blocks: [{ type: "paragraph", content: [{ text: "x" }] }],
+      highlights: [{ id: "h", rects: [{ page: 0, x: 0.52, y: 0.2, w: 0.38, h: 0.012 }] }],
+      offset: null,
+      item: { ...about, type: "pdf" },
+      layout: { pages: [sheet, sheet] },
+    },
+  );
+  const box = await phone.locator(".pdf-page").first().boundingBox();
+  if (!box) throw new Error("no page");
+  const at = (x: number, y: number) =>
+    phone.evaluate(([x, y]) => (window as unknown as Bridge).inkAndWit.blockAt(x, y), [
+      box.x + x * box.width,
+      box.y + y * box.height,
+    ] as const);
+  // The column under the finger, also on the short last line of a paragraph and near the title.
+  for (const [x, y] of [
+    [0.6, 0.3],
+    [0.55, 0.225],
+    [0.6, 0.106],
+  ] as const) {
+    const column = await at(x, y);
+    expect(column?.x).toBeCloseTo(box.x + 0.52 * box.width, 0);
+    expect(column?.w).toBeCloseTo(0.38 * box.width, 0);
+  }
+  expect((await at(0.2, 0.3))?.x).toBeCloseTo(box.x + 0.1 * box.width, 0);
+  expect((await at(0.5, 0.055))?.w).toBeCloseTo(0.8 * box.width, 0);
+  expect(await at(0.5, 0.95)).toBeNull();
+
+  const devtools = await context.newCDPSession(phone);
+  const whole = asked.length;
+  await devtools.send("Emulation.setPageScaleFactor", { pageScaleFactor: 3 });
+  await expect.poll(() => phone.locator("canvas.pdf-detail").count()).toBe(1);
+  const part = asked.slice(whole).at(-1) as URLSearchParams;
+  // As many points for each of the screen's as the page has at its usual size.
+  expect(Number(part.get("w"))).toBeCloseTo(box.width * 3 * 2, -1);
+  expect(Number(part.get("pw"))).toBeLessThan(0.55);
+  // It lies where it was drawn from, under the highlight and the words.
+  const [detail, mark] = await phone.evaluate(() =>
+    [".pdf-detail", ".pdf-highlight"].map((it) => {
+      const { x, width } = (document.querySelector(it) as Element).getBoundingClientRect();
+      return { x, width };
+    }),
+  );
+  expect(detail?.width).toBeCloseTo(Number(part.get("pw")) * box.width, 0);
+  expect(mark?.x).toBeCloseTo(box.x + 0.52 * box.width, 0);
+  await devtools.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+  await expect.poll(() => phone.locator("canvas.pdf-detail").count()).toBe(0);
+  await context.close();
 });

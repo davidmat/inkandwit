@@ -163,7 +163,9 @@ private struct EntryReader: View {
     init(id: String, steps: Steps, library: Library) {
         self.steps = steps
         _model = State(wrappedValue: EntryModel(id: id, library: library))
-        _page = State(wrappedValue: ReaderPage.make(api: library.api))
+        _page = State(
+            wrappedValue: ReaderPage.make(
+                api: library.api, keeper: .init(library.files.pictures, of: id)))
     }
 
     var body: some View {

@@ -37,6 +37,11 @@ export function highlightCode(text: string, language: string | null): string | n
 export interface RenderOptions {
   /** Copies a code block's text. Defaults to the async clipboard API. */
   copy?: (text: string) => Promise<void>;
+  /**
+   * Where a picture of another site is loaded from, when that is not its own address: the iPhone
+   * app keeps them. One that does not come from there is asked for at its own address.
+   */
+  pictureFrom?: (src: string) => string;
 }
 
 class Renderer {
@@ -98,7 +103,18 @@ class Renderer {
         if (/^data:image\/svg\+xml/i.test(block.src)) figure.classList.add("reader-drawing");
         const img = this.el("img");
         const src = safeImageSrc(block.src);
-        if (src) img.src = src;
+        const { pictureFrom } = this.options;
+        if (src && pictureFrom && /^https?:/i.test(src)) {
+          img.dataset.source = src;
+          img.addEventListener(
+            "error",
+            () => {
+              img.src = src;
+            },
+            { once: true },
+          );
+          img.src = pictureFrom(src);
+        } else if (src) img.src = src;
         // A picture its page says nothing about is heard by its description (decision 1065).
         img.alt = block.alt.trim() ? block.alt : (block.description ?? "");
         img.loading = "lazy";
