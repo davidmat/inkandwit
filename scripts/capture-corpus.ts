@@ -42,6 +42,7 @@ export function scrub(html: string): string {
   return html
     .replace(/"csrf_tokens":\{(?:"[^"]*":\{(?:"[^"]*":"[^"]*",?)*\},?)*\}/g, '"scrubbedCsrf":{}')
     .replace(/"uploadToken":"[^"]*"/g, '"scrubbedUpload":""')
+    .replace(/<input[^>]*\sname="authenticity_token"[^>]*>/g, "")
     .replace(/<meta name="user-login"[^>]*>\s*/g, "");
 }
 

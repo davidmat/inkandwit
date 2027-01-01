@@ -16,21 +16,31 @@ import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
 import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
-import { ADD, CARDS_CHANGED, CHANGED } from "./events";
+import { ADD, CARDS_CHANGED, CHANGED, COLLECTIONS_CHANGED, SEEN_AGAIN, SIGNED_IN } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
+import { useShowsKept } from "./kept";
 import { forPage, isEscape, useShortcuts } from "./keys";
-import { Failure, useMenuKeys } from "./Layout";
+import { Dialog, Failure, useMenuKeys } from "./Layout";
 import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
 import { useModalLayer } from "./layer";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
-import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
+import {
+  changesWait,
+  OutboxNotice,
+  SignOutCheck,
+  useOutbox,
+  useSaidWaiting,
+  useWaitingCount,
+} from "./OutboxNotice";
 import { useKeepReadingShelf, useOnline } from "./offline";
 import { setBadge } from "./push";
+import { type EndedBy, onSessionEnded } from "./session-end";
 import { signOutHere, signOutSteps } from "./sign-out";
 import { placeFor, usePlaceTitle } from "./title";
+import { watchSeenAgain, whileVisible } from "./visible";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -241,9 +251,9 @@ export const COUNTS_MS = 60_000;
 
 /**
  * Reading count, unread entries and new cards; each is left out when it cannot be read. They are
- * read when the account loads, every minute, when the window regains focus and after a save, not
- * on every page change; they are cleared when the account goes. The count of new cards is also
- * read again when the board says cards were seen or one left it.
+ * read when the account loads, every minute while the window is visible, when its member comes
+ * back to it and after a save, not on every page change; they are cleared when the account goes.
+ * The count of new cards is also read again when the board says cards were seen or one left it.
  */
 function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   const [counts, setCounts] = useState<Partial<Counts>>({});
@@ -275,15 +285,13 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
       loadCards();
     };
     load();
-    const timer = setInterval(load, COUNTS_MS);
-    window.addEventListener("focus", load);
+    const stop = whileVisible(load, COUNTS_MS);
     window.addEventListener("library:saved", load);
     window.addEventListener(CHANGED, load);
     window.addEventListener(CARDS_CHANGED, loadCards);
     return () => {
       live = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", load);
+      stop();
       window.removeEventListener("library:saved", load);
       window.removeEventListener(CHANGED, load);
       window.removeEventListener(CARDS_CHANGED, loadCards);
@@ -291,6 +299,87 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   }, [api, me]);
   return counts;
 }
+
+/**
+ * What happens when a call finds that the session ended (decision 1640): `/me` is asked once
+ * more, and when nobody is signed in the sign-in card opens over the page, which stays as it is.
+ * The call that met it waits for the answer. Signed in as somebody else, the page is theirs and
+ * loads again.
+ */
+function useSessionEnd(api: Api, me: Me | null | undefined, reload: () => void) {
+  const [ended, setEnded] = useState(false);
+  const member = useRef(me);
+  member.current = me;
+  const waits = useRef<{ answer: Promise<boolean>; settle: (back: boolean) => void } | null>(null);
+  // Closed without signing in: what the app asks by itself does not open the dialog again, and
+  // what the member does, does.
+  const closed = useRef(false);
+  const settle = useCallback(
+    (back: boolean, dismissed = false) => {
+      const waiting = waits.current;
+      waits.current = null;
+      setEnded(false);
+      closed.current = dismissed;
+      waiting?.settle(back);
+      // Changes that were waiting are this member's, and go now.
+      if (back) void api.outbox?.send();
+    },
+    [api],
+  );
+  const check = useCallback(
+    () =>
+      api.me().then(
+        (now) => {
+          if (!now) setEnded(true);
+          else if (now.id === member.current?.id) settle(true);
+          else reload();
+        },
+        // Out of reach: no telling who is signed in, so the call fails as it would have.
+        () => settle(false),
+      ),
+    [api, settle, reload],
+  );
+  useEffect(
+    () =>
+      onSessionEnded((by: EndedBy) => {
+        if (!member.current) return Promise.resolve(false);
+        if (waits.current) return waits.current.answer;
+        if (closed.current && by === "read") return Promise.resolve(false);
+        let done: (back: boolean) => void = () => {};
+        const answer = new Promise<boolean>((resolve) => {
+          done = resolve;
+        });
+        waits.current = { answer, settle: done };
+        void check();
+        return answer;
+      }),
+    [check],
+  );
+  // Signed in again in another tab (with Google, or on a page of its own): this one goes on.
+  useEffect(() => {
+    if (!ended) return;
+    const look = () => {
+      if (document.visibilityState === "visible")
+        void api.me().then(
+          (now) => {
+            if (now) void check();
+          },
+          () => {},
+        );
+    };
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("focus", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("focus", look);
+    };
+  }, [api, ended, check]);
+  return { ended, close: () => settle(false, true), signedIn: check };
+}
+
+/** The same account as before keeps its object, so nothing on the page starts over. */
+const sameMember = (before: Me | null | undefined, now: Me | null) =>
+  before && now && JSON.stringify(before) === JSON.stringify(now) ? before : now;
 
 /** The width under which riso.css makes the sidebar a sheet behind More (keep the two in step). */
 const PHONE = "(max-width: 800px)";
@@ -303,9 +392,12 @@ export function Shell({
   navigate = (to, options) =>
     options?.replace ? window.location.replace(to) : window.location.assign(to),
   adminUrl,
+  reload = () => window.location.reload(),
 }: {
   api: Api;
   path: string;
+  /** Loads the page again, for a member who signed in over somebody else's. */
+  reload?: () => void;
   /** The address's query (`?url=...` on `/share`), so a second share while on `/share` is read. */
   search?: string;
   children: ReactNode;
@@ -349,41 +441,65 @@ export function Shell({
   useOutbox(api, me?.id ?? null);
   useKeptDrafts(api, me?.id ?? null);
   // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
-  const offlineBadge = online ? null : (
-    <span className="offline-badge" aria-hidden="true">
-      Offline
-    </span>
-  );
+  const showsKept = useShowsKept();
+  const unsent = useSaidWaiting(api, me?.id ?? null, online);
+  const offlineBadge = (bar: boolean) => {
+    // The sidebar has a line of its own for what waits; the phone's bar has only this.
+    const away = online ? (showsKept ? "Kept copy" : null) : "Offline";
+    // Beside another word the number alone has room there; the sentence below says it whole.
+    const waits = bar && unsent ? (away ? `${unsent}` : `${unsent} to send`) : null;
+    return away || waits ? (
+      <span className="offline-badge" aria-hidden="true">
+        {[away, waits].filter(Boolean).join(" · ")}
+      </span>
+    ) : null;
+  };
 
   useEffect(() => {
     const load = () =>
       api.me().then(
         (m) => {
           setMeError(null);
-          setMe(m ?? null);
+          setMe((before) => sameMember(before, m ?? null));
         },
         (e: Error) => setMeError(e.message),
       );
     void load();
-    window.addEventListener("library:signed-in", load);
-    return () => window.removeEventListener("library:signed-in", load);
+    window.addEventListener(SIGNED_IN, load);
+    return () => window.removeEventListener(SIGNED_IN, load);
   }, [api]);
+  const loads = useRef(reload);
+  loads.current = reload;
+  const session = useSessionEnd(
+    api,
+    me,
+    useCallback(() => loads.current(), []),
+  );
+  useEffect(watchSeenAgain, []);
 
-  // Collections are listed most recently used first; reload when the page changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reloads when the page changes.
+  // Collections are listed most recently used first: read at the start, when one was changed or
+  // used here, and when the window is looked at again, since another device may have used one.
   useEffect(() => {
     if (!me) return;
     // An older list that comes late is not shown, and a list that cannot be read (offline) keeps
     // the one shown (#275).
-    let current = true;
-    api
-      .listCollections()
-      .then((list) => current && setCollections(list.collections))
-      .catch(() => {});
-    return () => {
-      current = false;
+    let latest = 0;
+    const load = () => {
+      const asked = ++latest;
+      api
+        .listCollections()
+        .then((list) => asked === latest && setCollections(list.collections))
+        .catch(() => {});
     };
-  }, [api, me, path]);
+    load();
+    window.addEventListener(COLLECTIONS_CHANGED, load);
+    window.addEventListener(SEEN_AGAIN, load);
+    return () => {
+      latest = -1;
+      window.removeEventListener(COLLECTIONS_CHANGED, load);
+      window.removeEventListener(SEEN_AGAIN, load);
+    };
+  }, [api, me]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setDrawer(false), [path]);
@@ -537,7 +653,7 @@ export function Shell({
             message={meError}
             onRetry={() => {
               setMeError(null);
-              window.dispatchEvent(new Event("library:signed-in"));
+              window.dispatchEvent(new Event(SIGNED_IN));
             }}
           />
         </div>
@@ -589,7 +705,7 @@ export function Shell({
         <a className="wordmark" href="/">
           <Wordmark />
         </a>
-        {offlineBadge}
+        {offlineBadge(true)}
         <a className="icon-button" href="/search" aria-label="Search">
           <Icon name="search" />
         </a>
@@ -608,7 +724,7 @@ export function Shell({
           <a className="wordmark" href="/">
             <Wordmark />
           </a>
-          {offlineBadge}
+          {offlineBadge(false)}
           <button
             type="button"
             className="icon-button drawer-close"
@@ -702,6 +818,7 @@ export function Shell({
           </a>
         </div>
 
+        {unsent ? <p className="unsent">{changesWait(unsent)}</p> : null}
         {me ? <AccountMenu api={api} me={me} path={path} adminUrl={adminUrl} /> : null}
       </nav>
 
@@ -714,9 +831,14 @@ export function Shell({
       />
 
       <main className="content" id="content" tabIndex={-1}>
-        {online ? null : (
+        {online && !showsKept && !unsent ? null : (
           <Status className="visually-hidden">
-            Offline: what is kept on this device can be read.
+            {online
+              ? showsKept
+                ? "The connection does not answer: this is the copy kept on this device. "
+                : ""
+              : "Offline: what is kept on this device can be read. "}
+            {unsent ? `${changesWait(unsent)}.` : ""}
           </Status>
         )}
         <Account.Provider value={me}>{children}</Account.Provider>
@@ -726,6 +848,21 @@ export function Shell({
       </main>
       {saving && me ? (
         <AddDialog key={addKey} api={api} onClose={closeAdd} initial={addInitial} />
+      ) : null}
+
+      {session.ended ? (
+        <Dialog title="Sign in again" onClose={session.close}>
+          <SignIn
+            api={api}
+            again
+            next={null}
+            onSignedIn={() => void session.signedIn()}
+            // Google is another page: it opens beside this one, which would lose what was typed.
+            navigate={(url) => {
+              if (!window.open(url, "_blank")) window.location.assign(url);
+            }}
+          />
+        </Dialog>
       ) : null}
 
       <nav className="tabbar" aria-label="Main">

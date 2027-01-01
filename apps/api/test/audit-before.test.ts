@@ -192,8 +192,12 @@ describe("the value before a change, in the audit log", () => {
     const leaving = () => changeMember(env.DB, actor, "remove", member.id);
     expect(await setAllowance(overtakenBy(leaving), actor, member.id, 30)).toEqual({
       error: "no such member",
+      status: 404,
     });
-    expect(await setInvitesLeft(env.DB, actor, member.id, 9)).toEqual({ error: "no such member" });
+    expect(await setInvitesLeft(env.DB, actor, member.id, 9)).toEqual({
+      error: "no such member",
+      status: 404,
+    });
     expect(await records("member.allowance")).toHaveLength(2);
     expect(await records("member.invites")).toHaveLength(2);
   });

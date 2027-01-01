@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { forgetGoogleReturn, GoogleMark, googleReturn } from "./google";
+import { Said } from "./Layout";
 import { day } from "./when";
 
 /** Where a passkey is kept and when it last signed in, in words. */
@@ -352,7 +353,7 @@ export function SignInWaysSection({
         </>
       ) : null}
       {said ? <Status>{said}</Status> : null}
-      {error ? <p role="alert">{error}</p> : null}
+      <Said message={error} />
       {ways ? (
         <p className="muted">
           {ways.check === "google"

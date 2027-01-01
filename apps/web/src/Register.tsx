@@ -7,11 +7,15 @@
  * a Google account instead of a passkey (decision 816): the name is typed here all the same, and
  * the page then leaves for Google.
  */
+
 import { ACCOUNT_NAME_MAX, type InviteLink } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
+import { SIGNED_IN } from "./events";
+import { NO_PASSKEYS, NO_PASSKEYS_BUT_GOOGLE } from "./failures";
 import { GoogleMark } from "./google";
-import { Failure, Loading } from "./Layout";
+import { Failure, Loading, Said } from "./Layout";
 import { TermsLine } from "./Terms";
 
 /** Reads the invite token from the link's fragment (#invite=…), which never reaches a server. */
@@ -84,8 +88,8 @@ export function Register({
         </p>
         <p>
           <a href="/recover">Ask for a new link into your account</a>,{" "}
-          <a href="/sign-up">ask for a new link to sign up</a>, or ask the person who invited you
-          for a new invitation.
+          <a href="/sign-up">ask for a new link to sign up</a>, or, if somebody invited you, ask
+          them for a new invitation.
         </p>
       </>
     );
@@ -105,7 +109,7 @@ export function Register({
     try {
       await (account === null ? api.register(token, name.trim()) : api.register(token));
       // The shell loads the account again on this event, as after a sign-in.
-      window.dispatchEvent(new Event("library:signed-in"));
+      window.dispatchEvent(new Event(SIGNED_IN));
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -129,6 +133,7 @@ export function Register({
   }
 
   const offered = account === null && google;
+  const passkeys = api.passkeysWork?.() !== false;
   return (
     <form onSubmit={submit}>
       {account === null ? (
@@ -156,9 +161,13 @@ export function Register({
           the device you want to sign in on.
         </p>
       )}
-      <button type="submit" className="large" disabled={busy}>
-        Create passkey
-      </button>
+      {passkeys ? (
+        <button type="submit" className="large" disabled={busy}>
+          Create passkey
+        </button>
+      ) : (
+        <Status>{offered ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</Status>
+      )}
       {offered ? (
         <button
           type="button"
@@ -188,7 +197,7 @@ export function Register({
           </small>
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      <Said message={error} />
     </form>
   );
 }

@@ -3,9 +3,18 @@
  * Offline reading in Chromium (epic #131, part 3; decisions 483 and 525): the built app on a
  * local server, the API answered from the screens' fixtures, and the network switched off.
  */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { makePdf } from "../../../packages/extractor/test/make-pdf.ts";
-import { FILE_LIMIT, FILES_LIMIT, keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
+import {
+  ANSWER_WAIT_MS,
+  ANSWERS_LIMIT,
+  FILE_LIMIT,
+  FILES_LIMIT,
+  keptRoute,
+  OFFLINE_MESSAGE,
+} from "../src/offline-rules";
 import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -283,7 +292,7 @@ describe("offline reading", () => {
             return kept?.headers.get("x-library-not-kept") ?? null;
           }, file),
         )
-        .toBe("1");
+        .toBe("large");
     } finally {
       app.answer = undefined;
       await context.close();
@@ -375,5 +384,266 @@ describe("offline reading", () => {
     // The app itself stays.
     expect(Object.keys(await cached(page)).some((k) => k.startsWith("library-shell-"))).toBe(true);
     await context.close();
+  });
+
+  /** Opens the Library and waits until the shelf and the first pages of the lists were read. */
+  async function keptAhead(path = "/") {
+    app.signIn("u1");
+    const opened = await openControlled(app, path);
+    // The last of the lists that are read ahead (`firstPages`).
+    await expect
+      .poll(() => keptPaths(opened.page), { timeout: 30_000, interval: 300 })
+      .toContain("library-api-u1 /drafts");
+    return opened;
+  }
+
+  it("opens every list offline after one start, Feeds without a failure (#953, #955)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const missing: string[] = [];
+      page.on("response", (response) => {
+        if (response.status() === 503) missing.push(response.url().replace(app.apiUrl, ""));
+      });
+      await context.setOffline(true);
+      for (const path of [
+        "/reference",
+        "/?shelf=stacks",
+        "/?shelf=all",
+        "/?shelf=all&in=done",
+        "/periodicals",
+        "/encyclopedia",
+        "/desk",
+        "/bulletin",
+        "/collections",
+      ]) {
+        await page.goto(`${app.origin}${path}`);
+        await page.locator("main h1, main h2, main li").first().waitFor();
+        await page.waitForLoadState("networkidle");
+        expect(missing, path).toEqual([]);
+        expect(await page.getByText(OFFLINE_MESSAGE).count(), path).toBe(0);
+        expect(await page.locator("main").getByRole("alert").count(), path).toBe(0);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("asks nothing at a later start for an item that could not be fetched (#954)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const { items } = (await page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.json()),
+        `${app.apiUrl}/items?shelf=reading&limit=100`,
+      )) as { items: { id: string; status: string }[] };
+      const away = items.filter((item) => item.status !== "ready").map((item) => item.id);
+      expect(away.length).toBeGreaterThan(0);
+      const asked = () =>
+        app.calls.filter((call) => away.some((id) => call.path.startsWith(`/items/${id}/`)));
+      expect(asked()).toEqual([]);
+      app.calls.length = 0;
+      await page.reload();
+      await expect.poll(() => app.calls.some((call) => call.path === "/drafts")).toBe(true);
+      expect(asked()).toEqual([]);
+      // Nor anything for the ones that are kept.
+      expect(app.calls.filter((call) => /^\/items\/[^/]+\/content$/.test(call.path))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("shows the kept copy when the network does not answer, and waits where there is none (#950)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const slow = ANSWER_WAIT_MS * 3;
+      const answerSlowly = (only?: RegExp) => {
+        app.answer = (method, path) =>
+          method === "GET" && (!only || only.test(path))
+            ? {
+                status: 200,
+                body: path === "/me" ? { id: "u1", name: "Dana", admin: true } : {},
+                delayMs: slow,
+              }
+            : undefined;
+      };
+      answerSlowly();
+      const from = Date.now();
+      await page.goto(`${app.origin}/items/a1`);
+      await page.locator('[data-testid="reader"] p').first().waitFor();
+      // Once for what is asked together, and little for what follows.
+      expect(Date.now() - from).toBeLessThan(slow - 2_000);
+      await page.locator(".offline-badge").first().waitFor({ state: "attached" });
+      expect(await page.locator(".offline-badge").first().textContent()).toContain("Kept copy");
+      // Nothing is kept of Chat or an item never opened: those wait for the network.
+      const waited = await page.evaluate(async (url) => {
+        const from = performance.now();
+        const answer = await fetch(url, { credentials: "include" });
+        return { status: answer.status, ms: performance.now() - from };
+      }, `${app.apiUrl}/items/never-opened`);
+      expect(waited.status).toBe(200);
+      expect(waited.ms).toBeGreaterThan(ANSWER_WAIT_MS);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("shows no copy from before a change, also once the browser stopped the worker (#950)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const slow = ANSWER_WAIT_MS * 2;
+      const read = () =>
+        page.evaluate(async (url) => {
+          const from = performance.now();
+          await (await fetch(url, { credentials: "include" })).text();
+          return performance.now() - from;
+        }, `${app.apiUrl}/collections`);
+      await page.evaluate(() =>
+        navigator.serviceWorker.controller?.postMessage({ type: "changed" }),
+      );
+      await page.waitForTimeout(500);
+      const devtools = await context.newCDPSession(page);
+      await devtools.send("ServiceWorker.enable");
+      await devtools.send("ServiceWorker.stopAllWorkers");
+      app.answer = (method, path) =>
+        method === "GET" && path === "/collections"
+          ? { status: 200, body: { collections: [] }, delayMs: slow }
+          : undefined;
+      // The copy is from before the change: the network is waited for.
+      expect(await read()).toBeGreaterThan(slow - 500);
+      // What it answered is from after it, and is shown.
+      expect(await read()).toBeLessThan(slow - 1_000);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("removes what is kept of an item that is gone (#951)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      const about = async (id: string) =>
+        (await keptPaths(page)).filter((line) => new RegExp(`/items/${id}(/|$)`).test(line));
+      expect((await about("p1")).length).toBeGreaterThan(2);
+      app.answer = (method, path) =>
+        method === "GET" && path === "/items/p1"
+          ? { status: 404, body: { error: "Not found" } }
+          : undefined;
+      await page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.status),
+        `${app.apiUrl}/items/p1`,
+      );
+      await expect.poll(() => about("p1")).toEqual([]);
+      expect((await about("a1")).length).toBeGreaterThan(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("keeps no more answers than its ceiling, and what is on Reading last of all (#951)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      await page.evaluate(
+        async ({ api, more }) => {
+          const cache = await caches.open("library-api-u1");
+          for (let n = 0; n < more; n++)
+            await cache.put(`${api}/items/old${n}`, Response.json({ id: `old${n}` }));
+        },
+        { api: app.apiUrl, more: ANSWERS_LIMIT },
+      );
+      // The count is looked at now and then, not at every answer.
+      await page.evaluate(async (api) => {
+        for (let n = 0; n < 30; n++)
+          await (await fetch(`${api}/shelves?n=${n}`, { credentials: "include" })).text();
+      }, app.apiUrl);
+      await expect
+        .poll(
+          async () =>
+            (await keptPaths(page)).filter((line) => line.startsWith("library-api-")).length,
+          { timeout: 20_000 },
+        )
+        .toBeLessThanOrEqual(ANSWERS_LIMIT + 25);
+      expect(await keptPaths(page)).toContain("library-api-u1 /items/a1/content");
+      expect(await keptPaths(page)).not.toContain("library-api-u1 /items/old0");
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("makes room for a file with one that is not on Reading any more (#951)", async () => {
+    const { context, page } = await keptAhead();
+    try {
+      await page.evaluate(
+        async ({ api, bytes }) => {
+          const cache = await caches.open("library-files-u1");
+          await cache.delete(`${api}/items/p1/file`);
+          await cache.put(
+            `${api}/items/archived/file`,
+            new Response("old", { headers: { "x-library-bytes": String(bytes) } }),
+          );
+        },
+        { api: app.apiUrl, bytes: FILES_LIMIT },
+      );
+      await page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.arrayBuffer()),
+        `${app.apiUrl}/items/p1/file`,
+      );
+      await expect
+        .poll(() => keptPaths(page))
+        .not.toContain("library-files-u1 /items/archived/file");
+      // What is on Reading stays, and the file that needed the room has it.
+      for (const id of ["p1", "e1"])
+        await expect.poll(() => keptPaths(page)).toContain(`library-files-u1 /items/${id}/file`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("reads the pictures of a text ahead, and none where the member saves data (#956)", async () => {
+    const asked: string[] = [];
+    const host = createServer((request, response) => {
+      asked.push(request.url ?? "");
+      response
+        .writeHead(200, { "access-control-allow-origin": "*", "content-type": "image/png" })
+        .end("picture");
+    });
+    await new Promise<void>((resolve) => host.listen(0, "127.0.0.1", resolve));
+    const there = `http://127.0.0.1:${(host.address() as AddressInfo).port}`;
+    app.signIn("u1");
+    const { demoApi } = await import("../screens/demo-api.ts");
+    const content = await demoApi.getContent("a1");
+    app.answer = (method, path) =>
+      method === "GET" && path === "/items/a1/content"
+        ? {
+            status: 200,
+            body: {
+              ...content,
+              blocks: [...content.blocks, { type: "image", src: `${there}/one.png`, alt: "One" }],
+            },
+          }
+        : undefined;
+    try {
+      const { context, page } = await keptAhead();
+      // Never opened, and its picture is there.
+      await expect.poll(() => keptPaths(page)).toContain("library-images-u1 /one.png");
+      await context.close();
+
+      asked.length = 0;
+      const saving = await app.browser.newContext();
+      await saving.addInitScript(() =>
+        Object.defineProperty(navigator, "connection", { value: { saveData: true } }),
+      );
+      const other = await saving.newPage();
+      await other.goto(`${app.origin}/`);
+      await other.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await expect
+        .poll(() => keptPaths(other), { timeout: 30_000, interval: 300 })
+        .toContain("library-api-u1 /drafts");
+      expect(asked).toEqual([]);
+      await saving.close();
+    } finally {
+      app.answer = undefined;
+      await new Promise((resolve) => host.close(resolve));
+    }
   });
 });

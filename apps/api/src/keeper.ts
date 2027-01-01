@@ -25,6 +25,9 @@ export async function keeperHealth(env: Pick<Env, "KEEPER">): Promise<KeeperHeal
     };
   } catch {
     // The page that shows what is wrong must open when this is it.
-    return { error: "The keeper does not answer, so nothing is known of errors or backups." };
+    return {
+      error: "The keeper does not answer, so nothing is known of errors or backups.",
+      kind: "away",
+    };
   }
 }

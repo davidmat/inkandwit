@@ -74,10 +74,12 @@ if (!root) throw new Error("Missing #root element");
 // A start that asks a new version to take over renders once it has, or a moment later
 // (decision 750): until then nothing the app asks for reaches the old version.
 const started = import.meta.env.PROD && config.serviceWorker ? startGate : Promise.resolve();
-void started.then(() =>
+void started.then(() => {
+  // Asked now, beside the screen's code and not after it (#857).
+  api.start?.(location.pathname, location.search);
   createRoot(root).render(
     <StrictMode>
       <RouterProvider router={router} />
     </StrictMode>,
-  ),
-);
+  );
+});

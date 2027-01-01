@@ -5,13 +5,21 @@
  * for reading offline (part 3, decision 525), with "Remove offline copies", and notifications for
  * the Bulletin with the devices that receive them (part 6, decision 528).
  */
+
 import type { PushDevice } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
 import { Status } from "./announce";
 import type { Api } from "./api";
 import { failureKind } from "./failures";
 import { isStandalone, useInstall } from "./install";
-import { formatBytes, inSafariTab, removeOfflineCopies, type Storage, storageUse } from "./offline";
+import {
+  askToKeep,
+  formatBytes,
+  inSafariTab,
+  removeOfflineCopies,
+  type Storage,
+  storageUse,
+} from "./offline";
 import { currentSubscription, pushBlocked, pushSupport, turnOff, turnOn } from "./push";
 import { ago } from "./when";
 
@@ -45,6 +53,7 @@ export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean |
 function OfflineCopies() {
   const [storage, setStorage] = useState<Storage | null>(null);
   const [removed, setRemoved] = useState(false);
+  const [refused, setRefused] = useState(false);
   const read = useCallback(() => {
     storageUse().then(setStorage, () => setStorage({ used: null, persisted: false }));
   }, []);
@@ -65,6 +74,18 @@ function OfflineCopies() {
           Safari deletes them after seven days without a visit; the installed app keeps them.
         </p>
       ) : null}
+      {/* Kept storage also holds the changes that wait to be sent (decision 484). */}
+      {storage && !storage.persisted ? (
+        <button
+          type="button"
+          onClick={async () => {
+            setRefused(!(await askToKeep()));
+            read();
+          }}
+        >
+          Keep offline copies on this device
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={async () => {
@@ -75,6 +96,11 @@ function OfflineCopies() {
       >
         Remove offline copies
       </button>
+      {refused ? (
+        <Status>
+          The browser did not agree. Most do once Ink & Wit is installed or opened often.
+        </Status>
+      ) : null}
       {removed ? <Status>Offline copies removed. The app itself stays.</Status> : null}
     </div>
   );

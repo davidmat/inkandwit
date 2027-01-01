@@ -169,8 +169,11 @@ describe("the sign-in card", () => {
   it("says in its own words what a round trip came to, and takes it out of the address", async () => {
     for (const [query, words] of [
       ["google=unknown", "No account opens with that Google account."],
-      ["google=paused", "This account is paused."],
-      ["google=closed&until=2027-01-18", "This account was closed and will be deleted on"],
+      ["google=paused", "This account is paused. Get help at http://localhost:5175/support."],
+      [
+        "google=closed&until=2027-01-18",
+        "This account was closed and will be deleted on 18 January 2027. If that is a mistake, get help at http://localhost:5175/support.",
+      ],
       ["google=invite", "That invitation no longer works"],
       ["google=off", "Signing in with Google is not available."],
       ["google=failed", "did not finish"],

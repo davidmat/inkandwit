@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { GoogleMark } from "./google";
+import { Said } from "./Layout";
 
 /** Where the address typed waits while the page is away at Google, in this tab alone (#948). */
 const TYPED = "library.email-typed";
@@ -199,7 +200,7 @@ export function EmailSection({
           The link goes to the new address, and your account's address changes when you open it.
         </p>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      <Said message={error} />
     </section>
   );
 }

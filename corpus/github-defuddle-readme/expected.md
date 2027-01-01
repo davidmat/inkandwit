@@ -1,3 +1,11 @@
+# kepano/defuddle
+
+Get the main content of any page as Markdown.
+
+TypeScript · MIT license · 10.3k stars · defuddle.md
+
+Topics: cli, defuddle, html, markdown, md, obsidian, readability
+
 > de·​fud·dle /diˈfʌdl/ *transitive verb* to remove unnecessary elements from a web page, and make it easily readable.
 
 **Beware! Defuddle is very much a work in progress!**

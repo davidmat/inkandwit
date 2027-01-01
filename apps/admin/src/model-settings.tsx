@@ -4,27 +4,29 @@ import type {
   AiSetting,
   AiSettings,
   AiWorkloadState,
+  Failed,
   WebSearchTrial,
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { When } from "./layout";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
+import type { Typed } from "./route";
 import { FEATURES } from "./words";
 
 const labelOf = (catalogue: AiCatalogueModel[], model: string) =>
   catalogue.find((m) => m.model === model)?.label ?? model;
 
-const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
+const OtherFields: FC<{ current: AiSetting; typed: Typed }> = ({ current, typed }) => {
   switch (current.kind) {
     case "decision":
       return (
         <label>
           Where the case goes
           <select name="caseField">
-            <option value="input" selected={current.caseField === "input"}>
+            <option value="input" selected={(typed.caseField ?? current.caseField) === "input"}>
               In “input”
             </option>
-            <option value="state" selected={current.caseField === "state"}>
+            <option value="state" selected={(typed.caseField ?? current.caseField) === "state"}>
               In “state”
             </option>
           </select>
@@ -36,17 +38,26 @@ const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
           <label>
             Protocol
             <select name="protocol">
-              <option value="workers-ai" selected={current.protocol === "workers-ai"}>
+              <option
+                value="workers-ai"
+                selected={(typed.protocol ?? current.protocol) === "workers-ai"}
+              >
                 Workers AI
               </option>
-              <option value="openai" selected={current.protocol === "openai"}>
+              <option value="openai" selected={(typed.protocol ?? current.protocol) === "openai"}>
                 OpenAI
               </option>
             </select>
           </label>
           <label>
             Dimensions
-            <input type="number" name="dimensions" min="1" step="1" value={current.dimensions} />
+            <input
+              type="number"
+              name="dimensions"
+              min="1"
+              step="1"
+              value={typed.dimensions ?? current.dimensions}
+            />
           </label>
           <label>
             Least similarity for a match
@@ -56,7 +67,7 @@ const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
               min="-1"
               max="1"
               step="any"
-              value={current.minSimilarity}
+              value={typed.minSimilarity ?? current.minSimilarity}
             />
           </label>
         </>
@@ -65,14 +76,27 @@ const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
       return (
         <label>
           Bytes of audio per request
-          <input type="number" name="chunkBytes" min="1" step="1" value={current.chunkBytes} />
+          <input
+            type="number"
+            name="chunkBytes"
+            min="1"
+            step="1"
+            value={typed.chunkBytes ?? current.chunkBytes}
+          />
         </label>
       );
     case "search":
       return (
         <label>
           Results per search
-          <input type="number" name="limit" min="1" max="10" step="1" value={current.limit} />
+          <input
+            type="number"
+            name="limit"
+            min="1"
+            max="10"
+            step="1"
+            value={typed.limit ?? current.limit}
+          />
         </label>
       );
     default:
@@ -83,9 +107,14 @@ const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
 const Workload: FC<{
   state: AiWorkloadState;
   settings: AiSettings;
-  error?: string;
+  refused?: { failed: Failed; typed?: Typed };
   trial?: WebSearchTrial;
-}> = ({ state, settings, error, trial }) => {
+}> = ({ state, settings, refused, trial }) => {
+  // What was typed into the form that was refused: the one for a model that is not on the list,
+  // or the one with the list.
+  const typed = refused?.typed ?? {};
+  const other = typed.other ? typed : {};
+  const list = typed.other ? {} : typed;
   const { workload, current } = state;
   const feature = FEATURES[workload];
   const models = rankedModels(settings.catalogue, state.kind, workload);
@@ -113,9 +142,9 @@ const Workload: FC<{
           " · the default"
         )}
       </p>
-      {error ? (
+      {refused ? (
         <p class="error" role="alert">
-          {error}
+          {refused.failed.error}
         </p>
       ) : null}
       <form method="post" action={action} class="row">
@@ -128,7 +157,7 @@ const Workload: FC<{
               </option>
             )}
             {models.map((m) => (
-              <option value={m.model} selected={m.model === current.model}>
+              <option value={m.model} selected={m.model === (list.model || current.model)}>
                 {modelOption(m, workload)}
               </option>
             ))}
@@ -138,11 +167,11 @@ const Workload: FC<{
           <label>
             Fallback, when the model fails
             <select name="fallback">
-              <option value="" selected={!fallback}>
+              <option value="" selected={!(list.fallback ?? fallback)}>
                 None
               </option>
               {models.map((m) => (
-                <option value={m.model} selected={m.model === fallback}>
+                <option value={m.model} selected={m.model === (list.fallback ?? fallback)}>
                   {m.label} ({m.provider})
                 </option>
               ))}
@@ -160,18 +189,31 @@ const Workload: FC<{
           </button>
         </form>
       ) : null}
-      <details>
+      <details open={Boolean(typed.other)}>
         <summary>A model that is not on the list</summary>
         <form method="post" action={action} class="row">
           <input type="hidden" name="other" value="1" />
           <label>
             Model name, as the gateway knows it
-            <input type="text" name="name" maxlength={200} required autocomplete="off" />
+            <input
+              type="text"
+              name="name"
+              maxlength={200}
+              value={other.name ?? ""}
+              required
+              autocomplete="off"
+            />
           </label>
-          <OtherFields current={current} />
+          <OtherFields current={current} typed={other} />
           <label>
             Price in ({PRICE_UNIT[state.kind]})
-            <input type="number" name="priceInput" min="0" step="any" value={current.price.input} />
+            <input
+              type="number"
+              name="priceInput"
+              min="0"
+              step="any"
+              value={other.priceInput ?? current.price.input}
+            />
           </label>
           <label>
             Price out
@@ -180,13 +222,19 @@ const Workload: FC<{
               name="priceOutput"
               min="0"
               step="any"
-              value={current.price.output}
+              value={other.priceOutput ?? current.price.output}
             />
           </label>
           {takesFallback ? (
             <label>
               Fallback model name
-              <input type="text" name="fallback" maxlength={200} autocomplete="off" />
+              <input
+                type="text"
+                name="fallback"
+                maxlength={200}
+                value={other.fallback ?? ""}
+                autocomplete="off"
+              />
             </label>
           ) : null}
           <button type="submit">Use this model</button>
@@ -225,7 +273,14 @@ const Workload: FC<{
           <form method="post" action="/models/websearch/try" class="row">
             <label>
               Try one search, to see that the provider's key works
-              <input type="search" name="query" minlength={2} maxlength={300} required />
+              <input
+                type="search"
+                name="query"
+                minlength={2}
+                maxlength={300}
+                value={typed.query ?? ""}
+                required
+              />
             </label>
             <button type="submit">Search</button>
           </form>
@@ -260,9 +315,9 @@ const Workload: FC<{
 
 export const ModelsPage: FC<{
   settings: AiSettings;
-  error?: { workload: string; message: string };
+  refused?: { workload: string; failed: Failed; typed?: Typed };
   trial?: WebSearchTrial;
-}> = ({ settings, error, trial }) => (
+}> = ({ settings, refused, trial }) => (
   <>
     <header class="head">
       <div>
@@ -277,7 +332,7 @@ export const ModelsPage: FC<{
       <Workload
         state={state}
         settings={settings}
-        {...(error?.workload === state.workload ? { error: error.message } : {})}
+        {...(refused?.workload === state.workload ? { refused } : {})}
         {...(trial && state.workload === "websearch" ? { trial } : {})}
       />
     ))}

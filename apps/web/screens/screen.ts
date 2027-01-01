@@ -15,7 +15,9 @@ export type State =
   /** Signed in to a member's account that signs in with Google alone. */
   | "google"
   /** The Reading shelf is read through, and the library holds the rest. */
-  | "nothing-to-read";
+  | "nothing-to-read"
+  /** The library can be read, and takes no change: the day's limit, no room, a move. */
+  | "refused";
 
 export interface Screen {
   name: string;

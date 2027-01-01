@@ -12,10 +12,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { SIGNED_IN } from "./events";
 import { failureKind } from "./failures";
 import { Icon } from "./Icon";
 import { isEscape } from "./keys";
 import { giveBack, isTopLayer, useModalLayer } from "./layer";
+import { sessionEnded } from "./session-end";
 
 export function PageHeader({
   title,
@@ -74,11 +76,20 @@ export function Loading({ rows = 5, label = "Loading…" }: { rows?: number; lab
  * A failed load, in one of three ways (`failureKind`, decision 906). A fault says what went wrong
  * and, when it can be retried, offers Try again. Being offline or out of reach is no fault (#382):
  * the page says so calmly, as a status and without the frame of an error, with the same Try again
- * for when the network is back. And what is not there will not come by trying again: that one
- * leads to the Library.
+ * for when the network is back. What is not there will not come by trying again: that one leads to
+ * the Library. A session that ended offers Sign in, and a page too old for the API a reload.
  */
 export function Failure({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const kind = failureKind(message);
+  // A page whose session ended reads again by itself once its member has signed in.
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  useEffect(() => {
+    if (kind !== "signed-out") return;
+    const again = () => retry.current?.();
+    window.addEventListener(SIGNED_IN, again);
+    return () => window.removeEventListener(SIGNED_IN, again);
+  }, [kind]);
   return (
     <div className={kind === "fault" ? "failure" : "failure calm"}>
       <p role={kind === "fault" ? "alert" : "status"}>{message}</p>
@@ -86,6 +97,14 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
         <a className="button" href="/">
           Go to your Library
         </a>
+      ) : kind === "signed-out" ? (
+        <button type="button" onClick={() => void sessionEnded("member")}>
+          Sign in
+        </button>
+      ) : kind === "old" ? (
+        <button type="button" onClick={() => window.location.reload()}>
+          Reload
+        </button>
       ) : onRetry ? (
         <button type="button" onClick={onRetry}>
           Try again
@@ -93,6 +112,12 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
       ) : null}
     </div>
   );
+}
+
+/** What a form says when it did not work: an alert, or a calm line where nothing went wrong. */
+export function Said({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p role={failureKind(message) === "away" ? "status" : "alert"}>{message}</p>;
 }
 
 /** The gap between a menu and its button, and the room its offset shadow needs at the far end. */

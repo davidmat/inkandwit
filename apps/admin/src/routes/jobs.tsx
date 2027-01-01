@@ -1,8 +1,9 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { JobsPage } from "../jobs";
-import { need, page } from "../route";
+import { need, page, statusOf } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -17,14 +18,17 @@ routes.get("/jobs", async (c) => {
 routes.post("/jobs/:job/run", async (c) => {
   const job = c.req.param("job");
   const started = need(await library(c.env).runJob(c.var.token, job));
-  if (!isFailed(started)) return c.redirect(`/jobs#${encodeURIComponent(job)}`, 303);
+  if (!isFailed(started))
+    return c.redirect(
+      doneAt("/jobs", "busy" in started ? "job-busy" : "job-asked", { at: job }),
+      303,
+    );
   const jobs = need(await library(c.env).jobs(c.var.token));
-  const known = jobs.some((state) => state.job === job);
   return page(
     c,
     "Background jobs",
     "jobs",
     <JobsPage jobs={jobs} error={{ job, message: started.error }} />,
-    { status: known ? 503 : 404 },
+    { status: statusOf(started) },
   );
 });

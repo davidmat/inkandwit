@@ -518,6 +518,18 @@
     justify-content: center;
   }
 
+  .sidebar .unsent {
+    display: none;
+  }
+
+  /* "Kept copy" takes two lines there. */
+  .sidebar .offline-badge {
+    margin: 0;
+    padding: 2px 6px;
+    text-align: center;
+    white-space: normal;
+  }
+
   /* The rail has no room for the places under the Librarian: its icon is marked on any of them. */
   .sidebar .nav[aria-current="true"] {
     background: var(--nav-active);
@@ -603,6 +615,18 @@ html:active-view-transition-type(screen) .content {
 .sidebar-head .offline-badge {
   margin-left: 8px;
   margin-right: auto;
+}
+
+/* How many changes wait to be sent, over the account at the sidebar's foot (#958). */
+.unsent {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  margin: auto 0 0;
+  padding: 12px 8px 8px;
+}
+
+.unsent + .account {
+  margin-top: 0;
 }
 
 /* For a screen reader only. It stands after the page's column, whose margins it does not take. */
