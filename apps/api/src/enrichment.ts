@@ -28,6 +28,7 @@ import { writeSourcePage } from "./encyclopedia/sources";
 import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
+import { Missing } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
@@ -266,7 +267,7 @@ async function enrichInput(
   item: Pick<Item, "id" | "url" | "title" | "site" | "type" | "language">,
 ): Promise<EnrichInput> {
   const content = await library.getContent(item.id);
-  if (!content) throw new Error("no content to enrich");
+  if (!content) throw new Missing("no content to enrich");
   const settled = await db
     .prepare("SELECT type_settled FROM items WHERE user_id = ? AND id = ?")
     .bind(library.userId, item.id)

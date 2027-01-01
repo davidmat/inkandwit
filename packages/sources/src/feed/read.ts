@@ -1,5 +1,5 @@
 /** Fetching a feed or a page that may name one, and decoding what came back. */
-import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
+import { decodePage, FetchError, publicFetch, readCapped } from "@library/schema/fetch";
 import type { SourceIo } from "../connector";
 import { SourceError } from "../connector";
 
@@ -86,22 +86,13 @@ export async function readFeedAddress(
     );
   }
   return {
-    body: decodeFeed(bytes.buffer as ArrayBuffer, response.headers.get("Content-Type")),
+    body: decodeFeed(bytes, response.headers.get("Content-Type")),
     response,
     url: url.href,
   };
 }
 
-/** Text in the charset the server or the XML declaration names; UTF-8 otherwise. */
-export function decodeFeed(bytes: ArrayBuffer, contentType: string | null): string {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 200));
-  const charset =
-    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1] ??
-    /<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1] ??
-    "utf-8";
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
-  }
+/** A feed's text, or that of the page that may name one, in the charset it is written in. */
+export function decodeFeed(bytes: ArrayBuffer | Uint8Array, contentType: string | null): string {
+  return decodePage(bytes, contentType);
 }

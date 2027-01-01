@@ -1,6 +1,12 @@
-import { type XApi, XPostUnavailable, xCapture } from "../integrations/x-api";
+import {
+  transientXError,
+  type XApi,
+  XPostUnavailable,
+  XReadInProgress,
+  xCapture,
+} from "../integrations/x-api";
 import { xReader } from "../integrations/x-booking";
-import { StageSkipped } from "../media";
+import { StageSkipped, TryLater } from "../reasons";
 
 /** What an X post X does not show says, in the item's failure (#278). */
 export const X_POST_UNAVAILABLE =
@@ -20,6 +26,8 @@ export async function xPostCapture(
     return await xCapture(env.DB, api, url, { reader: xReader(env, userId) });
   } catch (error) {
     if (error instanceof XPostUnavailable) throw new StageSkipped(X_POST_UNAVAILABLE);
+    if (transientXError(error) || error instanceof XReadInProgress)
+      throw new TryLater("X did not give this post just now. It is tried again by itself.");
     throw error;
   }
 }

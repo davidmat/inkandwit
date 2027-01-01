@@ -15,6 +15,7 @@ import { type Block, type ItemType, PdfLayout, UPLOAD_TYPES } from "@library/sch
 import { changeRow } from "./changes";
 import type { Library, SnapshotRecord } from "./library";
 import { assetKey } from "./media-captures";
+import { isMistake, Missing, StageSkipped } from "./reasons";
 import { now, sha256Hex } from "./util";
 
 /** Where an uploaded or fetched file is stored: the item's snapshot. */
@@ -47,7 +48,7 @@ export function uploadMediaType(declared: string | undefined, name: string): str
 /** SHA-256 of a stored object, read as a stream so large files never sit in memory. */
 export async function hashObject(bucket: R2Bucket, key: string): Promise<string> {
   const object = await bucket.get(key);
-  if (!object) throw new Error(`${key} is missing from R2`);
+  if (!object) throw new Missing(`${key} is missing from R2`);
   const digest = new crypto.DigestStream("SHA-256");
   await object.body.pipeTo(digest);
   return [...new Uint8Array(await digest.digest)]
@@ -82,6 +83,19 @@ export function titleFromName(name: string, encoded = true): string {
   );
 }
 
+/** Opens a file, and says so when it is one nobody could open. A mistake of ours stays one. */
+async function opened<T>(kind: string, open: () => T | Promise<T>): Promise<T> {
+  try {
+    return await open();
+  } catch (error) {
+    if (isMistake(error)) throw error;
+    console.warn(`the ${kind} could not be opened`, (error as Error).message);
+    throw new StageSkipped(
+      `This ${kind} could not be opened: it may be damaged or locked. Check that it opens on your own device.`,
+    );
+  }
+}
+
 /**
  * Extracts a stored file. Returns null when the snapshot is a web page (the normal extraction
  * chain handles it).
@@ -98,7 +112,7 @@ export async function extractFile(
   const type = fileItemType(snapshot.contentType);
   if (!type) return null;
   const object = await env.SNAPSHOTS.get(snapshot.key);
-  if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
+  if (!object) throw new Missing(`snapshot ${snapshot.key} is missing from R2`);
   // The name its server gave it, or its address.
   const title = object.customMetadata?.name
     ? titleFromName(object.customMetadata.name, false)
@@ -121,7 +135,7 @@ export async function extractFile(
   }
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (type === "epub") {
-    const book = extractEpub(bytes);
+    const book = await opened("EPUB", () => extractEpub(bytes));
     if (book.chaptersLeftOut || book.imagesLeftOut)
       console.warn("an EPUB's chapters or images were left out at the extraction limits", {
         itemId,
@@ -157,7 +171,7 @@ export async function extractFile(
       })),
     };
   }
-  const pdf = await readPdf(bytes);
+  const pdf = await opened("PDF", () => readPdf(bytes));
   const layout = PdfLayout.parse(pdf.layout);
   // A file past the limits keeps the pages read; the trace and the layout's data say so (#251).
   if (pdf.truncated)

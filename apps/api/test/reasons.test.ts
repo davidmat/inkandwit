@@ -2,7 +2,16 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "../src/library";
 import { MAX_ATTEMPTS } from "../src/pipeline";
-import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
+import {
+  Missing,
+  MODEL_FAULT,
+  OUR_FAULT,
+  plainOrNone,
+  plainReason,
+  reasonOf,
+  StageSkipped,
+  TryLater,
+} from "../src/reasons";
 import { call, createUser, drainQueue, noFetch } from "./helpers";
 import { clearQueue } from "./intelligence";
 
@@ -46,6 +55,42 @@ describe("why a stage failed, as a member is told", () => {
     ])
       expect(plainReason(words)).toBe(OUR_FAULT);
     expect(plainOrNone(null)).toBeNull();
+  });
+
+  it("keeps nothing an error says that was not written for the member (decision 1872)", () => {
+    for (const error of [
+      new TypeError("Cannot convert undefined or null to object"),
+      new Missing("snapshot snapshots/u/i/h.html is missing from R2"),
+      new Error("repair returned no text"),
+      "thrown as words",
+    ])
+      expect(reasonOf(error, "extract")).toBe(OUR_FAULT);
+    expect(reasonOf(new Error("the model returned no text"), "enrich")).toBe(MODEL_FAULT);
+    // A mistake of ours is no fault of the model's.
+    expect(reasonOf(new TypeError("x is not a function"), "enrich")).toBe(OUR_FAULT);
+    expect(reasonOf(new TryLater("The site is busy."), "snapshot")).toBe("The site is busy.");
+    // Left for `recordFailure`, which logs it before it says the sentence.
+    expect(reasonOf(new Error("D1_ERROR: no such table: x"), "enrich")).toMatch(/^D1_ERROR/);
+  });
+
+  it("says every sentence a stage throws without a status, a service's name or a key", () => {
+    const sources = import.meta.glob(
+      "../src/{media,documents,body-*,file-fetch,page-fetch,what-came,stages/*,integrations/x-capture}.ts",
+      {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      },
+    ) as Record<string, string>;
+    expect(Object.keys(sources).length).toBeGreaterThan(10);
+    const told = Object.entries(sources).flatMap(([file, source]) =>
+      [...source.matchAll(/new (?:StageSkipped|TryLater)\(\s*([`"][^;]*?[`"]),?\s*\)?/g)].map(
+        (found) => `${file}: ${found[1]}`,
+      ),
+    );
+    expect(told.length).toBeGreaterThan(20);
+    for (const words of told)
+      expect(words).not.toMatch(/Browser Rendering|\bR2\b|\.status\b|\$\{key|\.message|\.key\b/);
   });
 
   const save = async (cookie: string, url: string) =>
@@ -104,8 +149,15 @@ describe("why a stage failed, as a member is told", () => {
     expect(
       await failing(new TypeError("Cannot read properties of undefined (reading 'x')")),
     ).toEqual(["snapshot"]);
-    expect(await failing(new Error("the page answered 404"))).toEqual([]);
-    expect(await failing(new TypeError("Invalid URL"))).toEqual([]);
+    for (const error of [
+      new TypeError("Cannot destructure property 'x' of 'y' as it is null."),
+      new RangeError("Invalid array length"),
+      new SyntaxError("Unexpected token"),
+      new Missing("snapshot snapshots/a/b/c.html is missing from R2"),
+    ])
+      expect(await failing(error), error.message).toEqual(["snapshot"]);
+    expect(await failing(new TryLater("The site could not be reached."))).toEqual([]);
+    expect(await failing(new StageSkipped("There is no page here."))).toEqual([]);
     expect(await failing(new Error("Network connection lost."))).toEqual([]);
   });
 
@@ -165,14 +217,14 @@ describe("why a stage failed, as a member is told", () => {
       {
         ...noFetch,
         fetchPage: async () => {
-          throw new Error("the page answered 404");
+          throw new StageSkipped("example.com says there is no page at this address.");
         },
       },
       MAX_ATTEMPTS,
     );
     expect(await answered(ada.cookie, id)).toMatchObject({
       status: "failed",
-      error: "the page answered 404",
+      error: "example.com says there is no page at this address.",
     });
     await env.DB.prepare("UPDATE items SET error = ? WHERE id = ?")
       .bind("D1_ERROR: x_capture_posts is not in a member's store (decision 1004)", id)

@@ -22,9 +22,11 @@ import {
   type Progress,
   type ProgressUpdate,
   pageKey,
+  pageSites,
   type Shelf,
   type ShelfCounts,
   type ShelfMover,
+  savedAddress,
   withPlace,
 } from "@library/schema";
 import {
@@ -349,7 +351,7 @@ export class Library {
    * the hold is given back when the item was not made.
    */
   async createItem(
-    url: string,
+    given: string,
     options: {
       type?: ItemType;
       title?: string;
@@ -361,6 +363,7 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
+    const url = savedAddress(given);
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),
@@ -464,21 +467,19 @@ export class Library {
     carriesPage: boolean,
     exceptId?: string,
   ): Promise<{ action: "recapture" | "same"; item: Item; fetched: boolean } | null> {
-    let site: string;
-    try {
-      site = siteOf(url);
-    } catch {
-      return null;
-    }
+    const sites = pageSites(url);
+    if (!sites.length) return null;
     const key = pageKey(url);
+    // A video and a post have addresses on several sites, and a page one for phones (`pageSites`).
     // Every item of the site is looked at, not only the newest: a page kept long ago on a site
     // with many items (X, YouTube) is still the one item for its address.
     const rows = await this.db
       .prepare(
         `SELECT id, url, status FROM items
-         WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC`,
+         WHERE user_id = ? AND site IN (${sites.map(() => "?").join(", ")}) AND deleted_at IS NULL
+         ORDER BY created_at DESC`,
       )
-      .bind(this.userId, site)
+      .bind(this.userId, ...sites)
       .all<{ id: string; url: string; status: ItemStatus }>();
     const row = rows.results.find((r) => r.id !== exceptId && pageKey(r.url) === key);
     if (!row) return null;
@@ -548,6 +549,12 @@ export class Library {
         .bind(newId(), this.userId, itemId, at, at, ...took.bind),
     ]);
     return Boolean(claim?.results.length);
+  }
+
+  /** Ends an item's capture without one: it says why, and its job is gone. */
+  async endCapture(itemId: string, why: string): Promise<void> {
+    await this.db.batch(this.itemUpdate(itemId, { status: "failed", error: why }, now()));
+    await this.forgetJob(itemId, "snapshot", "");
   }
 
   /** Puts an item back as it was before a restarted capture that could not be started. */
@@ -625,10 +632,13 @@ export class Library {
     itemId: string,
     {
       type,
+      movedTo,
       ...snapshot
     }: Omit<SnapshotRecord, "id"> & {
-      /** Set when what came is not what the address said: open again until the content settles it. */
+      /** Set when what came is not what the address said: an article is open until the content settles it. */
       type?: ItemType;
+      /** The address the item is kept under from now on (decision 1871). */
+      movedTo?: string | null;
     },
   ): Promise<void> {
     const at = now();
@@ -660,12 +670,20 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
-      ...this.itemUpdate(itemId, { status: "extracting", ...(type ? { type } : {}) }, at),
+      ...this.itemUpdate(
+        itemId,
+        {
+          status: "extracting",
+          ...(type ? { type } : {}),
+          ...(movedTo ? { url: movedTo, site: siteOf(movedTo) || null } : {}),
+        },
+        at,
+      ),
       ...(type
         ? [
             this.db
-              .prepare("UPDATE items SET type_settled = 0 WHERE user_id = ? AND id = ?")
-              .bind(this.userId, itemId),
+              .prepare("UPDATE items SET type_settled = ? WHERE user_id = ? AND id = ?")
+              .bind(type === "article" ? 0 : 1, this.userId, itemId),
           ]
         : []),
       this.jobUpdate(itemId, "snapshot", "done", null, at),
@@ -1439,6 +1457,8 @@ export class Library {
       Pick<
         Item,
         | "type"
+        | "url"
+        | "site"
         | "status"
         | "error"
         | "title"

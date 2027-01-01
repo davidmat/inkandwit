@@ -6,7 +6,14 @@
  */
 
 /** Why a fetch was refused or failed. */
-export type FetchFailure = "address" | "host" | "redirects" | "timeout" | "unreachable" | "size";
+export type FetchFailure =
+  | "address"
+  | "host"
+  | "redirects"
+  | "timeout"
+  | "unreachable"
+  | "size"
+  | "slow";
 
 export class FetchError extends Error {
   constructor(
@@ -120,9 +127,12 @@ export interface PublicFetchOptions {
   timeoutMs: number;
   /**
    * "idle" is for large files from slow servers: the wait is counted afresh for the answer to each
-   * hop and for every part of the body, so a long download that keeps coming is never cut off.
+   * hop and for every part of the body, so a long download that keeps coming is cut off only by
+   * `totalMs`.
    */
   deadline?: "total" | "idle";
+  /** With "idle", the longest the whole may take however steadily it comes: past it, the body fails with "slow". */
+  totalMs?: number;
   /** Asked before each hop's request, the first one too: what it throws ends the fetch as it is. */
   before?: (url: URL) => Promise<void>;
   /** Tests answer with their own fetch. */
@@ -139,7 +149,8 @@ export async function publicFetch(
   options: PublicFetchOptions,
 ): Promise<{ response: Response; url: URL }> {
   const fetchImpl = options.fetch ?? fetch;
-  const idle = options.deadline === "idle" ? idleDeadline(options.timeoutMs) : null;
+  const idle =
+    options.deadline === "idle" ? idleDeadline(options.timeoutMs, options.totalMs) : null;
   const signal = idle?.signal ?? AbortSignal.timeout(options.timeoutMs);
   let url: URL;
   try {
@@ -183,9 +194,10 @@ export async function publicFetch(
   throw new FetchError("the address redirects too often", "redirects");
 }
 
-/** An abort signal that fires when `arm` is not called again within `ms`. */
-function idleDeadline(ms: number) {
+/** An abort signal that fires when `arm` is not called again within `ms`, or once `totalMs` are over. */
+function idleDeadline(ms: number, totalMs = Number.POSITIVE_INFINITY) {
   const controller = new AbortController();
+  const end = Date.now() + totalMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     clearTimeout(timer);
@@ -207,6 +219,8 @@ function idleDeadline(ms: number) {
       const body = response.body.pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, out) {
+            // Looked at as it comes: the error is then this one, and not what an abort becomes.
+            if (Date.now() > end) throw new FetchError("the file came too slowly", "slow");
             arm();
             out.enqueue(chunk);
           },
@@ -270,20 +284,54 @@ export async function readTextCapped(response: Response, limit: number): Promise
 }
 
 /**
- * A page's bytes as text, in the character set it is written in: what a mark at its start says,
- * then the answer's `Content-Type`, then the page's own `<meta>`, then UTF-8.
+ * Bytes from the web as text. A byte order mark says what they are; else bytes that are UTF-8
+ * throughout are UTF-8, whatever anybody says of them, since text in another charset hardly ever
+ * is; else the first of the named charsets that is not UTF-8 (the server's, then the document's
+ * own), and at last UTF-8 with its wrong bytes replaced.
  */
-export function decodePage(bytes: Uint8Array, contentType: string): string {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 2048));
-  const marked = /^(?:\u00ff\u00fe|\u00fe\u00ff|\u00ef\u00bb\u00bf)/.exec(head)?.[0];
-  const charset = marked
-    ? ({ "\u00ff\u00fe": "utf-16le", "\u00fe\u00ff": "utf-16be" }[marked] ?? "utf-8")
-    : (/charset=["']?([\w-]+)/i.exec(contentType)?.[1] ??
-      /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ??
-      "utf-8");
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
+export function decodeBytes(bytes: Uint8Array, named: (string | null | undefined)[]): string {
+  const [a, b, c, d] = bytes;
+  const utf16 =
+    (a === 0xff && b === 0xfe) || (a === 0x3c && b === 0 && c !== 0 && d === 0)
+      ? "utf-16le"
+      : (a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c && c === 0 && d !== 0)
+        ? "utf-16be"
+        : null;
+  if (utf16) return new TextDecoder(utf16).decode(bytes);
+  const others = named.filter((n): n is string => Boolean(n) && !/^utf-?(?:8|16)/i.test(n ?? ""));
+  // Written in plain bytes alone, so it would pass for UTF-8.
+  const escaped = others.find((n) => /^(?:iso-2022-|hz)/i.test(n));
+  if (!escaped) {
+    try {
+      // As a stream, so that a character cut in two at the end is no wrong byte.
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes, {
+        stream: true,
+      });
+    } catch {
+      // Not UTF-8.
+    }
   }
+  for (const charset of escaped ? [escaped] : others) {
+    try {
+      return new TextDecoder(charset).decode(bytes);
+    } catch {
+      // A name nobody knows, or that this platform does not.
+    }
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * A page's bytes as text, in the character set it is written in: what its bytes show, then what
+ * the answer's `Content-Type` says, then the page's own `<meta>` or XML declaration.
+ */
+export function decodePage(bytes: Uint8Array | ArrayBuffer, contentType: string | null): string {
+  const read = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  // A browser looks for the page's own word in its first kilobyte; a few more cost nothing.
+  const head = new TextDecoder("latin1").decode(read.subarray(0, 4096));
+  return decodeBytes(read, [
+    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1],
+    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1],
+    /^\s*<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1],
+  ]);
 }

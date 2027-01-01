@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { feedConnector } from "../src/feed/connector";
 import { parseFeed } from "../src/feed/parse";
 import {
+  decodePage,
   MAX_PAGE_ENTRIES,
   pageDate,
   pageOutline,
@@ -32,6 +34,37 @@ const RECIPE: Recipe = {
   date: "time, .when",
   summary: "p",
 };
+
+describe("a page that says its charset only in itself (#1080)", () => {
+  // Written as windows-1252, where a dash is 0x96.
+  const bytes = (text: string) =>
+    Uint8Array.from(text.replace("–", "\u0096"), (c) => c.charCodeAt(0));
+
+  it("gives the town's news its accents, in its name, its entries and the model's outline", () => {
+    const town = `<!doctype html><html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><title>Actualités – Mairie</title></head><body><ul>
+<li class="n"><a href="/a">Réunion du conseil à 18 h</a> <span class="d">3 January 2026</span></li>
+<li class="n"><a href="/b">Fête de l'été: programme</a> <span class="d">2 January 2026</span></li></ul></body></html>`;
+    const page = decodePage(bytes(town), "text/html");
+    expect(pageTitle(page)).toBe("Actualités – Mairie");
+    const recipe = { entry: "li.n", link: "a", title: null, date: ".d", summary: null };
+    expect(runRecipe(page, "https://mairie.example/", recipe).map((e) => e.title)).toEqual([
+      "Réunion du conseil à 18 h",
+      "Fête de l'été: programme",
+    ]);
+    expect(pageOutline(page)).toContain("Réunion du conseil à 18 h");
+  });
+
+  it("names the page in Add's check as it names itself", async () => {
+    const cafe = `<!doctype html><html><head><meta charset="iso-8859-1"><title>Café Müller</title><link rel="alternate" type="application/rss+xml" href="/feed"></head></html>`;
+    const io = {
+      now: 0,
+      fetch: async () => new Response(bytes(cafe), { headers: { "Content-Type": "text/html" } }),
+    };
+    expect(JSON.stringify(await feedConnector.recognise?.("https://cafe.example/", io))).toContain(
+      "Café Müller",
+    );
+  });
+});
 
 describe("running a recipe", () => {
   it("reads title, absolute link, date and summary, each address once", () => {

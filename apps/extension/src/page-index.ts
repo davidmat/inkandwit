@@ -20,7 +20,7 @@ interface IndexState {
 
 const KEY = "pageIndex";
 /** Raised when `pageKey` changes: an index made by another rule is read from the start again. */
-const KEYS = 2;
+const KEYS = 3;
 /** How stale the index may be before a lookup pulls the change log again. */
 const MAX_AGE_MS = 30_000;
 

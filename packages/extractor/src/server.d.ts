@@ -15,6 +15,8 @@ export declare function repairInput(html: string, limit?: number): string;
 export declare function botWall(html: string): string | null;
 /** The same for the text an extractor found on a page. */
 export declare function blockedText(text: string): string | null;
+/** The text a page shows, read in one pass over it whatever it holds. */
+export declare function visibleText(html: string): string;
 /** Whether a page says little enough to be a site's refusal and not an article. */
 export declare function isShortPage(html: string): boolean;
 export declare const DEFUDDLE_VERSION: string;

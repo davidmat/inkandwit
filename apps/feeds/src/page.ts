@@ -103,7 +103,7 @@ async function get(
 async function body(response: Response, limit: number): Promise<string> {
   try {
     const bytes = await readCapped(response, limit);
-    return decodePage(bytes.buffer as ArrayBuffer, response.headers.get("Content-Type"));
+    return decodePage(bytes, response.headers.get("Content-Type"));
   } catch (error) {
     const size = error instanceof FetchError && error.failure === "size";
     throw new PageError(size ? "too-large" : "unreachable");

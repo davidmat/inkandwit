@@ -51,6 +51,7 @@ import {
   STALLED_AFTER_MS,
   type StageDeps,
 } from "../src/pipeline";
+import { OUR_FAULT } from "../src/reasons";
 import { rollUp, statistics } from "../src/statistics";
 import { RETRIES_A_RUN, retryUnrendered } from "../src/unrendered";
 import {
@@ -535,7 +536,7 @@ describe("page rendering behind the gateway", () => {
           async () => new Response(shell),
           unrendered,
         ),
-      ).toBe(shell);
+      ).toMatchObject({ html: shell });
       expect(unrendered).toHaveBeenCalledExactlyOnceWith("off");
       // Nothing at all: the save fails, and says why.
       await expect(
@@ -545,7 +546,7 @@ describe("page rendering behind the gateway", () => {
           async () => new Response("no", { status: 500 }),
         ),
       ).rejects.toThrow(
-        "could not fetch https://app.example.com/: page rendering is switched off for now",
+        "app.example.com is having trouble, or is too busy to answer the Library. It is tried again by itself.",
       );
       // A bot check: no later try can end otherwise, so it is final, and names the extension.
       const walled = fetchPage(
@@ -562,7 +563,7 @@ describe("page rendering behind the gateway", () => {
     // On again, the browser opens it.
     expect(
       await fetchPage(environment, "https://app.example.com/", async () => new Response(shell)),
-    ).toBe(page);
+    ).toMatchObject({ html: page });
     expect(browser.quickAction).toHaveBeenCalledTimes(1);
   });
 
@@ -604,7 +605,7 @@ describe("page rendering behind the gateway", () => {
       expect(await library.getItem(down)).toMatchObject({
         status: "failed",
         error:
-          "could not fetch https://down.example.com/story: page rendering is switched off for now",
+          "down.example.com is having trouble, or is too busy to answer the Library. It is tried again by itself.",
       });
       // What a failed item is for: the extension's save of the page as its member sees it takes
       // the item again. A waiting one it would have answered as it is (decision 752).
@@ -779,7 +780,7 @@ describe("what was captured while page rendering was off", () => {
     expect(await retryUnrendered(refusing, answers(nothing))).toEqual({ retried: 0, reread: 0 });
     expect(await new Library(env.DB, user.id).getItem(ids[0] as string)).toMatchObject({
       status: "failed",
-      error: expect.stringContaining("page rendering is switched off"),
+      error: expect.stringContaining("is having trouble"),
     });
     expect(await retryUnrendered(environment(), answers(nothing))).toEqual({
       retried: RETRIES_A_RUN,
@@ -974,7 +975,7 @@ describe("transcripts behind the gateway", () => {
       expect(await job(id)).toEqual({
         status: "failed",
         attempts: MAX_ATTEMPTS,
-        error: `it did not finish in ${MAX_ATTEMPTS} attempts`,
+        error: OUR_FAULT,
       });
       // Without a transcript the item is still enriched from what its page said.
       expect(queued).toContainEqual({ stage: "enrich", userId, itemId: id });

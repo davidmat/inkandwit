@@ -188,7 +188,7 @@ describe("a read that was not the page is nobody else's (decision 1510)", () => 
     await drainQueue({ fetchPage: read });
     expect(read).toHaveBeenCalledTimes(1);
     expect(await status(cookie, id)).toBe("ready");
-    expect(shared.kept.get(`fetch/${key}`)?.value).toBe(ARTICLE);
+    expect(shared.kept.get(`fetch/${key}`)?.value).toBe(`<!--address:${url}-->\n${ARTICLE}`);
   });
 
   it("asks nothing for a block page the member's own browser sent", async () => {
@@ -242,17 +242,16 @@ describe("a public page is extracted once for everybody (decision 999)", () => {
     expect((await item(bob.cookie, second)).title).toBe((await item(alice.cookie, first)).title);
   });
 
-  it("reads the page again for an address written another way, whose links are read against it", async () => {
+  it("reads a page once for an address written another way, and its links against the first", async () => {
     const [alice, bob] = [await createUser(), await createUser()];
     await saved(alice.cookie, { url: "https://example.com/shared-written" });
     await drainQueue({ fetchPage: async () => ARTICLE });
     shared.calls.length = 0;
-    await saved(bob.cookie, { url: "https://example.com/shared-written?utm_source=mail" });
+    await saved(bob.cookie, { url: "https://www.example.com/shared-written" });
     await drainQueue();
     expect(shared.calls.map(([name, kind]) => `${name} ${kind}`)).toEqual([
       "find fetch",
       "find extract",
-      "keep extract",
       // The summary's call names the address as it was written, so it is asked again; the
       // vector is made from the title, the summary and the text, which are the same.
       "find gist",

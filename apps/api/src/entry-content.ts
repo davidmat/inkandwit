@@ -273,4 +273,5 @@ const PAGE_FAILURES: Record<FetchFailure, string> = {
   timeout: "The page took too long to answer",
   unreachable: "The page could not be reached",
   size: "The page is too large",
+  slow: "The page took too long to answer",
 };

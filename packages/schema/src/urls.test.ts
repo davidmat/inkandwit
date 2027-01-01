@@ -4,9 +4,11 @@ import {
   itemTypeForUrl,
   mayBeShared,
   pageKey,
+  pageSites,
   platformVideo,
   platformVideoPage,
   platformVideoStart,
+  savedAddress,
   sharedAddress,
   withoutFragment,
   xPost,
@@ -51,6 +53,59 @@ describe("URL rules (#250)", () => {
     expect(pageKey("http://notes.example:80/a")).toBe("notes.example/a");
     expect(pageKey("https://notes.example:8443/a")).toBe("notes.example:8443/a");
     expect(pageKey("https://www.youtube.com/watch?v=dQw4w9WgXcQ#/a")).toBe("youtube:dQw4w9WgXcQ");
+  });
+
+  it("gives a page one key without what its link was counted by, and on its site for phones", () => {
+    for (const same of [
+      "https://example.com/a?srsltid=AfmBOo",
+      "https://example.com/a?gad_source=1&gbraid=x&_gl=1*abc",
+      "https://m.example.com/a/?mkt_tok=1",
+      "https://mobile.example.com/a?_hsenc=p2&_hsmi=3",
+    ])
+      expect(pageKey(same), same).toBe("example.com/a");
+    expect(pageKey("https://en.m.wikipedia.org/wiki/Foo")).toBe("en.wikipedia.org/wiki/Foo");
+    // A site whose own name is a letter.
+    expect(pageKey("https://m.com/a")).toBe("m.com/a");
+    // What is shared is what one address gave: a site for phones may give another page.
+    expect(sharedAddress("https://m.example.com/a")).toBe("m.example.com/a");
+    for (const other of ["https://m.example.com/a", "https://en.m.wikipedia.org/wiki/Foo"])
+      expect(pageSites(other)).toContain(new URL(other).hostname);
+    expect(pageSites("https://en.wikipedia.org/wiki/Foo")).toContain("en.m.wikipedia.org");
+  });
+
+  it("keeps an address without what its link was counted by, and as it was written otherwise", () => {
+    for (const [given, kept] of [
+      ["https://example.com/a?utm_source=x", "https://example.com/a"],
+      [
+        "https://example.com/a?b=%20c&mc_eid=9&d=e+f&b=2#part",
+        "https://example.com/a?b=%20c&d=e+f&b=2#part",
+      ],
+      ["https://Example.com", "https://Example.com"],
+      ["https://example.com/a?", "https://example.com/a?"],
+      ["upload:a?utm_source=x.pdf", "upload:a?utm_source=x.pdf"],
+      ["not an address", "not an address"],
+    ] as const)
+      expect(savedAddress(given), given).toBe(kept);
+  });
+
+  it("knows a post on X by each of its addresses (#1085)", () => {
+    const id = "1900000000000000001";
+    for (const [address, kept] of [
+      [`https://x.com/i/web/status/${id}`, `https://x.com/i/status/${id}`],
+      [`https://x.com/adalovelace/article/${id}`, `https://x.com/adalovelace/status/${id}`],
+      [`https://fxtwitter.com/adalovelace/status/${id}`, `https://x.com/adalovelace/status/${id}`],
+      [`https://nitter.net/adalovelace/status/${id}#m`, `https://x.com/adalovelace/status/${id}#m`],
+      [`https://xcancel.com/adalovelace/status/${id}`, `https://x.com/adalovelace/status/${id}`],
+    ] as const) {
+      expect(itemTypeForUrl(address), address).toBe("tweet");
+      expect(pageKey(address), address).toBe(`x:${id}`);
+      expect(savedAddress(address), address).toBe(kept);
+    }
+    // The number of an Article by itself is no post's.
+    expect(xPost(new URL(`https://x.com/i/article/${id}`))).toBeNull();
+    expect(xPost(new URL("https://nitter.net/adalovelace"))).toBeNull();
+    for (const site of ["x.com", "twitter.com"])
+      expect(pageSites(`https://x.com/i/web/status/${id}`)).toContain(site);
   });
 
   it("lets WebMCP save web pages only", () => {

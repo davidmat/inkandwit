@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Library } from "../src/library";
 import { StageSkipped } from "../src/media";
 import { incomingKey, runStage, StageBusy, snapshotKey } from "../src/pipeline";
+import { TryLater } from "../src/reasons";
 import { sha256Hex } from "../src/util";
 import { ARTICLE, call, createUser, drainQueue, queued, testEnv } from "./helpers";
 
@@ -571,7 +572,9 @@ describe("saving", () => {
 
   it("retries a failing stage, then marks the item failed on the last attempt", async () => {
     const { cookie } = await createUser();
-    const failing = { fetchPage: async () => Promise.reject(new Error("site unreachable")) };
+    const failing = {
+      fetchPage: async () => Promise.reject(new TryLater("The site could not be reached.")),
+    };
     const { id } = SaveResponse.parse(
       await (await save(cookie, { url: "https://example.com/down" })).json(),
     );
@@ -584,7 +587,7 @@ describe("saving", () => {
     expect((await drainQueue(failing, 6))[0]?.result).toBe("ack");
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "failed",
-      error: "site unreachable",
+      error: "The site could not be reached.",
     });
   });
 
