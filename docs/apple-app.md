@@ -20,7 +20,7 @@ A native app for the iPhone, in SwiftUI, on the same API as the web app (epic [#
 
 What is planned is in the epic, which each part's own issue details.
 
-The tab bar has Reading, Reference, Feeds, the Librarian and Search. Reading has a switch on top for its four views: Unread, with Up next above its list, Read, Archive and All (decision 1125). As in Mail, a swipe to the right marks an item as read, or as unread where it is read; in the Archive and in Reference it moves it to Reading. A swipe to the left archives it. **Select** picks several, to mark, archive, move or delete them together, with one Undo; and a long press, also on a card of Up next, shows what the item says (its summary, once the phone has it, decision 1139) over every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds. An empty view says what lands there and leads to Add, and pulling a list down without a connection says so. While the library holds nothing at all, Reading says how to fill it (decision 1362). Search finds items, highlights, notes and pages of the Encyclopedia, with the words that were looked for in bold, and opens a highlight where it is in its text. An item that is found has the same menu as in a list (decision 1320).
+The tab bar has Reading, Reference, Feeds, the Librarian and Search. Reading has a switch on top for its four views: Unread, with Up next above its list, Read, Archive and All (decision 1125). As in Mail, a swipe to the right marks an item as read, or as unread where it is read; in the Archive and in Reference it moves it to Reading. A swipe to the left archives it. **Select** picks several, to mark, archive, move or delete them together, with one Undo; and a long press, also on a card of Up next, shows what the item says (its summary, once the phone has it, decision 1139) over every move, sharing and Delete. What was done is said at the bottom with Undo for six seconds ([below](#undo)). An empty view says what lands there and leads to Add, and pulling a list down without a connection says so. While the library holds nothing at all, Reading says how to fill it (decision 1362). Search finds items, highlights, notes and pages of the Encyclopedia, with the words that were looked for in bold, and opens a highlight where it is in its text. An item that is found has the same menu as in a list (decision 1320).
 
 Feeds lists the entries newest first: Unread, All or Saved, each with its source's icon (`SourceIcon.swift`) and, while it is unread, a pink dot in the margin, as a list of mail has it. The name above the list opens the sources: all of them, a folder or one source, each with what is unread in it. The list of one source says each entry's author in place of the source, and pulling it down has the source read at once. A swipe to the right marks an entry read or unread, a swipe to the left saves it, a long press also leads to the list of its source alone, and the check mark marks all that is listed as read, which it asks first. An entry that was read keeps its place in Unread until the list is pulled down, so nothing moves under a finger. An entry opens in the reader with the version its source says (decision 432), and More switches between what the feed sent and the full page; what a feed attaches plays above the text. An entry cannot be highlighted before it is saved (decision 441).
 
@@ -54,6 +54,33 @@ The account sheet, behind the button at the top left of every tab, opens with th
 - **Deleted** has what can still come back, with Restore on each row (an arrow back, or a swipe to the right) and, after a question, Delete permanently: a swipe to the left, a long press, or Empty for all of it.
 - **Settings** has a row for the Librarian, the Publicist, what the Librarian knows about the member, notifications and AI. A settings screen sends only what was changed, when Save is pressed. The interest profile opens in the web app.
 - **Membership** leads to everything about the account itself, in the web app (its address, ways to sign in, export, invitations, connections, the runs, deleting it), and to the privacy policy, the terms and support, which open inside the app. A row that leads out of the app ends in an arrow.
+
+### Where it opens
+
+After iOS ended the app, which it does when it needs the room, the app opens where it was left (decision 1400): on the same tab, with the text, page or Collection that was open, at its place. A text that was stepped to from another is the one that comes back. What left the library meanwhile gives way to its list, also when the phone hears of it only after it opened. Sheets, the words of a search and what was playing do not come back, and a notification, a link, a shortcut or Spotlight leads where it says instead. An app that ended by a fault opens at its start. It is `InkAndWit/Standing.swift`, which also holds what is open on each tab: a link inside a tab carries a `LibraryPlace`, since a plain id would lead nowhere.
+
+### Undo
+
+The notice with Undo goes after six seconds. With VoiceOver or Switch Control on it stays until it is used, dismissed or replaced by another (decision 1402). The last change that can be undone is also given to the system, so shaking the phone and the swipe with three fingers offer "Undo Delete", also once the notice is gone. The system tells no app that Voice Control is on, so there the notice goes as usual, and the shake is the way.
+
+The notice stands right above whatever bar is there. Each screen says how much its bars take (`reportsBars` in `Parts.swift`): a new screen with a bar of its own at the bottom needs that modifier on the part the bar covers.
+
+### Links to the library
+
+On a phone with the app, a link to the web app opens in the app when it has a screen for it (decision 1403):
+
+| Address | Opens |
+|---|---|
+| `/items/<id>`, also with `#highlight-<id>` | The item, at the highlight |
+| `/encyclopedia/<id>` | The page |
+| `/collections/<id>` | The Collection |
+| `/bulletin`, `/chat` | That place of the Librarian's |
+
+Every other address opens in the browser, and so does a link the app itself opens on purpose, as **Open on the web**. What is not in the member's library says so, and nothing of it. Pressed while signed out, a link asks for the sign-in first and opens after it.
+
+An item or a page that is open is offered to the member's other devices (Handoff): on a Mac without the app it opens in the browser, and what is open in Safari there is offered to the phone. Only its title and address go from one device to the other, between devices of the same Apple account.
+
+iOS learns the addresses from a file of the web app, `/.well-known/apple-app-site-association`, which the deploy writes with the owner's team (`apps/web/app-links.ts`). The list there and the one in `InkAndWit/Links.swift` are held to each other by a test. The App ID needs the capability Associated Domains ([Operations](operations.md#testflight)).
 
 ## Notifications
 
@@ -89,14 +116,14 @@ Notifications are offered in the account sheet only while the API can send them.
 - **From Safari** it saves the page as Safari shows it, so a page behind a sign-in is saved as the member sees it. `share/page.ts` runs in the page and hands it over; it uses what the Chrome extension uses (`@library/extractor/serialise`). A very large page is saved by its address.
 - **From another app** it saves the link, or the first link in a text.
 - **A PDF or an EPUB** is uploaded, up to 95 MB. Another file is refused in a sentence. Add in the app takes the same two from Files.
-- **Without a connection** a link waits on the phone, with its page (by its address alone once 100 MB wait), and is saved when the app next opens (`Shared/Waiting.swift`). It is saved only for the member who shared it, and signing out deletes it, which the app asks about first. When a sign-in ends by itself, the link waits for the same member to sign in again and goes when another does. A file does not wait: the sheet says that Ink & Wit could not be reached.
+- **Without a connection** a link waits on the phone, with its page (by its address alone once 100 MB wait), and is saved when the app next opens or is next brought in step by itself (`Shared/Waiting.swift`). It is saved only for the member who shared it, and signing out deletes it, which the app asks about first. When a sign-in ends by itself, the link waits for the same member to sign in again and goes when another does. A file does not wait: the sheet says that Ink & Wit could not be reached.
 - **Signed out**, it says so and keeps nothing.
 
-The app's main actions are offered outside it too (`InkAndWit/Ways.swift`, decision 1137): **Add a link**, **Search** and **Ask the Librarian** are in the menu of its icon, in Spotlight, Siri and the Shortcuts app, and can be put on the Action button. Shortcuts also has **Save a link**, which saves as the share sheet does, without opening the app. What each opens goes through `Doorbell`, as a pressed notification does; the icon's menu is named in `Config/Info.plist`.
+The app's main actions are offered outside it too (`InkAndWit/Ways.swift`, decision 1137): **Add a link**, **Search** and **Ask the Librarian** are in the menu of its icon, in Spotlight, Siri and the Shortcuts app, and can be put on the Action button; **Up next** and **The Bulletin** are in all but the icon's menu. From Siri or a shortcut, **Ask the Librarian** takes the question and opens Chat with it asked; without a connection it stands in the field with the reason, before what was half typed there (decision 1404). Shortcuts also has **Save a link**, which saves as the share sheet does, without opening the app. What each opens goes through `Doorbell`, as a pressed notification does; the icon's menu is named in `Config/Info.plist`.
 
 The iPhone's own search finds an item by its title, author and site (`InkAndWit/PhoneSearch.swift`, decision 1138). The index is the phone's, is brought in step when the app is left, and is emptied when the member signs out or their session ends. A found item opens in Reading.
 
-The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/InkAndWit.entitlements`).
+The share sheet is an app of its own to the system (`InkAndWitShare/`), so the two meet in a Keychain group, for the session, and in an App Group, for the links that wait (`Config/Share.entitlements`, and the app's own in `Config/InkAndWit.entitlements`).
 
 ## Without a connection
 
@@ -114,6 +141,8 @@ The app shows the library it keeps on the phone, always: it opens to it at once,
 The library is a file of the system's SQLite in the app's own folder, in no backup. `InkAndWit/Kept/` holds it: `Database.swift` is SQLite, `Edit.swift` a change and how it is sent, `Kept.swift` what is in the file, `Files.swift` the PDFs beside it, and `Library.swift` what every screen asks. A screen reads from `Library` and changes through `make`, never through the API itself. What waits is made once more on top of each page the API gives, so an answer never undoes on the screen what was not sent yet. A new version of the app reads the library again from the start, over the one that is there, because it may read more of an item than the version before; a change to the tables raises `schema`, which drops the library and keeps the queue.
 
 **In step by itself** (decisions 1371 to 1373). The app reads what changed when it comes back from the background and when a connection is back. What did not go well is tried again after 5, 15 and 60 seconds, and then every 5 minutes while the app is open (`Library.waits`). When the app is left, `AppModel.finish` sends what waits in the seconds iOS gives it.
+
+**While the app is not open** (decision 1401) iOS gives it a moment now and then, as often as it sees the app used, and never more than about twice an hour. The app then sends what waits, saves the links that were shared offline, reads what changed and reads the newest texts ahead. In Low Data Mode or Low Power Mode it only sends what waits, and asks for nothing when nothing does. When iOS ends that moment early, the queue is as it was. What it has to say waits until the app is open. With Background App Refresh off in the phone's settings none of this happens, and the app is brought in step when it opens. The code is `InkAndWit/Errand.swift` and `AppModel.refreshUnseen`. To try it, pause the app in Xcode after it was left once, and give the debugger `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.inkandwit.staging.refresh"]`; a simulator refuses it, so it takes a phone.
 
 **What may cost time** is kept off the thread that draws: `API.answer` and `WrittenPage.of` run beside it. `Kept` itself is on it, so that a change shows at once. A statement there on a table with texts in it must not read past the text to find a column behind it: give it an index, as `texts_used`. A list reads its rows through `seen`, which decodes only what changed.
 
@@ -183,8 +212,8 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
-- To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time. TestFlight and notifications need the paid membership: with it, add `INK_ENTITLEMENTS = Config/Push.entitlements` to the same file to have notifications in a build from Xcode.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places. `-link <address>` opens it as a link that was pressed, `-question <words>` as a shortcut with a question, and `-stays new`, then `-stays YES`, keeps the demo library from one start to the next.
+- To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time; it cannot take links, so for it add `INK_ENTITLEMENTS = Config/Share.entitlements`. TestFlight and notifications need the paid membership: with it, add `INK_ENTITLEMENTS = Config/Push.entitlements` to the same file to have notifications in a build from Xcode.
 
 ## The acceptance walk
 
@@ -202,3 +231,6 @@ What the owner does once on their own iPhone, with the app from TestFlight. Each
 10. In Membership, Notifications: turn them on and send a test. Pressing it opens the Bulletin.
 11. Open an item whose page could not be read, open the page, and keep it.
 12. Last, with notifications on: turn on flight mode and sign out. Online again, open the app once: no notification comes for the account that left, also after the Librarian puts a new card on its Bulletin.
+13. Before that, with the app closed for some hours and Background App Refresh on: share a link in flight mode, turn it off and leave the app closed. By the evening the link is in the web app.
+14. Send yourself a link to an item and one to Membership, in Notes: the first opens in the app, the second in Safari. With an article open on the phone, a Mac signed in to the same Apple account offers it in the Dock.
+15. Say "Ask Ink & Wit" to Siri, and ask something. Shake the phone after deleting an item.
