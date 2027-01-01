@@ -164,7 +164,7 @@ export async function deploys(github: GitHub): Promise<Alert[]> {
     {
       key: "deploy",
       title: "The last deploy did not go through",
-      body: `What was merged is not live, at least not everywhere: ${last.html_url}. A failure that names Cloudflare's API is often over by the time the failed job is run again.`,
+      body: `What was merged is not live, at least not everywhere: ${last.html_url}. A failure that names Cloudflare's API is often over by the time the newest deploy is run again. While an issue with the label \`deploys held\` is open, a deploy stops on purpose.`,
     },
   ];
 }
