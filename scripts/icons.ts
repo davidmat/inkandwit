@@ -33,8 +33,13 @@ const WHITE = "#ffffff";
 const NIGHT = "#161616";
 const FROST = "#ffb3d3";
 
-/** How far each ampersand stands from the centre, on the 64-unit square: the ink up, the glass down. */
-const SHIFT = { x: 2.1875, y: 1.5 };
+/**
+ * Where each ampersand stands from the centre, on the 64-unit square. The ink is what the eye takes
+ * for the mark, so it stands in the middle from side to side and the pale glass hangs out to the
+ * right; centring the two together left the black one visibly to the left (decision 1301).
+ */
+const INK_AT = { x: 0, y: -1 };
+const GLASS_AT = { x: 4.375, y: 2 };
 
 interface Tile {
   /** Rounded corners and a hairline for a tab or an app list; square when the platform masks it. */
@@ -45,8 +50,8 @@ interface Tile {
   scale: number;
 }
 
-const ampersand = (fill: string, side: 1 | -1) =>
-  `<path fill="${fill}" transform="translate(${SHIFT.x * side} ${SHIFT.y * side})" d="${MARK}"/>`;
+const ampersand = (fill: string, at: { x: number; y: number }) =>
+  `<path fill="${fill}" transform="translate(${at.x} ${at.y})" d="${MARK}"/>`;
 
 export function markSvg({ rounded, small, scale }: Tile): string {
   const ground = rounded
@@ -58,22 +63,22 @@ export function markSvg({ rounded, small, scale }: Tile): string {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Ampersand</title>',
     ground,
     `<g${place}>`,
-    ampersand(small ? PINK : FROST, 1),
-    ampersand(INK, -1),
+    ampersand(small ? PINK : FROST, GLASS_AT),
+    ampersand(INK, INK_AT),
     "</g></svg>\n",
   ].join("");
 }
 
-const SMALL: Tile = { rounded: true, small: true, scale: 1.2 };
+const SMALL: Tile = { rounded: true, small: true, scale: 1.12 };
 const LARGE: Tile = { rounded: true, small: false, scale: 1 };
 
 export const FAVICON = markSvg(SMALL);
 
 /** One layer of the iPhone app's icon, which iOS lights and shades itself: a drawing on nothing. */
-export function layerSvg(fill: string, side: 1 | -1): string {
+export function layerSvg(fill: string, at: { x: number; y: number }): string {
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><title>Ampersand</title>',
-    ampersand(fill, side),
+    ampersand(fill, at),
     "</svg>\n",
   ].join("");
 }
@@ -97,8 +102,8 @@ const looks = (day: string, night: string, grey?: string) => [
  * docs/apple-app.md says how.
  */
 export const APP_ICON: Record<string, string> = {
-  "Assets/ink.svg": layerSvg(INK, -1),
-  "Assets/glass.svg": layerSvg(FROST, 1),
+  "Assets/ink.svg": layerSvg(INK, INK_AT),
+  "Assets/glass.svg": layerSvg(FROST, GLASS_AT),
   "icon.json": `${JSON.stringify(
     {
       "fill-specializations": looks(WHITE, NIGHT),
@@ -208,7 +213,7 @@ async function main(): Promise<void> {
   // Android crops a maskable icon to its own shape; the mark stays inside the inner 80%.
   await writeFile(
     join(web, "icon-maskable-512.png"),
-    await png({ rounded: false, small: false, scale: 0.84 }, 512),
+    await png({ rounded: false, small: false, scale: 0.8 }, 512),
   );
   for (const size of [16, 32, 48, 128]) {
     await writeFile(join(extension, `${size}.png`), await png(size >= 128 ? LARGE : SMALL, size));
