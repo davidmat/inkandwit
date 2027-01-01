@@ -16,6 +16,7 @@ import {
   WorkloadSetting,
   type WorkloadSettings,
 } from "@library/ai";
+import catalogueFile from "../config/models.json";
 import { searchWeb, serviceRunner } from "./integrations/models";
 import { Ledger } from "./ledger";
 import { registerOf } from "./store/database";
@@ -34,6 +35,21 @@ export function workloadConfig(env: Pick<Env, "WORKLOADS">): WorkloadConfig {
  * another isolate is in use everywhere within this time.
  */
 export const SETTINGS_TTL_MS = 10_000;
+
+/**
+ * An admin's setting with the prices its catalogue entry has beside the two a form asks for: what
+ * the provider's cache and a long prompt cost (decision 1590). A setting stored before the
+ * catalogue had them, or with the two prices typed as listed, is charged as the model is; a price
+ * of the admin's own stays as typed.
+ */
+function atListPrice(setting: WorkloadSetting): WorkloadSetting {
+  const listed = catalogueFile.models.find(
+    (entry) => entry.model === setting.model && entry.kind === setting.kind,
+  )?.price;
+  if (listed?.input !== setting.price.input || listed.output !== setting.price.output)
+    return setting;
+  return { ...setting, price: { ...listed, ...setting.price } };
+}
 
 let settingsCache: { db: D1Database; at: number; settings: WorkloadSettings } | null = null;
 
@@ -94,7 +110,7 @@ export async function effectiveConfig(
   ) {
     const settings: WorkloadSettings = {};
     for (const [workload, stored] of await storedSettings(env.DB))
-      settings[workload] = stored.setting;
+      settings[workload] = atListPrice(stored.setting);
     settingsCache = { db: env.DB, at: now, settings };
   }
   return applySettings(base, settingsCache.settings);
