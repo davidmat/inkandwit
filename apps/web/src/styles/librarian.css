@@ -1,0 +1,474 @@
+/*
+ * Chat and the Bulletin.
+ */
+
+/* A Chat answer, laid out from its light Markdown (ChatText.tsx). */
+.prose.chat-text {
+  white-space: normal;
+}
+
+.chat-text p,
+.chat-text ul,
+.chat-text ol {
+  margin: 0 0 0.7em;
+}
+
+.chat-text ul,
+.chat-text ol {
+  padding-left: 1.3em;
+}
+
+.chat-text li + li {
+  margin-top: 0.25em;
+}
+
+.chat-text code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.citations {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+}
+
+/* A source of an answer is one line (#388): its title is cut, what is counted beside it is not. */
+.citations > li {
+  min-width: 0;
+}
+
+.citation-line {
+  align-items: baseline;
+  display: flex;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.citation-line > a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.citation-line > small {
+  flex: none;
+}
+
+/* The Bulletin's cards and Chat. */
+/*
+ * A card that left the board looks done (Bulletin round 2): flat on the paper, a dashed frame, its
+ * words quieted, and a coloured edge and stamp that say how it ended.
+ */
+.card.bulletin-card[data-outcome] {
+  --outcome: var(--ink-line);
+  --outcome-ink: var(--ink-muted);
+  background: var(--paper);
+  border-color: var(--hairline);
+  border-style: dashed;
+  box-shadow: none;
+  padding-left: 24px;
+  position: relative;
+}
+
+.bulletin-card[data-outcome]::before {
+  background: var(--outcome);
+  border-radius: 2px;
+  bottom: 12px;
+  content: "";
+  left: 8px;
+  position: absolute;
+  top: 12px;
+  width: 5px;
+}
+
+.card.bulletin-card[data-outcome="yes"] {
+  --outcome: var(--success);
+  --outcome-ink: var(--success);
+}
+
+.card.bulletin-card[data-outcome="no"] {
+  --outcome: var(--danger);
+  --outcome-ink: var(--danger);
+}
+
+.card.bulletin-card[data-outcome="noted"] {
+  --outcome-ink: var(--ink);
+}
+
+.card.bulletin-card[data-outcome="set-aside"] {
+  --outcome: var(--hairline);
+}
+
+.bulletin-card[data-outcome] .prose,
+.bulletin-card[data-outcome] .card-quotes blockquote {
+  color: var(--ink-muted);
+}
+
+/* Where a card came from: a note in the head, never a pill that could pass for a button. */
+.card-origin {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.card-outcome {
+  border: 2px solid var(--outcome-ink);
+  border-radius: 4px;
+  color: var(--outcome-ink);
+  font-size: var(--text-overline);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+/* What a card quotes from the owner's highlights, and the quiet line of what it is about. */
+.card-quotes {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.card-quotes blockquote {
+  border-left: 3px solid var(--pink);
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-body);
+  font-style: italic;
+  line-height: 1.45;
+  margin: 0;
+  padding: 2px 0 2px 12px;
+}
+
+.card-quotes .quiet-action {
+  font-size: var(--text-meta);
+  margin-left: 9px;
+}
+
+.card-refs {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 4px 16px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.card-refs small {
+  color: var(--ink-muted);
+  font-size: var(--text-overline);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.card-refs a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.card-lines {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.card-lines > li {
+  align-items: center;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+
+.card-lines > li.undone > span {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.chat-messages {
+  /* The list fills the column's height; messages keep their own height at the top. */
+  align-content: start;
+  display: grid;
+  gap: 16px;
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+}
+
+.chat-message {
+  padding: 4px 0;
+}
+
+/* The owner's messages are compact notes on the right; the Librarian's answers are full width. */
+.chat-message.from-owner {
+  background: var(--paper-raised);
+  border: 2px solid var(--hairline);
+  border-radius: 18px 18px 4px 18px;
+  justify-self: end;
+  max-width: min(32rem, 85%);
+  padding: 8px 14px;
+}
+
+.chat-message.from-owner .prose {
+  margin: 4px 0 0;
+}
+
+.chat-message.from-assistant {
+  border-left: 2px dashed var(--line-control);
+  padding-left: 14px;
+}
+
+/* Who said it and when, on one line: a long name is cut before its time is pushed under it. */
+.chat-author {
+  align-items: baseline;
+  display: flex;
+  gap: 0.4em;
+}
+
+.chat-author strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-author time {
+  color: var(--ink-muted);
+  flex: none;
+  font-size: var(--text-small);
+}
+
+/* A recall card's answer is the owner's highlight, marked as it is in the reader (decision 510). */
+.recall-answer {
+  margin: 10px 0;
+}
+
+.recall-answer figcaption {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.recall-answer blockquote {
+  font-family: var(--font-reading);
+  font-size: var(--text-prose);
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+
+.recall-answer mark {
+  background: var(--mark);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  color: var(--mark-ink);
+  padding: 1px 3px;
+}
+
+/* While the Librarian works: what it did so far, then the answer as it is written, then a status. */
+.chat-steps {
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.chat-working {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  font-size: var(--text-label);
+  gap: 8px;
+  margin: 4px 0 0;
+}
+
+.chat-working-dot {
+  animation: chat-working 1.2s ease-in-out infinite;
+  background: var(--pink);
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+
+@keyframes chat-working {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-dot {
+    animation: none;
+  }
+}
+
+/* The end of the conversation clears the composer, which stays at the bottom of the screen. */
+.chat-end {
+  scroll-margin-bottom: 140px;
+}
+
+.chat-outside {
+  background: var(--paper-raised);
+  border: 2px dashed var(--line-control);
+  border-radius: var(--radius-card);
+  margin: 10px 0;
+  padding: 8px 12px;
+}
+
+.chat-subject {
+  margin: 4px 0 8px;
+}
+
+.chat-compose {
+  background: var(--paper);
+  border-top: 1px solid var(--hairline);
+  bottom: 0;
+  margin-top: auto;
+  padding: 12px 0;
+  position: sticky;
+  z-index: var(--z-sticky);
+}
+
+/* The field grows with what is written in it, in script (#388), and scrolls past its ceiling. */
+.chat-compose textarea {
+  border-radius: 14px;
+  flex: 1 1 14rem;
+  font: inherit;
+  max-height: min(40vh, 15rem);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* A day of the conversation, said once over its first message. */
+.chat-day .day-label {
+  margin: 4px 0 0;
+  text-align: center;
+}
+
+/* Chat and the Bulletin: a switch joins them, the composer stays at the bottom, and
+   cards are quieter, with the kind as a label and Discuss and Dismiss as text buttons. */
+.librarian-switch {
+  margin-bottom: 20px;
+}
+
+/* On a wide window the sidebar lists the Librarian's three places, so the switch would repeat it
+   (#388); the tablet's rail and the phone's tab bar have only the Librarian, and keep it. */
+@media (min-width: 1101px) {
+  .librarian-switch {
+    display: none;
+  }
+}
+
+.sub-tabs {
+  border-bottom: 0;
+  font-size: var(--text-label);
+  margin-bottom: 12px;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 140px);
+}
+
+.chat .chat-messages {
+  flex: 1;
+}
+
+.new-dot {
+  background: var(--pink);
+  border-radius: 50%;
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+}
+
+.card-time {
+  font-size: var(--text-meta);
+  margin-left: auto;
+}
+
+/* The board and the card history are one list on hairlines (decision 823): a card there is a row.
+   Only the newest card, while it is new, keeps the frame, with the offset of the one element the
+   screen is about. A card in a Chat answer stands alone and keeps its frame. */
+.cards.bulletin-board {
+  display: grid;
+  gap: 0;
+}
+
+.cards.bulletin-board > .bulletin-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  padding: 18px 4px;
+}
+
+.cards.bulletin-board > .bulletin-card:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.cards.bulletin-board > .bulletin-card.focal {
+  background: var(--paper-raised);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+/* A card that left the board keeps its coloured edge and its stamp in the list; the dashed frame
+   is for one that stands alone. */
+.cards.bulletin-board > .bulletin-card[data-outcome] {
+  padding-left: 20px;
+}
+
+.cards.bulletin-board > .bulletin-card[data-outcome]::before {
+  bottom: 18px;
+  left: 4px;
+  top: 18px;
+}
+
+.bulletin-card .prose {
+  margin: 8px 0;
+}
+
+.bulletin-card .row-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Discuss and Dismiss stay together at the row's end, also where the row wraps on a phone; the
+   last word ends where the card's text ends, its padding outside. */
+.card-exits {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: -6px;
+}
+
+@media (max-width: 800px) {
+  .chat {
+    min-height: calc(100vh - 200px);
+  }
+
+  .chat-compose {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .chat-end {
+    scroll-margin-bottom: calc(204px + env(safe-area-inset-bottom));
+  }
+}

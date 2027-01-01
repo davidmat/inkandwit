@@ -30,7 +30,7 @@
       "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/screens/**",
         "$TURBO_ROOT$/docs/design/riso-tokens.json"
       ],
       "dependsOn": ["^build"]
@@ -137,7 +137,7 @@
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/screens/**",
         "$TURBO_ROOT$/apps/web/src/mark-path.ts",
         "$TURBO_ROOT$/docs/design/riso-tokens.json"
       ]

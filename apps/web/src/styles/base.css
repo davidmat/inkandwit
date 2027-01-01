@@ -1,0 +1,126 @@
+/*
+ * The elements as they are everywhere: text, headings, links, tables, focus.
+ */
+
+/* Base */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A date or an age is said whole (decision 831): a line never breaks in its middle. */
+time {
+  white-space: nowrap;
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1 {
+  font-size: var(--text-display-l);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  margin: 0 0 16px;
+}
+
+h2 {
+  font-size: var(--text-heading);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 32px 0 12px;
+}
+
+h3 {
+  font-size: var(--text-title);
+  font-weight: 700;
+  margin: 24px 0 8px;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+/* Metadata steps back by its ink, lighter than a title's by 1.6 to 1 or more (#372), not by being
+   small and bold. */
+small,
+.meta {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+hr {
+  border: 0;
+  border-top: 2px solid var(--hairline);
+  margin: 24px 0;
+}
+
+blockquote {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-prose);
+  font-style: italic;
+  line-height: 1.55;
+  margin: 0 0 8px;
+}
+
+[role="alert"] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  border-bottom: 2px solid var(--hairline);
+  padding: 8px 10px 8px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-size: var(--text-small);
+}
+
+footer {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+kbd {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  padding: 1px 6px;
+}
