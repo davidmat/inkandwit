@@ -12,14 +12,16 @@ import { describedText } from "@library/reader/text";
 import type { ReembedProgress } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { Library } from "./library";
+import { passagesAgain } from "./passages";
 import { registerOf } from "./store/database";
 import { libraryOf } from "./store/remote";
 import { deleteVectors, pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
 
-/** The order a run writes vectors in. */
-const KINDS: VectorKind[] = ["item", "highlight", "note", "page"];
-/** Things embedded per queue message. */
+/** The order a run writes vectors in; "passage" is the texts of the items once more, in passages. */
+const KINDS = ["item", "highlight", "note", "page", "passage"] as const;
+/** Things embedded per queue message, and texts cut into passages, each up to a thousand. */
 export const REEMBED_BATCH = 24;
+const PASSAGE_BATCH = 6;
 /**
  * The first batch waits this long, so every isolate has read the new setting (it keeps settings
  * for up to ten seconds) before the run starts.
@@ -32,8 +34,9 @@ export type ReembedMessage = { stage: "reembed"; userId: string; model: string }
 async function countFor(db: D1Database, userId: string): Promise<number> {
   const row = await db
     .prepare(
+      // An item counts twice: itself, and its text in passages.
       `SELECT
-         (SELECT COUNT(*) FROM items i JOIN contents c ON c.item_id = i.id AND c.deleted_at IS NULL
+         2 * (SELECT COUNT(*) FROM items i JOIN contents c ON c.item_id = i.id AND c.deleted_at IS NULL
             WHERE i.user_id = ?1 AND i.deleted_at IS NULL AND i.do_not_process = 0)
        + (SELECT COUNT(*) FROM highlights h JOIN items i ON i.id = h.item_id
             WHERE h.user_id = ?1 AND h.deleted_at IS NULL AND i.do_not_process = 0)
@@ -238,7 +241,13 @@ export async function reembedBatch(
   // This isolate still has the old setting: try again once it has the new one.
   if (modelInUse !== message.model) throw new Error("the new embedding model is not in use yet");
 
-  const kind = run.kind as VectorKind;
+  const kind = run.kind as (typeof KINDS)[number];
+  if (kind === "passage") {
+    const items = await textsAfter(env.DB, message.userId, run.cursor);
+    for (const { id } of items) await passagesAgain(env, models, message.userId, id);
+    await moveOn(env, message, run, items, PASSAGE_BATCH);
+    return;
+  }
   const batch = await batchOf(env.DB, message.userId, kind, run.cursor);
   const texts = batch.filter((entry) => entry.text !== null);
   const empty = batch.filter((entry) => entry.text === null);
@@ -270,10 +279,39 @@ export async function reembedBatch(
         written.map((id) => ({ kind: "concept_page" as const, id })),
       );
   }
-  const finishedKind = batch.length < REEMBED_BATCH;
+  await moveOn(env, message, run, batch, REEMBED_BATCH);
+}
+
+/** The next items whose text is cut into passages, in id order. */
+async function textsAfter(
+  db: D1Database,
+  userId: string,
+  cursor: string,
+): Promise<{ id: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT i.id FROM items i JOIN contents c ON c.item_id = i.id AND c.deleted_at IS NULL
+       WHERE i.user_id = ? AND i.deleted_at IS NULL AND i.do_not_process = 0 AND i.id > ?
+       ORDER BY i.id LIMIT ?`,
+    )
+    .bind(userId, cursor, PASSAGE_BATCH)
+    .all<{ id: string }>();
+  return results;
+}
+
+/** Moves the run past a batch, and sends the message for the next one. */
+async function moveOn(
+  env: Env,
+  message: ReembedMessage,
+  run: Run,
+  batch: { id: string }[],
+  full: number,
+): Promise<void> {
+  const kind = run.kind as (typeof KINDS)[number];
+  const finishedKind = batch.length < full;
   const nextKind = finishedKind ? (KINDS[KINDS.indexOf(kind) + 1] ?? "done") : kind;
   const nextCursor = finishedKind ? "" : (batch.at(-1)?.id ?? "");
-  const moved = await register
+  const moved = await registerOf(env.DB)
     .prepare(
       `UPDATE reembeds SET kind = ?, cursor = ?, done = done + ?, updated_at = ?, finished_at = ?
      WHERE user_id = ? AND model = ? AND kind = ? AND cursor = ? AND finished_at IS NULL`,

@@ -8,6 +8,7 @@ import { BudgetRefused, type Models } from "@library/ai";
 import type { ItemType, SearchKind, SearchResponse, SearchResult } from "@library/schema";
 import { logEvent } from "@library/schema/logs";
 import { plainWords } from "./encyclopedia/text";
+import { nearestPassages, passageTexts } from "./passages";
 import { reembedding } from "./reembed";
 import { looseQuery, stem, tellingWords, wordsOf } from "./search-words";
 import { queryVectors, type VectorKind } from "./vectors";
@@ -48,7 +49,10 @@ export function unindexStatement(
     .bind(userId, kind, targetId);
 }
 
-/** The statements that put a page's search entry in step with its current revision. */
+/**
+ * The statements that put a page's search entry in step with its current revision. A source page
+ * has none: it restates its item, which search finds already (decisions 256 and 1854).
+ */
 export function reindexPageStatements(
   db: D1Database,
   userId: string,
@@ -60,7 +64,8 @@ export function reindexPageStatements(
       .prepare(
         `INSERT INTO search_index (title, body, user_id, kind, target_id, item_id)
          SELECT title, summary || char(10) || body, user_id, 'page', id, COALESCE(item_id, '') FROM pages
-         WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND status = 'active'`,
+         WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND status = 'active'
+           AND kind <> 'source'`,
       )
       .bind(userId, pageId),
   ];
@@ -115,6 +120,8 @@ interface Hit {
   body?: string;
   /** The keyword match is in the body: `body` is the text around it. */
   inBody?: boolean;
+  /** For an item found by meaning, which of its passages was nearer than the item as a whole. */
+  passage?: number;
 }
 
 /** Marks the start of a match in an FTS5 excerpt; removed before anything is shown. */
@@ -150,7 +157,8 @@ export async function search(
   const add = (hits: Hit[], by: "keyword" | "meaning") =>
     hits.forEach((hit, rank) => {
       const key = `${hit.kind}:${hit.id}`;
-      const entry = fused.get(key) ?? { hit, score: 0, by: new Set() };
+      const entry = fused.get(key) ?? { hit: { ...hit }, score: 0, by: new Set() };
+      if (hit.passage !== undefined) entry.hit.passage = hit.passage;
       entry.score += 1 / (RRF_K + rank + 1);
       entry.by.add(by);
       fused.set(key, entry);
@@ -160,6 +168,8 @@ export async function search(
   const ranked = [...fused.values()].sort((a, b) => b.score - a.score);
 
   const results: SearchResult[] = [];
+  // The results whose excerpt is the passage that was found, not the item's summary.
+  const passages = new Map<string, number>();
   // Down the ranking until the page is full: a few more than it holds at a time, since what was
   // deleted or is outside the filters falls out here.
   for (let at = 0; at < ranked.length && results.length < limit; at += limit + 10) {
@@ -176,6 +186,8 @@ export async function search(
       if (!found || results.length >= limit) return;
       const { marked, ...result } = found;
       if (marked && filters.skipWithheld) return;
+      const { kind, id, passage, inBody } = entry.hit;
+      if (kind === "item" && passage !== undefined && !inBody && !marked) passages.set(id, passage);
       results.push({
         ...result,
         matchedBy: [...entry.by].sort(),
@@ -183,6 +195,13 @@ export async function search(
         ...(marked ? { withheld: true } : {}),
       });
     });
+  }
+  if (passages.size) {
+    const texts = await passageTexts(db, userId, passages);
+    for (const result of results) {
+      const text = result.kind === "item" ? texts.get(result.id) : undefined;
+      if (text) result.snippet = snippet(text, q);
+    }
   }
   return { results, meaning: meaning !== null };
 }
@@ -206,13 +225,31 @@ async function meaningHits(
     if (await reembedding(db, userId)) return null;
     const [vector] = await models.embed([q], "standard");
     if (!vector) return null;
-    return (await queryVectors(vectors, userId, vector, narrowed ? MOST_VECTORS : 50))
-      .filter((m) => m.score >= models.minSimilarity)
-      .map((m) => ({
+    const [things, passages] = await Promise.all([
+      queryVectors(vectors, userId, vector, narrowed ? MOST_VECTORS : 50),
+      !filters.kind || filters.kind === "item" ? nearestPassages(vectors, userId, vector) : [],
+    ]);
+    // An item is as near as the nearest of itself and its passages, and is one hit (#1038).
+    const found = new Map<string, Hit & { score: number }>();
+    const near: (Hit & { score: number })[] = [
+      ...things.map((m) => ({
         kind: (m.kind === "concept_page" ? "page" : m.kind) as SearchKind,
         id: m.id,
-      }))
-      .filter((m) => !filters.kind || m.kind === filters.kind);
+        score: m.score,
+      })),
+      ...passages.map((m) => ({
+        kind: "item" as const,
+        id: m.itemId,
+        passage: m.n,
+        score: m.score,
+      })),
+    ].sort((a, b) => b.score - a.score);
+    for (const hit of near) {
+      const key = `${hit.kind}:${hit.id}`;
+      if (hit.score < models.minSimilarity || found.has(key)) continue;
+      if (!filters.kind || hit.kind === filters.kind) found.set(key, hit);
+    }
+    return [...found.values()];
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((resolve) => {
@@ -429,7 +466,8 @@ async function describeHits(
       values: narrow.values,
     },
   ];
-  // A page nothing was written on yet is a name and no answer (#1037).
+  // A page nothing was written on yet is a name and no answer (#1037), and a source page is its
+  // item, which is found already (decision 1854).
   if (!narrow.sql)
     kinds.push({
       kind: "page",
@@ -437,7 +475,8 @@ async function describeHits(
           p.summary || char(10) || p.body AS text
         FROM json_each(?) j CROSS JOIN pages p ON p.id = j.value
         LEFT JOIN items i ON i.id = p.item_id AND i.user_id = p.user_id
-        WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active' AND trim(p.body) <> ''`,
+        WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active' AND trim(p.body) <> ''
+          AND p.kind <> 'source'`,
       values: [],
     });
 

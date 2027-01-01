@@ -163,6 +163,7 @@ import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captu
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
   handleBatch,
@@ -1069,6 +1070,12 @@ api.patch("/items/:id", async (c) => {
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
+  // Its text is no longer looked through by meaning (decision 1855). Best effort: the choice is
+  // kept, and a result of such an item never shows a passage.
+  if (body.data.doNotProcess && item?.doNotProcess)
+    await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
+      console.error("passages not removed", item.id, error),
+    );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 

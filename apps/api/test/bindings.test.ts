@@ -78,6 +78,8 @@ describe("bindings", () => {
       "0079_run_cache.sql",
       "0080_x_read_short.sql",
       "0081_link_names.sql",
+      "0082_source_pages_in_search.sql",
+      "0083_passages.sql",
     ]);
   });
 

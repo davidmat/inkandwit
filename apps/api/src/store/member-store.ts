@@ -3,6 +3,7 @@ import type { JobName } from "@library/schema";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type GroupTold, tellGroup } from "../groups";
+import { removeAllPassages } from "../passages";
 import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
@@ -480,7 +481,9 @@ export class MemberStore extends DurableObject<Env> {
     // A store no library ever lived in has no tables, and is not given any to look through.
     if (sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'items'").toArray().length === 0)
       return true;
-    const vectors = this.memberEnv(member).VECTORS;
+    const { DB, VECTORS: vectors } = this.memberEnv(member);
+    // First the passages of its texts, whose number is in the items.
+    if (!(await removeAllPassages(DB, vectors, member, FORGET_CALLS)).done) return false;
     const tables = Object.entries(VECTOR_KINDS);
     let { table, after } = (await this.ctx.storage.get<{ table: number; after: string }>(
       FORGETTING,

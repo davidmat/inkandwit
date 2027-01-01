@@ -273,6 +273,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "review.ts: (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topi #9cdeb1f8":
     "part",
+  "passages.ts: SELECT i.id, i.user_id FROM items i INDEXED BY items_without_passages WHERE i.passages IS  #82ee6225":
+    "everyone",
   "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #6983aff2":
     "everyone",
   "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":
