@@ -119,6 +119,8 @@ struct SignOutButton: View {
             }
             .frame(maxWidth: isDestructive ? nil : .infinity)
         }
+        // Before the alert, whose own buttons would be disabled with it.
+        .disabled(isLeaving)
         .alert(question, isPresented: $isAsking) {
             Button(unsaved == 0 ? "Sign out" : "Sign out and delete", role: .destructive) {
                 Task { await app.signOut() }
@@ -131,7 +133,6 @@ struct SignOutButton: View {
                     : "Ink & Wit saves them when you open it with a connection.")
         }
         .foregroundStyle(isDestructive ? Ink.danger : Ink.ink)
-        .disabled(isLeaving)
     }
 
     private var question: String {

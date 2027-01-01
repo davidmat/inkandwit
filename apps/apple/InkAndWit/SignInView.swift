@@ -32,12 +32,12 @@ struct SignInView: View {
 
     private var words: some View {
         VStack(spacing: 12) {
-            Text("Read widely. Think for yourself.")
+            Text("Read widely.\nThink for yourself.")
                 .font(.display(30, .extraBold, relativeTo: .title))
                 .foregroundStyle(Ink.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(
-                "A library for the articles, videos, papers and posts you want to come back to, and a Librarian who keeps it."
+                "A library for all you want to come back to, and a Librarian who keeps it."
             )
             .foregroundStyle(Ink.inkMuted)
         }
