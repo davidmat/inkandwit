@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   API,
   assertion,
+  builtAt,
   compareVersions,
   connect,
   fingerprint,
@@ -14,6 +15,7 @@ import {
   release,
   SCOPE,
   type Store,
+  standing,
   TOKEN_URL,
 } from "./chrome-web-store.ts";
 
@@ -202,6 +204,47 @@ describe("release", () => {
   });
 });
 
+describe("what the store serves beside what main builds", () => {
+  const now = Date.UTC(2027, 0, 1);
+  const built = (days: number) => () => now - days * 24 * 60 * 60_000;
+  const status = { publishedItemRevisionStatus: published("0.4.0.157") };
+
+  it("names both versions, and warns once the store is days behind", () => {
+    const late = standing(status, "0.4.0.380", { now, builtAt: built(18) });
+    expect(late.line).toBe("The store serves version 0.4.0.157; main builds version 0.4.0.380.");
+    expect(late.warning).toContain("version 0.4.0.157, built 18 days ago");
+    expect(standing(status, "0.4.0.380", { now, builtAt: built(2) }).warning).toBeNull();
+    // A version this history does not count is still older than main's.
+    expect(standing(status, "0.4.0.380", { now, builtAt: () => null }).warning).toContain(
+      "built on a day this history does not tell",
+    );
+    // Level with main, though the cache has forgotten that this build was submitted.
+    expect(standing(status, "0.4.0.157", { now, builtAt: built(18) }).warning).toBeNull();
+  });
+
+  it("does not warn when the extension has not changed since the store's version", () => {
+    const same = { now, builtAt: built(40), submittedBefore: true };
+    expect(standing(status, "0.4.0.380", same).warning).toBeNull();
+    // Submitted and turned down: the store does stand still.
+    const rejected = {
+      ...status,
+      submittedItemRevisionStatus: {
+        state: "REJECTED",
+        distributionChannels: [{ crxVersion: "0.4.0.380" }],
+      },
+    };
+    const answer = standing(rejected, "0.4.0.381", same);
+    expect(answer.line).toContain("Version 0.4.0.380 is REJECTED.");
+    expect(answer.warning).toContain("40 days ago");
+  });
+
+  it("reads a version's day from the commit its fourth part counts", () => {
+    expect(builtAt("0.4.0.2", () => ["100", "200", "300"])).toBe(200_000);
+    expect(builtAt("0.4.0.9", () => ["100"])).toBeNull();
+    expect(builtAt("0.4.0", () => ["100"])).toBeNull();
+  });
+});
+
 describe("the publish command", () => {
   async function files() {
     const dir = await mkdtemp(join(tmpdir(), "store-run-"));
@@ -235,6 +278,50 @@ describe("the publish command", () => {
     expect(connected).toBe(false);
     expect(await read(summary)).toContain("not set up yet");
     expect(await read(output)).toBe("");
+  });
+
+  it("fails with the key and without an ID, naming the variable", async () => {
+    const { zipPath, summary, output } = await files();
+    for (const missing of ["CHROME_WEB_STORE_PUBLISHER_ID", "CHROME_WEB_STORE_ITEM_ID"] as const) {
+      await expect(
+        main(
+          ["publish", zipPath],
+          {
+            ...configured,
+            // An unset repository variable reaches the step as an empty string.
+            [missing]: "",
+            GITHUB_STEP_SUMMARY: summary,
+            GITHUB_OUTPUT: output,
+          },
+          async () => stand_in({}),
+          quiet,
+        ),
+      ).rejects.toThrow(missing);
+      expect(await read(summary)).toContain(`the variable ${missing}`);
+    }
+    expect(await read(output)).toBe("");
+  });
+
+  it("uploads nothing for a build submitted before, and still names the versions", async () => {
+    const { zipPath, summary, output } = await files();
+    const store = stand_in({ publishedItemRevisionStatus: published("0.4.0.170") });
+    await main(
+      ["publish", zipPath],
+      {
+        ...configured,
+        ALREADY_SUBMITTED: "true",
+        GITHUB_STEP_SUMMARY: summary,
+        GITHUB_OUTPUT: output,
+      },
+      async () => store,
+      quiet,
+    );
+    expect(store.done).toEqual(["status"]);
+    expect(await read(output)).toBe("");
+    expect(await read(summary)).toContain(
+      "The store serves version 0.4.0.170; main builds version 0.4.0.181.",
+    );
+    expect(await read(summary)).toContain("this build was submitted before");
   });
 
   it("reports a submitted version to the workflow", async () => {
