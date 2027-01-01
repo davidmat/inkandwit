@@ -4,6 +4,7 @@
  * and whatever period is asked for.
  */
 import {
+  APP_FIGURES,
   CAPACITY_TABLES,
   type Integration,
   integrationFigures,
@@ -75,6 +76,7 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
       set(names.bytes, day, Math.round((items * 150_000) / (index + 1) ** 2));
       set(names.weighed, day, 1);
     });
+    set(`${APP_FIGURES.prefix}${day < 60 ? "1.0 (12)" : "1.1 (20)"}`, day, Math.min(active, 4));
     set("items.saved", day, saved);
     set("highlights.made", day, highlights);
     set("notes.written", day, 3 * random() * part);

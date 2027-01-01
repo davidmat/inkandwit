@@ -5,7 +5,7 @@
  * from the program's own names and from nothing else, and everything that does not look like one
  * is left out.
  */
-import { ClientError } from "@library/schema";
+import { AppFault, ClientError } from "@library/schema";
 import { ROUTE_WORDS } from "./routes";
 
 /** Errors that are alike are one row for every ten minutes. */
@@ -85,8 +85,8 @@ const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect"
 
 /**
  * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
- * stage of a save that failed through a fault of ours, and an error the web app met. Each field is
- * checked again here, because what a browser sent is a stranger's word.
+ * stage of a save that failed through a fault of ours, and what the web app and the iPhone app met.
+ * Each field is checked again here, because what a browser or a phone sent is a stranger's word.
  */
 function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
   const faults: Fault[] = [];
@@ -100,6 +100,16 @@ function eventFaults(item: TraceItem, base: { at: number; release: string }): Fa
       const seen = ClientError.safeParse(event);
       // The build is in the file's name; the API's own release says nothing of the web app.
       if (seen.success) faults.push({ ...base, worker: "web", release: "", ...seen.data });
+    }
+    if (event["event.name"] === "app.error") {
+      const seen = AppFault.safeParse(event);
+      if (seen.success) {
+        const { kind, place, frame, version, build } = seen.data;
+        const release = `${version} (${build})`;
+        // The version is part of where: a fault of one build is another row than that of the next.
+        const where = [release, frame].filter(Boolean).join(" ");
+        faults.push({ ...base, worker: "iphone", release, place, kind, frame: where });
+      }
     }
   }
   return faults;
@@ -143,21 +153,23 @@ export function faultsIn(items: TraceItem[], now: number): Fault[] {
   return faults;
 }
 
-/** The most rows of the web app's errors in one slot: a browser can send as many as it likes. */
+/** What is told by a browser or a phone, and not by a Worker of ours. */
+const TOLD = ["web", "iphone"];
+/** The most rows of each of those in one slot: a browser can send as many as it likes. */
 export const WEB_ROWS = 20;
 
-/** Beyond that many, an error of the web app is counted in one row without its place. */
-async function foldWeb(db: D1Database, faults: Fault[]): Promise<Fault[]> {
-  const first = faults.find((fault) => fault.worker === "web");
+/** Beyond that many, one of them is counted in a row without its place. */
+async function foldTold(db: D1Database, faults: Fault[], worker: string): Promise<Fault[]> {
+  const first = faults.find((fault) => fault.worker === worker);
   if (!first) return faults;
   const slot = Math.floor(first.at / SLOT_MS) * SLOT_MS;
   const kept = await db
-    .prepare("SELECT COUNT(*) AS n FROM faults WHERE worker = 'web' AND slot >= ?")
-    .bind(slot)
+    .prepare("SELECT COUNT(*) AS n FROM faults WHERE worker = ? AND slot >= ?")
+    .bind(worker, slot)
     .first<{ n: number }>();
   let room = WEB_ROWS - (kept?.n ?? 0);
   return faults.map((fault) =>
-    fault.worker !== "web" || room-- > 0
+    fault.worker !== worker || room-- > 0
       ? fault
       : { ...fault, place: "other", kind: "Error", frame: "" },
   );
@@ -165,7 +177,8 @@ async function foldWeb(db: D1Database, faults: Fault[]): Promise<Fault[]> {
 
 export async function countFaults(db: D1Database, found: Fault[]): Promise<void> {
   if (!found.length) return;
-  const faults = await foldWeb(db, found);
+  let faults = found;
+  for (const worker of TOLD) faults = await foldTold(db, faults, worker);
   const same = new Map<string, Fault & { count: number; first: number }>();
   for (const fault of faults) {
     const slot = Math.floor(fault.at / SLOT_MS);

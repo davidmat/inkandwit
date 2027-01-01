@@ -4,6 +4,7 @@
  * it happened and its class: its own words can quote a library, so they are kept nowhere.
  */
 import type {
+  AppFaultKind,
   DeadLetters,
   Failed,
   JobName,
@@ -140,6 +141,17 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
   </>
 );
 
+/** What went wrong in the iPhone app (`APP_FAULTS` in packages/schema). */
+const APP_KINDS: Record<string, string> = {
+  answer: "An answer it could not read",
+  text: "A text that stayed blank",
+  library: "The library on the phone was not opened",
+  change: "A change that was refused",
+  share: "A share that failed",
+  crash: "A crash",
+  hang: "It hung",
+} satisfies Record<AppFaultKind, string>;
+
 const DASHBOARD = "https://dash.cloudflare.com/?to=/:account";
 
 /** Where Cloudflare shows the rest, which the portal does not repeat (decision 1270). */
@@ -251,7 +263,7 @@ const Known: FC<{
                   <div class="muted">{fault.place}</div>
                 </td>
                 <td class="shared-page">
-                  {fault.kind}
+                  {fault.worker === "iphone" ? (APP_KINDS[fault.kind] ?? fault.kind) : fault.kind}
                   <div class="muted">{fault.frame}</div>
                 </td>
                 <td class="num">{WHOLE.format(fault.today)}</td>
