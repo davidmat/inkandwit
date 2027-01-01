@@ -1,6 +1,7 @@
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { arrived } from "./arrive";
 import { api, config } from "./config";
 import { watchInstall } from "./install";
 import { watchLaunchQueue } from "./launch";
@@ -31,6 +32,9 @@ handleAppLinks({
   preloadRoute: ({ href }) =>
     router.preloadRoute({ to: new URL(href, location.origin).pathname as "/" }),
 });
+
+// Once another screen is drawn, the keyboard is on it and its name is said (#861).
+router.subscribe("onRendered", arrived);
 
 declare module "@tanstack/react-router" {
   interface Register {

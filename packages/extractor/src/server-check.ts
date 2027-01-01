@@ -9,6 +9,7 @@ export const botWall: typeof Declared.botWall = Implemented.botWall;
 export const blockedText: typeof Declared.blockedText = Implemented.blockedText;
 export const isShortPage: typeof Declared.isShortPage = Implemented.isShortPage;
 export const repairInput: typeof Declared.repairInput = Implemented.repairInput;
+export const markdownToBlocks: typeof Declared.markdownToBlocks = Implemented.markdownToBlocks;
 export const feedBlocks: typeof Declared.feedBlocks = Implemented.feedBlocks;
 export const EMBED_HOSTS: typeof Declared.EMBED_HOSTS = Implemented.EMBED_HOSTS;
 export const blockWords: typeof Declared.blockWords = Implemented.blockWords;

@@ -38,6 +38,8 @@ export declare function blocksToMarkdown(
   blocks: Block[],
   options?: { links?: boolean; media?: boolean },
 ): string;
+/** Markdown as canonical blocks. */
+export declare function markdownToBlocks(markdown: string): Block[];
 export declare const EXTRACTOR_VERSION: string;
 
 /** A run of an X post's text; `href` when it is a link (decision 116). */

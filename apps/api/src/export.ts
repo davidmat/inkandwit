@@ -550,6 +550,8 @@ function itemMarkdown(
 /** The endings of the types that are kept, for a file whose name has none. */
 const ENDINGS: Record<string, string> = {
   "text/html": ".html",
+  "text/plain": ".txt",
+  "text/markdown": ".md",
   "application/pdf": ".pdf",
   "application/epub+zip": ".epub",
   "application/json": ".json",
