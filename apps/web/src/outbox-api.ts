@@ -86,8 +86,22 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
   // Entries the app has listed or opened, for the same.
   const entries = new Map<string, Entry>();
 
+  /**
+   * Whose changes these are. A page's first read or change can come before the shell said so:
+   * then the account is asked, or the page would be drawn without what waits and stay so, and a
+   * change made offline would be lost (#958).
+   */
+  const member = async (): Promise<string | null> => {
+    if (user) return user;
+    const me = await inner.me().catch(() => null);
+    user ??= me?.id ?? null;
+    return user;
+  };
   /** The user's waiting changes, oldest first; none where they cannot be read. */
-  const now = () => (user ? waiting(user).catch(() => []) : Promise.resolve([] as Change[]));
+  const now = async (): Promise<Change[]> => {
+    const id = await member();
+    return id ? waiting(id).catch(() => []) : [];
+  };
   /** Where a thing was before the changes of a kind that wait on it, if the API said. */
   const before = async (kind: Change["kind"], subject: string, asKnown?: string) =>
     (await now()).find((c) => c.kind === kind && c.subject === subject)?.from ?? asKnown;
@@ -258,7 +272,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     outbox,
 
     async save(url) {
-      if (!user) return inner.save(url);
+      if (!(await member())) return inner.save(url);
       const temp = waitingId();
       return queue(
         {
@@ -276,7 +290,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async createHighlight(itemId, highlight: CreateHighlight) {
-      if (!user) return inner.createHighlight(itemId, highlight);
+      if (!(await member())) return inner.createHighlight(itemId, highlight);
       const temp = waitingId();
       const at = Date.now();
       const shown: Highlight = {
@@ -313,7 +327,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async addNote(note: CreateNote) {
-      if (!user) return remember(await inner.addNote(note));
+      if (!(await member())) return remember(await inner.addNote(note));
       const temp = waitingId();
       const at = Date.now();
       const shown: Note = {
@@ -343,7 +357,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async editNote(noteId, body) {
-      if (!user) return remember(await inner.editNote(noteId, body));
+      if (!(await member())) return remember(await inner.editNote(noteId, body));
       const before = notes.get(noteId);
       // A note still waiting gets a waiting edit too: its id is swapped for the real one when the
       // note is made. Rewriting the waiting note instead could make it twice, if it was sent once
@@ -378,7 +392,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async deleteNote(noteId) {
-      if (!user) return inner.deleteNote(noteId);
+      if (!(await member())) return inner.deleteNote(noteId);
       if (await whileWaiting(noteId, () => dropAll(noteId))) return;
       const id = (await realId(noteId)) ?? noteId;
       const note = notes.get(noteId);
@@ -401,7 +415,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async deleteHighlight(highlightId) {
-      if (!user) return inner.deleteHighlight(highlightId);
+      if (!(await member())) return inner.deleteHighlight(highlightId);
       if (await whileWaiting(highlightId, () => dropAll(highlightId))) return;
       const id = (await realId(highlightId)) ?? highlightId;
       await queue(
@@ -420,7 +434,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
 
     async saveProgress(itemId, update: ProgressUpdate, keepalive = false) {
       // Sent as the page closes: there is no time to queue it, so it goes out directly.
-      if (!user || keepalive) return inner.saveProgress(itemId, update, keepalive);
+      if (keepalive || !(await member())) return inner.saveProgress(itemId, update, keepalive);
       return queue(
         {
           method: "PUT",
@@ -449,7 +463,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async savePlace(itemId, place) {
-      if (!user) return inner.savePlace(itemId, place);
+      if (!(await member())) return inner.savePlace(itemId, place);
       return queue(
         {
           method: "PUT",
@@ -467,7 +481,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async moveToShelf(itemId, shelf: Shelf) {
-      if (!user) return inner.moveToShelf(itemId, shelf);
+      if (!(await member())) return inner.moveToShelf(itemId, shelf);
       const from = await before("shelf", itemId, items.get(itemId)?.shelf);
       return queue(
         {
@@ -498,9 +512,8 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     async getItem(itemId) {
       const item = await inner.getItem(itemId);
       items.set(itemId, item);
-      if (!user) return item;
       let shown = item;
-      for (const change of await waiting(user).catch(() => []))
+      for (const change of await now())
         if (change.subject === itemId && (change.kind === "shelf" || change.kind === "progress"))
           shown = { ...shown, ...pick(change.shown as Item, change.kind) };
         else if (change.kind === "place" && change.subject.startsWith(`${itemId} `))
@@ -528,7 +541,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     },
 
     async markEntryRead(entryId, read) {
-      if (!user) return inner.markEntryRead(entryId, read);
+      if (!(await member())) return inner.markEntryRead(entryId, read);
       const known = entries.get(entryId) ?? (await inner.entry(entryId));
       const from = await before("read", entryId, known.readAt === null ? "unread" : "read");
       return queue(
@@ -579,8 +592,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     async listHighlights(itemId) {
       const answer = await inner.listHighlights(itemId);
       for (const note of answer.notes) remember(note);
-      if (!user) return answer;
-      return asWillBe(answer, itemId, await waiting(user).catch(() => []));
+      return asWillBe(answer, itemId, await now());
     },
   };
   return api;

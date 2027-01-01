@@ -338,6 +338,8 @@ describe("changes made offline", () => {
       await page.getByRole("button", { name: "Add a note to this page" }).click();
       await page.getByRole("textbox", { name: /note/i }).last().fill("Written on a plane");
       await page.getByRole("button", { name: "Save note" }).click();
+      // The field holds the same words: the note is kept once it waits.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
       await page.getByText("Written on a plane").first().waitFor();
       await page.reload();
       await page.getByText("Written on a plane").first().waitFor();
