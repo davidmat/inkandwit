@@ -688,12 +688,25 @@ describe("the pages", () => {
     expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
     // The rest is Cloudflare's to show (decision 1270).
     expect(html).toContain("https://dash.cloudflare.com/?to=/:account/workers/services/view/");
-    expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
+    expect(html).toMatch(/does not get its turn: <a href="\/jobs">[A-Z][^<]+<\/a>/);
     expect(html).toContain("no good backup of the last 36 hours");
     expect(html).toContain("GET /items/:value");
     expect(html).toContain("1,204");
     expect(html).toContain("Restore test");
     expect(html).toContain("&lt;b&gt;items&lt;/b&gt;");
+    expect(html).toContain("2 lost");
+    // What waits for the admin says where it is answered.
+    library.keeper = {
+      ...library.keeper,
+      troubles: [{ what: "data-request" }, { what: "shared-page" }, { what: "invite-request" }],
+    };
+    const waits = await (await get("/app-health", cookie)).text();
+    for (const [href, page] of [
+      ["/data-requests", "Data requests"],
+      ["/reports", "Reports"],
+      ["/requests", "Requests"],
+    ])
+      expect(waits).toContain(`: <a href="${href}">${page}</a>.`);
     library.keeper = { troubles: [], faults: [], backups: [], restores: [] };
     html = await (await get("/app-health", cookie)).text();
     expect(html).toContain("All is well");

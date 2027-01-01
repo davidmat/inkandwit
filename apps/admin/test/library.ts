@@ -427,6 +427,8 @@ export class Library implements AdminApi {
         bytes: 0,
         files: 0,
         filesBytes: 0,
+        filesGone: 0,
+        filesLost: 0,
         error: "D1_ERROR: no such table: <b>items</b>",
       },
       {
@@ -437,6 +439,8 @@ export class Library implements AdminApi {
         bytes: 9_400_000,
         files: 31,
         filesBytes: 52_000_000,
+        filesGone: 3,
+        filesLost: 2,
         error: null,
       },
     ],

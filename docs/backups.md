@@ -9,7 +9,7 @@ A Worker of its own, the **keeper** (`apps/keeper`), works by its own clock, in 
 | When (UTC) | What |
 |---|---|
 | Every night at 02:00 | **A backup.** Every row of the library's database, every row of each library that is in a store of its own, and every file that is new or changed since the day before |
-| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails. Then five of the stores' copies, each by itself |
+| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails. Then five of the stores' copies, each by itself. Of each it looks for some of the files its rows name (saved pages, uploads and captures), in the backup and in the library, and fails when more than three are gone from the library that a row there still needs |
 
 A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 27 days, also by the keeper, and deletes them after 28.
 
@@ -86,7 +86,7 @@ A page of the Encyclopedia that comes back as it was that day can still say what
 
 Run the workflow with **what** `files`, which looks at everybody's. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
 
-There are 28 days for it. A backup that finds files missing moves their copies to `gone/`, where they stay that long, and the restore looks there too. A picture captured with a highlight comes back only while the highlight is there.
+There are 28 days for it. A backup that finds files missing moves their copies to `gone/`, where they stay that long, and the restore looks there too. The same night it asks whether a row still needs each of them. A file whose row is there was lost and not deleted: the portal's list of backups counts it under **Files gone** as lost, and the [alert](operations.md#alerts) "Files of a library were lost" opens (decision 1523). It closes when this restore has run for everybody after that night. Find out first what takes the files away, or the next night finds them gone again. A picture captured with a highlight comes back only while the highlight is there.
 
 ### The database as it was at a moment
 
