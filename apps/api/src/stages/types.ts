@@ -20,6 +20,8 @@ export interface StageDeps {
   xApi?: XApi | null;
   /** Asks Apple's podcast directory (decision 852); tests answer it with saved replies. */
   fetchDirectory?: (input: string, init?: RequestInit) => Promise<Response>;
+  /** Asks a post's own service for it (decision 1639); tests answer it. */
+  fetchPosts?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 /** The item a stage works on. */

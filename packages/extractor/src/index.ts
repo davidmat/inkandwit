@@ -17,6 +17,7 @@ export { feedBlocks } from "./feed";
 export { blocksToMarkdown, markdownToBlocks } from "./markdown";
 export { assessQuality, blockWords } from "./quality";
 export { siteExtractors } from "./sites";
+export { postTitle } from "./sites/posts";
 export type { SiteExtractor, SiteResult } from "./sites/types";
 export {
   renderXCapture,

@@ -3,7 +3,7 @@
  * article as its own item and links the thread to it (decision 14), as a `links_to` link decided
  * by the capture itself, not by a model.
  */
-import type { Block, Inline, Item } from "@library/schema";
+import { type Block, blueskyPost, type Inline, type Item, serverPost } from "@library/schema";
 import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
 import { DayFull } from "./fair-use";
@@ -32,7 +32,7 @@ export function threadArticleLinks(blocks: Block[]): { url: string; text: string
         continue;
       }
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-      if (X_HOSTS.test(url.hostname)) continue;
+      if (X_HOSTS.test(url.hostname) || blueskyPost(url) || serverPost(url)) continue;
       url.hash = "";
       if (!found.has(url.href)) found.set(url.href, inline.text.trim());
     }

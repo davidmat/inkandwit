@@ -58,6 +58,8 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 |---|---|---|
 | X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
 | Apple | Podcast directory | The number of an episode or a show a member saved a link to |
+| Bluesky | Mastodon and Bluesky | The address of a post a member saved a link to. Not who asked |
+| Sites that run Mastodon | Mastodon and Bluesky | The number of a post on that server a member saved a link to. Not who asked |
 | Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |

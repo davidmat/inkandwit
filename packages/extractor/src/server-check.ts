@@ -17,6 +17,7 @@ export const withRoomForDrawings: typeof Declared.withRoomForDrawings =
   Implemented.withRoomForDrawings;
 export const EXTRACTOR_VERSION: typeof Declared.EXTRACTOR_VERSION = Implemented.EXTRACTOR_VERSION;
 export const renderXCapture: typeof Declared.renderXCapture = Implemented.renderXCapture;
+export const postTitle: typeof Declared.postTitle = Implemented.postTitle;
 export const xSize: typeof Declared.xSize = Implemented.xSize;
 export const xVideoHtml: typeof Declared.xVideoHtml = Implemented.xVideoHtml;
 export const xPostCheck: Declared.XPostData = {} as Implemented.XPostData;

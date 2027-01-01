@@ -8,6 +8,7 @@ import {
 import { fileItemType, fileSnapshotKey, hashObject } from "../documents";
 import { fetchFile } from "../file-fetch";
 import { podcastCapture } from "../integrations/podcasts";
+import { postsCapture } from "../integrations/posts";
 import { xPostCapture } from "../integrations/x-capture";
 import type { Library } from "../library";
 import { StageSkipped, storeMedia } from "../media";
@@ -153,10 +154,18 @@ async function snapshotPage(
   const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
   // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
   // its page plays nothing a save can find (decision 852).
-  const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
+  // A post whose page is an app's shell is asked of its service likewise
+  // (decision 1639). One the service does not show anybody is what the client sent of it.
+  const written =
+    (await podcastCapture(env.DB, item.url, deps.fetchDirectory)) ??
+    (await postsCapture(env.DB, item.url, {
+      fetch: deps.fetchPosts,
+      last,
+      sent: incoming !== null,
+    }));
   // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
   const captureMethod =
-    incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
+    incoming && !written && incoming.customMetadata?.captureMethod !== "server"
       ? "client"
       : "server";
   // A link to an X post is read through the X API, once for every member (decision 667).
@@ -165,7 +174,7 @@ async function snapshotPage(
   let page: string;
   try {
     page =
-      episode ??
+      written ??
       (incoming
         ? await incoming.text()
         : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
@@ -203,7 +212,7 @@ async function snapshotPage(
   await library.recordSnapshot(item.id, {
     key,
     captureMethod,
-    origin: captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
+    origin: captureOrigin({ url: item.url, by: captureMethod, directory: written !== null }),
     contentHash: hash,
     contentType: media,
     size: bytes.byteLength,
