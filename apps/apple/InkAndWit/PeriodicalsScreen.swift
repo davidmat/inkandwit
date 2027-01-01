@@ -183,10 +183,15 @@ struct PeriodicalsScreen: View {
     /// Reads what is new. The list of one source asks the source itself, which is otherwise read once
     /// an hour. That there is no connection is said, since the list itself looks the same.
     private func refresh() async {
-        if let source = model.only { try? await app.library.check(source) }
+        var unchecked: Error?
+        if let source = model.only {
+            do { try await app.library.check(source) } catch { unchecked = error }
+        }
         await app.library.refresh()
         model.begin(app.library.kept)
-        if !model.entries.isEmpty, let failure = app.library.failure { app.say(failure) }
+        // A page that was never read says why itself.
+        guard app.library.isWhole || !model.entries.isEmpty else { return }
+        if let failure: Error = app.library.failure ?? unchecked { app.say(failure) }
     }
 
     /// Which sources the list is of.
