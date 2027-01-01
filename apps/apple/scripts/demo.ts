@@ -298,7 +298,9 @@ export const DEMO = {
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,
     ...pages,
-    "/topics": { topics: TOPICS.map((topic, n) => ({ ...topic, items: 4 - n })) } satisfies TopicList,
+    "/topics": {
+      topics: TOPICS.map((topic, n) => ({ ...topic, items: 4 - n })),
+    } satisfies TopicList,
     ...Object.fromEntries(
       TOPICS.map((topic, n) => [
         `/topics/${topic.id}`,

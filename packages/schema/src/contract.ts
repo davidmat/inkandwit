@@ -140,6 +140,7 @@ import {
 } from "./library";
 import {
   ConnectorList,
+  EntriesRead,
   Entry,
   EntryContent,
   EntryContentQuery,
@@ -148,7 +149,6 @@ import {
   EntrySaved,
   LinkCheckRequest,
   LinkChecks,
-  EntriesRead,
   MarkedRead,
   MarkRead,
   Source,
