@@ -243,10 +243,12 @@ const pages = Object.fromEntries(
   }),
 );
 
+/** What is in each Collection: from its own place in the list on, so that no item is in all of them. */
+const inCollection = F.COLLECTIONS.map(({ itemCount }, n) => ITEMS.slice(n, n + itemCount));
 const collections = Object.fromEntries(
-  F.COLLECTIONS.map(({ itemCount, ...collection }) => [
+  F.COLLECTIONS.map(({ itemCount: _count, ...collection }, n) => [
     `/collections/${collection.id}`,
-    { collection, items: ITEMS.slice(0, itemCount) } satisfies CollectionDetail,
+    { collection, items: inCollection[n] ?? [] } satisfies CollectionDetail,
   ]),
 );
 
@@ -278,8 +280,8 @@ export const DEMO = {
       notes: F.NOTES,
       collections: F.COLLECTIONS.map(({ itemCount: _count, ...collection }) => collection),
       // The order of a Collection's page: what was put in last is first.
-      collectionItems: F.COLLECTIONS.flatMap(({ id, itemCount, createdAt }) =>
-        ITEMS.slice(0, itemCount).map((item, n) => ({
+      collectionItems: F.COLLECTIONS.flatMap(({ id, createdAt }, place) =>
+        (inCollection[place] ?? []).map((item, n) => ({
           id: `${id}-${item.id}`,
           collectionId: id,
           itemId: item.id,
