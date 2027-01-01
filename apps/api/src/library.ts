@@ -35,7 +35,7 @@ import {
   withDescription,
   withTranscript,
 } from "./body-media";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
@@ -993,34 +993,38 @@ export class Library {
    * again after `made` stays as it is (decision 1430).
    */
   async update(itemId: string, update: ItemUpdate, made?: number): Promise<Item | null> {
-    const item = await this.getItem(itemId);
-    if (!item) return null;
     const at = now();
     const setAt = made ?? at;
-    const before = await this.db
-      .prepare(
-        "SELECT not_for_publication_set_at AS notForPublication, do_not_process_set_at AS doNotProcess FROM items WHERE user_id = ? AND id = ?",
-      )
-      .bind(this.userId, itemId)
-      .first<Record<keyof ItemUpdate, number | null>>();
-    const fields: { notForPublication?: boolean; doNotProcess?: boolean } = {};
-    for (const flag of ["notForPublication", "doNotProcess"] as const) {
-      const value = update[flag];
-      if (value !== undefined && (before?.[flag] ?? 0) <= setAt) fields[flag] = value;
-    }
-    if (Object.keys(fields).length === 0) return item;
-    const isSet = {
-      notForPublication:
-        "UPDATE items SET not_for_publication_set_at = ? WHERE user_id = ? AND id = ?",
-      doNotProcess: "UPDATE items SET do_not_process_set_at = ? WHERE user_id = ? AND id = ?",
+    // The look at when it was set and the change are one statement, so of two at once the later
+    // choice stays whichever is written last.
+    const columns = {
+      notForPublication: "not_for_publication",
+      doNotProcess: "do_not_process",
     };
-    await this.db.batch([
-      ...(Object.keys(fields) as (keyof typeof fields)[]).map((flag) =>
-        this.db.prepare(isSet[flag]).bind(setAt, this.userId, itemId),
-      ),
-      ...this.itemUpdate(itemId, fields, at),
-    ]);
-    return { ...item, ...fields, updatedAt: at };
+    const statements = (["notForPublication", "doNotProcess"] as const).flatMap((flag) => {
+      const value = update[flag];
+      if (value === undefined) return [];
+      const column = columns[flag];
+      return [
+        this.db
+          .prepare(
+            `UPDATE items SET ${column} = ?1, ${column}_set_at = ?2, updated_at = ?3
+             WHERE user_id = ?4 AND id = ?5 AND deleted_at IS NULL AND COALESCE(${column}_set_at, 0) <= ?2`,
+          )
+          .bind(value ? 1 : 0, setAt, at, this.userId, itemId),
+        changeRow(
+          this.db,
+          this.userId,
+          "item",
+          itemId,
+          { [flag]: value, updatedAt: at },
+          "upsert",
+          CHANGED_ROW,
+        ),
+      ];
+    });
+    if (statements.length > 0) await this.db.batch(statements);
+    return this.getItem(itemId);
   }
 
   /**

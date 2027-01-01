@@ -113,11 +113,10 @@ describe("change log", () => {
         ) ?? [];
       // Server-side columns no client syncs: the Collection chips' order, who set an item's
       // queue flag and type, when upkeep last checked a page, which changes card reported an
-      // activity, an Acquisition's claim while it is being accepted (issue #88), and when a member
-      // set an item's two flags (decision 1430).
+      // activity, and an Acquisition's claim while it is being accepted (issue #88).
       const serverOnly =
         text.match(
-          /UPDATE (items|collections|pages|activities|acquisitions) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at|not_for_publication_set_at|do_not_process_set_at) = [^,]*? WHERE/g,
+          /UPDATE (items|collections|pages|activities|acquisitions) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at) = [^,]*? WHERE/g,
         ) ?? [];
       // Changes no row: where it finds one it breaks its batch, NULL being refused there
       // (`contentUnchanged` and `placesUnchanged` in library.ts).
