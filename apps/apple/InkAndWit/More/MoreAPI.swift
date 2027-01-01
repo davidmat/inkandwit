@@ -75,6 +75,14 @@ extension API {
         try await send("POST", ["drafts"], body: ["title": title, "format": format.rawValue])
     }
 
+    func deleteDraft(_ id: String) async throws {
+        do {
+            try await run("DELETE", ["drafts", id])
+        } catch let failure as Failure where failure.status == 404 {
+            // It is gone already.
+        }
+    }
+
     /// Records where the member published it; nothing is sent there.
     func published(_ draft: String, at address: String) async throws -> Draft {
         try await send("POST", ["drafts", draft, "publish"], body: ["url": address])

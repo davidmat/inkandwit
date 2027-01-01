@@ -858,6 +858,10 @@ final class Kept {
         }
     }
 
+    func remove(draft id: String) throws {
+        try keep(DraftList(drafts: (drafts ?? []).filter { $0.id != id }), as: "drafts")
+    }
+
     /// This is the draft now, and the words written after it are written on this version.
     private func settle(_ draft: Draft, of before: String) throws {
         let others = (drafts ?? []).filter { $0.id != draft.id }

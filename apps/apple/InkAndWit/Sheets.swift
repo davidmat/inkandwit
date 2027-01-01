@@ -8,6 +8,8 @@ struct AddSheet: View {
     @State private var isSaving = false
     @State private var isChoosing = false
     @State private var error: String?
+    /// The file that is on its way, by its name: a large one takes a while.
+    @State private var sending: String?
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -23,16 +25,36 @@ struct AddSheet: View {
                                 .submitLabel(.done)
                                 .focused($isTyping)
                                 .onSubmit { Task { await save() } }
-                            PasteButton(payloadType: String.self) { pasted in
-                                guard let first = pasted.first else { return }
-                                text = link(in: first) ?? first
+                            if text.isEmpty {
+                                PasteButton(payloadType: String.self) { pasted in
+                                    guard let first = pasted.first else { return }
+                                    text = link(in: first) ?? first
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonBorderShape(.capsule)
+                                .tint(Ink.action.color)
+                            } else {
+                                Button("Clear", systemImage: "xmark.circle.fill") {
+                                    text = ""
+                                    isTyping = true
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .tint(Ink.inkMuted.color)
+                                .frame(minWidth: 44, minHeight: 44)
                             }
-                            .labelStyle(.iconOnly)
-                            .buttonBorderShape(.capsule)
-                            .tint(Ink.action.color)
                         }
                     } footer: {
-                        if let error { Text(error).foregroundStyle(Ink.danger) }
+                        if isSaving {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text(sending.map { "Sending “\($0)”…" } ?? "Saving…").lineLimit(2)
+                            }
+                            .groupWords()
+                            .accessibilityElement(children: .combine)
+                        } else if let error {
+                            Text(error).foregroundStyle(Ink.danger)
+                        }
                     }
                     Section {
                         Button("Choose a PDF or an EPUB", systemImage: "doc") { isChoosing = true }
@@ -43,6 +65,7 @@ struct AddSheet: View {
             }
             .disabled(isSaving)
             .onPaper()
+            .onChange(of: text) { error = nil }
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,6 +79,7 @@ struct AddSheet: View {
             }
         }
         .partSheet([.medium])
+        .interactiveDismissDisabled(isSaving)
         .onAppear { isTyping = true }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: UploadKind.allCases.map(\.type)) {
             chosen in
@@ -67,7 +91,12 @@ struct AddSheet: View {
     }
 
     private func save() async {
-        guard let url = link(in: text) else { return }
+        guard let url = link(in: text) else {
+            // Done on the keyboard, which put it away.
+            if !text.trimmed.isEmpty { error = "That is not a web address." }
+            isTyping = true
+            return
+        }
         await keep {
             do {
                 return try await app.api.save(url)
@@ -78,6 +107,9 @@ struct AddSheet: View {
     }
 
     private func upload(_ file: URL) async {
+        guard !isSaving else { return }
+        sending = file.lastPathComponent
+        defer { sending = nil }
         await keep {
             guard let kind = UploadKind(file) else { throw Failure.otherFile }
             // A file of another app's is lent for as long as it is asked for.
@@ -98,6 +130,7 @@ struct AddSheet: View {
             app.notice = Notice(
                 words: saved.map { "Saved to \(($0.shelf ?? .reading).words)." }
                     ?? "Kept on this iPhone. It is saved when you are online.")
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             dismiss()
             await app.library.sync()
         } catch {

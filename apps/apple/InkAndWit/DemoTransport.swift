@@ -89,6 +89,15 @@
                 return (Data(), 204)
             case ("POST", "push", "test"): return (json(PushTest(delivered: true, status: 200)), 200)
             case ("PATCH", "membership", _): return change(membership: body ?? [:])
+            case ("DELETE", "drafts", _) where parts.count == 2:
+                if var list = held(DraftList.self, "/drafts") {
+                    list.drafts.removeAll { $0.id == parts[1] }
+                    answers["/drafts"] = json(list)
+                }
+                return (Data(), 204)
+            case ("POST", "collections", "collections"), ("PATCH", "collections", _),
+                ("DELETE", "collections", _) where parts.count == 2:
+                return change(collection: parts.count == 2 ? parts[1] : nil, method, body ?? [:])
             case ("DELETE", _, _): return (Data(), 204)
             case ("GET", _, _): return try read(parts, url)
             default: return (Data(#"{"error":"The demo library cannot do that."}"#.utf8), 400)
@@ -229,6 +238,35 @@
             list.drafts[at].updatedAt += 1
             answers["/drafts"] = json(list)
             return (json(list.drafts[at]), 200)
+        }
+
+        /// Makes one, renames it, keeps it from publication or removes it, as the list shows it.
+        private func change(collection id: String?, _ method: String, _ body: [String: Any])
+            -> (Data, Int)
+        {
+            guard var list = held(CollectionList.self, "/collections") else { return (Data(), 404) }
+            if method == "DELETE" {
+                list.collections.removeAll { $0.id == id }
+                answers["/collections"] = json(list)
+                return (Data(), 204)
+            }
+            let old = list.collections.first { $0.id == id }
+            if id != nil, old == nil { return (Data(), 404) }
+            var one =
+                old
+                ?? ListedCollection(
+                    id: "made", name: "", notForPublication: false, createdAt: 1, updatedAt: 1,
+                    itemCount: 0)
+            one.name = body["name"] as? String ?? one.name
+            one.notForPublication = body["notForPublication"] as? Bool ?? one.notForPublication
+            list.collections.removeAll { $0.id == one.id }
+            list.collections.append(one)
+            answers["/collections"] = json(list)
+            return (
+                json(
+                    LibraryCollection(
+                        id: one.id, name: one.name, notForPublication: one.notForPublication,
+                        createdAt: one.createdAt, updatedAt: one.updatedAt)), 200)
         }
 
         private func change(membership body: [String: Any]) -> (Data, Int) {
