@@ -155,6 +155,40 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
     await untouched();
   });
 
+  it("answers the two reads that also tidy, the first time they are asked", async () => {
+    // Nothing was read before it closed: a Topic has no page yet, and no entry's page was kept.
+    const bea = await createUser("Bea, on her way");
+    const hers = await seed(bea);
+    await settleBackground();
+    queued.length = 0;
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM entry_contents WHERE user_id = ?").bind(bea.id),
+      env.DB.prepare(
+        "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'No page yet', 1, 1)",
+      ).bind(crypto.randomUUID(), bea.id),
+    ]);
+    const then = await kept(bea.id);
+    const paths = ["/encyclopedia", `/entries/${hers.entry}/content?origin=page`];
+    await flag(bea.id, "moving");
+    try {
+      for (const path of paths) {
+        const answer = await call(path, { cookie: bea.cookie });
+        expect(answer.status, path).toBe(200);
+        await answer.arrayBuffer();
+      }
+      await settleBackground();
+      expect(await kept(bea.id)).toEqual(then);
+    } finally {
+      await flag(bea.id, "shared");
+    }
+    // Once it is open again the same reads do their tidying.
+    for (const path of paths) await (await call(path, { cookie: bea.cookie })).arrayBuffer();
+    await settleBackground();
+    const now = await kept(bea.id);
+    expect(now.entry_contents?.length).toBe(1);
+    expect(now.pages?.length).toBeGreaterThan(then.pages?.length ?? 0);
+  });
+
   it("answers an assistant's change the same, and begins nothing", async () => {
     const service = new AssistantService(
       { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext,

@@ -250,7 +250,14 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
           { name: "9998_rebuild.sql", sql: rebuild },
           { name: "9999_losing.sql", sql: losing },
         ]),
-      ).toThrow("rows that point to nothing");
+      ).toThrow(
+        expect.objectContaining({
+          migration: "9999_losing.sql",
+          cause: expect.objectContaining({
+            message: expect.stringContaining("rows that point to nothing"),
+          }),
+        }),
+      );
       expect(schemaOf(state.storage)).not.toContain("9999_losing.sql");
       expect(everything()).toEqual(before);
     });

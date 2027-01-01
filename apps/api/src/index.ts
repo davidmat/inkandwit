@@ -203,7 +203,7 @@ import {
 import { addStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
-import { LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
+import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
@@ -1143,7 +1143,8 @@ api.get("/topics/:id", async (c) => {
 
 /** The Encyclopedia's home: pages by kind and Topic, and the latest changes (decision 213). */
 api.get("/encyclopedia", async (c) => {
-  await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
+  // A page for a Topic that has none waits while the library is on its way into its store.
+  if (!isClosed(c.env.DB)) await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
   return c.json(
     (await new Encyclopedia(c.env.DB, c.var.userId).index()) satisfies EncyclopediaIndex,
   );

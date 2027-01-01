@@ -18,6 +18,7 @@ import {
 } from "@library/schema";
 import { FetchError, type FetchFailure, publicFetch, readCapped } from "@library/schema/fetch";
 import { capBlocks, textBlocks } from "./periodicals";
+import { isClosed } from "./store/moving";
 import { now } from "./util";
 
 /** A page that could not be read is not fetched again for this long. */
@@ -136,7 +137,11 @@ export async function entryContent(
     return answer("feed", feed, "failed", pageRow?.error ?? "The page could not be read");
 
   const read = await readPage(entry.url, entry.title, fetchImpl);
+  // While the library is on its way into its store nothing of it changes: the page is shown, and
+  // kept when it is next asked for.
+  const keeps = !isClosed(db);
   if ("blocks" in read) {
+    if (!keeps) return serve(read);
     await db
       .prepare(
         `INSERT INTO entry_contents (entry_id, user_id, origin, blocks, words, extractor, error, created_at)
@@ -156,6 +161,7 @@ export async function entryContent(
     return serve(read);
   }
   const reason = read.error;
+  if (!keeps) return answer("feed", feed, "failed", reason);
   await db
     .prepare(
       `INSERT INTO entry_contents (entry_id, user_id, origin, blocks, words, error, created_at)

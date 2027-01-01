@@ -12,7 +12,7 @@
  * them, in `isolation.test.ts` and `librarian-isolation.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { constants, filled, fingerprint, literals, SOURCES } from "./statements";
+import { constants, filled, fingerprint, literals, SOURCES, statements } from "./statements";
 
 const MIGRATIONS: Record<string, string> = import.meta.glob("../migrations/*.sql", {
   query: "?raw",
@@ -183,7 +183,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   // A page shared with the admin, once its member stopped the share or its thirty days are over.
   "reports.ts: DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ? #a0d9f567": "over",
   "reports.ts: DELETE FROM report_marks WHERE expires_at <= ? #eeb7fc24": "over",
-  "admin-stores.ts: SELECT COUNT(*) AS n FROM store_moves WHERE ended_at IS NULL #7950c5c3":
+  "admin-stores.ts: SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE asked_at < ?) AS stuck FROM store_moves WHERE #bada43a2":
     "moves",
   // The moves under way, whoever's library: the step sends each its message again.
   "store/moves.ts: SELECT user_id, state, touched_at FROM store_moves WHERE ended_at IS NULL ORDER BY touched #936684da":
@@ -395,5 +395,82 @@ describe("queries name the person", () => {
     expect(found.filter((statement) => !(statement in EXCEPTIONS))).toEqual([]);
     // An exception whose statement is gone or changed is removed, so the list stays true.
     expect(Object.keys(EXCEPTIONS).filter((statement) => !found.includes(statement))).toEqual([]);
+  });
+});
+
+/**
+ * What a statement may hold in a member's store on production, where a library lives (#817,
+ * docs/member-stores.md, "What Cloudflare gives"). The local runtime has no such limit on a
+ * call: it takes 120 arguments, so nothing but this count tells of one before the deploy.
+ */
+const STORE_LIMITS = { arguments: 32, parameters: 100 };
+
+/** Each call in a statement with its arguments: `name(`, with no space between. */
+function calls(sql: string): { name: string; arguments: number }[] {
+  const found: { name: string; arguments: number }[] = [];
+  const open: { name: string; commas: number; empty: boolean }[] = [];
+  // A quoted text or name can hold a bracket or a comma: what is in it counts as one word.
+  for (const [token] of sql
+    .replace(/'(?:[^']|'')*'|"[^"]*"/g, " x ")
+    .matchAll(/\w*\(|[),]|\w+|\S/g)) {
+    const inside = open.at(-1);
+    if (token === ")") {
+      const call = open.pop();
+      if (call?.name) found.push({ name: call.name, arguments: call.empty ? 0 : call.commas + 1 });
+      continue;
+    }
+    if (inside && token === ",") inside.commas++;
+    else if (inside) inside.empty = false;
+    if (token.endsWith("(")) open.push({ name: token.slice(0, -1), commas: 0, empty: true });
+  }
+  return found;
+}
+
+/** The values bound to a statement: each `?`, or the highest number where they are numbered. */
+function parameters(sql: string): number {
+  const marks = [...sql.replace(/'(?:[^']|'')*'/g, "").matchAll(/(?<!\?)\?(\d*)(?![?.])/g)];
+  const numbers = marks.map(([, number]) => Number(number));
+  return Math.max(numbers.filter((n) => n === 0).length, ...numbers);
+}
+
+describe("statements fit a member's store", () => {
+  const tooMuch = (sql: string) => [
+    ...calls(sql)
+      .filter((call) => call.arguments > STORE_LIMITS.arguments)
+      .map((call) => `${call.name} with ${call.arguments} arguments`),
+    ...(parameters(sql) > STORE_LIMITS.parameters ? [`${parameters(sql)} parameters`] : []),
+  ];
+
+  it("counts a call's arguments and a statement's values", () => {
+    expect(calls("SELECT json_object('a, b', max(x, y), 'it''s (', z), now() FROM t")).toEqual([
+      { name: "max", arguments: 2 },
+      { name: "json_object", arguments: 4 },
+      { name: "now", arguments: 0 },
+    ]);
+    // A list is no call.
+    expect(calls("INSERT INTO t (a, b) VALUES (?, ?)")).toEqual([]);
+    expect(parameters("SELECT ?, '?', ?")).toBe(2);
+    expect(parameters("SELECT ?1, ?2, ?1")).toBe(2);
+    const pairs = (n: number) => `json_object(${Array(n).fill("'k', v").join(", ")})`;
+    expect(tooMuch(`SELECT ${pairs(16)}`)).toEqual([]);
+    expect(tooMuch(`SELECT ${pairs(17)}`)).toEqual(["json_object with 34 arguments"]);
+    expect(tooMuch(`SELECT ${Array(101).fill("?").join(", ")}`)).toEqual(["101 parameters"]);
+  });
+
+  it("every one of the source does, the widest among them", () => {
+    const all = statements();
+    expect(all.flatMap(({ name, sql }) => tooMuch(sql).map((what) => `${name}: ${what}`))).toEqual(
+      [],
+    );
+    // The change line of an entry (`ENTRY_CHANGE`) is the widest: it is read with its parts
+    // filled in, and a 33rd argument in it would be refused.
+    const entry =
+      all.find(
+        ({ file, sql }) => file === "periodicals.ts" && /'contentKind', content_kind/.test(sql),
+      )?.sql ?? "";
+    expect(calls(entry).find((call) => call.name === "json_object")?.arguments).toBe(28);
+    expect(tooMuch(entry.replace("json_object(", "json_object(1, 2, 3, 4, 5, "))).toEqual([
+      "json_object with 33 arguments",
+    ]);
   });
 });

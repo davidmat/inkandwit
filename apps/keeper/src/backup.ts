@@ -132,12 +132,14 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
     });
     return { id: begun.id, rows, files: files.copied };
   } catch (error) {
+    const reason = failure(error);
     await steps.do("failed", async () => {
       await env.KEEPER.prepare("UPDATE backups SET finished_at = ?, error = ? WHERE id = ?")
-        .bind(Date.now(), failure(error), begun.id)
+        .bind(Date.now(), reason, begun.id)
         .run();
     });
-    throw error;
+    // The run's own error is printed in a public log: it ends with the same words as the list.
+    throw new Error(reason);
   }
 }
 
@@ -467,11 +469,17 @@ export async function copy(
 }
 
 /**
- * What went wrong, for the keeper's list. SQLite names tables and columns in its errors and never
- * a value, so no word of a library is in it; it is cut all the same.
+ * What went wrong, for the keeper's list and for the run's own end, which the workflow prints in a
+ * public log (#835). SQLite names tables and columns in its errors and never a value, so no word
+ * of a library is in it. An id is taken out, since a step's name may hold an account's, and the
+ * rest is cut.
  */
 export const failure = (error: unknown) =>
-  // The words of a JSON error quote the text it could not read.
-  error instanceof SyntaxError
+  // The words of a JSON error quote the text it could not read. A step hands its error on as a
+  // plain one, which keeps the name at most.
+  error instanceof SyntaxError ||
+  (error instanceof Error && (error.name === "SyntaxError" || /\bJSON\b/.test(error.message)))
     ? "a part of the backup could not be read"
-    : (error instanceof Error ? error.message : String(error)).slice(0, 300);
+    : (error instanceof Error ? error.message : String(error)).replace(ID, "(an id)").slice(0, 300);
+
+const ID = /\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
