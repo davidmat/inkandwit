@@ -357,7 +357,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
             (await fetchedOnce(
               env,
               item.url,
-              (unrendered) => deps.fetchPage(item.url, unrendered),
+              (address, unrendered) => deps.fetchPage(address, unrendered),
               () => library.markUnrendered(item.id, now()),
             ))));
       const bytes = new TextEncoder().encode(html);

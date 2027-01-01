@@ -8,6 +8,8 @@ import { pageKey } from "@library/schema";
 import { api } from "./api";
 
 interface IndexState {
+  /** The rule its page keys were made by (`KEYS`). */
+  keys: number;
   cursor: number;
   /** Page key to item ID. */
   pages: Record<string, string>;
@@ -17,12 +19,16 @@ interface IndexState {
 }
 
 const KEY = "pageIndex";
+/** Raised when `pageKey` changes: an index made by another rule is read from the start again. */
+const KEYS = 2;
 /** How stale the index may be before a lookup pulls the change log again. */
 const MAX_AGE_MS = 30_000;
 
 async function load(): Promise<IndexState> {
   const stored = (await chrome.storage.local.get(KEY))[KEY] as IndexState | undefined;
-  return stored ?? { cursor: 0, pages: {}, items: {}, syncedAt: 0 };
+  return stored?.keys === KEYS
+    ? stored
+    : { keys: KEYS, cursor: 0, pages: {}, items: {}, syncedAt: 0 };
 }
 
 async function store(state: IndexState): Promise<void> {
