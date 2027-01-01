@@ -67,6 +67,7 @@ export class FakeLibrary implements AssistantApi {
   }
 
   async connectionEnded(userId: string, id: string) {
+    if (this.users.get(userId)?.active === false) return false;
     const found = this.connections.get(id);
     return !found || found.userId !== userId || found.ended;
   }

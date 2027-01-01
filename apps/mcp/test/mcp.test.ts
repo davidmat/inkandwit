@@ -508,6 +508,13 @@ describe("OAuth", () => {
     const { client } = await connect(owner, { name: "From before" });
     older.mockRestore();
     const { client: newer } = await connect(owner, { name: "Newer" });
+    // One that had not called yet when its account was paused waits like any other.
+    for (const [id, c] of library.connections)
+      if (c.userId === owner && c.before) library.connections.delete(id);
+    library.users.set(owner, { name: "Owner", active: false });
+    await expect(client.listTools()).rejects.toThrow();
+    expect((await helpers(env).listUserGrants(owner)).items).toHaveLength(2);
+    library.users.set(owner, { name: "Owner", active: true });
     expect((await client.listTools()).tools.length).toBeGreaterThan(0);
     const taken = [...library.connections.values()].find((c) => c.userId === owner && c.before);
     expect(taken?.clientName).toBe("From before");

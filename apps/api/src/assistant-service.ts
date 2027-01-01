@@ -203,8 +203,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     return connection ? connectionOpen(this.env.DB, userId, connection, now()) : true;
   }
 
+  /**
+   * Never true of a paused account: a grant from before that had not called yet has no connection
+   * here, and waits like the others until the account is resumed.
+   */
   async connectionEnded(userId: string, id: string): Promise<boolean> {
-    return connectionEnded(this.env.DB, userId, id);
+    const paused = await this.env.DB.prepare(
+      "SELECT 1 AS paused FROM users WHERE id = ? AND paused_at IS NOT NULL",
+    )
+      .bind(userId)
+      .first();
+    return paused === null && (await connectionEnded(this.env.DB, userId, id));
   }
 
   async userGone(userId: string): Promise<boolean> {

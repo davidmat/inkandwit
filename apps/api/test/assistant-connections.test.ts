@@ -132,6 +132,22 @@ describe("connected assistants", () => {
     expect(await service().userActive(member.id, connection)).toBe(true);
   });
 
+  it("leaves a paused account's grants waiting, also one from before that never called", async () => {
+    const member = await createUser("Lou");
+    const { connection } = await connect(member.cookie);
+    const before = { id: crypto.randomUUID(), clientName: "ChatGPT", before: true as const };
+    const pause = (at: number | null) =>
+      env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?").bind(at, member.id).run();
+    await pause(Date.now());
+    for (const one of [connection, before]) {
+      expect(await service().userActive(member.id, one)).toBe(false);
+      expect(await service().connectionEnded(member.id, one.id)).toBe(false);
+    }
+    await pause(null);
+    for (const one of [connection, before])
+      expect(await service().userActive(member.id, one)).toBe(true);
+  });
+
   // That the web app's own session alone sees them is in isolation.test.ts (`WEB_APP_ONLY`).
   it("has a name that fits a line, whatever the assistant called itself", () => {
     expect(shownName(` a\n\u202Eb ${"x".repeat(200)}`)).toBe(`a b ${"x".repeat(76)}`);

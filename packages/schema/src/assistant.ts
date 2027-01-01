@@ -215,7 +215,7 @@ export interface AssistantApi {
   userActive(userId: string, connection?: AssistantConnection): Promise<boolean>;
   /**
    * Whether a connection was disconnected, or was never recorded. The connector then revokes its
-   * grant. False for a paused account's own.
+   * grant. Never true while the account is paused: its grants wait for it to be resumed.
    */
   connectionEnded(userId: string, id: string): Promise<boolean>;
   /**
