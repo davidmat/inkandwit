@@ -6,7 +6,7 @@
 import { env } from "cloudflare:test";
 import { PASSKEYS_MAX, SignInWays, WAYS_FRESH_MINUTES } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { forgetSessions } from "../src/auth";
+import { APP_TOKEN, forgetSessions } from "../src/auth";
 import { PASSKEY_AGAIN } from "../src/sign-in-ways";
 import { newId, randomToken, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -210,23 +210,22 @@ describe("the ways to sign in", () => {
     di.authenticator.verifiesUser = false;
     const present = cookieFrom(await signIn(di.authenticator));
     await everyChange(present);
-    // The extension's session asks for nothing, however new.
-    const token = randomToken();
+    // The iPhone app's session asks for nothing, however new. The extension's opens no such route
+    // at all (`extension-sign-in.test.ts`).
+    const token = `${APP_TOKEN}${randomToken()}`;
     await env.DB.prepare(
-      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at, passkey_at) VALUES (?, ?, 'extension', ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at, passkey_at) VALUES (?, ?, 'app', ?, ?, ?)",
     )
       .bind(await sha256Hex(token), di.id, Date.now(), Date.now() + 3600_000, Date.now())
       .run();
-    const fromExtension = (path: string, method: string) =>
+    const fromApp = (path: string, method: string) =>
       call(path, {
         method,
         ...(method === "POST" ? { body: "{}" } : {}),
-        headers: { Origin: EXTENSION, Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
-    await refused(await fromExtension("/membership/passkeys/options", "POST"));
-    await refused(
-      await fromExtension(`/membership/passkeys/${encodeURIComponent(mine)}`, "DELETE"),
-    );
+    await refused(await fromApp("/membership/passkeys/options", "POST"));
+    await refused(await fromApp(`/membership/passkeys/${encodeURIComponent(mine)}`, "DELETE"));
     // Nothing changed, and the list itself is read by any session of the account.
     expect((await ways(present)).passkeys).toHaveLength(2);
     // Checked again, the same session changes them.

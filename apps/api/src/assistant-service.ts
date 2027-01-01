@@ -183,7 +183,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /** The account's address hears of a new assistant, as it does of a new way to sign in. */
   async #tellConnected(userId: string): Promise<void> {
     const to = await contactOf(this.env.DB, userId);
-    if (to) await sendMail(this.env, assistantConnectedMail(to));
+    if (to) await sendMail(this.env, assistantConnectedMail(to, this.env.SITE_ORIGIN));
   }
 
   /**

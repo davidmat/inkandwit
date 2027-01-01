@@ -51,7 +51,7 @@ export async function reviewSignIn(c: Context<AppEnv>): Promise<Response> {
     (await sha256Hex(body.data.password.trim())) === held.passwordHash;
   if (!right) return c.json({ error: WRONG }, 401);
   if (held.closed) {
-    const closed = await closedAccount(c.env.DB, held.userId);
+    const closed = await closedAccount(c.env, held.userId);
     return c.json({ error: closed.message }, closed.status);
   }
   await startSession(c, held.userId, false, "password");

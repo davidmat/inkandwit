@@ -81,8 +81,8 @@ export function Register({
         </p>
         <p>
           <a href="/recover">Ask for a new link into your account</a>,{" "}
-          <a href="/sign-up">ask for a new link to sign up</a>, or ask the person who invited you
-          for a new invitation.
+          <a href="/sign-up">ask for a new link to sign up</a>, or, if somebody invited you, ask
+          them for a new invitation.
         </p>
       </>
     );
