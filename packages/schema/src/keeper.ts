@@ -17,6 +17,10 @@ export const KEEPER_LATE = {
   errorsFor: 24,
   /** One save that failed through a fault of ours is enough, for this many hours. */
   saves: 24,
+  /** For how many hours a member's store that failed counts. */
+  stores: 24,
+  /** Blocks of ten minutes in them with a failure that are too many: one that passed is none. */
+  storeFailures: 3,
   /** The library's lost files: as long as the backup keeps their copies. */
   files: 28 * 24,
 } as const;
@@ -41,6 +45,7 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "stores",
   "files",
   "data-request",
   "shared-page",

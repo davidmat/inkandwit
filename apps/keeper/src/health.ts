@@ -186,12 +186,13 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
   // Any hour of the last day, since the Watch may look hours after a burst (#838): six rows of ten
   // minutes, by the moment each begins, so that no two errors in it are more than an hour apart.
   // The web app's are left out, since a member's browser sends them and could send many; a failed
-  // save has an alert of its own.
+  // save and a failed store have an alert of their own.
   const errors = await env.KEEPER.prepare(
     `SELECT 1 AS there FROM (
        SELECT SUM(SUM(count)) OVER (ORDER BY slot
          RANGE BETWEEN ${HOUR_MS - SLOT_MS} PRECEDING AND CURRENT ROW) AS n
        FROM faults WHERE slot > ? AND worker NOT IN ('web', 'iphone') AND place NOT GLOB 'stage *'
+         AND place NOT GLOB 'store *'
        GROUP BY slot)
      WHERE n >= ? LIMIT 1`,
   )
@@ -204,6 +205,16 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
     .bind(now - KEEPER_LATE.saves * HOUR_MS)
     .first();
   if (saves) found.push({ what: "saves" });
+  // Failures at three different times of the day, or one store that stopped looking (#837). A
+  // store that failed once looks again in minutes, and when that went well there is nothing to say.
+  const stores = await env.KEEPER.prepare(
+    `SELECT COUNT(DISTINCT slot) AS times, MAX(kind = 'asleep') AS asleep
+     FROM faults WHERE place GLOB 'store *' AND slot > ?`,
+  )
+    .bind(now - KEEPER_LATE.stores * HOUR_MS)
+    .first<{ times: number; asleep: number | null }>();
+  if (stores && (stores.asleep || stores.times >= KEEPER_LATE.storeFailures))
+    found.push({ what: "stores" });
   return found;
 }
 

@@ -28,6 +28,8 @@ const TROUBLES: Record<Trouble["what"], string> = {
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
     "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors below.",
+  stores:
+    "Members' stores failed at their own scheduled work again and again in the last 24 hours, or one stopped trying: see “store” in the errors below.",
   errors: "There were 25 errors or more within an hour, in the last 24 hours.",
   files:
     "A backup found files gone that a library still needs. Run “Back up or restore” with “files” within 28 days of that night.",
