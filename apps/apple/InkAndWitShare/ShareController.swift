@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The share sheet's way in: reads what another app shares, saves it, and goes away by itself
-/// when that worked. The system starts it by this name (Config/Share-Info.plist).
+/// The share sheet's way in: reads what another app shares and saves it. Its page (`ShareScreen`)
+/// goes away by itself when that worked. The system starts it by this name (Config/Share-Info.plist).
 @objc(ShareController)
 final class ShareController: UIViewController {
     private let model = ShareModel()
@@ -21,12 +21,9 @@ final class ShareController: UIViewController {
         Task {
             let shared = await read()
             await model.save(shared)
-            if case .file(let copy, _) = shared {
+            for case .file(let copy, _) in shared {
                 try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
             }
-            guard case .saved = model.state else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            close()
         }
     }
 
@@ -36,26 +33,35 @@ final class ShareController: UIViewController {
 
     // MARK: What was shared
 
-    private func read() async -> Shared {
+    private func read() async -> [Shared] {
         let items = (extensionContext?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }
         let things = items.flatMap { $0.attachments ?? [] }
-        func first(_ type: UTType) -> NSItemProvider? {
-            things.first { $0.hasItemConformingToTypeIdentifier(type.identifier) }
+        func all(_ type: UTType) -> [NSItemProvider] {
+            things.filter { $0.hasItemConformingToTypeIdentifier(type.identifier) }
         }
         // Safari's answer from share/page.ts comes first: it holds the page.
-        if let page = first(.propertyList), let shared = await page.page() { return shared }
-        for kind in UploadKind.allCases {
-            if let thing = first(kind.type) {
-                return await thing.file(kind).map { .file($0, kind) } ?? .nothing
+        if let page = all(.propertyList).first, let shared = await page.page() { return [shared] }
+        var files: [Shared] = []
+        for thing in things {
+            for kind in UploadKind.allCases
+            where thing.hasItemConformingToTypeIdentifier(kind.type.identifier) {
+                files.append(await thing.file(kind).map { .file($0, kind) } ?? .nothing)
+                break
             }
         }
-        for thing in things where thing.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await thing.link() { return .page(url: url, html: nil) }
+        let others = all(.fileURL).count { thing in
+            !UploadKind.allCases.contains { thing.hasItemConformingToTypeIdentifier($0.type.identifier) }
         }
-        if let text = first(.plainText), let url = await text.linkInText() {
-            return .page(url: url, html: nil)
+        if !files.isEmpty { return files + Array(repeating: .otherFile, count: others) }
+        var links: [String] = []
+        for thing in all(.url) {
+            if let url = await thing.link(), !links.contains(url) { links.append(url) }
         }
-        return first(.fileURL) == nil ? .nothing : .otherFile
+        if links.isEmpty {
+            for thing in all(.plainText) where links.isEmpty { links = await thing.linksInText() }
+        }
+        if !links.isEmpty { return links.map { .page(url: $0, html: nil) } }
+        return [others == 0 ? .nothing : .otherFile]
     }
 }
 
@@ -80,11 +86,11 @@ extension NSItemProvider {
         }
     }
 
-    fileprivate func linkInText() async -> String? {
+    fileprivate func linksInText() async -> [String] {
         let text: String? = await value(.plainText) { item in
             item as? String ?? (item as? Data).map { String(decoding: $0, as: UTF8.self) }
         }
-        return text.flatMap { InkAndWitShare.link(in: $0) }
+        return text.map { sharedLinks(in: $0) } ?? []
     }
 
     /// A copy of the file under its own name, in a folder of its own, since the one handed over

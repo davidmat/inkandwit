@@ -20,6 +20,24 @@ func links(in text: String) -> [String] {
     return (whole.isEmpty ? bare : whole).filter { seen.insert($0).inserted }
 }
 
+/// The links a shared text is there for: all of them when it holds nothing else, as a list of links
+/// does, and the first of a text that says something, whose others are beside the point.
+func sharedLinks(in text: String) -> [String] {
+    let all = links(in: text)
+    let rest = all.reduce(text) { $0.replacingOccurrences(of: $1, with: " ") }
+    return rest.contains(where: \.isLetter) ? Array(all.prefix(1)) : all
+}
+
+/// Where things were saved to: the shelf of one, and how many of several went to Reference.
+func savedWords(_ shelves: [Shelf]) -> String {
+    let count = shelves.count
+    if let shelf = shelves.first, count == 1 { return "Saved to \(shelf.place)." }
+    let reference = shelves.count { $0 == .reference }
+    if reference == 0 { return "Saved \(count) items." }
+    return reference == count
+        ? "Saved \(count) items to Reference." : "Saved \(count) items, \(reference) of them to Reference."
+}
+
 /// What an address says the thing behind it is, before anything was read, as the API files it
 /// (`itemTypeForUrl` in packages/schema).
 func itemType(ofLink link: String) -> ItemType {

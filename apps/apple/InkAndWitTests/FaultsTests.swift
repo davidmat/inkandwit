@@ -171,8 +171,8 @@ struct FaultsTests {
             model.state
                 == .refused("Ink & Wit needs an update. The link waits on this iPhone until then."))
         #expect(waiting.count(for: "ada") == 1)
-        let (saved, refused) = await waiting.save(with: server.library().api, for: "ada")
-        #expect(saved == 0 && refused.isEmpty)
+        let sent = await waiting.save(with: server.library().api, for: "ada")
+        #expect(sent.saved == 0 && sent.refused.isEmpty)
         #expect(waiting.count(for: "ada") == 1, "the app did not drop it")
     }
 }
