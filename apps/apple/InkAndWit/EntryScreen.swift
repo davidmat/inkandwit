@@ -221,6 +221,7 @@ private struct EntryReader: View {
         if model.text != nil {
             ReaderText(page: page)
                 .ignoresSafeArea(edges: player == nil ? .all : [.horizontal, .bottom])
+                .paperBehindBar()
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
