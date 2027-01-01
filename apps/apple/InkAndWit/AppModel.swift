@@ -266,6 +266,12 @@ final class AppModel {
         showsAccount = true
     }
 
+    /// Whether one of the app's two sheets is open. Escape closes it from the menu: a sheet hears no
+    /// keys itself before something in it was pressed.
+    var hasSheet: Bool { isAdding || showsAccount }
+
+    func closeSheet() { if isAdding { isAdding = false } else { showsAccount = false } }
+
     /// Opens Search with its field ready.
     func search() {
         standing.tab = .search

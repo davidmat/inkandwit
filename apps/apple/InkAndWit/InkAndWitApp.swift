@@ -230,12 +230,26 @@ struct Tabs: View {
 
 /// iOS offers to undo only where something is the first responder, and in a list nothing is. This is it
 /// from the first notice with Undo on, unless a text field or a text is: theirs is not taken. It takes
-/// no text, so no keyboard comes up.
+/// no text, so no keyboard comes up. On an iPad it is from the start: with no first responder the first
+/// key of a keyboard is lost (decision 1573).
 private struct ShakeCatcher: UIViewRepresentable {
     let notice: UUID?
 
     final class Catcher: UIView {
         override var canBecomeFirstResponder: Bool { true }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if ThisDevice.isPad { takeWhatNobodyHas() }
+        }
+
+        func takeWhatNobodyHas() {
+            // Not while SwiftUI is still drawing.
+            Task {
+                guard let window, !ShakeCatcher.hasFirstResponder(window) else { return }
+                becomeFirstResponder()
+            }
+        }
     }
 
     func makeUIView(context: Context) -> Catcher {
@@ -246,15 +260,10 @@ private struct ShakeCatcher: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Catcher, context: Context) {
-        guard notice != nil else { return }
-        // Not while SwiftUI is still drawing.
-        Task {
-            guard let window = view.window, !Self.hasFirstResponder(window) else { return }
-            view.becomeFirstResponder()
-        }
+        if notice != nil { view.takeWhatNobodyHas() }
     }
 
-    private static func hasFirstResponder(_ view: UIView) -> Bool {
+    fileprivate static func hasFirstResponder(_ view: UIView) -> Bool {
         view.isFirstResponder || view.subviews.contains(where: hasFirstResponder)
     }
 }

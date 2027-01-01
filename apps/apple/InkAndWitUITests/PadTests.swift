@@ -170,6 +170,12 @@ final class PadTests: XCTestCase {
         XCTAssert(words("Prompt injection", in: app).waitForExistence(timeout: 15), "⌘3 is not Feeds")
         app.typeKey("6", modifierFlags: .command)
         XCTAssert(words("Why now", in: app).waitForExistence(timeout: 15), "⌘6 is not the Writing desk")
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssert(words("Membership card of", in: app).waitForExistence(timeout: 15), "⌘, is not the account")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(
+            words("Membership card of", in: app).waitForNonExistence(timeout: 15),
+            "Escape does not close the account")
         app.typeKey("n", modifierFlags: [])
         XCTAssert(app.navigationBars["Add"].waitForExistence(timeout: 15), "n does not add")
         app.typeKey(.escape, modifierFlags: [])
@@ -181,47 +187,10 @@ final class PadTests: XCTestCase {
         // What is typed in a field is the field's, also where it is a key elsewhere.
         app.typeText("nz/jk")
         XCTAssertEqual(field.value as? String, "nz/jk")
-    }
-
-    /// What answers to which key, before anything was pressed and after: says it all in one failure.
-    func testWhatAnswersToKeys() {
-        continueAfterFailure = true
-        var said: [String] = []
-        func press(
-            _ app: XCUIApplication, _ key: String, _ modifiers: XCUIElement.KeyModifierFlags,
-            _ name: String, _ shows: String
-        ) {
-            app.typeKey(key, modifierFlags: modifiers)
-            said.append("\(name): \(words(shows, in: app).waitForExistence(timeout: 5) ? "yes" : "NO")")
-        }
-        // Whether the first key is lost, or this one.
-        for (key, shows) in [("3", "Prompt injection"), ("2", "Choose something to read")] {
-            let app = open()
-            XCTAssert(words("Up next", in: app).waitForExistence(timeout: 60))
-            sleep(5)
-            press(app, key, .command, "first ⌘\(key)", shows)
-            press(app, key, .command, "again ⌘\(key)", shows)
-            press(app, "3", .command, "then ⌘3", "Prompt injection")
-            press(app, ",", .command, "⌘,", "Membership card of")
-            app.typeKey(.escape, modifierFlags: [])
-            sleep(1)
-            said.append("Escape closed it: \(!words("Membership card of", in: app).exists)")
-            press(app, "n", .command, "⌘N", "Paste")
-            app.typeKey(.escape, modifierFlags: [])
-            sleep(1)
-            press(app, "f", [.command, .option], "⌥⌘F", "Any kind")
-            app.typeKey(.escape, modifierFlags: [])
-            press(app, "1", .command, "⌘1", "Up next")
-            said.append("tabs after a search: \(app.buttons["Feeds"].exists)")
-            app.terminate()
-        }
-        let app = open(["-item", "a1"])
-        XCTAssert(isOpen(app))
-        sleep(2)
-        press(app, "i", .command, "⌘I", "Key points")
-        press(app, "i", .command, "⌘I again", "Key points")
-        said.append("menu bars: \(app.menuBars.count), items: "
-            + app.menuBarItems.allElementsBoundByIndex.map(\.label).joined(separator: ", "))
-        XCTFail(said.joined(separator: "\n"))
+        // Left while it is typed in, it gives the other tabs their bar.
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssert(words("Up next", in: app).waitForExistence(timeout: 15), "⌘1 is not Reading")
+        sleep(1)
+        XCTAssert(app.buttons["Feeds"].firstMatch.isHittable, "the tabs are gone after a search")
     }
 }

@@ -140,12 +140,15 @@ final class Keys {
         act.go()
     }
 
-    static var isCovered: Bool {
-        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-        return windows.contains { window in
-            guard let over = window.rootViewController?.presentedViewController else { return false }
-            return !over.isBeingDismissed
-        }
+    static var isCovered: Bool { sheet != nil }
+
+    /// Whether a question or another sheet lies over the sheet.
+    static var isCoveredTwice: Bool { sheet?.presentedViewController != nil }
+
+    private static var sheet: UIViewController? {
+        UIApplication.shared.connectedScenes.lazy
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }
+            .first { !$0.isBeingDismissed }
     }
 }
 
@@ -220,6 +223,10 @@ struct InkCommands: Commands {
             place("Feeds", "3", .periodicals)
             place("Librarian", "4", .librarian)
             Entry(app: app, words: "Search", key: "f", modifiers: [.command, .option]) { app.search() }
+            Divider()
+            Button("Close") { if !Keys.isCoveredTwice { app.closeSheet() } }
+                .keyboardShortcut(.cancelAction)
+                .disabled(!app.hasSheet)
             if ThisDevice.isPad {
                 Divider()
                 place("Collections", "5", .collections)

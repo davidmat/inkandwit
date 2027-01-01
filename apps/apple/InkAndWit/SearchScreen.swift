@@ -7,6 +7,7 @@ struct SearchScreen: View {
     @State private var attempt = 0
     @State private var wasAsked = false
     @FocusState private var isTyping: Bool
+    @Environment(\.hasRoom) private var hasRoom
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
@@ -52,7 +53,7 @@ struct SearchScreen: View {
             .searchable(
                 text: $model.ask.words, tokens: $model.ask.tokens,
                 // In the bar of an iPad it is a sign alone once there are words in it.
-                placement: ThisDevice.isPad ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                placement: hasRoom ? .navigationBarDrawer(displayMode: .always) : .automatic,
                 prompt: "Items, highlights, notes and pages"
             ) { Label($0.words, systemImage: $0.symbol) }
             .searchScopes($model.ask.scope) {
