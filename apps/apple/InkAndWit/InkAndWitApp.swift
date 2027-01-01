@@ -74,6 +74,9 @@ struct Tabs: View {
     @Environment(\.scenePhase) private var phase
     @State private var place = Tabs.first
     @State private var librarian: LibrarianModel
+    /// What is shown was read since the app was last opened. Notification Centre or a call over the
+    /// app is no reason to read all of it again.
+    @State private var isFresh = false
 
     init(library: Library) { _librarian = State(wrappedValue: LibrarianModel(library: library)) }
 
@@ -97,15 +100,18 @@ struct Tabs: View {
                 SearchScreen()
             }
         }
+        .listeningBar()
         .environment(librarian)
-        // The account's sheet has its own, over what it covers.
+        // The account's sheet and an item's details have their own, over what they cover.
         .overlay(alignment: .bottom) {
-            if !app.showsAccount { NoticeBar().padding(.bottom, 64) }
+            if !app.showsAccount, !app.isCovered {
+                NoticeBar().padding(.bottom, app.listening == nil ? 64 : 124)
+            }
         }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
         .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }
         .task(id: phase) {
-            guard phase == .active else { return }
+            guard phase == .active, !isFresh else { return }
             if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
@@ -114,6 +120,8 @@ struct Tabs: View {
             if librarian.bulletin.failure == nil {
                 app.notifications.show(badge: librarian.bulletin.fresh)
             }
+            // Left before it was all read, it is read when the member is back.
+            if !Task.isCancelled { isFresh = true }
         }
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
@@ -123,9 +131,23 @@ struct Tabs: View {
             Doorbell.shared.way = nil
             go(way)
         }
-        // The iPhone's search is used outside the app, so it is brought in step on the way out.
+        .task(id: phase) {
+            // The list comes first: a web view is made on the same thread that draws it.
+            guard phase == .active, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            ReaderPage.prepare()
+        }
         .onChange(of: phase) { _, phase in
-            if phase == .background { app.phoneSearch.hold(app.library.kept.items(limit: 20_000)) }
+            guard phase == .background else { return }
+            isFresh = false
+            ReaderPage.letGoOfReady()
+            Task { await app.finish() }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification)
+        ) { _ in
+            ReaderPage.letGoOfReady()
+            app.library.makeRoom()
         }
         .onChange(of: Doorbell.shared.item, initial: true) { _, item in
             guard item != nil else { return }

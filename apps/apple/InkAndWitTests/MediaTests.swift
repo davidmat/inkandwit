@@ -162,8 +162,8 @@ struct MediaTests {
         await library.sync()
         server.isAway = true
         let model = ItemModel(id: "a", library: library)
-        model.played(10, of: 100)
-        model.played(50, of: 100)
+        model.keepsPlace(10, 100)
+        model.keepsPlace(50, 100)
         model.heard("https://x.example/1.mp3", 700, of: 3_600)
         model.heard("https://x.example/1.mp3", 900, of: 3_600)
         // Of a short one no place is kept.

@@ -80,6 +80,12 @@ export type Said =
   | { type: "heard"; src: string; at: number; duration: number }
   | { type: "moment"; src: string; at: number }
   | { type: "image"; src: string; alt: string }
+  /** The name of the text that comes, at the end of this one, was pressed. */
+  | { type: "next" }
+  /** What was handed over is on the page. */
+  | { type: "drawn" }
+  /** The code of a listing is to be on the clipboard, which a page of an app's own scheme cannot reach. */
+  | { type: "copy"; text: string }
   /** A region of a page; without its picture when the page was not drawn. */
   | { type: "region"; rect: PageRect; image: string | null };
 
@@ -93,10 +99,31 @@ declare global {
 const say = (said: Said) => window.webkit?.messageHandlers?.reader?.postMessage(said);
 const head = document.getElementById("head") as HTMLElement;
 const text = document.getElementById("text") as HTMLElement;
+const foot = document.getElementById("foot") as HTMLElement;
 let view: ReaderView | PdfView | null = null;
 /** What is drawn now, to draw a PDF again at another width. */
 let shown: Drawn | null = null;
 let page: PageBody | null = null;
+
+/**
+ * Brings the place the text was opened at back into sight. Pictures above it that load later push it
+ * down, so it is done again after each, until the member takes the text in hand.
+ */
+let hold: (() => void) | null = null;
+const letGo = () => {
+  hold = null;
+};
+for (const hand of ["touchstart", "wheel", "keydown"])
+  window.addEventListener(hand, letGo, { passive: true });
+text.addEventListener("load", () => hold?.(), true);
+
+function openAt(go: () => void): void {
+  hold = go;
+  go();
+  // What stands above is loaded now, and not one by one as the member scrolls back to it.
+  for (const image of text.querySelectorAll("img"))
+    if (image.getBoundingClientRect().top < 0) image.loading = "eager";
+}
 
 /** Share of the text that was scrolled past, as the web app counts it. */
 function fraction(): number {
@@ -106,6 +133,23 @@ function fraction(): number {
 }
 
 const words = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** How many words are read in a minute, and from how many minutes on it is worth saying. */
+const PACE = 230;
+const SAID_FROM = 2;
+
+/** "8 min", of a text that is read; nothing of what is played, of a post or of a short text. */
+function readingTime(drawn: Drawn, blocks: Block[]): string | null {
+  if (drawn.layout) return null;
+  if (drawn.item && /^(video|audio|tweet)$/.test(drawn.item.type)) return null;
+  const minutes = Math.round((contentText(blocks).match(/\S+/g)?.length ?? 0) / PACE);
+  return minutes >= SAID_FROM ? `${minutes} min` : null;
+}
+
+/** Whose post it is, when the title only says that and repeats the post's first line. */
+function poster({ title, item }: Drawn): string | null {
+  return item?.type === "tweet" ? (title?.match(/^(.+?) on X(: ".*")?$/s)?.[1] ?? null) : null;
+}
 
 const isPicture = ({ url, type }: Enclosure) =>
   type ? type.startsWith("image/") : /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url);
@@ -169,6 +213,7 @@ function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
     });
   const places = drawn.item?.places ?? [];
   return new ReaderView(text, blocks, {
+    copy: async (code) => say({ type: "copy", text: code }),
     onHighlightClick,
     onTimeClick: (seconds) => say({ type: "time", seconds }),
     // YouTube plays only for a page that says who it is, which one of an app's own scheme cannot:
@@ -207,13 +252,23 @@ const bridge = {
     const blocks = entry === undefined ? given : entryBlocks(entry, given, enclosures);
     view?.destroy();
     view = null;
+    hold = null;
+    spoken = null;
     shown = drawn;
     text.classList.remove("reader", "pdf-document");
     page = drawn.page ?? null;
+    // A post is headed by who wrote it: its first line stands in the post itself.
+    const author = poster(drawn);
+    document.body.classList.toggle("post", author !== null);
     const heading = document.createElement("h1");
-    heading.textContent = title ?? "";
+    heading.textContent = author ?? title ?? "";
     const line = document.createElement("p");
-    line.textContent = byline;
+    line.textContent = [
+      author ? byline.replace(`${author} (`, "").replace(")", "") : byline,
+      page ? null : readingTime(drawn, blocks),
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const about = document.createElement("p");
     about.className = "lede";
     about.textContent = lede ?? "";
@@ -226,6 +281,7 @@ const bridge = {
       text.className = "page";
       text.replaceChildren(...drawPage(page, (source) => say({ type: "cite", source })));
       window.scrollTo(0, at);
+      tellDrawn();
       return;
     }
     view = drawText(drawn, blocks);
@@ -241,7 +297,54 @@ const bridge = {
       first.hidden = true;
     if (drawn.item) hideVideoPoster(text, drawn.item);
     bridge.show(highlights);
-    if (offset) view.scrollToOffset(offset);
+    if (offset) openAt(() => view?.scrollToOffset(offset));
+    tellDrawn();
+  },
+
+  /** Names the text that comes next, under this one; null when this is the last. */
+  foot(name: string | null): void {
+    foot.replaceChildren();
+    if (!name) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", `Next: ${name}`);
+    const label = document.createElement("small");
+    label.textContent = "Next";
+    const words = document.createElement("span");
+    words.textContent = name;
+    button.append(label, words);
+    button.addEventListener("click", () => say({ type: "next" }));
+    foot.append(button);
+  },
+
+  /**
+   * Marks the line of the item's own transcript that is being said, and keeps it in sight when the
+   * one before it was. Null when nothing was played.
+   */
+  said(second: number | null): void {
+    if (!(view instanceof ReaderView)) return;
+    const lines = [...text.querySelectorAll<HTMLElement>("p[data-start]")].filter(
+      (line) => !line.closest("figure"),
+    );
+    const line =
+      second === null ? null : lines.findLast(({ dataset }) => Number(dataset.start) <= second);
+    if (line === spoken) return;
+    const before = spoken;
+    before?.classList.remove("said");
+    spoken = line ?? null;
+    if (!line) return;
+    line.classList.add("said");
+    const isSeen = (it: HTMLElement) => {
+      const { top, bottom } = it.getBoundingClientRect();
+      return bottom > 0 && top < window.innerHeight;
+    };
+    if (!before || !isSeen(before) || !document.getSelection()?.isCollapsed) return;
+    const { top, bottom } = line.getBoundingClientRect();
+    if (top >= 0 && bottom <= window.innerHeight * 0.7) return;
+    window.scrollBy({
+      top: top - window.innerHeight * 0.25,
+      behavior: isStill() ? "auto" : "smooth",
+    });
   },
 
   note(words: string | null, url: string | null = null): void {
@@ -303,7 +406,7 @@ const bridge = {
             showsSource(image, source),
           )
         : null);
-    mark?.scrollIntoView({ block: "center" });
+    if (mark) openAt(() => mark.scrollIntoView({ block: "center" }));
     return Boolean(mark);
   },
 
@@ -339,6 +442,22 @@ const bridge = {
   },
 };
 window.inkAndWit = bridge;
+
+/** The line of the transcript that is being said. */
+let spoken: HTMLElement | null = null;
+const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Once the browser had its turn to paint it, or soon after where it paints nothing. */
+function tellDrawn(): void {
+  let isTold = false;
+  const tell = () => {
+    if (isTold) return;
+    isTold = true;
+    say({ type: "drawn" });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(tell));
+  setTimeout(tell, 400);
+}
 
 let isAway = false;
 /** Tells when the title is out of sight, so the bar can say it. */

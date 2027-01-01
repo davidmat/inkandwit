@@ -51,7 +51,10 @@ final class Player {
     @ObservationIgnored private let title: String
     @ObservationIgnored private let artist: String
     @ObservationIgnored private let onPlace: (_ at: Double, _ length: Double) -> Void
-    @ObservationIgnored private let onStart: () -> Void
+    /// Another page takes it over when a recording is come back to.
+    @ObservationIgnored var onStart: () -> Void
+    @ObservationIgnored private var interruption: (any NSObjectProtocol)?
+    @ObservationIgnored private var wasInterrupted = false
     /// Where to go once it can: the place it was left at, or what was pressed before it was ready.
     @ObservationIgnored private var wanted: Double?
     @ObservationIgnored private var observer: Any?
@@ -180,8 +183,9 @@ final class Player {
 
     func skip(_ seconds: Double) { go(to: at + seconds) }
 
-    /// The screen it was on was left: what plays ends, and its place is kept.
-    func stop() {
+    /// The screen it was on was left: what plays ends, and its place is kept. `another` begins in its
+    /// place, and has the sound already.
+    func stop(another: Bool = false) {
         if at > 0, length > 0, isPlaying { onPlace(at, length) }
         isPlaying = false
         pause()
@@ -190,7 +194,7 @@ final class Player {
         observer = nil
         file?.replaceCurrentItem(with: nil)
         giveBackControls()
-        if file != nil {
+        if file != nil, !another {
             try? AVAudioSession.sharedInstance().setActive(
                 false, options: .notifyOthersOnDeactivation)
         }
@@ -286,7 +290,27 @@ final class Player {
         on(center.skipBackwardCommand) { player, _ in player.skip(-15) }
         on(center.skipForwardCommand) { player, _ in player.skip(30) }
         on(center.changePlaybackPositionCommand) { player, second in player.go(to: second) }
+        goOnAfterCalls()
         showOnLockScreen()
+    }
+
+    /// A call or an alarm pauses it, and it goes on when the system says that it may.
+    private func goOnAfterCalls() {
+        interruption = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { @Sendable [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let begins = type == AVAudioSession.InterruptionType.began.rawValue
+            let mayGoOn = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+            Task { @MainActor [weak self] in self?.interrupted(begins: begins, mayGoOn: mayGoOn) }
+        }
+    }
+
+    private func interrupted(begins: Bool, mayGoOn: Bool) {
+        // One the member had paused before stays so.
+        if begins { wasInterrupted = isPlaying } else if wasInterrupted, mayGoOn { play() }
+        if !begins { wasInterrupted = false }
     }
 
     private func on(
@@ -304,6 +328,8 @@ final class Player {
     private func giveBackControls() {
         guard hasControls else { return }
         hasControls = false
+        if let interruption { NotificationCenter.default.removeObserver(interruption) }
+        interruption = nil
         let center = MPRemoteCommandCenter.shared()
         for command in [
             center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,

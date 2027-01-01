@@ -152,6 +152,19 @@ body {
 #text :is(h4, h5, h6) {
   font-size: 1em;
 }
+/* The items of a list belong together, closer than paragraphs do. */
+#text :is(ul, ol) {
+  padding-left: 1.5em;
+}
+#text li {
+  margin-bottom: 0.4em;
+}
+#text li > :is(p, ul, ol) {
+  margin-bottom: 0.4em;
+}
+#text li::marker {
+  color: var(--quiet);
+}
 #text a {
   color: var(--link);
   text-decoration-thickness: 1px;
@@ -170,6 +183,54 @@ body {
 #text img {
   border-radius: 12px;
 }
+/* What is see-through was drawn for a page that is white. */
+@media (prefers-color-scheme: dark) {
+  #text .reader-image img {
+    background: #fff;
+  }
+}
+/* A post on X: who wrote it, then what they said, a little larger. What it quotes is a post too. */
+.post #head h1 {
+  font-size: calc(var(--size) * 1.25);
+  margin-bottom: 0.15rem;
+}
+.post #head {
+  margin-bottom: 1rem;
+}
+.post #text.reader {
+  font-size: calc(var(--size) * 1.1);
+}
+.post #text blockquote {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--text);
+  font-size: 0.9em;
+  padding: 0.8rem 1rem;
+}
+.post #text blockquote > :last-child {
+  margin-bottom: 0;
+}
+.post #text blockquote > :first-child {
+  font-family: var(--sans);
+  font-size: 0.9em;
+  margin-bottom: 0.4rem;
+}
+.post #text blockquote > :first-child a {
+  color: inherit;
+  text-decoration: none;
+}
+/* The line that is being said, of what plays above. */
+#text p.reader-timed {
+  border-radius: 10px;
+  transition: background-color 0.3s;
+}
+#text p.reader-timed.said {
+  background: var(--fill);
+  box-shadow: 0 0 0 8px var(--fill);
+}
+#text p.reader-timed.said::before {
+  color: var(--link);
+}
 #text figcaption {
   color: var(--quiet);
   font: 400 0.8rem / 1.35 var(--sans);
@@ -183,9 +244,16 @@ body {
   border: 0;
   border-radius: 12px;
 }
+/* No line under the bar, and the code close to it: most listings name no language, and their bar
+   holds one button. */
 #text .reader-code-bar {
+  border: 0;
   font: 400 0.8rem / 1 var(--sans);
+  margin-bottom: -0.8rem;
   padding: 0 0.25rem 0 0.75rem;
+}
+#text .reader-code pre {
+  padding-top: 0.5rem;
 }
 #text .reader-copy {
   border: 0;
@@ -240,4 +308,46 @@ body {
 #text .pdf-text-layer {
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* What comes after this text, in the list it was opened from. */
+#foot button {
+  background: var(--paper-raised);
+  border: 0;
+  border-radius: 20px;
+  color: var(--text);
+  display: block;
+  font: 600 1rem / 1.3 var(--sans);
+  margin: 2.5rem 0 0;
+  padding: 0.85rem 2.5rem 0.85rem 1rem;
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+#foot button:active {
+  background: var(--fill);
+}
+#foot small {
+  color: var(--quiet);
+  display: block;
+  font: 400 0.85rem / 1.35 var(--sans);
+}
+#foot span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* The sign of a row that leads on. */
+#foot button::after {
+  border: solid var(--quiet);
+  border-width: 2px 2px 0 0;
+  content: "";
+  height: 8px;
+  position: absolute;
+  right: 1.25rem;
+  top: calc(50% - 5px);
+  transform: rotate(45deg);
+  width: 8px;
 }
