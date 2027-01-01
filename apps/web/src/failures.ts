@@ -37,7 +37,7 @@ const saying = (response: Response, error: string) =>
 
 /**
  * An answer as the app's client reads it: one that failed carries words for a member in `error`.
- * The API's own sentence is kept; its bare "not found", and an answer with no sentence at all
+ * The API's own sentence is kept; its bare "not found" and "invalid request", and an answer with no sentence at all
  * (a crash's plain text, a page from the network in front of the API), get the words above.
  */
 export async function plainAnswer(response: Response): Promise<Response> {
@@ -52,6 +52,8 @@ export async function plainAnswer(response: Response): Promise<Response> {
       : null;
   if (response.status === 404 && (error === null || /^not found$/i.test(error)))
     return saying(response, NOT_THERE);
+  // What the API says of a body it could not read is for a program, with the schema's own words.
+  if (error !== null && /^invalid request$/i.test(error)) return saying(response, NOT_DONE);
   if (error !== null) return response;
   return saying(response, response.status >= 500 ? NO_ANSWER : NOT_DONE);
 }

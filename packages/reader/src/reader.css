@@ -16,7 +16,7 @@
   overflow-wrap: break-word;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   .reader {
     --reader-text: #e6edf3;
     --reader-muted: #9198a1;
@@ -321,7 +321,7 @@
   --syntax-deletion: #82071e;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   /* A forced theme below wins: its selector is more specific. */
   .reader {
     --syntax-comment: #9198a1;
@@ -352,18 +352,20 @@
   --syntax-deletion: #82071e;
 }
 
-[data-theme="dark"] .reader {
-  --syntax-comment: #9198a1;
-  --syntax-keyword: #ff7b72;
-  --syntax-string: #a5d6ff;
-  --syntax-number: #79c0ff;
-  --syntax-title: #d2a8ff;
-  --syntax-type: #ffa657;
-  --syntax-tag: #7ee787;
-  --syntax-addition-bg: #033a16;
-  --syntax-addition: #aff5b4;
-  --syntax-deletion-bg: #67060c;
-  --syntax-deletion: #ffdcd7;
+@media screen {
+  [data-theme="dark"] .reader {
+    --syntax-comment: #9198a1;
+    --syntax-keyword: #ff7b72;
+    --syntax-string: #a5d6ff;
+    --syntax-number: #79c0ff;
+    --syntax-title: #d2a8ff;
+    --syntax-type: #ffa657;
+    --syntax-tag: #7ee787;
+    --syntax-addition-bg: #033a16;
+    --syntax-addition: #aff5b4;
+    --syntax-deletion-bg: #67060c;
+    --syntax-deletion: #ffdcd7;
+  }
 }
 
 .reader .hljs-comment,
@@ -533,6 +535,14 @@
   background: var(--reader-highlight, rgba(255, 213, 79, 0.45));
   mix-blend-mode: multiply;
   position: absolute;
+}
+
+/* With the member's own contrast colours a background is not drawn: the passage is framed. */
+@media (forced-colors: active) {
+  .pdf-highlight {
+    mix-blend-mode: normal;
+    outline: 2px solid Highlight;
+  }
 }
 
 .pdf-highlight.has-note {

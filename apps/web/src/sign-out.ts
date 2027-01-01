@@ -37,8 +37,16 @@ export interface SignOutSteps {
   forget: () => Promise<void>;
 }
 
-/** Returns false, having changed nothing on the device, when the API did not sign out. */
-export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean): Promise<boolean> {
+/**
+ * Returns false, having changed nothing on the device, when the API did not sign out.
+ * `endedIsDone` is whether a session that is over means it is done: so for a sign-out, and not
+ * for deleting the account, which only the API's own answer says has happened (#943).
+ */
+export async function signOutHere(
+  steps: SignOutSteps,
+  discardWaiting: boolean,
+  endedIsDone = true,
+): Promise<boolean> {
   await steps.removeDevice().catch(() => {});
   try {
     await steps.signOut();
@@ -46,7 +54,8 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
     // A 401: the session had already ended elsewhere, so this is signed out too. With no answer
     // at all, the API may have signed out before the answer was lost: asked again.
     const status = (error as { status?: unknown }).status;
-    const signedOut = status === 401 || (status === undefined && !(await steps.stillSignedIn()));
+    const signedOut =
+      endedIsDone && (status === 401 || (status === undefined && !(await steps.stillSignedIn())));
     if (!signedOut) {
       await steps.restoreDevice().catch((failure: unknown) => {
         // Pushes stop until the owner turns them on again in Settings; nothing else is lost.

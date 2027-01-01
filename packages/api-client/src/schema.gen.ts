@@ -3850,6 +3850,7 @@ export interface components {
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            current: boolean;
         };
         PasskeyChallenge: {
             challengeId: string;

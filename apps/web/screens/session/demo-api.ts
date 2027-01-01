@@ -20,9 +20,14 @@ export const sessionDemo: SessionApi = {
   recover: () => ok(undefined),
   signUp: () => ok(undefined),
   // The admin turned signing in with Google on, so the card and the invite page offer it. The
-  // password is there only while the App Store's reviewer has a way in (`?review`).
+  // password is there only while the App Store's reviewer has a way in (`?review`), and
+  // nobody can sign up on `?invited-only`.
   signInOffer: () =>
-    ok({ google: true, password: window.location.search === "?review", signUp: true }),
+    ok({
+      google: true,
+      password: window.location.search === "?review",
+      signUp: window.location.search !== "?invited-only",
+    }),
   reviewSignIn: () => fail(),
   googleStart: () => fail(),
   signIn: () =>

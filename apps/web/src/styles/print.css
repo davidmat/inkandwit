@@ -1,0 +1,134 @@
+/*
+ * On paper (#964, decision 1652): a text, a page of the Encyclopedia or a draft, and nothing of the
+ * app around it. The colours are the day's whatever the theme, because the night's are kept to
+ * screens where they are written (tokens.css). Of what stands beside a text only the sources are
+ * printed, after it, because its numbers point to them. An item's details are not: what is asked
+ * for is the text, and its highlights are in it.
+ */
+
+@media print {
+  @page {
+    margin: 18mm;
+  }
+
+  /* The app around the page, and what is pressed. */
+  .sidebar,
+  .topbar,
+  .tabbar,
+  .skip-link,
+  .app .scrim,
+  .app .notices-anchor,
+  .content .reader-bar,
+  .reader-rail > :not(.sources),
+  .reader-rail .sources details:not([open]),
+  .reader-page .reader-progress-away,
+  .content .page-bar,
+  .floating,
+  .dialog-backdrop,
+  .menu-items,
+  .content :is(button, form:not(.draft-form), label, input, select, audio, .row-actions),
+  .draft-form :is(.draft-body, .draft-counter, small),
+  .periodicals.entry-open :is(.page-header, .feed-sources, .feed-list) {
+    display: none;
+  }
+
+  .app,
+  .reader-page .reader-layout,
+  .periodicals.entry-open .feed-panes {
+    display: block;
+  }
+
+  /* The panes of Feeds scroll by themselves; a sheet does not. */
+  .periodicals .feed-panes {
+    border: 0;
+    height: auto;
+  }
+
+  .feed-panes > :is(.feed-sources, .feed-list, .feed-article) {
+    overflow: visible;
+    padding: 0;
+  }
+
+  .reader-page .reader-rail {
+    border: 0;
+    margin-top: 24px;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    position: static;
+  }
+
+  body {
+    background: none;
+  }
+
+  .content {
+    margin: 0;
+    max-width: none;
+    padding: 0;
+  }
+
+  .content .reader,
+  .content .generated,
+  .reader-page .reader-main,
+  .feed-article .feed-reader {
+    max-width: none;
+  }
+
+  /* Browsers leave backgrounds out on paper; a highlight is one. */
+  mark,
+  .pdf-highlight {
+    print-color-adjust: exact;
+  }
+
+  /* A link out of the library says where it goes: the page a text came from, and those in it. */
+  .reader-page .meta-line a[href^="http"]::after,
+  .feed-article .meta-line a[href^="http"]::after,
+  .reader a[href^="http"]::after,
+  .generated a[href^="http"]::after,
+  .sources a[href^="http"]::after {
+    color: var(--ink-muted);
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    overflow-wrap: anywhere;
+  }
+
+  .content :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  .reader :is(figure, img, pre, table, blockquote),
+  .generated :is(figure, img, blockquote) {
+    break-inside: avoid;
+  }
+
+  /* A line of code longer than the sheet goes on under itself. */
+  .reader pre,
+  .reader pre code {
+    overflow: visible;
+    white-space: pre-wrap;
+    width: auto;
+  }
+
+  /* A draft is written in fields: on paper they are its title and its words. */
+  .draft-form .title-input {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+  }
+
+  .draft-paper {
+    color: var(--ink-reading);
+    display: block;
+    font-family: var(--font-reading);
+    font-size: var(--text-reading);
+    line-height: 1.6;
+  }
+
+  .draft-paper::before {
+    content: attr(data-words);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}

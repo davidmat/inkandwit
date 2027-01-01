@@ -63,6 +63,10 @@ textarea.draft-body {
   padding: 18px 20px;
 }
 
+.draft-paper {
+  display: none;
+}
+
 /* A draft's sources under their numbers: the passage or the note is a line under the title. */
 .draft-sources q,
 .draft-sources em,

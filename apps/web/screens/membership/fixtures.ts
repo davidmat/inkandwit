@@ -302,8 +302,14 @@ export const ACCOUNT_EMAIL: AccountEmail = {
  */
 export const SIGN_IN_WAYS: SignInWays = {
   passkeys: [
-    { id: "pk1", createdAt: NOW - 12 * DAY, lastUsedAt: NOW - 2 * 3_600_000, synced: true },
-    { id: "pk2", createdAt: NOW - 3 * DAY, lastUsedAt: null, synced: false },
+    {
+      id: "pk1",
+      createdAt: NOW - 12 * DAY,
+      lastUsedAt: NOW - 2 * 3_600_000,
+      synced: true,
+      current: true,
+    },
+    { id: "pk2", createdAt: NOW - 3 * DAY, lastUsedAt: null, synced: false, current: false },
   ],
   google: null,
   googleOffered: false,

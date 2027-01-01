@@ -94,10 +94,22 @@ describe("the ways to sign in", () => {
     // The list holds no key and nothing a passkey could be made from.
     expect(Object.keys(listed.passkeys[0] ?? {}).sort()).toEqual([
       "createdAt",
+      "current",
       "id",
       "lastUsedAt",
       "synced",
     ]);
+  });
+
+  it("marks the passkey the session began with, and no other (#947)", async () => {
+    const ada = await join("Ada");
+    const second = await add(ada.cookie);
+    expect(second.response.status).toBe(201);
+    const marked = (listed: SignInWays) => listed.passkeys.map((passkey) => passkey.current);
+    expect(marked(SignInWays.parse(await second.response.json()))).toEqual([true, false]);
+    const other = await signIn(second.authenticator);
+    const cookie = (other.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+    expect(marked(await ways(cookie))).toEqual([false, true]);
   });
 
   it("adds a passkey that signs in from then on, and tells the account's address", async () => {

@@ -6845,13 +6845,17 @@
           },
           "synced": {
             "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "createdAt",
           "lastUsedAt",
-          "synced"
+          "synced",
+          "current"
         ],
         "additionalProperties": false
       },

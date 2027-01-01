@@ -696,6 +696,8 @@ function DraftEditor({
               write({ body: stored }, "typing");
             }}
           />
+          {/* A field prints no more than its box: on paper the words are these (print.css). */}
+          <div className="draft-paper" data-words={numbered ? withNumbers(body, keys) : body} />
           {format === "x" || draft.citations.length > 0 ? (
             <small>
               {format === "x" ? "Separate posts with a line holding only ---. " : null}

@@ -9,8 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmailSection } from "./AccountEmail";
 import { ApiError } from "./api";
 import { googleReturn } from "./google";
-import { SignIn } from "./Home";
+import { ASK_FOR_INVITATION, SignIn } from "./Home";
 import { Register } from "./Register";
+import { PRIVACY, TERMS } from "./Terms";
 import { emptyApi } from "./testing";
 
 afterEach(() => {
@@ -67,6 +68,46 @@ describe("the sign-in card", () => {
     await waitFor(() => expect(failing.signInOffer).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps its first line and the room of its buttons while the offer is on its way (#948)", async () => {
+    let answer: (offer: { google: boolean; password: boolean; signUp: boolean }) => void = () => {};
+    const signInOffer = () =>
+      new Promise<{ google: boolean; password: boolean; signUp: boolean }>((resolve) => {
+        answer = resolve;
+      });
+    const { container } = render(<SignIn api={{ ...emptyApi(), signInOffer }} next={null} />);
+    const first = () => container.querySelector(".welcome-line")?.textContent;
+    const before = first();
+    const room = container.querySelector<HTMLButtonElement>(".with-google.not-yet");
+    expect(room?.disabled).toBe(true);
+    await act(async () => answer({ google: true, password: false, signUp: true }));
+    expect(first()).toBe(before);
+    expect(container.querySelector(".not-yet")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBe(room);
+  });
+
+  it("tells a newcomer how to get in, one way at a time (#941)", async () => {
+    const card = async (signUp: boolean) => {
+      const api = {
+        ...emptyApi(),
+        signInOffer: vi.fn(async () => ({ google: false, password: false, signUp })),
+      };
+      render(<SignIn api={api} next={null} />);
+      // The terms and the policy are there either way.
+      expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(TERMS);
+      expect(screen.getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
+        PRIVACY,
+      );
+    };
+    await card(false);
+    const ask = await screen.findByRole("link", { name: /^ask for one at/ });
+    expect(ask.getAttribute("href")).toBe(ASK_FOR_INVITATION);
+    expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull();
+    cleanup();
+    await card(true);
+    expect(await screen.findByRole("link", { name: "Create an account" })).toBeTruthy();
+    expect(screen.queryByText(/by invitation/)).toBeNull();
   });
 
   it("has the reviewer's password form only while it is offered (decision 1252)", async () => {

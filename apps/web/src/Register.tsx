@@ -7,7 +7,7 @@
  * a Google account instead of a passkey (decision 816): the name is typed here all the same, and
  * the page then leaves for Google.
  */
-import type { InviteLink } from "@library/schema";
+import { ACCOUNT_NAME_MAX, type InviteLink } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { GoogleMark } from "./google";
@@ -67,7 +67,14 @@ export function Register({
   }, [api]);
 
   if (!token)
-    return <p role="alert">This page needs the link from an invitation, opened as it was sent.</p>;
+    return (
+      <>
+        <p role="alert">This page needs the link from an invitation, opened as it was sent.</p>
+        <p className="sign-in-help">
+          <a href="/">Back to sign in</a>
+        </p>
+      </>
+    );
   if (link === "over")
     return (
       <>
@@ -136,6 +143,7 @@ export function Register({
             Your name
             <input
               required
+              maxLength={ACCOUNT_NAME_MAX}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoComplete="name"

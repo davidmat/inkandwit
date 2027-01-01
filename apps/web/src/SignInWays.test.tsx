@@ -18,8 +18,20 @@ afterEach(() => {
 
 const me = { id: "u2", name: "Ada", admin: false };
 const AT = Date.UTC(2026, 11, 1, 12);
-const first = { id: "pk1", createdAt: AT, lastUsedAt: AT + 86_400_000, synced: true };
-const second = { id: "pk2", createdAt: AT + 2 * 86_400_000, lastUsedAt: null, synced: false };
+const first = {
+  id: "pk1",
+  createdAt: AT,
+  lastUsedAt: AT + 86_400_000,
+  synced: true,
+  current: true,
+};
+const second = {
+  id: "pk2",
+  createdAt: AT + 2 * 86_400_000,
+  lastUsedAt: null,
+  synced: false,
+  current: false,
+};
 /** An account's ways to sign in: these passkeys and, unless said otherwise, no Google account. */
 const ways = (passkeys: SignInWays["passkeys"], more: Partial<SignInWays> = {}): SignInWays => ({
   passkeys,
@@ -51,6 +63,18 @@ describe("Ways to sign in", () => {
     expect(rows[0]).toContain("In a passkey manager, last used on");
     expect(rows[1]).toContain("Passkey 2, made on");
     expect(rows[1]).toContain("On one device, not used yet");
+  });
+
+  it("marks the passkey in use, and says so before it is removed (#947)", async () => {
+    render(<SignInWaysSection api={withWays(both)} />);
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("You signed in with this one");
+    expect(rows[1]?.textContent).not.toContain("You signed in with this one");
+    await press(/^Remove passkey 1/);
+    expect(screen.getByText(/This is the passkey you are using now\. Remove it\?/)).toBeTruthy();
+    await press("Keep it");
+    await press(/^Remove passkey 2/);
+    expect(screen.queryByText(/you are using now/)).toBeNull();
   });
 
   it("offers no way to remove the only passkey, and says why", async () => {

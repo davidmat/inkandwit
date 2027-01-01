@@ -9,6 +9,7 @@
  */
 import type { AccountEmail, GoogleOutcome, Me, Passkey, SignInWays } from "@library/schema";
 import { useEffect, useRef, useState } from "react";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { forgetGoogleReturn, GoogleMark, googleReturn } from "./google";
 import { day } from "./when";
@@ -192,11 +193,15 @@ export function SignInWaysSection({
                   <strong>
                     {name}, made on {day(passkey.createdAt)}
                   </strong>
-                  <span className="muted">{about(passkey)}</span>
+                  <span className="muted">
+                    {about(passkey)}
+                    {passkey.current ? ". You signed in with this one" : ""}
+                  </span>
                 </span>
                 {!several ? null : asking === passkey.id ? (
                   <span className="passkey-ask">
                     <span>
+                      {passkey.current ? "This is the passkey you are using now. " : ""}
                       Remove it? It will open nothing, and your other devices are signed out.
                     </span>
                     <button
@@ -329,10 +334,10 @@ export function SignInWaysSection({
       ) : null}
       {confirm ? (
         <>
-          <p role="status" className="passkey-add">
+          <Status className="passkey-add">
             Continue with Google first, to show that it is you. You come back to this page and can
             then make your change.
-          </p>
+          </Status>
           <p className="passkey-add">
             <button
               type="button"
@@ -346,7 +351,7 @@ export function SignInWaysSection({
           </p>
         </>
       ) : null}
-      {said ? <p role="status">{said}</p> : null}
+      {said ? <Status>{said}</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
       {ways ? (
         <p className="muted">

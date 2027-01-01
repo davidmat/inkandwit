@@ -198,6 +198,9 @@ export const PASSKEYS_MAX = 20;
  */
 export const PASSKEYS_BY_LINK = 5;
 
+/** The longest name an account can have; the forms that ask for it share it. */
+export const ACCOUNT_NAME_MAX = 100;
+
 /** A passkey of the account, as Membership lists it. */
 export const Passkey = z.object({
   /** The credential's id, as the browser knows it. */
@@ -206,6 +209,8 @@ export const Passkey = z.object({
   lastUsedAt: z.number().nullable(),
   /** Whether its maker says it is kept in a passkey manager and so reaches other devices. */
   synced: z.boolean(),
+  /** Whether the session that asks began with it, so its member can tell it from the others. */
+  current: z.boolean(),
 });
 export type Passkey = z.infer<typeof Passkey>;
 
