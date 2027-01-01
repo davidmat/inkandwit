@@ -257,9 +257,15 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
     try {
       chunk = await reader.read();
     } catch (error) {
+      if (error instanceof FetchError) throw error;
       throw (error as Error)?.name === "TimeoutError"
         ? new FetchError("the server took too long to answer", "timeout")
-        : error;
+        : // The connection was cut before the body was whole.
+          new FetchError(
+            "the server could not be reached",
+            "unreachable",
+            String((error as Error)?.message ?? error).slice(0, 120),
+          );
     }
     if (chunk.done) break;
     size += chunk.value.byteLength;

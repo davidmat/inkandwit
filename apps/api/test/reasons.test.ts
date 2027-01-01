@@ -156,7 +156,8 @@ describe("why a stage failed, as a member is told", () => {
     ])
       expect(await failing(error), error.message).toEqual(["snapshot"]);
     // What a page or a service sent is theirs: an address that is none, text that is no JSON.
-    expect(await failing(new TypeError("Invalid URL"))).toEqual([]);
+    for (const words of ["Invalid URL", "fetch failed", "Network connection lost."])
+      expect(await failing(new TypeError(words)), words).toEqual([]);
     expect(await failing(new SyntaxError("Unexpected token"))).toEqual([]);
     expect(await failing(new TryLater("The site could not be reached."))).toEqual([]);
     expect(await failing(new StageSkipped("There is no page here."))).toEqual([]);

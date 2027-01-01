@@ -43,12 +43,17 @@ export class Missing extends Error {}
  */
 const SYSTEMS_WORDS = /^D1_(EXEC_)?ERROR\b/;
 
+/** What JavaScript itself says when the program has a mistake in it ("Cannot read properties"). */
+const MISTAKE =
+  /^Cannot \w|\bis not (?:a function|a constructor|iterable|an object)\b|^Reduce of empty/;
+
 /**
  * Whether an error a stage threw is a fault of ours, and not something about a page. Text that is
- * no JSON (a `SyntaxError`) and an address that is none came from a page or a service.
+ * no JSON (a `SyntaxError`) and an address that is none came from a page or a service, and a
+ * connection that was cut is a `TypeError` too, so one is ours only when it says so.
  */
 export const isMistake = (error: unknown): boolean =>
-  (error instanceof TypeError && !/^Invalid URL/.test(error.message)) ||
+  (error instanceof TypeError && MISTAKE.test(error.message)) ||
   error instanceof RangeError ||
   error instanceof ReferenceError ||
   error instanceof Missing;
