@@ -240,7 +240,7 @@ struct InkCommands: Commands {
 
     private func place(_ words: String, _ key: KeyEquivalent, _ tab: Standing.Tab) -> some View {
         Entry(app: app, words: words, key: key) {
-            if let place = tab.place { app.open(place, tab) } else { app.standing.tab = tab }
+            if let place = tab.place { app.open(place, tab) } else { app.go(to: tab) }
         }
     }
 

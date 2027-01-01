@@ -12,6 +12,7 @@ struct SearchScreen: View {
     @State private var filed: Item?
 
     var body: some View {
+        @Bindable var app = app
         @Bindable var standing = app.standing
         NavigationStack(path: $standing[.search]) {
             let found = model.shown(app.library)
@@ -51,7 +52,7 @@ struct SearchScreen: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
-                text: $model.ask.words, tokens: $model.ask.tokens,
+                text: $model.ask.words, tokens: $model.ask.tokens, isPresented: $app.isSearching,
                 // In the bar of an iPad it is a sign alone once there are words in it.
                 placement: hasRoom ? .navigationBarDrawer(displayMode: .always) : .automatic,
                 prompt: "Items, highlights, notes and pages"
@@ -68,6 +69,7 @@ struct SearchScreen: View {
             }
             // A search that is left while its field is typed in would keep the tabs away from the others.
             .onChange(of: app.standing.tab) { _, tab in if tab != .search { isTyping = false } }
+            .onChange(of: app.leavesSearchFor) { _, tab in if let tab { leave(for: tab) } }
             .onSubmit(of: .search) { model.remember(app.library) }
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
@@ -84,6 +86,19 @@ struct SearchScreen: View {
             Doorbell.shared.search = nil
             app.standing[.search] = []
             model.ask = ask
+        }
+    }
+
+    /// Ends the search before its tab is left, and keeps what was asked, which the system clears.
+    private func leave(for tab: Standing.Tab) {
+        let ask = model.ask
+        app.isSearching = false
+        Task {
+            // As long as the system takes to bring the tabs back.
+            try? await Task.sleep(for: .milliseconds(400))
+            model.ask = ask
+            app.leavesSearchFor = nil
+            app.standing.tab = tab
         }
     }
 

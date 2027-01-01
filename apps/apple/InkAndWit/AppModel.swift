@@ -67,6 +67,9 @@ final class AppModel {
     @ObservationIgnored var hasSidebar = false
     /// Goes up each time Search is asked for with a key, and its field is then typed in.
     private(set) var searches = 0
+    /// Whether the field of Search is typed in, and the tab a key asked for meanwhile.
+    var isSearching = false
+    var leavesSearchFor: Standing.Tab?
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
@@ -300,7 +303,7 @@ final class AppModel {
 
     /// Opens a place of the sidebar, or of the account's sheet where there is no sidebar.
     func open(_ place: MorePlace, _ tab: Standing.Tab) {
-        if hasSidebar { return standing.tab = tab }
+        if hasSidebar { return go(to: tab) }
         accountPlace = place
         showsAccount = true
     }
@@ -310,6 +313,16 @@ final class AppModel {
     var hasSheet: Bool { isAdding || showsAccount }
 
     func closeSheet() { if isAdding { isAdding = false } else { showsAccount = false } }
+
+    /// Goes to a tab with a key. A search that is typed in ends first: an iPad keeps its tabs away while
+    /// a field is searched, and does not bring them back when the field's tab is no longer shown.
+    func go(to tab: Standing.Tab) {
+        if hasSidebar, isSearching, standing.tab == .search, tab != .search {
+            leavesSearchFor = tab
+        } else {
+            standing.tab = tab
+        }
+    }
 
     /// Opens Search with its field ready.
     func search() {
