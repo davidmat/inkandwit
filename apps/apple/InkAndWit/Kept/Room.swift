@@ -43,6 +43,11 @@ extension Files {
         let homes = homes()
         return KeptRoom.Part(count: homes.count, bytes: homes.reduce(0) { $0 + size(of: $1) })
     }
+
+    /// The PDFs alone. `clear` is for signing out, and takes what the member asked to keep as well.
+    fileprivate func letGoOfPDFs() {
+        for home in homes() { try? FileManager.default.removeItem(at: home) }
+    }
 }
 
 extension Library {
@@ -74,7 +79,7 @@ extension Library {
     /// Lets go of what the API can give again. The library, what was read of the Librarian and the
     /// changes that wait stay.
     func letGoOfWhatIsKept() async throws {
-        files.clear()
+        files.letGoOfPDFs()
         do { try kept.letGoOfTexts() } catch { throw Failure.phoneFull }
         await texts.clear(turn: turn)
         await followTexts()
