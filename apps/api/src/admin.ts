@@ -518,7 +518,11 @@ export async function resendInvite(env: Env, actor: Actor, id: string): Promise<
     ),
   ]);
   if (renewed?.meta.changes !== 1)
-    return { error: "This invite was used or withdrawn in the meantime.", status: 409 };
+    return {
+      error:
+        "This invite was used or withdrawn in the meantime. A message went to its address all the same: the link in it opens nothing.",
+      status: 409,
+    };
   return (await inviteById(env.DB, id)) as Invite;
 }
 

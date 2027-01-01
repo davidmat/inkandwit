@@ -152,6 +152,28 @@ describe("sending an invite again (#756)", () => {
     expect((await records(actor.id)).map((r) => r.action)).toEqual(["invite.create"]);
   });
 
+  it("says that a message went when the invite was withdrawn while it was sent", async () => {
+    const actor = await admin();
+    const to = address("raced");
+    const made = await createInvite(testEnv, actor, { email: to });
+    if (isProblem(made)) throw new Error(made.error);
+    const withdrawnFirst = new Proxy(env.DB, {
+      get(db, key) {
+        if (key === "batch")
+          return async (statements: D1PreparedStatement[]) => {
+            await revokeInvite(db, actor, made.invite.id);
+            return db.batch(statements);
+          };
+        const value = Reflect.get(db, key);
+        return typeof value === "function" ? value.bind(db) : value;
+      },
+    });
+    const again = await resendInvite({ ...testEnv, DB: withdrawnFirst }, actor, made.invite.id);
+    expect(again).toMatchObject({ status: 409, error: expect.stringContaining("A message went") });
+    expect(await opens(tokenIn(mailTo(to)))).toBe(false);
+    expect((await records(actor.id)).map((r) => r.action)).not.toContain("invite.resend");
+  });
+
   it("is for an open invite with an address alone", async () => {
     const actor = await admin();
     const link = await createInvite(testEnv, actor, {});

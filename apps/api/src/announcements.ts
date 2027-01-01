@@ -66,7 +66,7 @@ export async function listAnnouncements(db: D1Database, at = now()): Promise<Por
       .all<PortalAnnouncements["sent"][number]>(),
     db.prepare(READERS).first<{ n: number }>(),
   ]);
-  const last = sent.results[0]?.createdAt ?? 0;
+  const last = sent.results.find((one) => one.withdrawnAt === null)?.createdAt ?? 0;
   return {
     sent: sent.results,
     members: readers?.n ?? 0,
@@ -74,7 +74,10 @@ export async function listAnnouncements(db: D1Database, at = now()): Promise<Por
   };
 }
 
-/** Sends one, unless another went in the last twenty-four hours, which the statement checks. */
+/**
+ * Sends one, unless another went in the last twenty-four hours, which the statement checks. One
+ * that was taken back does not count, so that a mistake can be put right at once.
+ */
 export async function announce(
   db: D1Database,
   actor: Actor,
@@ -88,7 +91,8 @@ export async function announce(
       status: 400,
     };
   const id = newId();
-  const none = "NOT EXISTS (SELECT 1 FROM announcements WHERE created_at > ?)";
+  const none =
+    "NOT EXISTS (SELECT 1 FROM announcements WHERE created_at > ? AND withdrawn_at IS NULL)";
   const readers = await db.prepare(READERS).first<{ n: number }>();
   const [, sent] = await db.batch([
     auditRecord(db, actor, "message.send", id, { after: { members: readers?.n ?? 0 } }, at, {
@@ -104,7 +108,8 @@ export async function announce(
   return sent?.meta.changes === 1
     ? { id }
     : {
-        error: "A message went less than a day ago. Members get one a day at most.",
+        error:
+          "A message went less than a day ago. Members get one a day at most, unless you take that one back.",
         status: 409,
       };
 }

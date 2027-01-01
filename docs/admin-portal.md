@@ -156,7 +156,7 @@ The code is `apps/api/src/reports.ts`: every statement that reads a library for 
 A message to every member (decision 1568) stands at the top of the web app, on whatever page is open, until the member presses **Got it**. Use it for what everybody should know: the app will be away, a fault lost some saves on a day, a service was added to the privacy policy.
 
 - **Who sees it.** Every account that existed when it was sent, for 90 days. A paused account finds it when it is back. Whoever joins later does not see it. Put away on one device, it is away on all. The iPhone app does not show it yet.
-- **How it goes.** Write a title (80 characters) and a message (1,000, plain text; a web address that begins with `https://` becomes a link). **Read it over** shows it as the members will read it, and **Send it** there sends it. One goes a day at most.
+- **How it goes.** Write a title (80 characters) and a message (1,000, plain text; a web address that begins with `https://` becomes a link). **Read it over** shows it as the members will read it, and **Send it** there sends it. One goes a day at most; one that was taken back does not count, so a mistake can be put right at once.
 - **A mistake.** **Take it back** ends it for everybody who has not seen it yet and deletes its words. It still counts as the day's message.
 - **Nothing is e-mailed or pushed.** Who must be told even when they do not open the app is told by mail, by hand.
 - **What is kept.** The words are in one table and in no log. The audit log has `message.send` with how many accounts there were, and `message.withdraw`. Nobody, the admin included, is shown who read it.

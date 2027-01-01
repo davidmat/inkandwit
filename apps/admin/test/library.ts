@@ -1345,7 +1345,7 @@ export class Library implements AdminApi {
   /** As the service does: one a day at most, and one that is taken back loses its words. */
   async announcements(token: string) {
     return this.#call(token, "announcements", [], () => {
-      const last = this.messageList[0]?.createdAt ?? 0;
+      const last = this.messageList.find((m) => m.withdrawnAt === null)?.createdAt ?? 0;
       return {
         sent: this.messageList,
         members: this.membersList.length,
@@ -1357,7 +1357,11 @@ export class Library implements AdminApi {
     return this.#call(token, "announce", [input], () => {
       const body = AnnouncementInput.safeParse(input);
       if (!body.success) return no("refused", "Write a title and a message.");
-      if ((this.messageList[0]?.createdAt ?? 0) + 86_400_000 > Date.now())
+      if (
+        this.messageList.some(
+          (m) => m.withdrawnAt === null && m.createdAt + 86_400_000 > Date.now(),
+        )
+      )
         return no("taken", "A message went less than a day ago.");
       const id = `msg-${this.#next++}`;
       this.messageList = [

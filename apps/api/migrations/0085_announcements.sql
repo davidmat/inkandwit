@@ -1,5 +1,5 @@
 -- A message from the admin to every member, shown in the app (#760, decision 1568). The words are
--- emptied when the admin takes one back; the row stays, since one is sent a day at most.
+-- emptied when the admin takes one back; the row stays, since the portal says that one went.
 CREATE TABLE announcements (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

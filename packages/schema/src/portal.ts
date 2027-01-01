@@ -654,7 +654,7 @@ export interface PortalAnnouncements {
   sent: (Announcement & { withdrawnAt: number | null })[];
   /** How many accounts there are to read the next one. */
   members: number;
-  /** When another can go, or null when one can go now: one a day at most. */
+  /** When another can go, or null when one can go now: one a day at most, those taken back aside. */
   nextAt: number | null;
 }
 

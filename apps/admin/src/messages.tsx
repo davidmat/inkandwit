@@ -1,7 +1,7 @@
 /**
  * Messages (#760, decision 1568): what the admin tells every member at once, shown in the app
  * until each puts it away. A message is read over before it goes, goes once a day at most, and can
- * be taken back. The audit log has that one went, to how many accounts, and no word of it.
+ * be taken back, after which the next may go at once. The audit log has that one went, to how many accounts, and no word of it.
  */
 import {
   ANNOUNCEMENT_DAYS,
@@ -43,7 +43,7 @@ export const MessagesPage: FC<{
         {messages.nextAt === null ? null : (
           <p>
             <strong>One went in the last day.</strong> Members get one a day at most: the next can
-            go after <When at={messages.nextAt} />.
+            go after <When at={messages.nextAt} />, or at once when you take that one back.
           </p>
         )}
         <div class="row">
@@ -115,7 +115,7 @@ export const SureMessagePage: FC<{ title: string; words: string; members: number
         <h1>Send this message?</h1>
         <p class="lede">
           It is not sent yet. {accounts(members)} will see it. It cannot be changed afterwards, only
-          taken back, and another can go a day later at the soonest.
+          taken back. Unless it is, another can go a day later at the soonest.
         </p>
       </div>
     </header>

@@ -121,7 +121,7 @@ describe("a message to every member", () => {
       expect(await announce(env.DB, actor, input)).toMatchObject({ status: 400 });
   });
 
-  it("can be taken back, which takes its words out and still counts for the day", async () => {
+  it("can be taken back, which takes its words out and lets a corrected one go", async () => {
     const ada = await joined("Ada");
     const actor = await admin();
     const sent = await announce(env.DB, actor, WORDS);
@@ -131,6 +131,9 @@ describe("a message to every member", () => {
     expect(await shown(ada)).toBeNull();
     const { sent: list } = await listAnnouncements(env.DB);
     expect(list).toMatchObject([{ id: sent.id, title: "", words: "" }]);
+    expect((await listAnnouncements(env.DB)).nextAt).toBeNull();
+    expect(await announce(env.DB, actor, { ...WORDS, title: "Put right" })).toHaveProperty("id");
+    expect((await shown(ada))?.title).toBe("Put right");
     expect(await announce(env.DB, actor, WORDS)).toMatchObject({ status: 409 });
   });
 
