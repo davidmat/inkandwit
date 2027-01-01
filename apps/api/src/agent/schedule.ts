@@ -8,6 +8,8 @@
  * a week and one reading an hour.
  */
 import type { JobName } from "@library/schema";
+import { askAgain } from "../encyclopedia/ask";
+import { askAgainAt } from "../encyclopedia/comments";
 import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
@@ -177,7 +179,8 @@ export async function dueForCompile(
 /**
  * When the Encyclopedia is worked on (decisions 214 and 215): source pages that still lack a body
  * are written (no model); a user whose new material has settled for `SETTLE_MS` gets a compile
- * run; and once a day each user with pages gets an upkeep run. `force` compiles waiting material
+ * run; once a day each user with pages gets an upkeep run; and a comment nobody answered is asked
+ * about again. `force` compiles waiting material
  * without waiting for it to settle and runs upkeep for every account with pages; the operation
  * ids still allow one compile a minute and one upkeep a day.
  */
@@ -186,7 +189,7 @@ export async function encyclopediaSchedule(
   runtime: AgentRuntime = agentRuntime(env),
   at = now(),
   { force = false, limit = USERS_PER_RUN }: { force?: boolean; limit?: number } = {},
-): Promise<{ sources: number; compiles: number; upkeeps: number }> {
+): Promise<{ sources: number; compiles: number; upkeeps: number; comments: number }> {
   const sources = await backfillSourcePages(env.DB).catch((error) => {
     console.error("Source page backfill failed", error);
     return 0;
@@ -232,7 +235,38 @@ export async function encyclopediaSchedule(
       .run(id, { kind: "upkeep" }, `upkeep:${day}`)
       .then(() => upkeeps++)
       .catch((error) => console.error("Encyclopedia upkeep failed", id, error));
-  return { sources, compiles, upkeeps };
+  const comments = await askAgainEverywhere(env, runtime, at, force ? EVERY_USER : limit).catch(
+    (error) => {
+      console.error("Asking about waiting comments failed", error);
+      return 0;
+    },
+  );
+  return { sources, compiles, upkeeps, comments };
+}
+
+/** Comments that still wait for an answer, in the libraries of the shared database. */
+async function askAgainEverywhere(
+  env: Env,
+  runtime: AgentRuntime,
+  at: number,
+  limit: number,
+): Promise<number> {
+  const { results } = await env.DB.prepare(
+    // From the comments that wait, which are few, to their accounts.
+    `SELECT DISTINCT u.id FROM page_comments c INDEXED BY page_comments_waiting
+     CROSS JOIN users u ON u.id = c.user_id
+     WHERE c.state <> 'answered' AND c.deleted_at IS NULL AND ${askAgainAt("c")} <= ?
+       AND u.paused_at IS NULL AND u.store = 'shared' LIMIT ?`,
+  )
+    .bind(at, limit)
+    .all<{ id: string }>();
+  let asked = 0;
+  for (const { id } of results)
+    asked += await askAgain(env, id, at, runtime).catch((error) => {
+      console.error("Asking about a member's comments failed", id, error);
+      return 0;
+    });
+  return asked;
 }
 
 const DAY_MS = 24 * 3600_000;

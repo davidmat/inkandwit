@@ -5,7 +5,7 @@
  * pipeline without a model).
  */
 
-import { describedText } from "@library/reader/text";
+import { contentText } from "@library/reader/text";
 import type {
   Block,
   EncyclopediaIndex,
@@ -13,11 +13,13 @@ import type {
   Item,
   Page,
   PageCitation,
+  PageDoubt,
   PageKind,
   PageLink,
   PageList,
   PageRevision,
   PageSummary,
+  PageVersion,
   Shelf,
 } from "@library/schema";
 import { PAGE_OPENED } from "../groups";
@@ -26,7 +28,18 @@ import { ITEM_COLUMNS, type ItemRow, toItem } from "../library";
 import { newId, now } from "../util";
 import { Comments } from "./comments";
 import { asOfOf } from "./dates";
-import { type CitationRef, refKey, type SourceText } from "./text";
+import {
+  type CitationRef,
+  type CitedSource,
+  citationsIn,
+  doubtsOf,
+  LOOKS_PER_DOUBT,
+  normalise,
+  openDoubts,
+  refKey,
+  sentencesOf,
+  withoutSources,
+} from "./text";
 
 export interface PageRow {
   id: string;
@@ -182,19 +195,22 @@ export class Encyclopedia {
       .bind(this.userId, id)
       .first<PageRow & { unread_only: number }>();
     if (!row) return null;
-    const [citations, links, notes, comments, revisions, item, topicItems] = await Promise.all([
-      this.citations(row.id, row.revision),
-      this.links(row.id),
-      new Highlights(this.db, this.userId).pageNotes(row.id),
-      new Comments(this.db, this.userId).forPage(row.id, row.body),
-      this.revisions(row.id),
-      row.item_id ? this.item(row.item_id) : Promise.resolve(null),
-      row.topic_id ? this.topicItems(row.topic_id) : Promise.resolve([]),
-    ]);
+    const [citations, doubts, links, notes, comments, revisions, item, topicItems] =
+      await Promise.all([
+        this.citations(row.id, row.revision),
+        this.doubts(row.id, row.revision),
+        this.links(row.id),
+        new Highlights(this.db, this.userId).pageNotes(row.id),
+        new Comments(this.db, this.userId).forPage(row.id, row.body),
+        this.revisions(row.id),
+        row.item_id ? this.item(row.item_id) : Promise.resolve(null),
+        row.topic_id ? this.topicItems(row.topic_id) : Promise.resolve([]),
+      ]);
     return {
       ...toSummary(row),
       body: row.body,
       citations,
+      doubts,
       links,
       notes,
       comments,
@@ -232,11 +248,23 @@ export class Encyclopedia {
     return results.map(toItem);
   }
 
+  /** The sentences of a revision that are still to be checked against their sources. */
+  private async doubts(pageId: string, revision: number): Promise<PageDoubt[] | null> {
+    const row = await this.db
+      .prepare(
+        "SELECT doubts FROM page_revisions WHERE user_id = ? AND page_id = ? AND revision = ?",
+      )
+      .bind(this.userId, pageId, revision)
+      .first<{ doubts: string | null }>();
+    if (!row?.doubts) return null;
+    return openDoubts(doubtsOf(row.doubts)).map(({ sentence, why }) => ({ sentence, why }));
+  }
+
   /** What a revision of a page cites, with what to show for each. */
   async citations(pageId: string, revision: number): Promise<PageCitation[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT c.target_type, c.target_id, c.item_id, i.title, i.url, i.shelf, i.published_on,
+        `SELECT c.target_type, c.target_id, c.item_id, c.passages, i.title, i.url, i.shelf, i.published_on,
            i.created_at AS saved_at, n.created_at AS noted_at,
            h.quote AS quote, h.kind AS kind, h.moment AS moment, h.media_type AS media_type,
            h.description AS description, h.time_start AS time_start, h.time_end AS time_end, n.body AS note
@@ -251,6 +279,7 @@ export class Encyclopedia {
         target_type: "item" | "highlight" | "note";
         target_id: string;
         item_id: string | null;
+        passages: string | null;
         title: string | null;
         url: string | null;
         shelf: Shelf | null;
@@ -284,6 +313,9 @@ export class Encyclopedia {
               description: r.description,
             }
           : null,
+      // Nothing of an item in Deleted is shown, and its address is what says it is not.
+      passages:
+        r.passages && r.url !== null ? (JSON.parse(r.passages) as PageCitation["passages"]) : [],
     }));
   }
 
@@ -342,10 +374,88 @@ export class Encyclopedia {
     }));
   }
 
+  /**
+   * What a version's body says, without the sentences that rest on something deleted since: an
+   * item in Deleted or gone for good, a highlight or note that was taken away.
+   */
+  private async standing(pageId: string, revision: number, body: string) {
+    const { results } = await this.db
+      .prepare(
+        `SELECT c.target_type || ':' || c.target_id AS source FROM page_citations c
+         JOIN items i ON i.id = c.item_id AND i.deleted_at IS NULL
+         LEFT JOIN highlights h ON c.target_type = 'highlight' AND h.id = c.target_id AND h.deleted_at IS NULL
+         LEFT JOIN notes n ON c.target_type = 'note' AND n.id = c.target_id AND n.deleted_at IS NULL
+         WHERE c.user_id = ? AND c.page_id = ? AND c.revision = ?
+           AND (c.target_type = 'item' OR h.id IS NOT NULL OR n.id IS NOT NULL)`,
+      )
+      .bind(this.userId, pageId, revision)
+      .all<{ source: string }>();
+    const there = new Set(results.map((r) => r.source));
+    const gone = new Set(
+      citationsIn(body)
+        .map(refKey)
+        .filter((key) => !there.has(key)),
+    );
+    return { body: gone.size ? withoutSources(body, gone) : body, withheld: gone.size > 0 };
+  }
+
+  /** One kept version of a page (decision 1839): what it said, and what it changed. */
+  async version(pageId: string, revision: number): Promise<PageVersion | null> {
+    const page = await this.row(pageId);
+    if (!page) return null;
+    const { results } = await this.db
+      .prepare(
+        `SELECT r.revision, r.title, r.summary, r.body, r.cause, r.activity_id, r.created_at, a.reason
+         FROM page_revisions r LEFT JOIN activities a ON a.id = r.activity_id AND a.user_id = r.user_id
+         WHERE r.user_id = ? AND r.page_id = ? AND r.revision <= ? ORDER BY r.revision DESC LIMIT 2`,
+      )
+      .bind(this.userId, pageId, revision)
+      .all<{
+        revision: number;
+        title: string;
+        summary: string;
+        body: string;
+        cause: PageRevision["cause"];
+        activity_id: string | null;
+        created_at: number;
+        reason: string | null;
+      }>();
+    const [row, before] = results;
+    if (row?.revision !== revision) return null;
+    const [now, then, citations] = await Promise.all([
+      this.standing(pageId, revision, row.body),
+      before ? this.standing(pageId, before.revision, before.body) : { body: "", withheld: false },
+      this.citations(pageId, revision),
+    ]);
+    const cited = new Set(citationsIn(now.body).map(refKey));
+    const [said, had] = [now.body, then.body].map((body) =>
+      sentencesOf(body).map((s) => s.text),
+    ) as [string[], string[]];
+    const kept = (list: string[]) => new Set(list.map(normalise));
+    const [saidThen, saidNow] = [kept(had), kept(said)];
+    return {
+      pageId,
+      revision,
+      cause: row.cause,
+      activityId: row.activity_id,
+      reason: row.reason,
+      createdAt: row.created_at,
+      title: row.title,
+      summary: row.summary,
+      body: now.body,
+      withheld: now.withheld,
+      citations: citations.filter((c) => cited.has(`${c.type}:${c.id}`)),
+      added: said.filter((text) => !saidThen.has(normalise(text))),
+      removed: had.filter((text) => !saidNow.has(normalise(text))),
+      current: page.revision === revision,
+    };
+  }
+
   /** Active pages, most recently changed first; by kind, or filed under a Topic page. */
   async list(query: {
     kind?: string | undefined;
     topic?: string | undefined;
+    doubted?: "1" | undefined;
     limit: number;
     before?: string | undefined;
   }): Promise<PageList> {
@@ -363,6 +473,15 @@ export class Encyclopedia {
       );
       values.push(query.topic);
     }
+    if (query.doubted)
+      // Through the index of the revisions that have any, which are few.
+      filters.push(
+        `AND p.id IN (SELECT r.page_id FROM page_revisions r INDEXED BY page_revisions_doubted
+           JOIN pages o ON o.id = r.page_id AND o.revision = r.revision
+           WHERE r.user_id = p.user_id AND r.doubts IS NOT NULL AND r.doubts <> '[]'
+             AND EXISTS (SELECT 1 FROM json_each(r.doubts) d
+               WHERE json_extract(d.value, '$.looked') < ${LOOKS_PER_DOUBT}))`,
+      );
     const { results } = await this.db
       .prepare(
         `SELECT ${pageColumns("p")}, ${unreadOnlySql("p")} AS unread_only FROM pages p
@@ -503,72 +622,184 @@ export class Encyclopedia {
   /**
    * The sources a body may cite, looked up by the citations it names: items in the library, the
    * owner's highlights, and notes on items and highlights. Notes on pages are the owner's own
-   * section and never a source (decision 213), so they resolve to nothing.
+   * section and never a source (decision 213), so they resolve to nothing. What a source says and
+   * what was written about it are kept apart (decision 1830). One statement for each kind of source,
+   * however many a body cites; the texts of items come a few at a time, since a book's is large.
    */
-  async resolve(refs: CitationRef[]): Promise<Map<string, SourceText & { itemId: string }>> {
-    const out = new Map<string, SourceText & { itemId: string }>();
-    for (const ref of refs) {
-      if (ref.type === "item") {
-        const row = await this.db
-          .prepare(
-            `SELECT i.id, i.title, i.url,
-               (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL) AS summary,
-               (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'key_points' AND r.deleted_at IS NULL) AS points,
-               (SELECT blocks FROM contents c WHERE c.item_id = i.id AND c.deleted_at IS NULL) AS blocks
-             FROM items i WHERE i.user_id = ? AND i.id = ? AND i.deleted_at IS NULL`,
-          )
-          .bind(this.userId, ref.id)
-          .first<{
+  async resolve(refs: CitationRef[]): Promise<Map<string, CitedSource>> {
+    const out = new Map<string, CitedSource>();
+    const ids = (type: CitationRef["type"]) => [
+      ...new Set(refs.filter((r) => r.type === type).map((r) => r.id)),
+    ];
+    const items = ids("item");
+    const highlights = ids("highlight");
+    const notes = ids("note");
+    // An item's own id may be cited from another member's page: every statement asks for the
+    // member's own rows, and what is not theirs is not found.
+    const found = new Map<
+      string,
+      { title: string | null; url: string; known: string; about: string[]; text: string[] }
+    >();
+    const jobs: Promise<void>[] = [];
+    if (items.length)
+      jobs.push(
+        (async () => {
+          const [rows, quotes] = await this.db.batch<Record<string, unknown>>([
+            this.db
+              .prepare(
+                `SELECT i.id, i.title, i.url, i.published_on, i.created_at,
+                   (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL) AS summary,
+                   (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'key_points' AND r.deleted_at IS NULL) AS points
+                 FROM json_each(?) j CROSS JOIN items i ON i.id = j.value
+                 WHERE i.user_id = ? AND i.deleted_at IS NULL`,
+              )
+              .bind(JSON.stringify(items), this.userId),
+            this.db
+              .prepare(
+                `SELECT h.item_id, h.quote FROM json_each(?) j CROSS JOIN highlights h ON h.item_id = j.value
+                 WHERE h.user_id = ? AND h.deleted_at IS NULL`,
+              )
+              .bind(JSON.stringify(items), this.userId),
+          ]);
+          for (const row of (rows?.results ?? []) as unknown as {
             id: string;
             title: string | null;
             url: string;
+            published_on: string | null;
+            created_at: number;
             summary: string | null;
             points: string | null;
-            blocks: string | null;
-          }>();
-        if (!row) continue;
-        const parts = [row.title ?? "", row.url];
-        if (row.summary) parts.push(JSON.parse(row.summary) as string);
-        if (row.points) parts.push(...(JSON.parse(row.points) as string[]));
-        if (row.blocks) parts.push(describedText(JSON.parse(row.blocks) as Block[]));
-        const { results: quotes } = await this.db
-          .prepare(
-            "SELECT quote FROM highlights WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
-          )
-          .bind(this.userId, ref.id)
-          .all<{ quote: string }>();
-        parts.push(...quotes.map((q) => q.quote));
-        out.set(refKey(ref), { ref, text: parts.join("\n"), itemId: row.id });
-      } else if (ref.type === "highlight") {
-        const row = await this.db
-          .prepare(
-            `SELECT h.quote, h.item_id, h.kind, h.description FROM highlights h JOIN items i ON i.id = h.item_id
-             WHERE h.user_id = ? AND h.id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL`,
-          )
-          .bind(this.userId, ref.id)
-          .first<{ quote: string; item_id: string; kind: string; description: string | null }>();
-        if (row)
-          out.set(refKey(ref), {
-            ref,
-            // A capture's quotes may come from the text with it or from its description.
-            text: [row.quote, row.description].filter(Boolean).join("\n"),
-            itemId: row.item_id,
-            capture: row.kind !== "text",
-          });
-      } else {
-        const row = await this.db
-          .prepare(
-            `SELECT n.body, n.item_id FROM notes n JOIN items i ON i.id = n.item_id
-             WHERE n.user_id = ? AND n.id = ? AND n.deleted_at IS NULL AND i.deleted_at IS NULL
-               AND n.target_type IN ('item', 'highlight')`,
-          )
-          .bind(this.userId, ref.id)
-          .first<{ body: string; item_id: string }>();
-        if (row) out.set(refKey(ref), { ref, text: row.body, itemId: row.item_id });
-      }
-    }
+          }[])
+            found.set(row.id, {
+              title: row.title,
+              url: row.url,
+              known: `${row.title ?? ""}\n${daysKnown(row.published_on, row.created_at)}`,
+              about: [
+                ...(row.summary ? [JSON.parse(row.summary) as string] : []),
+                ...(row.points ? (JSON.parse(row.points) as string[]) : []),
+              ],
+              text: [],
+            });
+          for (const row of (quotes?.results ?? []) as unknown as {
+            item_id: string;
+            quote: string;
+          }[])
+            found.get(row.item_id)?.text.push(row.quote);
+          for (let i = 0; i < items.length; i += TEXTS_AT_ONCE) {
+            const { results } = await this.db
+              .prepare(
+                `SELECT c.item_id, c.blocks FROM json_each(?) j CROSS JOIN contents c ON c.item_id = j.value
+                 WHERE c.user_id = ? AND c.deleted_at IS NULL`,
+              )
+              .bind(JSON.stringify(items.slice(i, i + TEXTS_AT_ONCE)), this.userId)
+              .all<{ item_id: string; blocks: string }>();
+            for (const row of results) {
+              const item = found.get(row.item_id);
+              if (!item) continue;
+              const blocks = JSON.parse(row.blocks) as Block[];
+              item.text.unshift(contentText(blocks));
+              // What a model wrote of its pictures is about the source, and not its words.
+              item.about.push(...picturesDescribed(blocks));
+            }
+          }
+          for (const [id, item] of found) {
+            const ref = { type: "item" as const, id };
+            out.set(refKey(ref), {
+              ref,
+              text: [item.title ?? "", item.url, ...item.text].join("\n"),
+              about: item.about.join("\n"),
+              known: item.known,
+              itemId: id,
+            });
+          }
+        })(),
+      );
+    if (highlights.length)
+      jobs.push(
+        (async () => {
+          const { results } = await this.db
+            .prepare(
+              `SELECT h.id, h.quote, h.item_id, h.kind, h.description, i.title, i.published_on, i.created_at
+               FROM json_each(?) j CROSS JOIN highlights h ON h.id = j.value JOIN items i ON i.id = h.item_id
+               WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL`,
+            )
+            .bind(JSON.stringify(highlights), this.userId)
+            .all<{
+              id: string;
+              quote: string;
+              item_id: string;
+              kind: string;
+              description: string | null;
+              title: string | null;
+              published_on: string | null;
+              created_at: number;
+            }>();
+          for (const row of results) {
+            const ref = { type: "highlight" as const, id: row.id };
+            out.set(refKey(ref), {
+              ref,
+              // A capture's quotes may come from the text with it or from its description.
+              text: [row.quote, row.description].filter(Boolean).join("\n"),
+              known: `${row.title ?? ""}\n${daysKnown(row.published_on, row.created_at)}`,
+              itemId: row.item_id,
+              capture: row.kind !== "text",
+            });
+          }
+        })(),
+      );
+    if (notes.length)
+      jobs.push(
+        (async () => {
+          const { results } = await this.db
+            .prepare(
+              `SELECT n.id, n.body, n.item_id, n.created_at, i.title, i.published_on
+               FROM json_each(?) j CROSS JOIN notes n ON n.id = j.value JOIN items i ON i.id = n.item_id
+               WHERE n.user_id = ? AND n.deleted_at IS NULL AND i.deleted_at IS NULL
+                 AND n.target_type IN ('item', 'highlight')`,
+            )
+            .bind(JSON.stringify(notes), this.userId)
+            .all<{
+              id: string;
+              body: string;
+              item_id: string;
+              created_at: number;
+              title: string | null;
+              published_on: string | null;
+            }>();
+          for (const row of results) {
+            const ref = { type: "note" as const, id: row.id };
+            out.set(refKey(ref), {
+              ref,
+              text: row.body,
+              known: `${row.title ?? ""}\n${daysKnown(row.published_on, row.created_at)}`,
+              itemId: row.item_id,
+            });
+          }
+        })(),
+      );
+    await Promise.all(jobs);
     return out;
   }
+}
+
+/** Texts of items read at once by `resolve`. */
+const TEXTS_AT_ONCE = 10;
+
+/** The days a page may date a claim of a source by (decision 327), as figures it gives. */
+const daysKnown = (published: string | null, saved: number) =>
+  `${published ?? ""} ${new Date(saved).toISOString().slice(0, 10)}`;
+
+/** What a model wrote of a text's pictures (decision 1065), wherever they are in it. */
+function picturesDescribed(blocks: Block[]): string[] {
+  return blocks.flatMap((block) =>
+    block.type === "image"
+      ? (block.description ?? [])
+      : block.type === "quote"
+        ? picturesDescribed(block.blocks)
+        : block.type === "list"
+          ? block.items.flatMap(picturesDescribed)
+          : [],
+  );
 }
 
 function cursorParts(cursor: string): [number, string] {

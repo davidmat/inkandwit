@@ -10,7 +10,10 @@ import type { Library } from "./isolation-seed";
  * Which of Alice's things a route's parameters name, by the start of its path. A new route with a
  * parameter needs a line here, and Alice a thing of that kind in `seed`.
  */
-export const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">][] = [
+export const OWNED: [
+  prefix: string,
+  params: Record<string, keyof Library | "literal" | "first">,
+][] = [
   ["/items/{id}/assets/{name}", { id: "item", name: "literal" }],
   ["/collections/{id}/items/{itemId}", { id: "collection", itemId: "item" }],
   ["/webmcp/items/{id}", { id: "item" }],
@@ -22,6 +25,7 @@ export const OWNED: [prefix: string, params: Record<string, keyof Library | "lit
   ["/collections/{id}", { id: "collection" }],
   ["/links/{id}", { id: "link" }],
   ["/topics/{id}", { id: "topic" }],
+  ["/pages/{id}/revisions/{revision}", { id: "page", revision: "first" }],
   ["/pages/{id}", { id: "page" }],
   ["/comments/{id}", { id: "comment" }],
   ["/sources/{id}", { id: "source" }],
@@ -46,6 +50,7 @@ export function pathFor(o: Operation, library: Library): string | null {
   return o.path.replace(/\{(\w+)\}/g, (_all, name: string) => {
     const kind = owned[1][name];
     if (!kind) throw new Error(`${o.path}: OWNED has no "${name}"`);
+    if (kind === "first") return "1";
     return kind === "literal" ? "picture.png" : library[kind];
   });
 }

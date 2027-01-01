@@ -2364,6 +2364,14 @@
           "reopened"
         ]
       },
+      "CommentWaits": {
+        "type": "string",
+        "enum": [
+          "answering",
+          "resting",
+          "again"
+        ]
+      },
       "ConfirmEmail": {
         "type": "object",
         "properties": {
@@ -6213,6 +6221,20 @@
               "$ref": "#/components/schemas/PageCitation"
             }
           },
+          "doubts": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PageDoubt"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "links": {
             "type": "array",
             "items": {
@@ -6282,6 +6304,7 @@
           "updatedAt",
           "body",
           "citations",
+          "doubts",
           "links",
           "notes",
           "comments",
@@ -6382,6 +6405,33 @@
                 "type": "null"
               }
             ]
+          },
+          "passages": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "quote": {
+                      "type": "string"
+                    },
+                    "verbatim": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "quote",
+                    "verbatim"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -6392,7 +6442,8 @@
           "quote",
           "shelf",
           "asOf",
-          "capture"
+          "capture",
+          "passages"
         ],
         "additionalProperties": false
       },
@@ -6471,6 +6522,17 @@
           "state": {
             "$ref": "#/components/schemas/CommentState"
           },
+          "waits": {
+            "default": null,
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentWaits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "messages": {
             "type": "array",
             "items": {
@@ -6502,12 +6564,37 @@
           "author",
           "origin",
           "state",
+          "waits",
           "messages",
           "moves",
           "createdAt",
           "updatedAt"
         ],
         "additionalProperties": false
+      },
+      "PageDoubt": {
+        "type": "object",
+        "properties": {
+          "sentence": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/PageDoubtWhy"
+          }
+        },
+        "required": [
+          "sentence",
+          "why"
+        ],
+        "additionalProperties": false
+      },
+      "PageDoubtWhy": {
+        "type": "string",
+        "enum": [
+          "figure",
+          "name",
+          "wording"
+        ]
       },
       "PageKind": {
         "type": "object",
@@ -6656,6 +6743,10 @@
           },
           "topic": {
             "type": "string"
+          },
+          "doubted": {
+            "type": "string",
+            "const": "1"
           },
           "limit": {
             "default": 50,
@@ -6825,6 +6916,88 @@
           "revision",
           "unreadOnly",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "PageVersion": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cause": {
+            "$ref": "#/components/schemas/PageRevisionCause"
+          },
+          "activityId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "pageId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "withheld": {
+            "type": "boolean"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageCitation"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "cause",
+          "activityId",
+          "reason",
+          "createdAt",
+          "pageId",
+          "title",
+          "summary",
+          "body",
+          "withheld",
+          "citations",
+          "added",
+          "removed",
+          "current"
         ],
         "additionalProperties": false
       },
@@ -12783,6 +12956,15 @@
             }
           },
           {
+            "name": "doubted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -12838,6 +13020,108 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pages/{id}/revisions/{revision}": {
+      "get": {
+        "operationId": "pageVersion",
+        "summary": "One kept version of a page: what it said, and what it changed",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pages/{id}/revisions/{revision}/restore": {
+      "post": {
+        "operationId": "restorePageVersion",
+        "summary": "Makes a page say again what one of its versions said, as a version of its own",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
             "in": "path",
             "required": true,
             "schema": {

@@ -1172,6 +1172,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One kept version of a page: what it said, and what it changed */
+        get: operations["pageVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/{id}/revisions/{revision}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a page say again what one of its versions said, as a version of its own */
+        post: operations["restorePageVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages/{id}/opened": {
         parameters: {
             query?: never;
@@ -2906,6 +2940,8 @@ export interface components {
         };
         /** @enum {string} */
         CommentState: "open" | "answered" | "reopened";
+        /** @enum {string} */
+        CommentWaits: "answering" | "resting" | "again";
         ConfirmEmail: {
             token: string;
         };
@@ -3728,6 +3764,8 @@ export interface components {
             updatedAt: number;
             body: string;
             citations: components["schemas"]["PageCitation"][];
+            /** @default null */
+            doubts: components["schemas"]["PageDoubt"][] | null;
             links: components["schemas"]["PageLink"][];
             notes: components["schemas"]["Note"][];
             comments: components["schemas"]["PageComment"][];
@@ -3753,6 +3791,11 @@ export interface components {
                 hasMedia: boolean;
                 description: string | null;
             } | null;
+            /** @default [] */
+            passages: ({
+                quote: string;
+                verbatim: boolean;
+            } | null)[];
         };
         PageComment: {
             id: string;
@@ -3767,11 +3810,19 @@ export interface components {
             author: "owner" | "assistant";
             origin: components["schemas"]["ActivityOrigin"] | null;
             state: components["schemas"]["CommentState"];
+            /** @default null */
+            waits: components["schemas"]["CommentWaits"] | null;
             messages: components["schemas"]["CommentMessage"][];
             moves: components["schemas"]["CommentMove"][];
             createdAt: number;
             updatedAt: number;
         };
+        PageDoubt: {
+            sentence: string;
+            why: components["schemas"]["PageDoubtWhy"];
+        };
+        /** @enum {string} */
+        PageDoubtWhy: "figure" | "name" | "wording";
         PageKind: {
             id: string;
             key: string;
@@ -3807,6 +3858,8 @@ export interface components {
         PageListQuery: {
             kind?: string;
             topic?: string;
+            /** @constant */
+            doubted?: "1";
             /** @default 50 */
             limit: number;
             before?: string;
@@ -3844,6 +3897,23 @@ export interface components {
             revision: number;
             unreadOnly: boolean;
             updatedAt: number;
+        };
+        PageVersion: {
+            revision: number;
+            cause: components["schemas"]["PageRevisionCause"];
+            activityId: string | null;
+            /** @default null */
+            reason: string | null;
+            createdAt: number;
+            pageId: string;
+            title: string;
+            summary: string;
+            body: string;
+            withheld: boolean;
+            citations: components["schemas"]["PageCitation"][];
+            added: string[];
+            removed: string[];
+            current: boolean;
         };
         Passkey: {
             id: string;
@@ -6932,6 +7002,7 @@ export interface operations {
             query?: {
                 kind?: string;
                 topic?: string;
+                doubted?: "1";
                 limit?: number;
                 before?: string;
             };
@@ -6967,6 +7038,70 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageVersion"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restorePageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
             };
             cookie?: never;
         };

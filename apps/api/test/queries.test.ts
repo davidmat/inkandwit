@@ -257,8 +257,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
     "parent",
   "collections.ts: EXISTS (SELECT 1 FROM collection_items WHERE id = ?) #9ca0b634": "part",
-  "encyclopedia/actions.ts: SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ? #35f4d11d":
-    "parent",
   "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND deleted_at IS NULL AND (source_page_id = #4654a368":
     "part",
   "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND source_page_id = ? AND target_page_id =  #ab4d62be":

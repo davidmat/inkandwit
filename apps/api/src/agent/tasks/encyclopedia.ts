@@ -2,6 +2,7 @@
  * The Librarian's runs on the Encyclopedia: writing pages from new material, their upkeep, and
  * the answer to a comment (decisions 214 to 216).
  */
+import { modelsFor } from "../../ai";
 import { Comments } from "../../encyclopedia/comments";
 import { compilePrompt, planCompile, planUpkeep, upkeepPrompt } from "../../encyclopedia/compile";
 import { Encyclopedia } from "../../encyclopedia/pages";
@@ -32,7 +33,8 @@ export async function compile(host: TaskHost, operationId: string): Promise<RunR
     await givePendingBack(env.DB, userId, interrupted.ids, interrupted.at, { count: false });
     host.kv.delete(TAKING);
   }
-  const plan = await planCompile(env.DB, userId, env.VECTORS);
+  const { minSimilarity } = await modelsFor(env, userId);
+  const plan = await planCompile(env.DB, userId, env.VECTORS, minSimilarity);
   if (!plan.items.length && !plan.rewrite.length) {
     await takePending(env.DB, userId, plan.pendingIds);
     return { runId: "", status: "done", reason: "nothing new to take in" };
@@ -109,8 +111,11 @@ export async function answerComment(
   const comment = await comments.get(commentId);
   if (!comment || comment.state === "answered")
     return { runId: "", status: "skipped", reason: "nothing to answer" };
-  if (!(await host.admits("comment")))
+  if (!(await host.admits("comment"))) {
+    await comments.rested(commentId);
     return { runId: "", status: "skipped", reason: "fair use: the Librarian is resting" };
+  }
+  await comments.tried(commentId);
   const page = await new Encyclopedia(env.DB, userId).row(comment.pageId);
   if (!page) return { runId: "", status: "skipped", reason: "the page is gone" };
   const thread = comment.messages

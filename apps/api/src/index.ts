@@ -61,6 +61,7 @@ import {
   type Page,
   type PageKindList,
   PageListQuery,
+  type PageVersion,
   type PitchList,
   PlaceUpdate,
   ProgressUpdate,
@@ -129,10 +130,12 @@ import {
   titleFromName,
   uploadMediaType,
 } from "./documents";
+import { EncyclopediaActions } from "./encyclopedia/actions";
 import { saveAnswerPage } from "./encyclopedia/answers";
 import { askAboutComment } from "./encyclopedia/ask";
 import { Comments } from "./encyclopedia/comments";
 import { syncTopicPages } from "./encyclopedia/compile";
+import { embedPage } from "./encyclopedia/embed";
 import { deleteItem, restoreItem } from "./encyclopedia/items";
 import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
@@ -1166,6 +1169,32 @@ api.get("/pages", async (c) => {
 
 api.get("/pages/:id", async (c) => {
   const page = await new Encyclopedia(c.env.DB, c.var.userId).get(c.req.param("id"));
+  return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
+});
+
+/** One kept version of a page: what it said, and what it changed. */
+api.get("/pages/:id/revisions/:revision", async (c) => {
+  const version = await new Encyclopedia(c.env.DB, c.var.userId).version(
+    c.req.param("id"),
+    Number(c.req.param("revision")),
+  );
+  return version ? c.json(version satisfies PageVersion) : c.json({ error: "not found" }, 404);
+});
+
+/** The owner puts a page back to what a version of it said. */
+api.post("/pages/:id/revisions/:revision/restore", async (c) => {
+  const id = c.req.param("id");
+  const result = await new EncyclopediaActions(c.env.DB, c.var.userId, null, {
+    role: "owner",
+    origin: null,
+  }).putBack(id, Number(c.req.param("revision")));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if ("error" in result) return c.json({ error: result.error }, 409);
+  // The page is changed by now; only meaning-based search would miss this.
+  await embedPage(c.env, c.var.userId, id).catch((error) =>
+    console.error("embedding a page put back failed", id, error),
+  );
+  const page = await new Encyclopedia(c.env.DB, c.var.userId).get(id);
   return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
 });
 

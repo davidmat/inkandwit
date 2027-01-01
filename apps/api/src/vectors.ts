@@ -64,6 +64,25 @@ export async function queryVectors(
   });
 }
 
+/**
+ * The pages nearest in meaning to an item, best first: with the vector the item already has, so no
+ * model is asked. None while it has no vector yet.
+ */
+export async function pagesNear(
+  index: VectorizeIndex,
+  userId: string,
+  itemId: string,
+  minSimilarity: number,
+): Promise<string[]> {
+  const [vector] = await index.getByIds([vectorId("item", itemId)]);
+  // A member's vectors are their namespace: an id is never enough to read one.
+  if (!vector || (vector.namespace ?? "") !== userId) return [];
+  const near = await queryVectors(index, userId, [...vector.values], 100);
+  return near
+    .filter((m) => (m.kind === "page" || m.kind === "concept_page") && m.score >= minSimilarity)
+    .map((m) => m.id);
+}
+
 /** The text a page is embedded from: its title, summary and the start of its body, without marks. */
 export function pageEmbeddingText(page: { title: string; summary: string; body: string }): string {
   return `${page.title}\n${page.summary}\n${page.body.replace(/\[(?:item|highlight|note):[A-Za-z0-9-]+\]/g, "").slice(0, 4_000)}`;

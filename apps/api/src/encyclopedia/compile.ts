@@ -7,12 +7,13 @@
  */
 import type { CitationAsOf, Shelf } from "@library/schema";
 import { changeRow } from "../changes";
+import { reembedding } from "../reembed";
 import { ftsQuery, unindexStatement } from "../search";
 import { newId } from "../util";
-import { deleteVectors } from "../vectors";
+import { deleteVectors, pagesNear } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
 import { Encyclopedia, evidenceWeight, type PageRow, pageColumns } from "./pages";
-import { sections } from "./text";
+import { citationsIn, type Doubt, doubtsIn, doubtsOf, openDoubts, sections } from "./text";
 
 /** Items with new material one compile run takes in. */
 export const ITEMS_PER_COMPILE = 6;
@@ -35,6 +36,10 @@ export interface Evidence {
   weight: number;
   label: string;
   text: string;
+  /** The pages whose current revision cites it (decision 1833). None: it is on no page yet. */
+  pages: string[];
+  /** It is a note whose words changed after those pages were written. */
+  changed?: true;
 }
 
 export interface CompileItem {
@@ -44,6 +49,8 @@ export interface CompileItem {
   progress: string;
   /** When what it says was true (decision 327). */
   asOf: CitationAsOf | null;
+  /** Why it is here: the reason of its mark. */
+  reason: string;
   topics: string[];
   sourcePageId: string | null;
   evidence: Evidence[];
@@ -155,20 +162,52 @@ const CAPTURE_LABEL: Record<string, string> = {
   video_moment: "a moment in the video",
 };
 
-/** The evidence one item offers, strongest first: highlights and notes, then its key points. */
+/** Citations of one item read at once: what a page cites of it, and when that was written. */
+const CITED_PER_ITEM = 400;
+
+/**
+ * The evidence one item offers: what is on no page yet first, then the strongest first
+ * (highlights and notes, then its key points). Only so many highlights fit, so the ones no page
+ * cites take the places before the ones a page does: an early highlight of a long book gets its
+ * turn once the newer ones are written about (decision 1833).
+ */
 async function itemEvidence(
   db: D1Database,
   userId: string,
   item: { id: string; shelf: Shelf; progress: string },
-): Promise<Evidence[]> {
+): Promise<{ evidence: Evidence[]; cited: boolean }> {
+  const { results: citing } = await db
+    .prepare(
+      `SELECT c.target_type, c.target_id, c.page_id, c.created_at FROM page_citations c
+       JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
+       WHERE c.user_id = ? AND c.item_id = ? AND p.deleted_at IS NULL AND p.status = 'active'
+         AND p.kind <> 'source' LIMIT ?`,
+    )
+    .bind(userId, item.id, CITED_PER_ITEM)
+    .all<{ target_type: string; target_id: string; page_id: string; created_at: number }>();
+  const on = new Map<string, { pages: string[]; since: number }>();
+  for (const c of citing) {
+    const key = `${c.target_type}:${c.target_id}`;
+    const at = on.get(key);
+    on.set(key, {
+      pages: [...new Set([...(at?.pages ?? []), c.page_id])],
+      since: Math.min(at?.since ?? Number.POSITIVE_INFINITY, c.created_at),
+    });
+  }
+  const placed = (ref: string) => ({ ref, pages: on.get(ref)?.pages ?? [] });
+  const reworded = (ref: string, updatedAt: number) =>
+    updatedAt > (on.get(ref)?.since ?? Number.POSITIVE_INFINITY) ? { changed: true as const } : {};
+  const citedOf = (type: string) =>
+    JSON.stringify(citing.filter((c) => c.target_type === type).map((c) => c.target_id));
   const [highlights, notes, points] = await Promise.all([
     db
       .prepare(
-        `SELECT h.id, h.kind, h.quote, h.description, n.id AS note_id, n.body AS note FROM highlights h
+        `SELECT h.id, h.kind, h.quote, h.description, n.id AS note_id, n.body AS note, n.updated_at AS note_at FROM highlights h
          LEFT JOIN notes n ON n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
-         WHERE h.user_id = ? AND h.item_id = ? AND h.deleted_at IS NULL ORDER BY h.created_at DESC LIMIT ?`,
+         WHERE h.user_id = ? AND h.item_id = ? AND h.deleted_at IS NULL
+         ORDER BY h.id IN (SELECT value FROM json_each(?)), h.created_at DESC LIMIT ?`,
       )
-      .bind(userId, item.id, HIGHLIGHTS_PER_ITEM)
+      .bind(userId, item.id, citedOf("highlight"), HIGHLIGHTS_PER_ITEM)
       .all<{
         id: string;
         kind: string;
@@ -176,14 +215,15 @@ async function itemEvidence(
         description: string | null;
         note_id: string | null;
         note: string | null;
+        note_at: number | null;
       }>(),
     db
       .prepare(
-        `SELECT id, body FROM notes WHERE user_id = ? AND item_id = ? AND target_type = 'item' AND deleted_at IS NULL
-         ORDER BY created_at DESC LIMIT ?`,
+        `SELECT id, body, updated_at FROM notes WHERE user_id = ? AND item_id = ? AND target_type = 'item' AND deleted_at IS NULL
+         ORDER BY id IN (SELECT value FROM json_each(?)), created_at DESC LIMIT ?`,
       )
-      .bind(userId, item.id, NOTES_PER_ITEM)
-      .all<{ id: string; body: string }>(),
+      .bind(userId, item.id, citedOf("note"), NOTES_PER_ITEM)
+      .all<{ id: string; body: string; updated_at: number }>(),
     db
       .prepare(
         `SELECT (SELECT data FROM renditions r WHERE r.item_id = ? AND r.kind = 'key_points' AND r.deleted_at IS NULL) AS points,
@@ -196,7 +236,7 @@ async function itemEvidence(
   for (const h of highlights.results) {
     const captured = h.kind !== "text";
     evidence.push({
-      ref: `highlight:${h.id}`,
+      ...placed(`highlight:${h.id}`),
       weight: evidenceWeight("highlight", item),
       // A capture can be shown on a page as a figure (decision 281).
       label: captured
@@ -214,7 +254,8 @@ async function itemEvidence(
     });
     if (h.note_id && h.note)
       evidence.push({
-        ref: `note:${h.note_id}`,
+        ...placed(`note:${h.note_id}`),
+        ...reworded(`note:${h.note_id}`, h.note_at ?? 0),
         weight: evidenceWeight("note", item),
         label: "the owner's note on that highlight",
         text: h.note.slice(0, 800),
@@ -222,7 +263,8 @@ async function itemEvidence(
   }
   for (const n of notes.results)
     evidence.push({
-      ref: `note:${n.id}`,
+      ...placed(`note:${n.id}`),
+      ...reworded(`note:${n.id}`, n.updated_at),
       weight: evidenceWeight("note", item),
       label: "the owner's note on the item",
       text: n.body.slice(0, 800),
@@ -231,13 +273,23 @@ async function itemEvidence(
   const summary = points?.summary ? (JSON.parse(points.summary) as string) : null;
   if (keyPoints.length || summary)
     evidence.push({
-      ref: `item:${item.id}`,
+      ...placed(`item:${item.id}`),
       weight: evidenceWeight("item", item),
       label: `the item's key points (${weightLabel(item)})`,
       text: [summary, ...keyPoints.map((p) => `- ${p}`)].filter(Boolean).join("\n").slice(0, 1600),
     });
-  return evidence.sort((a, b) => b.weight - a.weight);
+  const waits = (e: Evidence) => (e.changed || !e.pages.length ? 1 : 0);
+  return {
+    evidence: evidence.sort((a, b) => waits(b) - waits(a) || b.weight - a.weight),
+    // Its key points count as taken in once any page cites anything of it.
+    cited:
+      citing.length > 0 &&
+      evidence.every((e) => !e.changed && (e.pages.length > 0 || e.ref.startsWith("item:"))),
+  };
 }
+
+/** Marks that bring no new words: the item went to another shelf, or was read. */
+const ONLY_MOVED = /^(?:moved to |marked as read)/;
 
 function weightLabel(item: { shelf: Shelf; progress: string }): string {
   if (item.shelf === "done") return "read: full weight";
@@ -255,7 +307,11 @@ export async function planCompile(
   db: D1Database,
   userId: string,
   vectors?: VectorizeIndex,
+  /** How near in meaning a page must be to be shown (`Models.minSimilarity`). */
+  minSimilarity = 0.5,
 ): Promise<CompilePlan> {
+  // Old and new vectors cannot be compared while the library is embedded again.
+  const meaning = vectors && !(await reembedding(db, userId)) ? vectors : undefined;
   await syncTopicPages(db, userId, vectors);
   type Mark = { id: string; target_type: "item" | "page"; target_id: string; reason: string };
   // House-style marks (decision 563) all date from one migration, so they would sort ahead of
@@ -306,7 +362,7 @@ export async function planCompile(
         created_at: number;
       }>();
     if (!item) continue;
-    const [evidence, topics, source] = await Promise.all([
+    const [{ evidence, cited }, topics, source] = await Promise.all([
       itemEvidence(db, userId, item),
       db
         .prepare(
@@ -318,13 +374,16 @@ export async function planCompile(
         .all<{ name: string; page_id: string | null }>(),
       pages.sourcePageOf(item.id),
     ]);
-    if (!evidence.length) continue;
+    // A shelf or a reading state changes what a source weighs, which is read where it is shown, and
+    // not what it says: with every piece of it on a page, the mark is taken and nothing is asked.
+    if (!evidence.length || (cited && ONLY_MOVED.test(mark.reason))) continue;
     items.push({
       id: item.id,
       title: item.title,
       shelf: item.shelf,
       progress: item.progress,
       asOf: asOfOf({ publishedOn: item.published_on, savedAt: item.created_at }),
+      reason: mark.reason,
       topics: topics.results.map((t) => t.name),
       sourcePageId: source?.id ?? null,
       evidence,
@@ -333,7 +392,15 @@ export async function planCompile(
     candidates.push(
       ...topics.results.map((t) => t.page_id).filter((id): id is string => Boolean(id)),
     );
-    candidates.push(...(await keywordPages(db, userId, item.title, PAGES_PER_ITEM)));
+    const [byWords, byMeaning] = await Promise.all([
+      keywordPages(db, userId, item.title, PAGES_PER_ITEM),
+      meaning
+        ? nearPages(db, userId, meaning, item.id, minSimilarity, PAGES_PER_ITEM)
+        : Promise.resolve([]),
+    ]);
+    // One of each in turn, so that neither takes the other's places.
+    for (let i = 0; i < PAGES_PER_ITEM; i++)
+      candidates.push(...[byMeaning[i], byWords[i]].filter((id): id is string => Boolean(id)));
   }
   const seen = new Set<string>();
   const chosen: PageRow[] = [];
@@ -381,12 +448,41 @@ async function keywordPages(
   return results.map((r) => r.target_id);
 }
 
+/**
+ * Pages (not source pages) nearest in meaning to an item (decision 1834): a title that is a
+ * metaphor, or in another language than the page, shares no word with it. Best effort: the plan
+ * stands without them.
+ */
+async function nearPages(
+  db: D1Database,
+  userId: string,
+  vectors: VectorizeIndex,
+  itemId: string,
+  minSimilarity: number,
+  limit: number,
+): Promise<string[]> {
+  const near = await pagesNear(vectors, userId, itemId, minSimilarity).catch((error) => {
+    console.error("looking for pages near an item failed", error);
+    return [];
+  });
+  if (!near.length) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT p.id FROM json_each(?) j CROSS JOIN pages p ON p.id = j.value
+       WHERE p.user_id = ? AND p.kind <> 'source' AND p.status = 'active' AND p.deleted_at IS NULL
+       ORDER BY j.key LIMIT ?`,
+    )
+    .bind(JSON.stringify(near), userId, limit)
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
 /** A page as a compile or upkeep run is first shown it: an outline, not its body. */
 export function outline(page: PageRow, extra = ""): string {
   const heads = sections(page.body)
-    .map((s) => s.heading)
-    .filter(Boolean);
-  return `- [page:${page.id}] ${page.kind} “${page.title}”${page.summary ? `: ${page.summary}` : ""} (revision ${page.revision}, ${page.body.length} characters${heads.length ? `; sections: ${heads.join(" | ")}` : page.body ? "" : "; no body yet"})${extra}`;
+    .filter((s) => s.heading)
+    .map((s) => `${s.heading} (${s.text.length})`);
+  return `- [page:${page.id}] ${page.kind} “${page.title}”: ${page.summary || "no summary yet, give it one"} (revision ${page.revision}, ${page.body.length} characters${heads.length ? `; sections: ${heads.join(" | ")}` : page.body ? "" : "; no body yet"})${extra}`;
 }
 
 /** The prompt of a compile run. */
@@ -409,14 +505,24 @@ const REWRITE_REASONS: Record<string, string> = {
   default: "its body predates citations per sentence",
 };
 
+/** Where a piece of evidence stands: on no page yet, or on which. */
+function standing(e: Evidence): string {
+  const on = e.pages
+    .slice(0, 3)
+    .map((id) => `[page:${id}]`)
+    .join(", ");
+  if (!on) return "NEW";
+  return e.changed ? `CHANGED since it was cited on ${on}` : `already cited on ${on}`;
+}
+
 export function compilePrompt(plan: CompilePlan): string {
   const material = plan.items
     .map(
       (item) =>
-        `[item:${item.id}] “${item.title}” (${weightLabel(item)}${item.asOf && item.asOf.basis !== "saved" ? `; ${asOfLabel(item.asOf)}` : ""}${item.topics.length ? `; Topics: ${item.topics.join(", ")}` : ""})\n${item.evidence
+        `[item:${item.id}] “${item.title}” (${item.reason}; ${weightLabel(item)}${item.asOf && item.asOf.basis !== "saved" ? `; ${asOfLabel(item.asOf)}` : ""}${item.topics.length ? `; Topics: ${item.topics.join(", ")}` : ""})\n${item.evidence
           .map(
             (e) =>
-              `  - [${e.ref}] ${e.label}, weight ${e.weight}: ${e.text.replace(/\n/g, "\n    ")}`,
+              `  - [${e.ref}] ${standing(e)}; ${e.label}, weight ${e.weight}: ${e.text.replace(/\n/g, "\n    ")}`,
           )
           .join("\n")}`,
     )
@@ -433,15 +539,17 @@ export function compilePrompt(plan: CompilePlan): string {
     .join("\n");
   return `Compile the Encyclopedia: take in new material.
 
-New material, strongest evidence first:
+New material: what is on no page yet first, then the strongest evidence first. After each title stands why it is here:
 ${material || "(none: only the pages below need attention)"}
 
-Pages this material touches (read a page with read_page before you change it):
+Pages this material touches, each section with its length:
 ${pageLines || "(none yet)"}
 
 Work like this:
+- Write about what is NEW. What is already cited is there so you can tell what the pages say; leave it alone unless the new material changes it. For a note that CHANGED, rewrite the sentences that cite it to what it says now. If nothing new belongs on a page, change nothing.
+- Before you change a section, read it with read_page and its heading as section: you get that section and the sources it cites. Without a section you get the lead and the list of sections; ask for the whole page (whole) only to split, merge or rewrite all of it.
 - Fold the material into the pages it bears on, rewriting only the sections it changes, with write_section. Leave every other page and section as it is.
-- Create a page (create_page) only when the material supports it: a concept, technology, organisation or person needs several sources about it, not one mention or an author's byline. File a new page under its Topic or parent pages (parents; several are fine) with part_of, and link makers with made_by.
+- Look first for a page on the same subject under another name among the pages above, and write there. Create a page (create_page) only when the material supports it: a concept, technology, organisation or person needs several sources about it, not one mention or an author's byline. File a new page under its Topic or parent pages (parents; several are fine) with part_of, and link makers with made_by.
 - Every sentence ends with the citation it rests on: [highlight:<id>], [note:<id>] or [item:<id>] from the material above or from pages you read. Write only what those sources say: nothing from your own knowledge and nothing from the web. Prefer highlights and notes, then items the owner has read, then Reference, then unread items, but never say which is which on the page: the page already shows its sources and whether they are read.
 - Write in English whatever the sources' language; quote word for word, in the original language.
 - Date a claim that can change (a version, price, count, what is "latest") from its source's day, if shown: "As of March 2025, ...". If sources from different times disagree, keep both with their days.
@@ -458,6 +566,8 @@ export interface UpkeepPlan {
     oversize: boolean;
     /** The days of its oldest and newest sources, when they are over a year apart. */
     dated: { oldest: string; newest: string } | null;
+    /** Sentences code found reason to check against their sources (decision 1832). */
+    doubts: Doubt[];
   })[];
 }
 
@@ -524,6 +634,7 @@ export async function planUpkeep(
     )
     .bind(userId, ...ids)
     .all<{ page_id: string; day: string | null }>();
+  const doubts = await doubtsToCheck(db, userId, [...chosen.values()]);
   await db.batch(
     ids.map((id) =>
       db
@@ -536,6 +647,7 @@ export async function planUpkeep(
       ...p,
       orphan: p.kind !== "topic" && !hasLinks.has(p.id),
       oversize: p.body.length > 0.9 * 12_000,
+      doubts: doubts.get(p.id) ?? [],
       dated: (() => {
         const range = spread(days.filter((d) => d.page_id === p.id).map((d) => d.day));
         return range && range.days > SPREAD_DAYS
@@ -546,18 +658,80 @@ export async function planUpkeep(
   };
 }
 
+/** Doubted sentences of one page handed to one upkeep run, and how much of each. */
+const DOUBTS_PER_PAGE = 5;
+const DOUBT_CHARS = 300;
+
+/**
+ * The sentences of these pages an upkeep run is handed to check (decision 1832). A revision written
+ * before sentences were checked is checked now. Each is handed over at most `LOOKS_PER_DOUBT`
+ * times: one that is left standing then has been held against its sources by a model, which knows
+ * more than the words the two share.
+ */
+async function doubtsToCheck(
+  db: D1Database,
+  userId: string,
+  pages: PageRow[],
+): Promise<Map<string, Doubt[]>> {
+  const { results } = await db
+    .prepare(
+      `SELECT r.id, r.page_id, r.doubts FROM json_each(?1) j CROSS JOIN pages p ON p.id = j.value
+       JOIN page_revisions r ON r.page_id = p.id AND r.revision = p.revision
+       WHERE p.user_id = ?2 AND r.user_id = ?2`,
+    )
+    .bind(JSON.stringify(pages.map((p) => p.id)), userId)
+    .all<{ id: string; page_id: string; doubts: string | null }>();
+  const reader = new Encyclopedia(db, userId);
+  const out = new Map<string, Doubt[]>();
+  const statements: D1PreparedStatement[] = [];
+  for (const row of results) {
+    const body = pages.find((p) => p.id === row.page_id)?.body ?? "";
+    const all =
+      row.doubts === null
+        ? doubtsIn(body, await reader.resolve(citationsIn(body)))
+        : doubtsOf(row.doubts);
+    const handed = openDoubts(all).slice(0, DOUBTS_PER_PAGE);
+    if (handed.length) out.set(row.page_id, handed);
+    if (!handed.length && row.doubts !== null) continue;
+    statements.push(
+      db
+        .prepare("UPDATE page_revisions SET doubts = ? WHERE user_id = ? AND id = ?")
+        .bind(
+          JSON.stringify(all.map((d) => (handed.includes(d) ? { ...d, looked: d.looked + 1 } : d))),
+          userId,
+          row.id,
+        ),
+    );
+  }
+  if (statements.length) await db.batch(statements);
+  return out;
+}
+
+const DOUBT_WORDS: Record<Doubt["why"], string> = {
+  figure: "a figure its sources do not give",
+  name: "a name its sources do not give",
+  wording: "little of it is in its sources",
+};
+
+const doubtLines = (doubts: Doubt[]) =>
+  doubts
+    .map((d) => `\n  - check (${DOUBT_WORDS[d.why]}): “${d.sentence.slice(0, DOUBT_CHARS)}”`)
+    .join("");
+
 export function upkeepPrompt(plan: UpkeepPlan, searches: number): string {
-  return `Encyclopedia upkeep. Check these pages (read each with read_page):
+  return `Encyclopedia upkeep. Check these pages (read each with read_page, whole):
 ${plan.pages
   .map((p) =>
     outline(
       p,
-      `${p.orphan ? " — orphan: no page links to it or from it" : ""}${p.oversize ? " — near the size limit: split it" : ""}${p.dated ? ` — its sources run from ${p.dated.oldest} to ${p.dated.newest}: check for claims a newer source supersedes` : ""}`,
+      `${p.orphan ? " — orphan: no page links to it or from it" : ""}${p.oversize ? " — near the size limit: split it" : ""}${p.dated ? ` — its sources run from ${p.dated.oldest} to ${p.dated.newest}: check for claims a newer source supersedes` : ""}${p.body && !p.summary.trim() ? " — no summary: write it one" : ""}${doubtLines(p.doubts)}`,
     ),
   )
   .join("\n")}
 
 Look for:
+- Sentences marked “check” above: hold each against the sources it cites, as read_page shows them (read_item for more of an item). Write it nearer to what they say, or cut it; leave it as it is only when a source really says it.
+- Pages without a summary: give one with write_section.
 - Writing that breaks the house style below: rewrite those sections with write_section.
 - Contradictions: pages or sources that disagree. Say so on the page (citing both sides) and post a contradiction card (post_card).
 - Stale claims: a claim from an older source that a newer source in the library supersedes. Each source in read_page shows its day. Revise the section to say what was true when ("As of 2023, ...; a 2025 source says ..."), citing both, rather than dropping the older one; date any claim that can change and has no date yet.

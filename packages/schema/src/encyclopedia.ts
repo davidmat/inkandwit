@@ -76,6 +76,13 @@ export const PageCitation = z.object({
       description: z.string().nullable(),
     })
     .nullable(),
+  /**
+   * For an item: for each place the body cites it, in order, the passage the sentence rests on
+   * (decision 1838), or null when none was found. `verbatim` says it stands so in the item's text,
+   * where a reader can be opened at it; otherwise it is one of the item's key points. Empty for a
+   * highlight or note, which is its own passage, and for a page written before this.
+   */
+  passages: z.array(z.object({ quote: z.string(), verbatim: z.boolean() }).nullable()).default([]),
 });
 export type PageCitation = z.infer<typeof PageCitation>;
 
@@ -148,6 +155,14 @@ export type CommentMark = z.infer<typeof CommentMark>;
 export const CommentState = z.enum(["open", "answered", "reopened"]);
 export type CommentState = z.infer<typeof CommentState>;
 
+/**
+ * Why a comment has no answer yet (decision 1836): the Librarian is writing it (`answering`), rests
+ * because of fair use and answers when it is back (`resting`), or did not manage at the last try
+ * and is asked again by itself (`again`).
+ */
+export const CommentWaits = z.enum(["answering", "resting", "again"]);
+export type CommentWaits = z.infer<typeof CommentWaits>;
+
 export const CommentMessage = z.object({
   id: z.string(),
   author: z.enum(["owner", "librarian", "assistant"]),
@@ -191,6 +206,8 @@ export const PageComment = z.object({
   author: z.enum(["owner", "assistant"]),
   origin: ActivityOrigin.nullable(),
   state: CommentState,
+  /** Null once it is answered. The default is for an answer kept from before the field was there. */
+  waits: CommentWaits.nullable().default(null),
   messages: z.array(CommentMessage),
   /** The moves the Librarian made on items for this comment, oldest first. */
   moves: z.array(CommentMove),
@@ -198,6 +215,18 @@ export const PageComment = z.object({
   updatedAt: z.number(),
 });
 export type PageComment = z.infer<typeof PageComment>;
+
+/** Why a sentence of a page is one to check: what of it its sources do not say. */
+export const PageDoubtWhy = z.enum(["figure", "name", "wording"]);
+export type PageDoubtWhy = z.infer<typeof PageDoubtWhy>;
+
+/** A sentence of a page to check against its sources (decision 1832). */
+export const PageDoubt = z.object({
+  /** As it stands in the body, its citations with it. */
+  sentence: z.string(),
+  why: PageDoubtWhy,
+});
+export type PageDoubt = z.infer<typeof PageDoubt>;
 
 /** Body of `GET /pages/:id`. */
 export const Page = PageSummary.extend({
@@ -207,6 +236,11 @@ export const Page = PageSummary.extend({
    */
   body: z.string(),
   citations: z.array(PageCitation),
+  /**
+   * The sentences code found reason to check, until the Librarian looked at them again; null while
+   * the page was not looked at yet, as one written before this and a source page.
+   */
+  doubts: z.array(PageDoubt).nullable().default(null),
   links: z.array(PageLink),
   /** The owner's notes on the page: kept apart, never rewritten and never shown to a model. */
   notes: z.array(Note),
@@ -223,11 +257,34 @@ export const Page = PageSummary.extend({
 });
 export type Page = z.infer<typeof Page>;
 
+/** Body of `GET /pages/:id/revisions/:revision`: what one kept version of a page said. */
+export const PageVersion = PageRevision.extend({
+  pageId: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  /**
+   * As `Page.body`. What it said of something deleted since is left out, as it is on the page:
+   * `withheld` says that there was such a sentence.
+   */
+  body: z.string(),
+  withheld: z.boolean(),
+  citations: z.array(PageCitation),
+  /** Its sentences that the version before it did not have, each as it stands in the body. */
+  added: z.array(z.string()),
+  /** The sentences of the version before it that it took away, each as it stood there. */
+  removed: z.array(z.string()),
+  /** Whether it is what the page says now. */
+  current: z.boolean(),
+});
+export type PageVersion = z.infer<typeof PageVersion>;
+
 /** Query of `GET /pages`. */
 export const PageListQuery = z.object({
   kind: z.string().optional(),
   /** A Topic page's id: pages linked to it. */
   topic: z.string().optional(),
+  /** `1`: only pages with a sentence to check (`Page.doubts`). */
+  doubted: z.literal("1").optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().optional(),
 });

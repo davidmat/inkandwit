@@ -275,6 +275,12 @@ export class FakeVectors {
     return { vectorCount: this.vectors.size, dimensions: 0 };
   }
 
+  async getByIds(ids: string[]) {
+    return [...this.vectors.entries()]
+      .filter(([key]) => ids.includes(key.split("|")[1] as string))
+      .map(([, v]) => v);
+  }
+
   async deleteByIds(ids: string[]) {
     for (const key of [...this.vectors.keys()])
       if (ids.includes(key.split("|")[1] as string)) this.vectors.delete(key);

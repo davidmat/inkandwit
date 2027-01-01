@@ -62,6 +62,8 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at,  #13295afd":
     "alarm",
+  "agent/schedule.ts: SELECT DISTINCT u.id FROM page_comments c INDEXED BY page_comments_waiting CROSS JOIN user #4bc2e39e":
+    "alarm",
   "reports.ts: SELECT COUNT(*) AS n FROM reports r JOIN users u ON u.id = r.user_id AND u.removal_at IS N #8fca0bf2":
     "portal",
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #c24f7722":
