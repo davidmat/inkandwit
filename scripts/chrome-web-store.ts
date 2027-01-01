@@ -276,7 +276,9 @@ export function standing(
     .filter(Boolean)
     .join(" ");
   // The same code under an older number: the store is not behind, `main` changed something else.
-  if (!served || (options.submittedBefore && !waiting)) return { line, warning: null };
+  // And a store that serves this version already is level with it, whatever the cache remembers.
+  if (!served || compareVersions(served, version) >= 0 || (options.submittedBefore && !waiting))
+    return { line, warning: null };
   const built = (options.builtAt ?? builtAt)(served);
   const days = built === null ? 0 : Math.floor(((options.now ?? Date.now()) - built) / DAY_MS);
   return {
@@ -338,7 +340,10 @@ export async function main(
   const submittedBefore = env.ALREADY_SUBMITTED === "true";
   const { line, warning } = standing(status, version, { submittedBefore });
   await summary(`Chrome Web Store: ${line}`);
-  if (warning) console.log(`::warning title=Chrome Web Store::${warning}`);
+  if (warning) {
+    await summary(`Warning: ${warning}`);
+    console.log(`::warning title=Chrome Web Store::${warning}`);
+  }
   const outcome = await release(store, zip, version, { ...options, status, submittedBefore });
   if (outcome.published) {
     await summary(`Chrome Web Store: version ${version} submitted (${outcome.state}).`);

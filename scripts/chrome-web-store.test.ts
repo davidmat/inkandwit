@@ -214,6 +214,8 @@ describe("what the store serves beside what main builds", () => {
     expect(late.line).toBe("The store serves version 0.4.0.157; main builds version 0.4.0.380.");
     expect(late.warning).toContain("version 0.4.0.157, built 18 days ago");
     expect(standing(status, "0.4.0.380", { now, builtAt: built(2) }).warning).toBeNull();
+    // Level with main, though the cache has forgotten that this build was submitted.
+    expect(standing(status, "0.4.0.157", { now, builtAt: built(18) }).warning).toBeNull();
   });
 
   it("does not warn when the extension has not changed since the store's version", () => {
