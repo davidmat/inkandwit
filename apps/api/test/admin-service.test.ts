@@ -492,6 +492,7 @@ const CALLS: Record<
   removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   sharedWork: (api, token) => api.sharedWork(token),
   setSharedRemoved: (api, token) => api.setSharedRemoved(token, "https://example.com/a-page", true),
+  repeatSharedRemovals: (api, token) => api.repeatSharedRemovals(token),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -957,6 +958,40 @@ describe("the audit log", () => {
     expect((await auditOf(admin.id)).slice(before).map((r) => [r.action, r.after])).toEqual([
       ["shared.remove", { removed: true }],
       ["shared.unanswered", { asked: "shared.remove" }],
+    ]);
+  });
+
+  it("tells an empty shared database every removal again, and none that was taken back", async () => {
+    const { admin, token } = await signedIn("Repeats");
+    const lost = new StandInShared();
+    useSharedWork(lost);
+    onTestFinished(() => useSharedWork(null));
+    const source = async (address: string) => sharedKey("fetch", sharedAddress(address) ?? "");
+    const [gone, back] = ["https://example.com/gone-for-good", "https://example.com/let-in-again"];
+    const api = service();
+    // Written with http, it is still the page that is shared over https.
+    await api.setSharedRemoved(token, gone.replace("https:", "http:"), true);
+    expect(await lost.removed(await source(gone))).toBe(true);
+    await api.setSharedRemoved(token, back, true);
+    await api.setSharedRemoved(token, back, false);
+
+    const anew = new StandInShared();
+    useSharedWork(anew);
+    const answer = await api.repeatSharedRemovals(token);
+    expect(answer).toEqual({ told: anew.gone.size });
+    // All in one call, however many: a call for each would meet the limit of one request.
+    expect(anew.calls.filter(([name]) => name === "removeAll")).toHaveLength(1);
+    expect(await anew.removed(await source(gone))).toBe(true);
+    expect(await anew.removed(await source(back))).toBe(false);
+    expect(
+      (await auditOf(admin.id)).filter((r) => r.action === "shared.repeat").map((r) => r.after),
+    ).toEqual([{ removed: anew.gone.size }]);
+
+    anew.away = true;
+    expect(await api.repeatSharedRemovals(token)).toHaveProperty("error");
+    expect((await auditOf(admin.id)).slice(-2).map((r) => [r.action, r.after])).toEqual([
+      ["shared.repeat", { removed: anew.gone.size }],
+      ["shared.unanswered", { asked: "shared.repeat" }],
     ]);
   });
 

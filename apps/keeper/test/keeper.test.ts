@@ -1052,6 +1052,81 @@ describe("a library in a store of its own", () => {
     await empty(env.TRIAL);
   });
 
+  it("is found again after the database went back to a moment before it moved", async () => {
+    const ann = await aMember("Ann");
+    const ben = await aMember("Ben");
+    const cat = await aMember("Cat");
+    // Cat's move is under way, and her store holds no library yet.
+    await db.batch([
+      db
+        .prepare("INSERT INTO store_moves (user_id, state, asked_at) VALUES (?, 'copying', 1)")
+        .bind(cat.id),
+      db.prepare("UPDATE users SET store = 'moving' WHERE id = ?").bind(cat.id),
+    ]);
+    const benBefore = await everythingOf(ben.id);
+    await move(ann);
+    const inHerStore = await everythingOf(ann.id, stores);
+    // Dan joined after the moment, and last night's backup has him.
+    const dan = await aMember("Dan");
+    const last = await backup();
+    await forget(dan);
+    // The database went back: her library is said to be in it, and a row of it is there again.
+    await db.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(ann.id).run();
+    await insert("items", {
+      id: id(),
+      user_id: ann.id,
+      url: "https://example.test/old",
+      status: "ready",
+      created_at: 1,
+      updated_at: 1,
+    });
+    const flagOf = (member: string) =>
+      db.prepare("SELECT store FROM users WHERE id = ?").bind(member).first("store");
+    const moveOf = (member: string) =>
+      db
+        .prepare(
+          "SELECT state, turned_at, touched_at, ended_at, reason FROM store_moves WHERE user_id = ?",
+        )
+        .bind(member)
+        .first<Record<string, unknown>>();
+    useStores(
+      () => stores,
+      (member) => member === ann.id,
+    );
+
+    const instance = id();
+    const answered = await restore(env, twice, instance, { kind: "register" });
+    // She is set right, and her move is where the turn leaves one: the mover takes the old rows.
+    expect(await flagOf(ann.id)).toBe("own");
+    expect(await moveOf(ann.id)).toEqual({
+      state: "leaving",
+      turned_at: expect.any(Number),
+      touched_at: 0,
+      ended_at: null,
+      reason: null,
+    });
+    expect(await everythingOf(ann.id, stores)).toEqual(inHerStore);
+    // Nothing is changed for an account whose store holds nothing.
+    expect(await flagOf(ben.id)).toBe("shared");
+    expect(await moveOf(ben.id)).toBeNull();
+    expect(await everythingOf(ben.id)).toEqual(benBefore);
+    expect(await flagOf(cat.id)).toBe("moving");
+    expect(await moveOf(cat.id)).toMatchObject({ state: "copying", ended_at: null });
+    // Dan's id is for the portal, and not in what the public run prints.
+    const row = await outcome(instance);
+    expect(row).toMatchObject({ rows: answered.rows, files: 0 });
+    expect(row?.error).toContain(dan.id);
+    expect(JSON.stringify(answered)).not.toContain(dan.id);
+    expect(answered.said).toContain("accounts of the backup that the database does not have");
+
+    // The night after copies her store again.
+    useStores(() => stores);
+    const after = await backup();
+    expect(await storeCopy(after.id, ann.id)).toBeDefined();
+    expect(after.id > last.id).toBe(true);
+    await db.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(cat.id).run();
+  });
+
   it("leaves out what its member deleted for good since", async () => {
     const ann = await aMember("Ann");
     const at = Date.now();

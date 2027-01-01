@@ -11,7 +11,6 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { applyEdits, modify, parse } from "jsonc-parser";
-import { newVapidKey } from "../apps/api/src/web-push.ts";
 import {
   copyDatabase,
   LOCATION,
@@ -471,87 +470,6 @@ export async function withoutMissingClasses(
 }
 
 /**
- * Secrets a Worker needs that provisioning makes itself, once, by the Worker's name prefix: the
- * API's VAPID key for push notifications (decision 489). An existing secret is never replaced,
- * since browsers' subscriptions are tied to it.
- */
-export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<string>>> = {
-  "library-api": { VAPID_KEY: newVapidKey },
-};
-
-/**
- * Secrets the owner keeps in GitHub and the deploy copies to a Worker on every run, so a new value
- * reaches it by itself (decision 666). An unset one is left as it is on the Worker. The Google
- * client is what signing in with Google needs (decision 816): without both there is none. The
- * same goes for Apple's key and the iPhone app's notifications (decision 1116).
- */
-export const COPIED_SECRETS: Record<string, string[]> = {
-  "library-api": [
-    "X_API_BEARER_TOKEN",
-    "GOOGLE_CLIENT_ID",
-    "GOOGLE_CLIENT_SECRET",
-    "APPLE_PUSH_KEY",
-    "APPLE_PUSH_KEY_ID",
-    "APPLE_TEAM_ID",
-  ],
-};
-
-export async function copySecrets(
-  api: Api,
-  worker: string,
-  log: Log,
-  values: Record<string, string | undefined> = process.env,
-  copied: Record<string, string[]> = COPIED_SECRETS,
-): Promise<void> {
-  const names = Object.entries(copied).find(([prefix]) => worker.startsWith(prefix))?.[1] ?? [];
-  for (const name of names) {
-    const value = values[name];
-    if (!value) {
-      log(`Secret ${name}: not set in GitHub; left as it is`);
-      continue;
-    }
-    const put = await api("PUT", `/workers/scripts/${worker}/secrets`, {
-      name,
-      text: value,
-      type: "secret_text",
-    });
-    if (put.status === 404) {
-      log(`Secret ${name}: the Worker is not deployed yet; copied on the next deploy`);
-      continue;
-    }
-    log(`Secret ${name}: copied`);
-  }
-}
-
-export async function ensureSecrets(
-  api: Api,
-  worker: string,
-  log: Log,
-  generated: Record<string, Record<string, () => Promise<string>>> = GENERATED_SECRETS,
-): Promise<void> {
-  const wanted = Object.entries(generated).find(([prefix]) => worker.startsWith(prefix))?.[1];
-  if (!wanted) return;
-  const listed = await api("GET", `/workers/scripts/${worker}/secrets`);
-  if (listed.status === 404) {
-    log(`Secrets of ${worker}: the Worker is not deployed yet; made on the next deploy`);
-    return;
-  }
-  const have = new Set(((listed.result as { name: string }[] | null) ?? []).map((s) => s.name));
-  for (const [name, make] of Object.entries(wanted)) {
-    if (have.has(name)) {
-      log(`Secret ${name}: exists`);
-      continue;
-    }
-    await api("PUT", `/workers/scripts/${worker}/secrets`, {
-      name,
-      text: await make(),
-      type: "secret_text",
-    });
-    log(`Secret ${name}: created`);
-  }
-}
-
-/**
  * The D1 database the live Worker is bound to, for a job that writes to the database the app
  * uses now (the first invite) and must not create or copy anything.
  */
@@ -592,10 +510,6 @@ async function main() {
   }
   const api = cloudflareApi(token, accountId);
   const { databaseId, moreIds, kvIds, moved } = await provision(api, resources, console.log);
-  if (resources.worker) {
-    await ensureSecrets(api, resources.worker, console.log);
-    await copySecrets(api, resources.worker, console.log);
-  }
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
     : configText;

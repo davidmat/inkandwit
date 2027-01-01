@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askToAdd, cardsChanged, libraryChanged } from "./events";
+import { askToAdd, COLLECTIONS_CHANGED, cardsChanged, libraryChanged } from "./events";
 import { clearNotices, notify } from "./notify";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";
@@ -63,6 +63,25 @@ describe("Shell", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more);
+  });
+
+  it("puts the page behind the drawer out of reach, and back when it closes (#865)", async () => {
+    await renderShell("/");
+    // The page itself: the notices beside it in `#content` stay in reach.
+    const page = document.querySelector("#content > :not(.notices-anchor)") as HTMLElement;
+    const behind = () =>
+      [page, document.querySelector(".topbar"), document.querySelector(".tabbar")].map((el) =>
+        el?.hasAttribute("inert"),
+      );
+    expect(behind()).toEqual([false, false, false]);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(behind()).toEqual([true, true, true]);
+    // The scrim is how a press closes it.
+    const scrim = document.querySelector(".scrim") as HTMLElement;
+    expect(scrim.hasAttribute("inert")).toBe(false);
+    fireEvent.click(scrim);
+    expect(behind()).toEqual([false, false, false]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More" }));
   });
 
   it("closes the drawer and its Tab trap when the window grows past the phone's width (#276)", async () => {
@@ -339,9 +358,14 @@ describe("Shell", () => {
     fireEvent.keyDown(document.body, { key: "/", isComposing: true });
     expect(navigate).not.toHaveBeenCalled();
     expect(await screen.findByText("Sync engines")).toBeTruthy();
-    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    // Another page is no reason to read them again (#860); a Collection that was used is.
     await act(async () => {
       view?.rerender(page("/encyclopedia"));
+    });
+    expect(a.listCollections).toHaveBeenCalledTimes(1);
+    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    await act(async () => {
+      window.dispatchEvent(new Event(COLLECTIONS_CHANGED));
     });
     expect(a.listCollections).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Sync engines")).toBeTruthy();
@@ -358,6 +382,39 @@ describe("Shell", () => {
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     });
     expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
+  });
+
+  it("puts the focus on the account menu's first item, and moves with the arrows (#862)", async () => {
+    await renderShell("/");
+    const button = screen.getByRole("button", { name: /David/ });
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Membership" }));
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Activity" }));
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("leaves /share with a replace, so Back does not open its dialog again (#867)", async () => {
+    window.history.replaceState(null, "", "/share?url=https://example.com/a");
+    const navigate = vi.fn();
+    try {
+      await act(async () => {
+        render(
+          <Shell api={api()} path="/share" search="?url=https://example.com/a" navigate={navigate}>
+            <p>Page</p>
+          </Shell>,
+        );
+      });
+      const dialog = screen.getByRole("dialog", { name: "Add to your Library" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(navigate).toHaveBeenCalledWith("/", { replace: true });
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   it("closes the account menu on Escape and gives focus back", async () => {
@@ -425,7 +482,7 @@ describe("Shell", () => {
     });
     expect(upload).toHaveBeenCalledWith(pdf);
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(within(screen.getByRole("dialog")).getByRole("status").textContent).toBe(
       "Saved 1 item. Only PDF and EPUB files can be saved; skipped photo.png.",
     );
   });

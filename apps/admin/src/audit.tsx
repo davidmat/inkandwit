@@ -53,6 +53,7 @@ export const ACTIONS: Record<string, string> = {
   "statistics.download": "Downloaded the days of Statistics",
   "shared.remove": "Removed the shared work made from a page",
   "shared.allow": "Let a page's work be shared again",
+  "shared.repeat": "Told shared work again which pages were removed",
   "shared.unanswered": "Shared work did not answer that change, which may not have been made",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",

@@ -21,7 +21,7 @@ import type {
   CardState,
 } from "@library/schema";
 import { acceptAcquisition } from "./acquire";
-import { Activities } from "./activity";
+import { Activities, UNDO_REFUSED } from "./activity";
 import { Acquisitions } from "./bulletin";
 import { CHANGED_ROW, changeRow } from "./changes";
 import { Collections } from "./collections";
@@ -571,13 +571,7 @@ export class Cards {
         const undone = await new Activities(this.db, this.userId).undo(activityId, env);
         if (undone === "missing") return { error: "the action is gone", status: 410 };
         if (undone === "already") return { error: "already undone", status: 409 };
-        if (undone === "restore")
-          return {
-            error: "restore the deleted item from Deleted to put these pages back",
-            status: 409,
-          };
-        if (undone === "gone")
-          return { error: "What this would bring back was deleted for good.", status: 409 };
+        if (typeof undone === "string") return { error: UNDO_REFUSED[undone], status: 409 };
         // Once every line is undone there is nothing left to decide.
         const card = await this.get(id);
         if (card?.lines.every((l) => l.undone)) return done();

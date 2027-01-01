@@ -2,9 +2,10 @@ name: Create first invite
 
 # The first invite of an environment that has no account yet (decision 241); every later invite is
 # made in the admin portal. With the purpose `passkey`, it is instead a link that adds a passkey to an
-# existing account (decision 578): the admin's, or the one named in `account`. With the purpose
-# `member`, on staging only, it is an invite for a new ordinary member: the staging test account
-# (decision 940). Run `node scripts/create-invite.ts token <environment>` on your own
+# existing account (decision 578): the admin's. With `passkey-member` the account is the one whose id
+# is in the environment's secret INVITE_ACCOUNT, because GitHub shows the inputs of a run to everybody
+# (decision 1535). With the purpose `member`, on staging only, it is an invite for the staging test
+# account (decision 940). Run `node scripts/create-invite.ts token <environment>` on your own
 # computer first: it prints the link to keep and the hash to paste here. Only the hash passes
 # through Actions, so nothing in this run's output can be used to register.
 on:
@@ -20,12 +21,12 @@ on:
         type: string
         required: true
       purpose:
-        description: A first account, a passkey for an existing account, or (staging only) a new member such as the staging test account
+        description: A first account, a passkey for the admin's account or for the one in the secret INVITE_ACCOUNT, or (staging only) the staging test account
         type: choice
-        options: [first, passkey, member]
+        options: [first, passkey, passkey-member, member]
         default: first
-      account:
-        description: For a passkey, the account's name (empty for the admin's account); for a member, the new account's name
+      ending:
+        description: For passkey-member, the last four characters of the account's id, which stop a run with the id of the time before. Never a name
         type: string
         required: false
 
@@ -39,17 +40,15 @@ concurrency:
 
 jobs:
   invite:
-    name: ${{ inputs.purpose == 'passkey' && 'Passkey link' || inputs.purpose == 'member' && 'Member invite' || 'First invite' }} for ${{ inputs.environment }}
+    name: ${{ startsWith(inputs.purpose, 'passkey') && 'Passkey link' || inputs.purpose == 'member' && 'Member invite' || 'First invite' }} for ${{ inputs.environment }}
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ${{ inputs.environment }}
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TOKEN_HASH: ${{ inputs.token_hash }}
       PURPOSE: ${{ inputs.purpose }}
-      ACCOUNT: ${{ inputs.account }}
+      ENDING: ${{ inputs.ending }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -61,7 +60,14 @@ jobs:
       # Writes the ID of the database the live API uses into the workspace config; creates nothing
       # (during a database move the configured name may not be live yet, decision 410).
       - name: Find the environment's database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc --live
       - name: Store the invite
         working-directory: apps/api
-        run: node ../../scripts/create-invite.ts insert ${{ inputs.environment }} wrangler.jsonc "$TOKEN_HASH" "$PURPOSE" "$ACCOUNT"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          INVITE_ACCOUNT: ${{ inputs.purpose == 'passkey-member' && secrets.INVITE_ACCOUNT || '' }}
+        run: node ../../scripts/create-invite.ts insert ${{ inputs.environment }} wrangler.jsonc "$TOKEN_HASH" "$PURPOSE" "$ENDING"

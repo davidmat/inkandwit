@@ -270,6 +270,123 @@ describe("changes made offline", () => {
     }
   });
 
+  it("keeps a row marked as read offline away after a reload, and sends it once (#959)", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app);
+    try {
+      const row = page.getByText("The bitter lesson, revisited");
+      await page.reload();
+      await row.first().waitFor();
+      await expect
+        .poll(async () => (await keptPaths(page)).includes("library-api-u1 /drafts"), {
+          timeout: 30_000,
+        })
+        .toBe(true);
+      await context.setOffline(true);
+      app.calls.length = 0;
+      await page
+        .getByRole("button", { name: "Mark as read: The bitter lesson, revisited" })
+        .click();
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await page.reload();
+      await page.locator("main li").first().waitFor();
+      expect(
+        await page.locator("main li").filter({ hasText: "The bitter lesson, revisited" }).count(),
+      ).toBe(0);
+      // It is on the shelf it went to, and the shell says that it waits.
+      await page.goto(`${app.origin}/?shelf=all&in=done`);
+      await page
+        .locator("main li")
+        .filter({ hasText: "The bitter lesson, revisited" })
+        .first()
+        .waitFor();
+      await page.locator(".unsent").getByText("1 change waits to be sent").waitFor();
+
+      await context.setOffline(false);
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(
+        changes()
+          .filter((c) => c.path === "/items/a1/shelf")
+          .map((c) => c.body),
+      ).toEqual([{ shelf: "done" }]);
+      await expect.poll(() => page.locator(".unsent").count()).toBe(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("keeps a note on a page of the Encyclopedia and a read entry made offline (#960)", async () => {
+    app.signIn("u1");
+    app.answer = (method, path) =>
+      method === "POST" && path === "/notes"
+        ? { status: 201, body: { ...NOTE, itemId: null, targetType: "page", targetId: "pg1" } }
+        : undefined;
+    const { context, page } = await openControlled(app, "/encyclopedia/pg1");
+    try {
+      await page.reload();
+      await page.locator(".page-body").first().waitFor();
+      const unread = "en1";
+      await page.goto(`${app.origin}/periodicals/entries/${unread}`);
+      await page.locator("main").waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.goto(`${app.origin}/encyclopedia/pg1`);
+      await page.locator(".page-body").first().waitFor();
+
+      await context.setOffline(true);
+      app.calls.length = 0;
+      await page.getByRole("button", { name: "Add a note to this page" }).click();
+      await page.getByRole("textbox", { name: /note/i }).last().fill("Written on a plane");
+      await page.getByRole("button", { name: "Save note" }).click();
+      // The field holds the same words: the note is kept once it waits.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await page.getByText("Written on a plane").first().waitFor();
+      await page.reload();
+      await page.getByText("Written on a plane").first().waitFor();
+      await page.goto(`${app.origin}/periodicals/entries/${unread}`);
+      // Opening an entry marks it read (decision 434).
+      await expect.poll(() => waitingChanges(page)).toBe(2);
+
+      await context.setOffline(false);
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(
+        changes()
+          .filter((c) => c.path === "/notes" || c.path.endsWith("/read"))
+          .map((c) => `${c.method} ${c.path}`),
+      ).toEqual(["POST /notes", `POST /entries/${unread}/read`]);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("does not go round and round when the API refuses a member who is signed in (#853)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      await context.setOffline(true);
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      app.answer = (method, path) =>
+        method === "POST" && path === "/items/a1/highlights"
+          ? { status: 401, body: { error: "not this session" } }
+          : undefined;
+      app.calls.length = 0;
+      await context.setOffline(false);
+      const tries = () => changes().filter((c) => c.path === "/items/a1/highlights").length;
+      await expect.poll(tries, { timeout: 15_000 }).toBeGreaterThan(1);
+      await page.waitForTimeout(2_000);
+      // Once, once more after the session was found to be there, and what Background Sync adds.
+      expect(tries()).toBeLessThanOrEqual(4);
+      // It is kept, and nobody was asked to sign in for nothing.
+      expect(await waitingChanges(page)).toBe(1);
+      expect(await page.getByRole("dialog", { name: "Sign in again" }).count()).toBe(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("sends nothing for a highlight made and deleted while offline (#271)", async () => {
     app.signIn("u1");
     const { context, page } = await openItem();
@@ -618,7 +735,8 @@ describe("changes made offline", () => {
       await page.goto(`${app.origin}/`);
       await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
       // Any try the first user's page made was refused: nothing went into the other account.
-      expect(app.calls.filter((c) => c.path === "/items/a1/highlights" && !c.otherUser)).toEqual(
+      // (The page itself may have loaded again as the second user's, and read what is there.)
+      expect(changes().filter((c) => c.path === "/items/a1/highlights" && !c.otherUser)).toEqual(
         [],
       );
     } finally {
@@ -682,6 +800,61 @@ describe("changes made offline", () => {
       expect(new Set(changes().map((c) => c.key)).size).toBe(1);
     } finally {
       app.answer = undefined;
+      await context.close();
+    }
+  });
+});
+
+describe("a draft's words (#934, decision 1540)", () => {
+  const sent = () =>
+    app.calls
+      .filter((call) => call.method === "PATCH" && call.path === "/drafts/dr1")
+      .map((call) => (call.body as { body: string }).body);
+
+  it("are sent when the tab is closed on the last key", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app, "/desk/drafts/dr1");
+    try {
+      app.calls.length = 0;
+      await page.getByRole("textbox", { name: "Draft" }).fill("Typed, and closed at once.");
+      await page.close({ runBeforeUnload: true });
+      await expect.poll(sent, { timeout: 10_000 }).toEqual(["Typed, and closed at once."]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("are there after a reload without a network, count at sign-out, and go when it is back", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app, "/desk/drafts/dr1");
+    try {
+      const editor = page.getByRole("textbox", { name: "Draft" });
+      // Read once with the service worker in charge, so it opens offline.
+      await page.reload();
+      await editor.waitFor();
+      // Chromium lets a request of a page that was just loaded through now and then, offline or
+      // not, so the API takes none meanwhile either.
+      app.answer = (method, path) =>
+        method === "PATCH" && path === "/drafts/dr1"
+          ? { status: 503, body: { error: "Away." } }
+          : undefined;
+      await context.setOffline(true);
+      await editor.fill("Written on a train.");
+      await page.getByText("Not saved", { exact: true }).waitFor();
+      await page.reload();
+      await expect.poll(() => editor.inputValue()).toBe("Written on a train.");
+      await page.getByRole("button", { name: "Dana" }).click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
+      await page.getByRole("button", { name: "Stay signed in" }).click();
+      app.calls.length = 0;
+      app.answer = undefined;
+      await context.setOffline(false);
+      await expect.poll(sent, { timeout: 10_000 }).toEqual(["Written on a train."]);
+      await page.getByText("Saved", { exact: true }).waitFor();
+    } finally {
       await context.close();
     }
   });

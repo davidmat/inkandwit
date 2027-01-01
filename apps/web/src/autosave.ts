@@ -4,6 +4,9 @@
  * beside the field that changed: "Saving…", then "Saved", or that it was not saved, with the
  * reason and a way to try again. A field keeps what was typed when its save fails (#274), and
  * keeps saying that it was not saved until it is sent again, whatever is saved after it.
+ *
+ * What waits is also sent as the page is hidden or closed, and what failed once the network is
+ * back (#937).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -35,6 +38,8 @@ export interface Autosave<Field extends string> {
   leave(): void;
   /** Sends the fields that were not saved once more, as they stand now. */
   retry(): void;
+  /** Sends what waits and what was not saved, and throws with the reason when that fails. */
+  finish(): Promise<void>;
 }
 
 /** Every field can be sent, unless the page says otherwise. */
@@ -127,6 +132,28 @@ export function useAutosave<Field extends string>(
     flush();
   }, [flush]);
 
+  const finish = useCallback(async () => {
+    retry();
+    await queue.current;
+    const failure = failed.current[0];
+    if (failure) throw new Error(failure.message);
+  }, [retry]);
+
+  // The last moment to send: a page that is hidden may never be shown again.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("online", retry);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("online", retry);
+    };
+  }, [flush, retry]);
+
   // Leaving the page sends what still waits; nothing is shown for it any more.
   useEffect(() => {
     mounted.current = true;
@@ -136,5 +163,5 @@ export function useAutosave<Field extends string>(
     };
   }, [flush]);
 
-  return { mark, failures, changed, leave: flush, retry };
+  return { mark, failures, changed, leave: flush, retry, finish };
 }

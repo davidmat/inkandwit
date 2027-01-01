@@ -30,6 +30,10 @@ export const DONE = {
   "form-open": "The form on the homepage is open.",
   "form-closed": "The form on the homepage is closed.",
   "moves-asked": counted("library is asked to move.", "libraries are asked to move."),
+  "removals-repeated": counted(
+    "removed address was told to shared work again.",
+    "removed addresses were told to shared work again.",
+  ),
   "sign-up-saved": "The settings of sign-up are saved.",
   "oldest-set": "The oldest version served is saved.",
   "review-closed": "The way in for Apple's reviewer is closed.",

@@ -41,6 +41,7 @@ const CHANGES: [done: string, path: string, form?: Record<string, string>][] = [
   ["request-declined", "/requests/req-1/decline"],
   ["form-closed", "/requests/open", { open: "0" }],
   ["form-open", "/requests/open", { open: "1" }],
+  ["removals-repeated", "/shared-work/repeat", {}],
   ["moves-asked", "/stores/move", { who: "mine", sure: "1" }],
   ["sign-up-saved", "/sign-up", { open: "1", ceiling: "5", aDay: "5", allowanceEur: "1" }],
   ["oldest-set", "/iphone-app", { oldest: "1.2", sure: "1" }],

@@ -456,6 +456,52 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000
+          },
+          "cacheRead": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "cacheWrite": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "above": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "cacheWrite": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "tokens": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "tokens"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1076,6 +1122,14 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "description": {
                 "type": "string"
               }
@@ -1112,6 +1166,16 @@
                             "items": {
                               "$ref": "#/components/schemas/Inline"
                             }
+                          },
+                          "colspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
+                          },
+                          "rowspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -1171,9 +1235,21 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "duration": {
                 "type": "number",
                 "minimum": 0
+              },
+              "start": {
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "loop": {
                 "type": "boolean"
@@ -1282,6 +1358,19 @@
               "url"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "rule"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -1321,7 +1410,8 @@
           "math",
           "video",
           "audio",
-          "embed"
+          "embed",
+          "rule"
         ]
       },
       "Boldness": {
@@ -3935,6 +4025,12 @@
                 }
               },
               "href": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "to": {
                 "type": "string"
               }
             },
@@ -7594,6 +7690,10 @@
           },
           "shelf": {
             "$ref": "#/components/schemas/Shelf"
+          },
+          "keptBefore": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

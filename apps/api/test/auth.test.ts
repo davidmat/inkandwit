@@ -1,11 +1,11 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
-import { storeOf } from "../src/store/door";
 import { useStoreBindings } from "../src/store/member-store";
 import { sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
 import { call, cookieFrom, createInvite, createUser, testEnv, WEB_ORIGIN } from "./helpers";
+import { emptyStore } from "./store-copy";
 
 const post = (path: string, body: unknown, cookie?: string) =>
   call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
@@ -89,10 +89,8 @@ describe("passkeys", () => {
       expect(registered.status).toBe(200);
       const { id } = (await registered.json()) as { id: string };
       onTestFinished(async () => {
-        await env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(id).run();
-        await storeOf(testEnv, id).clear(id);
+        await emptyStore(id);
         useStoreBindings(null);
-        forgetSessions();
       });
       expect(await placeOf(id)).toBe("own");
 

@@ -89,9 +89,9 @@ describe("workload aliases", () => {
         const headers = text.split("...NO_TEXT_KEPT").length - 1;
         expect(headers, file).toBe(calls);
       }
-    expect(files(/\bcreateAI\(\{/)).toEqual(["src/agent/pi.ts"]);
-    expect(sources["../src/agent/pi.ts"]).toMatch(
-      /createAI\(\{\s*binding: this\.env\.AI,\s*id: this\.env\.AI_GATEWAY_ID,\s*collectLog: false,\s*\}\)/,
+    expect(files(/\bcreateAI\(\{/)).toEqual(["src/agent/metering.ts"]);
+    expect(sources["../src/agent/metering.ts"]).toMatch(
+      /createAI\(\{\s*binding: env\(\)\.AI,\s*id: env\(\)\.AI_GATEWAY_ID,\s*collectLog: false,\s*\}\)/,
     );
     expect(NO_TEXT_KEPT).toEqual({ "cf-aig-collect-log-payload": "false" });
   });

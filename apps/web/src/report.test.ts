@@ -41,6 +41,9 @@ it("reads the stack of Safari and Firefox", () => {
 
 it("leaves out what is no fault of the app's", () => {
   reportError(thrown("Failed to fetch"));
+  // A file of a version that is gone (#949): the screen is loaded anew instead.
+  reportError(thrown("Failed to fetch dynamically imported module: https://x.test/assets/a.js"));
+  reportError(thrown("Importing a module script failed."));
   reportError(Object.assign(thrown("no"), { name: "ApiError" }));
   reportError(thrown("no", "chrome-extension://abc/content.js"));
   reportError("a string");
