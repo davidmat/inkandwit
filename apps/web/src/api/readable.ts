@@ -7,6 +7,7 @@
  */
 import { ApiError } from "@library/api-client";
 import { KEPT_TOO_OLD, TOO_OLD } from "../failures";
+import { answeredFromKept } from "../kept";
 import { reportUnparsed } from "../report";
 
 /** A failed check, known by its name, since a second copy of the library would be another class. */
@@ -19,7 +20,7 @@ function said(call: string, error: unknown): unknown {
   const issues = issuesOf(error);
   if (!issues) return error;
   // A copy from before an update is nobody's fault, and a fresh one comes with the network.
-  if (navigator.onLine === false) return new ApiError(503, KEPT_TOO_OLD);
+  if (navigator.onLine === false || answeredFromKept()) return new ApiError(503, KEPT_TOO_OLD);
   reportUnparsed(call, issues[0]?.path ?? []);
   return new ApiError(500, TOO_OLD);
 }

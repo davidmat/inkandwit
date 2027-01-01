@@ -1,7 +1,7 @@
 /**
  * The app's changes through the outbox (epic #131 part 4, decision 484). Saving a link,
  * highlights and notes (made, changed, removed), reading progress, places in
- * what an item plays and shelf moves are written to
+ * what an item plays, shelf moves and what was read in Feeds are written to
  * the outbox first and sent from there, each with its `Idempotency-Key`. With the network up the
  * call answers as before; without it, the call answers at once with the change as it will be,
  * under a `waiting-` id the screens mark as waiting, and the outbox sends it later. Every other
@@ -10,16 +10,22 @@
 import {
   type CreateHighlight,
   type CreateNote,
+  Entry,
+  type EntryList,
   type Highlight,
   HighlightCreated,
   Item,
   type ItemHighlights,
+  type ItemQuery,
   type MediaPlace,
   type Note,
   Note as NoteSchema,
   type ProgressUpdate,
   SaveResponse,
   type Shelf,
+  type ShelfCounts,
+  type Source,
+  type UpNextEntry,
   withPlace,
 } from "@library/schema";
 import { type Api, ApiError } from "./api";
@@ -74,6 +80,14 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
   };
   // Items the app has opened, so a shelf move or progress made offline answers without a fetch.
   const items = new Map<string, Item>();
+  // Entries the app has listed or opened, for the same.
+  const entries = new Map<string, Entry>();
+
+  /** The user's waiting changes, oldest first; none where they cannot be read. */
+  const now = () => (user ? waiting(user).catch(() => []) : Promise.resolve([] as Change[]));
+  /** Where a thing was before the changes of a kind that wait on it, if the API said. */
+  const before = async (kind: Change["kind"], subject: string, asKnown?: string) =>
+    (await now()).find((c) => c.kind === kind && c.subject === subject)?.from ?? asKnown;
 
   async function sendNow(): Promise<Map<string, Sent>> {
     if (!user) return new Map();
@@ -445,8 +459,10 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
 
     async moveToShelf(itemId, shelf: Shelf) {
       if (!user) return inner.moveToShelf(itemId, shelf);
+      const from = await before("shelf", itemId, items.get(itemId)?.shelf);
       return queue(
         {
+          ...(from ? { from } : {}),
           method: "PUT",
           path: `/items/${encodeURIComponent(itemId)}/shelf`,
           body: { shelf },
@@ -486,6 +502,71 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       return shown;
     },
 
+    async listItems(query) {
+      const answer = await inner.listItems(query);
+      for (const item of answer.items) items.set(item.id, item);
+      return { ...answer, items: listAsWillBe(answer.items, query ?? {}, await now()) };
+    },
+
+    async shelves() {
+      return countsAsWillBe(await inner.shelves(), await now());
+    },
+
+    async upNext() {
+      const answer = await inner.upNext();
+      for (const { item } of answer.entries) items.set(item.id, item);
+      return { ...answer, entries: upNextAsWillBe(answer.entries, await now()) };
+    },
+
+    async markEntryRead(entryId, read) {
+      if (!user) return inner.markEntryRead(entryId, read);
+      const known = entries.get(entryId) ?? (await inner.entry(entryId));
+      const from = await before("read", entryId, known.readAt === null ? "unread" : "read");
+      return queue(
+        {
+          ...(from ? { from } : {}),
+          method: "POST",
+          path: `/entries/${encodeURIComponent(entryId)}/read`,
+          body: { read },
+          kind: "read",
+          subject: entryId,
+          label: read ? "Marking an entry as read" : "Marking an entry as unread",
+        },
+        (body) => {
+          const entry = Entry.parse(body);
+          entries.set(entryId, entry);
+          return entry;
+        },
+        () => ({ ...known, readAt: read ? (known.readAt ?? Date.now()) : null }),
+        "read",
+      );
+    },
+
+    async entries(query) {
+      const answer = await inner.entries(query);
+      for (const entry of answer.entries) entries.set(entry.id, entry);
+      return entriesAsWillBe(answer, query?.view, await now());
+    },
+
+    async entry(entryId) {
+      const entry = await inner.entry(entryId);
+      entries.set(entryId, entry);
+      return (
+        entriesAsWillBe({ entries: [entry], next: null }, "all", await now()).entries[0] ?? entry
+      );
+    },
+
+    async sources() {
+      const answer = await inner.sources();
+      return { ...answer, sources: sourcesAsWillBe(answer.sources, await now()) };
+    },
+
+    async page(pageId) {
+      const page = await inner.page(pageId);
+      for (const note of page.notes) remember(note);
+      return { ...page, notes: notesAsWillBe(page.notes, pageId, await now()) };
+    },
+
     async listHighlights(itemId) {
       const answer = await inner.listHighlights(itemId);
       for (const note of answer.notes) remember(note);
@@ -500,6 +581,99 @@ function pick(item: Item, kind: "shelf" | "progress"): Partial<Item> {
   return kind === "shelf"
     ? { shelf: item.shelf, shelfChangedAt: item.shelfChangedAt }
     : { progress: item.progress };
+}
+
+/** The last waiting change of a kind on each thing, in the order they were made. */
+function newest(changes: Change[], kind: Change["kind"]): Map<string, Change> {
+  const found = new Map<string, Change>();
+  for (const change of changes) if (change.kind === kind) found.set(change.subject, change);
+  return found;
+}
+
+/**
+ * A list of the Library with the waiting moves applied (#959): what moved off the shelf that was
+ * asked for is not on it, and what moved to it stands first, where its item is known whole.
+ */
+export function listAsWillBe(items: Item[], query: Partial<ItemQuery>, changes: Change[]): Item[] {
+  const moves = newest(changes, "shelf");
+  if (!moves.size || query.view === "deleted") return items;
+  const shown = items
+    .map((item) => {
+      const move = moves.get(item.id);
+      return move ? { ...item, ...pick(move.shown as Item, "shelf") } : item;
+    })
+    .filter((item) => !query.shelf || item.shelf === query.shelf);
+  if (!query.shelf || query.before || query.collection) return shown;
+  const listed = new Set(items.map((item) => item.id));
+  const came = [...moves.values()]
+    .map((move) => move.shown as Item)
+    .filter(
+      (item) =>
+        item.shelf === query.shelf &&
+        !listed.has(item.id) &&
+        item.createdAt !== undefined &&
+        (!query.type || item.type === query.type),
+    );
+  return [...came.reverse(), ...shown];
+}
+
+/** Up next without what moved off Reading meanwhile. */
+export function upNextAsWillBe(entries: UpNextEntry[], changes: Change[]): UpNextEntry[] {
+  const moves = newest(changes, "shelf");
+  return entries.filter(
+    ({ item }) =>
+      ((moves.get(item.id)?.shown as Item | undefined)?.shelf ?? "reading") === "reading",
+  );
+}
+
+/** The shelves' counts with the waiting moves applied, for those whose shelf before is known. */
+export function countsAsWillBe(counts: ShelfCounts, changes: Change[]): ShelfCounts {
+  const shown = { ...counts };
+  for (const { from, shown: item } of newest(changes, "shelf").values()) {
+    const to = (item as Item).shelf;
+    if (!from || from === to) continue;
+    shown[from as Shelf] = Math.max(0, shown[from as Shelf] - 1);
+    shown[to] += 1;
+  }
+  return shown;
+}
+
+/** Entries as they will be marked; the unread ones are without those read meanwhile (#960). */
+export function entriesAsWillBe(
+  answer: EntryList,
+  view: string | undefined,
+  changes: Change[],
+): EntryList {
+  const marks = newest(changes, "read");
+  if (!marks.size) return answer;
+  const entries = answer.entries
+    .map((entry) => {
+      const mark = marks.get(entry.id);
+      return mark ? { ...entry, readAt: (mark.shown as Entry).readAt } : entry;
+    })
+    .filter((entry) => view !== "unread" || entry.readAt === null);
+  return { ...answer, entries };
+}
+
+/** The unread counts of the sources as they will be. */
+export function sourcesAsWillBe(sources: Source[], changes: Change[]): Source[] {
+  const less = new Map<string, number>();
+  for (const { from, shown } of newest(changes, "read").values()) {
+    const { sourceId, readAt } = shown as Entry;
+    const is = readAt === null ? "unread" : "read";
+    if (from && from !== is)
+      less.set(sourceId, (less.get(sourceId) ?? 0) + (is === "read" ? 1 : -1));
+  }
+  if (!less.size) return sources;
+  return sources.map((source) => ({
+    ...source,
+    unreadCount: Math.max(0, source.unreadCount - (less.get(source.id) ?? 0)),
+  }));
+}
+
+/** The notes on a page of the Encyclopedia with the waiting changes applied. */
+export function notesAsWillBe(notes: Note[], pageId: string, changes: Change[]): Note[] {
+  return asWillBe({ highlights: [], notes }, pageId, changes).notes;
 }
 
 /** An item's highlights and notes with the waiting changes on them applied. */

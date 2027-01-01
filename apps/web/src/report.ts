@@ -22,11 +22,24 @@ export function frameOf(error: Error): string {
 }
 
 /**
+ * Whether a file of the app could not be loaded as a screen was opened: the page is of a version
+ * that is gone, or the network went away (#949). Each browser has its own words for it.
+ */
+export function missingFile(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /^(Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS)/i.test(
+      error.message,
+    )
+  );
+}
+
+/**
  * Whether it is a fault at all. An answer that failed is counted where it was made, and a network
  * that is away, or a page left while it loaded, is nobody's fault.
  */
 function expected(error: Error): boolean {
-  if (error.name === "ApiError" || error.name === "AbortError") return true;
+  if (error.name === "ApiError" || error.name === "AbortError" || missingFile(error)) return true;
   return (
     error instanceof TypeError &&
     /^(Failed to fetch|Load failed|NetworkError|network error)/i.test(error.message)

@@ -14,6 +14,7 @@ import {
 } from "./google";
 import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
+import { WaitingHere } from "./OutboxNotice";
 
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
@@ -275,6 +276,7 @@ export function SignIn({
                 ? "Everything you want to come back to. Sign in the way you made your account."
                 : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
       </p>
+      <WaitingHere api={api} />
       {passkeys ? (
         <button
           type="button"

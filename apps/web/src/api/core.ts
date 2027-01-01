@@ -11,6 +11,7 @@ import {
   saying,
   UNREACHABLE,
 } from "../failures";
+import { noteAnswer } from "../kept";
 import { OFFLINE_MESSAGE } from "../offline-rules";
 import { reportError } from "../report";
 import { sessionEnded } from "../session-end";
@@ -129,7 +130,11 @@ export function createCore(
     if (spoils) forget();
     const response = await fetchImpl(request).catch(unreachable(OFFLINE_CHANGE));
     // A read sent while the change was out may have been answered before it.
-    if (spoils) forget();
+    if (spoils) {
+      forget();
+      // What the service worker kept before this is not shown as what is there now (decision 1644).
+      if (response.ok) navigator.serviceWorker?.controller?.postMessage({ type: "changed" });
+    }
     if (response.ok && COLLECTION_CHANGE.test(pathname))
       window.dispatchEvent(new Event(COLLECTIONS_CHANGED));
     return response;
@@ -159,7 +164,10 @@ export function createCore(
     if (ONE_READER.test(new URL(url).pathname)) return fetched();
     const going = onTheWay.get(url);
     if (going) return going.then((response) => response.clone());
-    const sent = fetched();
+    const sent = fetched().then((response) => {
+      noteAnswer(response);
+      return response;
+    });
     onTheWay.set(url, sent);
     const arrived = () => {
       if (onTheWay.get(url) === sent) onTheWay.delete(url);

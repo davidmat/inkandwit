@@ -23,7 +23,7 @@ export const SIGNED_OUT = "You were signed out. Sign in to carry on.";
 export const TOO_OLD = "This page needs the newest Ink & Wit. Reload to get it.";
 /** A kept answer this version cannot read, and no network to ask for a new one. */
 export const KEPT_TOO_OLD =
-  "You are offline, and an older version kept this. It opens again once you are online.";
+  "An older version of the app kept this, and it cannot be shown. It opens again once you are online.";
 
 /** The passkey prompt was closed, or ran out: nothing went wrong. */
 export const PASSKEY_NOT_USED = "The passkey was not used. Try again when you are ready.";

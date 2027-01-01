@@ -17,12 +17,20 @@ import { keptDrafts, sendKeptDrafts, useKeptDrafts } from "./draft-words";
 import { ADD, CARDS_CHANGED, CHANGED, COLLECTIONS_CHANGED, SEEN_AGAIN, SIGNED_IN } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
+import { useShowsKept } from "./kept";
 import { Dialog, Failure } from "./Layout";
 import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
-import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
+import {
+  changesWait,
+  OutboxNotice,
+  SignOutCheck,
+  useOutbox,
+  useSaidWaiting,
+  useWaitingCount,
+} from "./OutboxNotice";
 import { useKeepReadingShelf, useOnline } from "./offline";
 import { setBadge } from "./push";
 import { type EndedBy, onSessionEnded } from "./session-end";
@@ -443,11 +451,19 @@ export function Shell({
   useOutbox(api, me?.id ?? null);
   useKeptDrafts(api, me?.id ?? null);
   // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
-  const offlineBadge = online ? null : (
-    <span className="offline-badge" aria-hidden="true">
-      Offline
-    </span>
-  );
+  const showsKept = useShowsKept();
+  const unsent = useSaidWaiting(api, me?.id ?? null, online);
+  const offlineBadge = (bar: boolean) => {
+    // The sidebar has a line of its own for what waits; the phone's bar has only this.
+    const away = online ? (showsKept ? "Kept copy" : null) : "Offline";
+    // Beside another word the number alone has room there; the sentence below says it whole.
+    const waits = bar && unsent ? (away ? `${unsent}` : `${unsent} to send`) : null;
+    return away || waits ? (
+      <span className="offline-badge" aria-hidden="true">
+        {[away, waits].filter(Boolean).join(" · ")}
+      </span>
+    ) : null;
+  };
 
   useEffect(() => {
     const load = () =>
@@ -696,7 +712,7 @@ export function Shell({
         <a className="wordmark" href="/">
           <Wordmark />
         </a>
-        {offlineBadge}
+        {offlineBadge(true)}
         <a className="icon-button" href="/search" aria-label="Search">
           <Icon name="search" />
         </a>
@@ -715,7 +731,7 @@ export function Shell({
           <a className="wordmark" href="/">
             <Wordmark />
           </a>
-          {offlineBadge}
+          {offlineBadge(false)}
           <button
             type="button"
             className="icon-button drawer-close"
@@ -812,6 +828,7 @@ export function Shell({
           </a>
         </div>
 
+        {unsent ? <p className="unsent">{changesWait(unsent)}</p> : null}
         {me ? <AccountMenu api={api} me={me} path={path} adminUrl={adminUrl} /> : null}
       </nav>
 
@@ -824,9 +841,14 @@ export function Shell({
       />
 
       <main className="content" id="content" tabIndex={-1}>
-        {online ? null : (
+        {online && !showsKept && !unsent ? null : (
           <p className="visually-hidden" role="status">
-            Offline: what is kept on this device can be read.
+            {online
+              ? showsKept
+                ? "The connection does not answer: this is the copy kept on this device. "
+                : ""
+              : "Offline: what is kept on this device can be read. "}
+            {unsent ? `${changesWait(unsent)}.` : ""}
           </p>
         )}
         <Account.Provider value={me}>{children}</Account.Provider>

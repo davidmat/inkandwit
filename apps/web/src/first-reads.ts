@@ -1,12 +1,13 @@
 /**
- * The address each list of the Library is first read from. It is asked for ahead, at the app's
- * start (#857), by code that must name the very address the page will: an answer to another one
- * is of no use to it.
+ * The address each list of the app is first read from. It is asked for ahead, at the app's start
+ * (#857) and for reading offline (#955), by code that must name the very address the page will: an
+ * answer to another one is of no use to it.
  */
 import type { Shelf } from "@library/schema";
+import type { Api } from "./api";
+import { FIRST_PAGE } from "./offline-rules";
 
-/** Items of a list's first page: the Library's `PAGE_SIZE`, which a test compares it with. */
-export const FIRST_PAGE = 50;
+export { FIRST_PAGE };
 
 /** The query of a shelf's first page, as the Library sends it. */
 export const shelfPage = (shelf: Shelf) => ({ limit: FIRST_PAGE, shelf });
@@ -16,6 +17,22 @@ export function shelfAt(path: string, search: string): Shelf | null {
   if (path === "/reference") return "reference";
   if (path !== "/") return null;
   const asked = new URLSearchParams(search).get("shelf");
-  if (asked === null) return "reading";
-  return asked === "done" || asked === "stacks" || asked === "reading" ? asked : null;
+  // Any other word opens Unread, as `viewFrom` in `Library.tsx` has it; All may be filtered.
+  return asked === "stacks" ? "stacks" : asked === "all" ? null : "reading";
 }
+
+/** How each list a tab or a place opens on is read: its first page, at the page's own address. */
+export const firstPages = (api: Api): (() => Promise<unknown>)[] => [
+  () => api.listItems(shelfPage("reading")),
+  () => api.listItems(shelfPage("reference")),
+  () => api.listItems(shelfPage("stacks")),
+  // All, without a filter and with its filter Read.
+  () => api.listItems(shelfPage("done")),
+  () => api.listItems({ limit: FIRST_PAGE }),
+  () => api.upNext(),
+  () => api.entries({ view: "unread" }),
+  () => api.connectors(),
+  () => api.encyclopedia(),
+  () => api.pitches(),
+  () => api.drafts(),
+];

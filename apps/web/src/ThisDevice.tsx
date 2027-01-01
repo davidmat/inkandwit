@@ -9,7 +9,14 @@ import type { PushDevice } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { isStandalone, useInstall } from "./install";
-import { formatBytes, inSafariTab, removeOfflineCopies, type Storage, storageUse } from "./offline";
+import {
+  askToKeep,
+  formatBytes,
+  inSafariTab,
+  removeOfflineCopies,
+  type Storage,
+  storageUse,
+} from "./offline";
 import { currentSubscription, pushSupport, turnOff, turnOn } from "./push";
 import { ago } from "./when";
 
@@ -40,6 +47,7 @@ export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean }
 function OfflineCopies() {
   const [storage, setStorage] = useState<Storage | null>(null);
   const [removed, setRemoved] = useState(false);
+  const [refused, setRefused] = useState(false);
   const read = useCallback(() => {
     storageUse().then(setStorage, () => setStorage({ used: null, persisted: false }));
   }, []);
@@ -60,6 +68,18 @@ function OfflineCopies() {
           Safari deletes them after seven days without a visit; the installed app keeps them.
         </p>
       ) : null}
+      {/* Kept storage also holds the changes that wait to be sent (decision 484). */}
+      {storage && !storage.persisted ? (
+        <button
+          type="button"
+          onClick={async () => {
+            setRefused(!(await askToKeep()));
+            read();
+          }}
+        >
+          Keep offline copies on this device
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={async () => {
@@ -70,6 +90,11 @@ function OfflineCopies() {
       >
         Remove offline copies
       </button>
+      {refused ? (
+        <p role="status">
+          The browser did not agree. Most do once Ink & Wit is installed or opened often.
+        </p>
+      ) : null}
       {removed ? <p role="status">Offline copies removed. The app itself stays.</p> : null}
     </div>
   );

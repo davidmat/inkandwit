@@ -50,6 +50,13 @@ const FILL_OUTBOX = `
   })
 `;
 
+/** Draws the page again with two changes that wait and none refused. */
+async function fillWaiting(page: Page) {
+  await fillOutbox(page);
+  await page.getByRole("button", { name: "Close the notice" }).first().click();
+  await page.locator(".outbox-notice").waitFor({ state: "detached" });
+}
+
 /** Draws the page again with an outbox to read, filled as above. */
 async function fillOutbox(page: Page) {
   await page.evaluate(() => localStorage.setItem("screens.outbox", "1"));
@@ -70,6 +77,32 @@ export const deviceScreens: Screen[] = [
     act: async (page) => {
       await fillOutbox(page);
       await page.locator(".outbox-notice").waitFor();
+    },
+  },
+  {
+    // Changes that wait are counted in the shell (#958): at once without a network, and with one
+    // once they have waited for a moment.
+    name: "outbox-waiting",
+    path: "/",
+    states: ["ready", "offline"],
+    act: async (page) => {
+      await fillWaiting(page);
+      await page
+        .getByText(/2 changes wait to be sent/)
+        .first()
+        .waitFor({ state: "attached" });
+    },
+  },
+  {
+    // The same on a device where nobody is signed in any more.
+    name: "sign-in-waiting",
+    path: "/",
+    states: ["signed-out"],
+    act: async (page) => {
+      await page.evaluate(() => localStorage.setItem("screens.outbox", "1"));
+      await page.evaluate(FILL_OUTBOX);
+      await page.reload();
+      await page.getByText(/2 changes wait to be sent from this device/).waitFor();
     },
   },
   {
