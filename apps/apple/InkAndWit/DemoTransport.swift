@@ -89,6 +89,7 @@
                     return (data, status)
                 }
                 return (json(EntrySaved(entry: entry, itemId: item ?? "")), 201)
+            case ("POST", "links", "check"): return check(body?["urls"] as? [String] ?? [])
             case ("POST", "sources", "discover"):
                 // A site without a feed, of which one can be made.
                 let asked = (body?["settings"] as? [String: String])?.values.first ?? ""
@@ -145,6 +146,9 @@
             if path == "/search", UserDefaults.standard.bool(forKey: "away") {
                 throw URLError(.notConnectedToInternet)
             }
+            if path == "/search", let found = held(SearchResponse.self, path) {
+                return (json(narrowed(found, url)), 200)
+            }
             // Which version of an entry's text was asked for.
             if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
@@ -155,6 +159,19 @@
                 return (data, 200)
             }
             return (Data(#"{"error":"not found"}"#.utf8), 404)
+        }
+
+        /// Of what the demo finds for every word, the kind and the type that were asked for.
+        private func narrowed(_ found: SearchResponse, _ url: URL) -> SearchResponse {
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func asked(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            var found = found
+            found.results.removeAll { result in
+                if let kind = asked("kind"), result.kind.rawValue != kind { return true }
+                guard let type = asked("type") else { return false }
+                return items.first { $0.id == result.itemId }?.type.rawValue != type
+            }
+            return found
         }
 
         private var items: [Item] {
@@ -183,6 +200,22 @@
                 return (Data(), 404)
             }
             return (json(entry), 200)
+        }
+
+        /// As the web's demo library: a feed by its address, and a front page that names one.
+        private func check(_ links: [String]) -> (Data, Int) {
+            let checks = links.map { link in
+                let path = URL(string: link)?.path() ?? ""
+                let isFeed = path.contains(/feed|rss|atom/)
+                guard isFeed || ["", "/"].contains(path) else { return LinkCheck(url: link, source: nil) }
+                return LinkCheck(
+                    url: link,
+                    source: LinkSource(
+                        kind: "feed", label: "Feed",
+                        title: isFeed ? "Field Notes on Software" : "Ink & Switch",
+                        settings: ["address": link], isItself: isFeed))
+            }
+            return (json(LinkChecks(links: checks)), 200)
         }
 
         private func subscribe(_ settings: [String: String]) -> (Data, Int) {

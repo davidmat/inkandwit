@@ -130,6 +130,9 @@ struct Tabs: View {
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
         }
+        .onChange(of: Doorbell.shared.search, initial: true) { _, asked in
+            if asked != nil { place = .search }
+        }
         .onChange(of: Doorbell.shared.way, initial: true) { _, way in
             guard let way else { return }
             Doorbell.shared.way = nil

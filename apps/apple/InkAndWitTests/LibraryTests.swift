@@ -57,6 +57,33 @@ struct LibraryTests {
         #expect(shelf.items.count == ShelfModel.page + 10)
     }
 
+    @Test func aListIsHeldToOneKindAndTurnedAround() async throws {
+        let server = Server()
+        for number in 0..<(ShelfModel.page * 2) {
+            server.save("i\(number)", created: Double(number))
+            if number % 2 == 0 { server.items["i\(number)"]?.type = .video }
+        }
+        let library = server.library()
+        await library.sync()
+        let shelf = ShelfModel(.reading)
+        shelf.read(library.kept)
+        #expect(!shelf.isArranged)
+        shelf.more(library.kept)
+        shelf.arrange(type: .video, oldestFirst: true, library.kept)
+        #expect(shelf.items.map(\.id) == (0..<ShelfModel.page).map { "i\($0 * 2)" })
+        #expect(!shelf.hasMore)
+        #expect(shelf.arrangement == "Filtered by: Videos · Oldest first")
+        // The next one is the next of this list, not of all of Reading.
+        var order = Order()
+        order.take(shelf.texts)
+        #expect(order.neighbours(of: "i2").after?.id == "i4")
+        shelf.arrange(type: .pdf, oldestFirst: false, library.kept)
+        #expect(shelf.items.isEmpty)
+        #expect(!shelf.isNew)
+        shelf.arrange(type: nil, oldestFirst: false, library.kept)
+        #expect(shelf.items.first?.id == "i\(ShelfModel.page * 2 - 1)")
+    }
+
     @Test func anItemWithoutATitleIsNamedInWords() {
         #expect(addressInWords("https://x.com/mira_writes/status/2117866?s=12") == "Post by @mira_writes")
         #expect(addressInWords("https://x.com/i/status/2117866") == "x.com/i/status/2117866")

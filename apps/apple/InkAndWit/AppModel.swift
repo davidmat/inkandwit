@@ -152,25 +152,20 @@ final class AppModel {
         defer { isSavingWaiting = false }
         await loadMe()
         guard isMeRead, let me else { return }
-        let (saved, refused) = await waiting.save(with: api, for: me.id)
-        if saved == 0, refused.isEmpty { return }
-        var words: [String] = []
-        if saved > 0 {
-            words.append("Saved \(saved == 1 ? "a link" : "\(saved) links") you shared offline.")
-        }
-        // By its address, so the member can still find it.
-        if let first = refused.first {
-            let others = refused.count == 1 ? "" : " and \(refused.count - 1) more"
-            words.append("Could not save \(first.prefix(80))\(others).")
-        }
-        notice = Notice(
-            words: words.joined(separator: " "), kind: refused.isEmpty ? .done : .failed)
+        let sent = await waiting.save(with: api, for: me.id)
+        guard let words = sent.words else { return }
+        notice = Notice(words: words, kind: sent.refused.isEmpty ? .done : .failed)
         await library.sync()
     }
 
     /// Keeps a link that could not be saved now, for when there is a connection. False when the
     /// phone does not take it.
-    func keepLink(_ url: String) -> Bool { !isDemo && waiting?.keep(url, html: nil) == true }
+    func keepLink(_ url: String, for shelf: Shelf? = nil) -> Bool {
+        !isDemo && waiting?.keep(url, html: nil, shelf: shelf) == true
+    }
+
+    /// Keeps a copy of a file in the same way.
+    func keepFile(_ file: URL) -> Bool { !isDemo && waiting?.keep(file: file) == true }
 
     /// Saves a link of a text that is being read.
     func saveLink(_ url: URL) async {

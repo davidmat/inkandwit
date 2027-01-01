@@ -89,12 +89,6 @@ final class Library {
         changes += 1
     }
 
-    /// Keeps what was looked for on this phone, for the member whose library it is.
-    func remember(search: String) {
-        guard me != nil, !search.isEmpty else { return }
-        try? kept.remember(search: search)
-    }
-
     /// What the member did that the API does not know yet.
     var unsent: Int { kept.waiting().count { !$0.edit.isReading } }
 

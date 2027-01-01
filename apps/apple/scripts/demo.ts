@@ -16,6 +16,7 @@ import type {
   ItemList,
   ItemMedia,
   ItemReportState,
+  ItemsOfTopic,
   Link,
   LinkList,
   OwnerMemoryList,
@@ -26,9 +27,12 @@ import type {
   PushDeviceList,
   PushKey,
   SyncPage,
+  TopicList,
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
 import * as F from "../../web/screens/fixtures";
+
+const TOPICS = F.ENRICHMENT.topics;
 
 /** A picture of the demo's book, kept with the item as the API keeps one. */
 const PLATE = "/items/e1/assets/plate.png";
@@ -311,6 +315,15 @@ export const DEMO = {
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,
     ...pages,
+    "/topics": {
+      topics: TOPICS.map((topic, n) => ({ ...topic, items: 4 - n })),
+    } satisfies TopicList,
+    ...Object.fromEntries(
+      TOPICS.map((topic, n) => [
+        `/topics/${topic.id}`,
+        { topic, items: reading.slice(n, n + 4) } satisfies ItemsOfTopic,
+      ]),
+    ),
     "/collections": { collections: F.COLLECTIONS, suggested: ["c2"] } satisfies CollectionList,
     ...collections,
     "/items/*/collections": { collectionIds: ["c1"] } satisfies ItemCollections,
