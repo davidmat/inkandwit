@@ -575,10 +575,14 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const mean = active.length ? sum(active) / active.length : null;
   const activeBefore = before((name) => name === "members.active");
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
-  // Not `family`: a version's own name has dots. Newest first, 1.10 before 1.9.
+  // Not `family`: a version's own name has dots. Newest first, 1.10 before 1.9, and what is no
+  // version of its own after them.
+  const last = [APP_FIGURES.other, APP_FIGURES.unnamed].map((n) => `${APP_FIGURES.prefix}${n}`);
   const versions = Object.keys(stats.figures)
     .filter((name) => name.startsWith(APP_FIGURES.prefix))
-    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+    .sort(
+      (a, b) => last.indexOf(a) - last.indexOf(b) || b.localeCompare(a, "en", { numeric: true }),
+    );
   const limits = limitsOf(stats);
   const items = latest(stats, "items");
   const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");

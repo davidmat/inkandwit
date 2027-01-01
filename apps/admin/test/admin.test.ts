@@ -1388,6 +1388,7 @@ describe("the pages", () => {
         "jobs.stalled.failed": [0, 0, 0, 0, 0, 1, 0],
         "jobs.stalled.ms": [0, 0, 24_000, 24_000, 24_000, 24_000, 9_500],
         "app.ios.unnamed": [0, 1, 0, 0, 0, 0, 0],
+        "app.ios.other": [0, 0, 1, 0, 0, 0, 0],
         "app.ios.1.9 (12)": [0, 2, 3, 1, 0, 0, 0],
         "app.ios.1.10 (20)": [0, 0, 0, 1, 2, 2, 1],
       },
@@ -1421,8 +1422,10 @@ describe("the pages", () => {
     // The versions of the iPhone app, the newest first, though their names have dots.
     expect(html).toContain(row("Before versions were told", "1"));
     expect(html).toContain(row("1.9 (12)", "3"));
-    expect(html.indexOf(">1.10 (20)<")).toBeGreaterThan(0);
-    expect(html.indexOf(">1.10 (20)<")).toBeLessThan(html.indexOf(">1.9 (12)<"));
+    const order = ["1.10 (20)", "1.9 (12)", "Other versions", "Before versions were told"];
+    const places = order.map((name) => html.indexOf(`<th scope="row">${name}</th>`));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
     expect(html).toContain(row("Used their library, on an average day", "2.5"));
     expect(html).toContain(row("Used their library, on the busiest day", "4"));
     expect(html).toContain(row("Kept in files now", "1.5 GB"));
