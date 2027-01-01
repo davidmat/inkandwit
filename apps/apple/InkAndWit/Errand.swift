@@ -39,7 +39,7 @@ enum Errand {
 /// Waits for what is done, and no longer than the caller is let: iOS closes an app that does not come
 /// to an end when its time is up. What was begun goes on once the app runs again, and a change that
 /// was being sent is still in the queue.
-func orUntilStopped(_ work: @escaping () async -> Void) async {
+func orUntilStopped(_ work: @escaping @MainActor () async -> Void) async {
     let (end, say) = AsyncStream.makeStream(of: Void.self)
     Task {
         await work()
