@@ -27,7 +27,7 @@ import {
 } from "@library/schema";
 import { type Actor, auditRecord, settingsBefore } from "./admin-audit";
 import { inviteLink } from "./invites";
-import { CONFIRMED, OPEN_LINK, SIGNED_UP } from "./limits";
+import { CONFIRMED, SIGNED_UP } from "./limits";
 import { haveAccountMail, sendMail, signUpMail } from "./mail";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
@@ -50,9 +50,20 @@ export const SIGN_UP_ALLOWANCE_SQL = `CAST(ROUND(COALESCE(
   (SELECT CAST(value AS REAL) FROM portal_settings WHERE key = '${KEYS.allowanceEur}'),
   ${SIGN_UP_DEFAULTS.allowanceEur}) * 1000000) AS INTEGER)`;
 
-/** The accounts made by sign-up, and the links that can still make one. */
+/** A limit as it is set now, inside the statement it holds. */
+const limit = (name: "ceiling" | "aDay") => `COALESCE(
+  (SELECT CAST(value AS INTEGER) FROM portal_settings WHERE key = '${KEYS[name]}'),
+  ${SIGN_UP_DEFAULTS[name]})`;
+const IS_OPEN = `EXISTS (SELECT 1 FROM portal_settings WHERE key = '${KEYS.open}' AND value = '1')`;
+
+/**
+ * The accounts made by sign-up, and the links of the last hour that have made none yet. One that
+ * is held while its account is being written (`claimInvite`) counts too, or its place would be
+ * given away in between.
+ */
 const TAKEN = `((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP})
-  + (SELECT COUNT(*) FROM invites WHERE signup = 1 AND ${OPEN_LINK} AND expires_at > ?))`;
+  + (SELECT COUNT(*) FROM invites l WHERE l.signup = 1 AND l.revoked_at IS NULL AND l.expires_at > ?
+       AND NOT EXISTS (SELECT 1 FROM users made WHERE made.invite_id = l.id)))`;
 /** The messages of the last 24 hours, used or not. */
 const SENT = "(SELECT COUNT(*) FROM invites WHERE signup = 1 AND created_at > ?)";
 
@@ -128,17 +139,16 @@ export async function sendSignUp(
   caller: string | null = null,
   at = now(),
 ): Promise<SignUp> {
-  const settings = await signUpSettings(env.DB);
-  if (!settings.open) return "not now";
   const id = newId();
   const token = randomToken();
-  // Every limit is in the statement that makes the link, so requests made at once cannot pass
-  // one between them. An address that has an account takes a row too: it is counted alike, and
+  // The switch and every limit are in the statement that makes the link, so requests made at once
+  // cannot pass one between them, and none passes a door that was just shut. An address that has an account takes a row too: it is counted alike, and
   // its link is one nobody is given.
   const made = await env.DB.prepare(
     `INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, caller, signup)
      SELECT ?, ?, 'Sign-up', ?, ?, ?, ?, 1
-     WHERE ${TAKEN} < ? AND ${SENT} < ? AND ${ASKED} < ?
+     WHERE ${IS_OPEN} AND ${TAKEN} < ${limit("ceiling")} AND ${SENT} < ${limit("aDay")}
+       AND ${ASKED} < ?
        AND NOT EXISTS (SELECT 1 FROM invites s WHERE s.signup = 1 AND s.email = ? AND s.created_at > ?)
        AND (SELECT COUNT(*) FROM invites s WHERE s.signup = 1 AND s.email = ? AND s.created_at > ?) < ?`,
   )
@@ -150,9 +160,7 @@ export async function sendSignUp(
       at + SIGN_UP_MS,
       caller,
       at,
-      settings.ceiling,
       at - DAY_MS,
-      settings.aDay,
       caller,
       at - DAY_MS,
       A_DAY_FROM_ONE,
@@ -180,12 +188,7 @@ export async function sendSignUp(
       .run();
     return "not sent";
   }
-  if (member) return "has an account";
-  // The link was only in the message, which is how the account's address counts as confirmed.
-  await env.DB.prepare("UPDATE invites SET sent_at = ? WHERE id = ? AND signup = 1")
-    .bind(now(), id)
-    .run();
-  return "sent";
+  return member ? "has an account" : "sent";
 }
 
 /**

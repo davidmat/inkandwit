@@ -76,8 +76,9 @@ export function Register({
           back into an account, works once too, for an hour.
         </p>
         <p>
-          <a href="/recover">Ask for a new link into your account</a>, or ask the person who invited
-          you for a new invitation.
+          <a href="/recover">Ask for a new link into your account</a>,{" "}
+          <a href="/sign-up">ask for a new link to sign up</a>, or ask the person who invited you
+          for a new invitation.
         </p>
       </>
     );

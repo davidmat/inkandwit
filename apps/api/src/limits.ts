@@ -69,7 +69,7 @@ export async function setMemberLimits(
 }
 
 /** A link that makes an account and can still be used. A passkey link (`user_id` set) makes none. */
-export const OPEN_LINK = "user_id IS NULL AND used_at IS NULL AND revoked_at IS NULL";
+const OPEN_LINK = "user_id IS NULL AND used_at IS NULL AND revoked_at IS NULL";
 /** An invitation that can still be used: such a link that somebody was sent by a person. */
 export const OPEN_INVITE = `${OPEN_LINK} AND signup = 0`;
 

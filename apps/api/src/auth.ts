@@ -158,6 +158,12 @@ export const NEW_MEMBER_STORE_SQL = `CASE WHEN EXISTS
   (SELECT 1 FROM users a WHERE a.admin = 1 AND a.store = 'own') THEN 'own' ELSE 'shared' END`;
 
 /**
+ * True of an invite (`i`) whose link was only in a message to its address, so that whoever used it
+ * reads that mailbox. A link of open sign-up is never anywhere else.
+ */
+const MAILED = "(i.sent_at IS NOT NULL OR i.signup = 1)";
+
+/**
  * The statements that make an account from the invite it holds, for one batch: the account, its
  * first way to sign in (`way`: a passkey, or a Google identity), and the admin role for the first
  * account of an environment.
@@ -175,7 +181,7 @@ export function newAccount(
       .prepare(
         `UPDATE users SET email = NULL, updated_at = ?2
        WHERE email_verified_at IS NULL
-         AND email = (SELECT i.email FROM invites i WHERE i.id = ?1 AND i.sent_at IS NOT NULL)`,
+         AND email = (SELECT i.email FROM invites i WHERE i.id = ?1 AND ${MAILED})`,
       )
       .bind(account.inviteId, at),
     // The account takes the address its invite was made for, unless an account has confirmed it
@@ -188,11 +194,11 @@ export function newAccount(
       .prepare(
         `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted,
            monthly_budget_micro_eur, store, created_at, updated_at)
-       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END,
+       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.mailed THEN ?4 END,
          CASE WHEN one.signup = 1 THEN 0 ELSE ?5 END,
          CASE WHEN one.signup = 1 THEN ${SIGN_UP_ALLOWANCE_SQL} ELSE ${NEW_MEMBER_ALLOWANCE_SQL} END, ${NEW_MEMBER_STORE_SQL}, ?4, ?4
        FROM (SELECT (SELECT signup FROM invites WHERE id = ?3) AS signup) one LEFT JOIN (
-         SELECT i.email, i.sent_at FROM invites i
+         SELECT i.email, ${MAILED} AS mailed FROM invites i
          WHERE i.id = ?3 AND i.email IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
        ) known ON 1`,

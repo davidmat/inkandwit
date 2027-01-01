@@ -30,7 +30,7 @@ struct SignInView: View {
                 if let error {
                     Text(error).font(.meta).foregroundStyle(Ink.danger)
                 }
-                Text("New here? Press Sign in, then choose Create an account.")
+                Text("New here? Press Sign in. While sign-up is open, you can create an account there.")
                     .font(.meta)
                     .foregroundStyle(Ink.inkMuted)
                 // Under each other where the words are set large.

@@ -124,9 +124,9 @@ const REASONS = {
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND caller = ? AND created_at > ?) #01269ff7":
     "ceiling",
-  "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WH #6c9640d8":
+  "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites l  #bbec764a":
     "ceiling",
-  "sign-up.ts: INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, caller, signup)  #efda7cf4":
+  "sign-up.ts: INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, caller, signup)  #1994f12c":
     "ceiling",
   "sign-up.ts: UPDATE invites SET caller = NULL WHERE caller IS NOT NULL AND created_at <= ? #47a7b6b2":
     "parent",
@@ -136,7 +136,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #9c550f0c":
     "admin",
-  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #d0d89009":
+  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #a4117598":
     "secret",
   "limits.ts: EXISTS (SELECT 1 FROM invites via WHERE via.id = users.invite_id AND via.signup = 1) #1d520914":
     "ceiling",
@@ -144,13 +144,12 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "ceiling",
   "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND email_verified_at IS NOT NULL) AND NOT #16207bae":
     "ceiling",
-  "sign-up.ts: ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WHERE sig #3d190aa9":
+  "sign-up.ts: ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites l WHERE l #5f540c6b":
     "ceiling",
   "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND created_at > ?) #ced96ac5":
     "ceiling",
   "sign-up.ts: DELETE FROM invites WHERE id = ? AND signup = 1 AND used_at IS NULL #ec9bd092":
     "parent",
-  "sign-up.ts: UPDATE invites SET sent_at = ? WHERE id = ? AND signup = 1 #ad246d1f": "parent",
   "sign-up.ts: DELETE FROM invites WHERE signup = 1 AND used_at IS NULL AND created_at <= ? #c7e55281":
     "secret",
   "sign-up.ts: SELECT (SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) AS accounts, (SELECT COUNT(*) FROM  #6a9272f5":
@@ -177,7 +176,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",
-  "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
+  "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0d793286":
     "secret",
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
     "secret",
@@ -215,7 +214,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "invites.ts: UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE created_by = ? AND  #31c0479f":
     "admin",
-  "invite-requests.ts: SELECT r.id, r.email, r.words, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.email = #8bd18e93":
+  "invite-requests.ts: SELECT r.id, r.email, r.words, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.email = #05b47fb8":
     "admin",
   "invite-requests.ts: DELETE FROM invite_requests WHERE id = ? AND EXISTS (SELECT 1 FROM invites WHERE id = ?) #9a47f3e3":
     "admin",

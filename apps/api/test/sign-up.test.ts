@@ -8,6 +8,7 @@ import { SIGN_UP_DEFAULTS, SIGN_UP_MINUTES } from "@library/schema";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listInvites } from "../src/admin";
 import { type Actor, actorOf } from "../src/admin-audit";
+import { listRequests } from "../src/invite-requests";
 import { memberLimits, roomFor } from "../src/limits";
 import {
   A_DAY_FROM_ONE,
@@ -189,7 +190,13 @@ describe("open sign-up", () => {
     expect(await signUpRefused(env.DB, null, later)).toBe("full");
     await setSignUp(env.DB, actor, { ...OPEN, ceiling: accounts + 1 });
     expect(await signUpRefused(env.DB, null, later)).toBeNull();
-    expect(await sendSignUp(testEnv, address("last"), null, later)).toBe("sent");
+    const last = address("last");
+    expect(await sendSignUp(testEnv, last, null, later)).toBe("sent");
+    expect(await sendSignUp(testEnv, address("over"), null, later)).toBe("not now");
+    // A link that is held while its account is being written keeps its place.
+    await env.DB.prepare("UPDATE invites SET used_at = ?, used_by = 'held' WHERE email = ?")
+      .bind(later, last)
+      .run();
     expect(await sendSignUp(testEnv, address("over"), null, later)).toBe("not now");
   });
 
@@ -216,6 +223,15 @@ describe("open sign-up", () => {
     await ask(joined);
     await join(tokenIn(mailTo(joined)), "Joined");
     await ask(waiting);
+    // Somebody who also asked for an invitation can still be given one.
+    await env.DB.prepare(
+      "INSERT INTO invite_requests (id, email, words, created_at) VALUES (?, ?, NULL, ?)",
+    )
+      .bind(newId(), waiting, at)
+      .run();
+    const request = (await listRequests(env.DB)).waiting.find((row) => row.email === waiting);
+    expect(request).toMatchObject({ known: null });
+    await env.DB.prepare("DELETE FROM invite_requests WHERE email = ?").bind(waiting).run();
     expect(await places()).toBe(before);
     expect((await listInvites(env.DB)).invites.length).toBe(listed);
     expect((await memberLimits(env.DB)).memberCeiling).toBeGreaterThan(0);

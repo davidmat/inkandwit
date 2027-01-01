@@ -244,7 +244,7 @@ export function haveAccountMail(to: string): Mail {
     subject: "You already have an Ink & Wit account",
     lines: [
       "Someone, probably you, asked to make an Ink & Wit account with this address. It has one already, so nothing changed.",
-      "Sign in with the passkey you made for it. If that passkey is lost, choose “Lost your passkey?” where you sign in, and a way back in is sent here.",
+      "Sign in the way you did before, with your passkey or with Google. If your passkey is lost, choose “Lost your passkey?” where you sign in, and a way back in is sent here.",
     ],
   };
 }
