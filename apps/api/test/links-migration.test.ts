@@ -27,6 +27,15 @@ const EXPLANATIONS: Record<string, [string, string]> = {
     "The highlight states that AI is used, as the other text does.",
   ],
   word: ["A cites passage Alpha, as B0 does.", "A cites passage Alpha, as B0 does."],
+  context: [
+    "A states a limit, and in this context B1 is stronger.",
+    "A states a limit, and in this context B1 is stronger.",
+  ],
+  homepage: ["A says what the homepage B0 says.", "A says what the homepage B0 says."],
+  brackets: [
+    "The other text (passage B0) backs the highlight (passage A says 40).",
+    "The other text (the other text) backs the highlight (the highlight says 40).",
+  ],
   article: ["A later study contradicts B0.", "A later study contradicts B0."],
   articlePassage: [
     "A later study in passage B0 contradicts passage A.",
@@ -81,6 +90,7 @@ it("names the texts in words, and tells the clients which links changed", async 
   expect(changes.map((c) => c.entity_id)).toEqual([
     "acronym",
     "both",
+    "brackets",
     "end",
     "first",
     "named",

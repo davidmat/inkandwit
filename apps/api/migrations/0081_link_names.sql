@@ -24,67 +24,74 @@ WHERE deleted_at IS NULL AND source_type = 'highlight'
   AND explanation NOT GLOB '*[Vv]itamin*'
   AND explanation NOT GLOB '*passage A[0-9A-Za-z]*' AND explanation NOT GLOB '*highlight A[0-9A-Za-z]*'
   AND explanation NOT GLOB '*item A[0-9A-Za-z]*' AND explanation NOT GLOB '*page A[0-9A-Za-z]*'
-  AND explanation NOT GLOB '*text A[0-9A-Za-z]*';
+  AND explanation NOT GLOB '*text A[0-9A-Za-z]*'
+  -- The end of a longer word: "in this context B1", "the homepage B0".
+  AND explanation NOT GLOB '*[A-Za-z-]text [AB]*' AND explanation NOT GLOB '*[A-Za-z-]page [AB]*'
+  AND explanation NOT GLOB '*[A-Za-z-]item [AB]*' AND explanation NOT GLOB '*[A-Za-z-]passage [AB]*'
+  AND explanation NOT GLOB '*[A-Za-z-]highlight [AB]*';
 
--- "The passage A" and "passage A" are both "A" first, so that no article is left in front.
+-- "The passage A" goes before "passage A", so that no article is left in front. A "B" keeps its
+-- number until the last of these steps.
 UPDATE links SET explanation =
   replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(explanation,
-    'the concept page A', 'A'),
-    'The concept page A', 'A'),
+    'the concept page A', 'the highlight'),
+    'The concept page A', 'the highlight'),
     'the concept page B', 'B'),
     'The concept page B', 'B'),
-    'the passage A', 'A'),
-    'The passage A', 'A'),
+    'the passage A', 'the highlight'),
+    'The passage A', 'the highlight'),
     'the passage B', 'B'),
     'The passage B', 'B'),
-    'the highlight A', 'A'),
-    'The highlight A', 'A'),
+    'the highlight A', 'the highlight'),
+    'The highlight A', 'the highlight'),
     'the highlight B', 'B'),
     'The highlight B', 'B'),
-    'the item A', 'A'),
-    'The item A', 'A'),
+    'the item A', 'the highlight'),
+    'The item A', 'the highlight'),
     'the item B', 'B'),
     'The item B', 'B'),
-    'the page A', 'A'),
-    'The page A', 'A'),
+    'the page A', 'the highlight'),
+    'The page A', 'the highlight'),
     'the page B', 'B'),
     'The page B', 'B'),
-    'the text A', 'A'),
-    'The text A', 'A'),
+    'the text A', 'the highlight'),
+    'The text A', 'the highlight'),
     'the text B', 'B'),
     'The text B', 'B')
 WHERE explanation GLOB char(30) || '*';
 
 UPDATE links SET explanation =
   replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(explanation,
-    'concept page A', 'A'),
-    'Concept page A', 'A'),
+    'concept page A', 'the highlight'),
+    'Concept page A', 'the highlight'),
     'concept page B', 'B'),
     'Concept page B', 'B'),
-    'passage A', 'A'),
-    'Passage A', 'A'),
+    'passage A', 'the highlight'),
+    'Passage A', 'the highlight'),
     'passage B', 'B'),
     'Passage B', 'B'),
-    'highlight A', 'A'),
-    'Highlight A', 'A'),
+    'highlight A', 'the highlight'),
+    'Highlight A', 'the highlight'),
     'highlight B', 'B'),
     'Highlight B', 'B'),
-    'item A', 'A'),
-    'Item A', 'A'),
+    'item A', 'the highlight'),
+    'Item A', 'the highlight'),
     'item B', 'B'),
     'Item B', 'B'),
-    'page A', 'A'),
-    'Page A', 'A'),
+    'page A', 'the highlight'),
+    'Page A', 'the highlight'),
     'page B', 'B'),
     'Page B', 'B'),
-    'text A', 'A'),
-    'Text A', 'A'),
+    'text A', 'the highlight'),
+    'Text A', 'the highlight'),
     'text B', 'B'),
     'Text B', 'B')
 WHERE explanation GLOB char(30) || '*';
 
 UPDATE links SET explanation =
-  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(explanation,
+  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(explanation,
+    '(A ', '(the highlight '),
+    ' A)', ' the highlight)'),
     ' A ', ' the highlight '),
     ' A''s ', ' the highlight''s '),
     ' A’s ', ' the highlight’s '),
