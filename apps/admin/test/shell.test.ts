@@ -111,7 +111,9 @@ describe("what is wrong now", () => {
       "/requests",
     ]);
     const says = lines.map((line) => line.says);
-    expect(says[0]).toContain("A scheduled step has failed three times in a row: Retention.");
+    expect(says[0]).toContain(
+      "A scheduled step keeps failing, or does not get its turn: Retention.",
+    );
     expect(says[1]).toContain("There is no good backup of the last 36 hours.");
     expect(says[2]).toContain("3 pieces of work failed for a whole day");
     expect(says[3]).toContain("Web search fails at every call, the first time 5 hours ago.");

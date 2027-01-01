@@ -1,5 +1,12 @@
 import { env } from "cloudflare:test";
-import { isAppDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "@library/schema";
+import {
+  isAppDevice,
+  PUSH_DEVICES_MAX,
+  PushDevice,
+  PushDeviceList,
+  PushKey,
+  PushTest,
+} from "@library/schema";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appleKey, appleToken } from "../src/apple-push";
 import {
@@ -239,6 +246,47 @@ describe("push devices", () => {
     );
     const after = PushDeviceList.parse(await (await call("/push/devices", { cookie })).json());
     expect(after.devices).toEqual([]);
+  });
+
+  it("keeps twenty devices for an account, and a device it has is still brought up to date (#807)", async () => {
+    const { id, cookie } = await createUser();
+    const add = (who: string, endpoint: string, name = "A browser") =>
+      call("/push/devices", {
+        method: "POST",
+        cookie: who,
+        body: JSON.stringify({
+          endpoint: `https://fcm.googleapis.com/fcm/send/${endpoint}`,
+          keys: { p256dh: "cDI1Ng", auth: "YXV0aA" },
+          timeZone: "UTC",
+          name,
+        }),
+      });
+    for (let n = 0; n < PUSH_DEVICES_MAX; n++)
+      expect((await add(cookie, `${id}-${n}`)).status).toBe(201);
+    const full = await add(cookie, `${id}-more`);
+    expect(full.status).toBe(409);
+    expect(((await full.json()) as { error: string }).error).toContain("Remove one");
+    const phone = await call("/push/apps", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({
+        token: "0a".repeat(32),
+        service: "production",
+        timeZone: "UTC",
+        name: "iPhone",
+      }),
+    });
+    expect(phone.status).toBe(409);
+    const again = await add(cookie, `${id}-0`, "Renamed");
+    expect(PushDevice.parse(await again.json()).name).toBe("Renamed");
+    // A browser somebody else signed in to leaves them, full or not.
+    const other = await createUser();
+    expect((await add(other.cookie, `${id}-theirs`)).status).toBe(201);
+    expect((await add(cookie, `${id}-theirs`)).status).toBe(201);
+    const left = PushDeviceList.parse(
+      await (await call("/push/devices", { cookie: other.cookie })).json(),
+    );
+    expect(left.devices).toEqual([]);
   });
 });
 

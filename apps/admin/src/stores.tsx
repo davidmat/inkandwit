@@ -87,6 +87,14 @@ export const StoresPage: FC<{
             </span>
           </p>
         ) : null}
+        {stores.stuck ? (
+          <p class="error" role="alert">
+            {stores.stuck === 1
+              ? "1 move has been open for more than an hour. A move takes minutes, and this one"
+              : `${WHOLE.format(stores.stuck)} moves have been open for more than an hour. A move takes minutes, and these`}{" "}
+            cannot finish: its member reads their library, and its scheduled work waits.
+          </p>
+        ) : null}
         {mine === "shared" ? (
           <>
             <p>

@@ -31,7 +31,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
-import { libraryChanged } from "./events";
+import { libraryChanged, onMarked } from "./events";
 import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
@@ -473,6 +473,7 @@ export function ItemPage({
   }, [itemType, itemUrl, content, viewReady]);
 
   // Changes made offline were sent: the highlights and notes take their real ids (decision 484).
+  // Or the browser's agent marked the item, or one of its marks was undone (decision 1864).
   useEffect(() => {
     const reload = () =>
       void api.listHighlights(itemId).then(
@@ -483,7 +484,11 @@ export function ItemPage({
         () => {},
       );
     window.addEventListener(OUTBOX_SENT, reload);
-    return () => window.removeEventListener(OUTBOX_SENT, reload);
+    const deaf = onMarked(itemId, reload);
+    return () => {
+      window.removeEventListener(OUTBOX_SENT, reload);
+      deaf();
+    };
   }, [api, itemId]);
 
   // Images the owner captured are marked in the content.

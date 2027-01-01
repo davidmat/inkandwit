@@ -20,6 +20,7 @@ usePortal();
 const PAGES: Record<string, string> = {
   "/": "/",
   "/members": "/members",
+  "/members/:id": "/members/m2",
   "/members/:id/remove": "/members/m2/remove",
   "/invites": "/invites",
   "/requests": "/requests",
@@ -31,6 +32,7 @@ const PAGES: Record<string, string> = {
   "/statistics": "/statistics",
   "/app-health": "/app-health",
   "/jobs": "/jobs",
+  "/jobs/:job": "/jobs/periodicals",
   "/integrations": "/integrations",
   "/models": "/models",
   "/models/progress": "/models/progress",

@@ -378,6 +378,7 @@ input[type="email"],
 input[type="number"],
 input[type="search"],
 input[type="url"],
+input[type="date"],
 select,
 textarea {
   font: 14px var(--system);
@@ -444,6 +445,20 @@ tfoot td {
   .grid.tiles {
     grid-template-columns: 1fr;
   }
+}
+/* A job's latest runs: a bar as high as the run was long, a cross for one that failed. */
+.marks {
+  display: inline-block;
+  vertical-align: bottom;
+}
+.mark {
+  fill: var(--ink-line);
+}
+.mark-failed {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2.5;
+  stroke-linecap: round;
 }
 /* A tile's line is stretched to the tile, and its strokes keep their width. */
 .spark {
@@ -606,6 +621,7 @@ p.shared-note {
 .facts dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .shared-text {
   background: var(--paper);
@@ -897,6 +913,7 @@ form:target,
   input[type="number"],
   input[type="search"],
   input[type="url"],
+  input[type="date"],
   form.inline input[type="number"],
   select,
   textarea {
@@ -928,10 +945,15 @@ form:target,
   .needs a,
   .stat > a,
   td > a,
+  td > strong > a,
   th > a {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
     min-height: 44px;
   }
+}
+/* The audit log: a change in words, and behind it the record as it is stored (#755). */
+.stored summary {
+  color: var(--link);
 }

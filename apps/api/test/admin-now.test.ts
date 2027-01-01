@@ -77,8 +77,15 @@ describe("what is wrong now (decision 1550)", () => {
     const well = await overviewNow(token);
     expect(well.troubles).toEqual([]);
     expect(Date.now() - (well.lookedAt ?? 0)).toBeLessThan(60_000);
-    // Failed work has a line of its own, with its number.
-    keeperSays({ what: "backup" }, { what: "step", step: "retention" }, { what: "letters" });
+    // Failed work and what waits for the admin (#761) have lines of their own, with their numbers.
+    keeperSays(
+      { what: "backup" },
+      { what: "step", step: "retention" },
+      { what: "letters" },
+      { what: "data-request" },
+      { what: "shared-page" },
+      { what: "invite-request" },
+    );
     expect((await overviewNow(token)).troubles).toEqual([
       { what: "backup" },
       { what: "step", step: "retention" },

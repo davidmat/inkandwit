@@ -9,19 +9,25 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  AuditFind,
   DeadLetters,
   Failed,
   FairUseLevel,
+  FairUseMember,
   FeedPreview,
   FeedRecipe,
   Invite,
   InviteRequest,
+  JobRun,
   JobState,
   KeeperHealth,
   ManagedFeedDetail,
   MemberChange,
+  MemberFilter,
   MemberLimits,
+  MemberSort,
   MemberState,
+  MembersFind,
   MovesAsked,
   OutsideReason,
   OutsideStore,
@@ -31,6 +37,7 @@ import type {
   PortalFairUse,
   PortalIntegration,
   PortalMember,
+  PortalMemberDetail,
   PortalMembers,
   PortalNow,
   PortalReportDetail,
@@ -41,6 +48,7 @@ import type {
   PortalStores,
   PortalWays,
   RefusalKind,
+  RunMark,
 } from "@library/schema";
 import {
   AppOldestInput,
@@ -48,6 +56,7 @@ import {
   MOVES_AT_ONCE,
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
+  RECENT_RUNS,
   REMOVAL_GRACE_DAYS,
   SignUpSettings,
 } from "@library/schema";
@@ -59,6 +68,34 @@ const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
 const NO_FEED = no("missing", "There is no such feed, or no longer.");
 const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
+
+/**
+ * The feed checks' runs, newest first: some that failed, one an admin asked for, one that was cut
+ * off, and some that took long.
+ */
+const FEED_RUNS: JobRun[] = Array.from({ length: 32 }, (_, i) => {
+  const began = T0 - i * 15 * 60_000;
+  const failed = i === 0 || i === 6 || i === 24;
+  const ms = [2000, 41_000, 38_000, 900][i] ?? 1200 + ((i * 700) % 5000);
+  return {
+    id: `run-${i === 0 ? 1 : `feeds-${i}`}`,
+    job: "periodicals",
+    trigger: i === 3 ? "admin" : "cron",
+    by: i === 3 ? "Owner" : null,
+    status: failed ? "failed" : "ok",
+    result: failed ? (i === 24 ? { queued: 4 } : null) : { queued: i % 4, expired: 0 },
+    error: failed ? (i === 6 ? "it did not finish" : "could not read [address]") : null,
+    queuedAt: began,
+    startedAt: began,
+    finishedAt: i === 6 ? null : began + ms,
+  };
+});
+const marksOf = (runs: JobRun[]): RunMark[] =>
+  runs.slice(0, RECENT_RUNS).map((run) => ({
+    at: run.queuedAt,
+    status: run.status === "failed" ? "failed" : "ok",
+    ms: run.startedAt !== null && run.finishedAt !== null ? run.finishedAt - run.startedAt : null,
+  }));
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
   kind: "chat",
@@ -140,10 +177,12 @@ export class Library implements AdminApi {
       email: "grace@example.test",
       sent: true,
       invitedBy: "Owner",
+      invitedById: "owner",
       createdAt: T0,
       expiresAt: Date.now() + 5 * 86_400_000,
       usedAt: null,
       usedBy: null,
+      usedById: null,
       revoked: false,
     },
     {
@@ -152,10 +191,12 @@ export class Library implements AdminApi {
       email: null,
       sent: false,
       invitedBy: null,
+      invitedById: null,
       createdAt: T0,
       expiresAt: T0 + 86_400_000,
       usedAt: T0 + 1000,
       usedBy: "Ada",
+      usedById: "ada",
       revoked: false,
     },
   ];
@@ -363,12 +404,14 @@ export class Library implements AdminApi {
   storeState: PortalStores = {
     places: { shared: 14, moving: 0, own: 0 },
     open: 0,
+    stuck: 0,
     failed: [{ reason: "tries", libraries: 1 }],
     mine: "shared",
   };
   jobList: JobState[] = [
     {
       job: "periodicals",
+      recent: marksOf(FEED_RUNS),
       last: {
         id: "run-1",
         job: "periodicals",
@@ -385,6 +428,7 @@ export class Library implements AdminApi {
     },
     {
       job: "bulletin",
+      recent: [{ at: T0, status: "ok", ms: 500 }],
       last: {
         id: "run-2",
         job: "bulletin",
@@ -439,6 +483,8 @@ export class Library implements AdminApi {
         bytes: 0,
         files: 0,
         filesBytes: 0,
+        filesGone: 0,
+        filesLost: 0,
         error: "D1_ERROR: no such table: <b>items</b>",
       },
       {
@@ -449,6 +495,8 @@ export class Library implements AdminApi {
         bytes: 9_400_000,
         files: 31,
         filesBytes: 52_000_000,
+        filesGone: 3,
+        filesLost: 2,
         error: null,
       },
     ],
@@ -531,7 +579,7 @@ export class Library implements AdminApi {
       },
     ],
   };
-  log: AuditEntry[] = [
+  log: Omit<AuditEntry, "about">[] = [
     {
       id: "a1",
       at: T0,
@@ -666,20 +714,67 @@ export class Library implements AdminApi {
         overdue: this.dataRequestList.filter((r) => r.overdue).length,
       },
       now: this.now,
-      latest: this.log,
+      latest: this.#log(),
     }));
   }
-  async members(token: string, from = 0) {
-    return this.#call(
-      token,
-      "members",
-      [from],
-      (): PortalMembers => ({
-        total: this.membersList.length,
+  /** As the service does: by the beginning of a name or an address, one state, one order. */
+  async members(token: string, from = 0, find: MembersFind = {}) {
+    return this.#call(token, "members", [from, find], (): PortalMembers => {
+      const text = (find.text ?? "").toLowerCase();
+      const is: Record<MemberFilter, (m: PortalMember) => boolean> = {
+        everyone: () => true,
+        open: (m) => m.state === "open",
+        paused: (m) => m.state === "paused",
+        leaving: (m) => m.state === "leaving",
+        unconfirmed: (m) => !m.emailVerified,
+        "no-session": (m) => m.lastSignInAt === null,
+      };
+      const order: Record<MemberSort, (a: PortalMember, b: PortalMember) => number> = {
+        joined: (a, b) => a.joinedAt - b.joinedAt,
+        name: (a, b) => a.name.localeCompare(b.name),
+        "signed-in": (a, b) => (b.lastSignInAt ?? 0) - (a.lastSignInAt ?? 0),
+      };
+      const found = this.membersList
+        .filter((m) => [m.name, m.email ?? ""].some((t) => t.toLowerCase().startsWith(text)))
+        .filter(is[find.state ?? "everyone"])
+        .sort(order[find.sort ?? "joined"]);
+      return {
+        total: found.length,
+        everyone: this.membersList.length,
         from,
-        members: this.membersList.slice(from, from + this.membersPage),
-      }),
-    );
+        members: found.slice(from, from + this.membersPage),
+      };
+    });
+  }
+  async member(token: string, id: string) {
+    return this.#call(token, "member", [id], (): PortalMemberDetail | Failed => {
+      const member = this.membersList.find((m) => m.id === id);
+      if (!member) return no("missing", "There is no such account.");
+      return {
+        member,
+        came:
+          id === "owner"
+            ? { by: "invite", from: null }
+            : { by: "invite", from: { id: "owner", name: "Owner" } },
+        monthStart: Date.UTC(2026, 11, 1),
+        fairUse: this.#use(member),
+        invitesHeld: 1,
+        library: { place: "shared", moveAskedAt: null },
+        reports: this.reportList
+          .filter((r) => r.member.id === id)
+          .map(({ id, createdAt, openedAt }) => ({ id, createdAt, openedAt })),
+        dataRequests: this.dataRequestList
+          .filter((r) => r.member.id === id && r.answeredAt === null)
+          .map(({ id, kind, createdAt, dueAt, overdue }) => ({
+            id,
+            kind,
+            createdAt,
+            dueAt,
+            overdue,
+          })),
+        audit: this.#log().filter((entry) => entry.subject === id),
+      };
+    });
   }
   /** As the service does: each change only from the state it applies to, never to an admin. */
   async changeMember(token: string, change: MemberChange, id: string) {
@@ -727,26 +822,39 @@ export class Library implements AdminApi {
       return this.memberLimits;
     });
   }
-  async fairUse(token: string, from = 0) {
-    return this.#call(token, "fairUse", [from], (): PortalFairUse => {
-      const members = this.membersList
+  #use(m: PortalMember): FairUseMember {
+    return {
+      id: m.id,
+      name: m.name,
+      ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
+      // An account whose files were never measured has no figure.
+      storedBytes: this.stored[m.id]?.storedBytes ?? null,
+      measuredAt: this.stored[m.id]?.measuredAt ?? null,
+      full: (this.stored[m.id]?.storedBytes ?? 0) >= this.fairUseSettings.storageGb * 1e9,
+    };
+  }
+  /** As the service does: those held back first, then by the share of the allowance used. */
+  async fairUse(token: string, from = 0, held = false) {
+    return this.#call(token, "fairUse", [from, held], (): PortalFairUse => {
+      const everyone = this.membersList
         .filter((m) => m.state !== "leaving")
-        .map((m) => ({
-          id: m.id,
-          name: m.name,
-          ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
-          // An account whose files were never measured has no figure.
-          storedBytes: this.stored[m.id]?.storedBytes ?? null,
-          measuredAt: this.stored[m.id]?.measuredAt ?? null,
-          full: (this.stored[m.id]?.storedBytes ?? 0) >= this.fairUseSettings.storageGb * 1e9,
-        }));
-      const spentEur = members.reduce((sum, m) => sum + m.spentEur, 0);
+        .map((m) => this.#use(m));
+      const waits = (m: FairUseMember) => m.level !== "normal" || m.full;
+      const members = everyone
+        .filter((m) => !held || waits(m))
+        .sort(
+          (a, b) =>
+            Number(waits(b)) - Number(waits(a)) ||
+            b.spentEur / b.allowanceEur - a.spentEur / a.allowanceEur,
+        );
+      const spentEur = everyone.reduce((sum, m) => sum + m.spentEur, 0);
       return {
         settings: this.fairUseSettings,
         monthStart: Date.UTC(2026, 11, 1),
         spentEur,
         atCeiling: spentEur >= this.fairUseSettings.ceilingEur,
         total: members.length,
+        held: everyone.filter(waits).length,
         from,
         members: members.slice(from, from + this.fairUsePage),
       };
@@ -958,10 +1066,12 @@ export class Library implements AdminApi {
         email: email ?? null,
         sent,
         invitedBy: "Owner",
+        invitedById: "owner",
         createdAt: Date.now(),
         expiresAt: Date.now() + 14 * 86_400_000,
         usedAt: null,
         usedBy: null,
+        usedById: null,
         revoked: false,
       };
       this.inviteList = [invite, ...this.inviteList];
@@ -1008,10 +1118,12 @@ export class Library implements AdminApi {
         email: request.email,
         sent: this.mail,
         invitedBy: "Owner",
+        invitedById: "owner",
         createdAt: Date.now(),
         expiresAt: Date.now() + 14 * 86_400_000,
         usedAt: null,
         usedBy: null,
+        usedById: null,
         revoked: false,
       };
       this.inviteList = [invite, ...this.inviteList];
@@ -1105,6 +1217,18 @@ export class Library implements AdminApi {
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
   }
+  async jobRuns(token: string, job: string, options: { failed?: boolean; before?: string } = {}) {
+    return this.#call(token, "jobRuns", [job, options], () => {
+      const state = this.jobList.find((j) => j.job === job);
+      if (!state) return no("missing", "no such job");
+      const all = (job === "periodicals" ? FEED_RUNS : [state.last]).filter((run) => run !== null);
+      const runs = all.filter((run) => !options.failed || run.status === "failed");
+      const from = options.before ? runs.findIndex((run) => run.id === options.before) + 1 : 0;
+      const shown = runs.slice(from, from + 20);
+      const last = from + 20 < runs.length ? shown.at(-1) : undefined;
+      return { job: state.job, runs: shown, next: last?.id ?? null };
+    });
+  }
   async stores(token: string) {
     return this.#call(token, "stores", [], () => structuredClone(this.storeState));
   }
@@ -1191,10 +1315,30 @@ export class Library implements AdminApi {
       return { run };
     });
   }
-  async audit(token: string, before?: string) {
-    return this.#call(token, "audit", [before], () => ({
-      entries: this.log,
+  /** As the service does: the name of an account is looked up as the log is read. */
+  #log(): AuditEntry[] {
+    return this.log.map((entry) => ({
+      ...entry,
+      about: entry.action.startsWith("member.")
+        ? {
+            id: entry.subject ?? "",
+            name: this.membersList.find((m) => m.id === entry.subject)?.name ?? null,
+          }
+        : null,
+    }));
+  }
+  async audit(token: string, before?: string, find: AuditFind = {}) {
+    return this.#call(token, "audit", [before, find], () => ({
+      entries: this.#log().filter(
+        (entry) =>
+          (!find.action || entry.action === find.action) &&
+          (!find.admin || entry.adminId === find.admin) &&
+          (!find.subject || entry.subject === find.subject) &&
+          entry.at >= (find.from ?? 0) &&
+          entry.at < (find.to ?? Number.POSITIVE_INFINITY),
+      ),
       next: before ? null : "41",
+      admins: [{ id: "owner", name: "Owner" }],
     }));
   }
   /** As the service does: the form's own values, or nothing is written. */

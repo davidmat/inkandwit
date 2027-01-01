@@ -82,6 +82,9 @@ export const PushDevice = z.object({
 });
 export type PushDevice = z.infer<typeof PushDevice>;
 
+/** The most devices an account keeps for notifications, browsers and phones together. */
+export const PUSH_DEVICES_MAX = 20;
+
 export const PushDeviceList = z.object({ devices: z.array(PushDevice) });
 export type PushDeviceList = z.infer<typeof PushDeviceList>;
 

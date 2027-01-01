@@ -262,13 +262,15 @@ type InviteRow = {
   created_at: number;
   expires_at: number;
   used_at: number | null;
+  used_by_id: string | null;
   used_by_name: string | null;
+  invited_by_id: string | null;
   invited_by_name: string | null;
   revoked_at: number | null;
 };
 
 const INVITE_ROWS = `SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_at,
-    u.name AS used_by_name, s.name AS invited_by_name
+    u.id AS used_by_id, u.name AS used_by_name, s.id AS invited_by_id, s.name AS invited_by_name
   FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users s ON s.id = i.created_by`;
 
 function invite(row: InviteRow): Invite {
@@ -278,10 +280,12 @@ function invite(row: InviteRow): Invite {
     email: row.email,
     sent: row.sent_at !== null,
     invitedBy: row.invited_by_name,
+    invitedById: row.invited_by_id,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     usedAt: row.used_at,
     usedBy: row.used_by_name,
+    usedById: row.used_by_id,
     revoked: row.revoked_at !== null,
   };
 }

@@ -310,6 +310,37 @@ export class Cards {
     };
   }
 
+  /**
+   * The cards an agent from outside reads (an assistant over MCP, the browser's own over WebMCP).
+   * One about an item marked "do not process" is left out, as its body can quote the item or name
+   * it (decision 734). Pages are read until enough cards are left, at most ten of them.
+   */
+  async listForAgents(
+    options: { history?: boolean | undefined; before?: string | undefined; limit?: number } = {},
+  ): Promise<CardList> {
+    const limit = options.limit ?? 30;
+    const cards: Card[] = [];
+    let next = options.before ?? null;
+    for (let page = 0; page < 10 && cards.length <= limit; page++) {
+      const read = await this.list({
+        history: options.history ?? false,
+        limit: 50,
+        ...(next ? { before: next } : {}),
+      });
+      const marked = await markedRefs(this.db, this.userId, read.cards);
+      cards.push(
+        ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
+      );
+      next = read.next;
+      if (!next) break;
+    }
+    const last = cards[limit - 1];
+    return {
+      cards: cards.slice(0, limit),
+      next: cards.length > limit && last ? `${last.createdAt}.${last.id}` : next,
+    };
+  }
+
   async get(id: string): Promise<Card | null> {
     const row = await this.row(id);
     return row ? this.toCard(row) : null;
@@ -835,9 +866,47 @@ export async function usersWithUnreported(db: D1Database): Promise<string[]> {
   return results.map((r) => r.user_id);
 }
 
-function cursorParts(cursor: string): [number, string] {
+export function cursorParts(cursor: string): [number, string] {
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));
   if (dot < 0 || !Number.isFinite(at)) throw new RangeError("invalid cursor");
   return [at, cursor.slice(dot + 1)];
+}
+
+/** The refs (`type:id`) of these cards that point at a marked item, or a highlight or note on one. */
+async function markedRefs(
+  db: D1Database,
+  userId: string,
+  cards: { refs: { type: string; id: string }[] }[],
+): Promise<Set<string>> {
+  const refsOf = (type: string) => [
+    ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
+  ];
+  const marked = new Set<string>();
+  const lookups = [
+    {
+      type: "item",
+      sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
+    },
+    {
+      type: "highlight",
+      sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
+    },
+    {
+      type: "note",
+      sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
+    },
+  ];
+  for (const { type, sql } of lookups) {
+    const ids = refsOf(type);
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const { results } = await db
+        .prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
+        .bind(userId, ...chunk)
+        .all<{ id: string }>();
+      for (const row of results) marked.add(`${type}:${row.id}`);
+    }
+  }
+  return marked;
 }

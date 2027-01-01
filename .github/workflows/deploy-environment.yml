@@ -204,6 +204,8 @@ jobs:
           VITE_API_URL: ${{ inputs.api-url }}
           # Where an admin's account menu in the app points: the admin portal (decision 871).
           VITE_ADMIN_URL: ${{ inputs.admin-url }}
+          # The landing site's request slip and support page, this environment's own (decision 1484).
+          VITE_SITE_URL: ${{ inputs.site-url }}
           VITE_COMMIT: ${{ github.sha }}
           # Chrome's WebMCP origin-trial token for this environment's web host (decision 323).
           VITE_WEBMCP_TRIAL_TOKEN: ${{ vars.WEBMCP_TRIAL_TOKEN }}
@@ -233,6 +235,11 @@ jobs:
         env:
           VITE_COMMIT: ${{ github.sha }}
           VITE_API_URL: ${{ inputs.api-url }}
+          # This environment's app and site, and the store's item when the variable replaces the one
+          # the API's configuration names (decision 1484).
+          VITE_WEB_URL: ${{ inputs.web-url }}
+          VITE_SITE_URL: ${{ inputs.site-url }}
+          VITE_EXTENSION_STORE_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
           # Who answers for the data, named in the privacy policy and the terms (decision 967).
           VITE_CONTROLLER_NAME: ${{ vars.CONTROLLER_NAME }}
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}

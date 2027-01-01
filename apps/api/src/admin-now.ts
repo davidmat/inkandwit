@@ -15,6 +15,7 @@ import {
   STAT_CAPACITY,
   STAT_STORES,
   type Trouble,
+  WAITING,
 } from "@library/schema";
 import { portalStores } from "./admin-stores";
 import { deadLetters } from "./again";
@@ -54,7 +55,7 @@ export async function part<T>(
 }
 
 /** Troubles of the keeper's that have a line and a count of their own. */
-const SAID_ELSEWHERE: readonly Trouble["what"][] = ["letters"];
+const SAID_ELSEWHERE: readonly Trouble["what"][] = ["letters", ...WAITING];
 const wrong = (troubles: Trouble[]) =>
   troubles.filter(({ what }) => !SAID_ELSEWHERE.includes(what));
 

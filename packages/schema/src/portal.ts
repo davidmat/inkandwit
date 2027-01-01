@@ -12,9 +12,9 @@ import { z } from "zod";
 import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
-import type { JobRun, JobState } from "./jobs";
+import type { JobRun, JobRuns, JobState } from "./jobs";
 import type { KeeperHealth, Trouble } from "./keeper";
-import type { DataRequest } from "./library";
+import type { DataRequest, DataRequestKind } from "./library";
 import type { SharedFigures } from "./shared-work";
 
 /** The admin a portal session belongs to. */
@@ -143,12 +143,37 @@ export interface FairUseMember {
 }
 
 /** The most accounts one answer of the members page lists. The portal pages through the rest. */
-export const MEMBERS_PAGE = 500;
+export const MEMBERS_PAGE = 100;
 
-/** A page of the accounts, oldest first (#422). */
+/**
+ * Which accounts the members page lists (#751): every one, those in one state, those whose member
+ * has not confirmed an address, or those with no session now.
+ */
+export const MEMBER_FILTERS = [
+  "everyone",
+  "open",
+  "paused",
+  "leaving",
+  "unconfirmed",
+  "no-session",
+] as const;
+export type MemberFilter = (typeof MEMBER_FILTERS)[number];
+/** In which order: the oldest account first, by name, or the latest sign-in first. */
+export const MEMBER_SORTS = ["joined", "name", "signed-in"] as const;
+export type MemberSort = (typeof MEMBER_SORTS)[number];
+export interface MembersFind {
+  /** The beginning of a name or of an address, in any case. It is written nowhere. */
+  text?: string;
+  state?: MemberFilter;
+  sort?: MemberSort;
+}
+
+/** A page of the accounts that were asked for, oldest first unless asked otherwise (#422, #751). */
 export interface PortalMembers {
-  /** How many accounts there are, on every page together. */
+  /** How many accounts there are of those asked for, on every page together. */
   total: number;
+  /** How many accounts there are in all. */
+  everyone: number;
   /** How many accounts come before the first one listed here. */
   from: number;
   members: PortalMember[];
@@ -159,7 +184,7 @@ export const FAIR_USE_PAGE = 500;
 
 /**
  * Fair use for the admin: the settings, the month so far, and the accounts that are not leaving,
- * a page of them at a time, oldest first.
+ * a page of them at a time: those held back first, then by the share of the allowance that is used.
  */
 export interface PortalFairUse {
   settings: FairUse;
@@ -169,8 +194,10 @@ export interface PortalFairUse {
   spentEur: number;
   /** Whether that reached the ceiling, so every account is held as at its whole allowance. */
   atCeiling: boolean;
-  /** How many accounts are not leaving, on every page together. */
+  /** How many accounts are not leaving, or of them are held back when only those were asked for. */
   total: number;
+  /** For how many accounts something waits now: work that costs, or a new large file. */
+  held: number;
   /** How many accounts come before the first one listed here. */
   from: number;
   members: FairUseMember[];
@@ -462,6 +489,24 @@ export interface AuditEntry {
   /** The value before and after, as JSON values; null when there was none. */
   before: unknown;
   after: unknown;
+  /**
+   * The account the record is about, with its name as it is now: looked up when the log is read
+   * and never stored (decision 800). `name` is null once the account is gone; null where the
+   * record is about no account.
+   */
+  about: { id: string; name: string | null } | null;
+}
+
+/** Which records of the log are asked for (#755): each part narrows it further. */
+export interface AuditFind {
+  action?: string;
+  /** An admin's id. */
+  admin?: string;
+  /** What it was done to: an account's id, a setting, a job. */
+  subject?: string;
+  /** From this moment on, and before this one. */
+  from?: number;
+  to?: number;
 }
 
 /**
@@ -479,6 +524,37 @@ export interface AuditPage {
   entries: AuditEntry[];
   /** Pass as `before` for the next, older page; null when this is the last. */
   next: string | null;
+  /** Everyone who has a record in the log, to choose from. */
+  admins: PortalAdmin[];
+}
+
+/**
+ * One account, with all the portal knows of it (#752). What its member wrote is not here: a
+ * report and a data request are named by their id and their times.
+ */
+export interface PortalMemberDetail {
+  member: PortalMember;
+  /** How it was made: by open sign-up, or with an invitation and whose, where that is known. */
+  came: { by: "sign-up" } | { by: "invite"; from: { id: string; name: string } | null };
+  /** Its use this month, which began at `monthStart`. */
+  monthStart: number;
+  fairUse: FairUseMember;
+  /** Invitations it sent that were used or are still open. */
+  invitesHeld: number;
+  /** Where its library lives, and since when it is asked to move, while a move is under way. */
+  library: { place: "shared" | "moving" | "own"; moveAskedAt: number | null };
+  /** The pages it shares with the admin now. */
+  reports: { id: string; createdAt: number; openedAt: number | null }[];
+  /** What it asked about its data and waits for an answer. */
+  dataRequests: {
+    id: string;
+    kind: DataRequestKind;
+    createdAt: number;
+    dueAt: number;
+    overdue: boolean;
+  }[];
+  /** The latest of what admins did to it. */
+  audit: AuditEntry[];
 }
 
 /** Messages of one kind that the queue gave up on and the API keeps (decision 1082). */
@@ -714,8 +790,10 @@ export interface AdminApi {
   signOut(token: string): Promise<void>;
 
   overview(token: string): Promise<Answer<PortalOverview>>;
-  /** The accounts from the one at `from` on, a page of them at a time, oldest first. */
-  members(token: string, from?: number): Promise<Answer<PortalMembers>>;
+  /** The accounts from the one at `from` on, a page of them at a time, as `find` asks for them. */
+  members(token: string, from?: number, find?: MembersFind): Promise<Answer<PortalMembers>>;
+  /** One account. */
+  member(token: string, id: string): Promise<Answer<PortalMemberDetail | Failed>>;
   /**
    * Pauses, resumes, removes or restores a member's account. Removing pauses it at once and
    * deletes it after 30 days, until which restoring undoes it. Never an admin's account.
@@ -735,7 +813,8 @@ export interface AdminApi {
 
   /** Fair use: the settings, what was spent this month, and each member's allowance and level. */
   /** `from` is the number of accounts to pass over: 0, or a page's `from` plus its length. */
-  fairUse(token: string, from?: number): Promise<Answer<PortalFairUse>>;
+  /** With `held`, only the accounts something waits for now. */
+  fairUse(token: string, from?: number, held?: boolean): Promise<Answer<PortalFairUse>>;
   /** Sets the settings. The input is a `FairUse`. */
   setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>>;
   /** Sets what one member may use in a month, in euros, from 0 to 1,000. */
@@ -868,8 +947,14 @@ export interface AdminApi {
   /** Closes it and removes its demo account. */
   closeReview(token: string): Promise<Answer<{ ok: true } | Failed>>;
 
-  /** Every background job with its latest run. Error texts carry no address or site name. */
+  /** Every background job with its latest runs. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
+  /** One job's runs of the last fourteen days, newest first, 100 a page; or its failures alone. */
+  jobRuns(
+    token: string,
+    job: string,
+    options?: { failed?: boolean; before?: string },
+  ): Promise<Answer<JobRuns | Failed>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
 
   /** Where the libraries live and how the moves into stores go: counts, and nothing of a library. */
@@ -896,8 +981,8 @@ export interface AdminApi {
     answer: string,
   ): Promise<Answer<{ ok: true } | Failed>>;
 
-  /** The audit log, newest first, 50 records a page. */
-  audit(token: string, before?: string): Promise<Answer<AuditPage>>;
+  /** The audit log, newest first, 50 records a page, or the part of it that `find` asks for. */
+  audit(token: string, before?: string, find?: AuditFind): Promise<Answer<AuditPage>>;
   /**
    * Writes into the audit log that a library's data was read outside the portal: which store, and
    * for which of the two reasons. Nothing else is taken: no name, and no words of the admin's.
@@ -912,6 +997,8 @@ export interface AdminApi {
 /** Whose libraries a press asks to be moved: the admin's own, or the next group of the others. */
 export const MOVES_ASKED = ["mine", "next"] as const;
 export type MovesAsked = (typeof MOVES_ASKED)[number];
+/** A move takes minutes: one that is open for longer than this has something wrong with it. */
+export const MOVE_STUCK_MS = 3600_000;
 /** How many libraries one press asks for. */
 export const MOVES_AT_ONCE = 10;
 /**
@@ -930,6 +1017,8 @@ export interface PortalStores {
   places: { shared: number; moving: number; own: number };
   /** Moves that were asked for and have not ended. */
   open: number;
+  /** Of those, the ones asked for longer ago than `MOVE_STUCK_MS`. */
+  stuck: number;
   /** Libraries that do not say they live in a store and whose last move failed, by why. */
   failed: { reason: MoveFailure; libraries: number }[];
   /** Where the admin's own library lives, said as in `places`. */
@@ -943,6 +1032,7 @@ export const ADMIN_API_METHODS = [
   "signOut",
   "overview",
   "members",
+  "member",
   "changeMember",
   "setInvites",
   "limits",
@@ -991,6 +1081,7 @@ export const ADMIN_API_METHODS = [
   "openReview",
   "closeReview",
   "jobs",
+  "jobRuns",
   "runJob",
   "stores",
   "askMoves",
