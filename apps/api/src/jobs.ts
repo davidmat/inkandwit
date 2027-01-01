@@ -30,6 +30,7 @@ import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
 import { endExpiredReports, forgetReportMarks } from "./reports";
 import { runRetention } from "./retention";
+import { forgetSignUps } from "./sign-up";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
 import { storeOf } from "./store/door";
@@ -187,18 +188,19 @@ async function runShared(env: Env, job: JobName, force: boolean): Promise<Counts
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an
-      // account a day after they were made (decision 813), round trips to Google that were given
+      // account and links of open sign-up a day after they were made (decisions 813 and 1254), round trips to Google that were given
       // up (decision 816), pages shared with the admin 30 days ago (criterion 19), then the
       // accounts whose 30 days to undo have passed (criterion 12).
       // "Run now" deletes nothing sooner: the time is the request's, the invite's, the link's,
       // the round trip's or the account's, not the schedule's.
       const requests = await expireRequests(env.DB, at);
       const links = await forgetRecoveryLinks(env.DB, at);
+      const signUps = await forgetSignUps(env.DB, at);
       const invites = await forgetUnusedInvites(env.DB, at);
       const trips = await forgetRoundTrips(env.DB, at);
       const reports = await endExpiredReports(env.DB, at);
       await forgetReportMarks(env.DB, at);
-      return { ...(await runRemovals(env, at)), requests, invites, links, trips, reports };
+      return { ...(await runRemovals(env, at)), requests, invites, links, signUps, trips, reports };
     }
     case "moves":
       // Sends the message of a move that a row alone asked for, or that got nowhere for a

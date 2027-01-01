@@ -72,8 +72,8 @@ export function Register({
     return (
       <>
         <p role="alert">
-          This link no longer works. An invitation works once, and a link back into an account works
-          once, for an hour.
+          This link no longer works. An invitation works once. A link you asked for, to sign up or
+          back into an account, works once too, for an hour.
         </p>
         <p>
           <a href="/recover">Ask for a new link into your account</a>, or ask the person who invited
@@ -126,9 +126,10 @@ export function Register({
       {account === null ? (
         <>
           <p className="welcome-line">
+            {link.signUp ? "Your address is confirmed. " : "You have been invited. "}
             {offered
-              ? "You have been invited. Type your name, then make your account with a passkey or with Google."
-              : "You have been invited. Create a passkey to make your account."}
+              ? "Type your name, then make your account with a passkey or with Google."
+              : "Create a passkey to make your account."}
           </p>
           <label>
             Your name

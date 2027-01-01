@@ -22,7 +22,7 @@ afterEach(() => {
 const AT_GOOGLE = "https://accounts.google.com/o/oauth2/v2/auth?state=s";
 const offered = (over: object = {}) => ({
   ...emptyApi(),
-  signInOffer: vi.fn(async () => ({ google: true, password: false })),
+  signInOffer: vi.fn(async () => ({ google: true, password: false, signUp: false })),
   googleStart: vi.fn(async () => AT_GOOGLE),
   ...over,
 });
@@ -49,7 +49,7 @@ describe("the sign-in card", () => {
   it("offers the passkey alone until the API says Google is on", async () => {
     const api = {
       ...emptyApi(),
-      signInOffer: vi.fn(async () => ({ google: false, password: false })),
+      signInOffer: vi.fn(async () => ({ google: false, password: false, signUp: false })),
     };
     render(<SignIn api={api} next={null} />);
     await waitFor(() => expect(api.signInOffer).toHaveBeenCalled());
@@ -80,7 +80,7 @@ describe("the sign-in card", () => {
       .mockResolvedValueOnce({ id: "1", name: "App Review" });
     const onSignedIn = vi.fn();
     const api = offered({
-      signInOffer: vi.fn(async () => ({ google: false, password: true })),
+      signInOffer: vi.fn(async () => ({ google: false, password: true, signUp: false })),
       reviewSignIn,
     });
     render(<SignIn api={api} next={null} onSignedIn={onSignedIn} />);
@@ -185,7 +185,7 @@ describe("the invite page", () => {
     const off = {
       ...emptyApi(),
       inviteLink: vi.fn(async () => ({ account: null })),
-      signInOffer: vi.fn(async () => ({ google: false, password: false })),
+      signInOffer: vi.fn(async () => ({ google: false, password: false, signUp: false })),
     };
     const first = render(<Register api={off} hash="#invite=abc" onDone={() => {}} />);
     await screen.findByLabelText("Your name");

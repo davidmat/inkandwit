@@ -59,6 +59,7 @@ import { copyName, ReportGonePage, ReportPage, ReportsPage } from "./reports";
 import { AppReviewPage } from "./review";
 import { secure } from "./security";
 import { SharedPage } from "./shared";
+import { SignUpPage } from "./sign-up";
 import { StatisticsPage } from "./statistics";
 import { StoresPage } from "./stores";
 
@@ -575,6 +576,34 @@ app.post("/stores/move", async (c) => {
     : { done: "Nothing was asked for: no library waits to be moved." };
   return page(c, "Stores", "stores", <StoresPage stores={stores} {...said} />, {
     status: isFailed(asked) ? 409 : 200,
+  });
+});
+
+// Whether anybody can make an account without an invitation (decision 1254).
+app.get("/sign-up", async (c) =>
+  page(
+    c,
+    "Sign-up",
+    "sign-up",
+    <SignUpPage signUp={need(await library(c.env).signUp(c.var.token))} />,
+  ),
+);
+
+app.post("/sign-up", async (c) => {
+  const form = await c.req.parseBody();
+  const api = library(c.env);
+  const set = need(
+    await api.setSignUp(c.var.token, {
+      open: form.open === "1",
+      ceiling: amount(form.ceiling),
+      aDay: amount(form.aDay),
+      allowanceEur: amount(form.allowanceEur),
+    }),
+  );
+  if (!isFailed(set)) return c.redirect("/sign-up", 303);
+  const signUp = need(await api.signUp(c.var.token));
+  return page(c, "Sign-up", "sign-up", <SignUpPage signUp={signUp} error={set.error} />, {
+    status: 400,
   });
 });
 

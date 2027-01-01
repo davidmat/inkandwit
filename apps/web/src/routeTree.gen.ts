@@ -25,6 +25,7 @@ import { Route as ReferenceRouteImport } from './routes/reference'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as ShareRouteImport } from './routes/share'
+import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as StacksRouteImport } from './routes/stacks'
 import { Route as CollectionsIndexRouteImport } from './routes/collections.index'
 import { Route as CollectionsCollectionIdRouteImport } from './routes/collections.$collectionId'
@@ -120,6 +121,11 @@ const SearchRoute = SearchRouteImport.update({
 const ShareRoute = ShareRouteImport.update({
   id: '/share',
   path: '/share',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StacksRoute = StacksRouteImport.update({
@@ -223,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
+  '/sign-up': typeof SignUpRoute
   '/stacks': typeof StacksRoute
   '/collections/$collectionId': typeof CollectionsCollectionIdRoute
   '/concepts/$conceptId': typeof ConceptsConceptIdRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
+  '/sign-up': typeof SignUpRoute
   '/stacks': typeof StacksRoute
   '/collections/$collectionId': typeof CollectionsCollectionIdRoute
   '/concepts/$conceptId': typeof ConceptsConceptIdRoute
@@ -291,6 +299,7 @@ export interface FileRoutesById {
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
+  '/sign-up': typeof SignUpRoute
   '/stacks': typeof StacksRoute
   '/collections/$collectionId': typeof CollectionsCollectionIdRoute
   '/concepts/$conceptId': typeof ConceptsConceptIdRoute
@@ -327,6 +336,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/search'
     | '/share'
+    | '/sign-up'
     | '/stacks'
     | '/collections/$collectionId'
     | '/concepts/$conceptId'
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/search'
     | '/share'
+    | '/sign-up'
     | '/stacks'
     | '/collections/$collectionId'
     | '/concepts/$conceptId'
@@ -394,6 +405,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/search'
     | '/share'
+    | '/sign-up'
     | '/stacks'
     | '/collections/$collectionId'
     | '/concepts/$conceptId'
@@ -429,6 +441,7 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   SearchRoute: typeof SearchRoute
   ShareRoute: typeof ShareRoute
+  SignUpRoute: typeof SignUpRoute
   StacksRoute: typeof StacksRoute
   CollectionsCollectionIdRoute: typeof CollectionsCollectionIdRoute
   ConceptsConceptIdRoute: typeof ConceptsConceptIdRoute
@@ -555,6 +568,13 @@ declare module '@tanstack/react-router' {
       path: '/share'
       fullPath: '/share'
       preLoaderRoute: typeof ShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-up': {
+      id: '/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof SignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stacks': {
@@ -707,6 +727,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterRoute: RegisterRoute,
   SearchRoute: SearchRoute,
   ShareRoute: ShareRoute,
+  SignUpRoute: SignUpRoute,
   StacksRoute: StacksRoute,
   CollectionsCollectionIdRoute: CollectionsCollectionIdRoute,
   ConceptsConceptIdRoute: ConceptsConceptIdRoute,

@@ -4056,6 +4056,10 @@
               "string",
               "null"
             ]
+          },
+          "signUp": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -7731,11 +7735,15 @@
           },
           "password": {
             "type": "boolean"
+          },
+          "signUp": {
+            "type": "boolean"
           }
         },
         "required": [
           "google",
-          "password"
+          "password",
+          "signUp"
         ],
         "additionalProperties": false
       },
@@ -7788,6 +7796,61 @@
           "google",
           "googleOffered",
           "check"
+        ],
+        "additionalProperties": false
+      },
+      "SignUpAnswer": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "SignUpRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "SignUpSettings": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "ceiling": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "aDay": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "allowanceEur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "open",
+          "ceiling",
+          "aDay",
+          "allowanceEur"
         ],
         "additionalProperties": false
       },
@@ -9284,6 +9347,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecoverAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/sign-up": {
+      "post": {
+        "operationId": "signUp",
+        "summary": "Asks for a link that makes an account for this address, while sign-up is open; the answer is the same for every address",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignUpAnswer"
                 }
               }
             }

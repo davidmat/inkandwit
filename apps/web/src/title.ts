@@ -40,6 +40,7 @@ const PLACES: [string, string][] = [
   ["/confirm", "Confirm it is you"],
   ["/confirm-email", "Confirm your e-mail address"],
   ["/recover", "Lost your passkey?"],
+  ["/sign-up", "Create an account"],
 ];
 
 /** The name of the place an address is in, or null where the app's name says enough. */

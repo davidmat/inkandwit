@@ -486,6 +486,7 @@ describe("what every answer carries", () => {
       "/jobs",
       "/stores",
       "/app-review",
+      "/sign-up",
       "/audit",
       "/signed-out",
     ];
@@ -1930,6 +1931,25 @@ describe("the pages", () => {
       ["askMoves", "mine"],
       ["askMoves", "next"],
     ]);
+  });
+
+  it("opens sign-up and sets its limits", async () => {
+    const cookie = await signIn();
+    const closed = await (await get("/sign-up", cookie)).text();
+    expect(closed).toContain("Closed: an account is made from an invitation only.");
+    expect(closed).toContain("2 of 50 accounts made this way");
+    expect(closed).not.toMatch(/name="open"[^>]*checked/);
+    const form = { open: "1", ceiling: "80", aDay: "10", allowanceEur: "0.5" };
+    expect((await post("/sign-up", cookie, form)).status).toBe(303);
+    expect(called("setSignUp")).toEqual([
+      ["setSignUp", { open: true, ceiling: 80, aDay: 10, allowanceEur: 0.5 }],
+    ]);
+    expect(await (await get("/sign-up", cookie)).text()).toMatch(/name="open"[^>]*checked/);
+    // An unticked box is not in the form at all: that closes it. A number left out changes nothing.
+    const { open: _, ...shut } = form;
+    expect((await post("/sign-up", cookie, { ...shut, ceiling: "" })).status).toBe(400);
+    expect((await post("/sign-up", cookie, shut)).status).toBe(303);
+    expect(await (await get("/sign-up", cookie)).text()).toContain("Closed: an account");
   });
 
   it("opens and closes the way in for Apple's reviewer, and shows the password once", async () => {

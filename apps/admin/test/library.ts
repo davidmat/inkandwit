@@ -34,6 +34,7 @@ import type {
   PortalReportDetail,
   PortalReview,
   PortalSharedWork,
+  PortalSignUp,
   PortalStatistics,
   PortalStores,
   PortalWays,
@@ -44,6 +45,7 @@ import {
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
   REMOVAL_GRACE_DAYS,
+  SignUpSettings,
 } from "@library/schema";
 import { demoStatistics } from "./statistics-demo";
 
@@ -624,6 +626,7 @@ export class Library implements AdminApi {
   async overview(token: string) {
     return this.#call(token, "overview", [], () => ({
       members: this.membersList.filter((m) => m.state !== "leaving").length,
+      signedUp: 0,
       admins: 1,
       paused: this.membersList.filter((m) => m.state === "paused").length,
       leaving: this.membersList.filter((m) => m.state === "leaving").length,
@@ -998,6 +1001,22 @@ export class Library implements AdminApi {
         return { error: "This environment has no Google client yet." };
       this.google = on ? "on" : "off";
       return { google: this.google };
+    });
+  }
+  signUp_: PortalSignUp = {
+    settings: { open: false, ceiling: 50, aDay: 20, allowanceEur: 1 },
+    accounts: 2,
+    sentToday: 3,
+  };
+  async signUp(token: string) {
+    return this.#call(token, "signUp", [], () => this.signUp_);
+  }
+  async setSignUp(token: string, input: unknown) {
+    return this.#call(token, "setSignUp", [input], () => {
+      const settings = SignUpSettings.safeParse(input);
+      if (!settings.success) return { error: "The number of accounts is from 0 to 10,000." };
+      this.signUp_ = { ...this.signUp_, settings: settings.data };
+      return settings.data;
     });
   }
   review_: PortalReview = { open: false };

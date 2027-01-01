@@ -393,6 +393,11 @@ export interface Api {
    * address, so it says nothing about whether a message left.
    */
   recover(email: string): Promise<void>;
+  /**
+   * Asks for a link that makes an account for this address (decision 1254). The answer is the same
+   * for every address; it fails while sign-up is closed or full.
+   */
+  signUp(email: string): Promise<void>;
   /** What the sign-in card offers beside a passkey. Needs no session. */
   signInOffer(): Promise<SignInOffer>;
   /** Signs in to the demo account of the App Store's reviewer (decision 1252). */
@@ -1066,6 +1071,9 @@ export function createApi(
       return InviteLink.parse(
         await unwrap(client.POST("/auth/register/link", { body: { token } })),
       );
+    },
+    async signUp(email) {
+      await unwrap(client.POST("/auth/sign-up", { body: { email } }));
     },
     async recover(email) {
       await unwrap(client.POST("/auth/recover", { body: { email } }));

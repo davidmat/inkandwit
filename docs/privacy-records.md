@@ -12,7 +12,7 @@ To set them: in GitHub, open **Settings**, **Secrets and variables**, **Actions*
 
 The address is one on the app's own domain, forwarded by Cloudflare's Email Routing to the owner's mailbox ([Deploys and workflows](operations.md)), so that no private address is public. An answer sent from that mailbox does show its address: write from the app's domain, or answer a member in the portal.
 
-There is no data protection officer. One is needed for a public body, for monitoring people on a large scale, or for sensitive data on a large scale, and a library for at most a few dozen invited people is none of these.
+There is no data protection officer. One is needed for a public body, for monitoring people on a large scale, or for sensitive data on a large scale, and a library for the few dozen accounts the admin allows is none of these.
 
 ## What is done with personal data
 
@@ -26,6 +26,7 @@ The record of processing (article 30). How long each kind is kept is on [What is
 | Feeds made from pages that have none | People named on a public page | The titles, links, dates and summaries a public page lists; never which member asked | Legitimate interest (f): following a public page | Cloudflare; Anthropic, an outline of the page; whoever has the feed's address, which is listed nowhere |
 | Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them; for the iPhone app Apple's, which can read how many new cards there are and nothing else |
 | Requests for an invitation | Visitors who ask | E-mail address, a line about themselves | Steps before an agreement, at their request (b) | Cloudflare |
+| Making an account without an invitation | Visitors who ask | E-mail address | Steps before an agreement, at their request (b) | Cloudflare |
 | Invitations | People a member or the admin invites | E-mail address, who invited them | Legitimate interest (f): asking a person one knows to join | Cloudflare |
 | Report a problem | Members who share a page | That page, and what they wrote about it | Agreement (b): their own act | The admin |
 | Data requests | Members who ask | What they ask, and the answer | Legal duty (c) | The admin |
@@ -105,7 +106,7 @@ Models read what a member saves and write summaries, links, Encyclopedia pages, 
 | Sensitive or highly personal data | Yes: what a person reads and notes is personal, and can touch on health, belief or politics |
 | Large scale | No: at most a few dozen members, a number the admin sets |
 | Combining datasets | No |
-| Vulnerable people | No: adults only, by invitation |
+| Vulnerable people | No: adults only, by the terms |
 | New technology | Yes: language models |
 | Keeps people from a right or a service | No |
 

@@ -27,6 +27,7 @@ const OPEN: Record<string, Limit> = {
   registerVerify: "REGISTER_LIMIT",
   inviteLink: "REGISTER_LIMIT",
   recover: "RECOVER_LIMIT",
+  signUp: "RECOVER_LIMIT",
   signInOffer: "SIGN_IN_LIMIT",
   googleStart: "SIGN_IN_LIMIT",
   googleCallback: "SIGN_IN_LIMIT",

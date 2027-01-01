@@ -37,7 +37,8 @@ The tests are named by their file. Those of the API are in `apps/api/test`, the 
 | Send a member's browser to do something from another site | Changes are taken only from the app's own origin; cookies have the `__Host-` prefix | `auth.test.ts` |
 | Take an account over from an open browser | Changing the address or a way to sign in asks for the passkey again, and the account's address is told | `sign-in-ways.test.ts`, `account-email.test.ts` |
 | Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends within half a minute and the member is told, so whoever still has a passkey removes the new one | `recovery.test.ts`, `google.test.ts` |
-| Find out who is a member | Recovery, invitations and the request slip answer alike for every address | `recovery.test.ts`, `invite-requests.test.ts` |
+| Find out who is a member | Recovery, sign-up, invitations and the request slip answer alike for every address | `recovery.test.ts`, `sign-up.test.ts`, `invite-requests.test.ts` |
+| Make many accounts, or have the app send mail to strangers | Open sign-up is closed until an admin opens it, and is held by a number of accounts, a number of messages a day, one message an hour and three a day for one address, and a small allowance (decision 1254) | `sign-up.test.ts` |
 | Try all of it, fast | A limit a minute on every open door | `held.test.ts`, `rate-limits.test.ts` |
 
 ### Other people's libraries

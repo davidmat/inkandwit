@@ -110,7 +110,8 @@ const REASONS = {
     "the removals step, on invites that name an account being deleted: the unused ones it made go, a used one loses its id, the one it joined on goes",
   sender:
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
-  ceiling: "a count over every account and open invitation, for the ceiling on members",
+  ceiling:
+    "a count over every account and open invitation, or every account and link of open sign-up, for the ceiling on each",
   letters:
     "messages the queue gave up on (decision 1082), kept and sent again whoever's they are: an admin is told their number by kind, and each goes to the queue as it was, for its own person",
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
@@ -121,6 +122,35 @@ const REASONS = {
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #60385835":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #57bf7abf":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #9c550f0c":
+    "admin",
+  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #d0d89009":
+    "secret",
+  "limits.ts: EXISTS (SELECT 1 FROM invites via WHERE via.id = users.invite_id AND via.signup = 1) #1d520914":
+    "ceiling",
+  "limits.ts: (SELECT COUNT(*) FROM users WHERE removal_at IS NULL AND NOT EXISTS (SELECT 1 FROM invites #84ab73ec":
+    "ceiling",
+  "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND email_verified_at IS NOT NULL) AND NOT #16207bae":
+    "ceiling",
+  "sign-up.ts: ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WHERE sig #3d190aa9":
+    "ceiling",
+  "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND created_at > ?) #ced96ac5":
+    "ceiling",
+  "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites WH #f3613164":
+    "ceiling",
+  "sign-up.ts: INSERT INTO invites (id, token_hash, note, email, created_at, expires_at, signup) SELECT ? #a26a3906":
+    "ceiling",
+  "sign-up.ts: DELETE FROM invites WHERE id = ? AND signup = 1 AND used_at IS NULL #ec9bd092":
+    "parent",
+  "sign-up.ts: UPDATE invites SET sent_at = ? WHERE id = ? AND signup = 1 #ad246d1f": "parent",
+  "sign-up.ts: DELETE FROM invites WHERE signup = 1 AND used_at IS NULL AND created_at <= ? #c7e55281":
+    "secret",
+  "sign-up.ts: SELECT (SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) AS accounts, (SELECT COUNT(*) FROM  #6a9272f5":
+    "ceiling",
   "again.ts: DELETE FROM dead_letters WHERE id = ? #24f56d00": "letters",
   "again.ts: SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ? AND ${ #7a870d5c":
     "letters",
@@ -143,8 +173,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",
-  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #28416325":
-    "secret",
   "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
     "secret",
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
@@ -183,10 +211,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "invites.ts: UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE created_by = ? AND  #31c0479f":
     "admin",
-  "limits.ts: (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) + (SELECT COUNT(*) FROM invites WHER #631624cb":
-    "ceiling",
-  "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND email_verified_at IS NOT NULL) AND NOT #c5d708ec":
-    "ceiling",
   "invite-requests.ts: SELECT r.id, r.email, r.words, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.email = #8bd18e93":
     "admin",
   "invite-requests.ts: DELETE FROM invite_requests WHERE id = ? AND EXISTS (SELECT 1 FROM invites WHERE id = ?) #9a47f3e3":
@@ -195,13 +219,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "removal",
   "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":
     "removal",
-  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #6cc2cc23":
-    "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #25ebfeff":
-    "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #bda5789c":
-    "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #38d4eb7b":
     "admin",
   "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoke #960f3d7d":
     "admin",

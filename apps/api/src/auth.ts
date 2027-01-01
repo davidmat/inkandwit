@@ -13,6 +13,7 @@ import {
   PasskeyVerifyRequest,
   RECOVERY_HOLD_DAYS,
   RecoverRequest,
+  SignUpRequest,
 } from "@library/schema";
 import {
   type AuthenticationResponseJSON,
@@ -36,6 +37,7 @@ import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
 import { sendRecovery } from "./recovery";
 import { reviewSignIn } from "./review-sign-in";
+import { SIGN_UP_ALLOWANCE_SQL, sendSignUp, signUpRefused } from "./sign-up";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -60,6 +62,11 @@ const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: 
 const VerifyBody = PasskeyVerifyRequest;
 export const NO_NAME = "Type the name your account should have.";
 export const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
+/** What a person who wants an account is told when there can be none just now. */
+export const SIGN_UP_CLOSED =
+  "New accounts are closed at the moment. You can ask for an invitation at inkandwit.app.";
+export const SIGN_UP_FULL =
+  "There is no room for more new accounts right now. Try again tomorrow, or ask for an invitation at inkandwit.app.";
 const REGISTERED_ALREADY = "This passkey is registered already.";
 /** What a link is told for an account that holds every passkey a link may add. */
 export const NO_ROOM_FOR_A_PASSKEY =
@@ -102,14 +109,14 @@ const SENT_TO_THE_ADDRESS_IT_HAS =
 export async function usableInvite(db: D1Database, token: string) {
   return db
     .prepare(
-      `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
+      `SELECT invites.id, invites.user_id, invites.signup, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
        WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
          AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
          AND ${NOT_AN_ADMINS_WAY_BACK} AND ${SENT_TO_THE_ADDRESS_IT_HAS}
          AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
     )
     .bind(await sha256Hex(token), now())
-    .first<{ id: string; user_id: string | null; name: string | null }>();
+    .first<{ id: string; user_id: string | null; signup: number; name: string | null }>();
 }
 
 /**
@@ -174,14 +181,17 @@ export function newAccount(
     // The account takes the address its invite was made for, unless an account has confirmed it
     // as its own. The address is confirmed when the invite was e-mailed. It starts with the
     // allowance the admin set for new members (fair use, decision 840), read as it is written.
+    // One that came by open sign-up has an allowance of its own and no invitations to give
+    // (decision 1254).
     // Its library starts in a store of its own once an admin's lives in one (decision 1165).
     db
       .prepare(
         `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted,
            monthly_budget_micro_eur, store, created_at, updated_at)
-       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5,
-         ${NEW_MEMBER_ALLOWANCE_SQL}, ${NEW_MEMBER_STORE_SQL}, ?4, ?4
-       FROM (SELECT 1) one LEFT JOIN (
+       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END,
+         CASE WHEN one.signup = 1 THEN 0 ELSE ?5 END,
+         CASE WHEN one.signup = 1 THEN ${SIGN_UP_ALLOWANCE_SQL} ELSE ${NEW_MEMBER_ALLOWANCE_SQL} END, ${NEW_MEMBER_STORE_SQL}, ?4, ?4
+       FROM (SELECT (SELECT signup FROM invites WHERE id = ?3) AS signup) one LEFT JOIN (
          SELECT i.email, i.sent_at FROM invites i
          WHERE i.id = ?3 AND i.email IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
@@ -273,6 +283,7 @@ auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/review/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
+auth.use("/sign-up", limitByAddress("RECOVER_LIMIT"));
 // What the sign-in card offers, and the start of a round trip to Google (decision 816). The
 // return from Google counts itself, so that a caller past the limit lands on a page.
 auth.use("/ways", limitByAddress("SIGN_IN_LIMIT"));
@@ -289,7 +300,10 @@ auth.post("/register/link", async (c) => {
   if (!body.success) return c.json({ error: "invalid request" }, 400);
   const invite = await usableInvite(c.env.DB, body.data.token);
   if (!invite) return c.json({ error: NOT_VALID_INVITE }, 403);
-  return c.json({ account: invite.user_id ? invite.name : null });
+  return c.json({
+    account: invite.user_id ? invite.name : null,
+    ...(invite.signup === 1 ? { signUp: true } : {}),
+  });
 });
 
 /**
@@ -302,6 +316,21 @@ auth.post("/recover", async (c) => {
   c.executionCtx.waitUntil(
     // Nothing of the address reaches the log, whatever went wrong.
     sendRecovery(c.env, body.data.email).catch(() => console.error("recovery link not made")),
+  );
+  return c.json({ ok: true }, 202);
+});
+
+/**
+ * Open sign-up (decision 1254). Whether it is open, and has room, is the same for everyone and is
+ * said; anything that depends on the address happens after the answer, as above.
+ */
+auth.post("/sign-up", async (c) => {
+  const body = SignUpRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "That is not an e-mail address." }, 400);
+  const refused = await signUpRefused(c.env.DB);
+  if (refused) return c.json({ error: refused === "closed" ? SIGN_UP_CLOSED : SIGN_UP_FULL }, 403);
+  c.executionCtx.waitUntil(
+    sendSignUp(c.env, body.data.email).catch(() => console.error("sign-up link not made")),
   );
   return c.json({ ok: true }, 202);
 });
