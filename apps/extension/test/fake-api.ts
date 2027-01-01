@@ -275,6 +275,7 @@ export class FakeApi {
           type: kept.type,
           status: "ready",
           shelf: kept.shelf,
+          keptBefore: true,
         });
       const id = this.id("item");
       const result = html ? await extract({ html, url: pageUrl }) : null;

@@ -166,10 +166,10 @@ async function saveOnce(tab: chrome.tabs.Tab, purpose: Purpose): Promise<string 
   try {
     // The card first, before anything that takes time (#778).
     await sendToPage(tabId, { type: "saving" }).catch(() => {});
-    // Asked before the save, which would make every page a known one.
-    const [{ html, byAddress }, before] = await Promise.all([capture(tabId), known(url)]);
+    const { html, byAddress } = await capture(tabId);
     const saved = await api.save(url, html);
-    const kept = before === saved.id;
+    // The API says it: the list on this computer may not have read a page kept elsewhere yet.
+    const kept = saved.keptBefore === true;
     // Not waited for: the list on this computer is not part of the save (#781).
     void remember(url, saved.id);
     void forgetWaiting(url);

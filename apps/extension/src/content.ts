@@ -269,7 +269,7 @@ function start(): void {
           itemId: saved,
           title: kept ? "Already in your library" : savedTitle(command.itemType, shelf),
           line: kept
-            ? shelf && `It is in ${SHELVES[shelf]}.`
+            ? shelf && `It is in ${shelf === "stacks" ? "the Archive" : SHELVES[shelf]}.`
             : byAddress === "too-large"
               ? "Saved by its address. This page was too large to send as you see it."
               : byAddress === "unread"

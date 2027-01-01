@@ -320,6 +320,27 @@ describe("the save card (#774, #778, #779)", () => {
     await page.close();
   });
 
+  it("knows a page that was kept from another device a moment ago (#779)", async () => {
+    const page = await open();
+    const url = page.url();
+    session.api.items.set("elsewhere", {
+      id: "elsewhere",
+      type: "article",
+      url,
+      shelf: "stacks",
+      title: "Kept elsewhere",
+      blocks: [],
+      extractor: { name: "none", version: "0" },
+    });
+    expect(await clickSave(session, page)).toBe("elsewhere");
+    const card = ui(page).locator(".confirmation");
+    await expect
+      .poll(() => card.locator(".title .words").textContent())
+      .toBe("Already in your library");
+    expect(await card.locator(".line").textContent()).toBe("It is in the Archive.");
+    await page.close();
+  });
+
   it("is shown for a save whose page finds no room in the extension's storage (#781)", async () => {
     const page = await open();
     await session.worker.evaluate(() => {

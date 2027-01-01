@@ -139,6 +139,8 @@ export const SaveResponse = z.object({
   status: ItemStatus,
   /** The shelf the item is on now: where the API filed a new one, or where a kept one is. */
   shelf: Shelf.optional(),
+  /** There when the page was in the library already: nothing new was made (#779, #881). */
+  keptBefore: z.literal(true).optional(),
 });
 export type SaveResponse = z.infer<typeof SaveResponse>;
 

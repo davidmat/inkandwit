@@ -7594,6 +7594,10 @@
           },
           "shelf": {
             "$ref": "#/components/schemas/Shelf"
+          },
+          "keptBefore": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
