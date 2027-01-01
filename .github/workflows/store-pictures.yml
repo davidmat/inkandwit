@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-      # Nothing is installed: the script uses Node alone.
+          # Nothing is installed, pnpm neither: the script uses Node alone.
+          package-manager-cache: false
       - name: Put the pictures on the page
         env:
           APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
