@@ -495,6 +495,53 @@ describe("malformed and failing feeds", () => {
     expect((await sources(cookie))[0]).toMatchObject({ status: "ok", error: null, unreadCount: 2 });
   });
 
+  it.each(["<!-- ", "<script ", "&lt;a "])(
+    "comes to the end of a feed made to be slow, of %j (#1150)",
+    async (opening) => {
+      const { cookie } = await createUser();
+      const slow = opening.repeat(100_000 / opening.length);
+      feeds[FEED] = {
+        body: `<rss version="2.0"><channel><title>Slow</title><item><title>One</title><link>https://fieldnotes.example.org/one</link><description><![CDATA[${slow}]]></description></item></channel></rss>`,
+      };
+      await subscribed(cookie);
+      expect((await sources(cookie))[0]).toMatchObject({ status: "ok", unreadCount: 1 });
+    },
+  );
+
+  it("counts a check that never came back as a failure, and shows it after three (#1150)", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    const source = await subscribed(cookie);
+    const waits: number[] = [];
+    for (let i = 1; i <= 3; i++) {
+      // The run was ended while it read the feed: its lease stays, and nothing else was written.
+      await env.DB.prepare(
+        "UPDATE sources SET check_started_at = 1, next_check_at = 0 WHERE id = ?",
+      )
+        .bind(source.id)
+        .run();
+      const before = (await sources(cookie))[0];
+      let during: Source | undefined;
+      feeds[FEED] = { status: 304 };
+      await runSchedule(testEnv);
+      await drainQueue({
+        ...deps,
+        fetchSource: async (input: string, init?: RequestInit) => {
+          during = (await sources(cookie))[0];
+          return fetchSource(input, init);
+        },
+      });
+      waits.push((during?.nextCheckAt ?? 0) - (during?.updatedAt ?? 0));
+      expect(before?.status).toBe("ok");
+      expect(during?.status).toBe(i < 3 ? "ok" : "failing");
+      // This one came back after all. The next round begins where the one that did not would have.
+      await env.DB.prepare("UPDATE sources SET failures = ? WHERE id = ?").bind(i, source.id).run();
+    }
+    expect(waits).toEqual([2, 4, 8].map((hours) => hours * CHECK_INTERVAL_MS));
+    // Once a check comes back, all is as it was.
+    expect((await sources(cookie))[0]).toMatchObject({ status: "ok", error: null });
+  });
+
   it("finds the feed a site's page names and moves the subscription to it", async () => {
     const { cookie } = await createUser();
     const SITE = "https://fieldnotes.example.org/";

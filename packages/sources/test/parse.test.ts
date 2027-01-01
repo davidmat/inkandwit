@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SourceError } from "../src";
 import { type Feed, parseDate, parseFeed } from "../src/feed/parse";
+import { htmlToText } from "../src/text";
 import { fixture } from "./fixtures";
 
 function feed(name: string, address = "https://feed.example.com/feed"): Feed {
@@ -392,5 +393,44 @@ describe("JSON Feed entries of pictures alone (#277)", () => {
       html: expect.stringContaining("The whole text of the entry."),
     });
     expect(parsed.items[0]?.html).not.toContain("p.gif");
+  });
+});
+
+describe("a feed that is made to be slow (#1150)", () => {
+  const MANY = 1_000_000;
+  const many = (text: string) => text.repeat(Math.ceil(MANY / text.length));
+  const rss = (items: string) =>
+    `<rss version="2.0"><channel><title>Slow</title>${items}</channel></rss>`;
+  const entry = (fields: string) => rss(`<item><title>One</title>${fields}</item>`);
+  const cdata = (text: string) => `<![CDATA[${text}]]>`;
+
+  it.each([
+    ["comments never closed", entry(`<description>${cdata(many("<!-- "))}</description>`)],
+    ["scripts never closed", entry(`<description>${cdata(many("<script "))}</description>`)],
+    ["tags never closed", entry(`<description>${cdata(many("<p "))}</description>`)],
+    ["brackets before one tag", entry(`<description>${cdata(`${many("<")}<p>`)}</description>`)],
+    ["escaped tags", entry(`<description>${cdata(many("&lt;a "))}</description>`)],
+    ["an endless author", entry(`<author>${cdata(many("(a@b."))}</author>`)],
+    ["an endless address", entry(`<author>${cdata(many("a@"))}</author>`)],
+    ["entries never closed", rss(many("<item><title>One"))],
+    ["elements never closed", entry(many("<b>"))],
+  ])("reads %s in the time its length asks for", (_name, body) => {
+    const started = performance.now();
+    const feed = parseFeed(body, "https://slow.example.org/feed");
+    // Some tens of milliseconds here; what grew with the square of it took minutes.
+    expect(performance.now() - started).toBeLessThan(4000);
+    expect(feed.format).toBe("rss");
+  });
+
+  it("takes out what is never shown, and keeps what a missing closing leaves", () => {
+    expect(
+      htmlToText("<p>One<!-- no --> <script>no</script ><STYLE>no</style>two</p><!-- <p>three</p>"),
+    ).toBe("One two\n\nthree");
+    expect(htmlToText("a <!-- <script> --> b <script>no</script> 1 < 2")).toBe("a b 1 < 2");
+  });
+
+  it("ends a field where the next entry begins", () => {
+    const feed = parseFeed(rss("<item><title>One<item><title>Two"), "https://slow.example.org/");
+    expect(feed.format === "rss" && feed.items.map((i) => i.title)).toEqual(["One", "Two"]);
   });
 });

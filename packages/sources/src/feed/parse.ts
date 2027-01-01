@@ -10,7 +10,15 @@ import { decodeHTML } from "entities";
 import { DOMParser, parseHTML } from "linkedom";
 import type { ContentKind } from "../connector";
 import { SourceError } from "../connector";
-import { decodeLeftovers, htmlToText, oneLine, textToHtml, tidy } from "../text";
+import {
+  boundHtml,
+  decodeLeftovers,
+  HTML_CHARS,
+  htmlToText,
+  oneLine,
+  textToHtml,
+  tidy,
+} from "../text";
 import { classify } from "./kind";
 
 /**
@@ -22,9 +30,22 @@ export interface XmlElement {
   textContent: string | null;
   innerHTML: string;
   children: Iterable<XmlElement>;
+  childNodes: Iterable<XmlNode>;
   getAttribute(name: string): string | null;
   querySelectorAll(selector: string): Iterable<XmlElement>;
 }
+
+/** Anything an element holds: only elements have a name and children. */
+interface XmlNode {
+  nodeType: number;
+  textContent: string | null;
+  tagName?: string;
+  childNodes?: Iterable<XmlNode>;
+}
+
+const ELEMENT = 1;
+const TEXT = 3;
+const CDATA = 4;
 
 export interface XmlDocument {
   getElementsByTagName(tag: string): ArrayLike<XmlElement>;
@@ -110,7 +131,30 @@ function readFeed(body: string, address: string): Feed | FeedPage {
   if (start < 0) throw new SourceError("the address did not return a feed");
   const markup = text.slice(start);
   if (isWebPage(markup)) return { format: "html", feeds: feedLinks(markup, address) };
-  return parseXmlFeed(markup, address);
+  return parseXmlFeed(cutDeep(markup), address);
+}
+
+/** No feed nests its elements like this; one that closes none of its entries does, in time. */
+const MAX_DEPTH = 10_000;
+const TAG = /<!\[CDATA\[|<!--|<(\/?)[a-z][^<>]*>/gi;
+
+/**
+ * A feed up to where its elements nest deeper than `MAX_DEPTH`: what opening an element costs the
+ * parser grows with the elements around it. What is cut is read as a feed that did not arrive whole.
+ */
+function cutDeep(markup: string): string {
+  let depth = 0;
+  TAG.lastIndex = 0;
+  for (let tag = TAG.exec(markup); tag; tag = TAG.exec(markup)) {
+    const written = tag[0];
+    if (written.startsWith("<!")) {
+      const end = markup.indexOf(written === "<!--" ? "-->" : "]]>", TAG.lastIndex);
+      if (end < 0) break;
+      TAG.lastIndex = end + 3;
+    } else if (tag[1]) depth--;
+    else if (!written.endsWith("/>") && ++depth > MAX_DEPTH) return markup.slice(0, tag.index);
+  }
+  return markup;
 }
 
 /** Whether a body is a web page rather than a feed. */
@@ -152,8 +196,8 @@ function rssItem(item: XmlElement, base: string): FeedItem {
     rssLink(item, base) ??
     (permalink ? webAddress(guidText, base) : null) ??
     absolute(attr(item, "rdf:about"), base);
-  const description = text(child(item, "description"));
-  const encoded = text(child(item, "content:encoded"));
+  const description = bounded(text(child(item, "description")));
+  const encoded = bounded(text(child(item, "content:encoded")));
   const media = mediaOf(item, base);
   const summary = description
     ? htmlToText(decodeLeftovers(description)) || null
@@ -222,14 +266,24 @@ function authors(values: (string | null)[]): string | null {
 function authorName(value: string | null): string | null {
   const author = oneLine(value);
   if (!author) return null;
-  const named = /^\S+@\S+\s+\((.+)\)$/.exec(author)?.[1];
-  if (named) return named.trim();
+  const space = author.indexOf(" ");
+  const rest = author.slice(space + 1);
+  if (space > 0 && isAddress(author.slice(0, space)) && /^\(.+\)$/.test(rest))
+    return rest.slice(1, -1).trim() || null;
   // "Name (address)", also inside a list of names, and addresses spelled "name at example.com".
   const unaddressed = author
-    .replace(/\s*[(<]\s*[^()<>\s]+(?:@|\s+at\s+)[^()<>\s]+\.[^()<>\s]+\s*[)>]/g, "")
-    .replace(/\s+,/g, ",")
+    .replace(/ ?[(<]([^()<>]*)[)>]/g, (whole, inner: string) =>
+      /\.[^.]/.test(inner) && isAddress(inner.trim().replace(" at ", "@")) ? "" : whole,
+    )
+    .replace(/ ,/g, ",")
     .trim();
-  return !unaddressed || /^\S+@\S+$/.test(unaddressed) ? null : unaddressed;
+  return !unaddressed || isAddress(unaddressed) ? null : unaddressed;
+}
+
+/** "name@example.com": one word with an "@" inside it. */
+function isAddress(value: string): boolean {
+  const at = value.indexOf("@");
+  return at > 0 && at < value.length - 1 && !/\s/.test(value);
 }
 
 interface Media {
@@ -286,7 +340,7 @@ function imageEnclosure(enclosures: Enclosure[]): string | null {
 function markup(value: string | null, base: string): string | null {
   if (!value?.trim()) return null;
   let html = value.trim();
-  if (!/<[a-z!/]/i.test(html) && /&lt;\/?[a-z][\s\S]*?&gt;/i.test(html)) html = decodeHTML(html);
+  if (!/<[a-z!/]/i.test(html) && holdsEscapedTag(html)) html = decodeHTML(html);
   // Text without a tag is plain text: its line breaks are its paragraphs.
   if (!/<[a-z!/]/i.test(html)) {
     const plain = tidy(decodeHTML(html));
@@ -294,6 +348,12 @@ function markup(value: string | null, base: string): string | null {
   }
   if (!htmlToText(html) && !/<(?:img|video|audio|iframe|picture)\b/i.test(html)) return null;
   return resolveAddresses(html, base);
+}
+
+/** Whether a text holds a tag written with entities (`&lt;p&gt;`). */
+function holdsEscapedTag(text: string): boolean {
+  const open = text.search(/&lt;\/?[a-z]/i);
+  return open >= 0 && /&gt;/i.test(text.slice(open));
 }
 
 const ADDRESS_ATTRIBUTE = /(\s(?:href|src|poster|cite)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi;
@@ -392,7 +452,7 @@ function atomHtml(element: XmlElement, base: string): string | null {
     const plain = tidy(decodeLeftovers(element.textContent ?? ""));
     return plain ? textToHtml(plain) : null;
   }
-  return markup(element.textContent, base);
+  return markup(bounded(element.textContent), base);
 }
 
 /** An Atom text construct as plain text: `html` content is markup to strip, `xhtml` is elements. */
@@ -402,7 +462,7 @@ function atomText(element: XmlElement | null): string | null {
   const value =
     type === "xhtml" || type === "text" || type === "text/plain"
       ? decodeLeftovers(element.textContent ?? "")
-      : htmlToText(decodeLeftovers(element.textContent ?? ""));
+      : htmlToText(decodeLeftovers(bounded(element.textContent) ?? ""));
   return tidy(value) || null;
 }
 
@@ -468,8 +528,8 @@ function parseJsonFeed(body: string, address: string): Feed {
     items: (feed.items as unknown[])
       .filter((item): item is JsonFeedItem => typeof item === "object" && item !== null)
       .map((item) => {
-        const html = str(item.content_html);
-        const plain = str(item.content_text);
+        const html = bounded(str(item.content_html));
+        const plain = bounded(str(item.content_text));
         const id =
           typeof item.id === "number" ? String(item.id) : (str(item.id)?.trim() ?? null) || null;
         const url = absolute(str(item.url), address) ?? absolute(str(item.external_url), address);
@@ -533,15 +593,15 @@ export function pageDocument(markup: string): XmlDocument {
 
 /** The feeds a page's document names. */
 export function namedFeeds(document: XmlDocument, address: string): string[] {
-  const found: string[] = [];
+  const found = new Set<string>();
   for (const link of document.querySelectorAll("link[rel][href]")) {
     const rel = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
     const type = (link.getAttribute("type") ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
     if (!rel.includes("alternate") || !FEED_LINK_TYPES.has(type)) continue;
     const url = absolute(link.getAttribute("href"), address);
-    if (url && !found.includes(url)) found.push(url);
+    if (url) found.add(url);
   }
-  return found;
+  return [...found];
 }
 
 /** Day and month names a date may carry in other languages or abbreviations. */
@@ -619,8 +679,30 @@ function first(doc: XmlDocument, tag: string): XmlElement | null {
   return doc.getElementsByTagName(tag)[0] ?? null;
 }
 
+/**
+ * An element's text. In a feed whose entries are not closed, each one lies inside the one before
+ * it: a field's text ends where the next entry begins, or every entry would be read once for each
+ * entry ahead of it.
+ */
 function text(element: XmlElement | null): string | null {
-  return element ? (element.textContent ?? null) : null;
+  if (!element) return null;
+  let read = "";
+  const ahead: XmlNode[] = [...element.childNodes].reverse();
+  for (let node = ahead.pop(); node; node = ahead.pop()) {
+    if (node.nodeType === TEXT || node.nodeType === CDATA) read += node.textContent ?? "";
+    else if (node.nodeType === ELEMENT) {
+      if (node.tagName?.toLowerCase() === "item") break;
+      for (const inside of [...(node.childNodes ?? [])].reverse()) ahead.push(inside);
+    }
+  }
+  return read;
+}
+
+/** An entry's text or markup, cut to what is read of one before any of it is. */
+function bounded(value: string | null): string | null {
+  return value && value.length > HTML_CHARS
+    ? (boundHtml(value) ?? value.slice(0, HTML_CHARS))
+    : value;
 }
 
 /**
