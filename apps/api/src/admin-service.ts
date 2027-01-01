@@ -27,7 +27,8 @@ import type {
   FeedPreview,
   FeedRecipe,
   Invite,
-  InviteList,
+  InvitedAddress,
+  InviteFilter,
   InviteRequests,
   JobRun,
   JobRuns,
@@ -42,10 +43,12 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalAnnouncements,
   PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
+  PortalInvites,
   PortalMemberDetail,
   PortalMembers,
   PortalOverview,
@@ -61,6 +64,7 @@ import type {
   RefusalKind,
   Refused,
   ReportCopy,
+  RequestsApproved,
   ReviewOpened,
   SignUpSettings,
   WebSearchTrial,
@@ -71,9 +75,11 @@ import { getCookie } from "hono/cookie";
 import {
   aiSettings,
   createInvite,
+  createInvites,
   isProblem,
   listInvites,
   portalWays,
+  resendInvite,
   resetModel,
   restartReembed,
   revokeInvite,
@@ -97,6 +103,7 @@ import { listMembers, memberDetail } from "./admin-members";
 import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
+import { announce, listAnnouncements, withdrawAnnouncement } from "./announcements";
 import { portalAppVersions, setOldestApp } from "./app-versions";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
@@ -104,7 +111,9 @@ import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
 import {
   approveRequest,
+  approveRequests,
   declineRequest,
+  declineRequests,
   listRequests,
   setRequestsOpen,
   waitingRequests,
@@ -115,7 +124,7 @@ import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits"
 import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
-import { listReports, openReports, readReport, readReportCopy } from "./reports";
+import { answerReport, listReports, openReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
 import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
@@ -508,9 +517,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return { ok: true };
   }
 
-  async invites(token: string): Promise<Answer<InviteList>> {
+  async invites(token: string, from = 0, state?: InviteFilter): Promise<Answer<PortalInvites>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return listInvites(this.env.DB);
+    return listInvites(this.env.DB, Number(from), state);
   }
 
   async createInvite(token: string, input: unknown): Promise<Answer<CreatedInvite | Failed>> {
@@ -518,6 +527,23 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const created = await createInvite(this.env, actor, input);
     return isProblem(created) ? failed(created) : created;
+  }
+
+  async createInvites(
+    token: string,
+    input: { addresses: string[]; note?: string },
+  ): Promise<Answer<{ invited: InvitedAddress[] } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const made = await createInvites(this.env, actor, input);
+    return isProblem(made) ? failed(made) : made;
+  }
+
+  async resendInvite(token: string, id: string): Promise<Answer<Invite | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const sent = await resendInvite(this.env, actor, String(id));
+    return isProblem(sent) ? failed(sent) : sent;
   }
 
   async revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>> {
@@ -537,6 +563,18 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const created = await approveRequest(this.env, actor, String(id));
     return isProblem(created) ? failed(created) : created;
+  }
+
+  async approveRequests(token: string, ids: string[]): Promise<Answer<RequestsApproved>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return approveRequests(this.env, actor, ids);
+  }
+
+  async declineRequests(token: string, ids: string[]): Promise<Answer<{ declined: number }>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return declineRequests(this.env.DB, actor, ids);
   }
 
   async declineRequest(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
@@ -589,6 +627,35 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return readReportCopy(this.env, actor, String(id));
+  }
+
+  async announcements(token: string): Promise<Answer<PortalAnnouncements>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listAnnouncements(this.env.DB);
+  }
+
+  async announce(token: string, input: unknown): Promise<Answer<{ id: string } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const sent = await announce(this.env.DB, actor, input);
+    return isProblem(sent) ? failed(sent) : sent;
+  }
+
+  async withdrawAnnouncement(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const done = await withdrawAnnouncement(this.env.DB, actor, String(id));
+    return isProblem(done) ? failed(done) : done;
+  }
+
+  async answerReport(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return answerReport(this.env, actor, String(id), input);
   }
 
   async ways(token: string): Promise<Answer<PortalWays>> {

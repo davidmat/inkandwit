@@ -676,6 +676,8 @@ describe("the removals step", () => {
       "admin_sign_ins",
       "ai_settings",
       "ai_settings_changes",
+      // What the admin told every member at once.
+      "announcements",
       // How each outside service last answered: a time and a kind of failure, of no member.
       "integration_state",
       "invite_requests",

@@ -781,8 +781,15 @@ nonisolated struct ItemReport: Codable, Hashable, Sendable, Identifiable {
     var openedAt: Double?
 }
 
+nonisolated struct ItemReportAnswer: Codable, Hashable, Sendable {
+    var answer: ReportAnswer
+    var words: String?
+    var answeredAt: Double
+}
+
 nonisolated struct ItemReportState: Codable, Hashable, Sendable {
     var report: ItemReport?
+    var answered: ItemReportAnswer?
 }
 
 nonisolated struct ItemStatus: RawRepresentable, Codable, Hashable, Sendable {
@@ -1364,6 +1371,24 @@ nonisolated struct PushKey: Codable, Hashable, Sendable {
 nonisolated struct PushTest: Codable, Hashable, Sendable {
     var delivered: Bool
     var status: Double
+}
+
+nonisolated struct ReportAnswer: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let looked = ReportAnswer(rawValue: "looked")
+    static let fixed = ReportAnswer(rawValue: "fixed")
+    static let site = ReportAnswer(rawValue: "site")
+    static let working = ReportAnswer(rawValue: "working")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 nonisolated struct ResolvedSource: Codable, Hashable, Sendable, Identifiable {

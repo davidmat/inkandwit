@@ -20,9 +20,10 @@ import {
   type InviteRequests,
   REQUEST_DAYS,
   REQUESTS_WAITING_MAX,
+  type RequestsApproved,
 } from "@library/schema";
 import type { Context } from "hono";
-import { inviteById, type Problem } from "./admin";
+import { inviteById, type NotInvited, outcomeOf, type Problem } from "./admin";
 import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
 import {
   allOf,
@@ -167,7 +168,7 @@ export async function approveRequest(
   env: Env,
   actor: Actor,
   id: string,
-): Promise<CreatedInvite | Problem> {
+): Promise<CreatedInvite | NotInvited> {
   const at = now();
   const request = await env.DB.prepare("SELECT email FROM invite_requests WHERE id = ?")
     .bind(id)
@@ -216,10 +217,12 @@ export async function approveRequest(
           error:
             "This address already has an account or an open invite, so no invite was made. Decline the request.",
           status: 409,
+          why: "known",
         }
       : {
           error: `The ceiling of ${memberCeiling} members is reached, counting open invites. Raise it under Invites to approve more.`,
           status: 409,
+          why: "full",
         };
   }
   const mailed = await mailInvite(env, { ...made, email: request.email }, actor.name || null);
@@ -227,6 +230,47 @@ export async function approveRequest(
   if (!mailed) await auditRecord(env.DB, actor, "invite.unsent", made.id).run();
   const created = await inviteById(env.DB, made.id);
   return { invite: created as Invite, link: mailed ? null : inviteLink(env, made.token) };
+}
+
+/** The ids of a form with several ticked: each once, no more than can wait. */
+const ticked = (ids: unknown): string[] =>
+  Array.isArray(ids)
+    ? [...new Set(ids.filter((id): id is string => typeof id === "string"))].slice(
+        0,
+        REQUESTS_WAITING_MAX,
+      )
+    : [];
+
+/**
+ * Approves several requests (#757), one after the other and each as `approveRequest` does, with
+ * its own record. What the ceiling leaves no room for still waits.
+ */
+export async function approveRequests(
+  env: Env,
+  actor: Actor,
+  ids: unknown,
+): Promise<RequestsApproved> {
+  const answer: RequestsApproved = { invited: [], gone: 0 };
+  for (const id of ticked(ids)) {
+    const request = await env.DB.prepare("SELECT email FROM invite_requests WHERE id = ?")
+      .bind(id)
+      .first<{ email: string }>();
+    const made = request ? await approveRequest(env, actor, id) : GONE;
+    if (!request || made === GONE) answer.gone++;
+    else answer.invited.push(outcomeOf(request.email, made));
+  }
+  return answer;
+}
+
+/** Removes several requests, each with its own record. Nothing is sent to their addresses. */
+export async function declineRequests(
+  db: D1Database,
+  actor: Actor,
+  ids: unknown,
+): Promise<{ declined: number }> {
+  let declined = 0;
+  for (const id of ticked(ids)) if (!("error" in (await declineRequest(db, actor, id)))) declined++;
+  return { declined };
 }
 
 /** Removes a request. Nothing is sent to its address. */

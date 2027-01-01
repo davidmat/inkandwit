@@ -2029,6 +2029,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/announcement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The admin's message to every member that you have not put away yet */
+        get: operations["announcement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcement/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts that message away; answers with the next one, when there is one */
+        put: operations["putAnnouncementAway"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership/data-requests": {
         parameters: {
             query?: never;
@@ -2648,6 +2682,22 @@ export interface components {
                 at: number;
                 by: string;
             } | null;
+        };
+        Announcement: {
+            id: string;
+            title: string;
+            words: string;
+            createdAt: number;
+        };
+        AnnouncementInput: {
+            title: string;
+            words: string;
+        };
+        AnnouncementSeen: {
+            id: string;
+        };
+        AnnouncementState: {
+            announcement: components["schemas"]["Announcement"] | null;
         };
         ApiError: {
             error: string;
@@ -3799,8 +3849,15 @@ export interface components {
             until: number;
             openedAt: number | null;
         };
+        ItemReportAnswer: {
+            answer: components["schemas"]["ReportAnswer"];
+            words: string | null;
+            answeredAt: number;
+        };
         ItemReportState: {
             report: components["schemas"]["ItemReport"] | null;
+            /** @default null */
+            answered: components["schemas"]["ItemReportAnswer"] | null;
         };
         ItemsOfTopic: {
             topic: components["schemas"]["Topic"];
@@ -4413,6 +4470,13 @@ export interface components {
         };
         /** @enum {string} */
         RenditionKind: "summary" | "key_points" | "why_it_matters" | "transcript" | "visual" | "page_layout";
+        /** @enum {string} */
+        ReportAnswer: "looked" | "fixed" | "site" | "working";
+        ReportDone: {
+            answer: components["schemas"]["ReportAnswer"];
+            /** @default  */
+            words: string;
+        };
         ReportProblem: {
             /** @default  */
             note: string;
@@ -9289,6 +9353,70 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementState"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putAnnouncementAway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementState"];
                 };
             };
             /** @description The request failed; `error` says why. */

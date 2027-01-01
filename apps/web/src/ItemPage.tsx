@@ -23,6 +23,7 @@ import {
   type Item,
   type ItemContent,
   type ItemReport,
+  type ItemReportAnswer,
   type MediaPlace,
   type Note,
   REPORT_DAYS,
@@ -52,7 +53,7 @@ import {
   useReadingText,
 } from "./Reading";
 import { fractionRead, ReadingPosition } from "./ReadingPosition";
-import { ReportDialog, SharedLine } from "./ReportProblem";
+import { AnsweredLine, ReportDialog, SharedLine } from "./ReportProblem";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
 
@@ -132,6 +133,8 @@ export function ItemPage({
   const [deleted, setDeleted] = useState(false);
   /** The page's share with the admin (Report a problem), and whether its dialog is open. */
   const [report, setReport] = useState<ItemReport | null>(null);
+  /** What the admin answered to its last share, which that ended. */
+  const [answered, setAnswered] = useState<ItemReportAnswer | null>(null);
   const [reporting, setReporting] = useState(false);
   // The item on the page, and none once the page was left: an Undo pressed in a notice after
   // that, or for an item opened before this one, changes nothing here.
@@ -919,10 +922,13 @@ export function ItemPage({
   useEffect(() => {
     let cancelled = false;
     setReport(null);
+    setAnswered(null);
     setReporting(false);
     api.itemReport(itemId).then(
-      (shared) => {
-        if (!cancelled) setReport(shared);
+      (state) => {
+        if (cancelled) return;
+        setReport(state.report);
+        setAnswered(state.answered);
       },
       () => {},
     );
@@ -934,6 +940,7 @@ export function ItemPage({
   /** The page was shared: say so, with the way to take it back from wherever the notice is read. */
   function shared(made: ItemReport) {
     setReport(made);
+    setAnswered(null);
     setReporting(false);
     notify({
       name: `report:${itemId}`,
@@ -1505,6 +1512,7 @@ export function ItemPage({
                 )}
               </p>
               {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}
+              {answered ? <AnsweredLine answered={answered} /> : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
               <MediaPanel

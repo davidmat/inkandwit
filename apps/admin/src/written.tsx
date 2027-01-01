@@ -9,12 +9,13 @@ import type { Typed } from "./route";
 /** Every field of the portal's forms a person types into, by its name there. */
 export const FIELD_WORDS: Record<string, string> = {
   answer: "Your answer",
-  email: "E-mail address",
+  words: "Your words",
+  email: "E-mail addresses",
   note: "Note to yourself",
   address: "The page's address",
   query: "The search",
   // A feed's recipe.
-  title: "Name of the feed",
+  title: "Name or title",
   entry: "Entry",
   link: "Link",
   "title-selector": "Title",
@@ -55,7 +56,7 @@ export const Written: FC<{ typed: Typed }> = ({ typed }) => (
       typed[name]?.trim() ? (
         <label>
           {words}
-          <textarea readonly rows={name === "answer" ? 8 : 1}>
+          <textarea readonly rows={name === "answer" || typed[name].includes("\n") ? 8 : 1}>
             {typed[name]}
           </textarea>
         </label>

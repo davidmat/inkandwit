@@ -28,6 +28,7 @@ export const BODIES: Record<
     },
   }),
   reportClientError: () => ({ body: { kind: "TypeError", place: "/items/$itemId", frame: "" } }),
+  putAnnouncementAway: () => ({ body: { id: "no-such-message" } }),
   askDataRequest: () => ({ body: { kind: "access", words: "" } }),
   // Reads the links and keeps nothing: there is nothing of Alice's to point at.
   checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),

@@ -51,7 +51,13 @@ export const readerDemo: ReaderApi = {
   requestVisualPass: () => ok(undefined),
   layout: () => ok({ pages: [] }),
   file: () => fail(),
-  itemReport: (id) => ok(shares.get(id) ?? null),
+  itemReport: (id) => {
+    const report = shares.get(id) ?? null;
+    return ok({
+      report,
+      answered: !report && id === F.ANSWERED_ITEM ? F.REPORT_ANSWER : null,
+    });
+  },
   reportItem: (id, note) => {
     const report: ItemReport = {
       id: `report-${id}`,

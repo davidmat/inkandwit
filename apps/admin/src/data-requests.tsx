@@ -44,14 +44,69 @@ const Day: FC<{ at: number }> = ({ at }) => (
 /** An answer that was not taken: why, and what was written. */
 interface RefusedAnswer {
   id: string;
-  error: string;
+  /** None when the admin came back from reading the answer over, to change it. */
+  error?: string;
   typed: Typed;
 }
 
-const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefined }> = ({
+const DAY = 86_400_000;
+/** How many days before its last one a request is marked. */
+const SOON = 7;
+
+/** How long is left to answer, marked once it is a week or less. */
+const Left: FC<{ dueAt: number; at: number }> = ({ dueAt, at }) => {
+  const days = Math.ceil((dueAt - at) / DAY);
+  if (days < 1) return <span class="chip failed">Overdue</span>;
+  const words = days === 1 ? "1 day left" : `${days} days left`;
+  return days > SOON ? <span class="muted">{words}</span> : <span class="chip">{words}</span>;
+};
+
+/** The step before an answer is sent: as the member will read it. Nothing is stored yet. */
+export const SureAnswerPage: FC<{ request: PortalDataRequest; answer: string }> = ({
   request,
-  refused,
-}) => {
+  answer,
+}) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Send this answer?</h1>
+        <p class="lede">
+          It is not sent yet. An answer is sent once: after that it cannot be changed or taken back.
+        </p>
+      </div>
+    </header>
+    <div class="card">
+      <h2>
+        To {request.member.name}: {ASKS[request.kind].name}
+      </h2>
+      {request.words ? (
+        <>
+          <p class="muted">They wrote</p>
+          <p class="shared-note">{request.words}</p>
+        </>
+      ) : null}
+      <p class="muted">You answer</p>
+      <p class="shared-note">{answer}</p>
+      <form method="post" action={`/data-requests/${encodeURIComponent(request.id)}/answer`}>
+        <input type="hidden" name="answer" value={answer} />
+        <div class="actions">
+          <button type="submit" class="primary" name="step" value="send">
+            Send it
+          </button>
+          <button type="submit" name="step" value="change">
+            Change it
+          </button>
+        </div>
+      </form>
+    </div>
+  </>
+);
+
+const Waiting: FC<{
+  request: PortalDataRequest;
+  at: number;
+  refused?: RefusedAnswer | undefined;
+}> = ({ request, at, refused }) => {
   const field = `answer-${request.id}`;
   return (
     <section
@@ -59,13 +114,10 @@ const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefi
       id={`request-${request.id}`}
       aria-labelledby={`asks-${request.id}`}
     >
-      <h2 id={`asks-${request.id}`}>
-        {ASKS[request.kind].name}{" "}
-        {request.overdue ? <span class="chip failed">Overdue</span> : null}
-      </h2>
+      <h2 id={`asks-${request.id}`}>{ASKS[request.kind].name}</h2>
       <p class="muted">
         <MemberLink {...request.member} />, on <When at={request.createdAt} />. Answer by{" "}
-        <Day at={request.dueAt} />.
+        <Day at={request.dueAt} />. <Left dueAt={request.dueAt} at={at} />
       </p>
       {request.words ? (
         <p class="shared-note">{request.words}</p>
@@ -79,18 +131,21 @@ const Waiting: FC<{ request: PortalDataRequest; refused?: RefusedAnswer | undefi
         </textarea>
         <p class="muted">{ASKS[request.kind].how}</p>
         <button type="submit" class="primary">
-          Send the answer
+          Read it over
         </button>
       </form>
     </section>
   );
 };
 
-export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: RefusedAnswer }> = ({
-  requests,
-  refused,
-}) => {
-  const waiting = requests.filter((request) => request.answeredAt === null);
+export const DataRequestsPage: FC<{
+  requests: PortalDataRequest[];
+  at: number;
+  refused?: RefusedAnswer;
+}> = ({ requests, at, refused }) => {
+  const waiting = requests
+    .filter((request) => request.answeredAt === null)
+    .sort((a, b) => a.dueAt - b.dueAt);
   const answered = requests.filter((request) => request.answeredAt !== null);
   return (
     <>
@@ -106,7 +161,7 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: Ref
           </p>
         </div>
       </header>
-      {refused ? (
+      {refused?.error ? (
         <p class="error" role="alert">
           {refused.error}
         </p>
@@ -120,7 +175,11 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: Ref
       ) : null}
       {waiting.length ? (
         waiting.map((request) => (
-          <Waiting request={request} refused={refused?.id === request.id ? refused : undefined} />
+          <Waiting
+            request={request}
+            at={at}
+            refused={refused?.id === request.id ? refused : undefined}
+          />
         ))
       ) : (
         <p class="muted">No request waits.</p>
@@ -130,7 +189,7 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: Ref
           <h2 id="answered">Answered</h2>
           <p class="muted">A request is deleted a year after its answer.</p>
           <section class="table-wrap" aria-label="Answered requests" tabindex={0}>
-            <table>
+            <table class="stacked">
               <thead>
                 <tr>
                   <th scope="col">Answered</th>
@@ -146,12 +205,16 @@ export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; refused?: Ref
                     <td>
                       <Day at={request.answeredAt ?? 0} />
                     </td>
-                    <td>{request.member.name}</td>
-                    <td>{ASKS[request.kind].name}</td>
-                    <td class="shared-note">
+                    <td data-label="Member">
+                      <MemberLink {...request.member} />
+                    </td>
+                    <td data-label="Asked for">{ASKS[request.kind].name}</td>
+                    <td class="shared-note" data-label="In their words">
                       {request.words || <span class="muted">Nothing more</span>}
                     </td>
-                    <td class="shared-note">{request.answer}</td>
+                    <td class="shared-note" data-label="Your answer">
+                      {request.answer}
+                    </td>
                   </tr>
                 ))}
               </tbody>

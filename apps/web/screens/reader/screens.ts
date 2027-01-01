@@ -155,6 +155,8 @@ export const readerScreens: Screen[] = [
   },
   // A page that is shared with the admin says so under its title, with the way to stop.
   { name: "reader-shared", path: "/items/a2", states: ["ready"] },
+  // And one the admin answered says what was found, where it was reported (#758).
+  { name: "reader-answered", path: "/items/a3", states: ["ready"] },
   { name: "item-not-found", path: "/items/none", states: ["ready"] },
 ];
 
@@ -170,6 +172,7 @@ export const readerTitles: Title[] = [
     "/items/a2",
     "Local-first software: you own your data, in spite of the cloud · Library · Ink & Wit",
   ],
+  ["/items/a3", "Designing calm technology · Library · Ink & Wit"],
   // The place is known from the address before anything is known of the item.
   ["/items/none", "Library · Ink & Wit"],
 ];

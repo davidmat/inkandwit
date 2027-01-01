@@ -501,9 +501,13 @@ const CALLS: Record<
   restartReembed: (api, token) => api.restartReembed(token),
   invites: (api, token) => api.invites(token),
   createInvite: (api, token) => api.createInvite(token, { note: "for a friend", days: 7 }),
+  createInvites: (api, token) => api.createInvites(token, { addresses: ["no address"] }),
+  resendInvite: (api, token) => api.resendInvite(token, "no-such-invite"),
   revokeInvite: (api, token) => api.revokeInvite(token, "no-such-invite"),
   requests: (api, token) => api.requests(token),
   approveRequest: (api, token) => api.approveRequest(token, "no-such-request"),
+  approveRequests: (api, token) => api.approveRequests(token, ["no-such-request"]),
+  declineRequests: (api, token) => api.declineRequests(token, ["no-such-request"]),
   declineRequest: (api, token) => api.declineRequest(token, "no-such-request"),
   setRequestsOpen: (api, token) => api.setRequestsOpen(token, true),
   ways: (api, token) => api.ways(token),
@@ -527,6 +531,10 @@ const CALLS: Record<
   reports: (api, token) => api.reports(token),
   report: (api, token) => api.report(token, "no-such-report"),
   reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
+  announcements: (api, token) => api.announcements(token),
+  announce: (api, token) => api.announce(token, {}),
+  withdrawAnnouncement: (api, token) => api.withdrawAnnouncement(token, "no-such-message"),
+  answerReport: (api, token) => api.answerReport(token, "no-such-report", { answer: "looked" }),
   dataRequests: (api, token) => api.dataRequests(token),
   answerDataRequest: (api, token) => api.answerDataRequest(token, "no-such-request", "Done."),
   audit: (api, token) => api.audit(token),
@@ -752,6 +760,7 @@ describe("the audit log", () => {
       "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
+      "announcements",
       "reports",
       // What members asked of the admin: words written to them, not a library.
       "dataRequests",
@@ -762,6 +771,9 @@ describe("the audit log", () => {
     const records = async () => (await auditOf(admin.id)).length;
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const message = newId();
+    const addressed = await service().createInvite(token, { email: `${newId()}@example.test` });
+    if (isRefused(addressed) || "error" in addressed) throw new Error("no invite");
     const member = await createUser("Member");
     const feeds = new StandInFeeds();
     feeds.pages[FEED_PAGE] = "<html><body><p>Nothing listed</p></body></html>";
@@ -778,6 +790,13 @@ describe("the audit log", () => {
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
+      createInvites: (api, session) =>
+        api.createInvites(session, { addresses: [`${newId()}@example.test`] }),
+      resendInvite: (api, session) => api.resendInvite(session, addressed.invite.id),
+      approveRequests: async (api, session) =>
+        api.approveRequests(session, [await requestFrom("approve-several")]),
+      declineRequests: async (api, session) =>
+        api.declineRequests(session, [await requestFrom("decline-several")]),
       changeMember: (api, session) => api.changeMember(session, "pause", member.id),
       setInvites: (api, session) => api.setInvites(session, member.id, 2),
       setAllowance: (api, session) => api.setAllowance(session, member.id, 20),
@@ -795,6 +814,19 @@ describe("the audit log", () => {
       removeFeed: (api, session) => api.removeFeed(session, feed.id),
       report: (api, session) => api.report(session, page.share),
       reportCopy: (api, session) => api.reportCopy(session, page.share),
+      announce: async (api, session) => {
+        await env.DB.prepare("DELETE FROM announcements").run();
+        return api.announce(session, { title: "Title", words: "Words" });
+      },
+      withdrawAnnouncement: async (api, session) => {
+        await env.DB.prepare(
+          "INSERT INTO announcements (id, title, words, created_at) VALUES (?, 'T', 'W', 1)",
+        )
+          .bind(message)
+          .run();
+        return api.withdrawAnnouncement(session, message);
+      },
+      answerReport: (api, session) => api.answerReport(session, page.share, { answer: "looked" }),
     };
     for (const [name, make] of Object.entries(calls)) {
       const before = await records();

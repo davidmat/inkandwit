@@ -79,6 +79,9 @@ describe("bindings", () => {
       "0080_x_read_short.sql",
       "0081_assistant_connections.sql",
       "0082_portal_finds.sql",
+      "0083_invites_listed.sql",
+      "0084_report_answers.sql",
+      "0085_announcements.sql",
     ]);
   });
 

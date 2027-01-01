@@ -5,6 +5,7 @@ import type {
   Highlight,
   ItemEnrichment,
   ItemReport,
+  ItemReportAnswer,
   Link,
   Note,
 } from "@library/schema";
@@ -12,6 +13,14 @@ import { DAY, HOUR, item, NOW, p } from "../make.ts";
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+
+/** What the admin answered to a page that was shared before (#758). */
+export const ANSWERED_ITEM = "a3";
+export const REPORT_ANSWER: ItemReportAnswer = {
+  answer: "fixed",
+  words: "The footnotes were on a second page, which the app now reads too.",
+  answeredAt: NOW - DAY,
+};
 
 export const REPORT: ItemReport = {
   id: "rp1",

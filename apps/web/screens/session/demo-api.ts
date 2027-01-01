@@ -22,6 +22,11 @@ export const sessionDemo: SessionApi = {
         ? null
         : { id: "u1", name: "David", admin: state !== "member" && state !== "google" },
     ),
+  announcement: () => ok(localStorage.getItem("screens.message") ? F.ANNOUNCEMENT : null),
+  putAnnouncementAway: () => {
+    localStorage.removeItem("screens.message");
+    return ok(null);
+  },
   setup: () => ok(F.SETUP),
   health: () => ok({ status: "ok", commit: "demo", environment: "local" }),
   // An invitation makes a new account; `#invite=demo-account` is a link back into one.

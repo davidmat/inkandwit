@@ -50,13 +50,14 @@ describe("a form of the portal in a browser", () => {
     library.answerDataRequest = async () => ({ error: "Not now.", kind: "taken" });
     const field = page.getByLabel("Your answer, for Grace to read").first();
     await field.fill(answer);
-    await page.getByRole("button", { name: "Send the answer" }).first().click();
+    await page.getByRole("button", { name: "Read it over" }).first().click();
+    await page.getByRole("button", { name: "Send it" }).click();
     await page.getByRole("alert").filter({ hasText: "Not now." }).waitFor();
     expect(await field.inputValue()).toBe(answer);
 
     library.answerDataRequest = real;
     library.sessions.clear();
-    await page.getByRole("button", { name: "Send the answer" }).first().click();
+    await page.getByRole("button", { name: "Read it over" }).first().click();
     await page.getByRole("heading", { level: 1, name: "Your session has ended" }).waitFor();
     expect(await page.getByLabel("Your answer").inputValue()).toBe(answer);
     // Signing in opens beside it, so what was typed is still there to copy.

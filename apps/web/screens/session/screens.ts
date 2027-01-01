@@ -1,5 +1,13 @@
 /** The screens of who is signed in, and the ways in and out. */
+import type { Page } from "playwright";
 import type { Screen, Title } from "../screen.ts";
+
+/** Draws the page again with a message from the admin over it. */
+async function showMessage(page: Page) {
+  await page.evaluate(() => localStorage.setItem("screens.message", "1"));
+  await page.reload();
+  await page.getByRole("region", { name: "A message from the admin" }).waitFor();
+}
 
 export const sessionScreens: Screen[] = [
   {
@@ -13,6 +21,8 @@ export const sessionScreens: Screen[] = [
       await page.locator(".account-button").click();
     },
   },
+  // A message from the admin to every member, over whatever page is open (#760).
+  { name: "message", path: "/reference", states: ["ready"], act: showMessage },
   // An address the app has no page for, and an item that is not in the library (decision 906).
   { name: "not-found", path: "/nowhere", states: ["ready"] },
   {

@@ -21,8 +21,9 @@ export const ALIASES: Record<string, string> = {
 const WRAPPED: Record<string, string> = {
   itemCollections: "collectionIds",
   setItemCollections: "collectionIds",
-  getItemReport: "report",
   reportItem: "report",
+  announcement: "announcement",
+  putAnnouncementAway: "announcement",
 };
 
 /** Each operation of the contract with its path as a pattern: `/items/{id}` matches `/items/a1`. */

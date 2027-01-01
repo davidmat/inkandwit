@@ -1,4 +1,10 @@
-import { type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from "@library/schema";
+import {
+  type ItemReport,
+  type ItemReportAnswer,
+  REPORT_ANSWER_WORDS,
+  REPORT_DAYS,
+  REPORT_NOTE_MAX,
+} from "@library/schema";
 import { type FormEvent, useState } from "react";
 import type { Api } from "./api";
 import { Dialog } from "./Layout";
@@ -93,5 +99,22 @@ export function SharedLine({ report, onStop }: { report: ItemReport; onStop: () 
         Stop sharing
       </button>
     </p>
+  );
+}
+
+/**
+ * What the admin answered to the page's last share (#758), in the place where the share was said
+ * to be. The answer ended the share, so the line says that as well: nobody but the member sees the
+ * page now.
+ */
+export function AnsweredLine({ answered }: { answered: ItemReportAnswer }) {
+  return (
+    <div className="shared-line answered">
+      <p>
+        {REPORT_ANSWER_WORDS[answered.answer]} Answered <Time at={answered.answeredAt} />; the page
+        is no longer shared.
+      </p>
+      {answered.words ? <p className="admin-words">“{answered.words}”</p> : null}
+    </div>
   );
 }

@@ -35,10 +35,14 @@ const CHANGES: [done: string, path: string, form?: Record<string, string>][] = [
   ["letters-deleted", "/letters/check/drop"],
   ["service-off", "/integrations/x", { on: "0" }],
   ["service-on", "/integrations/x", { on: "1" }],
-  ["answered", "/data-requests/data-1/answer", { answer: "Done." }],
+  ["answered", "/data-requests/data-1/answer", { answer: "Done.", step: "send" }],
+  ["message-sent", "/messages", { title: "Hello", words: "All of you.", step: "send" }],
+  ["message-withdrawn", "/messages/msg-1/withdraw"],
+  ["report-answered", "/reports/rep-2/answer", { what: "fixed", words: "Whole again." }],
   ["limits-saved", "/invites/limits", { memberCeiling: "30", newMemberInvites: "2" }],
+  ["invite-sent-again", "/invites/inv-open/resend"],
   ["invite-withdrawn", "/invites/inv-open/revoke"],
-  ["request-declined", "/requests/req-1/decline"],
+  ["requests-declined", "/requests/decline", { id: "req-1" }],
   ["form-closed", "/requests/open", { open: "0" }],
   ["form-open", "/requests/open", { open: "1" }],
   ["removals-repeated", "/shared-work/repeat", {}],
@@ -116,7 +120,7 @@ describe("after a change", () => {
 
 /** A refused form of each that has a field to type in, and what must still be in it. */
 const REFUSED: [path: string, form: Record<string, string>, kept: string[]][] = [
-  ["/invites", { email: "no address", note: "for Ada" }, ["no address", "for Ada"]],
+  ["/invites", { email: "no address", note: "for Ada" }, ["for Ada"]],
   ["/invites", { email: " ", note: "for Ada" }, ["for Ada"]],
   ["/invites/limits", { memberCeiling: "99999", newMemberInvites: "7" }, ["99999", "7"]],
   ["/members/m2/invites", { left: "777" }, ["777"]],
@@ -126,6 +130,7 @@ const REFUSED: [path: string, form: Record<string, string>, kept: string[]][] = 
   ["/iphone-app", { oldest: "the new one" }, ["the new one"]],
   ["/shared-work", { address: "https://a.test/?b=1", removed: "1" }, ["https://a.test/?b=1"]],
   ["/feeds/feed-1", { ...RECIPE, title: "Renamed", entry: "", link: "a.x" }, ["Renamed", "a.x"]],
+  ["/messages", { title: "Only a title" }, ["Only a title"]],
   ["/models/websearch/try", { query: "q" }, ["q"]],
   [
     "/models/embed",
@@ -154,19 +159,37 @@ describe("a form that is refused", () => {
     expect(html).toContain('<p class="error" role="alert">Choose what was read and why.</p>');
   });
 
+  it("keeps the addresses to invite", async () => {
+    const portal = await signedIn();
+    const one = await portal.post("/invites", { email: "no address" });
+    expect(await one.text()).toContain(">no address</textarea>");
+    portal.library.createInvites = async () => ({ error: "Too many.", kind: "refused" });
+    const several = await portal.post("/invites", { email: "a@b.test\nc@d.test", note: "us" });
+    expect(several.status).toBe(400);
+    const html = await several.text();
+    expect(html).toContain(">a@b.test\nc@d.test</textarea>");
+    expect(html).toContain('value="us"');
+  });
+
   it("keeps the answer to a data request, also when the request is gone", async () => {
     const portal = await signedIn();
     const long = "a < b, ".repeat(900);
     const words = long.replaceAll("<", "&lt;").trim();
     portal.library.answerDataRequest = async () => ({ error: "Too long.", kind: "refused" });
-    const refused = await portal.post("/data-requests/data-1/answer", { answer: long });
+    const refused = await portal.post("/data-requests/data-1/answer", {
+      answer: long,
+      step: "send",
+    });
     expect(refused.status).toBe(400);
     const html = await refused.text();
     expect(html.split(words).length - 1).toBe(1);
     expect(html).toMatch(/<textarea id="answer-data-1"[^>]*>a &lt; b/);
 
     portal.library.answerDataRequest = async () => ({ error: "It is gone.", kind: "missing" });
-    const gone = await portal.post("/data-requests/no-more/answer", { answer: long });
+    const gone = await portal.post("/data-requests/no-more/answer", {
+      answer: long,
+      step: "send",
+    });
     expect(gone.status).toBe(404);
     const shown = await gone.text();
     expect(shown).toContain("What you wrote");

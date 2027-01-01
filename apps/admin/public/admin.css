@@ -668,3 +668,27 @@ form:target,
 .stored summary {
   color: var(--link);
 }
+/* Invites and requests answered together (#756, #757). */
+.outcomes li {
+  overflow-wrap: anywhere;
+}
+label.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+/* What is there but seldom meant: beside the button, and not one. */
+.actions a.quiet {
+  padding: 4px 8px;
+  color: var(--ink-soft);
+}
+fieldset.choices {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.choices .tick {
+  display: flex;
+  margin: 6px 0;
+}

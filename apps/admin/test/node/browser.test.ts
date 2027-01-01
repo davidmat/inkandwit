@@ -43,7 +43,7 @@ describe("the portal in a browser", () => {
     await page.getByRole("link", { name: "Invites", exact: true }).first().click();
     await page.getByLabel("E-mail address").fill("ada@example.test");
     await page.getByLabel(/Note to yourself/).fill("for Ada");
-    await page.getByRole("button", { name: "Send invite" }).click();
+    await page.getByRole("button", { name: "Send invites" }).click();
     await page.getByText("Sent to ada@example.test.").waitFor();
     expect(called("createInvite")).toEqual([
       ["createInvite", { email: "ada@example.test", note: "for Ada" }],
@@ -76,14 +76,17 @@ describe("the portal in a browser", () => {
       .click();
     await page.getByText(/^Approved: an invite was sent to /).waitFor();
     await page
-      .getByRole("button", { name: /^Decline: / })
+      .getByRole("link", { name: /^Decline: / })
       .first()
       .click();
+    await page.getByRole("heading", { level: 1, name: "Decline this request?" }).waitFor();
+    expect(called("declineRequests")).toEqual([]);
+    await page.getByRole("button", { name: "Decline it" }).click();
     await page.getByText("No request waits.").waitFor();
     await page.getByRole("button", { name: "Close the form" }).click();
     await page.getByRole("button", { name: "Open the form" }).waitFor();
     expect(called("approveRequest")).toEqual([["approveRequest", "req-1"]]);
-    expect(called("declineRequest")).toEqual([["declineRequest", "req-2"]]);
+    expect(called("declineRequests")).toEqual([["declineRequests", ["req-2"]]]);
     expect(called("setRequestsOpen")).toEqual([["setRequestsOpen", false]]);
   });
 

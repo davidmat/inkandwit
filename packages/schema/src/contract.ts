@@ -95,6 +95,8 @@ import {
 } from "./librarian";
 import {
   AddToCollection,
+  AnnouncementSeen,
+  AnnouncementState,
   AppSession,
   AppSignInCode,
   AskDataRequest,
@@ -1318,6 +1320,21 @@ export const CONTRACT: Operation[] = [
     summary: "One of those archives, written as it is downloaded",
     query: ExportQuery,
     response: "binary",
+  }),
+  op({
+    id: "announcement",
+    method: "get",
+    path: "/announcement",
+    summary: "The admin's message to every member that you have not put away yet",
+    response: AnnouncementState,
+  }),
+  op({
+    id: "putAnnouncementAway",
+    method: "put",
+    path: "/announcement/seen",
+    summary: "Puts that message away; answers with the next one, when there is one",
+    body: AnnouncementSeen,
+    response: AnnouncementState,
   }),
   op({
     id: "dataRequests",

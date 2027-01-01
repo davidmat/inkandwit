@@ -13,6 +13,7 @@ export type Section =
   | "members"
   | "invites"
   | "requests"
+  | "messages"
   | "reports"
   | "data-requests"
   | "fair-use"
@@ -92,6 +93,7 @@ export const Layout: FC<{
             {nav("/sign-up", "Sign-up", "sign-up")}
             {nav("/iphone-app", "iPhone app", "iphone-app")}
             {nav("/app-review", "App review", "app-review")}
+            {nav("/messages", "Messages", "messages")}
             {nav("/reports", "Reports", "reports")}
             {nav("/data-requests", "Data requests", "data-requests")}
             {nav("/fair-use", "Fair use", "fair-use")}

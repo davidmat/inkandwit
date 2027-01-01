@@ -19,7 +19,7 @@
  * entry, its vector and its file. The step works within a number of calls and goes on in the next
  * run; it deletes what it finds, so running it twice does nothing the second time.
  */
-import type { SyncedEntity } from "@library/schema";
+import { ANNOUNCEMENT_DAYS, type SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { CONNECTION_KEPT_DAYS } from "./assistant-connections";
 import { erased, wordsAbout } from "./forget";
@@ -136,9 +136,13 @@ export const KEPT: Record<string, Kept> = {
     how: "Until a year after its answer; at most as long as the account",
     what: "What a member asked about the data kept about them, and the answer",
   },
+  announcements: {
+    how: `${ANNOUNCEMENT_DAYS} days; its words go at once when the admin takes it back`,
+    what: "A message from the admin to every member",
+  },
   reports: {
-    how: "30 days, or until its member stops sharing",
-    what: "A page shared with the admin with Report a problem",
+    how: "30 days, or until its member stops sharing; the admin's answer 30 days after it was given",
+    what: "A page shared with the admin with Report a problem, and the admin's answer",
   },
 
   store_moves: {
@@ -370,6 +374,7 @@ const BY_AGE: { table: string; column: string; days: number; count: "leftovers" 
   { table: "x_compliance_jobs", column: "created_at", days: 30, count: "leftovers" },
   { table: "dead_letters", column: "created_at", days: 30, count: "leftovers" },
   { table: "data_requests", column: "answered_at", days: HISTORY_DAYS, count: "history" },
+  { table: "announcements", column: "created_at", days: ANNOUNCEMENT_DAYS, count: "history" },
   { table: "events", column: "created_at", days: EVENT_DAYS, count: "history" },
   { table: "usage", column: "created_at", days: LEDGER_DAYS, count: "history" },
   { table: "run_scores", column: "finished_at", days: LEDGER_DAYS, count: "history" },

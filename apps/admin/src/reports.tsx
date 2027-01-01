@@ -11,6 +11,10 @@
 import {
   type PortalReport,
   type PortalReportDetail,
+  REPORT_ANSWER_DAYS,
+  REPORT_ANSWER_MAX,
+  REPORT_ANSWER_WORDS,
+  REPORT_ANSWERS,
   REPORT_DAYS,
   REPORT_TEXT_MAX,
   type StatStage,
@@ -19,7 +23,9 @@ import type { FC } from "hono/jsx";
 import { size } from "./format";
 import { When } from "./layout";
 import { MemberLink } from "./member-link";
+import type { Typed } from "./route";
 import { STAGES } from "./words";
+import { hasWritten, Written } from "./written";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -68,8 +74,8 @@ export const ReportsPage: FC<{ reports: PortalReport[] }> = ({ reports }) => (
         <h1>Reports</h1>
         <p class="lede">
           Pages their members shared to have a problem looked at. A page is here for {REPORT_DAYS}{" "}
-          days after it was shared, or until its member stops sharing it or deletes it. It is the
-          one thing of a library this portal shows. Opening a page is written to the{" "}
+          days after it was shared, or until you answer it or its member stops sharing or deletes
+          it. It is the one thing of a library this portal shows. Opening a page is written to the{" "}
           <a href="/audit">audit log</a>, and its member is shown when it was first opened.
         </p>
       </div>
@@ -278,12 +284,43 @@ export const ReportPage: FC<{ report: PortalReportDetail }> = ({ report }) => {
           </>
         )}
       </section>
+
+      <Answer id={report.id} />
     </>
   );
 };
 
+/** What ends the share: an answer for its member. */
+const Answer: FC<{ id: string }> = ({ id }) => (
+  <section class="card workload" aria-labelledby="done">
+    <h2 id="done">Done with this page</h2>
+    <form method="post" action={`/reports/${encodeURIComponent(id)}/answer`}>
+      <p>
+        This ends the share now: you can no longer open the page here. Its member reads the answer
+        on the page they reported, for {REPORT_ANSWER_DAYS} days. It cannot be changed afterwards.
+      </p>
+      <fieldset class="choices">
+        <legend>What the member reads</legend>
+        {REPORT_ANSWERS.map((answer) => (
+          <label class="tick">
+            <input type="radio" name="what" value={answer} required />{" "}
+            <span>{REPORT_ANSWER_WORDS[answer]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        In your own words (optional)
+        <textarea name="words" rows={2} maxlength={REPORT_ANSWER_MAX} />
+      </label>
+      <button type="submit" class="primary">
+        Answer and end the share
+      </button>
+    </form>
+  </section>
+);
+
 /** A share that is over, or an id that never was one. */
-export const ReportGonePage: FC<{ message: string }> = ({ message }) => (
+export const ReportGonePage: FC<{ message: string; typed?: Typed }> = ({ message, typed = {} }) => (
   <>
     <header class="head">
       <div>
@@ -291,6 +328,7 @@ export const ReportGonePage: FC<{ message: string }> = ({ message }) => (
       </div>
     </header>
     <p class="notice">{message}</p>
+    {hasWritten(typed) ? <Written typed={typed} /> : null}
     <p>
       <a href="/reports">The pages that are shared now</a>
     </p>

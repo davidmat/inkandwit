@@ -1,8 +1,9 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { copyName, ReportGonePage, ReportPage, ReportsPage } from "../reports";
-import { need, page, statusOf } from "../route";
+import { need, page, statusOf, typedIn } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -39,4 +40,21 @@ routes.post("/reports/:id/copy", async (c) => {
     "Content-Type": "application/octet-stream",
     "Content-Disposition": `attachment; filename="${copyName(id, copy.contentType)}"`,
   });
+});
+
+// The answer ends the share (#758). What was written with a refused one is shown to be copied: the
+// page itself is not drawn again, since each reading of it is a record of the audit log.
+routes.post("/reports/:id/answer", async (c) => {
+  const typed = await typedIn(c);
+  const done = need(
+    await library(c.env).answerReport(c.var.token, c.req.param("id"), {
+      answer: typed.what,
+      words: (typed.words ?? "").replaceAll("\r\n", "\n"),
+    }),
+  );
+  return isFailed(done)
+    ? page(c, "Reports", "reports", <ReportGonePage message={done.error} typed={typed} />, {
+        status: statusOf(done),
+      })
+    : c.redirect(doneAt("/reports", "report-answered"), 303);
 });

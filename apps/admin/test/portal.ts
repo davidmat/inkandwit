@@ -19,20 +19,24 @@ export async function signedIn() {
       ...env,
       LIBRARY: library,
     } as unknown as Env);
+  /** A form as the browser writes it, for one that sends a name more than once. */
+  const send = (path: string, body: string) =>
+    ask(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: cookie,
+        Origin: ORIGIN,
+      },
+      body,
+    });
   return {
     library,
     token: session.token,
     get: (path: string, headers: Record<string, string> = {}) =>
       ask(path, { headers: { Cookie: cookie, ...headers } }),
     post: (path: string, form: Record<string, string> = {}) =>
-      ask(path, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Cookie: cookie,
-          Origin: ORIGIN,
-        },
-        body: new URLSearchParams(form).toString(),
-      }),
+      send(path, new URLSearchParams(form).toString()),
+    send,
   };
 }

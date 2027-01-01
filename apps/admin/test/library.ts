@@ -17,6 +17,8 @@ import type {
   FeedPreview,
   FeedRecipe,
   Invite,
+  InvitedAddress,
+  InviteFilter,
   InviteRequest,
   JobRun,
   JobState,
@@ -32,6 +34,7 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalAnnouncements,
   PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
@@ -50,13 +53,17 @@ import type {
   RunMark,
 } from "@library/schema";
 import {
+  AnnouncementInput,
   AppOldestInput,
   FairUse,
+  INVITES_AT_ONCE,
+  INVITES_PAGE,
   MOVES_AT_ONCE,
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
   RECENT_RUNS,
   REMOVAL_GRACE_DAYS,
+  ReportDone,
   SignUpSettings,
 } from "@library/schema";
 import { demoStatistics } from "./statistics-demo";
@@ -271,8 +278,8 @@ export class Library implements AdminApi {
       id: "data-2",
       kind: "access",
       words: "",
-      createdAt: T0,
-      dueAt: T0 + 31 * 86_400_000,
+      createdAt: Date.now(),
+      dueAt: Date.now() + 31 * 86_400_000,
       answer: null,
       answeredAt: null,
       member: { id: "m2", name: "Grace" },
@@ -1020,8 +1027,87 @@ export class Library implements AdminApi {
   async restartReembed(token: string) {
     return this.#call(token, "restartReembed", [], () => ({ ok: true }) as const);
   }
-  async invites(token: string) {
-    return this.#call(token, "invites", [], () => ({ invites: this.inviteList }));
+  async invites(token: string, from = 0, state: InviteFilter = "every") {
+    return this.#call(token, "invites", [from, state], () => {
+      const stateOf = (i: Invite): InviteFilter =>
+        i.usedAt !== null
+          ? "used"
+          : i.revoked
+            ? "withdrawn"
+            : i.expiresAt <= Date.now()
+              ? "expired"
+              : "open";
+      const asked = this.inviteList.filter((i) => state === "every" || stateOf(i) === state);
+      return { invites: asked.slice(from, from + INVITES_PAGE), total: asked.length, from };
+    });
+  }
+  /** One address of several, as the service answers it. */
+  #invited(address: string, note?: string | null): InvitedAddress {
+    if (!/^\S+@\S+\.\S+$/.test(address)) return { address, outcome: "wrong", link: null };
+    if (this.inviteList.some((i) => i.email === address && !i.revoked && !i.usedAt))
+      return { address, outcome: "known", link: null };
+    if (this.membersList.length + this.inviteList.length >= this.memberLimits.memberCeiling)
+      return { address, outcome: "full", link: null };
+    const invite = this.#invite(address, note ?? null);
+    return this.mail
+      ? { address, outcome: "sent", link: null }
+      : {
+          address,
+          outcome: "link",
+          link: `https://members.test/register#invite=secret-${invite.id}`,
+        };
+  }
+  #invite(email: string, note: string | null): Invite {
+    const invite: Invite = {
+      id: `inv-${this.#next++}`,
+      note,
+      email,
+      sent: this.mail,
+      invitedBy: "Owner",
+      invitedById: "owner",
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 14 * 86_400_000,
+      usedAt: null,
+      usedBy: null,
+      usedById: null,
+      revoked: false,
+    };
+    this.inviteList = [invite, ...this.inviteList];
+    return invite;
+  }
+  async createInvites(token: string, input: { addresses: string[]; note?: string }) {
+    return this.#call(token, "createInvites", [input], () =>
+      input.addresses.length > INVITES_AT_ONCE
+        ? no("refused", `Give from one to ${INVITES_AT_ONCE} addresses.`)
+        : { invited: [...new Set(input.addresses)].map((to) => this.#invited(to, input.note)) },
+    );
+  }
+  async resendInvite(token: string, id: string) {
+    return this.#call(token, "resendInvite", [id], () => {
+      const invite = this.inviteList.find((i) => i.id === id && !i.revoked && i.usedAt === null);
+      if (!invite) return no("missing", "This invite is not open any more.");
+      if (!this.mail) return no("away", "The message could not be sent just now.");
+      invite.expiresAt = Date.now() + 14 * 86_400_000;
+      return invite;
+    });
+  }
+  async approveRequests(token: string, ids: string[]) {
+    return this.#call(token, "approveRequests", [ids], () => {
+      const asked = this.requestList.filter((r) => ids.includes(r.id));
+      const invited = asked.map((r) => this.#invited(r.email));
+      const made = new Set(
+        invited.filter((i) => i.outcome === "sent" || i.outcome === "link").map((i) => i.address),
+      );
+      this.requestList = this.requestList.filter((r) => !made.has(r.email));
+      return { invited, gone: ids.length - asked.length };
+    });
+  }
+  async declineRequests(token: string, ids: string[]) {
+    return this.#call(token, "declineRequests", [ids], () => {
+      const before = this.requestList.length;
+      this.requestList = this.requestList.filter((r) => !ids.includes(r.id));
+      return { declined: before - this.requestList.length };
+    });
   }
   /** As the service does: e-mailed when it has an address and the mail service takes it. */
   async createInvite(token: string, input: unknown) {
@@ -1246,6 +1332,59 @@ export class Library implements AdminApi {
     );
   }
   /** As the service does: the first read is when the member is shown it was opened. */
+  messageList: PortalAnnouncements["sent"] = [
+    {
+      id: "msg-1",
+      // The admin's own words, shown as text all the same.
+      title: "Away on <b>Sunday</b>",
+      words: "From ten to eleven.\nNothing is lost.",
+      createdAt: T0,
+      withdrawnAt: null,
+    },
+  ];
+  /** As the service does: one a day at most, and one that is taken back loses its words. */
+  async announcements(token: string) {
+    return this.#call(token, "announcements", [], () => {
+      const last = this.messageList[0]?.createdAt ?? 0;
+      return {
+        sent: this.messageList,
+        members: this.membersList.length,
+        nextAt: last + 86_400_000 > Date.now() ? last + 86_400_000 : null,
+      };
+    });
+  }
+  async announce(token: string, input: unknown) {
+    return this.#call(token, "announce", [input], () => {
+      const body = AnnouncementInput.safeParse(input);
+      if (!body.success) return no("refused", "Write a title and a message.");
+      if ((this.messageList[0]?.createdAt ?? 0) + 86_400_000 > Date.now())
+        return no("taken", "A message went less than a day ago.");
+      const id = `msg-${this.#next++}`;
+      this.messageList = [
+        { id, ...body.data, createdAt: Date.now(), withdrawnAt: null },
+        ...this.messageList,
+      ];
+      return { id };
+    });
+  }
+  async withdrawAnnouncement(token: string, id: string) {
+    return this.#call(token, "withdrawAnnouncement", [id], () => {
+      const message = this.messageList.find((m) => m.id === id && m.withdrawnAt === null);
+      if (!message) return no("missing", "This message was taken back already.");
+      Object.assign(message, { withdrawnAt: Date.now(), title: "", words: "" });
+      return { ok: true } as const;
+    });
+  }
+  /** As the service does: the share ends with its answer. */
+  async answerReport(token: string, id: string, input: unknown) {
+    return this.#call(token, "answerReport", [id, input], () => {
+      if (!ReportDone.safeParse(input).success) return no("refused", "Choose an answer.");
+      if (!this.reportList.some((r) => r.id === id))
+        return no("missing", "This page is not shared, or no longer.");
+      this.reportList = this.reportList.filter((r) => r.id !== id);
+      return { ok: true } as const;
+    });
+  }
   async report(token: string, id: string) {
     return this.#call(token, "report", [id], () => {
       const report = this.reportList.find((r) => r.id === id);

@@ -24,9 +24,17 @@ export const DONE = {
   "service-on": "The service is on.",
   "service-off": "The service is off.",
   answered: "Your answer is sent.",
+  "message-sent": "The message is sent. Members see it when they next open the app.",
+  "message-withdrawn": "The message is taken back. Nobody sees it any more.",
+  "report-answered":
+    "The page is no longer shared. Its member reads your answer where they reported it.",
   "limits-saved": "The limits are saved.",
+  "invite-sent-again": "The invite is sent again, with a new link. The old link no longer works.",
   "invite-withdrawn": "The invite is withdrawn.",
-  "request-declined": "The request is declined and deleted. Nothing was sent.",
+  "requests-declined": counted(
+    "request is declined and deleted. Nothing was sent.",
+    "requests are declined and deleted. Nothing was sent.",
+  ),
   "form-open": "The form on the homepage is open.",
   "form-closed": "The form on the homepage is closed.",
   "moves-asked": counted("library is asked to move.", "libraries are asked to move."),

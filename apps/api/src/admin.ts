@@ -17,8 +17,14 @@ import {
   type AiWorkload,
   type CreatedInvite,
   CreateInvite,
+  EmailAddress,
+  INVITE_FILTERS,
+  INVITES_AT_ONCE,
+  INVITES_PAGE,
   type Invite,
-  type InviteList,
+  type InvitedAddress,
+  type InviteFilter,
+  type PortalInvites,
   type PortalWays,
   type WebSearchTrial,
 } from "@library/schema";
@@ -28,10 +34,18 @@ import catalogueFile from "../config/models.json";
 import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import { GOOGLE_SETTING, googleSignIn } from "./google";
-import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
-import { memberLimits, roomFor, unknownAddress } from "./limits";
+import {
+  allOf,
+  INVITE_MS,
+  inviteInsert,
+  inviteLink,
+  mailInvite,
+  type NewInvite,
+  whyNot,
+} from "./invites";
+import { CONFIRMED, memberLimits, OPEN_INVITE, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
-import { newId, now, randomToken } from "./util";
+import { newId, now, randomToken, sha256Hex } from "./util";
 
 export const catalogue = z
   .object({ models: z.array(AiCatalogueModel) })
@@ -103,6 +117,8 @@ export function settingProblem(
  * such thing, 409 it cannot be done now, 503 it could not be started); no route answers with it.
  */
 export type Problem = { error: string; status: 400 | 404 | 409 | 503 };
+/** Why an address was not invited, beside the sentence that says so. */
+export type NotInvited = Problem & { why?: "known" | "full" };
 
 /** Sets a workload's model. The input is an `AiSetting` of the workload's kind. */
 export async function setModel(
@@ -304,14 +320,39 @@ export async function inviteById(db: D1Database, id: string): Promise<Invite | n
   return row ? invite(row) : null;
 }
 
-/** Every invite, newest first. Tokens are never stored, so no link can be listed. */
-export async function listInvites(db: D1Database): Promise<InviteList> {
-  const { results } = await db
-    .prepare(
-      `${INVITE_ROWS} WHERE i.recovery = 0 AND i.signup = 0 ORDER BY i.created_at DESC, i.id LIMIT 200`,
-    )
-    .all<InviteRow>();
-  return { invites: results.map(invite) };
+/** What the list holds: the invites somebody sent. */
+const LISTED = "i.recovery = 0 AND i.signup = 0";
+const IN_STATE: Record<InviteFilter, string> = {
+  every: "?1 > 0",
+  open: "i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?1",
+  used: "i.used_at IS NOT NULL AND ?1 > 0",
+  expired: "i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at <= ?1",
+  withdrawn: "i.used_at IS NULL AND i.revoked_at IS NOT NULL AND ?1 > 0",
+};
+
+/**
+ * The invites somebody sent, newest first, a page at a time. Tokens are never stored, so no link
+ * can be listed.
+ */
+export async function listInvites(
+  db: D1Database,
+  from = 0,
+  state: InviteFilter = "every",
+  at = now(),
+): Promise<PortalInvites> {
+  const skip = Number.isSafeInteger(from) && from > 0 ? from : 0;
+  const where = `${LISTED} AND ${IN_STATE[INVITE_FILTERS.find((known) => known === state) ?? "every"]}`;
+  const [total, { results }] = await Promise.all([
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM invites i WHERE ${where}`)
+      .bind(at)
+      .first<{ n: number }>(),
+    db
+      .prepare(`${INVITE_ROWS} WHERE ${where} ORDER BY i.created_at DESC, i.id LIMIT ?2 OFFSET ?3`)
+      .bind(at, INVITES_PAGE, skip)
+      .all<InviteRow>(),
+  ]);
+  return { total: total?.n ?? 0, from: skip, invites: results.map(invite) };
 }
 
 /**
@@ -325,7 +366,7 @@ export async function createInvite(
   env: Env,
   actor: Actor,
   input: unknown,
-): Promise<CreatedInvite | Problem> {
+): Promise<CreatedInvite | NotInvited> {
   const body = CreateInvite.safeParse(input ?? {});
   if (!body.success) return { error: "invalid invite", status: 400 };
   const at = now();
@@ -359,10 +400,15 @@ export async function createInvite(
   ]);
   if (inserted?.meta.changes !== 1)
     return (await whyNot(env.DB, email, at)) === "known"
-      ? { error: "This address already has an account or an open invite.", status: 409 }
+      ? {
+          error: "This address already has an account or an open invite.",
+          status: 409,
+          why: "known",
+        }
       : {
           error: `The ceiling of ${memberCeiling} members is reached, counting open invites. Raise it under Limits to invite more.`,
           status: 409,
+          why: "full",
         };
   const mailed = email !== null && (await mailInvite(env, { ...made, email }, actor.name || null));
   // The message was not taken, so the admin is shown the link: a record never changes, so that
@@ -370,6 +416,110 @@ export async function createInvite(
   if (email !== null && !mailed) await auditRecord(env.DB, actor, "invite.unsent", made.id).run();
   const created = await inviteById(env.DB, made.id);
   return { invite: created as Invite, link: mailed ? null : inviteLink(env, made.token) };
+}
+
+/** What became of one address, in the few words a list of them is answered with. */
+export function outcomeOf(address: string, made: CreatedInvite | NotInvited): InvitedAddress {
+  if (!("error" in made))
+    return { address, outcome: made.link === null ? "sent" : "link", link: made.link };
+  return { address, outcome: made.why ?? "wrong", link: null };
+}
+
+/**
+ * Invites several addresses with one note (#756), one after the other and each as `createInvite`
+ * does, so that the ceiling holds for a list as it does for one.
+ */
+export async function createInvites(
+  env: Env,
+  actor: Actor,
+  input: unknown,
+): Promise<{ invited: InvitedAddress[] } | Problem> {
+  const body = CreateInvites.safeParse(input);
+  if (!body.success)
+    return {
+      error: `Give from one to ${INVITES_AT_ONCE} addresses, and a note of at most 200 characters.`,
+      status: 400,
+    };
+  const { note } = body.data;
+  const invited: InvitedAddress[] = [];
+  const seen = new Set<string>();
+  for (const typed of body.data.addresses) {
+    const address = typed.trim();
+    if (!address || seen.has(address.toLowerCase())) continue;
+    seen.add(address.toLowerCase());
+    const email = EmailAddress.safeParse(address);
+    invited.push(
+      email.success
+        ? outcomeOf(
+            address,
+            await createInvite(env, actor, { email: email.data, ...(note ? { note } : {}) }),
+          )
+        : { address, outcome: "wrong", link: null },
+    );
+  }
+  return { invited };
+}
+const CreateInvites = z.object({
+  addresses: z.array(z.string().max(1000)).min(1).max(INVITES_AT_ONCE),
+  note: z.string().trim().max(200).optional(),
+});
+
+/** An invite that can still be opened, by its id: not a link back in, nor one of open sign-up. */
+const STILL_OPEN = `id = ? AND ${OPEN_INVITE} AND expires_at > ?`;
+
+/**
+ * Sends an open invite again (#756): the admin's own or a member's, with the name it came with.
+ * The new link takes the old one's place only once the mail service took the message, so an invite
+ * is never left without a link that works. An address that has an account gets the notice a
+ * member's invitation to it got, whose link nobody holds.
+ */
+export async function resendInvite(env: Env, actor: Actor, id: string): Promise<Invite | Problem> {
+  const at = now();
+  const invite = await env.DB.prepare(
+    `SELECT i.email, s.name AS sender, u.id IS NOT NULL AS member
+     FROM invites i LEFT JOIN users s ON s.id = i.created_by
+       LEFT JOIN users u ON u.email = i.email AND u.${CONFIRMED}
+     WHERE i.id IN (SELECT id FROM invites WHERE ${STILL_OPEN})`,
+  )
+    .bind(id, at)
+    .first<{ email: string | null; sender: string | null; member: number }>();
+  if (!invite) return { error: "This invite is not open any more.", status: 404 };
+  const { email } = invite;
+  if (email === null)
+    return { error: "This invite is a link without an address: make a new one.", status: 400 };
+  const token = randomToken();
+  const expiresAt = at + INVITE_MS;
+  if (!(await mailInvite(env, { id, token, expiresAt, email }, invite.sender, !!invite.member)))
+    return {
+      error: "The message could not be sent just now. The invite and its link are as they were.",
+      status: 503,
+    };
+  const [, renewed] = await env.DB.batch([
+    auditRecord(
+      env.DB,
+      actor,
+      "invite.resend",
+      id,
+      {
+        beforeSql: {
+          sql: "(SELECT json_object('expiresAt', expires_at) FROM invites WHERE id = ?)",
+          binds: [id],
+        },
+        after: { expiresAt },
+      },
+      at,
+      { sql: `EXISTS (SELECT 1 FROM invites WHERE ${STILL_OPEN})`, binds: [id, at] },
+    ),
+    env.DB.prepare(`UPDATE invites SET token_hash = ?, expires_at = ? WHERE ${STILL_OPEN}`).bind(
+      await sha256Hex(token),
+      expiresAt,
+      id,
+      at,
+    ),
+  ]);
+  if (renewed?.meta.changes !== 1)
+    return { error: "This invite was used or withdrawn in the meantime.", status: 409 };
+  return (await inviteById(env.DB, id)) as Invite;
 }
 
 /** Withdraws an invite that has not been used yet. */
@@ -390,13 +540,13 @@ export async function revokeInvite(
       { before: { revoked: false }, after: { revoked: true } },
       at,
       {
-        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoked_at IS NULL)",
+        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND signup = 0 AND used_at IS NULL AND revoked_at IS NULL)",
         binds: [id],
       },
     ),
     db
       .prepare(
-        "UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoked_at IS NULL",
+        "UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND signup = 0 AND used_at IS NULL AND revoked_at IS NULL",
       )
       .bind(at, id),
   ]);
