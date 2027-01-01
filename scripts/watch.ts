@@ -1,7 +1,9 @@
 /**
  * The watch (docs/operations.md, "Alerts"; decision 1080): asks several times a day whether each part of
- * the app answers, whether the keeper finds something wrong, whether the last deploy went
- * through, and whether a branch holds what looks like a key (decision 1539). What is wrong stands in one issue with the label `alert`, always the same one: it is
+ * the app answers, whether the keeper finds something wrong, whether the last deploy went through,
+ * whether a branch holds what looks like a key (decision 1539), and whether a package the app runs
+ * on has a known vulnerability (decision 1600). What is wrong stands in one issue with the label
+ * `alert`, always the same one: it is
  * opened when something goes wrong, edited while that changes, and closed after a day of being well.
  * GitHub sends e-mail for an issue that is opened or closed and none for an edit, and the owner
  * wants no e-mail alerts: a fault that comes and goes must not send one each time.
@@ -9,7 +11,7 @@
  * The repository is public, so an issue is made of the fixed words below and of nothing an answer
  * says: a word it does not know is left out.
  */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { KEEPER_LATE, type Trouble } from "../packages/schema/src/keeper.ts";
 
@@ -188,6 +190,42 @@ export function secrets(found: string | undefined): { alerts: Alert[]; unknown: 
   };
 }
 
+/**
+ * The packages a Worker may ship that have a known vulnerability, high or critical, from the answer
+ * of `pnpm audit --prod --json`. An answer that is none leaves what the issue says of them.
+ */
+export function packages(audit: string): { alerts: Alert[]; unknown: string[] } {
+  let told: { advisories?: Record<string, Record<string, unknown>> } | null = null;
+  try {
+    told = JSON.parse(audit);
+  } catch {
+    // The registry did not answer.
+  }
+  if (!told?.advisories) return { alerts: [], unknown: ["package/"] };
+  const alerts = new Map<string, Alert>();
+  for (const { github_advisory_id, module_name, severity } of Object.values(told.advisories)) {
+    const id = String(github_advisory_id);
+    const name = String(module_name);
+    if (severity !== "high" && severity !== "critical") continue;
+    // Names of the registry's own, and nothing else it says: one that is not such a name is told too,
+    // without it.
+    if (!/^GHSA(-[0-9a-z]{4}){3}$/.test(id) || !/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(name)) {
+      alerts.set("unnamed", {
+        key: "package/unnamed",
+        title: "A package has a known vulnerability",
+        body: "The registry named it in a form the Watch does not know. `pnpm audit --prod` says which package and version.",
+      });
+      continue;
+    }
+    alerts.set(id, {
+      key: `package/${id}`,
+      title: `A package has a known vulnerability: ${name}`,
+      body: `https://github.com/advisories/${id} says which version has it put right. Take that version (\`pnpm update -r ${name}\`, or an override in pnpm-workspace.yaml when another package asks for the old one), or say in docs/decisions.md why it does not reach the app.`,
+    });
+  }
+  return { alerts: [...alerts.values()], unknown: [] };
+}
+
 const LABEL = "alert";
 /** The issue closes once all has been well for this long. */
 export const WELL_FOR_MS = 24 * 60 * 60 * 1000;
@@ -277,8 +315,16 @@ async function main() {
     console.log(line);
     lines.push(`- ${line}`);
   };
+  const audit = () => {
+    try {
+      return readFileSync(process.env.AUDIT ?? "", "utf8");
+    } catch {
+      return "";
+    }
+  };
   const found = await Promise.all([
     secrets(process.env.SECRETS_FOUND),
+    packages(audit()),
     ...ENVIRONMENTS.map((environment) => look(environment)),
     deploys(github).then((alerts) => ({ alerts, unknown: [] as string[] })),
   ]);
