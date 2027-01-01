@@ -41,6 +41,7 @@ final class AppModel {
     private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
+    private let glances: Glances?
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
@@ -65,8 +66,9 @@ final class AppModel {
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
         settings: UserDefaults = .standard, permission: Permission = Permission(),
-        index: (any PhoneIndex)? = nil
+        index: (any PhoneIndex)? = nil, glances: Glances? = nil
     ) {
+        self.glances = glances
         phoneSearch = PhoneSearch(index)
         self.permission = permission
         isAllowed = permission.isGiven
@@ -121,13 +123,21 @@ final class AppModel {
         // Signing out ends the yes, also while this waited for an answer.
         guard isAllowed else { return }
         await library.refresh(toTheEnd: toTheEnd)
+        await glances?.tell(library.kept)
         await Faults.shared.send()
     }
 
     /// The same while the app is not open, in the moment iOS gives it (`Errand`). Where the phone is
     /// to be spared, only what waits is sent, and nothing is asked for when nothing does.
     func refreshUnseen(isSparing: Bool) async {
-        guard isSparing else { return await refresh(toTheEnd: true) }
+        guard isSparing else {
+            await refresh(toTheEnd: true)
+            // The widgets show its newest card.
+            guard isSignedIn, isAllowed, glances != nil else { return }
+            await BulletinModel(library: library).load()
+            await glances?.tell(library.kept)
+            return
+        }
         await saveWaiting()
         if isSignedIn, library.hasWaiting { await library.sync() }
     }
@@ -179,12 +189,16 @@ final class AppModel {
         let time = Overtime("Saving what you did")
         defer { time.end() }
         phoneSearch.tell(library.kept)
+        await glances?.tell(library.kept)
         // What the screen that is left still has to keep is kept in the same moment.
         await Task.yield()
         if library.isSyncing || library.hasWaiting {
             await library.sync()
             // Signing out may have come meanwhile.
-            if isSignedIn { phoneSearch.tell(library.kept) }
+            if isSignedIn {
+                phoneSearch.tell(library.kept)
+                await glances?.tell(library.kept)
+            }
         }
         await phoneSearch.running?.value
     }
@@ -223,6 +237,31 @@ final class AppModel {
             say(error)
         }
     }
+
+    /// Saves the link that was copied, which the control asks for (`SaveCopiedIntent`). iOS gives it to
+    /// an app that is on the screen, and asks the member first.
+    func saveCopied() async {
+        for _ in 0..<30 where UIApplication.shared.applicationState != .active {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let link = Self.copied() else {
+            notice = Notice(words: "There is no link to save. Copy one first.", kind: .failed)
+            return
+        }
+        await saveLink(link)
+    }
+
+    private static func copied() -> URL? {
+        #if DEBUG
+            if let asked = UserDefaults.standard.string(forKey: "copied") { return copied(asked) }
+        #endif
+        let board = UIPasteboard.general
+        // Asked first, which needs no permission: who copied a picture is not asked for it.
+        guard board.hasURLs || board.hasStrings else { return nil }
+        return copied(board.url?.absoluteString ?? board.string ?? "")
+    }
+
+    static func copied(_ text: String) -> URL? { links(in: text).first.flatMap(URL.init) }
 
     // MARK: What is listened to
 
@@ -462,6 +501,7 @@ final class AppModel {
         notifications.forget()
         library.leave(withChanges: false)
         phoneSearch.clear()
+        glances?.clear()
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil

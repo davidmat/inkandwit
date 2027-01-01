@@ -855,6 +855,14 @@ final class Kept {
         seen(\.seenItems, "SELECT id, json FROM items WHERE id = ? AND deleted = 0", [.text(id)]).first
     }
 
+    /// How many items are on a shelf.
+    func count(_ shelf: Shelf) -> Int {
+        let found = try? database.rows(
+            "SELECT COUNT(*) FROM items WHERE shelf = ? AND deleted = 0", .text(shelf.rawValue)
+        ) { $0.whole(0) }
+        return found?.first ?? 0
+    }
+
     /// What is in a Collection, what was put in last first.
     func items(in collection: String) -> [Item] {
         seen(

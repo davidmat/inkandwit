@@ -6,7 +6,14 @@ struct InkAndWitApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = InkAndWitApp.start()
 
-    init() { Theme.apply() }
+    init() {
+        Theme.apply()
+        // Pressed while nobody is signed in, the control opens the first page and nothing is saved later.
+        SaveCopiedIntent.run = { [_model] in
+            let app = _model.wrappedValue
+            if app.isSignedIn, app.isAllowed { Doorbell.shared.way = .copied }
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -31,6 +38,8 @@ struct InkAndWitApp: App {
             // The share sheet's pictures: `-share saved` and the like (`ShareModel.demo`).
             if let model = ShareModel.demo {
                 ShareScreen(model: model) {}
+            } else if UserDefaults.standard.bool(forKey: "widgets") {
+                GlanceGallery()
             } else {
                 RootView()
             }
@@ -54,7 +63,7 @@ struct InkAndWitApp: App {
             }
         #endif
         Faults.shared.start(Faults.settings)
-        let model = AppModel(index: SystemIndex())
+        let model = AppModel(index: SystemIndex(), glances: .shared)
         SystemFaults.shared.follow(for: model)
         return model
     }
@@ -274,6 +283,7 @@ private struct WaysIn: ViewModifier {
             }
         case .search: app.standing.go(to: .search)
         case .next: app.standing.goHome()
+        case .copied: Task { await app.saveCopied() }
         case .bulletin, .ask:
             librarian.place = way == .ask ? .chat : .bulletin
             app.standing.go(to: .librarian)

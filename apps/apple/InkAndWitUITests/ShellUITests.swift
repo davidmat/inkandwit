@@ -18,9 +18,9 @@ final class ShellUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    private func picture(_ name: String) {
+    private func picture(_ name: String, dark: Bool = false) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "\(name)-light"
+        shot.name = "\(name)-\(dark ? "dark" : "light")"
         shot.lifetime = .keepAlways
         add(shot)
     }
@@ -42,6 +42,28 @@ final class ShellUITests: XCTestCase {
         XCTAssert(undo.waitForExistence(timeout: 15))
         sleep(1)
         return undo
+    }
+
+    // MARK: Outside the app
+
+    /// What the control does once it opened the app: a test can neither press it nor answer the
+    /// question iOS asks before it gives what was copied.
+    func testTheCopiedLinkIsSaved() {
+        let app = open(["-copied", "Read this: https://example.com/copied"])
+        XCTAssert(text(app, "Saved to Reading.").waitForExistence(timeout: 60))
+        app.terminate()
+        let empty = open(["-copied", "nothing of the kind"])
+        XCTAssert(text(empty, "There is no link to save.").waitForExistence(timeout: 60))
+    }
+
+    func testTheWidgetsAsTheyAreDrawn() {
+        for dark in [false, true] {
+            let app = open(["-widgets", "YES", "-night", dark ? "YES" : "NO"])
+            XCTAssert(text(app, "Bulletin").waitForExistence(timeout: 60))
+            sleep(1)
+            picture("widgets", dark: dark)
+            app.terminate()
+        }
     }
 
     // MARK: Opened again
