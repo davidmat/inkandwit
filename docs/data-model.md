@@ -26,13 +26,16 @@ An item's content and an entry's are a list of blocks (`Block` in `packages/sche
 |---|---|---|
 | `paragraph`, `heading` | `content`; a heading's `level`; a transcript passage's `time` | The words |
 | `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
-| `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
-| `image` | `src` (an address, or for a drawing made in the page the drawing itself, `data:image/svg+xml`, decision 1059), `alt`, `caption`, `description` (what it shows, in a model's words, decision 1065) | The caption |
-| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip, `captions` (the page's own captions files: `src`, `language`), `transcript` (paragraphs with a `time`) | The caption, then the transcript |
+| `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows`, whose cells may say over how many columns and rows they stand (`colspan`, `rowspan`) | What they hold |
+| `rule` | none: a break between two parts of a text (decision 1630) | Nothing |
+| `image` | `src` (an address, or for a drawing made in the page the drawing itself, `data:image/svg+xml`, decision 1059), `alt`, `caption`, `width` and `height` in pixels where the page gives them (decision 1631), `description` (what it shows, in a model's words, decision 1065) | The caption |
+| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `width`, `height`, `duration` and `start` in seconds, `loop` for a silent repeating clip, `captions` (the page's own captions files: `src`, `language`), `transcript` (paragraphs with a `time`) | The caption, then the transcript |
 | `audio` | `src`, `title`, `caption`, `duration`, `captions`, `transcript` | The caption, then the transcript |
 | `embed` | `url`, `title` | None |
 
-Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A picture's description is kept in the same way (`keepDescriptions`), but is not in the text model, so nothing moves when it arrives; `describedText` in `packages/reader/src/text.ts` is the text with the descriptions in it, which search, the summary and the Librarian read. A diagram is not a block of its own: it is an `image`, or `code` in the language `mermaid`, which the reader draws (decision 1060). A block of a kind a reader does not know draws nothing and adds no text.
+A run of text in a block has its `marks` and its `href`. A run another place of the same text leads to has an `id`, and the run that leads there names it in `to`: a note's number and its note, a link to a heading (decision 1632). An `id` is kept only where something leads to it, and neither is part of the text model.
+
+Of `video`, `audio` and `embed` only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A picture's description is kept in the same way (`keepDescriptions`), but is not in the text model, so nothing moves when it arrives; `describedText` in `packages/reader/src/text.ts` is the text with the descriptions in it, which search, the summary and the Librarian read. A diagram is not a block of its own: it is an `image`, or `code` in the language `mermaid`, which the reader draws (decision 1060). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 

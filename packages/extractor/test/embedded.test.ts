@@ -36,7 +36,7 @@ describe("videos, recordings and embeds of a page", () => {
         caption: [{ text: "The " }, { text: "film", href: "https://blog.example/x" }],
       },
       "p",
-      { type: "video", src: "https://www.youtube.com/watch?v=Pa_e9EeCdy8" },
+      { type: "video", src: "https://www.youtube.com/watch?v=Pa_e9EeCdy8", start: 3 },
       "p",
       { type: "audio", src: "https://blog.example/a.mp3", title: "Episode 1" },
       "p",
@@ -104,9 +104,103 @@ describe("videos, recordings and embeds of a page", () => {
       src('<iframe src="https://player.vimeo.com/video/99?h=ab12&amp;dnt=1"></iframe>'),
     ).toEqual(["https://vimeo.com/99/ab12"]);
     // A playlist and a channel's stream are no video.
+  });
+
+  it("become a card from the sites that show what the text speaks of", () => {
+    const card = (src: string) => blocks(`<iframe src="${src}" title="A name"></iframe>`)[0];
+    for (const url of [
+      "https://datawrapper.dwcdn.net/abc12/3/",
+      "https://flo.uri.sh/visualisation/123/embed",
+      "https://player.simplecast.com/0a1b",
+      "https://html5-player.libsyn.com/embed/episode/id/1/",
+      "https://docs.google.com/presentation/d/e/2PACX/embed",
+      "https://speakerdeck.com/player/0a1b",
+      "https://codesandbox.io/embed/new",
+      "https://www.dailymotion.com/embed/video/x1",
+      "https://embed.ted.com/talks/a_talk",
+      "https://www.loom.com/embed/0a1b",
+      "https://fast.wistia.net/embed/iframe/0a1b",
+      "https://www.instagram.com/p/AbC/embed/",
+      "https://www.tiktok.com/embed/v2/123",
+      "https://www.facebook.com/plugins/video.php",
+    ])
+      expect(card(url)).toEqual({ type: "embed", url, title: "A name" });
+    // A document beside the slides, a frame that only counts, and a frame nobody knows.
+    for (const url of [
+      "https://docs.google.com/forms/d/e/1/viewform",
+      "https://www.google.com/recaptcha/api2/anchor",
+      "https://www.facebook.com/plugins/like.php",
+      "https://comments.example/thread",
+    ])
+      expect(card(url)).toBeUndefined();
+  });
+
+  it("lead to the page a frame shows, where its own address is only good in a page", () => {
+    const shown = (src: string) => {
+      const block = blocks(`<iframe src="${src}"></iframe>`)[0];
+      return block?.type === "embed" ? block.url : block;
+    };
+    expect(shown("https://player.twitch.tv/?video=v12&amp;parent=a.example")).toBe(
+      "https://www.twitch.tv/videos/12",
+    );
     expect(
-      src('<iframe src="https://www.youtube.com/embed/videoseries?list=PL1"></iframe>'),
-    ).toEqual([]);
+      shown(
+        "https://www.facebook.com/plugins/post.php?href=https%3A%2F%2Fwww.facebook.com%2Fa%2Fposts%2F1",
+      ),
+    ).toBe("https://www.facebook.com/a/posts/1");
+    expect(shown("https://www.google.com/maps/embed/v1/place?key=SECRET&amp;q=Dam+Square")).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Dam%20Square",
+    );
+    expect(
+      shown(
+        "https://www.google.com/maps/embed?pb=!1m18!2d4.89!3d52.37!1s0x47c6:0x1!2sDam%20Square!5e0",
+      ),
+    ).toBe("https://www.google.com/maps/search/?api=1&query=Dam%20Square");
+    expect(
+      shown(
+        "https://cdn.embedly.com/widgets/media.html?src=https%3A%2F%2Fwww.youtube.com%2Fembed%2FPa_e9EeCdy8%3Fstart%3D90",
+      ),
+    ).toEqual({
+      type: "video",
+      src: "https://www.youtube.com/watch?v=Pa_e9EeCdy8",
+      start: 90,
+    });
+    expect(
+      shown("https://cdn.embedly.com/widgets/media.html?src=https%3A%2F%2Fads.example%2F1"),
+    ).toBeUndefined();
+    expect(shown("https://www.youtube.com/embed/videoseries?list=PL1")).toBe(
+      "https://www.youtube.com/playlist?list=PL1",
+    );
+  });
+
+  it("are cards where a script draws the chart or the post", async () => {
+    expect(
+      await page(
+        `${para("One")}<div id="datawrapper-vis-abc12"><script defer src="https://datawrapper.dwcdn.net/abc12/embed.js"></script></div>
+         ${para("Two")}<div class="flourish-embed flourish-chart" data-src="visualisation/123"><script src="https://public.flourish.studio/resources/embed.js"></script></div>
+         ${para("Three")}<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/AbC/?utm_source=ig_embed"><p>A post shared by somebody</p></blockquote>${para("Four")}`,
+      ),
+    ).toEqual([
+      "p",
+      { type: "embed", url: "https://datawrapper.dwcdn.net/abc12/", title: "Chart" },
+      "p",
+      { type: "embed", url: "https://flo.uri.sh/visualisation/123/embed", title: "Chart" },
+      "p",
+      { type: "embed", url: "https://www.instagram.com/p/AbC/", title: "Post on Instagram" },
+      "p",
+    ]);
+  });
+
+  it("keep a video's size where the page gives both sides", async () => {
+    expect(
+      await page(
+        `${para("One")}<video src="/a.mp4" width="640" height="360"></video>${para("Two")}`,
+      ),
+    ).toEqual([
+      "p",
+      { type: "video", src: "https://blog.example/a.mp4", width: 640, height: 360 },
+      "p",
+    ]);
   });
 
   it("keep a clip's silence and repetition, and a length the page gives", () => {

@@ -155,6 +155,53 @@ export function framedPost(src: string): { url: string; title: string } | null {
   return post === null ? null : { url: post, title: postTitle(post) };
 }
 
+/**
+ * The page a frame shows, where the frame's own address is only good inside another page: what
+ * Embedly wraps, a stream on Twitch, a post or a video on Facebook, a place on Google's map (whose
+ * address may carry the key of the page's owner). Any other address is its own page.
+ */
+export function framedPage(src: string): string {
+  const url = new URL(src);
+  const host = url.hostname.replace(/^www\./, "");
+  const query = (name: string) => url.searchParams.get(name)?.trim() || null;
+  const web = (value: string | null, of?: RegExp) => {
+    try {
+      const inner = new URL(value ?? "", "https://page.invalid/");
+      if (inner.protocol === "http:") inner.protocol = "https:";
+      return inner.protocol === "https:" &&
+        inner.hostname !== "page.invalid" &&
+        (of?.test(inner.hostname) ?? true)
+        ? inner.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  if (host === "cdn.embedly.com" && url.pathname === "/widgets/media.html") {
+    const inner = web(query("src"));
+    return inner && !/(?:^|\.)embedly\.com$/.test(new URL(inner).hostname)
+      ? framedPage(inner)
+      : src;
+  }
+  if (host === "player.twitch.tv" || host === "clips.twitch.tv") {
+    const [video, channel, clip] = [query("video"), query("channel"), query("clip")];
+    if (clip) return `https://clips.twitch.tv/${encodeURIComponent(clip)}`;
+    if (video) return `https://www.twitch.tv/videos/${encodeURIComponent(video.replace(/^v/, ""))}`;
+    if (channel) return `https://www.twitch.tv/${encodeURIComponent(channel)}`;
+  }
+  if (host === "facebook.com" && url.pathname.startsWith("/plugins/"))
+    return web(query("href"), /(?:^|\.)facebook\.com$/) ?? src;
+  if (host === "google.com" && url.pathname.startsWith("/maps")) {
+    const drawn = query("pb") ?? "";
+    const at = /!2d(-?[\d.]+)!3d(-?[\d.]+)/.exec(drawn);
+    const place =
+      query("q") ?? /!1s0x[^!]*!2s([^!]+)/.exec(drawn)?.[1] ?? (at ? `${at[2]},${at[1]}` : null);
+    if (place)
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  }
+  return src;
+}
+
 /** A gist's script: `https://gist.github.com/<user>/<id>.js`, for one file with `?file=<name>`. */
 function gistOf(src: string): { id: string; url: string; title: string } | null {
   let url: URL;
@@ -205,8 +252,44 @@ function normaliseGists(document: Document): void {
   }
 }
 
-/** Puts plain content in the place of every embedded post and gist. */
+/** Charts and posts a page names for a script to draw: a card each, as their frames become. */
+function normaliseDrawnByScript(document: Document): void {
+  const named = (value: string | null, pattern: RegExp) => pattern.exec(value ?? "")?.[1];
+  const live = (selector: string) =>
+    Array.from(document.querySelectorAll(selector)).filter(
+      (el) => el.isConnected && !el.closest("head, noscript, template"),
+    );
+  for (const script of live('script[src*="dwcdn.net/"]')) {
+    const chart = named(
+      script.getAttribute("src"),
+      /^(?:https?:)?\/\/datawrapper\.dwcdn\.net\/(\w+)(?:\/\d+)?\/embed\.js(?:$|\?)/,
+    );
+    if (!chart) continue;
+    const box = script.closest('[id^="datawrapper-vis"]');
+    // What the script drew beside itself is the chart again, as loose words.
+    const drawn = (box ?? script.parentElement)?.querySelector("datawrapper-visualization");
+    const title = drawn?.querySelector("h1, h2, h3")?.textContent?.trim() || "Chart";
+    drawn?.remove();
+    replaceWithCard(box ?? script, `https://datawrapper.dwcdn.net/${chart}/`, title);
+  }
+  for (const chart of live(".flourish-embed[data-src]")) {
+    const path = named(chart.getAttribute("data-src"), /^((?:visualisation|story)\/\d+)/);
+    if (path && !chart.querySelector("iframe"))
+      replaceWithCard(chart, `https://flo.uri.sh/${path}/embed`, "Chart");
+  }
+  for (const post of live("blockquote.instagram-media, blockquote.tiktok-embed")) {
+    const address = named(
+      post.getAttribute("data-instgrm-permalink") ?? post.getAttribute("cite"),
+      /^(https:\/\/www\.(?:instagram|tiktok)\.com\/[^?#]+)/,
+    );
+    const site = post.matches(".tiktok-embed") ? "TikTok" : "Instagram";
+    if (address) replaceWithCard(post, address, `Post on ${site}`);
+  }
+}
+
+/** Puts plain content in the place of every embedded post, chart and gist. */
 export function normaliseEmbeds(document: Document): void {
+  normaliseDrawnByScript(document);
   for (const quote of Array.from(document.querySelectorAll(POSTS))) quotePost(quote);
   normaliseGists(document);
 }

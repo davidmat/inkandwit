@@ -6,8 +6,10 @@ import {
   pageKey,
   platformVideo,
   platformVideoPage,
+  platformVideoStart,
   sharedAddress,
   xPost,
+  youtubePlaylistPage,
   youtubeVideoId,
 } from "./urls";
 import { WebMcpSave } from "./webmcp";
@@ -48,7 +50,38 @@ describe("URL rules (#250)", () => {
   });
 });
 
+describe("what an address on GitHub is (#1120)", () => {
+  it("files only a repository's own page as one", () => {
+    for (const path of ["honojs/hono", "honojs/hono/", "Orgs-of-old/topics"])
+      expect(itemTypeForUrl(`https://github.com/${path}`), path).toBe("repo");
+    for (const path of [
+      "topics/sqlite",
+      "orgs/honojs",
+      "sponsors/yusukebe",
+      "features/actions",
+      "marketplace/actions",
+      "trending/typescript",
+      "collections/learn-to-code",
+      "settings/profile",
+      "honojs/hono/pull/2000",
+      "honojs",
+    ])
+      expect(itemTypeForUrl(`https://github.com/${path}`), path).toBe("article");
+  });
+});
+
 describe("a platform's video", () => {
+  it("starts where its address says, and a playlist's player is its playlist", () => {
+    expect(platformVideoStart("https://www.youtube.com/embed/dQw4w9WgXcQ?start=90")).toBe(90);
+    expect(platformVideoStart("https://youtu.be/dQw4w9WgXcQ?t=1m30s")).toBe(90);
+    expect(platformVideoStart("https://youtu.be/dQw4w9WgXcQ")).toBeUndefined();
+    expect(platformVideoStart("https://video.example/x?t=9")).toBeUndefined();
+    expect(youtubePlaylistPage("https://www.youtube.com/embed/videoseries?list=PL123abc")).toBe(
+      "https://www.youtube.com/playlist?list=PL123abc",
+    );
+    expect(youtubePlaylistPage("https://www.youtube.com/embed/dQw4w9WgXcQ?list=PL1")).toBeNull();
+  });
+
   it("is read from its page and from its player, and written as its page", () => {
     const page = (url: string) => {
       const video = platformVideo(url);

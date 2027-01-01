@@ -864,7 +864,7 @@ describe("saving a link to an X post", () => {
     const x = fakeX((url) => {
       if (url.pathname === "/2/tweets")
         expect(url.searchParams.get("media.fields")).toBe(
-          "url,preview_image_url,alt_text,type,variants,duration_ms",
+          "url,preview_image_url,alt_text,type,variants,duration_ms,width,height",
         );
       return {
         data: [post],
@@ -872,7 +872,14 @@ describe("saving a link to an X post", () => {
           users: [ADA],
           tweets: [apiPost(quotedId, "The film.", { attachments: { media_keys: ["7_4"] } })],
           media: [
-            { media_key: "7_1", type: "video", duration_ms: 12_000, ...file("talk") },
+            {
+              media_key: "7_1",
+              type: "video",
+              duration_ms: 12_000,
+              width: 1280,
+              height: 720,
+              ...file("talk"),
+            },
             { media_key: "16_2", type: "animated_gif", ...file("gif") },
             {
               media_key: "7_3",
@@ -894,6 +901,8 @@ describe("saving a link to an X post", () => {
         src: "https://video.twimg.com/talk.mp4",
         poster: "https://pbs.twimg.com/talk.jpg",
         duration: 12,
+        width: 1280,
+        height: 720,
       },
       {
         type: "video",

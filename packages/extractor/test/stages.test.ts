@@ -43,7 +43,7 @@ describe("extraction chain", () => {
       url: "https://en.wikipedia.org/wiki/Bloom_filter",
       repair,
     });
-    expect(result.extractor).toEqual({ name: "site-wikipedia", version: "1" });
+    expect(result.extractor).toEqual({ name: "site-wikipedia", version: "2" });
     expect(outcomes(result.trace)).toEqual(["site:accepted"]);
     expect(repair).not.toHaveBeenCalled();
   });
