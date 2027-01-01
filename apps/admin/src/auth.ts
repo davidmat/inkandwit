@@ -9,7 +9,7 @@
  * Every page asks the service who the cookie's session belongs to, so a session ends the moment
  * its account stops being an admin, and after twelve hours whatever happens.
  */
-import type { AdminApi, PortalAdmin } from "@library/schema";
+import type { AdminApi, PortalAdmin, PortalVisit } from "@library/schema";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
@@ -23,7 +23,7 @@ export const sessionCookie = (env: Env) =>
 export const stateCookie = (env: Env) =>
   env.ENVIRONMENT === "local" ? "admin_state" : "__Host-admin_state";
 
-export type PortalEnv = { Bindings: Env; Variables: { admin: PortalAdmin; token: string } };
+export type PortalEnv = { Bindings: Env; Variables: { admin: PortalVisit; token: string } };
 
 export const library = (env: Env) => env.LIBRARY as unknown as AdminApi;
 
@@ -51,11 +51,14 @@ export function isNavigation(request: Request): boolean {
 
 const NOT_A_PAGE = "Sign in at the portal's own page.";
 
-/** `GET /sign-in`: a fresh state, then to the API. */
-export function startSignIn(c: Context<PortalEnv>): Response {
+/**
+ * `GET /sign-in`: a fresh state, then to the API. `back` is the page to open afterwards, as
+ * `wayBack` allowed it; it stays in this browser's cookie, and the API is not told.
+ */
+export function startSignIn(c: Context<PortalEnv>, back: string | null): Response {
   if (!isNavigation(c.req.raw)) return c.text(NOT_A_PAGE, 401);
   const state = randomToken();
-  setCookie(c, stateCookie(c.env), state, {
+  setCookie(c, stateCookie(c.env), back ? `${state}.${back}` : state, {
     httpOnly: true,
     secure: secure(c.env),
     // Lax, not Strict: the way back from the API is a redirect, which a browser may count as
@@ -71,14 +74,17 @@ export function startSignIn(c: Context<PortalEnv>): Response {
 }
 
 /** What `GET /auth` found: a session to start, or why not. */
-export type SignedIn = { admin: PortalAdmin } | { refused: string };
+export type SignedIn = { admin: PortalAdmin; back: string } | { refused: string };
 
 /** `GET /auth?ticket=&state=`: spends the ticket and sets the session cookie. */
 export async function finishSignIn(c: Context<PortalEnv>): Promise<SignedIn> {
   if (!isNavigation(c.req.raw)) return { refused: NOT_A_PAGE };
   const state = c.req.query("state") ?? "";
   const ticket = c.req.query("ticket") ?? "";
-  const kept = getCookie(c, stateCookie(c.env)) ?? "";
+  const cookie = getCookie(c, stateCookie(c.env)) ?? "";
+  // A state has no dot in it: what follows the first one is the page to go back to.
+  const dot = cookie.indexOf(".");
+  const kept = dot < 0 ? cookie : cookie.slice(0, dot);
   deleteCookie(c, stateCookie(c.env), { path: "/", secure: secure(c.env) });
   // The state must be the one this browser started with, so a ticket cannot be planted.
   if (!state || state !== kept) return { refused: "This sign-in did not start here." };
@@ -92,27 +98,31 @@ export async function finishSignIn(c: Context<PortalEnv>): Promise<SignedIn> {
     path: "/",
     maxAge: Math.max(1, Math.floor((session.expiresAt - Date.now()) / 1000)),
   });
-  return { admin: session.admin };
+  return { admin: session.admin, back: dot < 0 ? "" : cookie.slice(dot + 1) };
 }
+
+/** Takes away the cookie of a session that is no more. */
+export const forgetSession = (c: Context<PortalEnv>) =>
+  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
 
 /** `POST /sign-out`. */
 export async function signOut(c: Context<PortalEnv>): Promise<Response> {
   await library(c.env).signOut(c.var.token);
-  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
+  forgetSession(c);
   return c.redirect("/signed-out", 303);
 }
 
-/** Thrown when the service refuses a call: the session ended between two steps of a request. */
+/** Thrown when there is no session, or it ended between two steps of a request. */
 export class SignedOut extends Error {}
 
 /**
- * What to answer when there is no session: a person going to a page is sent to sign in; a change,
- * and any request that is not for a page, is refused.
+ * What to answer when there is no session: a person going to a page is sent to sign in, and any
+ * other request is refused. A form that was sent is answered with a page (`index.tsx`, #741).
+ * `back` is the page they were going to, when it is one (`way-back.ts`).
  */
-export function toSignIn(c: Context<PortalEnv>): Response {
-  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
+export function toSignIn(c: Context<PortalEnv>, back: string | null): Response {
   return (c.req.method === "GET" || c.req.method === "HEAD") && isNavigation(c.req.raw)
-    ? c.redirect("/sign-in", 302)
+    ? c.redirect(back ? `/sign-in?to=${encodeURIComponent(back)}` : "/sign-in", 302)
     : c.text("Sign in again.", 401);
 }
 
@@ -120,7 +130,7 @@ export function toSignIn(c: Context<PortalEnv>): Response {
 export const requireAdmin: MiddlewareHandler<PortalEnv> = async (c, next) => {
   const token = getCookie(c, sessionCookie(c.env));
   const admin = token ? await library(c.env).session(token) : null;
-  if (!token || !admin) return toSignIn(c);
+  if (!token || !admin) throw new SignedOut();
   c.set("admin", admin);
   c.set("token", token);
   await next();

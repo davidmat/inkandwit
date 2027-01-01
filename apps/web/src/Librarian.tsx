@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import { Account } from "./account";
+import { useAction } from "./action";
 import { type ActivityGroup, activityDays } from "./activity-days";
 import { type Api, ApiError } from "./api";
 import { ChatText } from "./ChatText";
@@ -66,20 +67,6 @@ const ORIGIN_LABEL: Record<NonNullable<Card["acquisition"]>["origin"], string> =
  */
 function sayFailure(error: unknown) {
   notify({ name: "librarian-failed", text: (error as Error).message, stays: true });
-}
-
-/** Runs an action and keeps its error for the page to show. */
-function useAction(): [string | null, (action: () => Promise<unknown>) => Promise<void>] {
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  return [error, run];
 }
 
 function refHref(ref: CardRef): string | null {
@@ -187,7 +174,7 @@ export function CardView({
   const [note, setNote] = useState<string | null>(null);
   // A recall card keeps its answer, and the highlight it names, hidden until asked (decision 328).
   const [revealed, setRevealed] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const frame = useRef<HTMLElement>(null);
   /** What came of a button, said to a screen reader: the button that was pressed is gone. */
   const [said, setSaid] = useState("");
@@ -548,7 +535,7 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
   );
   useCardsSeen(api, board, fresh);
   const [next, setNext] = useState<string | null>(null);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
@@ -671,7 +658,7 @@ function Message({
   /** Sends the question of an answer that failed once more; absent where there is none to send. */
   onAskAgain?: (() => void) | undefined;
 }) {
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const author =
     message.author === "owner"
       ? "You"
@@ -807,7 +794,7 @@ export function ChatPage({
   }, [ask]);
   useGrowingField(input, draft);
   const [busy, setBusy] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   // Why a message was not sent, or a card is not there to discuss: said over the field (#918).
   const [refused, setRefused] = useState<string | null>(null);
   /** Said to a screen reader once an answer ends; its words are never read out as they come. */
@@ -1275,7 +1262,7 @@ function ActivityLog({ api }: { api: Api }) {
   const [role, setRole] = useState<Activity["role"] | "">("");
   // The filters are offered once the log is known to hold something.
   const [any, setAny] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const pages = usePages();
   const load = useCallback(
     async (before?: string) => {

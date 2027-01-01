@@ -27,13 +27,9 @@ import { withoutLibraryWords } from "@library/schema/logs";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf, auditRecord } from "../src/admin-audit";
+import { PASSKEY_FRESH_MS } from "../src/admin-door";
 import { runJobNow } from "../src/admin-jobs";
-import {
-  ADMIN_SESSION_TTL_MS,
-  ADMIN_TICKET_TTL_MS,
-  AdminService,
-  PASSKEY_FRESH_MS,
-} from "../src/admin-service";
+import { ADMIN_SESSION_TTL_MS, ADMIN_TICKET_TTL_MS, AdminService } from "../src/admin-service";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
@@ -457,6 +453,7 @@ const CALLS: Record<
 > = {
   overview: (api, token) => api.overview(token),
   members: (api, token) => api.members(token),
+  member: (api, token) => api.member(token, "no-such-member"),
   changeMember: (api, token) => api.changeMember(token, "pause", "no-such-member"),
   setInvites: (api, token) => api.setInvites(token, "no-such-member", 3),
   limits: (api, token) => api.limits(token),
@@ -467,6 +464,7 @@ const CALLS: Record<
   setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
   setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
   statistics: (api, token) => api.statistics(token, 30),
+  downloadStatistics: (api, token) => api.downloadStatistics(token, 30),
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
@@ -491,6 +489,7 @@ const CALLS: Record<
   removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   sharedWork: (api, token) => api.sharedWork(token),
   setSharedRemoved: (api, token) => api.setSharedRemoved(token, "https://example.com/a-page", true),
+  repeatSharedRemovals: (api, token) => api.repeatSharedRemovals(token),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -521,6 +520,7 @@ const CALLS: Record<
   openReview: (api, token) => api.openReview(token),
   closeReview: (api, token) => api.closeReview(token),
   jobs: (api, token) => api.jobs(token),
+  jobRuns: (api, token) => api.jobRuns(token, "periodicals"),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   stores: (api, token) => api.stores(token),
   // The admin's own library: the next group would be other tests' members.
@@ -550,7 +550,7 @@ describe("a portal session", () => {
 
   it("opens every method for its admin", async () => {
     const { admin, token } = await signedIn();
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
     for (const [name, make] of Object.entries(CALLS))
       expect(isRefused(await make(service(), token)), name).toBe(false);
   });
@@ -601,7 +601,7 @@ describe("a portal session", () => {
     expect(invitesAfter?.n).toBe((invitesBefore?.n ?? 0) + 1);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM ai_settings").first()).toEqual({ n: 0 });
     expect(queued.filter((m) => (m as { stage: string }).stage === "job")).toEqual([]);
-    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    expect(await service().session(token)).toMatchObject({ id: admin.id, name: "Owner" });
   });
 
   it("ends at once when the account loses the role or is removed", async () => {
@@ -682,12 +682,19 @@ describe("the audit log", () => {
     // What was refused is not recorded as done.
     expect(await api.setModel(token, "no-such-workload", setting)).toEqual({
       error: "no such workload",
+      kind: "missing",
     });
     expect(await api.setModel(token, "embed", setting)).toMatchObject({
       error: expect.stringContaining("embed needs"),
     });
-    expect(await api.runJob(token, "no-such-job")).toEqual({ error: "no such job" });
-    expect(await api.createInvite(token, { days: 400 })).toEqual({ error: "invalid invite" });
+    expect(await api.runJob(token, "no-such-job")).toEqual({
+      error: "no such job",
+      kind: "missing",
+    });
+    expect(await api.createInvite(token, { days: 400 })).toEqual({
+      error: "invalid invite",
+      kind: "refused",
+    });
     expect((await auditOf(admin.id)).length).toBe(log.length);
   });
 
@@ -708,6 +715,7 @@ describe("the audit log", () => {
     ])
       expect(await api.recordOutsideRead(token, reason as never, store as never)).toEqual({
         error: "Choose what was read and why.",
+        kind: "refused",
       });
     const log = (await auditOf(admin.id)).filter((e) => e.action === "outside.read");
     expect(log.map((e) => [e.via, e.admin_name, e.subject, e.before, e.after])).toEqual([
@@ -722,6 +730,7 @@ describe("the audit log", () => {
     const READS = [
       "overview",
       "members",
+      "member",
       "limits",
       "fairUse",
       "statistics",
@@ -740,6 +749,7 @@ describe("the audit log", () => {
       "appVersions",
       "review",
       "jobs",
+      "jobRuns",
       "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
@@ -809,8 +819,12 @@ describe("the audit log", () => {
     // Nobody else's is asked for while the admin's own library is the database's.
     expect(await api.askMoves(token, "next")).toEqual({
       error: "Your own library moves first: the others wait for it.",
+      kind: "taken",
     });
-    expect(await api.askMoves(token, "everyone" as never)).toEqual({ error: "no such group" });
+    expect(await api.askMoves(token, "everyone" as never)).toEqual({
+      error: "no such group",
+      kind: "refused",
+    });
     expect(await moves()).toEqual([]);
     expect(queued.filter((message) => message.stage === "move")).toEqual([]);
 
@@ -947,6 +961,40 @@ describe("the audit log", () => {
     ]);
   });
 
+  it("tells an empty shared database every removal again, and none that was taken back", async () => {
+    const { admin, token } = await signedIn("Repeats");
+    const lost = new StandInShared();
+    useSharedWork(lost);
+    onTestFinished(() => useSharedWork(null));
+    const source = async (address: string) => sharedKey("fetch", sharedAddress(address) ?? "");
+    const [gone, back] = ["https://example.com/gone-for-good", "https://example.com/let-in-again"];
+    const api = service();
+    // Written with http, it is still the page that is shared over https.
+    await api.setSharedRemoved(token, gone.replace("https:", "http:"), true);
+    expect(await lost.removed(await source(gone))).toBe(true);
+    await api.setSharedRemoved(token, back, true);
+    await api.setSharedRemoved(token, back, false);
+
+    const anew = new StandInShared();
+    useSharedWork(anew);
+    const answer = await api.repeatSharedRemovals(token);
+    expect(answer).toEqual({ told: anew.gone.size });
+    // All in one call, however many: a call for each would meet the limit of one request.
+    expect(anew.calls.filter(([name]) => name === "removeAll")).toHaveLength(1);
+    expect(await anew.removed(await source(gone))).toBe(true);
+    expect(await anew.removed(await source(back))).toBe(false);
+    expect(
+      (await auditOf(admin.id)).filter((r) => r.action === "shared.repeat").map((r) => r.after),
+    ).toEqual([{ removed: anew.gone.size }]);
+
+    anew.away = true;
+    expect(await api.repeatSharedRemovals(token)).toHaveProperty("error");
+    expect((await auditOf(admin.id)).slice(-2).map((r) => [r.action, r.after])).toEqual([
+      ["shared.repeat", { removed: anew.gone.size }],
+      ["shared.unanswered", { asked: "shared.repeat" }],
+    ]);
+  });
+
   it("hands on what the keeper knows, and says when it does not answer", async () => {
     const { token } = await signedIn("Watches");
     const known = { troubles: [], faults: [], backups: [], restores: [] };
@@ -961,6 +1009,8 @@ describe("the audit log", () => {
       bytes: 0,
       files: 0,
       filesBytes: 0,
+      filesGone: 0,
+      filesLost: 0,
       error: 'could not read https://diary.example/ann, "my private diary"',
     };
     useKeeper({ health: async () => ({ ...known, backups: [failed] }) });
@@ -974,6 +1024,7 @@ describe("the audit log", () => {
     });
     expect(await service().health(token)).toEqual({
       error: expect.stringContaining("does not answer"),
+      kind: "away",
     });
   });
 
@@ -1118,15 +1169,15 @@ describe("the audit log", () => {
     const api = service();
     for (const name of ["Paged one", "Paged two", "Paged three"]) await createUser(name);
     const at = Date.now();
-    const first = await fairUseFigures(env.DB, at, 0, 2);
+    const first = await fairUseFigures(env.DB, at, { from: 0, size: 2 });
     expect(first.from).toBe(0);
     expect(first.members).toHaveLength(2);
     expect(first.total).toBeGreaterThan(4);
-    const second = await fairUseFigures(env.DB, at, 2, 2);
+    const second = await fairUseFigures(env.DB, at, { from: 2, size: 2 });
     expect(second.from).toBe(2);
     expect(second.total).toBe(first.total);
-    // Oldest first, no account twice and none passed over: two pages are the first four of all.
-    const all = await fairUseFigures(env.DB, at, 0, first.total);
+    // No account twice and none passed over: two pages are the first four of all.
+    const all = await fairUseFigures(env.DB, at, { from: 0, size: first.total });
     expect(all.members).toHaveLength(first.total);
     expect([...first.members, ...second.members]).toEqual(all.members.slice(0, 4));
     // The month's total and the ceiling are everyone's on every page.
@@ -1136,11 +1187,10 @@ describe("the audit log", () => {
     const last = await api.fairUse(token, first.total - 1);
     if (isRefused(last)) throw new Error("refused");
     expect(last.members).toEqual(all.members.slice(-1));
-    expect(["Paged one", "Paged two", "Paged three"]).toContain(last.members[0]?.name);
-    expect((await fairUseFigures(env.DB, at, first.total, 2)).members).toEqual([]);
+    expect((await fairUseFigures(env.DB, at, { from: first.total, size: 2 })).members).toEqual([]);
     // A start that is no count of accounts is the start.
     for (const from of [-1, 1.5, Number.NaN])
-      expect(await fairUseFigures(env.DB, at, from, 2)).toEqual(first);
+      expect(await fairUseFigures(env.DB, at, { from: from, size: 2 })).toEqual(first);
   });
 
   it("shows each account's spend against its allowance, and sets the allowance and fair use", async () => {
@@ -1188,8 +1238,12 @@ describe("the audit log", () => {
     for (const eur of [-1, 1001, Number.NaN])
       expect(await api.setAllowance(token, member.id, eur)).toEqual({
         error: "An allowance is from 0 to 1000 euros a month.",
+        kind: "refused",
       });
-    expect(await api.setAllowance(token, "no-such-member", 5)).toEqual({ error: "no such member" });
+    expect(await api.setAllowance(token, "no-such-member", 5)).toEqual({
+      error: "no such member",
+      kind: "missing",
+    });
     expect(await api.setFairUse(token, { ...TEST_FAIR_USE, dailySaves: 1.5 })).toMatchObject({
       error: expect.stringContaining("whole numbers"),
     });
@@ -1243,7 +1297,8 @@ describe("the audit log", () => {
       gateway.webSearchStatus = 200;
     }
     const search = (await auditOf(admin.id)).filter((e) => e.action === "websearch.try");
-    expect(search.map((e) => e.after)).toEqual([{ query: "message queue backpressure" }]);
+    expect(search.map((e) => [e.subject, e.before, e.after])).toEqual([["ceramic", null, null]]);
+    expect(JSON.stringify(await auditOf(admin.id))).not.toContain("backpressure");
   });
 
   it("shows why a search failed without an address or a key from the error", () => {
@@ -1401,6 +1456,7 @@ describe("requests for an invitation, in the portal", () => {
     expect(await api.declineRequest(token, no)).toEqual({ ok: true });
     expect(await api.approveRequest(token, no)).toEqual({
       error: "This request is gone: it was answered already, or it waited 90 days.",
+      kind: "missing",
     });
     const after = await api.overview(token);
     expect(!isRefused(after) && after.waitingRequests).toBe(0);
@@ -1482,7 +1538,8 @@ describe("what the portal can see", () => {
     };
     const everyAnswer = async (): Promise<Record<string, unknown>> => ({
       overview: await api.overview(token),
-      members: await api.members(token),
+      members: await api.members(token, 0, { text: "Alice" }),
+      member: await api.member(token, alice.id),
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),
       statistics: await api.statistics(token, 90),
@@ -1493,6 +1550,7 @@ describe("what the portal can see", () => {
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
+      jobRuns: await api.jobRuns(token, "periodicals"),
       audit: await api.audit(token),
       runJob: await api.runJob(token, "periodicals"),
     });
@@ -1517,6 +1575,7 @@ describe("what the portal can see", () => {
     });
     expect(await api.report(token, first)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     // What she asked about her data is written to the admin, so her words are there. Beside them
     // the answer holds nothing of her library.
@@ -1594,6 +1653,9 @@ describe("what the portal can see", () => {
     expect(figures[integrationFigures("rendering").failed]?.at(-1)).toBeGreaterThanOrEqual(1);
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
+      "could not read [address] for [text] at [site]",
+    );
+    expect((answers.jobRuns as { runs: { error: string | null }[] }).runs[0]?.error).toBe(
       "could not read [address] for [text] at [site]",
     );
   });

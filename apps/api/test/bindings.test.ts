@@ -76,6 +76,9 @@ describe("bindings", () => {
       "0077_app_versions.sql",
       "0078_flags_set_at.sql",
       "0079_run_cache.sql",
+      "0080_x_read_short.sql",
+      "0081_assistant_connections.sql",
+      "0082_portal_finds.sql",
     ]);
   });
 

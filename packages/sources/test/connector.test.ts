@@ -10,15 +10,10 @@ import {
   type SourceIo,
   type SourceState,
 } from "../src";
-import {
-  boundHtml,
-  type FeedCursor,
-  feedConnector,
-  HTML_CHARS,
-  MAX_FEED_BYTES,
-} from "../src/feed/connector";
+import { type FeedCursor, feedConnector, MAX_FEED_BYTES } from "../src/feed/connector";
 import type { FeedItem } from "../src/feed/parse";
 import { counterConnector } from "../src/testing";
+import { boundHtml, HTML_CHARS } from "../src/text";
 import { fixture, fixtureBytes } from "./fixtures";
 
 interface Served {

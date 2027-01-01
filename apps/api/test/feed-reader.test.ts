@@ -12,6 +12,7 @@ import {
   Source,
   SourceImport,
   SourceList,
+  SourcesChecked,
 } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENTRY_LIFETIME_MS, runSchedule } from "../src/periodicals";
@@ -498,6 +499,175 @@ describe("sources", () => {
     const cleared = Source.parse(await (await patch({ title: "", folder: null })).json());
     expect(cleared).toMatchObject({ title: "Hostile Example", folder: null });
     expect((await patch({ content: "sometimes" })).status).toBe(400);
+  });
+
+  it("checks a folder's sources or all of them in one request, and not again a moment later", async () => {
+    const { id: member, cookie } = await createUser();
+    const names = ["a", "b", "c"];
+    const at = Date.now();
+    for (const name of names) {
+      await testEnv.DB.prepare(
+        "INSERT INTO sources (id, user_id, kind, address, settings, folder, last_checked_at, next_check_at, created_at, updated_at) VALUES (?, ?, 'feed', ?, '{}', ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          `${member}-${name}`,
+          member,
+          `https://${name}.example.org/feed`,
+          name === "c" ? null : "Engineering",
+          // The second was checked a minute ago, the others an hour ago.
+          at - (name === "b" ? 60_000 : 3600_000),
+          at,
+          at,
+          at,
+        )
+        .run();
+    }
+    const sent: PipelineMessage[] = [];
+    const environment = {
+      ...testEnv,
+      INGEST: {
+        async sendBatch(messages: Iterable<{ body: PipelineMessage }>) {
+          for (const message of messages) sent.push(message.body);
+        },
+      } as unknown as Queue,
+    };
+    const check = async (body: unknown) => {
+      const response = await call(
+        "/sources/check",
+        { method: "POST", cookie, body: JSON.stringify(body) },
+        environment,
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await check({ folder: "Engineering" })).toEqual({
+      status: 202,
+      body: { sources: [`${member}-a`] },
+    });
+    const all = await check({});
+    expect(SourcesChecked.parse(all.body).sources.sort()).toEqual([`${member}-a`, `${member}-c`]);
+    // One asked for by name is always checked.
+    expect(await check({ source: `${member}-b` })).toMatchObject({
+      status: 202,
+      body: { sources: [`${member}-b`] },
+    });
+    expect((await check({ source: "nobody's" })).status).toBe(404);
+    expect(sent).toHaveLength(4);
+  });
+
+  /** A member with sources and entries: `[id, source, title, read]`, the newest first. */
+  async function shelf(
+    sources: [id: string, title: string, folder: string | null][],
+    entries: [id: string, source: string, title: string][],
+  ) {
+    const { id: member, cookie } = await createUser();
+    const at = Date.now();
+    await testEnv.DB.batch([
+      ...sources.map(([id, title, folder]) =>
+        testEnv.DB.prepare(
+          "INSERT INTO sources (id, user_id, kind, address, title, settings, folder, next_check_at, created_at, updated_at) VALUES (?, ?, 'feed', ?, ?, '{}', ?, ?, ?, ?)",
+        ).bind(`${member}-${id}`, member, `https://${id}.example.org/`, title, folder, at, at, at),
+      ),
+      ...entries.map(([id, source, title], i) =>
+        testEnv.DB.prepare(
+          "INSERT INTO entries (id, user_id, source_id, key, url, title, state, sort_at, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'https://example.org/', ?, 'unread', ?, ?, ?, ?)",
+        ).bind(
+          `${member}-${id}`,
+          member,
+          `${member}-${source}`,
+          id,
+          title,
+          at - i,
+          at + 86_400_000,
+          at,
+          at,
+        ),
+      ),
+    ]);
+    const send = async (path: string, body?: unknown) => {
+      const response = await call(path, {
+        cookie,
+        ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    const short = (id: string) => id.replace(`${member}-`, "");
+    return { member, send, short, at };
+  }
+
+  it("renames a folder and takes it apart in one request (#914)", async () => {
+    const { member, send } = await shelf(
+      [
+        ["a", "A", "Blogs"],
+        ["b", "B", "Blogs"],
+        ["c", "C", "News"],
+      ],
+      [],
+    );
+    const folders = async () =>
+      Object.fromEntries(
+        SourceList.parse((await send("/sources")).body).sources.map((s) => [s.title, s.folder]),
+      );
+    expect(await send("/sources/folder", { folder: "Blogs", name: "  Good   blogs " })).toEqual({
+      status: 200,
+      body: { sources: 2 },
+    });
+    expect(await folders()).toEqual({ A: "Good blogs", B: "Good blogs", C: "News" });
+    const { results } = await testEnv.DB.prepare(
+      "SELECT json_extract(fields, '$.folder') AS folder FROM changes WHERE user_id = ? AND entity = 'source'",
+    )
+      .bind(member)
+      .all();
+    expect(results).toEqual([{ folder: "Good blogs" }, { folder: "Good blogs" }]);
+    expect((await send("/sources/folder", { folder: "Blogs", name: "X" })).status).toBe(404);
+    expect((await send("/sources/folder", { folder: "Good blogs", name: null })).status).toBe(200);
+    expect(await folders()).toEqual({ A: null, B: null, C: "News" });
+  });
+
+  it("names what Mark all as read took, so that it can be undone (#910)", async () => {
+    const { send, short, at } = await shelf(
+      [["a", "A", null]],
+      [
+        ["1", "a", "One"],
+        ["2", "a", "Two"],
+      ],
+    );
+    const marked = MarkedRead.parse((await send("/entries/read", { before: at + 1000 })).body);
+    expect([marked.marked, marked.ids?.map(short).sort()]).toEqual([2, ["1", "2"]]);
+    expect(EntryList.parse((await send("/entries?view=unread")).body).entries).toEqual([]);
+    await send("/entries/read", { ids: marked.ids, read: false });
+    expect(EntryList.parse((await send("/entries?view=unread")).body).entries).toHaveLength(2);
+  });
+
+  it("finds entries by the words of their title and source (#916)", async () => {
+    const { send, short } = await shelf(
+      [
+        ["a", "Harbour Notes", null],
+        ["b", "Élan", "Design"],
+      ],
+      [
+        ["1", "a", "A LIBRARY by the sea"],
+        ["2", "b", "The library of Ghent"],
+        ["3", "b", "100% wool"],
+        ["4", "a", "École and garden"],
+      ],
+    );
+    const find = async (q: string, more = "") =>
+      EntryList.parse((await send(`/entries?q=${encodeURIComponent(q)}${more}`)).body).entries.map(
+        (e) => short(e.id),
+      );
+    expect(await find("library")).toEqual(["1", "2"]);
+    // Each word, in the title or in the source's name, whatever its case.
+    expect(await find("notes Library")).toEqual(["1"]);
+    expect(await find("école")).toEqual(["4"]);
+    expect(await find("élan")).toEqual(["2", "3"]);
+    // Nothing in it is a pattern.
+    expect(await find("0%")).toEqual(["3"]);
+    expect(await find("li_rary")).toEqual([]);
+    expect(await find("library", "&folder=Design")).toEqual(["2"]);
+    // An empty search is the list.
+    expect(await find("  ")).toHaveLength(4);
+    const first = EntryList.parse((await send("/entries?q=library&limit=1")).body);
+    expect(await find("library", `&limit=1&before=${first.next}`)).toEqual(["2"]);
   });
 
   it("imports a Feedbin OPML export with its folders, and exports it back", async () => {

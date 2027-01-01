@@ -25,6 +25,8 @@ import {
   useState,
 } from "react";
 import { Account } from "./account";
+import { useAction } from "./action";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { useAutosave } from "./autosave";
 import { citationKeys, numberable, withMarks, withNumbers } from "./citations";
@@ -50,20 +52,6 @@ import { usePageTitle } from "./title";
 import { Time } from "./when";
 
 const itemHref = (itemId: string) => `/items/${encodeURIComponent(itemId)}`;
-
-/** Runs an action and keeps its error for the page to show. */
-function useAction(): [string | null, (action: () => Promise<unknown>) => Promise<void>] {
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  return [error, run];
-}
 
 /**
  * What a pitch or one of its claims rests on, an item at a time (#389): the item is named once,
@@ -201,7 +189,7 @@ function PitchCard({
 function NewDraft({ api, go }: { api: Api; go: Go }) {
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState<PitchFormat>("linkedin");
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const [busy, setBusy] = useState(false);
   const making = useRef(false);
   const shown = useRef(false);
@@ -302,7 +290,7 @@ function FormatSelect({
 export function WritingDeskPage({ api, go = load }: { api: Api; go?: Go }) {
   const [pitches, setPitches] = useState<Pitch[] | null>(null);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const [starting, setStarting] = useState(false);
   const read = useCallback(
     () =>
@@ -788,7 +776,7 @@ function DraftEditor({
         >
           <TitleField value={title} onChange={(title) => write({ title }, "typing")} />
           {title.trim() ? null : (
-            <p role="status">Without a title, the draft keeps the last one it had.</p>
+            <Status>Without a title, the draft keeps the last one it had.</Status>
           )}
           <FormatSelect value={format} onChange={(format) => write({ format }, "now")} />
           <textarea
@@ -820,7 +808,7 @@ function DraftEditor({
           ) : null}
           {/* What is counted is what leaves: the marks are not part of a post's length. */}
           <p className="draft-counter muted">{withoutMarks(body).trim().length} characters</p>
-          {problem ? <p role="status">{problem}</p> : null}
+          {problem ? <Status>{problem}</Status> : null}
           <div className="row-actions">
             <button type="button" onClick={() => void copy()} disabled={blocked.length > 0}>
               Copy

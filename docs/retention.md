@@ -23,7 +23,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 |---|---|
 | Files and vectors | Deleted before the row they belong to, so none is left behind |
 | The Librarian's memory | The account's deletion empties it. What a single deleted item left in an old conversation stays until then: the agent framework cannot delete a part of a conversation yet ([#305](https://github.com/davidmat/inkandwit/issues/305)) |
-| Posts read from X | Kept once for every member. Once a post was kept for 30 days, the job looks every seven days whether a library, Deleted included, still holds it, and deletes it when none does |
+| Posts read from X | Kept once for every member. Once a post was kept for 30 days, the job looks every seven days whether a library, Deleted included, still holds it, and deletes it when none does. A library in its member's own store is asked there; when one cannot be asked, nothing is deleted until the next look |
 | The database's history | Cloudflare keeps 30 days of it, to undo a mistake. It cannot be edited, and is read only if the whole database is put back to an earlier moment. After that, run **Account removals** and **Retention** at once: they delete again what they had deleted. An item its member deleted permanently in between is back in Deleted, so tell the members |
 | Backups | A copy of every night is kept for 28 days, and one of a file for 28 days after a night found it gone, so what was deleted for good is out of every copy within 30 days. Nothing can be taken out of one sooner. They are read only to put back what was lost, and a restore leaves out what was deleted for good since ([Backups and restores](backups.md#what-a-deletion-means-here)) |
 | Logs | They hold numbers and no words of a library, but for an error's own text; they are gone after 7 days |
@@ -50,8 +50,9 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `auth_challenges` | A sign-in under way (5 minutes) | Until it expires or is used, then a day at most |
 | `sign_in_flows` | A round trip to Google under way (10 minutes) | Until it expires or is used, then a day at most |
 | `assistant_sign_ins` | Connecting an assistant, under way (10 minutes) | Until it expires or is used, then a day at most |
+| `assistant_connections` | An assistant connected to the account: the name it gave, and when it connected and was last used | Until 45 days after its last use, or after it was disconnected; at most as long as the account |
 | `extension_sign_ins` | Connecting the extension or the iPhone app, under way (2 minutes) | Until it expires or is used, then a day at most |
-| `bench_sign_ins` | The admin's way into the test bench (2 minutes) | Until it expires or is used, then a day at most |
+| `bench_sign_ins` | The admin's way into the test bench (2 minutes), then the 12 hours it is open | Until it expires or is used, then a day at most |
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |
 | `email_confirmations` | A link that confirms an e-mail address | A day |
@@ -144,6 +145,6 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
 | The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
 | The shared work Worker's database and bucket | Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy | A page as our servers read it one day; what was made from it 30 days after it was last asked for |
-| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
+| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
 
 <!-- the lists end -->

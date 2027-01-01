@@ -32,10 +32,11 @@ import {
   useState,
 } from "react";
 import { asTyped } from "./address";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
 import { DropZone } from "./DropZone";
-import { libraryChanged } from "./events";
+import { libraryChanged, onMarked } from "./events";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
@@ -1036,7 +1037,7 @@ function CommentMoves({
           </li>
         ))}
       </ul>
-      {message ? <p role="status">{message}</p> : null}
+      {message ? <Status>{message}</Status> : null}
     </div>
   );
 }
@@ -1177,7 +1178,7 @@ function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: (
           Delete
         </button>
       </div>
-      {message ? <p role="status">{message}</p> : null}
+      {message ? <Status>{message}</Status> : null}
       {failed ? <p role="alert">{failed}</p> : null}
     </section>
   );
@@ -1280,6 +1281,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // The browser's agent commented on the page, or its comment was undone (decision 1864).
+  useEffect(() => onMarked(pageId, () => void refresh()), [pageId, refresh]);
   // Once the page is on screen it was opened (decision 1281). Nothing waits for the answer.
   const there = page !== null;
   useEffect(() => {

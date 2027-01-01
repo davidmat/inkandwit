@@ -18,7 +18,13 @@ export const Route = createFileRoute("/periodicals")({
       <PeriodicalsPage
         api={api}
         place={place}
-        navigate={(href) => void router.navigate({ href })}
+        navigate={(href, options) =>
+          void router.navigate({
+            href,
+            resetScroll: !options?.keepScroll,
+            replace: !!options?.replace,
+          })
+        }
       />
     );
   },

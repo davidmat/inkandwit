@@ -14,6 +14,7 @@ import {
   ChatSent,
 } from "@library/schema";
 import type { Core } from "./core";
+import { readRows } from "./readable";
 import { serverSentEvents } from "./server-sent-events";
 
 export interface LibrarianApi {
@@ -87,7 +88,12 @@ export const librarianApi = ({ client, id }: Core): LibrarianApi => ({
     const query: { history?: "true"; before?: string } = {};
     if (options.history) query.history = "true";
     if (options.before) query.before = options.before;
-    return CardList.parse(await unwrap(client.GET("/bulletin", { params: { query } })));
+    return readRows(
+      CardList,
+      "cards",
+      "bulletin",
+      await unwrap(client.GET("/bulletin", { params: { query } })),
+    );
   },
   async markCardsSeen(ids) {
     return CardsMarkedSeen.parse(await unwrap(client.POST("/cards/seen", { body: { ids } })));

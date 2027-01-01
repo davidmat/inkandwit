@@ -200,4 +200,75 @@ describe("Idempotency-Key (decision 485)", () => {
       .first<{ n: number }>();
     expect(keys?.n).toBe(0);
   });
+
+  it("counts an item opened once when it is sent twice, at the time it was opened (#803)", async () => {
+    const { id, cookie, itemId } = await setup();
+    const DAY = 86_400_000;
+    const start = Date.now();
+    const set = (touched: number) =>
+      env.DB.prepare("UPDATE items SET touched_at = ? WHERE id = ?").bind(touched, itemId).run();
+    await set(start - 10 * DAY);
+    const opened = (key: string, age: number) =>
+      call(`/items/${itemId}/opened`, {
+        method: "POST",
+        cookie,
+        headers: { "Idempotency-Key": key, "Change-Age": String(age) },
+      });
+    const first = await opened("k-opened", DAY);
+    expect(first.status).toBe(200);
+    expect((await opened("k-opened", 2 * DAY)).headers.get("Idempotent-Replayed")).toBe("true");
+    const events = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT created_at FROM events WHERE user_id = ? AND kind = 'opened' ORDER BY created_at",
+        )
+          .bind(id)
+          .all<{ created_at: number }>()
+      ).results.map((row) => row.created_at);
+    expect(await events()).toHaveLength(1);
+    const touched = ((await first.json()) as { touchedAt: number }).touchedAt;
+    expect((await events())[0]).toBe(touched);
+    expect(touched).toBeGreaterThanOrEqual(start - DAY);
+    expect(touched).toBeLessThan(start - DAY + 60_000);
+    // One that was opened before the last touch leaves that touch as it is.
+    const late = await opened("k-opened-late", 5 * DAY);
+    expect(((await late.json()) as { touchedAt: number }).touchedAt).toBe(touched);
+    const kept = await env.DB.prepare("SELECT touched_at FROM items WHERE id = ?")
+      .bind(itemId)
+      .first<{ touched_at: number }>();
+    expect(kept?.touched_at).toBe(touched);
+  });
+
+  it("prepares a key in one round trip", async () => {
+    const { cookie, itemId } = await setup();
+    let trips = 0;
+    const real = env.DB;
+    const db = new Proxy(real, {
+      get(target, name) {
+        if (name === "batch")
+          return (statements: D1PreparedStatement[]) => {
+            trips++;
+            return target.batch(statements);
+          };
+        if (name === "prepare")
+          return (sql: string) => {
+            if (/idempotency_keys/.test(sql)) asked.push(sql);
+            return target.prepare(sql);
+          };
+        const value = Reflect.get(target, name);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as D1Database;
+    const asked: string[] = [];
+    const answer = await call(
+      `/items/${itemId}/opened`,
+      { method: "POST", cookie, headers: { "Idempotency-Key": "k-trips" } },
+      { ...testEnv, DB: db },
+    );
+    expect(answer.status).toBe(200);
+    // The key's batch and the change's own, and one statement that keeps the answer.
+    expect(trips).toBe(2);
+    expect(asked.filter((sql) => sql.startsWith("UPDATE"))).toHaveLength(1);
+    expect(asked).toHaveLength(4);
+  });
 });
