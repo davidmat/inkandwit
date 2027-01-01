@@ -45,8 +45,11 @@ final class ItemModel {
         }
         // Counts as a touch. A phone that is full can still read.
         try? library.make(.opened(item: id))
+        // Most are read within seconds. One that takes longer is asked for less and less often.
+        var pause = 3.0
         while item?.isProcessing == true {
-            guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
+            pause = min(30, pause * 1.5)
             await library.sync()
             read()
         }
@@ -211,6 +214,7 @@ private struct ItemReader: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     /// The title is out of sight, so the bar says it.
     @State private var isTitleAway = false
     /// The member reads on, and the bar at the bottom steps aside.
@@ -266,7 +270,9 @@ private struct ItemReader: View {
             .onChange(of: showsPages) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
             .onChange(of: steps.after, initial: true) { page.foot(steps.after?.name) }
-            .sensoryFeedback(.success, trigger: marked)
+            .sensoryFeedback(.selection, trigger: marked)
+            // The phone may be locked before the text has said that it stays where it is.
+            .onChange(of: phase) { if phase == .background { model.settle() } }
             .onDisappear {
                 page.quiet()
                 leavePlayer()

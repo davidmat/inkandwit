@@ -136,7 +136,7 @@ final class API {
         let data = try await data(
             "POST", ["uploads"], query: ["name": String(file.lastPathComponent.prefix(300))],
             file: (file, kind.rawValue))
-        return try answer(data)
+        return try await answer(data)
     }
 
     func search(_ words: String) async throws -> SearchResponse {
@@ -146,7 +146,9 @@ final class API {
     // MARK: Reading
 
     /// The content as it was sent: the reader's page draws it, and Swift reads none of it.
-    func content(_ id: String) async throws -> Data { try await data("GET", ["items", id, "content"]) }
+    func content(_ id: String, patience: TimeInterval? = nil) async throws -> Data {
+        try await data("GET", ["items", id, "content"], patience: patience)
+    }
 
     /// A picture kept with an item, at the path its text names.
     func asset(path: String) async throws -> Data {
@@ -157,8 +159,8 @@ final class API {
         try await send("GET", ["items", id, "highlights"])
     }
 
-    func enrichment(_ id: String) async throws -> ItemEnrichment {
-        try await send("GET", ["items", id, "enrichment"])
+    func enrichment(_ id: String, patience: TimeInterval? = nil) async throws -> ItemEnrichment {
+        try await send("GET", ["items", id, "enrichment"], patience: patience)
     }
 
     /// Where a PDF's text is on its pages, as it was sent: the reader's page reads it.
@@ -299,22 +301,29 @@ final class API {
 
     // MARK: Asking
 
-    func send<Answer: Decodable>(
+    func send<Answer: Decodable & Sendable>(
         _ method: String, _ path: [String], query: [String: String?] = [:],
         body: (any Encodable)? = nil, headers: [String: String] = [:],
         patience: TimeInterval? = nil
     ) async throws -> Answer {
-        try answer(
-            await data(
+        try await answer(
+            data(
                 method, path, query: query, body: body, headers: headers, patience: patience))
     }
 
-    private func answer<Answer: Decodable>(_ data: Data) throws -> Answer {
+    private func answer<Answer: Decodable & Sendable>(_ data: Data) async throws -> Answer {
         do {
-            return try JSONDecoder().decode(Answer.self, from: data)
+            return try await Self.read(Answer.self, data)
         } catch {
             throw Failure.unanswered(200)
         }
+    }
+
+    /// Away from the screen's own work: a page of a library is large.
+    @concurrent private nonisolated static func read<Answer: Decodable & Sendable>(
+        _ type: Answer.Type, _ data: Data
+    ) async throws -> Answer {
+        try JSONDecoder().decode(type, from: data)
     }
 
     func run(
@@ -339,7 +348,8 @@ final class API {
         let asked = request
         let (data, status) = try await reach { () async throws -> (Data, Int) in
             if let file { return try await transport.send(asked, file: file.url) }
-            return try await transport.send(asked)
+            guard method == "GET" else { return try await transport.send(asked) }
+            return try await twice { try await transport.send(asked) }
         }
         if (200..<300).contains(status) { return data }
         throw refused(data, status, sent: asked)
@@ -354,6 +364,19 @@ final class API {
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
+    }
+
+    /// Asks once more when a question that changes nothing got no answer for a reason of a moment: a
+    /// connection that iOS held open and the network had closed, or a fault on the way to the API.
+    private func twice(_ ask: () async throws -> (Data, Int)) async throws -> (Data, Int) {
+        do {
+            let (data, status) = try await ask()
+            guard (502...504).contains(status) else { return (data, status) }
+        } catch let error as URLError where error.code == .networkConnectionLost {
+            // Asked again below.
+        }
+        try await Task.sleep(for: .milliseconds(400))
+        return try await ask()
     }
 
     private func reach<Answer>(_ ask: () async throws -> Answer) async throws -> Answer {
