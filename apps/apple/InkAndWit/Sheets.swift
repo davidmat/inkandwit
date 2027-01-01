@@ -44,6 +44,8 @@ struct AddSheet: View {
                                 .frame(minWidth: 44, minHeight: 44)
                             }
                         }
+                        // The room a finger needs is in the row already.
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 12))
                     } footer: {
                         if isSaving {
                             HStack(spacing: 8) {

@@ -23,15 +23,17 @@ final class DeskModel {
     func read() { drafts = library.kept.drafts }
 
     func load() async {
+        // Each by itself: pitches that could not be read keep no draft from being there.
+        var failed: Failure?
+        do {
+            try await library.readDrafts()
+            read()
+        } catch { failed = error as? Failure ?? failed }
         do {
             let found = try await library.read("pitches") { try await library.api.pitches() }
             pitches = found.pitches
-            try await library.readDrafts()
-            read()
-            failure = nil
-        } catch let failure as Failure {
-            self.failure = failure
-        } catch {}
+        } catch { failed = error as? Failure ?? failed }
+        failure = failed
     }
 
     func dismiss(_ pitch: Pitch) async throws {
