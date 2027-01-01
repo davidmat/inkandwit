@@ -130,7 +130,6 @@ struct AddSheet: View {
             app.notice = Notice(
                 words: saved.map { "Saved to \(($0.shelf ?? .reading).words)." }
                     ?? "Kept on this iPhone. It is saved when you are online.")
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
             dismiss()
             await app.library.sync()
         } catch {

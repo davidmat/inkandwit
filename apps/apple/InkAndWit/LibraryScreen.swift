@@ -64,7 +64,13 @@ final class ShelfModel {
 
     init(_ view: LibraryView) { self.view = view }
 
-    var isProcessing: Bool { items.contains(where: \.isProcessing) }
+    /// The items that are still being read by the API.
+    var processing: [String] { items.filter(\.isProcessing).map(\.id) }
+
+    /// Whether the end of what was read is near, so that the next rows are there before it is.
+    func isNearEnd(_ item: Item) -> Bool {
+        hasMore && items.suffix(15).contains { $0.id == item.id }
+    }
 
     /// Reads the list again from the phone, as long as it was, so nothing the member scrolled to
     /// goes away.
@@ -250,8 +256,9 @@ struct LibraryToolbar: ToolbarContent {
     }
 }
 
-/// How often a list with an item that is still being read is read again.
-private let processingPoll = Duration.seconds(3)
+/// How long a list waits before it asks again for an item that is still being read: most are ready
+/// within seconds, and one that waits for hours is asked for now and then.
+private let processingWaits: [Duration] = [3, 3, 5, 10, 30].map { .seconds($0) }
 
 struct ShelfList: View {
     let model: ShelfModel
@@ -289,6 +296,7 @@ struct ShelfList: View {
             }
             ForEach(model.items) { item in
                 row(item)
+                    .onAppear { if model.isNearEnd(item) { model.more(app.library.kept) } }
             }
             if model.hasMore {
                 ProgressView()
@@ -311,8 +319,12 @@ struct ShelfList: View {
         .sensoryFeedback(.selection, trigger: picked) { before, now in before != nil && now != nil }
         .overlay { state }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
-        .task(id: model.isProcessing) {
-            while model.isProcessing, (try? await Task.sleep(for: processingPoll)) != nil {
+        .task(id: model.processing) {
+            var asked = 0
+            while !model.processing.isEmpty {
+                let wait = processingWaits[min(asked, processingWaits.count - 1)]
+                guard (try? await Task.sleep(for: wait)) != nil else { return }
+                asked += 1
                 await app.library.sync()
             }
         }
