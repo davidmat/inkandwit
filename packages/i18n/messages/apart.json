@@ -1,0 +1,20 @@
+{
+  "Archive": {
+    "a button": "action"
+  },
+  "Highlight": {
+    "a button": "action"
+  },
+  "Done": {
+    "a button": "action"
+  },
+  "More": {
+    "/Membership.tsx": "level"
+  },
+  "Reading": {
+    "/src/Reading.tsx": "settings"
+  },
+  "Saved": {
+    "/Periodicals.tsx": "tab"
+  }
+}

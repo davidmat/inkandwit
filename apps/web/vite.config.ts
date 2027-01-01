@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { translationsPlugin } from "@library/i18n/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -34,6 +35,8 @@ function screens(): Plugin {
  * only changed the app leaves their names, and the service worker takes them from what it keeps.
  */
 const VENDORS = [
+  // What looks a sentence up in the page's language.
+  { name: "say", test: /\/packages\/i18n\/src\/|virtual:library-words$/ },
   {
     name: "framework",
     test: /\/node_modules\/(?:react|react-dom|scheduler|zod|openapi-fetch|@tanstack\/[^/]+)\//,
@@ -45,6 +48,7 @@ const VENDORS = [
 export default defineConfig(({ mode }) => ({
   plugins: [
     ...(mode === "screens" ? [screens()] : []),
+    translationsPlugin(),
     manifestPlugin(),
     originTrialPlugin(),
     headersPlugin(),

@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import { MAX_LINK_CHECKS } from "@library/schema";
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
@@ -395,7 +396,7 @@ function LinkPlan({
 }) {
   const name = shortLink(link);
   const subscribeLabel = source
-    ? `Subscribe to ${source.title ?? (source.self ? name : "its feed")} (${source.label})`
+    ? `Subscribe to ${source.title ?? (source.self ? name : "its feed")} (${heard(source.label)})`
     : null;
   return (
     <li className="link-plan-row">

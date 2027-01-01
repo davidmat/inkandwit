@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import type { Item } from "@library/schema";
 // Library.tsx draws its rows with this component and this file takes the Library's words for a
 // type, a shelf and a state: each uses the other only while it draws, so the circle is harmless.
@@ -60,7 +61,7 @@ export function ItemRow({
             <span data-testid="status" className="failed">
               {upload ? "Couldn't read this file." : "Couldn't read this page."}
             </span>
-            {item.error ? ` ${item.error.replace(/\.$/, "")}` : ""}
+            {item.error ? ` ${heard(item.error).replace(/\.$/, "")}` : ""}
           </>
         ) : upload ? (
           "Uploaded file"

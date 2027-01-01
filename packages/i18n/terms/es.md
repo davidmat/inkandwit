@@ -1,0 +1,48 @@
+# Spanish
+
+Address: `tú`, everywhere. Neutral Spanish, understood in Spain and Latin America: no `vosotros`, `vos` or `usted`.
+
+Buttons: the infinitive (`Guardar`, `Abrir el original`). Instructions in a sentence take the imperative with `tú`.
+
+| English | Spanish |
+|---|---|
+| Library | Biblioteca (the section); biblioteca (a member's library) |
+| Reading | Lecturas |
+| Reference | Referencia |
+| Archive | Archivados; button: Archivar |
+| Read, Unread | Leídos, Sin leer; of one item: leído, no leído |
+| Up next | A continuación |
+| Item | elemento |
+| Collection | Colección |
+| Topic | Tema |
+| Tag | etiqueta |
+| Highlight | subrayado; button: Subrayar |
+| Note | nota |
+| Capture | captura; button: Capturar |
+| Feeds | Feeds; one feed: el feed |
+| Entry | entrada |
+| Encyclopedia | Enciclopedia |
+| Librarian | el Bibliotecario |
+| Publicist | el Editor |
+| Bulletin | Tablón |
+| Chat | Chat |
+| Writing desk | Mesa de escritura |
+| Draft, Pitch | borrador, propuesta |
+| Membership | Membresía |
+| Member | miembro |
+| Activity | Actividad |
+| Deleted | Eliminados |
+| Snapshot, saved copy | copia guardada |
+
+## Notes
+
+- Archive is `Archivados`, not `Archivo`, because `archivo` is a file.
+- Publicist is `el Editor`: `publicista` means an advertiser in Spanish.
+- The membership card is `carné de biblioteca`, which names no gender and keeps it apart from a Bulletin card (`tarjeta`).
+- The log and notices use the impersonal past (`Se archivó “…”`), which says nothing about who did it.
+- The admin is `la administración`, so that no gender is given. Member is `miembro` for everybody.
+- Passkey: `llave de acceso`. Sign in, sign out: `iniciar sesión`, `cerrar sesión`. Source: `fuente`. Shelf: `estante`. Acquisition: `adquisición`. Insight: `hallazgo`. Recall: `repaso`.
+- `No procesar` and `No publicar` are the two marks on material; quote them exactly so.
+- Words that differ between regions: `añadir`, `eliminar`, `enlace`, `archivo`, `app`, `correo electrónico`; never `ordenador` or `computadora`.
+- Quotation marks are “ ”, which read well on both sides of the Atlantic.
+- `select` is used where the English value would show through (`{type, select, highlight {…} note {…} other {…}}`).

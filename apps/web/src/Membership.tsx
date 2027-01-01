@@ -31,6 +31,7 @@ import { DeleteAccountSection } from "./DeleteAccount";
 import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
 import { setShortcuts, useShortcuts } from "./keys";
+import { LanguageSetting } from "./Language";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
@@ -1180,6 +1181,7 @@ export function MembershipPage({
       <>
         <ThisDeviceSection api={api} pushOn={push} />
         <div id="appearance-section">
+          <LanguageSetting />
           <AppearanceSetting />
         </div>
         <div id="reading-section">

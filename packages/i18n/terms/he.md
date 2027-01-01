@@ -1,0 +1,47 @@
+# Hebrew
+
+**Address.** The reader is "you", singular, but never in a gendered form. Use שלך, לך and the past tense (שמרת, קראת), which are written alike for everyone. Instead of an imperative or a present tense, use an infinitive, יש / אפשר / כדאי with an infinitive, or a noun.
+
+**Buttons** are verbal nouns: שמירה, מחיקה, ביטול, הוספה לאוסף. What was done is a short passive, with the title after a colon so that it agrees with nothing: הועבר לארכיון: ״…״.
+
+| English | Hebrew |
+|---|---|
+| Library | ספרייה, הספרייה |
+| Reading | קריאה (in a sentence: מדף הקריאה) |
+| Reference | עיון (in a sentence: מדף העיון) |
+| Archive | ארכיון; button: העברה לארכיון |
+| Read, Unread | נקרא, לא נקרא |
+| Up next | הבא בתור |
+| Item | פריט |
+| Collection | אוסף |
+| Topic | נושא |
+| Tag | תגית |
+| Highlight | הדגשה; button: הדגשה |
+| Note | הערה |
+| Capture | לכידה |
+| Feeds | פידים |
+| Entry | רשומה |
+| Encyclopedia | אנציקלופדיה, האנציקלופדיה |
+| Librarian | הספרן |
+| Publicist | המו״ל |
+| Bulletin | לוח המודעות (its tab Board: הלוח) |
+| Chat | צ׳אט |
+| Writing desk | שולחן הכתיבה |
+| Draft | טיוטה |
+| Pitch | הצעת כתיבה |
+| Membership | חברות |
+| Member | חבר, חברים; reword where one person is meant |
+| Activity | פעילות, יומן הפעילות |
+| Deleted | פריטים שנמחקו |
+| Snapshot, saved copy | עותק שמור |
+
+## Notes
+
+- Publicist: יחצן sounds like spin and פובליציסט is an opinion writer, so it is המו״ל, who suggests what to write and helps it to its readers.
+- Comment (to the Librarian) is תגובה; הערה is only a member's own note.
+- Subscribe is הוספת מינוי, subscription is מינוי. Sign-up is פתיחת חשבון. Sign in and out are כניסה and יציאה.
+- Suggestion is הצעה, Acquisitions is רכש, Dismiss is דחייה, Decline is סירוב.
+- Page is דף (web, Encyclopedia) and עמוד for a numbered page of a PDF. Revision and version are both גרסה.
+- Passkey is מפתח גישה. The admin is מנהל המערכת. Author is מחבר, so a connector is חיבור.
+- Quotation marks are ״…״ and the apostrophe is ׳. A Hebrew prefix is joined to a Latin name with a hyphen: ב-Chrome, ל-Ink & Wit.
+- The plural forms are `one`, `two`, `other`. "1" is written after the noun: פריט אחד.
