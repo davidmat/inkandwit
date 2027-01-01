@@ -1,0 +1,1985 @@
+<!doctype html>
+<html lang="en" class="" data-shutter-art="plain" data-dead-art="">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Implementing Stripe-like Idempotency Keys in Postgres — brandur.org</title>
+
+    <link rel="shortcut icon" type="image/jpg" sizes="32x32" href="/assets/images/favicon/favicon-32.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="128x128" href="/assets/images/favicon/favicon-128.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="152x152" href="/assets/images/favicon/favicon-152.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="167x167" href="/assets/images/favicon/favicon-167.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="180x180" href="/assets/images/favicon/favicon-180.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="192x192" href="/assets/images/favicon/favicon-192.jpg">
+<link rel="shortcut icon" type="image/jpg" sizes="256x256" href="/assets/images/favicon/favicon-256.jpg">
+
+
+
+    <link href="/articles.atom" rel="alternate" title="Articles — brandur.org" type="application/atom+xml">
+    <link href="/atoms.atom" rel="alternate" title="Atoms — brandur.org" type="application/atom+xml">
+    <link href="/fragments.atom" rel="alternate" title="Fragments — brandur.org" type="application/atom+xml">
+    <link href="/sequences.atom" rel="alternate" title="Sequences — brandur.org" type="application/atom+xml">
+    <script>
+    (function() {
+        var root = document.documentElement;
+        var isCover = root.classList.contains('theme_dead'); 
+
+        function isOn() {
+            return localStorage.getItem('dead') === 'on';
+        }
+
+        function turnOn() {
+            localStorage.setItem('dead', 'on');
+            localStorage.removeItem('shutter');
+        }
+
+        function turnOff() {
+            localStorage.removeItem('dead');
+            localStorage.removeItem('dead_lights');
+        }
+
+        
+        function leave() {
+            turnOff();
+            root.classList.remove('theme_dead', 'cybergoth');
+            document.querySelectorAll('[data-dead-stylesheet]').forEach(function(element) { element.remove(); });
+            nameModes({ light: 'Light', dark: 'Dark' });
+            setThemeFromLocalStorageOrMediaPreference(); 
+        }
+
+        
+        function nameModes(names) {
+            document.querySelectorAll('.theme_toggle label').forEach(function(label) {
+                var name = names[label.querySelector('input').value];
+                if (!name) return;
+                label.title = name;
+                label.querySelector('.sr-only').textContent = name;
+            });
+        }
+
+        
+        
+        window.addEventListener('pageshow', function(e) {
+            if (!e.persisted) return;
+            if (isCover) {
+                turnOn();
+            } else if (isOn() !== root.classList.contains('theme_dead')) {
+                isOn() ? window.location.reload() : leave();
+            }
+        });
+
+        
+        
+        
+        
+        
+        window.deadSecrets = { hiker: 'dead_lantern', academia: 'dead_logbook', attendant: 'dead_window', operator: 'dead_switchboard', atomic: 'dead_atom', keeper: 'dead_drawer', waitress: 'dead_martini', herald: 'dead_quill', android: 'dead_print', aurelia: 'dead_code' };
+
+        
+        
+        var url = new URL(window.location.href);
+        if (url.searchParams.has('shutter') || root.classList.contains('theme_shutter')) {
+            turnOff();
+        } else if (url.searchParams.has('dead')) {
+            turnOn();
+            if (url.searchParams.get('dead') === 'reset') {
+                Object.values(window.deadSecrets).forEach(function(key) { localStorage.removeItem(key); });
+                localStorage.removeItem('dead_lights');
+            }
+            url.searchParams.delete('dead');
+            history.replaceState(history.state, '', url);
+        }
+
+        if (isCover) {
+            turnOn();
+        } else if (!isOn()) {
+            return;
+        } else if (window.location.pathname === '/') {
+            window.location.replace('/dead');
+            return;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() { nameModes({ light: 'Cybergoth', dark: 'Goth' }); });
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('[data-dead-exit]')) return;
+            turnOff();
+            if (!isCover) {
+                e.preventDefault();
+                leave();
+            }
+        });
+
+        
+        
+        var theme = localStorage.getItem('theme');
+        var isCyber = localStorage.getItem('dead_lights') !== 'out' && (theme === 'light' || (theme !== 'dark' && window.matchMedia('(prefers-color-scheme: light)').matches));
+        root.classList.toggle('cybergoth', isCyber);
+
+        
+        
+        
+        window.deadOutfits = function() {
+            var outfits = { goth: ['girl', 'victorian', 'nocturne', 'plaid', 'ballet'], cyber: ['cyber', 'cyan', 'glacier', 'cobalt', 'ultraviolet'] };
+            Object.keys(outfits).forEach(function(mode) {
+                var picked = localStorage.getItem('dead_' + mode);
+                root.setAttribute('data-dead-' + mode, outfits[mode].indexOf(picked) === -1 ? outfits[mode][0] : picked);
+            });
+            Object.keys(window.deadSecrets).forEach(function(outfit) {
+                var stored = localStorage.getItem(window.deadSecrets[outfit]);
+                if (stored !== null && stored !== 'unworn') root.setAttribute('data-dead-goth', outfit);
+            });
+        };
+
+        
+        
+        window.deadWearSecret = function(worn) {
+            Object.keys(window.deadSecrets).forEach(function(outfit) {
+                var key = window.deadSecrets[outfit];
+                if (outfit === worn) {
+                    localStorage.setItem(key, 'worn');
+                } else if (localStorage.getItem(key) !== null) {
+                    localStorage.setItem(key, 'unworn');
+                }
+            });
+        };
+        window.deadOutfits();
+
+        
+        
+        var paint = localStorage.getItem('dead_paint');
+        root.dataset.deadPaint = paint === 'fine' || paint === 'full' ? paint : 'wash';
+
+        
+        
+        window.deadLoad = function(outfit) {
+            var images = document.querySelectorAll(
+                '.dead_cover > picture[data-outfit="' + outfit + '"]:not([hidden]) img, .dead_foot img[data-outfit="' + outfit + '"]');
+            return Promise.all(Array.from(images).map(function(image) {
+                image.loading = 'eager';
+                return image.decode().catch(function() {});
+            }));
+        };
+
+        
+        
+        
+        
+        
+        
+        
+        window.deadToggleSecret = function(outfit) {
+            var isCyber = root.classList.contains('cybergoth');
+            if (isCyber) {
+                localStorage.removeItem(window.deadSecrets[outfit]);
+                localStorage.setItem('dead_lights', 'out');
+            }
+            var turnOff = localStorage.getItem(window.deadSecrets[outfit]) !== null;
+            var next = outfit;
+            if (turnOff) {
+                localStorage.removeItem(window.deadSecrets[outfit]);
+                next = root.dataset.deadGoth === outfit ? localStorage.getItem('dead_goth') || 'girl' : root.dataset.deadGoth;
+            } else {
+                window.deadWearSecret(outfit);
+            }
+            window.deadLoad(next).then(function() {
+                window.deadOutfits();
+                if (isCyber) setThemeFromLocalStorageOrMediaPreference(); 
+            });
+            return !turnOff;
+        };
+
+        
+        if (isCover) return;
+
+        
+        
+        
+        
+        var art = root.dataset.deadArt || root.dataset.shutterArt || 'astrid';
+        if (art === 'plain') {
+            var sum = 0;
+            for (var i = 0; i < window.location.pathname.length; i++) sum += window.location.pathname.charCodeAt(i);
+            art = 'splash-' + (sum % 3 + 1);
+        }
+        
+        
+        var deadObjects = {
+            'airliner': 'night-flight',
+            'atomic-laptop': 'hunters-case',
+            'carrier-pigeon': 'raven',
+            'filmstrip': 'view-camera',
+            'john-muir-trail': 'night-trail',
+            'mainframe': 'cathedral-mainframe',
+            'notebook': 'spike',
+            'rotary-press': 'hand-press',
+            'teletype': 'typewriter'
+        };
+        art = deadObjects[art] || art;
+        root.dataset.deadArt = art.replace(/-\d$/, '');
+
+        
+        
+        
+        var hasTypes = window.CSS && CSS.supports('background-image', 'image-set(url("a.avif") type("image/avif"))');
+        var suffix = window.matchMedia('(max-width: 767px)').matches ? '-small' : '';
+        
+        var girlSuffix = window.matchMedia('(max-width: 767px), (max-width: 1440px) and (max-resolution: 1dppx)').matches ? '-small' : '';
+        function files(mode) {
+            var outfit = root.getAttribute('data-dead-' + mode);
+            var names = art === 'astrid' ? [outfit + girlSuffix, outfit + '-fog' + suffix] : [art + '-' + mode + suffix];
+            return names.map(function(name) { return '/assets/images/themes/dead/' + name; });
+        }
+        function showArt() {
+            ['goth', 'cyber'].forEach(function(mode) {
+                root.style.setProperty('--dead-art-' + mode, files(mode).map(function(file) {
+                    return hasTypes ?
+                        'image-set(url("' + file + '.avif") type("image/avif"), url("' + file + '.webp") type("image/webp"))' :
+                        'url("' + file + '.webp")';
+                }).join(', '));
+            });
+        }
+        showArt();
+        
+        if (art === 'astrid') new MutationObserver(showArt).observe(root, { attributes: true, attributeFilter: ['data-dead-goth'] });
+
+        root.classList.add('theme_dead');
+        
+        
+        document.write('<link href="/assets/' + "153" + '/stylesheets/theme_dead.css" rel="stylesheet" data-dead-stylesheet>' +
+            '<link rel="preload" href="/assets/fonts/league_gothic/latin.woff2" as="font" type="font/woff2" crossorigin data-dead-stylesheet>' +
+            '<link rel="preload" href="/assets/fonts/unifraktur/latin.woff2" as="font" type="font/woff2" crossorigin data-dead-stylesheet>' +
+            '<link rel="preload" href="/assets/fonts/special_elite/latin.woff2" as="font" type="font/woff2" crossorigin data-dead-stylesheet>' +
+            '<meta name="theme-color" content="#0b0a0c" data-dead-stylesheet>' +
+            files(isCyber ? 'cyber' : 'goth').map(function(file, i) {
+                return '<link rel="preload" href="' + file + (hasTypes ? '.avif" type="image/avif"' : '.webp"') +
+                    ' as="image"' + (i === 0 ? ' fetchpriority="high"' : '') + ' data-dead-stylesheet>';
+            }).join(''));
+    })();
+</script><script>
+    (function() {
+        var code = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+        var keys = [];
+        var note;
+
+        
+        function say(text) {
+            if (note) note.remove();
+            var added = note = document.createElement('p');
+            note.className = 'dead_note';
+            note.setAttribute('role', 'status');
+            document.body.appendChild(note);
+            note.textContent = text;
+            setTimeout(function() { added.remove(); }, 4000); 
+        }
+
+        
+        window.addEventListener('keydown', function(e) {
+            if (!e.key || e.repeat || e.key === 'Shift' || e.key === 'CapsLock') return;
+            keys.push(e.ctrlKey || e.metaKey || e.altKey ? '' : e.key.length === 1 ? e.key.toLowerCase() : e.key);
+            keys = keys.slice(-code.length);
+            if (keys.join() !== code.join()) return;
+
+            var root = document.documentElement;
+            if (!root.classList.contains('theme_dead')) return;
+            keys = [];
+
+            say(window.deadToggleSecret('aurelia') ? 'She’s armed.' : 'At ease.');
+        }, true);
+    })();
+</script>
+<script>
+    (function() {
+        var root = document.documentElement;
+        var isCover = root.classList.contains('theme_shutter'); 
+
+        function isOn() {
+            return localStorage.getItem('shutter') === 'on';
+        }
+
+        
+        function leave() {
+            localStorage.removeItem('shutter');
+            root.classList.remove('theme_shutter');
+            document.querySelectorAll('[data-shutter-stylesheet]').forEach(function(link) { link.remove(); });
+        }
+
+        
+        
+        window.addEventListener('pageshow', function(e) {
+            if (!e.persisted) return;
+            if (isCover) {
+                localStorage.setItem('shutter', 'on');
+            } else if (isOn() !== root.classList.contains('theme_shutter')) {
+                isOn() ? window.location.reload() : leave();
+            }
+        });
+
+        
+        
+        
+        var url = new URL(window.location.href);
+        if (url.searchParams.has('shutter')) {
+            localStorage.setItem('shutter', 'on');
+            url.searchParams.delete('shutter');
+            history.replaceState(history.state, '', url);
+        }
+
+        if (isCover) {
+            localStorage.setItem('shutter', 'on');
+        } else if (!isOn()) {
+            return;
+        } else if (window.location.pathname === '/') {
+            window.location.replace('/shutter');
+            return;
+        }
+
+        
+        
+        window.shutterArt = function(name) {
+            var theme = localStorage.getItem('theme'); 
+            var isDark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            var suffix = (isDark ? '-dark' : '-light') +
+                (window.matchMedia('(max-width: 767px)').matches ? '-small' : '') + '.webp';
+            return (name === 'plain' ? [] : [name + suffix]).concat(name + '-dots' + suffix).map(function(file) {
+                return '/assets/images/themes/shutter/' + file;
+            });
+        };
+
+        
+        
+        root.dataset.shutterArt = root.dataset.shutterArt ||
+            [new URLSearchParams(window.location.search).get('character'), localStorage.getItem('shutter_character')].find(function(c) {
+                return ['gentleman', 'lady'].includes(c);
+            }) || "lady";
+
+        window.shutterArt(root.dataset.shutterArt).forEach(function(href) {
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'image';
+            link.href = href;
+            document.head.appendChild(link);
+        });
+
+        
+        
+        if (!isCover) {
+            root.classList.add('theme_shutter');
+            document.write('<link rel="preload" href="/assets/fonts/sansita/latin.woff2" as="font" type="font/woff2" crossorigin>' +
+                '<link href="/assets/' + "153" + '/stylesheets/theme_shutter.css" rel="stylesheet" data-shutter-stylesheet>');
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('[data-shutter-exit]')) return;
+            localStorage.removeItem('shutter');
+            if (!isCover) {
+                e.preventDefault();
+                leave();
+            }
+        });
+    })();
+</script>
+
+
+    <link href="/assets/153/stylesheets/tailwind.min.css" media="screen" rel="stylesheet" type="text/css">
+<link href="/assets/153/stylesheets/tailwind_custom.css" media="screen" rel="stylesheet" type="text/css">
+<link href="/assets/153/stylesheets/syntax.css" media="screen" rel="stylesheet" type="text/css">
+
+    
+
+    
+
+    
+
+
+<meta name="author" content="Brandur Leach">
+
+<meta property="og:type" content="article">
+<meta property="og:title" content="Implementing Stripe-like Idempotency Keys in Postgres">
+<meta property="og:description" content="Building resilient services by identifying foreign state mutations and grouping local changes into restartable atomic phases so that every request can be driven to completion.">
+
+<meta property="og:image" content="https://brandur.org/assets/images/idempotency-keys/twitter@2x.jpg">
+
+
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@brandur">
+<meta name="twitter:creator" content="@brandur">
+<meta name="twitter:title" content="Implementing Stripe-like Idempotency Keys in Postgres">
+<meta name="twitter:description" content="Building resilient services by identifying foreign state mutations and grouping local changes into restartable atomic phases so that every request can be driven to completion.">
+
+
+<meta name="twitter:image" content="https://brandur.org/assets/images/idempotency-keys/twitter@2x.jpg">
+
+
+
+</head>
+
+<body class="antialiased bg-[#f6f5e9] bg-no-repeat bg-gradient-to-br from-[#f6f5e9] to-[#faf8fa] dark:bg-[#1a1b26] dark:from-[#1a1b26] dark:to-[#13141c]
+min-h-screen">
+    
+    <script>
+
+
+
+
+const LOCAL_STORAGE_KEY_THEME = 'theme';
+
+
+
+
+const LOCAL_STORAGE_KEY_DEAD_LIGHTS = 'dead_lights';
+
+const THEME_VALUE_AUTO  = 'auto';
+const THEME_VALUE_DARK  = 'dark';
+const THEME_VALUE_LIGHT = 'light';
+
+const THEME_CLASS_DARK            = 'dark';           
+const THEME_CLASS_DARK_OVERRIDE   = 'dark_override';  
+const THEME_CLASS_LIGHT           = 'light';          
+const THEME_CLASS_LIGHT_OVERRIDE  = 'light_override'; 
+
+const THEME_CLASS_ALL = Object.freeze([
+    THEME_CLASS_DARK,
+    THEME_CLASS_DARK_OVERRIDE,
+    THEME_CLASS_LIGHT,
+    THEME_CLASS_LIGHT_OVERRIDE,
+])
+
+function setDocumentClasses(...classes) {
+    
+    
+    if (document.documentElement.classList.contains('theme_dead')) {
+        document.documentElement.classList.toggle('cybergoth', classes.includes(THEME_CLASS_LIGHT))
+        classes = classes.map((c) => c === THEME_CLASS_LIGHT ? THEME_CLASS_DARK : c)
+    }
+
+    THEME_CLASS_ALL.forEach((themeClass) => {
+        if (classes.includes(themeClass)) {
+            document.documentElement.classList.add(themeClass)
+        } else {
+            document.documentElement.classList.remove(themeClass)
+        }
+    })
+}
+
+
+
+function setThemeFromLocalStorageOrMediaPreference() {
+    const lightsOut = document.documentElement.classList.contains('theme_dead') && localStorage.getItem(LOCAL_STORAGE_KEY_DEAD_LIGHTS) === 'out'
+    const theme = lightsOut ? THEME_VALUE_DARK : localStorage.getItem(LOCAL_STORAGE_KEY_THEME) || THEME_VALUE_AUTO
+
+    switch (theme) {
+        case THEME_VALUE_AUTO:
+            if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                setDocumentClasses(THEME_CLASS_DARK)
+            } else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
+                setDocumentClasses(THEME_CLASS_LIGHT)
+            }
+            break
+
+        case THEME_VALUE_DARK:
+            setDocumentClasses(THEME_CLASS_DARK, THEME_CLASS_DARK_OVERRIDE)
+            break
+
+        case THEME_VALUE_LIGHT:
+            setDocumentClasses(THEME_CLASS_LIGHT, THEME_CLASS_LIGHT_OVERRIDE)
+            break
+    }
+
+    console.log(`theme is: ${theme}`)
+
+    document.querySelectorAll(`.theme_toggle input[value='${theme}']`).forEach((toggle) => {
+    console.log(`set toggle`)
+        toggle.checked = true;
+    })
+}
+
+
+
+setThemeFromLocalStorageOrMediaPreference()
+
+
+
+window.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.theme_toggle input').forEach((toggle) => {
+        toggle.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                localStorage.removeItem(LOCAL_STORAGE_KEY_DEAD_LIGHTS)
+                if (e.target.value == THEME_VALUE_AUTO) {
+                    localStorage.removeItem(LOCAL_STORAGE_KEY_THEME)
+                } else {
+                    localStorage.setItem(LOCAL_STORAGE_KEY_THEME, e.target.value)
+                }
+            }
+
+            setThemeFromLocalStorageOrMediaPreference()
+        }, false)
+    })
+
+    
+    
+    
+    
+    setThemeFromLocalStorageOrMediaPreference()
+})
+
+
+
+window.addEventListener("storage", (e) => {
+    if (e.key == LOCAL_STORAGE_KEY_THEME || e.key == LOCAL_STORAGE_KEY_DEAD_LIGHTS) {
+        setThemeFromLocalStorageOrMediaPreference()
+    }
+})
+
+
+
+
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+    setThemeFromLocalStorageOrMediaPreference()
+})
+
+</script>
+
+    <div data-search-skip class="shutter_nav flex flex-col lg:flex-row
+            font-sans font-semibold text-xs
+            py-4 lg:py-6">
+    <div class="flex justify-center
+                py-1 lg:pl-6 lg:pr-4
+                lg:w-36">
+        <a class="nav_home font-extrabold nav_item text-black hover:text-slate-500 text-xs tracking-tighter dark:text-night-200 dark:hover:text-night-400" href="/">brandur.org</a>
+        <div class="shutter_nav_name hidden">
+            <a class="nav_item" href="/shutter">Sequences &amp; Shutter</a>
+            <a class="shutter_nav_exit" href="/" title="Back to brandur.org" aria-label="Back to brandur.org" data-shutter-exit>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+            </a>
+        </div>
+        <div class="dead_nav_name hidden">
+            <a class="dead_nav_logo" href="/dead">Dead Letters</a>
+            <a class="dead_nav_exit" href="/" title="Back to brandur.org" aria-label="Back to brandur.org" data-dead-exit>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+            </a>
+        </div>
+    </div>
+    <div class="flex justify-center
+                flex-1
+                px-4 py-1"><ul class="flex flex-wrap items-baseline justify-center gap-x-2 tracking-normal uppercase md:gap-x-4 md:tracking-wider">
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/articles">Articles</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/atoms">Atoms</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/fragments">Fragments</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/newsletter">Newsletter</a>
+            </li>
+            <li class="basis-full h-1.5 md:hidden" aria-hidden="true"></li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/sequences">Sequences</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/stats">Stats</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/now">Now</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/uses">Uses</a>
+            </li>
+            <li>
+                <a class="nav_item block text-black hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/about">About</a>
+            </li>
+            <li>
+                <a class="group/search block text-black transition-colors hover:text-slate-500 dark:text-night-200 dark:hover:text-night-400" href="/search" data-search-open title="Search (⌘K)" aria-label="Search"><span class="flex translate-y-[0.14em] items-center gap-1.5">
+                        <svg class="search_icon h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+                        </svg>
+                        <kbd data-search-shortcut class="hidden h-4 items-center rounded-sm border border-black/15 px-1 font-sans text-[9px] font-medium normal-case leading-none tracking-normal text-black/50 transition-colors group-hover/search:border-black/30 dark:border-white/20 dark:text-white/50 dark:group-hover/search:border-white/35 md:inline-flex" aria-hidden="true">⌘K</kbd>
+                    </span>
+                </a>
+            </li>
+        </ul>
+    </div><div class="flex justify-center
+                py-1 lg:-mt-1 lg:pl-4 lg:pr-6
+                lg:w-36">
+        
+<div class="theme_toggle" role="radiogroup" aria-label="Appearance">
+    <label title="Light">
+        <input value="light" name="theme_toggle_state" type="radio" />
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06"/></svg>
+        <span class="sr-only">Light</span>
+    </label>
+    <label title="Auto (follow system)">
+        <input value="auto" name="theme_toggle_state" type="radio" checked />
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.25"/><path d="M6 14h4M8 11v3"/></svg>
+        <span class="sr-only">Auto</span>
+    </label>
+    <label title="Dark">
+        <input value="dark" name="theme_toggle_state" type="radio" />
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.5 5.5 0 1 1 6.4 2.5a4.5 4.5 0 0 0 7.1 7.1z"/></svg>
+        <span class="sr-only">Dark</span>
+    </label>
+</div>
+
+    </div>
+</div><main class="shutter_page">
+    <div class="shutter_hero mb-12 mt-0 px-4 md:mb-24 md:mt-16">
+    <div class="container max-w-[950px] mx-auto">
+        <div class="shutter_meta hidden" data-search-skip>Plate I · San Francisco · Oct 27, 2017</div>
+        <div class="dead_kicker hidden" data-search-skip><a href="/articles">Article</a> † San Francisco † Oct 27, 2017</div>
+        <h1 class="shutter_headline shutter_headline_long font-semibold font-sans leading-none my-8 text-center text-6xl text-proseLinks tracking-tighter dark:text-proseInvertLinks md:font-normal md:text-8xl">
+            Implementing Stripe-like Idempotency Keys in Postgres
+        </h1>
+        <p class="shutter_dek hidden" data-search-skip>Building resilient services by identifying foreign state mutations and grouping local changes into restartable atomic phases so that every request can be driven to completion.</p>
+    </div>
+
+    
+    
+    
+</div>
+
+
+
+<div class="shutter_story container max-w-[900px] mx-auto mt-8 px-4 xl:max-w-[1125px]">
+    <div class="md:flex">
+        <div class="dead_beside basis-[170px] flex-grow-0 flex-shrink-0 hidden md:block"> 
+            <div class="shutter_colophon leading-normal text-xs tracking-tighter sticky text-center text-proseBody top-5 dark:text-proseInvertBody">
+                <div class="dead_vitals hidden" data-search-skip>
+                    <time datetime="2017-10-27"><b>27</b> October 2017</time>
+                    <div class="dead_vitals_title">Implementing Stripe-like Idempotency Keys in Postgres</div>
+                    <p class="dead_vitals_place">San Francisco</p>
+                    <p>Reactions <a href="https://news.ycombinator.com/item?id=15569478">on Hacker News</a>.</p>
+                    <p>I'm on X/Twitter at <a href="https://twitter.com/brandur">@brandur</a>.</p>
+                </div>
+
+                <div class="border-b px-4 pb-4 dark:border-night-700">
+                    <div class="font-bold mb-0.5 text-proseLinks dark:text-proseInvertLinks">Article</div>
+                    <div>Implementing Stripe-like Idempotency Keys in Postgres</div>
+                </div>
+
+                
+                <div class="border-b flex items-stretch text-center dark:border-night-700">
+                    <div class="border-r grow dark:border-night-700">
+                        <div class="flex h-full items-center">
+                            <div class="px-4 py-4">
+                                <div class="font-bold mb-0.5 text-proseLinks dark:text-proseInvertLinks">Published</div>
+                                <div class="leading-tight">Oct 27, 2017</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grow h-full min-w-0">
+                        <div class="flex items-center">
+                            <div class="px-4 py-4">
+                                <div class="font-bold mb-0.5 text-proseLinks dark:text-proseInvertLinks">Location</div>
+                                <div class="leading-tight">San Francisco</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                
+                    <div class="border-b px-4 py-4 dark:border-night-700">
+                        See comments and reaction <strong><a href="https://news.ycombinator.com/item?id=15569478" class="text-proseLinks dark:text-proseInvertLinks">on Hacker News</a></strong>.
+                    </div>
+                
+
+                <div class="italic px-4 py-4">
+                    <p class="mb-2">I'm on X/Twitter at <a href="https://twitter.com/brandur" class="font-bold text-proseLinks dark:text-proseInvertLinks">@brandur</a>.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="shutter_story_date font-bold my-1 text-proseLinks text-sm dark:text-proseInvertLinks md:hidden">Oct 27, 2017</div>
+
+        <div class="pb-8 md:border-l md:grow md:min-w-0 dark:border-night-700 md:pl-8 xl:pr-8">
+            
+                
+                <div class="
+                    toc
+                    border-b border-l dark:border-night-700
+                    hidden md:block xl:hidden
+                    float-right
+                    max-w-[190px]
+                    ml-4
+                    mb-3
+                    lg:-mr-[60px]
+                    pl-4
+                    pb-5
+                    pt-3
+                ">
+                    <ol><li><a href="#keys">Idempotency with keys</a></li><li><a href="#rocket-rides">Rocket Rides</a><ol><li><a href="#lifecycle">The request lifecycle</a></li><li><a href="#failure">The entropy of production</a></li></ol></li><li><a href="#foreign-state">Foreign state mutations</a><ol><li><a href="#two-systems">Between any two systems</a></li></ol></li><li><a href="#atomic-phases">Atomic phases</a><ol><li><a href="#recovery-points">Recovery points</a></li><li><a href="#background-jobs">Background jobs and staging</a></li></ol></li><li><a href="#interstellar">Hardening Rocket Rides for interstellar travel</a><ol><li><a href="#idempotency-key">The idempotency key relation</a></li><li><a href="#other-schema">Other schema</a></li><li><a href="#rocket-rides-phases">Designing atomic phases</a></li><li><a href="#atomic-phase-implementation">Atomic phase implementation</a></li><li><a href="#upserting-key-upsert">Idempotency key upsert</a></li><li><a href="#acyclic-state-machine">A directed and acyclic state machine</a></li><li><a href="#initial-bookkeeping">Initial bookkeeping</a></li><li><a href="#calling-stripe">Calling Stripe</a></li><li><a href="#send-receipt-finish">Send receipt and finish</a></li></ol></li><li><a href="#other-processes">Other processes</a><ol><li><a href="#enqueuer">The enqueuer</a></li><li><a href="#completer">The completer</a></li><li><a href="#reaper">The reaper</a></li></ol></li><li><a href="#murphys-law">Murphy in action</a></li><li><a href="#complications">Complications</a><ol><li><a href="#non-idempotent">Non-idempotent foreign state mutations</a></li><li><a href="#non-acid">Non-ACID data stores</a></li></ol></li><li><a href="#beyond-apis">Beyond APIs</a></li><li><a href="#passive-safety">Cultivating passive safety</a></li></ol>
+                </div>
+            
+
+            <div class="article-content hyphens-auto
+                max-w-none
+                prose prose-lg dark:prose-invert
+                prose-a:border-b prose-a:border-slate-500 prose-a:font-sans prose-a:no-underline
+                prose-blockquote:font-normal prose-blockquote:text-slate-800 dark:prose-blockquote:text-night-300
+                prose-a:hover:border-b-slate-200
+                prose-a:prose-code:text-sm prose-p:prose-code:text-sm
+                prose-figcaption:italic prose-figcaption:mx-8 prose-figcaption:my-8 prose-figcaption:text-sm
+                prose-img:w-full
+                prose-h1:font-bold prose-h1:text-base
+                prose-h2:text-base prose-h2:mb-1 prose-h2:prose-a:border-b-0 prose-h2:prose-a:font-bold
+                prose-h3:text-sm prose-h3:mb-1 prose-h3:prose-a:border-b-0 prose-h3:prose-a:font-bold
+                prose-h4:text-sm prose-h4:mb-1 prose-h4:prose-a:border-b-0 prose-h4:prose-a:font-bold
+                prose-hr:my-10 prose-hr:md:-mx-[2rem] prose-hr:md:w-[calc(100%+4rem)] dark:prose-hr:border-night-700
+                prose-p:font-serif
+                prose-blockquote:prose-p:font-sans
+                prose-pre:leading-[1.15rem] prose-pre:text-[0.9rem]
+                prose-strong:font-sans dark:prose-strong:text-night-100
+                prose-ol:font-serif
+                prose-ul:font-serif
+                ">
+
+                <p>In APIs <em><strong>idempotency</strong></em> is a powerful concept. An
+idempotent endpoint is one that can be called any number of
+times while guaranteeing that the side effects will occur
+only once. In a messy world where clients and servers that
+may occasionally crash or have their connections drop
+partway through a request, it’s a huge help in making
+systems more robust to failure. Clients that are uncertain
+whether a request succeeded or failed can simply keep
+retrying it until they get a definitive response.</p>
+<p>As we’re about to see in this article, implementing a
+server so that all requests to it are perfectly idempotent
+isn’t always easy. For endpoints that get away with only
+mutating local state in an ACID database, it’s possible to
+get a robust and simple idempotency implementation by
+mapping requests to transactions which I wrote about <a href="/http-transactions">in
+more detail a few weeks ago</a>. This
+approach is far easier and less complicated than what’s
+described here, and I’d suggest that anyone who can get
+away with it take that path.</p>
+<h2 id="keys" class="link"><a href="#keys">Idempotency with keys</a></h2>
+<p>Implementations that need to make synchronous changes in
+foreign state (i.e. outside of a local ACID store) are
+somewhat more difficult to design. A basic example of this
+is if an app needs to make a Stripe request to create a charge and
+needs to know in-band whether it went through so that it
+can decide whether to proffer some good or service. To
+guarantee idempotency on this type of endpoint we’ll need
+to introduce <em><strong>idempotency keys</strong></em>.</p>
+<p>An idempotency key is a unique value that’s generated by a
+client and sent to an API along with a request. The server
+stores the key to use for bookkeeping the status of that
+request on its end. If a request should fail partway
+through, the client retries with <em>the same</em> idempotency key
+value, and the server uses it to look up the request’s
+state and continue from where it left off. The name
+“idempotency key” <a href="https://stripe.com/blog/idempotency">comes from Stripe’s
+API</a>.</p>
+<p>A common way to transmit an idempotency key is through an
+HTTP header:</p>
+<pre class="chroma"><code><span class="line"><span class="cl">POST /v1/charges
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">...
+</span></span><span class="line"><span class="cl">Idempotency-Key: 0ccb7813-e63d-4377-93c5-476cb93038f3
+</span></span><span class="line"><span class="cl">...
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nv">amount</span><span class="o">=</span>1000<span class="p">&amp;</span><span class="nv">currency</span><span class="o">=</span>usd
+</span></span></code></pre>
+<p>Once the server knows that a request has definitively
+finished by either succeeding or failing in a way that’s
+not recoverable, it stores the request’s results and
+associates them with the idempotency key. If a client makes
+another request with the same key, the server simply short
+circuits and returns the stored results.</p>
+<p>Keys are not meant to be used as a permanent request
+archive but rather as a mechanism for ensuring near-term
+correctness. Servers should recycle them out of the system
+beyond a horizon where they won’t be of much use – say 24
+hours or so.</p>
+<h2 id="rocket-rides" class="link"><a href="#rocket-rides">Rocket Rides</a></h2>
+<p>Let’s look at how to design idempotency keys for an API by
+building a reference implementation.</p>
+<p>Our great dev relations team at Stripe has built an app
+called <a href="https://github.com/stripe/stripe-connect-rocketrides">Rocket Rides</a> to demonstrate the use
+of the Connect platform and other interesting parts of the
+API. In Rocket Rides, users who are in a hurry share a ride
+with a jetpack-certified pilot to get where they’re going
+<em>fast</em>. SOMA’s gridlock traffic disappears into the
+distance as they soar free through virgin skies. Travel can
+be a little more risky than Lyft, so make sure to pack an
+extra parachute.</p>
+<figure>
+    <img alt="Rocket Rides the app." class="overflowing" loading="lazy" src="/assets/images/idempotency-keys/rocketrides-ios-ride.png" srcset="/assets/images/idempotency-keys/rocketrides-ios-ride@2x.png 2x, /assets/images/idempotency-keys/rocketrides-ios-ride.png 1x">
+    <figcaption>Rocket Rides the app.</figcaption>
+</figure>
+<p>The <a href="https://github.com/stripe/stripe-connect-rocketrides">Rocket Rides repository</a> comes with a
+simple server implementation, but software tends to grow
+with time, so to be more representative of what a real
+service with 15 engineers and half a dozen product owners
+would look like, we’re going to complicate things with a
+few embellishments.</p>
+<h3 id="lifecycle" class="link"><a href="#lifecycle">The request lifecycle</a></h3>
+<p>When a new rides comes in we’ll perform this set of
+operations:</p>
+<ol>
+<li>Insert an idempotency key record.</li>
+<li>Create a ride record to track the ride that’s about to
+happen.</li>
+<li>Create an audit record referencing the ride.</li>
+<li><strong>Make an API call to Stripe to charge the user for the
+ride</strong> (here we’re leaving our own stack, and this
+presents some risk).</li>
+<li>Update the ride record with the created charge ID.</li>
+<li>Send the user a receipt via email.</li>
+<li>Update idempotency key with results.</li>
+</ol>
+<figure>
+    <img alt="A typical API request to our embellished Rocket Rides backend." class="overflowing" loading="lazy" src="/assets/images/idempotency-keys/api-request.svg">
+    <figcaption>A typical API request to our embellished Rocket Rides backend.</figcaption>
+</figure>
+<p>Our backend implementation will be called from the Rocket
+Rides mobile app with an idempotency key. If a request
+fails, the app will continue retrying the operation with
+the same key, and our job as backend implementers is to
+make sure that’s safe. We’ll be charging users’ credit
+cards as part of the request, and we absolutely can’t take
+the risk of charging them twice.</p>
+<h3 id="failure" class="link"><a href="#failure">The entropy of production</a></h3>
+<p>Most of the time we can expect every one of our Rocket Rides
+API calls to go swimmingly, and every operation will succeed
+without a problem. However, when we reach the scale of
+thousands of API calls a day, we’ll start to notice a few
+problems appearing here and there; requests failing due to
+poor cellular connectivity, API calls to Stripe failing
+occasionally, or bad turbulence caused by moving at
+supersonic speeds periodically knocking users offline.
+After we reach the scale of millions of API calls a day,
+basic probability will dictate that we’ll be seeing these
+sorts of things happening all the time.</p>
+<p>Let’s look at a few examples of things that can go wrong:</p>
+<ul>
+<li>Inserting the idempotency key or ride record could fail
+due to a constraint violation or a database connectivity
+problem.</li>
+<li>Our call to Stripe could time out, leaving it unclear
+whether our charge went through or not.</li>
+<li>Contacting Mailgun to send the receipt could fail,
+leaving the user with a credit card charge but no formal
+notification of the transaction.</li>
+<li>The client could disconnect as they’re transmitting a
+request to the server, cancelling the operation midway
+through.</li>
+</ul>
+<p>Now that we have a premise in place, let’s introduce some
+ideas that will let us elegantly solve this problem.</p>
+<h2 id="foreign-state" class="link"><a href="#foreign-state">Foreign state mutations</a></h2>
+<p>To shore up our backend, it’s key to identify where we’re
+making <em><strong>foreign state mutations</strong></em>; that is, calling out
+and manipulating data on another system. This might be
+creating a charge on Stripe, adding a DNS record, or
+sending an email.</p>
+<p>Some foreign state mutations are idempotent by nature (e.g.
+adding a DNS record), some are not idempotent but can be
+made idempotent with the help of an idempotency key (e.g.
+charge on Stripe, sending an email), and some operations
+are not idempotent, most often because a foreign service
+hasn’t designed them that way and doesn’t provide a
+mechanism like an idempotency key.</p>
+<p>The reason that the local vs. foreign distinction matters
+is that unlike a local set of operations where we can
+leverage an ACID store to roll back a result that we didn’t
+like, once we make our first foreign state mutation, we’re
+committed one way or another <sup id="footnote-1-source"><a href="#footnote-1">1</a></sup>. <strong>We’ve pushed data into a
+system beyond our own boundaries and we shouldn’t lose
+track of it.</strong></p>
+<h3 id="two-systems" class="link"><a href="#two-systems">Between any two systems</a></h3>
+<p>We’re using an API call to Stripe as a common example, but
+remember that even foreign calls within your own
+infrastructure count! It’s tempting to treat emitting
+records to Kafka as part of atomic operations because they
+have such a high success rate that they feel like they are.
+They’re not, and should be treated like any other fallible
+foreign state mutation.</p>
+<h2 id="atomic-phases" class="link"><a href="#atomic-phases">Atomic phases</a></h2>
+<p>An <em><strong>atomic phase</strong></em> is a set of local state mutations
+that occur in transactions <em>between</em> foreign state
+mutations. We say that they’re atomic because we can use an
+ACID-compliant database like Postgres to guarantee that
+either all of them will occur, or none will.</p>
+<p>Atomic phases should be safely committed <em>before</em>
+initiating any foreign state mutation. If the call fails,
+our local state will still have a record of it happening
+that we can use to retry the operation.</p>
+<h3 id="recovery-points" class="link"><a href="#recovery-points">Recovery points</a></h3>
+<p>A <em><strong>recovery point</strong></em> is a name of a check point that we
+get to after having successfully executed any atomic phase
+<em>or</em> foreign state mutation. Its purpose is to allow a
+request that’s being retried to jump back to the point in
+the lifecycle just before the last attempt failed.</p>
+<p>For convenience, we’re going to store the name of the
+recovery point reached right onto the idempotency key
+relation that we’ll build. All requests will initially get
+a recovery point of <code>started</code>, and after any request is
+complete (again, through either a success or definitive
+error) it’ll be assigned a recovery point of <code>finished</code>.
+When in an atomic phase, the transition to a new recovery
+point should be committed as part of that phase’s
+transaction.</p>
+<h3 id="background-jobs" class="link"><a href="#background-jobs">Background jobs and staging</a></h3>
+<p>In-band foreign state mutations make a request slower and
+more difficult to reason about, so they should be avoided
+when possible. In many cases it’s possible to defer this
+type of work to after the request is complete by sending it
+to a background job queue.</p>
+<p>In our Rocket Rides example the charge to Stripe probably
+<em>can’t</em> be deferred – we want to know whether it succeeded
+right away so that we can deny the request if it didn’t.
+Sending an email <em>can</em> and should be sent to the
+background.</p>
+<p>By using a <a href="/job-drain"><em>transactionally-staged job
+drain</em></a>, we can hide jobs from workers until
+we’ve confirmed that they’re ready to be worked by
+isolating them in a transaction. This also means that the
+background work becomes part of an atomic phase and greatly
+simplifies its operational properties. Work should always
+be offloaded to background queues wherever possible.</p>
+<h2 id="interstellar" class="link"><a href="#interstellar">Hardening Rocket Rides for interstellar travel</a></h2>
+<p>Now that we’ve covered a few key concepts, we’re ready to
+shore up Rocket Rides so that it’s resilient against any
+kind of failure imaginable. Let’s put together the basic
+schema, break the lifecycle up into atomic phases, and
+assemble a simple implementation that will recover from
+failures.</p>
+<p>A working version (with testing) of all of this is
+available in the <a href="https://github.com/brandur/rocket-rides-atomic"><em>Atomic Rocket Rides</em></a>
+repository. It might be easier to download that code and
+follow along.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">git clone https://github.com/brandur/rocket-rides-atomic.git
+</span></span></code></pre>
+<h3 id="idempotency-key" class="link"><a href="#idempotency-key">The idempotency key relation</a></h3>
+<p>Let’s design a Postgres schema for idempotency keys in our
+app:</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">idempotency_keys</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">id</span>              <span class="n">BIGSERIAL</span>   <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">created_at</span>      <span class="n">TIMESTAMPTZ</span> <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">(),</span>
+</span></span><span class="line"><span class="cl">    <span class="n">idempotency_key</span> <span class="nb">TEXT</span>        <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">idempotency_key</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">100</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">    <span class="n">last_run_at</span>     <span class="n">TIMESTAMPTZ</span> <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">NOW</span><span class="p">(),</span>
+</span></span><span class="line"><span class="cl">    <span class="n">locked_at</span>       <span class="n">TIMESTAMPTZ</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">(),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- parameters of the incoming request
+</span></span></span><span class="line"><span class="cl">    <span class="n">request_method</span>  <span class="nb">TEXT</span>        <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">request_method</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">10</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">    <span class="n">request_params</span>  <span class="n">JSONB</span>       <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">request_path</span>    <span class="nb">TEXT</span>        <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">request_path</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">100</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- for finished requests, stored status code and body
+</span></span></span><span class="line"><span class="cl">    <span class="n">response_code</span>   <span class="nb">INT</span>         <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">response_body</span>   <span class="n">JSONB</span>       <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">recovery_point</span>  <span class="nb">TEXT</span>        <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">recovery_point</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">    <span class="n">user_id</span>         <span class="nb">BIGINT</span>      <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl"><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">UNIQUE</span> <span class="k">INDEX</span> <span class="n">idempotency_keys_user_id_idempotency_key</span>
+</span></span><span class="line"><span class="cl">    <span class="k">ON</span> <span class="n">idempotency_keys</span> <span class="p">(</span><span class="n">user_id</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="p">);</span>
+</span></span></code></pre>
+<p>There are a few notable fields here:</p>
+<ul>
+<li>
+<p><code>idempotency_key</code>: This is the user-specified idempotency
+key. It’s good practice to send something with good
+randomness like a UUID, but not necessarily required. We
+constrain the field’s length so that nobody sends us
+anything too exotic.</p>
+<p>We’ve made <code>idempotency_key</code> unique, but across
+<code>(user_id, idempotency_key)</code> so that it’s possible to
+have the same idempotency key for different requests as
+long as it’s across different user accounts.</p>
+</li>
+<li>
+<p><code>locked_at</code>: A field that indicates whether this
+idempotency key is actively being worked. The first API
+request that creates the key will lock it automatically,
+but subsequent retries will also set it to make sure that
+they’re the only request doing the work.</p>
+</li>
+<li>
+<p><code>params</code>: The input parameters of the request. This is
+stored mostly so that we can error if the user sends two
+requests with the same idempotency key but with different
+parameters, but can also be used for our own backend to
+push unfinished requests to completion (see <a href="#completionist">the
+completionist</a> below).</p>
+</li>
+<li>
+<p><code>recovery_point</code>: A text label for the last phase
+completed for the idempotent request (see <a href="#recovery-points">recovery
+points</a> above). Gets an initial value
+of <code>started</code> and is set to <code>finished</code> when the request is
+considered to be complete.</p>
+</li>
+</ul>
+<h3 id="other-schema" class="link"><a href="#other-schema">Other schema</a></h3>
+<p>Recall our target API lifecycle for Rocket Rides from
+above.</p>
+<figure>
+    <img alt="A typical API request to our embellished Rocket Rides backend." class="overflowing" loading="lazy" src="/assets/images/idempotency-keys/api-request.svg">
+    <figcaption>A typical API request to our embellished Rocket Rides backend.</figcaption>
+</figure>
+<p>Let’s bring up Postgres relations for everything else we’ll
+need to build this app including audit records, rides, and
+users. Given that we aim to maximize reliability, we’ll try
+to follow database best practices and use <code>NOT NULL</code>,
+unique, and foreign key constraints wherever we can.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- A relation to hold records for every user of our app.
+</span></span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">users</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">id</span>                 <span class="n">BIGSERIAL</span>       <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">email</span>              <span class="nb">TEXT</span>            <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">UNIQUE</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">255</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- Stripe customer record with an active credit card
+</span></span></span><span class="line"><span class="cl">    <span class="n">stripe_customer_id</span> <span class="nb">TEXT</span>            <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">UNIQUE</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">stripe_customer_id</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- Now that we have a users table, add a foreign key
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- constraint to idempotency_keys which we created above.
+</span></span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">idempotency_keys</span>
+</span></span><span class="line"><span class="cl">    <span class="k">ADD</span> <span class="k">CONSTRAINT</span> <span class="n">idempotency_keys_user_id_fkey</span>
+</span></span><span class="line"><span class="cl">    <span class="k">FOREIGN</span> <span class="k">KEY</span> <span class="p">(</span><span class="n">user_id</span><span class="p">)</span> <span class="k">REFERENCES</span> <span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">)</span> <span class="k">ON</span> <span class="k">DELETE</span> <span class="k">RESTRICT</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- A relation that hold audit records that can help us piece
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- together exactly what happened in a request if necessary
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- after the fact. It can also, for example, be used to
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- drive internal security programs tasked with looking for
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- suspicious activity.
+</span></span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">audit_records</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">id</span>                 <span class="n">BIGSERIAL</span>       <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- action taken, for example &#34;created&#34;
+</span></span></span><span class="line"><span class="cl">    <span class="n">action</span>             <span class="nb">TEXT</span>            <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">action</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">created_at</span>         <span class="n">TIMESTAMPTZ</span>     <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">(),</span>
+</span></span><span class="line"><span class="cl">    <span class="k">data</span>               <span class="n">JSONB</span>           <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">origin_ip</span>          <span class="n">CIDR</span>            <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- resource ID and type, for example &#34;ride&#34; ID 123
+</span></span></span><span class="line"><span class="cl">    <span class="n">resource_id</span>        <span class="nb">BIGINT</span>          <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">resource_type</span>      <span class="nb">TEXT</span>            <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">resource_type</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">user_id</span>            <span class="nb">BIGINT</span>          <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">REFERENCES</span> <span class="n">users</span> <span class="k">ON</span> <span class="k">DELETE</span> <span class="k">RESTRICT</span>
+</span></span><span class="line"><span class="cl"><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- A relation representing a single ride by a user.
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- Notably, it holds the ID of a successful charge to
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- Stripe after we have one.
+</span></span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">rides</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">id</span>                 <span class="n">BIGSERIAL</span>       <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">created_at</span>         <span class="n">TIMESTAMPTZ</span>     <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">(),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- Store a reference to the idempotency key so that we can recover an
+</span></span></span><span class="line"><span class="cl">    <span class="c1">-- already-created ride. Note that idempotency keys are not stored
+</span></span></span><span class="line"><span class="cl">    <span class="c1">-- permanently, so make sure to SET NULL when a referenced key is being
+</span></span></span><span class="line"><span class="cl">    <span class="c1">-- reaped.
+</span></span></span><span class="line"><span class="cl">    <span class="n">idempotency_key_id</span> <span class="nb">BIGINT</span>
+</span></span><span class="line"><span class="cl">        <span class="k">REFERENCES</span> <span class="n">idempotency_keys</span> <span class="k">ON</span> <span class="k">DELETE</span> <span class="k">SET</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- origin and destination latitudes and longitudes
+</span></span></span><span class="line"><span class="cl">    <span class="n">origin_lat</span>         <span class="nb">NUMERIC</span><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">origin_lon</span>         <span class="nb">NUMERIC</span><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">target_lat</span>         <span class="nb">NUMERIC</span><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">target_lon</span>         <span class="nb">NUMERIC</span><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">-- ID of Stripe charge like ch_123; NULL until we have one
+</span></span></span><span class="line"><span class="cl">    <span class="n">stripe_charge_id</span>   <span class="nb">TEXT</span>            <span class="k">UNIQUE</span>
+</span></span><span class="line"><span class="cl">        <span class="k">CHECK</span> <span class="p">(</span><span class="k">char_length</span><span class="p">(</span><span class="n">stripe_charge_id</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">user_id</span>            <span class="nb">BIGINT</span>          <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl">        <span class="k">REFERENCES</span> <span class="n">users</span> <span class="k">ON</span> <span class="k">DELETE</span> <span class="k">RESTRICT</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="k">CONSTRAINT</span> <span class="n">rides_user_id_idempotency_key_unique</span> <span class="k">UNIQUE</span> <span class="p">(</span><span class="n">user_id</span><span class="p">,</span> <span class="n">idempotency_key_id</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">rides_idempotency_key_id</span>
+</span></span><span class="line"><span class="cl">    <span class="k">ON</span> <span class="n">rides</span> <span class="p">(</span><span class="n">idempotency_key_id</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">WHERE</span> <span class="n">idempotency_key_id</span> <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- A relation that holds our transactionally-staged jobs
+</span></span></span><span class="line"><span class="cl"><span class="c1">-- (see &#34;Background jobs and job staging&#34; above).
+</span></span></span><span class="line"><span class="cl"><span class="c1">--
+</span></span></span><span class="line"><span class="cl"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">staged_jobs</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">id</span>                 <span class="n">BIGSERIAL</span>       <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">job_name</span>           <span class="nb">TEXT</span>            <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">job_args</span>           <span class="n">JSONB</span>           <span class="k">NOT</span> <span class="k">NULL</span>
+</span></span><span class="line"><span class="cl"><span class="p">);</span>
+</span></span></code></pre>
+<h3 id="rocket-rides-phases" class="link"><a href="#rocket-rides-phases">Designing atomic phases</a></h3>
+<p>Now that we’ve got a feel for what our data should look
+like, let’s break the API request into distinct atomic
+phases. These are the basic rules for identifying them:</p>
+<ol>
+<li>Upserting the idempotency key gets its own atomic phase.</li>
+<li>Every foreign state mutation gets its own atomic phase.</li>
+<li>After those phases have been identified, <em><strong>all other
+operations between</strong></em> them are grouped into atomic
+phases. Even if there are 100 operations against an ACID
+database between two foreign state mutations, they can
+all safely belong to the same phase.</li>
+</ol>
+<p>So in our example, we have an atomic phase for inserting
+the idempotency key (<code>tx1</code>) and another for making our charge
+call to Stripe (<code>tx3</code>) and storing the result. Every other
+operation around <code>tx1</code> and <code>tx3</code> gets grouped together and
+becomes part of two more phases, <code>tx2</code> and <code>tx4</code>. <code>tx2</code>
+through <code>tx4</code> can each be reached by a recovery point
+that’s set by the transaction that committed before it
+(<code>started</code>, <code>ride_created</code>, and <code>charge_created</code>).</p>
+<figure>
+    <img alt="API request to Rocket Rides broken into foreign state mutations and atomic phases." class="overflowing" loading="lazy" src="/assets/images/idempotency-keys/atomic-phases.svg">
+    <figcaption>API request to Rocket Rides broken into foreign state mutations and atomic phases.</figcaption>
+</figure>
+<h3 id="atomic-phase-implementation" class="link"><a href="#atomic-phase-implementation">Atomic phase implementation</a></h3>
+<p>Our implementation for an atomic phase will wrap everything
+in a transaction block (note we’re using Ruby, but this
+same concept is possible in any language) and give each
+phase three options for what it can return:</p>
+<ol>
+<li>A <code>RecoveryPoint</code> which sets a new recovery point. This
+happens within the same transaction as the rest of the
+phase so it’s all guaranteed to be atomic. Execution
+continues normally into the next phase.</li>
+<li>A <code>Response</code> which sets the idempotent request’s
+recovery point to <code>finished</code> and returns a response to
+the user. This should be used as part of the normal
+success condition, but can also be used to return early
+with a non-recoverable error. Say for example that a
+user’s credit card is not valid – no matter how many
+times the request is retried, it will never go through.</li>
+<li>A <code>NoOp</code> which indicates that program flow should
+continue, but that neither a recovery point nor response
+should be set.</li>
+</ol>
+<p>Don’t worry about parsing the specific code too much, but
+here’s what it might look like:</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">block</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="n">error</span> <span class="o">=</span> <span class="kp">false</span>
+</span></span><span class="line"><span class="cl">  <span class="k">begin</span>
+</span></span><span class="line"><span class="cl">    <span class="no">DB</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="ss">isolation</span><span class="p">:</span> <span class="ss">:serializable</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">      <span class="n">ret</span> <span class="o">=</span> <span class="n">block</span><span class="o">.</span><span class="n">call</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">      <span class="k">if</span> <span class="n">ret</span><span class="o">.</span><span class="n">is_a?</span><span class="p">(</span><span class="no">NoOp</span><span class="p">)</span> <span class="o">||</span> <span class="n">ret</span><span class="o">.</span><span class="n">is_a?</span><span class="p">(</span><span class="no">RecoveryPoint</span><span class="p">)</span> <span class="o">||</span> <span class="n">ret</span><span class="o">.</span><span class="n">is_a?</span><span class="p">(</span><span class="no">Response</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="n">ret</span><span class="o">.</span><span class="n">call</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">      <span class="k">else</span>
+</span></span><span class="line"><span class="cl">        <span class="k">raise</span> <span class="s2">&#34;Blocks to #atomic_phase should return one of &#34;</span> <span class="p">\</span>
+</span></span><span class="line"><span class="cl">          <span class="s2">&#34;NoOp, RecoveryPoint, or Response&#34;</span>
+</span></span><span class="line"><span class="cl">      <span class="k">end</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">  <span class="k">rescue</span> <span class="no">Sequel</span><span class="o">::</span><span class="no">SerializationFailure</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># you could possibly retry this error instead</span>
+</span></span><span class="line"><span class="cl">    <span class="n">error</span> <span class="o">=</span> <span class="kp">true</span>
+</span></span><span class="line"><span class="cl">    <span class="n">halt</span> <span class="mi">409</span><span class="p">,</span> <span class="no">JSON</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_retry</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">  <span class="k">rescue</span>
+</span></span><span class="line"><span class="cl">    <span class="n">error</span> <span class="o">=</span> <span class="kp">true</span>
+</span></span><span class="line"><span class="cl">    <span class="n">halt</span> <span class="mi">500</span><span class="p">,</span> <span class="no">JSON</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_internal</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">  <span class="k">ensure</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># If we&#39;re leaving under an error condition, try to unlock the idempotency</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># key right away so that another request can try again.</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">error</span> <span class="o">&amp;&amp;</span> <span class="o">!</span><span class="n">key</span><span class="o">.</span><span class="n">nil?</span>
+</span></span><span class="line"><span class="cl">      <span class="k">begin</span>
+</span></span><span class="line"><span class="cl">        <span class="n">key</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="ss">locked_at</span><span class="p">:</span> <span class="kp">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">      <span class="k">rescue</span> <span class="no">StandardError</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># We&#39;re already inside an error condition, so swallow any additional</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># errors from here and just send them to logs.</span>
+</span></span><span class="line"><span class="cl">        <span class="nb">puts</span> <span class="s2">&#34;Failed to unlock key </span><span class="si">#{</span><span class="n">key</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">.&#34;</span>
+</span></span><span class="line"><span class="cl">      <span class="k">end</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Represents an action to perform a no-op. One possible option for a return</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># from an #atomic_phase block.</span>
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">NoOp</span>
+</span></span><span class="line"><span class="cl">  <span class="k">def</span> <span class="nf">call</span><span class="p">(</span><span class="n">_key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># no-op</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Represents an action to set a new recovery point. One possible option for a</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># return from an #atomic_phase block.</span>
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">RecoveryPoint</span>
+</span></span><span class="line"><span class="cl">  <span class="kp">attr_accessor</span> <span class="ss">:name</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">def</span> <span class="nf">initialize</span><span class="p">(</span><span class="nb">name</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="nb">name</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">def</span> <span class="nf">call</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">raise</span> <span class="no">ArgumentError</span><span class="p">,</span> <span class="s2">&#34;key must be provided&#34;</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">nil?</span>
+</span></span><span class="line"><span class="cl">    <span class="n">key</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="ss">recovery_point</span><span class="p">:</span> <span class="nb">name</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Represents an action to set a new API response (which will be stored onto an</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># idempotency key). One  possible option for a return from an #atomic_phase</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># block.</span>
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">Response</span>
+</span></span><span class="line"><span class="cl">  <span class="kp">attr_accessor</span> <span class="ss">:data</span>
+</span></span><span class="line"><span class="cl">  <span class="kp">attr_accessor</span> <span class="ss">:status</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">def</span> <span class="nf">initialize</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">status</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">self</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">data</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">def</span> <span class="nf">call</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">raise</span> <span class="no">ArgumentError</span><span class="p">,</span> <span class="s2">&#34;key must be provided&#34;</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">nil?</span>
+</span></span><span class="line"><span class="cl">    <span class="n">key</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">locked_at</span><span class="p">:</span> <span class="kp">nil</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">recovery_point</span><span class="p">:</span> <span class="no">RECOVERY_POINT_FINISHED</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">response_code</span><span class="p">:</span> <span class="n">status</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">response_body</span><span class="p">:</span> <span class="n">data</span>
+</span></span><span class="line"><span class="cl">    <span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span></code></pre>
+<p>In the case of a serialization error, we return a <code>409 Conflict</code> because that almost certainly means that a
+concurrent request conflicted with what we were trying to
+do. In a real app, you probably want to just retry the
+operation right away because there’s a good chance it will
+succeed this time.</p>
+<p>For other errors we return a <code>500 Internal Server Error</code>.
+For either type of error, we try to unlock the idempotency
+key before finishing so that another request has a chance
+to retry with it.</p>
+<h3 id="upserting-key-upsert" class="link"><a href="#upserting-key-upsert">Idempotency key upsert</a></h3>
+<p>When a new idempotency key value comes into the API, we’re
+going to create or update a corresponding row that we’ll
+use to track its progress.</p>
+<p>The easiest case is if we’ve never seen the key before. If
+so, just insert a new row with appropriate values.</p>
+<p>If we have seen the key, lock it so that no other
+requests that might be operating concurrently also try the
+operation. If the key was already locked, return a <code>409 Conflict</code> to indicate that to the user.</p>
+<p>A key that’s already set to <code>finished</code> is simply allowed to
+fall through and have its response return on the standard
+success path. We’ll see that in just a moment.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="n">key</span> <span class="o">=</span> <span class="kp">nil</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">  <span class="n">key</span> <span class="o">=</span> <span class="no">IdempotencyKey</span><span class="o">.</span><span class="n">first</span><span class="p">(</span><span class="ss">user_id</span><span class="p">:</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="ss">idempotency_key</span><span class="p">:</span> <span class="n">key_val</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">if</span> <span class="n">key</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># Programs sending multiple requests with different parameters but the</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># same idempotency key is a bug.</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">request_params</span> <span class="o">!=</span> <span class="n">params</span>
+</span></span><span class="line"><span class="cl">      <span class="n">halt</span> <span class="mi">409</span><span class="p">,</span> <span class="no">JSON</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_params_mismatch</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># Only acquire a lock if the key is unlocked or its lock has expired</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># because the original request was long enough ago.</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">locked_at</span> <span class="o">&amp;&amp;</span> <span class="n">key</span><span class="o">.</span><span class="n">locked_at</span> <span class="o">&gt;</span> <span class="no">Time</span><span class="o">.</span><span class="n">now</span> <span class="o">-</span> <span class="no">IDEMPOTENCY_KEY_LOCK_TIMEOUT</span>
+</span></span><span class="line"><span class="cl">      <span class="n">halt</span> <span class="mi">409</span><span class="p">,</span> <span class="no">JSON</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_request_in_progress</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># Lock the key and update latest run unless the request is already</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># finished.</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">recovery_point</span> <span class="o">!=</span> <span class="no">RECOVERY_POINT_FINISHED</span>
+</span></span><span class="line"><span class="cl">      <span class="n">key</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="ss">last_run_at</span><span class="p">:</span> <span class="no">Time</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="ss">locked_at</span><span class="p">:</span> <span class="no">Time</span><span class="o">.</span><span class="n">now</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">  <span class="k">else</span>
+</span></span><span class="line"><span class="cl">    <span class="n">key</span> <span class="o">=</span> <span class="no">IdempotencyKey</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">idempotency_key</span><span class="p">:</span> <span class="n">key_val</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">locked_at</span><span class="p">:</span>       <span class="no">Time</span><span class="o">.</span><span class="n">now</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">recovery_point</span><span class="p">:</span>  <span class="no">RECOVERY_POINT_STARTED</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">request_method</span><span class="p">:</span>  <span class="n">request</span><span class="o">.</span><span class="n">request_method</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">request_params</span><span class="p">:</span>  <span class="no">Sequel</span><span class="o">.</span><span class="n">pg_jsonb</span><span class="p">(</span><span class="n">params</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">request_path</span><span class="p">:</span>    <span class="n">request</span><span class="o">.</span><span class="n">path_info</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">user_id</span><span class="p">:</span>         <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="c1"># no response and no need to set a recovery point</span>
+</span></span><span class="line"><span class="cl">  <span class="no">NoOp</span><span class="o">.</span><span class="n">new</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span></code></pre>
+<p>At first glance this code might not look like it’s safe
+from having two concurrent requests come in in close
+succession and try to the lock the same key, but it is
+because the atomic phase is wrapped in a <code>SERIALIZABLE</code>
+transaction. If two different transactions both try to lock
+any one key, one of them will be aborted by Postgres.</p>
+<h3 id="acyclic-state-machine" class="link"><a href="#acyclic-state-machine">A directed and acyclic state machine</a></h3>
+<p>We’re going to implement the rest of the API request as a
+simple state machines whose states are a <a href="https://en.wikipedia.org/wiki/Directed_acyclic_graph">directed acyclic
+graph (DAG)</a>. Unlike a normal graph, a DAG moves only
+in one direction and never cycles back on itself.</p>
+<p>Each atomic phase will be activated from a recovery point,
+which was either read from a recovered idempotency key, or
+set by the previous atomic phase. We continue to move
+through phases until reaching a <code>finished</code> state, upon
+which the loop is broken and a response is sent back to the
+user.</p>
+<p>An idempotency key that was already finished will enter the
+loop, break immediately, and send back whatever response
+was stored onto it.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kp">loop</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">  <span class="k">case</span> <span class="n">key</span><span class="o">.</span><span class="n">recovery_point</span>
+</span></span><span class="line"><span class="cl">  <span class="k">when</span> <span class="no">RECOVERY_POINT_STARTED</span>
+</span></span><span class="line"><span class="cl">    <span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">      <span class="o">...</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">when</span> <span class="no">RECOVERY_POINT_RIDE_CREATED</span>
+</span></span><span class="line"><span class="cl">    <span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">      <span class="o">...</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">when</span> <span class="no">RECOVERY_POINT_CHARGE_CREATED</span>
+</span></span><span class="line"><span class="cl">    <span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">      <span class="o">....</span>
+</span></span><span class="line"><span class="cl">    <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">when</span> <span class="no">RECOVERY_POINT_FINISHED</span>
+</span></span><span class="line"><span class="cl">    <span class="k">break</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">else</span>
+</span></span><span class="line"><span class="cl">    <span class="k">raise</span> <span class="s2">&#34;Bug! Unhandled recovery point &#39;</span><span class="si">#{</span><span class="n">key</span><span class="o">.</span><span class="n">recovery_point</span><span class="si">}</span><span class="s2">&#39;.&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="c1"># If we got here, allow the loop to move us onto the next phase of the</span>
+</span></span><span class="line"><span class="cl">  <span class="c1"># request. Finished requests will break the loop.</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="o">[</span><span class="n">key</span><span class="o">.</span><span class="n">response_code</span><span class="p">,</span> <span class="no">JSON</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">response_body</span><span class="p">)</span><span class="o">]</span>
+</span></span></code></pre>
+<h3 id="initial-bookkeeping" class="link"><a href="#initial-bookkeeping">Initial bookkeeping</a></h3>
+<p>The second phase (<code>tx2</code> in the diagram above) is simple:
+create a record for the ride in our local database, insert
+an audit record, and set a new recovery point to
+<code>ride_created</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">  <span class="n">ride</span> <span class="o">=</span> <span class="no">Ride</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">idempotency_key_id</span><span class="p">:</span> <span class="n">key</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">origin_lat</span><span class="p">:</span>         <span class="n">params</span><span class="o">[</span><span class="s2">&#34;origin_lat&#34;</span><span class="o">]</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">origin_lon</span><span class="p">:</span>         <span class="n">params</span><span class="o">[</span><span class="s2">&#34;origin_lon&#34;</span><span class="o">]</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">target_lat</span><span class="p">:</span>         <span class="n">params</span><span class="o">[</span><span class="s2">&#34;target_lat&#34;</span><span class="o">]</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">target_lon</span><span class="p">:</span>         <span class="n">params</span><span class="o">[</span><span class="s2">&#34;target_lon&#34;</span><span class="o">]</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">stripe_charge_id</span><span class="p">:</span>   <span class="kp">nil</span><span class="p">,</span> <span class="c1"># no charge created yet</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">user_id</span><span class="p">:</span>            <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="c1"># in the same transaction insert an audit record for what happened</span>
+</span></span><span class="line"><span class="cl">  <span class="no">AuditRecord</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">action</span><span class="p">:</span>        <span class="no">AUDIT_RIDE_CREATED</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">data</span><span class="p">:</span>          <span class="no">Sequel</span><span class="o">.</span><span class="n">pg_jsonb</span><span class="p">(</span><span class="n">params</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">origin_ip</span><span class="p">:</span>     <span class="n">request</span><span class="o">.</span><span class="n">ip</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">resource_id</span><span class="p">:</span>   <span class="n">ride</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">resource_type</span><span class="p">:</span> <span class="s2">&#34;ride&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">user_id</span><span class="p">:</span>       <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="no">RecoveryPoint</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="no">RECOVERY_POINT_RIDE_CREATED</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span></code></pre>
+<h3 id="calling-stripe" class="link"><a href="#calling-stripe">Calling Stripe</a></h3>
+<p>With basic records in place, it’s time to try our foreign
+state mutation by trying to charge the customer via Stripe.
+Here we initiate a charge for $20 using a Stripe customer
+ID that was already stored on their user record. On
+success, update the ride created in the last step with the
+new Stripe charge ID and set recovery point
+<code>charge_created</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">  <span class="c1"># retrieve a ride record if necessary (i.e. we&#39;re recovering)</span>
+</span></span><span class="line"><span class="cl">  <span class="n">ride</span> <span class="o">=</span> <span class="no">Ride</span><span class="o">.</span><span class="n">first</span><span class="p">(</span><span class="ss">idempotency_key_id</span><span class="p">:</span> <span class="n">key</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="k">if</span> <span class="n">ride</span><span class="o">.</span><span class="n">nil?</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="c1"># if ride is still nil by this point, we have a bug</span>
+</span></span><span class="line"><span class="cl">  <span class="k">raise</span> <span class="s2">&#34;Bug! Should have ride for key at </span><span class="si">#{</span><span class="no">RECOVERY_POINT_RIDE_CREATED</span><span class="si">}</span><span class="s2">.&#34;</span> <span class="p">\</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">ride</span><span class="o">.</span><span class="n">nil?</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="k">raise</span> <span class="s2">&#34;Simulated fail with `raise_error` param.&#34;</span> <span class="k">if</span> <span class="n">raise_error</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="c1"># Rocket Rides is still a new service, so during our prototype phase</span>
+</span></span><span class="line"><span class="cl">  <span class="c1"># we&#39;re going to give $20 fixed-cost rides to everyone, regardless of</span>
+</span></span><span class="line"><span class="cl">  <span class="c1"># distance. We&#39;ll implement a better algorithm later to better</span>
+</span></span><span class="line"><span class="cl">  <span class="c1"># represent the cost in time and jetfuel on the part of our pilots.</span>
+</span></span><span class="line"><span class="cl">  <span class="k">begin</span>
+</span></span><span class="line"><span class="cl">    <span class="n">charge</span> <span class="o">=</span> <span class="no">Stripe</span><span class="o">::</span><span class="no">Charge</span><span class="o">.</span><span class="n">create</span><span class="p">({</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">amount</span><span class="p">:</span>      <span class="mi">20_00</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">currency</span><span class="p">:</span>    <span class="s2">&#34;usd&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">customer</span><span class="p">:</span>    <span class="n">user</span><span class="o">.</span><span class="n">stripe_customer_id</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">description</span><span class="p">:</span> <span class="s2">&#34;Charge for ride </span><span class="si">#{</span><span class="n">ride</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="c1"># Pass through our own unique ID rather than the value</span>
+</span></span><span class="line"><span class="cl">      <span class="c1"># transmitted to us so that we can guarantee uniqueness to Stripe</span>
+</span></span><span class="line"><span class="cl">      <span class="c1"># across all Rocket Rides accounts.</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">idempotency_key</span><span class="p">:</span> <span class="s2">&#34;rocket-rides-atomic-</span><span class="si">#{</span><span class="n">key</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">&#34;</span>
+</span></span><span class="line"><span class="cl">    <span class="p">})</span>
+</span></span><span class="line"><span class="cl">  <span class="k">rescue</span> <span class="no">Stripe</span><span class="o">::</span><span class="no">CardError</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># Sets the response on the key and short circuits execution by</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># sending execution right to &#39;finished&#39;.</span>
+</span></span><span class="line"><span class="cl">    <span class="no">Response</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="mi">402</span><span class="p">,</span> <span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_payment</span><span class="p">(</span><span class="ss">error</span><span class="p">:</span> <span class="vg">$!</span><span class="o">.</span><span class="n">message</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl">  <span class="k">rescue</span> <span class="no">Stripe</span><span class="o">::</span><span class="no">StripeError</span>
+</span></span><span class="line"><span class="cl">    <span class="no">Response</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="mi">503</span><span class="p">,</span> <span class="n">wrap_error</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">error_payment_generic</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">  <span class="k">else</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ride</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="ss">stripe_charge_id</span><span class="p">:</span> <span class="n">charge</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="no">RecoveryPoint</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="no">RECOVERY_POINT_CHARGE_CREATED</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">end</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span></code></pre>
+<p>The call to Stripe produces a few possibilities for
+unrecoverable errors (i.e. an error that no matter how many
+times is retried will never see the call succeed). If we
+run into one, set the request to <code>finished</code> and return an
+appropriate response. This might occur if the credit card
+was invalid or the transaction was otherwise declined by
+the payment gateway.</p>
+<h3 id="send-receipt-finish" class="link"><a href="#send-receipt-finish">Send receipt and finish</a></h3>
+<p>Now that our charge has been persisted, the next step is to
+send a receipt to the user. Making an external mail call
+would normally require its own foreign state mutation, but
+because we’re using a transactionally-staged job drain, we
+get a guarantee that the operation commits along with the
+rest of the transaction.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="n">atomic_phase</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">do</span>
+</span></span><span class="line"><span class="cl">  <span class="no">StagedJob</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">job_name</span><span class="p">:</span> <span class="s2">&#34;send_ride_receipt&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="ss">job_args</span><span class="p">:</span> <span class="no">Sequel</span><span class="o">.</span><span class="n">pg_jsonb</span><span class="p">({</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">amount</span><span class="p">:</span>   <span class="mi">20_00</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">currency</span><span class="p">:</span> <span class="s2">&#34;usd&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="ss">user_id</span><span class="p">:</span>  <span class="n">user</span><span class="o">.</span><span class="n">id</span>
+</span></span><span class="line"><span class="cl">    <span class="p">})</span>
+</span></span><span class="line"><span class="cl">  <span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="no">Response</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="mi">201</span><span class="p">,</span> <span class="n">wrap_ok</span><span class="p">(</span><span class="no">Messages</span><span class="o">.</span><span class="n">ok</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="k">end</span>
+</span></span></code></pre>
+<p>The final step is to set a response telling the user that
+everything worked as expected. We’re done!</p>
+<h2 id="other-processes" class="link"><a href="#other-processes">Other processes</a></h2>
+<p>Besides the web process running the API, a few others are
+needed to make everything work (see <a href="https://github.com/brandur/rocket-rides-atomic/blob/master/Procfile"><em>Atomic Rocket Ride</em>’s
+<code>Procfile</code></a> for the full list and the
+corresponding implementations in the same repository).</p>
+<h3 id="enqueuer" class="link"><a href="#enqueuer">The enqueuer</a></h3>
+<p>There should be an <em><strong>enqueuer</strong></em> that moves jobs from
+<code>staged_jobs</code> to the job queue after their inserting
+transaction has committed. See <a href="/job-drain">this article</a> for
+details on how to build one, or <a href="https://github.com/brandur/rocket-rides-atomic/blob/master/enqueuer.rb">the
+implementation</a> from <em>Atomic Rocket Rides</em>.</p>
+<h3 id="completer" class="link"><a href="#completer">The completer</a></h3>
+<p>One problem with this implementation is we’re reliant on
+clients to push indeterminate requests (for example, one
+that might have appeared to be a timeout) to completion.
+Usually clients are willing to do this because they want to
+see their requests go through, but there can be cases where
+a client starts working, never quite finishes, and drops
+forever.</p>
+<p>A stretch goal is to implement a <em><strong>completer</strong></em>. Its only
+job is to find requests that look like they never finished
+to satisfaction and which it looks like clients have
+dropped, and push through to completion.</p>
+<p>It doesn’t even have to have special knowledge about how
+the stack is implemented. It just needs to know how to read
+idempotency keys and have a specialized internal
+authentication path that allows it to retry anyone’s
+request.</p>
+<p>See the <em>Atomic Rocket Rides</em> repository for <a href="https://github.com/brandur/rocket-rides-atomic/blob/master/completer.rb">a completer
+implementation</a>.</p>
+<h3 id="reaper" class="link"><a href="#reaper">The reaper</a></h3>
+<p>Idempotency keys are meant to act as a mechanism for
+guaranteeing idempotence, and not as a permanent archive of
+historical requests. After some amount of time a
+<em><strong>reaper</strong></em> process should go through keys and delete
+them.</p>
+<p>I’d suggest a threshold of about 72 hours so that even if a
+bug is deployed on Friday that errors a large number of
+valid requests, an app could still keep a record of them
+throughout the weekend and onto Monday where a developer
+would have a chance to commit a fix and have the completer
+push them through to success.</p>
+<p>An ideal reaper might even notice requests that could not
+be finished successfully and try to do some cleanup on
+them. If cleanup is difficult or impossible, it should put
+them in a list somewhere so that a human can find out what
+failed.</p>
+<p>See the <em>Atomic Rocket Rides</em> repository for <a href="https://github.com/brandur/rocket-rides-atomic/blob/master/reaper.rb">a reaper
+implementation</a>.</p>
+<h2 id="murphys-law" class="link"><a href="#murphys-law">Murphy in action</a></h2>
+<p>Now that we have all the pieces in place, let’s assume the
+truth of <a href="https://en.wikipedia.org/wiki/Murphy%27s_law">Murphy’s Law</a> and imagine some
+scenarios that could go wrong while a client app is talking
+to the new <em>Atomic Rocket Rides</em> backend:</p>
+<ul>
+<li>
+<p><em>The client makes a request, but the connection breaks
+before it reaches the backend:</em> The client, having used
+an idempotency key, knows that retries are safe and so
+retries. The next attempt succeeds.</p>
+</li>
+<li>
+<p><em>Two requests try to create an idempotency key at the
+same time:</em> A <code>UNIQUE</code> constraint in the database
+guarantees that only one request can succeed. One goes
+through, and the other gets a <code>409 Conflict</code>.</p>
+</li>
+<li>
+<p><em>An idempotency key is created, but the database goes
+down and it fails soon after:</em> The client continues to
+retry against the API until it comes back online. Once it
+does, the created key is recovered and the request is
+continued.</p>
+</li>
+<li>
+<p><em>Stripe is down:</em> The atomic phase containing the Stripe
+request fails, and the API responds with an error that
+tells the client to retry. They continue to do so until
+Stripe comes back online and the charge succeeds.</p>
+</li>
+<li>
+<p><em>A server process dies while waiting for a response from
+Stripe:</em> Luckily, the call to Stripe was also made with
+its own idempotency key. The client retries and a new
+call to Stripe is invoked with the same key. Stripe’s own
+idempotency guarantees ensure that we haven’t
+double-charged our user.</p>
+</li>
+<li>
+<p><em>A bad deploy 500s all requests midway through:</em>
+Developers scramble and deploy a fix for the bug. After
+it’s out, clients retry and the original requests succeed
+along the newly bug-free path. If the fix took so long to
+get out that clients have long since gone away, then the
+completer process pushes them through.</p>
+</li>
+</ul>
+<p>Our care around implementing a failsafe design has paid off
+– the system is safe despite a wide variety of possible
+failures.</p>
+<h2 id="complications" class="link"><a href="#complications">Complications</a></h2>
+<h3 id="non-idempotent" class="link"><a href="#non-idempotent">Non-idempotent foreign state mutations</a></h3>
+<p>If we know that a foreign state mutation is an idempotent
+operation or it supports an idempotency key (like Stripe
+does), we know that it’s safe to retry any failures that we
+see.</p>
+<p>Unfortunately, not every service will make this guarantee.
+If we try to make a non-idempotent foreign state mutation
+and we see a failure, we may have to persist this operation
+as permanently errored. In many cases we won’t know whether
+it’s safe to retry or not, and we’ll have to take the
+conservative route and fail the operation.</p>
+<p>The exception is if we got an error back from the
+non-idempotent API, but one that tell us explicitly that
+it’s okay to retry. Indeterminate errors like a connection
+reset or timeout will have to be marked as failed.</p>
+<p>This is why you should implement idempotency and/or
+idempotency keys on all your services!</p>
+<h3 id="non-acid" class="link"><a href="#non-acid">Non-ACID data stores</a></h3>
+<p>It’s worth mentioning that none of this is possible on a
+non-ACID store like MongoDB. Without transactional
+semantics a database can’t ever guarantee that any two
+operations commit atomically – <em>every</em> operation against
+your database becomes equivalent to a foreign state
+mutation because the notion of an atomic phase is
+impossible.</p>
+<h2 id="beyond-apis" class="link"><a href="#beyond-apis">Beyond APIs</a></h2>
+<p>This article focuses heavily on APIs, but note that this
+same technique is reusable for other software as well. A
+common problem in web apps is double form submission. A
+user clicking the “Submit” button twice in quick succession
+may initiate two separate HTTP calls, and in cases where
+submissions have non-idempotent side effects (e.g. charging
+the user) this is a problem.</p>
+<p>When rendering the form initially, we can add a <code>&lt;input type=&quot;hidden&quot;&gt;</code> to it that contains an idempotency key.
+This value will stay the same across multiple submissions,
+and the server can use it to dedup the request.</p>
+<h2 id="passive-safety" class="link"><a href="#passive-safety">Cultivating passive safety</a></h2>
+<p>API backends should aim to be <em>passively safe</em> – no matter
+what kind of failures are thrown at them they’ll end up in
+a stable state, and users are never left broken even in the
+most extreme cases. From there, active mechanisms can drive
+the system towards perfect cohesion. Ideally, human
+operators never have to intervene to fix things (or at
+least as infrequently as possible).</p>
+<p><a href="/http-transactions">Purely idempotent transactions</a> and
+the idempotency keys with atomic phases described here are
+two ways to move in that direction. Failures are not only
+understood to be possible, but are expected, and enough
+thought has been applied to the system’s design that we
+know it’ll tolerate failure cleanly no matter what happens.</p>
+
+
+            </div>
+
+            <div class="shutter_thirty hidden" data-search-skip>
+    <button type="button" aria-label="30" aria-describedby="shutter_thirty_tip">— 30 —</button>
+    <div id="shutter_thirty_tip" class="shutter_thirty_tip" role="tooltip">
+        <p class="shutter_thirty_title">Did you know?</p>
+        <p><span class="whitespace-nowrap">– 30 –</span> is newspaper shorthand for “the end”. American reporters put it at the bottom of their copy so that typesetters knew there wasn’t any more. Nobody’s sure why it’s 30.</p>
+    </div>
+</div>
+
+            <div class="dead_end hidden" data-search-skip aria-hidden="true">
+    <span class="dead_cameo">
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/girl-face-small.avif 280w, /assets/images/themes/dead/girl-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/girl-face-small.webp" srcset="/assets/images/themes/dead/girl-face-small.webp 280w, /assets/images/themes/dead/girl-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="girl" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/victorian-face-small.avif 280w, /assets/images/themes/dead/victorian-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/victorian-face-small.webp" srcset="/assets/images/themes/dead/victorian-face-small.webp 280w, /assets/images/themes/dead/victorian-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="victorian" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/nocturne-face-small.avif 280w, /assets/images/themes/dead/nocturne-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/nocturne-face-small.webp" srcset="/assets/images/themes/dead/nocturne-face-small.webp 280w, /assets/images/themes/dead/nocturne-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="nocturne" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/hiker-face-small.avif 280w, /assets/images/themes/dead/hiker-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/hiker-face-small.webp" srcset="/assets/images/themes/dead/hiker-face-small.webp 280w, /assets/images/themes/dead/hiker-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="hiker" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/academia-face-small.avif 280w, /assets/images/themes/dead/academia-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/academia-face-small.webp" srcset="/assets/images/themes/dead/academia-face-small.webp 280w, /assets/images/themes/dead/academia-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="academia" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/attendant-face-small.avif 280w, /assets/images/themes/dead/attendant-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/attendant-face-small.webp" srcset="/assets/images/themes/dead/attendant-face-small.webp 280w, /assets/images/themes/dead/attendant-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="attendant" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/operator-face-small.avif 280w, /assets/images/themes/dead/operator-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/operator-face-small.webp" srcset="/assets/images/themes/dead/operator-face-small.webp 280w, /assets/images/themes/dead/operator-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="operator" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/atomic-face-small.avif 280w, /assets/images/themes/dead/atomic-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/atomic-face-small.webp" srcset="/assets/images/themes/dead/atomic-face-small.webp 280w, /assets/images/themes/dead/atomic-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="atomic" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/keeper-face-small.avif 280w, /assets/images/themes/dead/keeper-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/keeper-face-small.webp" srcset="/assets/images/themes/dead/keeper-face-small.webp 280w, /assets/images/themes/dead/keeper-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="keeper" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/waitress-face-small.avif 280w, /assets/images/themes/dead/waitress-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/waitress-face-small.webp" srcset="/assets/images/themes/dead/waitress-face-small.webp 280w, /assets/images/themes/dead/waitress-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="waitress" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/herald-face-small.avif 280w, /assets/images/themes/dead/herald-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/herald-face-small.webp" srcset="/assets/images/themes/dead/herald-face-small.webp 280w, /assets/images/themes/dead/herald-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="herald" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/android-face-small.avif 280w, /assets/images/themes/dead/android-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/android-face-small.webp" srcset="/assets/images/themes/dead/android-face-small.webp 280w, /assets/images/themes/dead/android-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="android" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/aurelia-face-small.avif 280w, /assets/images/themes/dead/aurelia-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/aurelia-face-small.webp" srcset="/assets/images/themes/dead/aurelia-face-small.webp 280w, /assets/images/themes/dead/aurelia-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="aurelia" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/plaid-face-small.avif 280w, /assets/images/themes/dead/plaid-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/plaid-face-small.webp" srcset="/assets/images/themes/dead/plaid-face-small.webp 280w, /assets/images/themes/dead/plaid-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="plaid" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/ballet-face-small.avif 280w, /assets/images/themes/dead/ballet-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/ballet-face-small.webp" srcset="/assets/images/themes/dead/ballet-face-small.webp 280w, /assets/images/themes/dead/ballet-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_goth" data-outfit="ballet" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/cyber-face-small.avif 280w, /assets/images/themes/dead/cyber-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/cyber-face-small.webp" srcset="/assets/images/themes/dead/cyber-face-small.webp 280w, /assets/images/themes/dead/cyber-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_cyber" data-outfit="cyber" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/cyan-face-small.avif 280w, /assets/images/themes/dead/cyan-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/cyan-face-small.webp" srcset="/assets/images/themes/dead/cyan-face-small.webp 280w, /assets/images/themes/dead/cyan-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_cyber" data-outfit="cyan" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/glacier-face-small.avif 280w, /assets/images/themes/dead/glacier-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/glacier-face-small.webp" srcset="/assets/images/themes/dead/glacier-face-small.webp 280w, /assets/images/themes/dead/glacier-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_cyber" data-outfit="glacier" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/cobalt-face-small.avif 280w, /assets/images/themes/dead/cobalt-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/cobalt-face-small.webp" srcset="/assets/images/themes/dead/cobalt-face-small.webp 280w, /assets/images/themes/dead/cobalt-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_cyber" data-outfit="cobalt" loading="lazy" alt=""></picture>
+        <picture><source type="image/avif" srcset="/assets/images/themes/dead/ultraviolet-face-small.avif 280w, /assets/images/themes/dead/ultraviolet-face.avif 560w" sizes="100px"><img src="/assets/images/themes/dead/ultraviolet-face-small.webp" srcset="/assets/images/themes/dead/ultraviolet-face-small.webp 280w, /assets/images/themes/dead/ultraviolet-face.webp 560w" sizes="100px" width="280" height="350" class="dead_only_cyber" data-outfit="ultraviolet" loading="lazy" alt=""></picture>
+    </span>
+</div>
+
+        </div>
+        
+            <div class="dead_beside basis-[190px] border-l flex-grow-0 flex-shrink-0 hidden dark:border-night-700 xl:block">
+                
+                <div class="
+                    toc
+                    mb-3
+                    pl-4
+                    pb-5
+                    sticky top-5
+                    max-h-[calc(100vh-2.5rem)] overflow-y-auto
+                ">
+                    <ol><li><a href="#keys">Idempotency with keys</a></li><li><a href="#rocket-rides">Rocket Rides</a><ol><li><a href="#lifecycle">The request lifecycle</a></li><li><a href="#failure">The entropy of production</a></li></ol></li><li><a href="#foreign-state">Foreign state mutations</a><ol><li><a href="#two-systems">Between any two systems</a></li></ol></li><li><a href="#atomic-phases">Atomic phases</a><ol><li><a href="#recovery-points">Recovery points</a></li><li><a href="#background-jobs">Background jobs and staging</a></li></ol></li><li><a href="#interstellar">Hardening Rocket Rides for interstellar travel</a><ol><li><a href="#idempotency-key">The idempotency key relation</a></li><li><a href="#other-schema">Other schema</a></li><li><a href="#rocket-rides-phases">Designing atomic phases</a></li><li><a href="#atomic-phase-implementation">Atomic phase implementation</a></li><li><a href="#upserting-key-upsert">Idempotency key upsert</a></li><li><a href="#acyclic-state-machine">A directed and acyclic state machine</a></li><li><a href="#initial-bookkeeping">Initial bookkeeping</a></li><li><a href="#calling-stripe">Calling Stripe</a></li><li><a href="#send-receipt-finish">Send receipt and finish</a></li></ol></li><li><a href="#other-processes">Other processes</a><ol><li><a href="#enqueuer">The enqueuer</a></li><li><a href="#completer">The completer</a></li><li><a href="#reaper">The reaper</a></li></ol></li><li><a href="#murphys-law">Murphy in action</a></li><li><a href="#complications">Complications</a><ol><li><a href="#non-idempotent">Non-idempotent foreign state mutations</a></li><li><a href="#non-acid">Non-ACID data stores</a></li></ol></li><li><a href="#beyond-apis">Beyond APIs</a></li><li><a href="#passive-safety">Cultivating passive safety</a></li></ol>
+                </div>
+            </div>
+        
+    </div>
+</div>
+
+
+<div class="shutter_endnote border-t p-8 w-vp dark:border-night-700">
+    <div class="container max-w-[650px] mx-auto" data-shutter-label="Notes" data-dead-label="Liner Notes">
+        <div class="hyphens-auto
+                max-w-none
+                prose prose-sm dark:prose-invert
+                prose-a:border-b prose-a:border-slate-500 prose-a:font-sans prose-a:no-underline
+                prose-a:hover:border-b-slate-200
+                prose-a:prose-code:text-sm prose-p:prose-code:text-sm
+                prose-p:font-serif
+                prose-strong:font-sans
+                ">
+            
+<p><sup id="footnote-1"><a href="#footnote-1-source">1</a></sup> There is one caveat that it may be possible to
+implement <a href="https://en.wikipedia.org/wiki/Two-phase_commit_protocol">two-phase commit</a> between a system and all
+other systems where it performs foreign state mutations.
+This would allow distributed rollbacks, but is complex and
+time-consuming enough to implement that it’s rarely seen
+with any kind of ubiquity in real software environments.</p>
+</div>
+
+        </div>
+    </div>
+</div>
+
+
+
+
+<div class="shutter_endnote border-t pb-20 p-8 w-vp dark:border-night-700">
+    <div class="container max-w-[650px] mx-auto" data-shutter-label="Bylines &amp; Corrections" data-dead-label="Sins &amp; Corrections" data-dead-cyber-label="Stains &amp; Corrections">
+        <div class="hyphens-auto
+            italic
+            max-w-none
+            prose prose-sm dark:prose-invert
+            prose-a:border-b prose-a:border-slate-500 prose-a:font-sans prose-a:no-underline
+            prose-a:hover:border-b-slate-200
+            prose-p:font-serif
+            ">
+            
+            <p>
+                All content <a href="/human">certified human</a>. LLMs are used for proofreading, summaries, and corrections, but never to generate prose. Did I make a mistake? Please consider <a
+                    href="https://github.com/brandur/sorg/edit/master/content/articles/idempotency-keys.md">sending a
+                    pull request</a>.
+            </p>
+            
+        </div>
+    </div>
+</div>
+</main>
+
+<dialog id="lightbox" class="lightbox" aria-label="Image" data-search-skip>
+    <div data-lightbox-image></div>
+    <button type="button" data-lightbox-close aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg>
+    </button>
+    <button type="button" data-lightbox-step="-1" aria-label="Previous image">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"></path></svg>
+    </button>
+    <button type="button" data-lightbox-step="1" aria-label="Next image">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"></path></svg>
+    </button>
+</dialog>
+
+<script>
+    (function() {
+        var dialog = document.getElementById('lightbox');
+        var phone = window.matchMedia('(max-width: 767px), (max-height: 500px)'); 
+
+        var links = Array.prototype.filter.call(document.querySelectorAll('a[href]'), function(link) {
+            return link.querySelector('img') && link.origin === window.location.origin &&
+                /\.(avif|gif|jpe?g|png|webp)$/i.test(link.pathname);
+        });
+        links.forEach(function(link, i) { link.dataset.lightbox = i; });
+        if (links.length < 1 || !dialog.showModal) return;
+
+        dialog.querySelectorAll('[data-lightbox-step]').forEach(function(button) {
+            button.hidden = links.length < 2;
+        });
+
+        
+        function current() {
+            return history.state ? links[history.state.lightbox] : undefined;
+        }
+
+        
+        
+        
+        function source(link) {
+            var avif = link.pathname.replace(/\.\w+$/, '.avif');
+            var isOffered = Array.prototype.some.call(link.querySelectorAll('source'), function(source) {
+                return source.srcset.split(/[\s,]+/).includes(avif);
+            });
+            var isUsed = links.some(function(other) { return /\.avif$/.test(other.querySelector('img').currentSrc); });
+            return isOffered && isUsed ? avif : link.href;
+        }
+
+        function show(link) {
+            var thumbnail = link.querySelector('img');
+            var image = new Image();
+
+            
+            function setSize(width, height) {
+                image.style.setProperty('--lightbox-width', width);
+                image.style.setProperty('--lightbox-height', height);
+            }
+
+            
+            
+            if (thumbnail.naturalWidth) setSize(2 * thumbnail.naturalWidth, 2 * thumbnail.naturalHeight);
+            else setSize(1200, 800); 
+            image.style.backgroundImage = 'url(' + JSON.stringify(thumbnail.currentSrc || thumbnail.src) + ')';
+
+            image.onload = function() {
+                setSize(image.naturalWidth, image.naturalHeight);
+                image.style.backgroundImage = '';
+            };
+            image.onerror = function() {
+                if (dialog.open && image.isConnected) window.location.replace(link.href);
+            };
+            image.alt = thumbnail.alt;
+            image.src = source(link);
+
+            dialog.querySelector('[data-lightbox-image]').replaceChildren(image);
+            if (!dialog.open) dialog.showModal();
+        }
+
+        function step(by) {
+            if (links.length < 2) return;
+            var next = (history.state.lightbox + by + links.length) % links.length;
+            history.replaceState({ lightbox: next }, '');
+            show(links[next]);
+        }
+
+        
+        function sync() {
+            if (current()) show(current());
+            else if (dialog.open) dialog.close();
+        }
+
+        links.forEach(function(link, i) {
+            link.addEventListener('click', function(e) {
+                if (phone.matches || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                history.pushState({ lightbox: i }, '');
+                show(link);
+            });
+        });
+
+        
+        dialog.addEventListener('click', function(e) {
+            var button = e.target.closest('[data-lightbox-step]');
+            if (button) step(Number(button.dataset.lightboxStep));
+            else dialog.close();
+        });
+
+        
+        dialog.addEventListener('close', function() {
+            if (current()) history.back();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (!dialog.open) return;
+            if (e.key === 'ArrowLeft' && !e.metaKey && !e.altKey) step(-1);
+            else if (e.key === 'ArrowRight' && !e.metaKey && !e.altKey) step(1);
+            
+            else if (e.key === '/' || (e.key === 'k' && (e.metaKey || e.ctrlKey))) dialog.close();
+        }, true);
+
+        window.addEventListener('popstate', sync);
+        sync();
+    })();
+</script>
+
+
+    <div id="search_modal" data-search-skip class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Search brandur.org"
+    data-api-url="/api">
+    <div data-search-close class="absolute inset-0 bg-slate-900/25 backdrop-blur-[2px] dark:bg-black/50"></div>
+
+    <div class="relative mx-auto mt-4 w-[calc(100%-2rem)] max-w-[680px] overflow-hidden rounded-2xl
+                border border-slate-300/70 bg-[#fbfaf3] shadow-2xl shadow-slate-900/20
+                dark:border-night-700 dark:bg-night-800 dark:shadow-black/50 md:mt-[12vh]">
+        <form data-search-form action="/search" class="flex items-center gap-3 border-b border-slate-200 px-5 dark:border-night-700/80" role="search">
+            <svg class="search_icon h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <input data-search-input name="q" type="search" autocomplete="off" spellcheck="false" maxlength="200"
+                placeholder="Search articles, fragments, atoms…" aria-label="Search"
+                class="min-w-0 flex-1 appearance-none bg-transparent py-4 font-sans text-lg text-slate-900 placeholder:text-slate-400 focus:outline-hidden dark:text-night-100 dark:placeholder:text-night-500 [&::-webkit-search-cancel-button]:hidden">
+            <span data-search-spinner class="hidden h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600 dark:border-night-600 dark:border-t-night-300" aria-hidden="true"></span>
+            <kbd data-search-close class="shrink-0 cursor-pointer rounded-sm border border-slate-300 px-1.5 py-0.5 font-sans text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:border-night-600 dark:text-night-400">Esc</kbd>
+        </form>
+
+        <div data-search-stats class="hidden border-b border-slate-200 px-5 dark:border-night-700/80"></div>
+
+        <div data-search-body class="max-h-[min(60vh,560px)] overflow-y-auto overscroll-contain">
+            <ul data-search-results class="p-2" role="listbox" aria-label="Results"></ul>
+            <div data-search-empty class="px-5 pb-5 pt-4 font-sans text-sm text-slate-500 dark:text-night-400"></div>
+        </div>
+
+        <div class="flex items-center gap-4 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 font-sans text-[11px] text-slate-500 dark:border-night-700/80 dark:bg-night-900/40 dark:text-night-400">
+            <span class="hidden items-center gap-1.5 sm:flex"><kbd class="search_kbd">↑</kbd><kbd class="search_kbd">↓</kbd> navigate</span>
+            <span class="hidden items-center gap-1.5 sm:flex"><kbd class="search_kbd">↵</kbd> open</span>
+            <span class="hidden items-center gap-1.5 sm:flex"><kbd class="search_kbd" data-search-mod>⌘</kbd><kbd class="search_kbd">↵</kbd> rerank</span>
+            <span class="flex-1"></span>
+            <a data-search-all href="/search" class="font-medium text-slate-600 hover:text-slate-900 dark:text-night-300 dark:hover:text-white">All results →</a>
+        </div>
+    </div>
+</div><script>
+(function () {
+    var src = "/assets/153/javascripts/search.js";
+    var script = null;
+    var modal = document.getElementById('search_modal');
+    var page = document.getElementById('search_page');
+
+    
+    function load() {
+        if (script) return;
+        script = document.createElement('script');
+        script.src = src;
+        script.onload = function () {
+            document.removeEventListener('keydown', onKeydown);
+            document.removeEventListener('click', onClick);
+        };
+        
+        script.onerror = function () { script = null; };
+        document.head.appendChild(script);
+    }
+
+    function isOpen() {
+        return !modal.classList.contains('hidden');
+    }
+
+    function open() {
+        load();
+        if (page) {
+            page.querySelector('[data-search-input]').focus();
+            return;
+        }
+        if (isOpen()) return;
+        modal.returnFocus = document.activeElement; 
+        modal.classList.remove('hidden');
+        document.documentElement.classList.add('overflow-hidden');
+        modal.querySelector('[data-search-input]').focus();
+    }
+
+    function close() {
+        modal.classList.add('hidden');
+        document.documentElement.classList.remove('overflow-hidden');
+        if (modal.returnFocus && modal.returnFocus.focus) modal.returnFocus.focus();
+    }
+
+    function isTypingTarget(el) {
+        if (!el) return false;
+        var tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    }
+
+    function onKeydown(e) {
+        if (e.key === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+            e.preventDefault();
+            if (isOpen()) close();
+            else open();
+        } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !isTypingTarget(document.activeElement)) {
+            e.preventDefault();
+            open();
+        } else if (e.key === 'Escape' && isOpen()) {
+            e.preventDefault();
+            close();
+        }
+    }
+
+    
+    function onClick(e) {
+        if (!e.target.closest) return;
+        if (e.target.closest('#search_modal [data-search-close]')) {
+            close();
+            return;
+        }
+        if (!e.target.closest('[data-search-open]') || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        open();
+    }
+
+    function onIntent(e) {
+        if (e.target.closest && e.target.closest('[data-search-open]')) load();
+    }
+
+    document.addEventListener('keydown', onKeydown);
+    document.addEventListener('click', onClick);
+    document.addEventListener('pointerover', onIntent, { passive: true });
+    document.addEventListener('focusin', onIntent);
+
+    
+    if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+        document.querySelectorAll('[data-search-shortcut]').forEach(function (el) { el.textContent = 'Ctrl K'; });
+    }
+
+    
+    if (page) load();
+    else if (window.location.hash === '#search') open();
+})();
+</script>
+
+</body>
+
+</html>
