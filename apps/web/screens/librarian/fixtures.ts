@@ -270,7 +270,25 @@ export const CHAT: ChatMessage[] = [
 ];
 
 /** What Send gives in the screen harness: the owner's message and an answer being written. */
+/** A question the Librarian refuses, and what it says then. */
+export const ASKED_WHILE_RESTING = "What did I save about sleep?";
+export const RESTING = "The Librarian is resting until 1 August. Your library works as always.";
+/** A question whose answer stops before its end. */
+export const CUT_SHORT = "List what I have read about undo.";
+
 export function chatSent(body: string): ChatSent {
+  if (body === CUT_SHORT)
+    return {
+      message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
+      answer: msg({
+        id: "m8",
+        author: "librarian",
+        replyTo: "m7",
+        status: "failed",
+        body: "You have read four pieces about undo:\n\n- The thread on why every agent needs an undo button\n- Your note on Sutton's revisit, which reads it as a case for",
+        createdAt: NOW + 2_000,
+      }),
+    };
   return {
     message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
     answer: msg({
