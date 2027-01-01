@@ -396,6 +396,26 @@ describe("JSON Feed entries of pictures alone (#277)", () => {
   });
 });
 
+it("never cuts an entry's markup in the middle of a tag", () => {
+  const endless = `<p>${'<b title="long">word '.repeat(60_000)}`;
+  const json = parseFeed(
+    JSON.stringify({
+      version: "https://jsonfeed.org/version/1.1",
+      title: "Long",
+      items: [{ id: "1", url: "https://long.example.org/1", content_html: endless }],
+    }),
+    "https://long.example.org/feed",
+  );
+  const atom = parseFeed(
+    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html"><![CDATA[${endless}]]></content></entry></feed>`,
+    "https://long.example.org/feed",
+  );
+  for (const feed of [json, atom]) {
+    if (feed.format === "html") throw new Error("no feed");
+    expect(feed.items[0]?.html ?? null, feed.format).toBeNull();
+  }
+});
+
 describe("a feed that is made to be slow (#1150)", () => {
   const MANY = 1_000_000;
   const many = (text: string) => text.repeat(Math.ceil(MANY / text.length));

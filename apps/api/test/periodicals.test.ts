@@ -537,7 +537,7 @@ describe("malformed and failing feeds", () => {
       // This one came back after all. The next round begins where the one that did not would have.
       await env.DB.prepare("UPDATE sources SET failures = ? WHERE id = ?").bind(i, source.id).run();
     }
-    expect(waits).toEqual([2, 4, 8].map((hours) => hours * CHECK_INTERVAL_MS));
+    expect(waits).toEqual([1, 2, 4].map((hours) => hours * CHECK_INTERVAL_MS));
     // Once a check comes back, all is as it was.
     expect((await sources(cookie))[0]).toMatchObject({ status: "ok", error: null });
   });

@@ -746,7 +746,7 @@ export class Periodicals {
       this.db
         .prepare(
           `UPDATE sources SET failures = failures + 1,
-             next_check_at = ?2 + MIN(?3 * (1 << MIN(failures + 1, 10)), ?4),
+             next_check_at = ?2 + MIN(?3 * (1 << MIN(failures, 10)), ?4),
              status = CASE WHEN failures + 1 >= ?5 THEN 'failing' ELSE status END,
              error = CASE WHEN failures + 1 >= ?5 THEN ?6 ELSE error END, updated_at = ?2
            WHERE user_id = ?7 AND id = ?8 AND deleted_at IS NULL AND ${lost}`,

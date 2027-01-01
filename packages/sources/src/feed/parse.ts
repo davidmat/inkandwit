@@ -196,17 +196,21 @@ function rssItem(item: XmlElement, base: string): FeedItem {
     rssLink(item, base) ??
     (permalink ? webAddress(guidText, base) : null) ??
     absolute(attr(item, "rdf:about"), base);
-  const description = bounded(text(child(item, "description")));
-  const encoded = bounded(text(child(item, "content:encoded")));
+  const describedAs = text(child(item, "description"));
+  const encodedAs = text(child(item, "content:encoded"));
+  const description = bounded(describedAs);
+  const encoded = bounded(encodedAs);
   const media = mediaOf(item, base);
   const summary = description
     ? htmlToText(decodeLeftovers(description)) || null
     : (media.description ?? (oneLine(text(child(item, "itunes:summary"))) || null));
   const content = encoded ? htmlToText(decodeLeftovers(encoded)) || null : null;
   const contentBase = url ?? base;
-  const fullHtml = markup(encoded, contentBase);
+  const fullHtml = markup(wholeBlocks(encodedAs), contentBase);
   const html =
-    fullHtml ?? markup(description, contentBase) ?? (summary ? textToHtml(summary) : null);
+    fullHtml ??
+    markup(wholeBlocks(describedAs), contentBase) ??
+    (summary ? textToHtml(summary) : null);
   const enclosures = [
     ...children(item, "enclosure").map((e) => enclosure(e, "url", base)),
     ...media.enclosures,
@@ -452,7 +456,7 @@ function atomHtml(element: XmlElement, base: string): string | null {
     const plain = tidy(decodeLeftovers(text(element) ?? ""));
     return plain ? textToHtml(plain) : null;
   }
-  return markup(bounded(text(element)), base);
+  return markup(wholeBlocks(text(element)), base);
 }
 
 /** An Atom text construct as plain text: `html` content is markup to strip, `xhtml` is elements. */
@@ -528,7 +532,7 @@ function parseJsonFeed(body: string, address: string): Feed {
     items: (feed.items as unknown[])
       .filter((item): item is JsonFeedItem => typeof item === "object" && item !== null)
       .map((item) => {
-        const html = bounded(str(item.content_html));
+        const html = wholeBlocks(str(item.content_html));
         const plain = bounded(str(item.content_text));
         const id =
           typeof item.id === "number" ? String(item.id) : (str(item.id)?.trim() ?? null) || null;
@@ -698,11 +702,16 @@ function text(element: XmlElement | null): string | null {
   return read;
 }
 
-/** An entry's text or markup, cut to what is read of one before any of it is. */
+/** An entry's words, cut to what is read of one before any of it is. */
 function bounded(value: string | null): string | null {
   return value && value.length > HTML_CHARS
     ? (boundHtml(value) ?? value.slice(0, HTML_CHARS))
     : value;
+}
+
+/** An entry's markup, cut after a whole block; null when it is too long and no block ends in it. */
+function wholeBlocks(value: string | null): string | null {
+  return value && boundHtml(value);
 }
 
 /**
