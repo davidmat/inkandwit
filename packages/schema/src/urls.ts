@@ -35,7 +35,9 @@ function siteName(url: URL): string {
   const h = host(url);
   const wiki = /^([a-z-]+)\.m\.(wik[a-z]+\.org)$/.exec(h);
   if (wiki) return `${wiki[1]}.${wiki[2]}`;
-  return /^(?:m|mobile)\.[^.]+\../.test(h) ? h.slice(h.indexOf(".") + 1) : h;
+  // What is left of `m.co.uk` is a country's ending, and no site.
+  const rest = /^(?:m|mobile)\.([^.]+\..+)$/.exec(h)?.[1];
+  return rest && !/^(?:com?|org|net|ac|gov|edu)\.[a-z]{2}$/.test(rest) ? rest : h;
 }
 
 function isWeb(url: URL): boolean {
@@ -211,8 +213,15 @@ export function itemTypeForUrl(input: string): ItemType {
 }
 
 /** Query parameters that only track where a visitor came from. */
-export const TRACKING =
-  /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si|srsltid|gad_source|gad_campaignid|gbraid|wbraid|_hsenc|_hsmi|mkt_tok|yclid|twclid|ttclid|_ga|_gl|oly_enc_id|oly_anon_id|vero_id|vero_conv)$/i;
+const TRACKING =
+  /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|srsltid|gad_source|gad_campaignid|gbraid|wbraid|_hsenc|_hsmi|mkt_tok|yclid|twclid|ttclid|_ga|_gl|oly_enc_id|oly_anon_id|vero_id|vero_conv)$/i;
+
+/** Sites whose `si` says who shared the link; elsewhere it may be a part of the address. */
+const SHARED_BY_SI =
+  /^(?:(?:[a-z]+\.)?youtube\.com|youtu\.be|open\.spotify\.com|(?:[a-z]+\.)?soundcloud\.com)$/;
+
+const tracks = (url: URL, name: string): boolean =>
+  TRACKING.test(name) || (name.toLowerCase() === "si" && SHARED_BY_SI.test(host(url)));
 
 /**
  * The address a page is kept and asked for under: without the parameters that only say where its
@@ -233,7 +242,7 @@ export function savedAddress(input: string): string {
   // What X puts behind a post's address says who shared it, and nothing of the post.
   if (post) url.search = "";
   const query = url.search.slice(1);
-  const kept = query.split("&").filter((part) => !TRACKING.test(parameterName(part)));
+  const kept = query.split("&").filter((part) => !tracks(url, parameterName(part)));
   if (kept.length !== query.split("&").length) url.search = kept.join("&");
   // An address nothing was taken off stays as it was typed.
   return url.href === new URL(input).href ? input : url.href;
@@ -285,7 +294,7 @@ function keyOf(input: string, named: (url: URL) => string): string {
   const post = xPost(url);
   if (post) return `x:${post.id}`;
   const params = [...url.searchParams.entries()]
-    .filter(([name]) => !TRACKING.test(name))
+    .filter(([name]) => !tracks(url, name))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const query = params.length ? `?${new URLSearchParams(params).toString()}` : "";
   const path = url.pathname.length > 1 ? withoutTrailingSlashes(url.pathname) : "";

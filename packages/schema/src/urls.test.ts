@@ -66,6 +66,8 @@ describe("URL rules (#250)", () => {
     expect(pageKey("https://en.m.wikipedia.org/wiki/Foo")).toBe("en.wikipedia.org/wiki/Foo");
     // A site whose own name is a letter.
     expect(pageKey("https://m.com/a")).toBe("m.com/a");
+    expect(pageKey("https://m.co.uk/a")).toBe("m.co.uk/a");
+    expect(pageKey("https://m.example.co.uk/a")).toBe("example.co.uk/a");
     // What is shared is what one address gave: a site for phones may give another page.
     expect(sharedAddress("https://m.example.com/a")).toBe("m.example.com/a");
     for (const other of ["https://m.example.com/a", "https://en.m.wikipedia.org/wiki/Foo"])
@@ -81,6 +83,8 @@ describe("URL rules (#250)", () => {
         "https://example.com/a?b=%20c&d=e+f&b=2#part",
       ],
       ["https://Example.com", "https://Example.com"],
+      ["https://open.spotify.com/episode/a?si=9", "https://open.spotify.com/episode/a"],
+      ["https://example.com/p?si=2&q=1", "https://example.com/p?si=2&q=1"],
       ["https://example.com/a?", "https://example.com/a?"],
       ["upload:a?utm_source=x.pdf", "upload:a?utm_source=x.pdf"],
       ["not an address", "not an address"],
