@@ -31,8 +31,13 @@ struct Columns<Side: View, Place: View>: View {
                             .environment(\.closes, ClosesBeside(tab: tab, standing: app.standing))
                             .id(Opened(place: first, time: app.standing.opened))
                     } else {
-                        ContentUnavailableView(nothing.title, systemImage: nothing.symbol)
-                            .foregroundStyle(Ink.inkMuted)
+                        ContentUnavailableView {
+                            Label {
+                                Text(nothing.title).foregroundStyle(Ink.ink)
+                            } icon: {
+                                Image(systemName: nothing.symbol).foregroundStyle(Ink.inkMuted)
+                            }
+                        }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .onPaper()
                     }

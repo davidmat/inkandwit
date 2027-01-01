@@ -150,7 +150,7 @@ struct Tabs: View {
         .asSidebar()
         .listeningBar()
         .measuresRoom()
-        .background { BareKeys() }
+        .background { if ThisDevice.isPad { BareKeys() } }
         .environment(librarian)
         // The account's sheet and an item's details have their own, over what they cover.
         .overlay { if !app.showsAccount, !app.isCovered { NoticeOverBars() } }
@@ -230,8 +230,8 @@ struct Tabs: View {
 
 /// iOS offers to undo only where something is the first responder, and in a list nothing is. This is it
 /// from the first notice with Undo on, unless a text field or a text is: theirs is not taken. It takes
-/// no text, so no keyboard comes up. On an iPad it is from the start: with no first responder the first
-/// key of a keyboard is lost (decision 1573).
+/// no text, so no keyboard comes up. On an iPad it is from the start, so that a keyboard has
+/// somebody to speak to.
 private struct ShakeCatcher: UIViewRepresentable {
     let notice: UUID?
 

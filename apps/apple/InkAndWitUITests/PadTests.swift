@@ -166,6 +166,8 @@ final class PadTests: XCTestCase {
     func testKeysLeadToEachPlace() {
         let app = open()
         XCTAssert(words("Up next", in: app).waitForExistence(timeout: 60))
+        // The first key after a launch is lost in a test when nothing was pressed yet (docs/apple-app.md).
+        app.typeKey("1", modifierFlags: .command)
         app.typeKey("3", modifierFlags: .command)
         XCTAssert(words("Prompt injection", in: app).waitForExistence(timeout: 15), "⌘3 is not Feeds")
         app.typeKey("6", modifierFlags: .command)

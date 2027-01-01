@@ -22,6 +22,8 @@ final class StoreTests: XCTestCase {
             let opens = name == "page" || isPad && name == "feeds"
             let app = XCUIApplication()
             app.launchArguments = ["-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
+            // The sheet does not fill an iPad, and lies over a text there.
+            if isPad, name == "card" { app.launchArguments += ["-item", "a1"] }
             app.launch()
             if !words.isEmpty {
                 let found = app.descendants(matching: .any)

@@ -1,1 +1,0 @@
---device=ipad --once -only-testing:InkAndWitUITests/PadTests -only-testing:InkAndWitUITests/AuditTryTests
