@@ -390,11 +390,12 @@ document.addEventListener(
   true,
 );
 
-// A picture can be captured. A drawing is in the text itself and has no address to name it by.
+// A picture is opened over the whole screen, and an item's can be captured there. A drawing is in the
+// text itself, as large as its words, and has no address to name it by.
 document.addEventListener("click", (event) => {
   const image = event.target;
-  if (!shown?.item || !(image instanceof HTMLImageElement) || image.closest("a[href]")) return;
-  if (!image.closest(".reader-image") || image.closest(".reader-drawing")) return;
+  if (!(image instanceof HTMLImageElement) || image.closest("a[href], .reader-drawing")) return;
+  if (!image.closest(".reader-image, #text.page figure")) return;
   say({ type: "image", src: image.getAttribute("src") ?? image.src, alt: image.alt });
 });
 

@@ -12,6 +12,8 @@ final class AccessTests: XCTestCase {
         ("chat", ["-place", "librarian", "-librarian", "chat"], "small, replaceable tools"),
         ("encyclopedia", ["-place", "librarian", "-librarian", "encyclopedia"], "Recent changes"),
         ("search", ["-place", "search", "-search", "agents"], "Your note"),
+        ("reader", ["-item", "a1"], "Seventy years"),
+        ("page", ["-place", "librarian", "-librarian", "encyclopedia"], "built around a model"),
         ("failed", ["-item", "f1"], "Not read"),
         ("more-membership", ["-more", "membership"], "Member since"),
         ("more-librarian", ["-more", "librarian"], "How bold it may be"),
@@ -33,6 +35,16 @@ final class AccessTests: XCTestCase {
         XCTAssert(self.words(words, in: app).waitForExistence(timeout: 60), "\(arguments) shows nothing")
         sleep(1)
         return app
+    }
+
+    /// A page of the Encyclopedia is opened from its list.
+    private func go(to screen: String, in app: XCUIApplication) {
+        guard screen == "page" else { return }
+        let link = words("Agent scaffolding", in: app)
+        _ = link.waitForExistence(timeout: 60)
+        for _ in 0..<8 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        sleep(4)
     }
 
     private func words(_ words: String, in app: XCUIApplication) -> XCUIElement {
@@ -80,6 +92,7 @@ final class AccessTests: XCTestCase {
                 screen.arguments + [
                     "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
                 ], waitingFor: nil)
+            go(to: screen.name, in: app)
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             shot.name = "large-\(screen.name)-light"
             shot.lifetime = .keepAlways
@@ -97,7 +110,9 @@ final class AccessTests: XCTestCase {
         executionTimeAllowance = 1500
         for screen in Self.screens {
             var found: [String] = []
-            let app = open(screen.arguments, waitingFor: screen.words)
+            let app = open(screen.arguments, waitingFor: screen.name == "page" ? nil : screen.words)
+            go(to: screen.name, in: app)
+            XCTAssert(words(screen.words, in: app).waitForExistence(timeout: 30), screen.name)
             let between = Self.between(barsOf: app)
             let printed = app.buttons.matching(
                 NSPredicate(format: "label BEGINSWITH 'Membership card of'")

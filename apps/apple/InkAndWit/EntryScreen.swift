@@ -155,6 +155,8 @@ private struct EntryReader: View {
     @State private var page: ReaderPage
     /// A video of YouTube in the text, which plays above it.
     @State private var player: Player?
+    /// The picture that was pressed.
+    @State private var picture: PressedPicture?
 
     init(id: String, steps: Steps, library: Library) {
         self.steps = steps
@@ -173,11 +175,13 @@ private struct EntryReader: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
         .toolbarVisibility(.hidden, for: .tabBar)
+        .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
         .task {
             page.onStep = steps.go
             page.onTitle = { isTitleAway = $0 }
             page.onLink = { openURL($0, prefersInApp: true) }
             page.on.playing = { player?.pause() }
+            page.on.image = { picture = PressedPicture(src: $0, alt: $1) }
             page.on.video = { [weak page = page] src, id, second in
                 player?.stop()
                 player = Player(
@@ -223,6 +227,7 @@ private struct EntryReader: View {
             if model.text != nil { LookButton(page: page) }
             Menu("More", systemImage: "ellipsis") {
                 StepButtons(steps: steps)
+                if model.text != nil { FindButton(page: page) }
                 if let said = model.said {
                     Picker(
                         "Version",

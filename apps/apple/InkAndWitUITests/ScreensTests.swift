@@ -570,6 +570,32 @@ final class ScreensTests: XCTestCase {
         picture("highlight", dark: false)
     }
 
+    func testAPictureIsLookedAtAndCapturedAndWordsAreFound() {
+        let app = open(["-item", "e1"])
+        let plate = app.webViews.images["Three paths that meet at a round square"]
+        XCTAssert(plate.waitForExistence(timeout: 60))
+        sleep(2)
+        plate.tap()
+        XCTAssert(app.buttons["Capture"].waitForExistence(timeout: 15), "the picture did not open")
+        let large = app.scrollViews.images["Three paths that meet at a round square"]
+        XCTAssert(large.waitForExistence(timeout: 15), "the picture is not there")
+        sleep(1)
+        picture("picture", dark: false)
+        let width = large.frame.width
+        large.doubleTap()
+        sleep(1)
+        XCTAssertGreaterThan(large.frame.width, width * 1.5, "it was not enlarged")
+        app.buttons["Capture"].tap()
+        XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
+
+        app.buttons["More"].tap()
+        app.buttons["Find in the text"].tap()
+        XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 15), "no bar to find with")
+        app.searchFields.firstMatch.typeText("pattern")
+        sleep(2)
+        picture("find", dark: false)
+    }
+
     func testARegionOfAPageIsCaptured() {
         let app = open(["-item", "p1"])
         XCTAssert(text(app, "A demo page in place").waitForExistence(timeout: 60))

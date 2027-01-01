@@ -23,6 +23,8 @@ private struct PageReader: View {
     @State private var model: PageModel
     @State private var page: ReaderPage
     @State private var sheet: Sheet?
+    /// The figure that was pressed.
+    @State private var picture: PressedPicture?
     /// What a sheet leads to, once it is out of the way.
     @State private var led: LibraryPlace?
 
@@ -44,6 +46,7 @@ private struct PageReader: View {
                 NavigationStack { content(of: sheet) }
                     .partSheet()
             }
+            .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
             .task(id: phase) {
                 guard phase == .active else { return }
                 listen()
@@ -102,6 +105,7 @@ private struct PageReader: View {
                 .barSign()
                 .disabled(model.page == nil)
             Menu("More", systemImage: "ellipsis") {
+                if model.page != nil { FindButton(page: page) }
                 Button("Open on the web", systemImage: "safari") {
                     openURL(
                         AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
@@ -134,6 +138,7 @@ private struct PageReader: View {
         page.onTitle = { isTitleAway = $0 }
         page.onLink = { openURL($0, prefersInApp: true) }
         page.onCite = { sheet = .source($0) }
+        page.on.image = { picture = PressedPicture(src: $0, alt: $1) }
         page.view.onComment = {
             Task {
                 // A word that comes twice names no passage: the comment is then on the whole page.

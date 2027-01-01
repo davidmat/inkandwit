@@ -320,6 +320,26 @@ it("hands a video of YouTube, a line of a transcript and a picture to Swift", as
   expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
 });
 
+it("hands a picture of an entry and a figure of an Encyclopedia page to Swift", async () => {
+  const src = "https://app.test/index.html?figure.png";
+  await draw({ entry: "https://a.test/", blocks: [{ type: "image", src, alt: "A chart" }] });
+  await page.locator(".reader-image img").dispatchEvent("click");
+  expect(await said()).toContainEqual({ type: "image", src, alt: "A chart" });
+
+  const source = { type: "highlight", id: "h9", itemId: "a1", title: "A", quote: null };
+  const capture = { kind: "image", description: "Two curves", hasMedia: true, at: null };
+  await draw({
+    blocks: [],
+    page: { body: "[figure:h9]", citations: [{ ...source, capture } as never] },
+  });
+  await page.locator("#text figure img").dispatchEvent("click");
+  expect(await said()).toContainEqual({
+    type: "image",
+    src: "/highlights/h9/media",
+    alt: "Two curves",
+  });
+});
+
 it("follows the phone's text size, a step of the member's and a typeface", async () => {
   await fresh();
   const read = () =>
