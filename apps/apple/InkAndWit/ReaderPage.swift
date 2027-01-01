@@ -409,6 +409,29 @@ final class ReaderPage: NSObject {
         return URLSession(configuration: configuration)
     }()
 
+    /// The most one picture may weigh: what a site sends is not taken into memory without an end.
+    nonisolated private static let mostBytes = 25_000_000
+
+    /// What a site answers with, whole or not at all. What kind of picture it is, is told by its bytes
+    /// and not by what the site calls it, as the page does.
+    @concurrent nonisolated private static func fetched(
+        _ address: URL, from session: URLSession
+    ) async -> Data? {
+        guard let (bytes, response) = try? await session.bytes(from: address),
+            let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
+            response.expectedContentLength <= Int64(mostBytes)
+        else { return nil }
+        var data = Data()
+        data.reserveCapacity(max(0, Int(response.expectedContentLength)))
+        do {
+            for try await byte in bytes {
+                guard data.count < mostBytes else { return nil }
+                data.append(byte)
+            }
+        } catch { return nil }
+        return data
+    }
+
     /// A picture of the text, by the address the text has for it, to be shown by itself.
     func picture(at src: String) async -> UIImage? {
         guard let url = URL(string: src, relativeTo: Self.home)?.absoluteURL else { return nil }
@@ -421,7 +444,7 @@ final class ReaderPage: NSObject {
             var safe = URLComponents(url: url, resolvingAgainstBaseURL: true)
             safe?.scheme = "https"
             guard let address = safe?.url else { return nil }
-            data = try? await Self.sites.data(from: address).0
+            data = await Self.fetched(address, from: Self.sites)
         default: data = nil
         }
         guard let data else { return nil }
