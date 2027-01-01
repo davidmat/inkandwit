@@ -231,7 +231,7 @@ The contract between the two Workers is `AdminApi` in `packages/schema/src/porta
 - the method on `AdminService`, starting with the session check, and writing an audit record in the batch of any change (or before it, when the change is not one batch);
 - a line in `CALLS` in `apps/api/test/admin-service.test.ts`, which fails for a method that is not listed and tries each one with no session, an expired one and a member's;
 - the same method on the stand-in the portal's tests use (`apps/admin/test/library.ts`);
-- a route and a page in `apps/admin/src/`, with no script and no inline style.
+- a route in its area's file in `apps/admin/src/routes/` and its page in the area's file in `apps/admin/src/`, with no script and no inline style. `index.tsx` holds the checks before every route, the sign-in and one line for each area; `layout.tsx` the frame and the pieces pages share; `route.tsx` what routes share.
 
 An answer must never carry anything from a library; the canary test checks every method.
 
