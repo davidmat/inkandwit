@@ -47,6 +47,7 @@ jobs:
             ${{ secrets.APP_STORE_KEY_ID != '' && 'APP_STORE_KEY_ID' || '' }}
             ${{ secrets.APP_STORE_ISSUER_ID != '' && 'APP_STORE_ISSUER_ID' || '' }}
             ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT != '' && 'CHROME_WEB_STORE_SERVICE_ACCOUNT' || '' }}
+            ${{ secrets.STAGING_PASSKEY != '' && 'STAGING_PASSKEY' || '' }}
             ${{ secrets.RESTORE_MEMBER != '' && 'RESTORE_MEMBER' || '' }}
             ${{ secrets.INVITE_ACCOUNT != '' && 'INVITE_ACCOUNT' || '' }}
         run: node scripts/cloudflare-token.ts left
