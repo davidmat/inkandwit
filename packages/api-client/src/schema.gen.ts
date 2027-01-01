@@ -4666,7 +4666,9 @@ export interface components {
             texts: components["schemas"]["SyncText"][];
             highlights: components["schemas"]["Highlight"][];
             notes: components["schemas"]["Note"][];
+            /** @default [] */
             collections: components["schemas"]["Collection"][];
+            /** @default [] */
             collectionItems: components["schemas"]["CollectionItem"][];
             sources: components["schemas"]["SyncSource"][];
             entries: components["schemas"]["Entry"][];

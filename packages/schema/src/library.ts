@@ -691,8 +691,8 @@ export const SyncPage = z.object({
   texts: z.array(SyncText),
   highlights: z.array(Highlight),
   notes: z.array(Note),
-  collections: z.array(Collection),
-  collectionItems: z.array(CollectionItem),
+  collections: z.array(Collection).default([]),
+  collectionItems: z.array(CollectionItem).default([]),
   sources: z.array(SyncSource),
   /** Those still in Feeds; one leaves it at its `expiresAt`, which nothing says again. */
   entries: z.array(Entry),

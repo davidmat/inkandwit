@@ -10023,12 +10023,14 @@
             }
           },
           "collections": {
+            "default": [],
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Collection"
             }
           },
           "collectionItems": {
+            "default": [],
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CollectionItem"
