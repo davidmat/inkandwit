@@ -190,6 +190,8 @@ export function createCore(
     // The session ended: nothing was done (decision 1640). The shell asks the member to sign in
     // again over the page, and the call goes out once more when they have.
     if (!(await sessionEnded(isRead ? "read" : "change"))) return saying(response, SIGNED_OUT);
+    // What the start was answered before that is a refusal too, and not for the second time.
+    forget();
     const answer = await once(again);
     return answer.status === 401 ? saying(answer, SIGNED_OUT) : plainAnswer(answer);
   };

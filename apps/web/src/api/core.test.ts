@@ -17,6 +17,7 @@ import {
 import { FIRST_PAGE } from "../first-reads";
 import { PAGE_SIZE } from "../Library";
 import { watchErrors } from "../report";
+import { onSessionEnded } from "../session-end";
 import { makeItem } from "../testing";
 
 const SHELVES = { reading: 1, reference: 0, stacks: 0, done: 0, all: 1, deleted: 0 };
@@ -158,6 +159,24 @@ describe("the start of the app", () => {
     await api.shelves();
     await api.shelves();
     expect(asked).toEqual(all);
+  });
+
+  it("asks anew once the member is signed in again, not the start's own refusal", async () => {
+    let signedIn = false;
+    const api = answering(() =>
+      signedIn ? Response.json(SHELVES) : Response.json({ error: "sign in" }, { status: 401 }),
+    );
+    api.start?.("/", "");
+    // Signed in again in another tab, so nothing this page sent says so.
+    const stop = onSessionEnded(async () => {
+      signedIn = true;
+      return true;
+    });
+    try {
+      expect(await api.shelves()).toEqual(SHELVES);
+    } finally {
+      stop();
+    }
   });
 
   it("asks for an item's text where the app starts on one, and for nothing it cannot know", async () => {
