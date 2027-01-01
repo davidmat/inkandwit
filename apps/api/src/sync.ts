@@ -42,7 +42,8 @@ const prefixed = (columns: string) => columns.replace(/\w+/g, "t.$&");
 /** Still in Feeds (at `?`). One that expires is not said again: a phone knows when it does. */
 const THERE = "t.state != 'expired' AND t.expires_at > ?";
 
-/** Where the things of a part are, as `t`, and by what they are read, the newest first. */
+/** Where the things of a part are, as `t`, and by what they are read, the newest first.
+ * A partial index is named, not left to the planner (decision 997). */
 const READ: Record<
   Part,
   { columns: string; table: string; index?: string; also?: string; where?: string; by: string }
@@ -55,13 +56,13 @@ const READ: Record<
     columns:
       't.id, t.collection_id AS "collectionId", t.item_id AS "itemId", t.created_at AS "createdAt"',
     table: "collection_items",
+    index: "INDEXED BY collection_items_made",
     by: "created_at",
   },
   source: { columns: prefixed(SOURCE_COLUMNS), table: "sources", by: "created_at" },
   entry: {
     columns: ENTRY_COLUMNS.replace(/\be\./g, "t."),
     table: "entries",
-    // A partial index is named, not left to the planner (decision 997).
     index: "INDEXED BY entries_there",
     also: "CROSS JOIN sources s ON s.id = t.source_id AND s.deleted_at IS NULL",
     where: THERE,
