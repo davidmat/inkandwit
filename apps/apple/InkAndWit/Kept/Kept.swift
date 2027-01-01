@@ -219,6 +219,7 @@ final class Kept {
                 case "item":
                     // Undo may still bring it back.
                     try database.run("UPDATE items SET deleted = 1 WHERE id = ?", .text(gone.id))
+                    try set("hasDeleted", to: true)
                 case "highlight":
                     try database.run("DELETE FROM highlights WHERE id = ?", .text(gone.id))
                 case "note": try database.run("DELETE FROM notes WHERE id = ?", .text(gone.id))
@@ -396,11 +397,11 @@ final class Kept {
             }
             // An answer says something of one thing, so only what waits on that is made again:
             // after a day offline, all of it for each answer would be a long wait.
-            if case .apart = answer {
-                try replay()
-            } else {
-                for later in self.waiting(on: waiting.edit.item) { try make(later.edit, later.made) }
-            }
+            let later = self.waiting(on: waiting.edit.item)
+            // One that is about many would undo what was changed after it: then all, in their order.
+            var takesAll = later.contains { $0.edit.item.isEmpty }
+            if case .apart = answer { takesAll = true }
+            for later in takesAll ? self.waiting() : later { try make(later.edit, later.made) }
         }
     }
 
@@ -481,6 +482,7 @@ final class Kept {
             }
         case .delete(let id):
             try database.run("UPDATE items SET deleted = 1 WHERE id = ?", .text(id))
+            try set("hasDeleted", to: true)
         case .restore(let id):
             try database.run("UPDATE items SET deleted = 0 WHERE id = ?", .text(id))
         case .opened(let id):
@@ -591,10 +593,13 @@ final class Kept {
 
     // MARK: Reading it
 
-    /// One shelf, or all of them, the newest save first.
     /// Whether nothing was ever saved, or nothing is left of it.
     var isEmpty: Bool { items(limit: 1).isEmpty }
 
+    /// Nothing was ever in it: a library whose last item was deleted is not a new member's.
+    var isNew: Bool { isEmpty && fact("hasDeleted", as: Bool.self) != true }
+
+    /// One shelf, or all of them, the newest save first.
     func items(_ shelf: Shelf? = nil, limit: Int) -> [Item] {
         if let shelf {
             return seen(

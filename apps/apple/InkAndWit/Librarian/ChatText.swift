@@ -91,9 +91,10 @@ struct ChatText: View {
         let words = text.replacing(/\s*\[(item|highlight|page):[A-Za-z0-9\-]+\]/, with: "")
         var found: [Line] = []
         var isCode = false
-        for raw in words.split(whereSeparator: \.isNewline) {
+        for raw in words.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { continue }
+            // In code an empty line is part of it.
+            if line.isEmpty, !isCode { continue }
             if line.hasPrefix("```") {
                 isCode.toggle()
                 continue
