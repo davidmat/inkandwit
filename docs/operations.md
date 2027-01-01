@@ -64,6 +64,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | iPhone app | Pull requests that touch the app | Builds it and runs its tests in a simulator on a Mac, unless exactly this app passed before in the same pull request (decision 1538); one part alone when none of the app's own files changed (decision 1601; [The iPhone app](apple-app.md#building-and-testing)) |
 | TestFlight | By hand, from `main` | Builds, signs and uploads the iPhone app ([below](#testflight)) |
+| App Store pictures | By hand, from `main` | Puts the pictures of the App Store page on the version being prepared ([App Store](app-store.md)) |
 | Bench run | By hand, from `main` | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
 
 ## Alerts

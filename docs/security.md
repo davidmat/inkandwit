@@ -178,7 +178,7 @@ A secret of the repository is given to a workflow on any branch, so whoever can 
 | `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
-| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)); also puts the pictures on the [App Store](app-store.md) page |
 | `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
 | `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
 | `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |

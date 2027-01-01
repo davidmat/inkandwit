@@ -1,0 +1,35 @@
+name: App Store pictures
+
+# Puts the pictures in apps/apple/screenshots/store on the page of the version that is being
+# prepared in App Store Connect (decision 1255, docs/app-store.md). By hand, from main. It submits
+# nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-pictures
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload the pictures
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Apple's key belongs to the environment that only main can use (decision 1534).
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      # Nothing is installed: the script uses Node alone.
+      - name: Put the pictures on the page
+        env:
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+        run: node scripts/store-pictures.ts
