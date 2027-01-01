@@ -18,23 +18,23 @@ struct SearchScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            let shown = shown
+            let found = shown
             List {
                 if asked.isEmpty, !recent.isEmpty { earlier }
-                if isLocal, !shown.isEmpty {
+                if isLocal, !found.isEmpty {
                     Text(Self.local)
                         .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
                         .paperRow()
                         .listRowSeparator(.hidden)
                 }
-                ForEach(shown, id: \.self) { result in
+                ForEach(found, id: \.self) { result in
                     if let place = result.place {
                         let item = result.kind == .item ? app.library.kept.item(result.id) : nil
                         NavigationLink(value: place) { row(result, item) }
                             .paperRow()
-                            .topLine(result != shown.first)
-                            .endLine(result != shown.last)
+                            .topLine(result != found.first)
+                            .endLine(result != found.last)
                             .modifier(FoundMenu(item: item) { filed = $0 })
                     }
                 }
@@ -42,7 +42,7 @@ struct SearchScreen: View {
             .listStyle(.plain)
             .onPaper()
             .scrollDismissesKeyboard(.immediately)
-            .overlay { state(isEmpty: shown.isEmpty) }
+            .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
             .toolbarTitleDisplayMode(.inlineLarge)
             .libraryPlaces()
