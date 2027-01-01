@@ -27,13 +27,9 @@ import { withoutLibraryWords } from "@library/schema/logs";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf, auditRecord } from "../src/admin-audit";
+import { PASSKEY_FRESH_MS } from "../src/admin-door";
 import { runJobNow } from "../src/admin-jobs";
-import {
-  ADMIN_SESSION_TTL_MS,
-  ADMIN_TICKET_TTL_MS,
-  AdminService,
-  PASSKEY_FRESH_MS,
-} from "../src/admin-service";
+import { ADMIN_SESSION_TTL_MS, ADMIN_TICKET_TTL_MS, AdminService } from "../src/admin-service";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
@@ -523,6 +519,7 @@ const CALLS: Record<
   openReview: (api, token) => api.openReview(token),
   closeReview: (api, token) => api.closeReview(token),
   jobs: (api, token) => api.jobs(token),
+  jobRuns: (api, token) => api.jobRuns(token, "periodicals"),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   stores: (api, token) => api.stores(token),
   // The admin's own library: the next group would be other tests' members.
@@ -751,6 +748,7 @@ describe("the audit log", () => {
       "appVersions",
       "review",
       "jobs",
+      "jobRuns",
       "stores",
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
@@ -1010,6 +1008,8 @@ describe("the audit log", () => {
       bytes: 0,
       files: 0,
       filesBytes: 0,
+      filesGone: 0,
+      filesLost: 0,
       error: 'could not read https://diary.example/ann, "my private diary"',
     };
     useKeeper({ health: async () => ({ ...known, backups: [failed] }) });
@@ -1548,6 +1548,7 @@ describe("what the portal can see", () => {
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
+      jobRuns: await api.jobRuns(token, "periodicals"),
       audit: await api.audit(token),
       runJob: await api.runJob(token, "periodicals"),
     });
@@ -1650,6 +1651,9 @@ describe("what the portal can see", () => {
     expect(figures[integrationFigures("rendering").failed]?.at(-1)).toBeGreaterThanOrEqual(1);
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
+      "could not read [address] for [text] at [site]",
+    );
+    expect((answers.jobRuns as { runs: { error: string | null }[] }).runs[0]?.error).toBe(
       "could not read [address] for [text] at [site]",
     );
   });

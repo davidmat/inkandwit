@@ -6,10 +6,18 @@
  */
 import type { AiCatalogueModel } from "./admin";
 
+/** How long a bench session lasts, and how long the API knows the opening it began with. */
+export const BENCH_SESSION_TTL_MS = 12 * 3_600_000;
+
 /** The admin a sign-in ticket was made for. */
 export interface BenchUser {
   userId: string;
   name: string;
+}
+
+/** What a redeemed ticket gives: the admin, and the opening `isAdmin` is asked about after. */
+export interface BenchOpened extends BenchUser {
+  opening: string;
 }
 
 /**
@@ -32,9 +40,12 @@ export interface BenchSource {
 
 export interface BenchApi {
   /** Redeems a one-time sign-in ticket made for this state. Null when it is not valid. */
-  signIn(ticket: string, state: string): Promise<BenchUser | null>;
-  /** Whether the account is still an admin. */
-  isAdmin(userId: string): Promise<boolean>;
+  signIn(ticket: string, state: string): Promise<BenchOpened | null>;
+  /**
+   * Whether the account is still an admin, and this opening of the bench was not ended since, as
+   * it is when the admin removes a way to sign in (decision 1494).
+   */
+  isAdmin(userId: string, opening?: string): Promise<boolean>;
   configuration(): Promise<BenchConfiguration>;
   /**
    * Makes a model the workload's default: writes the same `ai_settings` row the portal writes

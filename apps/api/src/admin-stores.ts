@@ -4,6 +4,7 @@
  */
 import {
   MOVE_FAILURES,
+  MOVE_STUCK_MS,
   MOVES_ASKED,
   MOVES_AT_ONCE,
   type MoveFailure,
@@ -24,17 +25,27 @@ export const PLACE_SQL = `CASE WHEN u.store = 'shared' AND EXISTS
   (SELECT 1 FROM store_moves m WHERE m.user_id = u.id AND m.ended_at IS NULL)
   THEN 'moving' ELSE u.store END`;
 
-export async function portalStores(db: D1Database, admin: string): Promise<PortalStores> {
+export async function portalStores(
+  db: D1Database,
+  admin: string,
+  at = now(),
+): Promise<PortalStores> {
   const [places, open, failed, mine] = await db.batch<{
     store: Place;
     reason: MoveFailure;
     n: number;
+    stuck: number;
   }>([
     db.prepare(
       `SELECT ${PLACE_SQL} AS store, COUNT(*) AS n FROM users u WHERE u.removal_at IS NULL
        GROUP BY 1`,
     ),
-    db.prepare("SELECT COUNT(*) AS n FROM store_moves WHERE ended_at IS NULL"),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE asked_at < ?) AS stuck FROM store_moves
+         WHERE ended_at IS NULL`,
+      )
+      .bind(at - MOVE_STUCK_MS),
     db.prepare(
       `SELECT m.reason, COUNT(*) AS n FROM store_moves m JOIN users u ON u.id = m.user_id
        WHERE m.state = 'failed' AND u.store <> 'own' AND u.removal_at IS NULL
@@ -47,6 +58,7 @@ export async function portalStores(db: D1Database, admin: string): Promise<Porta
   return {
     places: counted,
     open: open?.results[0]?.n ?? 0,
+    stuck: open?.results[0]?.stuck ?? 0,
     failed: MOVE_FAILURES.flatMap((reason) => {
       const libraries = failed?.results.find((row) => row.reason === reason)?.n ?? 0;
       return libraries ? [{ reason, libraries }] : [];

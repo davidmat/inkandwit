@@ -1,0 +1,150 @@
+/*
+ * The docs site in the Riso system (decision 1485): VitePress's own variables, set from
+ * docs/design/riso-tokens.json. Change a value there first; scripts/tokens.test.ts holds this copy
+ * to it. Neutral grounds, one blue for what can be pressed, pink only for the chosen words.
+ */
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource/spectral/400.css";
+@import "@fontsource/spectral/400-italic.css";
+@import "@fontsource/spectral/600.css";
+
+:root {
+  --paper: #fafafa;
+  --paper-raised: #ffffff;
+  --tint: #efefef;
+  --ink: #141414;
+  --ink-reading: #1f1f1f;
+  --ink-muted: #6b6b6b;
+  --action: #2f5ae0;
+  --on-action: #ffffff;
+  --link: #2449c9;
+  --hairline: #e2e2e2;
+  --mark: #ffc4de;
+  --mark-ink: #141414;
+  --focus: #d6337a;
+}
+
+/* VitePress has its own switch for the theme, which sets this class. */
+.dark {
+  --paper: #121212;
+  --paper-raised: #1c1c1c;
+  --tint: #262626;
+  --ink: #f2f2f2;
+  --ink-reading: #e4e4e4;
+  --ink-muted: #a6a6a6;
+  --action: #5b8dff;
+  --on-action: #141414;
+  --link: #8fb8ff;
+  --hairline: #2e2e2e;
+  --mark: #7a2450;
+  --mark-ink: #ffffff;
+  --focus: #ff9cc8;
+}
+
+:root,
+.dark {
+  --vp-font-family-base:
+    "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --vp-c-bg: var(--paper);
+  --vp-c-bg-alt: var(--paper);
+  --vp-c-bg-elv: var(--paper-raised);
+  --vp-c-bg-soft: var(--tint);
+  --vp-c-text-1: var(--ink);
+  --vp-c-text-2: var(--ink-muted);
+  --vp-c-text-3: var(--ink-muted);
+  --vp-c-divider: var(--hairline);
+  --vp-c-border: var(--hairline);
+  --vp-c-gutter: var(--hairline);
+  --vp-c-brand-1: var(--link);
+  --vp-c-brand-2: var(--link);
+  --vp-c-brand-3: var(--action);
+  --vp-c-brand-soft: var(--tint);
+  --vp-c-default-soft: var(--tint);
+  --vp-button-brand-bg: var(--action);
+  --vp-button-brand-text: var(--on-action);
+  --vp-sidebar-bg-color: var(--paper);
+  --vp-nav-bg-color: var(--paper);
+  --vp-local-nav-bg-color: var(--paper);
+  --vp-code-color: var(--ink);
+  --vp-code-bg: var(--tint);
+  --vp-code-block-bg: var(--tint);
+  --vp-local-search-highlight-bg: var(--mark);
+  --vp-local-search-highlight-text: var(--mark-ink);
+}
+
+::selection {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.VPNavBarTitle .logo {
+  height: 20px;
+}
+
+.VPNavBarTitle .title {
+  font-weight: 500;
+}
+
+/* A row that an address names, such as #d1254, stops under the bar, and its number is marked. */
+.vp-doc tr[id] {
+  scroll-margin-top: calc(var(--vp-nav-height) + 64px);
+}
+
+.vp-doc tr.named td:first-child {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* Text for reading is Spectral; tables, lists of links and everything else stay in the display face. */
+.vp-doc > div > p,
+.vp-doc > div > ul,
+.vp-doc > div > ol {
+  color: var(--ink-reading);
+  font-family: Spectral, Georgia, serif;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.vp-doc tr,
+.vp-doc tr:nth-child(2n) {
+  background: none;
+}
+
+.vp-doc th {
+  background: none;
+}
+
+.vp-doc td {
+  vertical-align: top;
+}
+
+.ways {
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px 24px;
+  margin-top: 32px;
+  padding-top: 20px;
+}
+
+.ways a {
+  padding-block: 4px;
+}
+
+.ways a:hover {
+  color: var(--link);
+}

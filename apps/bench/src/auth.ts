@@ -5,7 +5,7 @@
  * ticket through `BenchService.signIn` and starts its own session. Every minute a page asks the
  * API again whether the user is still the admin.
  */
-import type { BenchApi, BenchUser } from "@library/schema";
+import { BENCH_SESSION_TTL_MS, type BenchApi, type BenchUser } from "@library/schema";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
@@ -19,7 +19,6 @@ export const sessionCookie = (env: Env) =>
 /** The sign-in's state cookie, with the same prefix as the session's when deployed (#280). */
 export const stateCookie = (env: Env) =>
   env.ENVIRONMENT === "local" ? "bench_state" : "__Host-bench_state";
-export const SESSION_TTL_MS = 12 * 3600_000;
 export const RECHECK_MS = 60_000;
 
 export type BenchEnv = { Bindings: Env; Variables: { user: BenchUser } };
@@ -73,16 +72,24 @@ export async function finishSignIn(c: Context<BenchEnv>): Promise<Response> {
   const token = randomToken();
   const at = Date.now();
   await c.env.DB.prepare(
-    "INSERT INTO sessions (token_hash, user_id, name, created_at, expires_at, checked_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO sessions (token_hash, user_id, name, created_at, expires_at, checked_at, opening) VALUES (?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(await sha256Hex(token), user.userId, user.name, at, at + SESSION_TTL_MS, at)
+    .bind(
+      await sha256Hex(token),
+      user.userId,
+      user.name,
+      at,
+      at + BENCH_SESSION_TTL_MS,
+      at,
+      user.opening,
+    )
     .run();
   setCookie(c, sessionCookie(c.env), token, {
     httpOnly: true,
     secure: secure(c.env),
     sameSite: "Lax",
     path: "/",
-    maxAge: SESSION_TTL_MS / 1000,
+    maxAge: BENCH_SESSION_TTL_MS / 1000,
   });
   return c.redirect("/", 302);
 }
@@ -115,16 +122,18 @@ export const requireAdmin: MiddlewareHandler<BenchEnv> = async (c, next) => {
   const hash = await sha256Hex(token);
   const at = Date.now();
   const session = await c.env.DB.prepare(
-    "SELECT user_id, name, checked_at FROM sessions WHERE token_hash = ? AND expires_at > ?",
+    "SELECT user_id, name, checked_at, opening FROM sessions WHERE token_hash = ? AND expires_at > ?",
   )
     .bind(hash, at)
-    .first<{ user_id: string; name: string; checked_at: number }>();
+    .first<{ user_id: string; name: string; checked_at: number; opening: string | null }>();
   if (!session) return toSignIn();
   if (at - session.checked_at > RECHECK_MS) {
-    if (!(await library(c.env).isAdmin(session.user_id))) {
-      await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.user_id).run();
+    if (!(await library(c.env).isAdmin(session.user_id, session.opening ?? undefined))) {
+      // An opening that was ended, or an account that is no admin's any more: this session goes,
+      // and signing in again tells the two apart.
+      await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
       deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
-      return c.text("Only the Library's admin can open the bench.", 403);
+      return toSignIn();
     }
     await c.env.DB.prepare("UPDATE sessions SET checked_at = ? WHERE token_hash = ?")
       .bind(at, hash)
