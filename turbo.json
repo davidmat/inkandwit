@@ -127,7 +127,8 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift"]
     },
     "@library/scripts#conformance": {
-      "dependsOn": ["@library/api#build", "@library/mcp#build"]
+      "dependsOn": ["@library/api#build", "@library/mcp#build"],
+      "cache": false
     },
     "@library/scripts#typecheck": {
       "dependsOn": ["^build"],
