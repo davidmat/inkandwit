@@ -25,6 +25,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The store's key belongs to the environment that only main can use (decision 1534).
+    environment: production
     concurrency:
       group: chrome-web-store
       cancel-in-progress: false

@@ -1,0 +1,87 @@
+/** The demo API's answers for the subscriptions and their entries. */
+
+import type { FeedsApi } from "../../src/api/feeds.ts";
+import { ApiError } from "../../src/api.ts";
+import { NOT_THERE } from "../../src/failures.ts";
+import * as F from "../fixtures.ts";
+import { data, fail, never, ok, state } from "../state.ts";
+
+export const feedsDemo: FeedsApi = {
+  connectors: () => ok({ connectors: F.CONNECTORS }),
+  sources: () => data({ sources: F.SOURCES }, { sources: [] }),
+  subscribe: () => fail(),
+  // A site with a feed of posts, one of links that is followed already, and one of comments.
+  discoverSources: (_kind, settings) =>
+    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+  // A site with no feed, and the one made of its page.
+  makeSource: () => ok(F.MADE),
+  unsubscribe: () => ok(undefined),
+  checkSource: () => ok(undefined),
+  entries: (query = {}) => {
+    const inFolder = (sourceId: string) =>
+      F.SOURCES.find((s) => s.id === sourceId)?.folder === query.folder;
+    const entries = F.ENTRIES.filter(
+      (e) =>
+        (!query.source || e.sourceId === query.source) &&
+        (!query.folder || inFolder(e.sourceId)) &&
+        (query.view === "unread"
+          ? e.readAt === null
+          : query.view === "saved"
+            ? e.state === "saved"
+            : true),
+    );
+    return data({ entries, next: null, asOf: Date.UTC(2026, 11, 9) }, { entries: [], next: null });
+  },
+  saveEntry: () => fail(),
+  entry: (id) => {
+    const found =
+      F.ENTRIES.find((e) => e.id === id) ??
+      (id === "en9" && F.ENTRIES[0]
+        ? { ...F.ENTRIES[0], id, title: "Datasette 1.0 is out", state: "expired" as const }
+        : undefined);
+    return found ? data(found, found) : Promise.reject(new ApiError(404, NOT_THERE));
+  },
+  // en9 has expired while it was open.
+  entryContent: (id, origin = "auto") =>
+    id === "en9"
+      ? Promise.reject(new ApiError(410, "this entry has expired"))
+      : state === "loading"
+        ? never()
+        : state === "error"
+          ? fail()
+          : ok(F.entryContent(id, origin)),
+  markEntryRead: (id, read) => {
+    const found = F.ENTRIES.find((e) => e.id === id) ?? F.ENTRIES[0];
+    if (!found) return fail();
+    return ok({ ...found, readAt: read ? F.NOW : null });
+  },
+  markAllRead: () => ok({ marked: 3 }),
+  updateSource: () => fail(),
+  importSources: () =>
+    ok({
+      sources: [
+        {
+          address: "https://jvns.ca/atom.xml",
+          title: "Julia Evans",
+          outcome: "added",
+          reason: null,
+          sourceId: "src9",
+        },
+        {
+          address: "https://simonwillison.net/atom/everything/",
+          title: "Simon Willison’s Weblog",
+          outcome: "subscribed",
+          reason: null,
+          sourceId: "src1",
+        },
+        {
+          address: "feed://old.example.org/rss",
+          title: "Old blog",
+          outcome: "refused",
+          reason: "Feed or site address must be a web address",
+          sourceId: null,
+        },
+      ],
+    }),
+  exportSources: () => fail(),
+};

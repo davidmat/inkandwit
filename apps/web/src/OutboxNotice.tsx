@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
+import { keptDrafts } from "./draft-words";
 import { Icon } from "./Icon";
 import { Dialog } from "./Layout";
 import {
@@ -104,10 +105,11 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
   );
 }
 
-/** How many changes wait to be sent. */
+/** How many changes wait to be sent, the words of each draft among them (decision 1540). */
 export function useWaitingCount(api: Api, user: string | null): number {
   return useOutboxValue(
-    async () => (api.outbox && user ? (await waiting(user)).length : 0),
+    async () =>
+      user ? (api.outbox ? (await waiting(user)).length : 0) + keptDrafts(user).length : 0,
     0,
     user,
   );

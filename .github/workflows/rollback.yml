@@ -1,14 +1,13 @@
 name: Roll back
 
-# Puts the web app, the MCP Worker, the API and the landing page of one environment back on the version each ran
-# before its latest deploy, with `wrangler rollback`. Run it by hand from the Actions tab when a
-# deploy went out broken; then fix forward with a pull request, whose merge deploys as usual.
+# Puts every Worker of one environment on one commit (decision 1532; docs/operations.md, "When a
+# deploy goes wrong"). Run it by hand from the Actions tab when a deploy went out broken. Left empty,
+# the commit is the one that was live before; pressing it again changes nothing. A rollback of
+# production opens an issue that holds every deploy until the fix is merged.
 #
 # D1 migrations are not undone, so a rollback is safe only while migrations only add columns and
-# tables. Run it twice to go back two deploys.
-#
-# A rollback past the deploy that moved the database to Western Europe (decision 410) puts the API
-# back on the old database, which stopped receiving writes at the move: fix forward instead.
+# tables. Never go back past the move of the database on 09/12/2026 (decision 410): the API would
+# ask for the old one.
 on:
   workflow_dispatch:
     inputs:
@@ -17,18 +16,23 @@ on:
         type: choice
         options: [production, staging]
         default: production
+      commit:
+        description: The commit of main to go back to (empty for the one that was live before)
+        type: string
       reason:
-        description: Why (recorded on each Worker's deployment)
+        description: Why (recorded on each Worker's deployment, and public)
         type: string
         required: true
 
-# The job token reads the repository and nothing else (#253).
 permissions:
   contents: read
+  actions: write # which commits went live before, and to stop a deploy that is under way
+  issues: write # the issue that holds the deploys
 
 concurrency:
-  # Never at the same time as a deploy.
-  group: deploy
+  # Not in the group of the deploys, where the next merge would take the place of a rollback that
+  # waits. The script sees to it that no deploy is under way.
+  group: rollback-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
@@ -36,73 +40,23 @@ jobs:
     name: Roll back ${{ inputs.environment }}
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: ${{ inputs.environment }}
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      ENVIRONMENT: ${{ inputs.environment }}
-      REASON: ${{ inputs.reason }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # a commit that is typed has to be one of main's
       - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The admin portal goes back first, before the API whose AdminService it calls (decision
-      # 762), and on its own: until its second deploy it has no earlier version, and that refusal
-      # must not stop the others going back.
-      - name: Roll back the admin portal
-        continue-on-error: true
-        run: |
-          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-            --name "library-admin-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-      # By name, from an empty directory, so no Wrangler config (and no database ID) is needed.
-      # The MCP Worker and the bench go back before the API, whose AssistantService and
-      # BenchService they call (decision 183, #279).
-      - name: Roll back the web app, the MCP Worker, the bench and the API
-        run: |
-          for worker in web mcp bench api; do
-            node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-              --name "library-$worker-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-          done
-      # The feeds Worker goes back after the API that calls it (decision 1012), and on its own for
-      # the same reason as the portal.
-      - name: Roll back the feeds Worker
-        continue-on-error: true
-        run: |
-          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-            --name "library-feeds-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-      # So does the shared work Worker (decision 999).
-      - name: Roll back the shared work Worker
-        continue-on-error: true
-        run: |
-          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-            --name "library-shared-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-      # The keeper goes back after the API that calls it (decision 1079).
-      - name: Roll back the keeper
-        continue-on-error: true
-        run: |
-          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-            --name "library-keeper-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-      # The landing page depends on nothing, so it goes last and on its own: until its second
-      # deploy it has no earlier version, and that refusal must not turn the run red. Any failure
-      # still shows as a failed step, and the next step prints the commit the page serves.
-      - name: Roll back the landing page
-        continue-on-error: true
-        run: |
-          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
-            --name "library-site-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
-      - name: Show what each Worker reports now
-        run: |
-          case "$ENVIRONMENT" in
-            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; admin=https://admin.inkandwit.app; feeds=https://feeds.inkandwit.app; keeper=https://keeper.inkandwit.app; site=https://inkandwit.app ;;
-            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; admin=https://admin.stage.inkandwit.app; feeds=https://feeds.stage.inkandwit.app; keeper=https://keeper.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
-          esac
-          for url in "$api/health" "$mcp/health" "$bench/health" "$admin/health" "$feeds/health" "$keeper/health"; do
-            echo "$url: $(curl -fsS --retry 5 --retry-delay 5 "$url")" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-          commit=$(curl -fsS --retry 5 --retry-delay 5 "$site" | grep -o 'name="library-commit" content="[^"]*"' | cut -d'"' -f4)
-          echo "$site: landing page at commit $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Put every Worker on the commit
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          REASON: ${{ inputs.reason }}
+        run: node scripts/rollback.ts ${{ inputs.environment }} "$COMMIT"
