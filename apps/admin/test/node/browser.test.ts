@@ -196,6 +196,7 @@ describe("the portal in a browser", () => {
         "/data-requests",
         "/models",
         "/jobs",
+        "/jobs/periodicals",
         "/stores",
         "/app-review",
         "/sign-up",

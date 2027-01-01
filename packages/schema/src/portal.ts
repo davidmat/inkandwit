@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
-import type { JobRun, JobState } from "./jobs";
+import type { JobRun, JobRuns, JobState } from "./jobs";
 import type { KeeperHealth } from "./keeper";
 import type { DataRequest } from "./library";
 import type { SharedFigures } from "./shared-work";
@@ -813,8 +813,14 @@ export interface AdminApi {
   /** Closes it and removes its demo account. */
   closeReview(token: string): Promise<Answer<{ ok: true } | Failed>>;
 
-  /** Every background job with its latest run. Error texts carry no address or site name. */
+  /** Every background job with its latest runs. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
+  /** One job's runs of the last fourteen days, newest first, 100 a page; or its failures alone. */
+  jobRuns(
+    token: string,
+    job: string,
+    options?: { failed?: boolean; before?: string },
+  ): Promise<Answer<JobRuns | Failed>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
 
   /** Where the libraries live and how the moves into stores go: counts, and nothing of a library. */
@@ -939,6 +945,7 @@ export const ADMIN_API_METHODS = [
   "openReview",
   "closeReview",
   "jobs",
+  "jobRuns",
   "runJob",
   "stores",
   "askMoves",

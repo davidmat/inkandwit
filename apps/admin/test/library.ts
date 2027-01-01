@@ -16,6 +16,7 @@ import type {
   FeedRecipe,
   Invite,
   InviteRequest,
+  JobRun,
   JobState,
   KeeperHealth,
   ManagedFeedDetail,
@@ -40,6 +41,7 @@ import type {
   PortalStores,
   PortalWays,
   RefusalKind,
+  RunMark,
 } from "@library/schema";
 import {
   AppOldestInput,
@@ -47,6 +49,7 @@ import {
   MOVES_AT_ONCE,
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
+  RECENT_RUNS,
   REMOVAL_GRACE_DAYS,
   SignUpSettings,
 } from "@library/schema";
@@ -57,6 +60,34 @@ const REFUSED = { refused: true } as const;
 const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
 const NO_FEED = no("missing", "There is no such feed, or no longer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
+
+/**
+ * The feed checks' runs, newest first: some that failed, one an admin asked for, one that was cut
+ * off, and some that took long.
+ */
+const FEED_RUNS: JobRun[] = Array.from({ length: 32 }, (_, i) => {
+  const began = T0 - i * 15 * 60_000;
+  const failed = i === 0 || i === 6 || i === 24;
+  const ms = [2000, 41_000, 38_000, 900][i] ?? 1200 + ((i * 700) % 5000);
+  return {
+    id: `run-${i === 0 ? 1 : `feeds-${i}`}`,
+    job: "periodicals",
+    trigger: i === 3 ? "admin" : "cron",
+    by: i === 3 ? "Owner" : null,
+    status: failed ? "failed" : "ok",
+    result: failed ? (i === 24 ? { queued: 4 } : null) : { queued: i % 4, expired: 0 },
+    error: failed ? (i === 6 ? "it did not finish" : "could not read [address]") : null,
+    queuedAt: began,
+    startedAt: began,
+    finishedAt: i === 6 ? null : began + ms,
+  };
+});
+const marksOf = (runs: JobRun[]): RunMark[] =>
+  runs.slice(0, RECENT_RUNS).map((run) => ({
+    at: run.queuedAt,
+    status: run.status === "failed" ? "failed" : "ok",
+    ms: run.startedAt !== null && run.finishedAt !== null ? run.finishedAt - run.startedAt : null,
+  }));
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
   kind: "chat",
@@ -368,6 +399,7 @@ export class Library implements AdminApi {
   jobList: JobState[] = [
     {
       job: "periodicals",
+      recent: marksOf(FEED_RUNS),
       last: {
         id: "run-1",
         job: "periodicals",
@@ -384,6 +416,7 @@ export class Library implements AdminApi {
     },
     {
       job: "bulletin",
+      recent: [{ at: T0, status: "ok", ms: 500 }],
       last: {
         id: "run-2",
         job: "bulletin",
@@ -1081,6 +1114,18 @@ export class Library implements AdminApi {
   }
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async jobRuns(token: string, job: string, options: { failed?: boolean; before?: string } = {}) {
+    return this.#call(token, "jobRuns", [job, options], () => {
+      const state = this.jobList.find((j) => j.job === job);
+      if (!state) return no("missing", "no such job");
+      const all = (job === "periodicals" ? FEED_RUNS : [state.last]).filter((run) => run !== null);
+      const runs = all.filter((run) => !options.failed || run.status === "failed");
+      const from = options.before ? runs.findIndex((run) => run.id === options.before) + 1 : 0;
+      const shown = runs.slice(from, from + 20);
+      const last = from + 20 < runs.length ? shown.at(-1) : undefined;
+      return { job: state.job, runs: shown, next: last?.id ?? null };
+    });
   }
   async stores(token: string) {
     return this.#call(token, "stores", [], () => structuredClone(this.storeState));

@@ -11,7 +11,9 @@ import {
   JOB_NAMES,
   type JobName,
   type JobRun,
+  type JobRuns,
   type JobState,
+  RECENT_RUNS,
   RUN_LOST_AFTER_MS,
 } from "@library/schema";
 import { runRemovals } from "./account-removal";
@@ -430,24 +432,64 @@ async function runById(db: D1Database, id: string): Promise<JobRun | null> {
   return row ? toRun(row, now()) : null;
 }
 
-/** Each job's latest finished run and its unfinished admin run, in the cron trigger's order. */
+/** Every step with its latest finished runs, and the admin's run that is under way. */
 export async function jobStates(db: D1Database): Promise<JobState[]> {
   const at = now();
   const { results } = await db
     .prepare(
       `${RUN_SELECT} WHERE r.id IN (
-         SELECT (SELECT id FROM job_runs WHERE job = j.job AND NOT ${live("?1")}
-                 ORDER BY queued_at DESC LIMIT 1) FROM (SELECT DISTINCT job FROM job_runs) j
+         SELECT d.id FROM json_each(?2) j CROSS JOIN job_runs d ON d.id IN (
+           SELECT id FROM job_runs WHERE job = j.value AND NOT ${live("?1")}
+           ORDER BY queued_at DESC LIMIT ?3)
          UNION
-         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live("?1")})`,
+         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live("?1")})
+       ORDER BY r.queued_at DESC`,
     )
-    .bind(at - RUN_LOST_AFTER_MS)
+    .bind(at - RUN_LOST_AFTER_MS, JSON.stringify(JOB_NAMES), RECENT_RUNS)
     .all<RunRow>();
   const runs = results.map((row) => toRun(row, at));
-  return JOB_NAMES.map((job) => ({
-    job,
-    last: runs.find((r) => r.job === job && (r.status === "ok" || r.status === "failed")) ?? null,
-    active:
-      runs.find((r) => r.job === job && (r.status === "queued" || r.status === "running")) ?? null,
-  }));
+  return JOB_NAMES.map((job) => {
+    const own = runs.filter((r) => r.job === job);
+    const finished = own.filter((r) => r.status === "ok" || r.status === "failed");
+    return {
+      job,
+      last: finished[0] ?? null,
+      active: own.find((r) => r.status === "queued" || r.status === "running") ?? null,
+      recent: finished.map((r) => ({
+        at: r.queuedAt,
+        status: r.status === "ok" ? "ok" : "failed",
+        ms: r.startedAt !== null && r.finishedAt !== null ? r.finishedAt - r.startedAt : null,
+      })),
+    };
+  });
+}
+
+/** Runs on a page of one job's. */
+const RUNS_A_PAGE = 100;
+
+/** One job's runs, newest first, and no other job's rows (#764). */
+export async function jobRuns(
+  db: D1Database,
+  job: JobName,
+  { failed = false, before }: { failed?: boolean; before?: string | undefined } = {},
+): Promise<JobRuns> {
+  const at = now();
+  const from = before?.match(/^(\d{1,15})\.(.{1,64})$/);
+  const { results } = await db
+    .prepare(
+      `${RUN_SELECT} WHERE r.job = ?1 AND r.queued_at <= ?2
+         AND (r.queued_at < ?2 OR r.id < ?3)
+         ${failed ? `AND (r.status = 'failed' OR (r.status <> 'ok' AND NOT ${live("?4")}))` : ""}
+       ORDER BY r.queued_at DESC, r.id DESC LIMIT ${RUNS_A_PAGE + 1}`,
+    )
+    .bind(
+      job,
+      from ? Number(from[1]) : Number.MAX_SAFE_INTEGER,
+      from?.[2] ?? "",
+      ...(failed ? [at - RUN_LOST_AFTER_MS] : []),
+    )
+    .all<RunRow>();
+  const runs = results.slice(0, RUNS_A_PAGE).map((row) => toRun(row, at));
+  const last = results.length > RUNS_A_PAGE ? runs.at(-1) : undefined;
+  return { job, runs, next: last ? `${last.queuedAt}.${last.id}` : null };
 }

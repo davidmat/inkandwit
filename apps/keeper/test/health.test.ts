@@ -116,6 +116,39 @@ describe("counting errors", () => {
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
   });
 
+  it("counts a member's store that fails, and alerts when it goes on or the store gave up (#837)", async () => {
+    const MINUTE = HOUR / 60;
+    const look = (at: number, event: object) =>
+      run({
+        eventTimestamp: at,
+        event: { scheduledTime: new Date(at) },
+        logs: [{ level: "error", message: [event], errorInfo: [] }],
+      } as unknown as Partial<TraceItem>);
+    const failed = (at: number, part: string) =>
+      look(at, { message: SECRET, "event.name": "store.failed", part });
+    const count = (...items: TraceItem[]) => countFaults(env.KEEPER, faultsIn(items, now));
+    // Many stores at one moment, which all went well at the next look. A part is a name of ours.
+    await count(
+      ...Array.from({ length: 40 }, () => failed(now - 90 * MINUTE, "schedule")),
+      failed(now - 90 * MINUTE, SECRET),
+    );
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, count FROM faults",
+    ).all();
+    expect(results).toEqual([
+      { worker: "api", place: "store schedule", kind: "failed", count: 40 },
+    ]);
+    expect(await troubles(env, now)).toEqual([]);
+    await count(failed(now - 60 * MINUTE, "schedule"), failed(now - 30 * MINUTE, "retention"));
+    expect(await troubles(env, now)).toEqual([{ what: "stores" }]);
+    expect(await troubles(env, now + 22 * HOUR)).toEqual([{ what: "stores" }]);
+    expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+
+    await env.KEEPER.prepare("DELETE FROM faults").run();
+    await count(look(now, { "event.name": "store.asleep" }));
+    expect(await troubles(env, now)).toEqual([{ what: "stores" }]);
+  });
+
   it("counts what went wrong in the iPhone app with its version, and alerts nobody for it", async () => {
     const fault = { kind: "crash", place: "app", frame: "InkAndWit+0x1a2b", version: "1.0" };
     const line = (event: object) => ({ level: "error", message: [event], errorInfo: [] });

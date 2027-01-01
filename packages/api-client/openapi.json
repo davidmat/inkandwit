@@ -6367,12 +6367,19 @@
                 "type": "null"
               }
             ]
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunMark"
+            }
           }
         },
         "required": [
           "job",
           "last",
-          "active"
+          "active",
+          "recent"
         ],
         "additionalProperties": false
       },
@@ -9070,6 +9077,33 @@
         "required": [
           "username",
           "password"
+        ],
+        "additionalProperties": false
+      },
+      "RunMark": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed"
+            ]
+          },
+          "ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "status",
+          "ms"
         ],
         "additionalProperties": false
       },

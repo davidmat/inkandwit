@@ -72,6 +72,10 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
     title: "Saves failed through a fault of ours",
     body: `At least one save failed for good in the last ${KEEPER_LATE.saves} hours, and not because of its page. The portal's Health page says at which stage; the API's log has the reason for seven days.`,
   },
+  stores: {
+    title: "Members' stores fail at their own work",
+    body: `In the last ${KEEPER_LATE.stores} hours the scheduled work of members' stores failed again and again, or one of them stopped trying. Feeds, the Librarian and the housekeeping of those libraries stand still. The portal's Health page says at which part; the API's log has the reason for seven days.`,
+  },
   errors: {
     title: "Many errors at once",
     body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour, in the last ${KEEPER_LATE.errorsFor} hours. The portal's Health page says where they come from.`,

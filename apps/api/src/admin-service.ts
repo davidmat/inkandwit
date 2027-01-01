@@ -29,6 +29,7 @@ import type {
   InviteList,
   InviteRequests,
   JobRun,
+  JobRuns,
   JobState,
   KeeperHealth,
   ManagedFeed,
@@ -88,7 +89,7 @@ import {
   runFeed,
   setFeedPaused,
 } from "./admin-feeds";
-import { portalJobs, runJobNow } from "./admin-jobs";
+import { portalJobRuns, portalJobs, runJobNow } from "./admin-jobs";
 import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
@@ -687,6 +688,19 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async jobs(token: string): Promise<Answer<JobState[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return portalJobs(this.env.DB);
+  }
+
+  async jobRuns(
+    token: string,
+    job: string,
+    options: { failed?: boolean; before?: string } = {},
+  ): Promise<Answer<JobRuns | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const page = await portalJobRuns(this.env.DB, String(job), {
+      failed: options?.failed === true,
+      before: typeof options?.before === "string" ? options.before : undefined,
+    });
+    return "error" in page ? failed(page) : page;
   }
 
   async runJob(

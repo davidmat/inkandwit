@@ -334,6 +334,20 @@ tfoot td {
     grid-template-columns: 1fr;
   }
 }
+/* A job's latest runs: a bar as high as the run was long, a cross for one that failed. */
+.marks {
+  display: inline-block;
+  vertical-align: bottom;
+}
+.mark {
+  fill: var(--ink-line);
+}
+.mark-failed {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
 /* A tile's line is stretched to the tile, and its strokes keep their width. */
 .spark {
   display: block;

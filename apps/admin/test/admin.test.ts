@@ -484,6 +484,7 @@ describe("what every answer carries", () => {
       "/reports/rep-2",
       "/data-requests",
       "/jobs",
+      "/jobs/periodicals",
       "/stores",
       "/app-review",
       "/sign-up",
