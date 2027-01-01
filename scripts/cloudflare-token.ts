@@ -8,7 +8,9 @@
  * `node scripts/cloudflare-token.ts links` prints the two links that open Cloudflare's form with the
  * name and the permissions filled in.
  *
- * Usage: node scripts/cloudflare-token.ts <look <where>|compare|links>
+ * `left` names the other secrets the repository still has and should not.
+ *
+ * Usage: node scripts/cloudflare-token.ts <look <where>|left|compare|links>
  */
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -112,6 +114,32 @@ export function compare({ repository, staging, production }: Marks): string[] {
   return todo;
 }
 
+/**
+ * The secrets a deploy, a store or a run by hand uses, which belong to a GitHub environment: a
+ * secret of the repository is given to a workflow on any branch (decision 1534).
+ */
+export const OF_AN_ENVIRONMENT = [
+  "X_API_BEARER_TOKEN",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "APPLE_PUSH_KEY",
+  "APPLE_PUSH_KEY_ID",
+  "APPLE_TEAM_ID",
+  "APP_STORE_KEY",
+  "APP_STORE_KEY_ID",
+  "APP_STORE_ISSUER_ID",
+  "CHROME_WEB_STORE_SERVICE_ACCOUNT",
+  "STAGING_PASSKEY",
+  "RESTORE_MEMBER",
+  "INVITE_ACCOUNT",
+] as const;
+
+/** What is still to move, of the names the repository has; the workflow gives names and no secret. */
+export function left(names: string): string[] {
+  const had = new Set(names.split(/\s+/));
+  return OF_AN_ENVIRONMENT.filter((name) => had.has(name));
+}
+
 async function main() {
   const [what, where = ""] = process.argv.slice(2);
   const { env } = process;
@@ -137,6 +165,15 @@ async function main() {
       `${where}: the token works, its mark is ${mark}${missing.length ? `, and it lacks ${missing.join(", ")}` : ""}`,
     );
     if (missing.length && where !== "repository") process.exitCode = 1;
+  } else if (what === "left") {
+    const still = left(env.LEFT ?? "");
+    if (!still.length) say("The repository has no other secret that belongs to an environment.");
+    else {
+      say(
+        `Still to do: move to an environment, and delete from the repository: ${still.join(", ")}.`,
+      );
+      process.exitCode = 1;
+    }
   } else if (what === "compare") {
     const todo = compare({
       repository: env.REPOSITORY_MARK ?? "",
@@ -147,7 +184,7 @@ async function main() {
     for (const line of todo) say(`Still to do: ${line}.`);
     if (todo.length) process.exitCode = 1;
   } else {
-    throw new Error("Usage: node scripts/cloudflare-token.ts <look <where>|compare|links>");
+    throw new Error("Usage: node scripts/cloudflare-token.ts <look <where>|left|compare|links>");
   }
 }
 
