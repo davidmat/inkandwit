@@ -112,6 +112,27 @@ describe("what a hand chose for an item (decision 1840)", () => {
     expect((await filed(cookie, id)).tags).toEqual(["printing", "queues"]);
   });
 
+  it("holds to the owner's Undo of what the Librarian added or took off", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saveAndProcess(cookie, "https://example.com/undone", PAGE);
+    const before = await filed(cookie, id);
+    const undone = async (add: string[], remove: string[]) => {
+      const done = await librarian(userId).setGroups("tag", id, add, remove, "It fits.");
+      if (!("activityId" in done)) throw new Error(JSON.stringify(done));
+      const res = await call(`/activity/${done.activityId}/undo`, { method: "POST", cookie });
+      expect(res.status).toBe(200);
+    };
+    await undone(["printing"], []);
+    await undone([], ["snapshots"]);
+    expect(await filed(cookie, id)).toEqual(before);
+
+    // The model now wants the tag the owner sent away, and not the one they kept.
+    gateway.renditions = { ...gateway.renditions, tags: ["printing", "saving"] };
+    await call(`/items/${id}/enrich`, { method: "POST", cookie });
+    await drainQueue();
+    expect((await filed(cookie, id)).tags).toEqual(["saving", "snapshots"]);
+  });
+
   it("finds a tag however it is written, and keeps a new one in one form", async () => {
     const { id: userId, cookie } = await createUser();
     const id = await saveAndProcess(cookie, "https://example.com/ml", PAGE);
