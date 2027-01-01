@@ -8,7 +8,8 @@ on:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - apps/apple/**
-      - apps/web/screens/fixtures.ts
+      - apps/web/screens/**/fixtures.ts
+      - apps/web/screens/make.ts
       - docs/design/riso-tokens.json
       - packages/api-client/openapi.json
       - packages/extractor/src/serialise.ts

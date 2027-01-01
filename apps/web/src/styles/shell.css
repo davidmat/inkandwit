@@ -1,0 +1,672 @@
+/*
+ * The app around its pages (Shell.tsx): the sidebar, a phone's bars, the page's column and the
+ * change from one screen to the next.
+ */
+
+/* App shell (Shell.tsx): the sidebar on desktop; on phones a top bar, a tab bar and the
+   sidebar as a sheet behind "More". */
+.app {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.topbar,
+.tabbar,
+.scrim,
+.sidebar-head .drawer-close {
+  display: none;
+}
+
+.sidebar {
+  background: var(--paper);
+  border-right: 1px solid var(--hairline);
+  box-sizing: border-box;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 22px 14px 16px;
+  position: sticky;
+  top: 0;
+}
+
+.sidebar-head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.wordmark {
+  color: var(--ink);
+  display: block;
+  height: 28px;
+  text-decoration: none;
+}
+
+.sidebar-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.sidebar .save-button .nav-label {
+  flex: none;
+}
+
+.sidebar .save-button {
+  align-items: center;
+  background: var(--pink);
+  border-color: var(--pink);
+  color: var(--on-pink);
+  display: flex;
+  flex: 1;
+  font-weight: 800;
+  gap: 6px;
+  justify-content: center;
+}
+
+.icon-button {
+  align-items: center;
+  background: transparent;
+  border: 2px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  box-sizing: border-box;
+  color: inherit;
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  width: 40px;
+}
+
+.icon-button:hover {
+  background: var(--tint);
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar .count {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.sidebar .nav[aria-current="page"] .count {
+  color: var(--on-nav-active);
+}
+
+.sidebar .nav {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  color: var(--ink);
+  display: flex;
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 600;
+  gap: 10px;
+  margin: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.sidebar .nav.sub {
+  font-size: var(--text-label);
+  min-height: 30px;
+  padding-left: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar .nav.quiet {
+  color: var(--ink-muted);
+}
+
+.sidebar .nav:hover {
+  background: var(--tint);
+}
+
+.sidebar .nav[aria-current="page"],
+.sidebar .icon-button[aria-current="page"] {
+  background: var(--nav-active);
+  border-color: var(--nav-active);
+  color: var(--on-nav-active);
+}
+
+/* The Librarian's places sit under its name (decision 850): a section, so the place under it is
+   the one marked, and the name stays as it is. */
+.nav-parent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account {
+  border-top: 1px solid var(--hairline);
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+/* Open, the menu and its button are one surface, one step of grey: the menu pops out of
+   the button. */
+.account-panel {
+  border-radius: 22px;
+}
+
+.account-panel[data-open="true"] {
+  background: var(--tint);
+}
+
+.account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 2px;
+}
+
+.account-panel[data-open="true"] .account-button svg {
+  transform: rotate(180deg);
+}
+
+.account-button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ink);
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 8px;
+  width: 100%;
+}
+
+.account-button:hover {
+  background: var(--tint);
+}
+
+.account-panel[data-open="true"] .account-button:hover {
+  background: transparent;
+}
+
+.account-name {
+  flex: 1;
+  font-weight: 600;
+  text-align: left;
+}
+
+.avatar {
+  align-items: center;
+  background: var(--pink);
+  border-radius: var(--radius-pill);
+  color: var(--on-pink);
+  display: inline-flex;
+  font-weight: 800;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+/*
+ * One left edge (#362, decision 795): every page starts where a page of 1180 pixels in the middle
+ * of the room would, and pages differ only in how far they reach to the right. Two widths: one
+ * to read at, and the wide one for a page with a second column. Three pages keep the middle:
+ * the reader while its details are closed, Feeds, whose panes run from edge to edge, and
+ * the signed-out card, which has no shell.
+ */
+.content {
+  --page-wide: 1180px;
+  --page-reading: 760px;
+  min-width: 0;
+  padding: 36px clamp(16px, 5vw, 56px) 96px;
+}
+
+.content > * {
+  margin-left: max(0px, calc((100% - var(--page-wide)) / 2));
+  margin-right: auto;
+  max-width: var(--page-reading);
+}
+
+@media (max-width: 800px) {
+  .app {
+    display: block;
+  }
+
+  /* On a phone the tab bar holds the four sections, so More's drawer holds the rest (decision 850). */
+  .sidebar .nav-section.sections {
+    display: none;
+  }
+
+  .topbar {
+    align-items: center;
+    background: var(--paper);
+    border-bottom: 1px solid var(--hairline);
+    color: var(--ink);
+    display: flex;
+    gap: 8px;
+    height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+    position: sticky;
+    top: 0;
+    z-index: var(--z-top-bar);
+  }
+
+  .topbar .wordmark {
+    flex: 1;
+    height: 22px;
+  }
+
+  .topbar .wordmark .wordmark-drawing {
+    display: inline-block;
+  }
+
+  .topbar .icon-button {
+    height: 36px;
+    width: 36px;
+  }
+
+  .topbar .save-button {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--on-pink);
+  }
+
+  /* More's panel is a sheet that rises from the tab bar, where More is (#391, decision 904): it
+     slid in from the left, across the screen from the button that opened it. It is as tall as
+     what it holds, and scrolls under the top bar's height on a short screen. */
+  .sidebar {
+    border-radius: 20px 20px 0 0;
+    bottom: 0;
+    gap: 6px;
+    height: auto;
+    left: 0;
+    max-height: calc(100dvh - 56px - var(--safe-top));
+    position: fixed;
+    right: 0;
+    top: auto;
+    transform: translateY(105%);
+    /* Hidden once it has slid away, so nothing in it can be reached by Tab or read (#276). */
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+    visibility: hidden;
+    z-index: var(--z-sheet);
+  }
+
+  .app[data-drawer="open"] .sidebar {
+    transform: none;
+    transition: transform 0.2s ease;
+    visibility: visible;
+  }
+
+  .sidebar {
+    padding: 14px calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom))
+      calc(14px + var(--safe-left));
+    scroll-padding-bottom: calc(16px + var(--safe-bottom));
+  }
+
+  /* The top bar behind the sheet has the name, Add and Search: the sheet holds what it lacks, and
+     its Close stands at the end of its first row. */
+  .sidebar-head .wordmark,
+  .sidebar-head .offline-badge,
+  .sidebar .sidebar-actions {
+    display: none;
+  }
+
+  .sidebar-head {
+    padding: 0;
+    position: absolute;
+    right: calc(14px + var(--safe-right));
+    top: 14px;
+  }
+
+  .sidebar-head .drawer-close {
+    display: inline-flex;
+  }
+
+  .sidebar .account {
+    margin-top: 8px;
+  }
+
+  .app[data-drawer="open"] .scrim {
+    background: var(--scrim);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: block;
+    inset: 0;
+    margin: 0;
+    position: fixed;
+    z-index: var(--z-scrim);
+  }
+
+  .tabbar {
+    background: var(--paper-raised);
+    border-top: 1px solid var(--hairline);
+    bottom: 0;
+    display: flex;
+    left: 0;
+    padding: 6px calc(4px + var(--safe-right)) calc(8px + var(--safe-bottom))
+      calc(4px + var(--safe-left));
+    position: fixed;
+    right: 0;
+    z-index: var(--z-tab-bar);
+  }
+
+  .tabbar a,
+  .tabbar button {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: var(--ink-muted);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    font-size: var(--text-overline);
+    font-weight: 600;
+    gap: 2px;
+    margin: 0;
+    min-height: 0;
+    padding: 0;
+    text-decoration: none;
+  }
+
+  .tab-icon {
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    padding: 3px 14px;
+    position: relative;
+  }
+
+  /* Something new behind a tab (unread entries, new cards): a pink dot in an ink ring, at the
+     icon's shoulder. The ring is what tells it from the paper, and from the pink pill of the
+     tab that is open. */
+  .tab-dot {
+    background: var(--pink);
+    border: 2px solid var(--ink-line);
+    border-radius: 50%;
+    box-sizing: border-box;
+    height: 10px;
+    position: absolute;
+    right: 8px;
+    top: 0;
+    width: 10px;
+  }
+
+  .tabbar [aria-current="page"] {
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .tabbar [aria-current="page"] .tab-icon {
+    background: var(--pink);
+    color: var(--on-pink);
+  }
+
+  .content {
+    padding: 20px calc(16px + var(--safe-right)) calc(110px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+
+/*
+ * Tablets upright (an iPad in portrait, 801 to 1100 px; #352): the sidebar folds to a rail of
+ * icons, so the page keeps its width. Names stay for screen readers; Collections' recent list, the
+ * group names and the counts step back. The account menu opens beside the rail.
+ */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .app {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    align-items: center;
+    gap: 14px;
+    padding: calc(18px + var(--safe-top)) 0 calc(14px + var(--safe-bottom));
+    /* The account menu opens out of the rail, over the page: the rail and what opens from it
+       lie above whatever the page positions (a card, a row's hit area), a notice at the page's
+       foot too (decision 913), which stood over the menu's last rows. */
+    z-index: var(--z-sidebar-rail);
+  }
+
+  .sidebar-head .wordmark,
+  .sidebar .nav.sub {
+    display: none;
+  }
+
+  .sidebar-head {
+    padding: 0;
+  }
+
+  .sidebar-actions {
+    flex-direction: column;
+    padding: 0;
+  }
+
+  .sidebar .save-button {
+    border-radius: var(--radius-pill);
+    flex: none;
+    height: 40px;
+    padding: 0;
+    width: 40px;
+  }
+
+  .sidebar .nav-label,
+  .sidebar .count,
+  .account-name {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .nav-section {
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sidebar .nav {
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    position: relative;
+    width: 44px;
+  }
+
+  .account {
+    align-self: stretch;
+    display: flex;
+    justify-content: center;
+  }
+
+  /* The rail has no room for the places under the Librarian: its icon is marked on any of them. */
+  .sidebar .nav[aria-current="true"] {
+    background: var(--nav-active);
+    border-color: var(--nav-active);
+    color: var(--on-nav-active);
+  }
+
+  .nav-parent {
+    align-items: center;
+  }
+
+  .account-button {
+    justify-content: center;
+    padding: 4px;
+    width: auto;
+  }
+
+  .account-button > svg {
+    display: none;
+  }
+
+  .account-panel[data-open="true"] .account-menu {
+    background: var(--paper-raised);
+    border: 2px solid var(--ink-line);
+    border-radius: 18px;
+    bottom: calc(16px + var(--safe-bottom));
+    box-shadow: var(--offset);
+    left: 80px;
+    min-width: 200px;
+    position: fixed;
+    z-index: var(--z-menu);
+  }
+
+  .account-menu .nav {
+    height: auto;
+    justify-content: flex-start;
+    min-height: 38px;
+    padding: 0 12px;
+    width: auto;
+  }
+}
+
+/*
+ * A change of screen cross-fades the main pane in 150 ms (decision 522): during a transition of
+ * type "screen" only .content is captured, so the sidebar and the bars stay put. The name is set
+ * only during the transition, so .content is not a stacking context the rest of the time.
+ */
+html:active-view-transition-type(screen) {
+  view-transition-name: none;
+}
+
+html:active-view-transition-type(screen) .content {
+  view-transition-name: content;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every transition's own animation */
+    animation: none !important;
+  }
+}
+
+/* "Offline" beside the wordmark while the network is away (epic #131, part 3). */
+.offline-badge {
+  background: var(--pink);
+  border: 2px solid var(--on-pink);
+  border-radius: var(--radius-pill);
+  color: var(--on-pink);
+  font-size: var(--text-meta);
+  font-weight: 700;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.sidebar-head .offline-badge {
+  margin-left: 8px;
+  margin-right: auto;
+}
+
+/* For a screen reader only. It stands after the page's column, whose margins it does not take. */
+.visually-hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.skip-link {
+  background: var(--pink);
+  border-radius: var(--radius-pill);
+  color: var(--on-pink);
+  font-weight: 700;
+  left: 12px;
+  padding: 8px 14px;
+  position: fixed;
+  top: -60px;
+  z-index: var(--z-over);
+}
+
+.skip-link:focus {
+  top: calc(12px + var(--safe-top));
+}
+
+.content:focus {
+  outline: none;
+}
+
+/* The drawn wordmark: its width follows the height it is given. */
+.wordmark-drawing {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+@media (max-width: 800px) {
+  /* While a page for reading scrolls down, the phone's bars step away, and the first scroll up
+     brings them back (decision 789; `bars.ts` marks the document). The top bar and the page's
+     toolbar leave upward, the tab bar downward. */
+  .topbar,
+  .tabbar,
+  .reader-bar {
+    transition: transform 0.2s ease;
+  }
+
+  [data-bars="away"] .topbar {
+    transform: translateY(-100%);
+  }
+
+  [data-bars="away"] .tabbar {
+    transform: translateY(100%);
+  }
+
+  /* The status bar of an installed app keeps the page's paper behind it when the top bar has left. */
+  .app::before {
+    background: var(--paper);
+    content: "";
+    height: var(--safe-top);
+    left: 0;
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: var(--z-notch);
+  }
+}
