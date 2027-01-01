@@ -112,7 +112,7 @@ struct NextGlance: View {
                         Text(text.title).font(.display(15, .semiBold, relativeTo: .subheadline))
                             .foregroundStyle(Ink.ink).lineLimit(1)
                         Spacer(minLength: 0)
-                        if let minutes = text.minutes {
+                        if !size.isAccessibilitySize, let minutes = text.minutes {
                             Text("\(minutes) min").font(.meta).foregroundStyle(Ink.inkMuted)
                                 .fixedSize()
                         }
