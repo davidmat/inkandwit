@@ -34,6 +34,16 @@ struct ChatText: View {
         .textSelection(.enabled)
     }
 
+    /// The words alone, to copy: without the marks of a model's writing.
+    static func plain(_ text: String) -> String {
+        lines(of: text).map { line in
+            let words = String(styled(line.words).characters)
+            if case .item(let mark) = line.kind { return "\(mark) \(words)" }
+            return words
+        }
+        .joined(separator: "\n")
+    }
+
     private static let strong = Font.prose.weight(.semibold)
 
     /// The marks that say where a claim is from are listed under the answer, not in its words.

@@ -366,19 +366,18 @@ struct CollectionsSheet: View {
             Loaded(thing: model.collections, failure: model.failure, load: model.load) { all in
                 List {
                     if let failure = model.failure {
-                        Text(failure.words).foregroundStyle(Ink.danger).paperRow()
+                        Text(failure.words).foregroundStyle(Ink.danger).raisedRows()
                     }
                     if !name.isEmpty, !all.contains(where: { isNamed($0) }) {
                         Button("New Collection “\(name)”", systemImage: "plus") {
                             Task { if await model.add(name) { words = "" } }
                         }
-                        .paperRow()
+                        .raisedRows()
                     }
                     ForEach(all.filter { name.isEmpty || $0.name.localizedStandardContains(name) }) {
                         row($0)
                     }
                 }
-                .listStyle(.plain)
                 .onPaper()
                 .overlay {
                     if all.isEmpty, name.isEmpty {
@@ -424,6 +423,6 @@ struct CollectionsSheet: View {
             }
         }
         .accessibilityAddTraits(isIn ? .isSelected : [])
-        .paperRow()
+        .raisedRows()
     }
 }

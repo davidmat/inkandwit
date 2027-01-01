@@ -176,6 +176,8 @@ struct LibrarianTests {
                 .init(kind: .item("•"), words: "one more"),
                 .init(kind: .item("2."), words: "two"),
             ])
+        #expect(
+            ChatText.plain("## Two\n**Bold** [item:a1]\n- one") == "Two\nBold\n• one")
         let styled = ChatText.styled(lines[1].words)
         #expect(String(styled.characters) == "Bold and here.")
         #expect(styled.runs.allSatisfy { $0.link == nil })

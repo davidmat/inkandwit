@@ -151,6 +151,14 @@ struct FilledButton: PrimitiveButtonStyle {
     }
 }
 
+/// The other answer beside a filled button, or the only one where nothing is decided: the same shape
+/// in the palest grey, so that it never looks like a button that waits.
+struct PaleButton: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        FilledButton(fill: Ink.tint, words: Ink.ink).makeBody(configuration: configuration)
+    }
+}
+
 /// A button that is words alone: the system's, with a finger's room around the words.
 struct QuietButton: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

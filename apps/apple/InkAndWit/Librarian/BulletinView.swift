@@ -138,7 +138,9 @@ struct CardView: View {
             if card.kind == .recall, let answer = card.answer, !isHidden { quote(answer, marked: true) }
             if !isHidden {
                 ForEach(quotes) { quote($0.label ?? "", marked: false) }
-                ForEach(links) { link($0) }
+                if !links.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) { ForEach(links) { link($0) } }
+                }
             }
             if card.isOnBoard {
                 actions
@@ -228,12 +230,7 @@ struct CardView: View {
     }
 
     @ViewBuilder private func link(_ ref: CardRef) -> some View {
-        let label = VStack(alignment: .leading, spacing: 2) {
-            Text(ref.kind).font(.meta).foregroundStyle(Ink.inkMuted)
-            Text(ref.label ?? "").foregroundStyle(Ink.link)
-                .multilineTextAlignment(.leading)
-        }
-        .frame(minHeight: 44, alignment: .leading)
+        let label = SourceLabel(title: ref.label ?? "", kind: ref.kind, symbol: ref.symbol)
         if let place = ref.place(in: app.library.kept) {
             NavigationLink(value: place) { label }
         } else if let address = ref.address {
@@ -272,15 +269,10 @@ struct CardView: View {
                 }
             }
         } label: {
-            Label("More", systemImage: "ellipsis")
-                .labelStyle(.iconOnly)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            MoreSign()
         }
         .tint(.secondary)
-        // A finger's room, which the small line it stands on does not grow by.
-        .padding(.vertical, -14)
-        .padding(.trailing, -12)
+        .inSmallLine()
         .disabled(isBusy)
     }
 
@@ -291,7 +283,7 @@ struct CardView: View {
             if action == own.first, action.key != "noted" {
                 Button(action.label) { act(action) }.buttonStyle(FilledButton())
             } else {
-                Button(action.label) { act(action) }.buttonStyle(.bordered).controlSize(.large)
+                Button(action.label) { act(action) }.buttonStyle(PaleButton())
             }
         }
     }
@@ -310,6 +302,43 @@ struct CardView: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// The sign of the menu at the end of a card's or an answer's first line.
+struct MoreSign: View {
+    var body: some View {
+        Label("More", systemImage: "ellipsis")
+            .labelStyle(.iconOnly)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    /// A finger's room, which the small line a button stands on does not grow by.
+    func inSmallLine() -> some View { padding(.vertical, -14).padding(.trailing, -12) }
+}
+
+/// The way to what a card or an answer rests on. What kind of thing it is, is said by its sign, and by
+/// a word to who listens (decision 1134).
+struct SourceLabel: View {
+    let title: String
+    let kind: String
+    let symbol: String
+    var note: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).imageScale(.small).foregroundStyle(Ink.inkMuted)
+                .frame(minWidth: 20)
+            Text(title).foregroundStyle(Ink.link).multilineTextAlignment(.leading)
+            if let note { Text(note).font(.meta).foregroundStyle(Ink.inkMuted) }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([kind, title, note].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
