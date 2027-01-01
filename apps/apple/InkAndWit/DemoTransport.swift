@@ -76,8 +76,9 @@
                 return (Data(#"{"id":"made","type":"article","status":"queued","shelf":"reading"}"#.utf8), 202)
             case ("GET", "items", _) where parts.count == 2: return one(parts[1])
             case ("POST", "entries", "read"):
-                let ids = parts.count == 3 ? [parts[1]] : page?.entries.map(\.id) ?? []
-                let read = parts.count == 2 || body?["read"] as? Bool == true
+                let named = body?["ids"] as? [String]
+                let ids = parts.count == 3 ? [parts[1]] : named ?? page?.entries.map(\.id) ?? []
+                let read = (parts.count == 2 && named == nil) || body?["read"] as? Bool == true
                 return change(ids) { $0.readAt = read ? $0.createdAt : nil }
             case ("POST", "entries", "save"):
                 let item = items.first?.id

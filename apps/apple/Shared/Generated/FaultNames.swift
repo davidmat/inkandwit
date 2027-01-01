@@ -16,7 +16,7 @@ extension Fault {
     }
 
     nonisolated enum Change: String, CaseIterable, Sendable {
-        case move, delete, restore, opened, place, playing, heard, highlight, capture, removeHighlight, addNote, editNote, removeNote, readEntry, readEntries, saveEntry, draft
+        case move, delete, restore, opened, place, playing, heard, highlight, capture, removeHighlight, addNote, editNote, removeNote, readEntry, readEntries, readThese, saveEntry, draft
     }
 
     nonisolated enum Share: String, CaseIterable, Sendable {

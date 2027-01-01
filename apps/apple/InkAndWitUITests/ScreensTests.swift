@@ -1036,6 +1036,32 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
     }
 
+    /// Feeds looked through by words, and what is under an entry marked as read and back (#722).
+    func testFeedsAreSearchedAndMarkedFromAnEntryDown() {
+        let app = open(["-place", "periodicals"])
+        let first = app.cells.containing(NSPredicate(format: "label CONTAINS 'Prompt injection'")).firstMatch
+        XCTAssert(first.waitForExistence(timeout: 60))
+        first.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Mark older as read"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-older", dark: false)
+        app.buttons["Mark older as read"].tap()
+        XCTAssert(text(app, "as read.").waitForExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        XCTAssert(text(app, "as read.").waitForNonExistence(timeout: 15))
+
+        let field = app.searchFields.firstMatch
+        if !field.exists || !field.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssert(field.waitForExistence(timeout: 15), "nowhere to type")
+        field.tap()
+        field.typeText("injection")
+        XCTAssert(text(app, "Prompt injection").waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-searched", dark: false)
+        field.typeText("zzz")
+        XCTAssert(text(app, "No Results").waitForExistence(timeout: 15))
+    }
+
     /// A list of one kind, the oldest first, and back to all of it (#721).
     func testAListIsHeldToOneKind() {
         let app = open()

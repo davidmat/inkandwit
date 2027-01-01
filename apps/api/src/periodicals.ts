@@ -644,6 +644,36 @@ export class Periodicals {
   }
 
   /**
+   * Marks the entries it names read or unread, each as `markRead` does one: what was said of an
+   * entry later than `made` stays.
+   */
+  async markTheseRead(ids: string[], read: boolean, made = now()): Promise<number> {
+    const at = now();
+    const list = JSON.stringify([...new Set(ids)]);
+    // From the ids to the rows: the other way round every entry of the library would be read.
+    const named = `SELECT e.id FROM json_each(?1) j CROSS JOIN entries e ON e.id = j.value
+      WHERE e.user_id = ?2 AND e.deleted_at IS NULL`;
+    const [updated] = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE entries SET read_at = CASE WHEN ?5 = 1 THEN COALESCE(read_at, ?3) END,
+             read_set_at = ?3, updated_at = ?4
+           WHERE id IN (${named} AND COALESCE(e.read_set_at, 0) <= ?3)`,
+        )
+        .bind(list, this.userId, made, at, read ? 1 : 0),
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'entry', id, 'upsert', json_object('readAt', read_at, 'updatedAt', updated_at), ?4
+           FROM entries WHERE id IN (${named} AND e.read_set_at = ?3 AND e.updated_at = ?4)
+           ORDER BY sort_at, id`,
+        )
+        .bind(list, this.userId, made, at),
+    ]);
+    return updated?.meta.changes ?? 0;
+  }
+
+  /**
    * Statements that take an entry for the item made from it, in the item's own batch (issue
    * #260): the entry is taken only when it has no item, or its item is gone (deleted), and when
    * another save took it first the last statement fails ("malformed JSON"), so the batch, and

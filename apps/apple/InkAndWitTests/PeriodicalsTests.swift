@@ -221,6 +221,66 @@ struct PeriodicalsTests {
         #expect(model.said?.words == 99)
     }
 
+    // MARK: Looked for, and marked beside one
+
+    @Test func aListIsNarrowedByTitleAndBySource() async throws {
+        let server = filled()
+        server.entries["a2"]?.title = "Café culture"
+        server.entries["b1"]?.title = nil
+        server.entries["b1"]?.summary = "On coffee"
+        let library = server.library()
+        await library.sync()
+        server.isAway = true
+        func found(_ words: String, unread: Bool = false) -> [String] {
+            library.kept.entries(.all, unread: unread, words: words, limit: 9).map(\.id)
+        }
+        #expect(found("cafe") == ["a2"])
+        #expect(found("COFFEE") == ["b1"], "a post without a title is its own words")
+        #expect(found("source a") == ["a2", "a1"], "by the name of its source")
+        #expect(found("source cafe") == ["a2"], "one word in each")
+        #expect(found("entry_") == [], "no sign means anything else")
+        let model = PeriodicalsModel()
+        model.show(.folder("Science"), .unread, library.kept)
+        model.look(for: " source ", library.kept)
+        #expect(model.entries.map(\.id) == ["a2", "b1", "a1"], "within what is shown")
+        try library.make(.readEntry(id: "b1", read: true))
+        model.read(library.kept)
+        #expect(model.entries.map(\.id) == ["a2", "b1", "a1"], "what was read keeps its place")
+        model.look(for: "", library.kept)
+        #expect(model.entries.map(\.id) == ["a2", "a1"])
+    }
+
+    @Test func whatIsOlderOrNewerIsMarkedAndTakenBackAsOne() async throws {
+        let server = filled()
+        // The same moment as another: the list puts them by their id.
+        server.publish("c0", in: "c", at: 3)
+        let library = server.library()
+        await library.sync()
+        let model = PeriodicalsModel()
+        model.show(.all, .all, library.kept)
+        #expect(model.entries.map(\.id) == ["a2", "c0", "c1", "b1", "a1"])
+        let middle = model.entries[2]
+        #expect(model.unread(.older, middle, library.kept) == ["b1", "a1"])
+        #expect(model.unread(.newer, middle, library.kept) == ["a2", "c0"])
+        #expect(model.unread(.older, model.entries[1], library.kept) == ["c1", "b1", "a1"])
+        model.show(.folder("Science"), .all, library.kept)
+        #expect(model.unread(.older, model.entries[0], library.kept) == ["b1", "a1"], "of this list alone")
+        model.look(for: "a1", library.kept)
+        #expect(model.unread(.older, middle, library.kept) == ["a1"], "and of what was looked for")
+
+        server.isAway = true
+        try library.make(.readThese(entries: ["b1", "a1"], read: true))
+        #expect(ids(library, .all, unread: true) == ["a2", "c0", "c1"])
+        try library.make(.readThese(entries: ["b1", "a1"], read: false))
+        #expect(ids(library, .all, unread: true) == ["a2", "c0", "c1", "b1", "a1"])
+        #expect(library.kept.waiting().count == 2, "the second does not take the place of another")
+        server.isAway = false
+        await library.sync()
+        #expect(server.changes.map(\.path) == ["/entries/read", "/entries/read"])
+        #expect(server.changes.map { $0.body["ids"] as? [String] } == [["b1", "a1"], ["b1", "a1"]])
+        #expect(server.changes.map { $0.body["read"] as? Bool } == [true, false])
+    }
+
     // MARK: Changes made offline
 
     @Test func whatIsMarkedOfflineIsSentLaterAndOnlyTheLastOfAnEntry() async throws {

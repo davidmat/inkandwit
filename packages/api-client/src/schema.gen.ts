@@ -1439,7 +1439,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Marks the unread entries of a source, a folder or all as read */
+        /** Marks the unread entries of a source, a folder or all as read, or the ones named */
         post: operations["markAllRead"];
         delete?: never;
         options?: never;
@@ -2559,6 +2559,18 @@ export interface components {
             error: string;
             issues?: unknown[];
         };
+        AppBuild: string;
+        AppFault: {
+            /** @enum {string} */
+            kind: "answer" | "text" | "library" | "change" | "share" | "crash" | "hang";
+            place: string;
+            frame: string;
+            version: components["schemas"]["AppVersionNumber"];
+            build: components["schemas"]["AppBuild"];
+        };
+        AppFaults: {
+            faults: components["schemas"]["AppFault"][];
+        };
         AppSession: {
             token: string;
             expiresAt: number;
@@ -2567,6 +2579,7 @@ export interface components {
             code: string;
             verifier: string;
         };
+        AppVersionNumber: string;
         AskDataRequest: {
             kind: components["schemas"]["DataRequestKind"];
             /** @default  */
@@ -3055,6 +3068,7 @@ export interface components {
         };
         /** @enum {string} */
         EnrichmentStatus: "pending" | "running" | "done" | "skipped" | "failed";
+        EntriesRead: components["schemas"]["MarkTheseRead"] | components["schemas"]["MarkAllRead"];
         Entry: {
             id: string;
             sourceId: string;
@@ -3501,6 +3515,10 @@ export interface components {
             marked: number;
         };
         MarkRead: {
+            read: boolean;
+        };
+        MarkTheseRead: {
+            ids: string[];
             read: boolean;
         };
         McpOrigin: {
@@ -7574,6 +7592,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    ids: string[];
+                    read: boolean;
+                } | {
                     source?: string;
                     folder?: string;
                     before: number;

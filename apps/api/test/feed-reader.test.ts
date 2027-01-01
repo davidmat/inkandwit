@@ -314,6 +314,39 @@ describe("read state", () => {
     expect(results.some((r) => "readAt" in JSON.parse(r.fields))).toBe(true);
   });
 
+  it("marks the entries it is given, and takes that back, unless one was marked since", async () => {
+    const { cookie } = await createUser();
+    await subscribed(cookie, HOSTILE, fixture("hostile-rss.xml"));
+    const [first, second] = await entries(cookie);
+    const ids = [first?.id ?? "", second?.id ?? ""];
+    const these = async (body: object, age?: number) => {
+      const answer = await call("/entries/read", {
+        method: "POST",
+        cookie,
+        headers: age === undefined ? {} : { "Change-Age": String(age) },
+        body: JSON.stringify(body),
+      });
+      return answer.ok ? MarkedRead.parse(await answer.json()).marked : answer.status;
+    };
+    const unread = async () => (await entries(cookie, "?view=unread")).map((e) => e.id);
+    expect(await these({ ids: [...ids, ids[0], "nobody's"], read: true })).toBe(2);
+    expect(await unread()).toEqual([]);
+    const { results } = await env.DB.prepare(
+      "SELECT fields FROM changes WHERE entity = 'entry' AND entity_id = ? ORDER BY rowid DESC LIMIT 1",
+    )
+      .bind(first?.id)
+      .all<{ fields: string }>();
+    expect(JSON.parse(results[0]?.fields ?? "{}").readAt).toBeGreaterThan(0);
+    // One that was made before and is sent late undoes nothing.
+    expect(await these({ ids, read: false }, 60_000)).toBe(0);
+    expect(await unread()).toEqual([]);
+    expect(await these({ ids: [ids[1]], read: false })).toBe(1);
+    expect(await unread()).toEqual([ids[1]]);
+    expect(await these({ ids: [], read: true })).toBe(400);
+    expect(await these({ ids: Array(501).fill("a"), read: true })).toBe(400);
+    expect(await these({ ids })).toBe(400);
+  });
+
   it("marks a saved entry read and shows it in Saved; the Librarian's state is untouched", async () => {
     const { cookie } = await createUser();
     await subscribed(cookie, HOSTILE, fixture("hostile-rss.xml"));

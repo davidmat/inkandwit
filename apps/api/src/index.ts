@@ -51,7 +51,7 @@ import {
   type LinkList,
   LinkUpdate,
   MAX_UPLOAD_BYTES,
-  MarkAllRead,
+  EntriesRead,
   MarkRead,
   Me,
   MembershipUpdate,
@@ -1358,15 +1358,17 @@ api.get("/entries", async (c) => {
 
 /**
  * Marks as read every unread entry of a source, a folder or all, that arrived by `before`: the
- * entries the owner had in the list.
+ * entries the owner had in the list. Or marks the entries it names, read or unread.
  */
 api.post("/entries/read", async (c) => {
-  const body = MarkAllRead.safeParse(await c.req.json().catch(() => null));
+  const body = EntriesRead.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const marked = await new Periodicals(c.env.DB, c.var.userId).markAllRead(
-    body.data,
-    madeAt(c.req.header(CHANGE_AGE), Date.now()),
-  );
+  const feeds = new Periodicals(c.env.DB, c.var.userId);
+  const made = madeAt(c.req.header(CHANGE_AGE), Date.now());
+  const marked =
+    "ids" in body.data
+      ? await feeds.markTheseRead(body.data.ids, body.data.read, made)
+      : await feeds.markAllRead(body.data, made);
   return c.json({ marked });
 });
 

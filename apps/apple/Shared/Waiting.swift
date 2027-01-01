@@ -105,7 +105,7 @@ struct Waiting {
 
     /// The time first, so they are saved in the order they were shared.
     private static func newName() -> String {
-        "\(Int(Date.now.timeIntervalSince1970 * 1000))-\(UUID().uuidString)"
+        "\(Int(Date.now.timeIntervalSince1970 * 1_000_000))-\(UUID().uuidString)"
     }
 
     private static func size(of file: URL) -> Int {

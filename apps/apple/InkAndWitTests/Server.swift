@@ -184,6 +184,10 @@ final class Server: Transport {
             let origin = asked.query == "origin=feed" ? "feed" : "page"
             return (Data(Self.text(id, origin).utf8), 200)
         case ("POST", "entries", "read") where parts.count == 2:
+            if let ids = asked.body["ids"] as? [String] {
+                for id in ids { entries[id]?.readAt = asked.body["read"] as? Bool == true ? 9 : nil }
+                return (Data(#"{"marked":1}"#.utf8), 200)
+            }
             let before = asked.body["before"] as? Double ?? 0
             for (id, entry) in entries where entry.createdAt <= before {
                 entries[id]?.readAt = entry.readAt ?? 9
