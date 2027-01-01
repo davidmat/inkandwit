@@ -33,6 +33,7 @@ const PAGES: Record<string, string> = {
   "/jobs": "/jobs",
   "/integrations": "/integrations",
   "/models": "/models",
+  "/models/progress": "/models/progress",
   "/feeds": "/feeds",
   "/feeds/:id": "/feeds/feed-2",
   "/shared-work": "/shared-work",

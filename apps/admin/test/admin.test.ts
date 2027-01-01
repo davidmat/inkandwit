@@ -705,7 +705,7 @@ describe("the pages", () => {
     expect(html).toContain("None has been made yet.");
     // Work the queue gave up on, by kind, with what the admin can do about it.
     expect(html).toContain("Writing a summary");
-    const drop = await post("/letters/check/drop", cookie, {});
+    const drop = await post("/letters/check/drop", cookie, { sure: "1" });
     expect(drop.status).toBe(303);
     expect(drop.headers.get("Location")).toBe("/app-health?done=letters-deleted&n=3#letters");
     expect((await post("/letters/enrich/resend", cookie, {})).status).toBe(303);
@@ -747,6 +747,7 @@ describe("the pages", () => {
     const gone = await post("/shared-work", cookie, {
       address: "https://example.com/a-page",
       removed: "1",
+      sure: "1",
     });
     expect(gone.status).toBe(200);
     const said = await gone.text();
@@ -765,6 +766,7 @@ describe("the pages", () => {
     const never = await post("/shared-work", cookie, {
       address: "https://example.com/search?q=a",
       removed: "1",
+      sure: "1",
     });
     expect(never.status).toBe(400);
     expect(await never.text()).toContain("Nothing is ever kept for this address.");
@@ -1308,6 +1310,7 @@ describe("the pages", () => {
           ...figures,
         },
         month,
+        before: null,
         groups: demoGroups(T0),
       };
     };
@@ -1780,6 +1783,7 @@ describe("the pages", () => {
   it("sets a model that is not on the list from its typed options", async () => {
     const cookie = await signIn();
     await post("/models/embed", cookie, {
+      sure: "1",
       other: "1",
       name: "openai/text-embedding-9",
       protocol: "openai",
@@ -1814,6 +1818,7 @@ describe("the pages", () => {
     expect(await unnamed.text()).toContain("Give the model&#39;s name.");
     expect(called("setModel")).toEqual([]);
     const refused = await post("/models/embed", cookie, {
+      sure: "1",
       other: "1",
       name: "big/embedder",
       dimensions: "3072",
@@ -1850,9 +1855,8 @@ describe("the pages", () => {
     expect(called("restartReembed").length).toBe(1);
   });
 
-  it("shows re-embedding under way and looks again by itself", async () => {
+  it("shows re-embedding under way, and never loads Models again by itself", async () => {
     const cookie = await signIn();
-    expect(await (await get("/models", cookie)).text()).not.toContain('http-equiv="refresh"');
     library.settings.reembed = {
       model: "@cf/embed",
       done: 3,
@@ -1863,8 +1867,19 @@ describe("the pages", () => {
     };
     const html = await (await get("/models", cookie)).text();
     expect(html).toContain("Re-embedding every library with Embedder: 3 of 9 done.");
-    expect(html).toContain('<meta http-equiv="refresh" content="10"');
+    expect(html).not.toContain('http-equiv="refresh"');
     expect(html).toContain('action="/models/embed/reembed"');
+    expect(html).toContain('href="/models/progress"');
+    const still = await (await get("/models/progress", cookie)).text();
+    expect(still).toContain("3 of 9 done.");
+    expect(still).not.toContain('http-equiv="refresh"');
+    expect(await (await get("/models/progress?live=1", cookie)).text()).toContain(
+      '<meta http-equiv="refresh" content="10;url=/models/progress?live=1"',
+    );
+    library.settings.reembed = { ...library.settings.reembed, running: false, finishedAt: 1 };
+    expect(await (await get("/models/progress?live=1", cookie)).text()).not.toContain(
+      'http-equiv="refresh"',
+    );
   });
 
   it("lists the background jobs with their last run and runs one", async () => {
@@ -1882,7 +1897,13 @@ describe("the pages", () => {
     const running = await (await get("/jobs", cookie)).text();
     expect(running).toContain("Queued…");
     expect(running).not.toContain('action="/jobs/bulletin/run"');
-    expect(running).toContain('<meta http-equiv="refresh" content="5"');
+    // The page stays still unless it is asked to keep itself up to date.
+    expect(running).not.toContain('http-equiv="refresh"');
+    const live = await (await get("/jobs?live=1&done=job-asked", cookie)).text();
+    expect(live).toContain('<meta http-equiv="refresh" content="10;url=/jobs?live=1"');
+    // A press on a page that is watched leads back to one.
+    const watched = await post("/jobs/bulletin/run", cookie, { live: "1" });
+    expect(watched.headers.get("Location")).toMatch(/^\/jobs\?live=1&done=job-/);
     // Pressed twice: the run under way is shown, not a second one started.
     expect((await post("/jobs/bulletin/run", cookie)).status).toBe(303);
 
@@ -1903,20 +1924,23 @@ describe("the pages", () => {
     // the admin's own library is the database's.
     expect((await post("/stores/move", cookie, { who: "everyone" })).status).toBe(303);
     expect(called("askMoves")).toEqual([]);
-    const early = await post("/stores/move", cookie, { who: "next" });
+    const early = await post("/stores/move", cookie, { who: "next", sure: "1" });
     expect(early.status).toBe(409);
     expect(await early.text()).toContain("Your own library moves first");
 
-    const mine = await post("/stores/move", cookie, { who: "mine" });
+    const mine = await post("/stores/move", cookie, { who: "mine", sure: "1" });
     expect(mine.status).toBe(303);
     expect(mine.headers.get("Location")).toBe("/stores?done=moves-asked&n=1");
     const moving = await (await get("/stores", cookie)).text();
     expect(moving).toContain("1 move under way");
     expect(moving).toContain("Your own library is on its way");
     expect(moving).not.toContain('action="/stores/move"');
-    expect(moving).toContain('<meta http-equiv="refresh" content="10"');
+    expect(moving).not.toContain('http-equiv="refresh"');
+    expect(await (await get("/stores?live=1", cookie)).text()).toContain(
+      '<meta http-equiv="refresh" content="10;url=/stores?live=1"',
+    );
     // Pressed twice, from a page that was still open: nothing is asked, and the page says so.
-    const twice = await post("/stores/move", cookie, { who: "mine" });
+    const twice = await post("/stores/move", cookie, { who: "mine", sure: "1" });
     expect(twice.status).toBe(200);
     expect(await twice.text()).toContain("Nothing was asked for");
 
@@ -1929,7 +1953,7 @@ describe("the pages", () => {
     };
     const arrived = await (await get("/stores", cookie)).text();
     expect(arrived).toContain("Move the next 10 libraries");
-    expect((await post("/stores/move", cookie, { who: "next" })).status).toBe(303);
+    expect((await post("/stores/move", cookie, { who: "next", sure: "1" })).status).toBe(303);
     expect(await (await get("/stores", cookie)).text()).toContain("10 moves under way");
     expect(called("askMoves")).toEqual([
       ["askMoves", "next"],
@@ -1944,8 +1968,8 @@ describe("the pages", () => {
     const page = await (await get("/iphone-app", cookie)).text();
     expect(page).toContain("Every version of the app is served.");
     expect(page).toContain("1.0 (12)");
-    expect((await post("/iphone-app", cookie, { oldest: "new" })).status).toBe(400);
-    expect((await post("/iphone-app", cookie, { oldest: "1.1" })).status).toBe(303);
+    expect((await post("/iphone-app", cookie, { oldest: "new", sure: "1" })).status).toBe(400);
+    expect((await post("/iphone-app", cookie, { oldest: "1.1", sure: "1" })).status).toBe(303);
     expect(await (await get("/iphone-app", cookie)).text()).toContain("Versions before 1.1");
     expect((await post("/iphone-app", cookie, { oldest: "" })).status).toBe(303);
     expect(called("setOldestApp").at(-1)).toEqual(["setOldestApp", ""]);
@@ -1974,14 +1998,14 @@ describe("the pages", () => {
     const cookie = await signIn();
     expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
     expect((await post("/app-review", cookie, { what: "else" })).status).toBe(303);
-    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(404);
+    expect((await post("/app-review", cookie, { what: "close", sure: "1" })).status).toBe(404);
     const opened = await post("/app-review", cookie, { what: "open" });
     expect(opened.headers.get("Cache-Control")).toContain("no-store");
     expect(await opened.text()).toContain("<code>shown-this-once</code>");
     const later = await (await get("/app-review", cookie)).text();
     expect(later).toContain("Make a new password");
     expect(later).not.toContain("shown-this-once");
-    expect((await post("/app-review", cookie, { what: "close" })).status).toBe(303);
+    expect((await post("/app-review", cookie, { what: "close", sure: "1" })).status).toBe(303);
     expect(await (await get("/app-review", cookie)).text()).toContain("Open it");
   });
 

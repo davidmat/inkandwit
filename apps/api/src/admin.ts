@@ -158,10 +158,9 @@ export async function tryWebSearch(
   const config = await effectiveConfig(env, { fresh: true });
   const trial = { provider: config.websearch.model, query: query.data };
   // The search costs money, so it is recorded, and before it is made: a search never goes out
-  // without its record. Its words are the admin's own.
-  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
-    after: { query: trial.query },
-  }).run();
+  // without its record. The words searched for are not in it: the log holds nothing that a person
+  // typed (decision 800).
+  await auditRecord(env.DB, actor, "websearch.try", trial.provider).run();
   try {
     const results = await (await modelsFor(env, actor.id)).webSearch(query.data, "standard", {
       limit: 3,

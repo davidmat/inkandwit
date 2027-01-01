@@ -467,6 +467,7 @@ const CALLS: Record<
   setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
   setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
   statistics: (api, token) => api.statistics(token, 30),
+  downloadStatistics: (api, token) => api.downloadStatistics(token, 30),
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
@@ -1260,7 +1261,8 @@ describe("the audit log", () => {
       gateway.webSearchStatus = 200;
     }
     const search = (await auditOf(admin.id)).filter((e) => e.action === "websearch.try");
-    expect(search.map((e) => e.after)).toEqual([{ query: "message queue backpressure" }]);
+    expect(search.map((e) => [e.subject, e.before, e.after])).toEqual([["ceramic", null, null]]);
+    expect(JSON.stringify(await auditOf(admin.id))).not.toContain("backpressure");
   });
 
   it("shows why a search failed without an address or a key from the error", () => {

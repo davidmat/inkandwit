@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
 import { need, page, statusOf, typedIn } from "../route";
 import { SharedPage } from "../shared";
+import { isSure, NOT_SURE } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -22,6 +23,14 @@ routes.post("/shared-work", async (c) => {
   // Only the form's own two values change anything.
   if (form.removed !== "1" && form.removed !== "0") return c.redirect("/shared-work", 303);
   const removed = form.removed === "1";
+  if (removed && !isSure(form))
+    return page(
+      c,
+      "Shared work",
+      "shared",
+      <SharedPage shared={need(await api.sharedWork(c.var.token))} error={NOT_SURE} typed={form} />,
+      { status: 400 },
+    );
   const done = need(await api.setSharedRemoved(c.var.token, form.address ?? "", removed));
   const shared = need(await api.sharedWork(c.var.token));
   // Answered on the page itself: the address is in no link and no log.

@@ -8,6 +8,7 @@ import type { PortalSharedWork, SharedKind } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
 import type { Typed } from "./route";
+import { Sure } from "./sure";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -101,11 +102,13 @@ export const SharedPage: FC<{
             />
           </label>
         </p>
+        <Sure>Delete all work made from this address for good, whoever uses it</Sure>
         <div class="actions">
-          <button type="submit" name="removed" value="1">
+          <button type="submit" name="removed" value="1" class="danger">
             Remove and keep none
           </button>
-          <button type="submit" name="removed" value="0">
+          {/* Nothing is lost by this one, so it asks for no tick. */}
+          <button type="submit" name="removed" value="0" formnovalidate>
             Let it in again
           </button>
         </div>

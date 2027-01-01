@@ -72,12 +72,12 @@ export const Day: FC<{ at: number }> = ({ at }) => (
   <time datetime={new Date(at).toISOString()}>{new Date(at).toISOString().slice(0, 10)}</time>
 );
 
-const Head: FC<{ title: string; refresh?: number | string }> = ({ title, refresh }) => (
+const Head: FC<{ title: string; refresh?: string }> = ({ title, refresh }) => (
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    {refresh ? <meta http-equiv="refresh" content={String(refresh)} /> : null}
+    {refresh ? <meta http-equiv="refresh" content={refresh} /> : null}
     <title>{title} · Admin portal · Ink &amp; Wit</title>
     <link rel="stylesheet" href="/admin.css" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -87,7 +87,7 @@ const Head: FC<{ title: string; refresh?: number | string }> = ({ title, refresh
 export const Layout: FC<{
   title: string;
   chrome: Chrome;
-  refresh?: number;
+  refresh?: string;
   /** What the change before this page did (`done.ts`). */
   done?: string | null;
   children?: Child;

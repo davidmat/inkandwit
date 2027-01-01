@@ -48,7 +48,7 @@ export async function page(
   title: string,
   current: Section | null,
   body: JSX.Element,
-  options: { status?: 200 | 500 | RefusedStatus; refresh?: number } = {},
+  options: { status?: 200 | 500 | RefusedStatus; refresh?: string } = {},
 ) {
   const chrome: Chrome = {
     environment: c.env.ENVIRONMENT,

@@ -675,6 +675,35 @@ p.shared-note {
 .actions form {
   margin: 0;
 }
+/* The box to tick before what cannot be taken back (#762). */
+.sure {
+  margin: 0 0 8px;
+}
+.sure label {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+form.row > .sure {
+  flex-basis: 100%;
+  margin: 0;
+}
+details.set .sure {
+  max-width: 260px;
+}
+/* Statistics: the way to each heading, and what a figure is beside the period before (#766). */
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.range {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
 /* Members: a row's controls are in sight at 1,024 pixels and wider (#750). A long name or address
    breaks wherever it must, and a time over two lines, before a control leaves the frame. */
 table.members .whose {

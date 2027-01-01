@@ -15,6 +15,7 @@ import type {
 import type { FC } from "hono/jsx";
 import { size } from "./format";
 import { Drawn, When } from "./layout";
+import { Sure } from "./sure";
 import { JOBS } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
@@ -89,7 +90,7 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
           shown.
         </p>
         <section class="table-wrap" aria-label="Work that failed" tabindex={0}>
-          <table>
+          <table class="stacked">
             <thead>
               <tr>
                 <th scope="col">Work</th>
@@ -101,6 +102,7 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
                 </th>
                 <th scope="col">Oldest</th>
                 <th scope="col">What to do</th>
+                <th scope="col">Give up</th>
               </tr>
             </thead>
             <tbody>
@@ -110,26 +112,46 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
                 return (
                   <tr>
                     <td>{work}</td>
-                    <td class="num">{WHOLE.format(letter.count)}</td>
-                    <td class="num">{WHOLE.format(letter.stuck)}</td>
-                    <td>
+                    <td class="num" data-label="Kept">
+                      {WHOLE.format(letter.count)}
+                    </td>
+                    <td class="num" data-label="Waiting for you">
+                      {WHOLE.format(letter.stuck)}
+                    </td>
+                    <td data-label="Oldest">
                       <When at={letter.oldest} />
                     </td>
-                    <td>
-                      <div class="actions">
-                        <form method="post" action={`${path}/resend`}>
-                          <button type="submit" aria-label={`Send again: ${work}`}>
-                            Send again
-                          </button>
-                        </form>
-                        {letter.stuck > 0 ? (
+                    <td class="actions-cell">
+                      <form method="post" action={`${path}/resend`}>
+                        <button type="submit" aria-label={`Send again: ${work}`}>
+                          Send again
+                        </button>
+                      </form>
+                    </td>
+                    <td class="actions-cell">
+                      {letter.stuck > 0 ? (
+                        <details class="set">
+                          <summary aria-label={`Delete what waits for you: ${work}`}>
+                            Delete…
+                          </summary>
                           <form method="post" action={`${path}/drop`}>
-                            <button type="submit" aria-label={`Delete what waits for you: ${work}`}>
-                              Delete
+                            <Sure>
+                              Delete{" "}
+                              {letter.stuck === 1
+                                ? "this one"
+                                : `these ${WHOLE.format(letter.stuck)}`}{" "}
+                              for good: the work is never done
+                            </Sure>
+                            <button
+                              type="submit"
+                              class="danger"
+                              aria-label={`Delete for good: ${work}`}
+                            >
+                              Delete for good
                             </button>
                           </form>
-                        ) : null}
-                      </div>
+                        </details>
+                      ) : null}
                     </td>
                   </tr>
                 );

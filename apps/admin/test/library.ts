@@ -57,6 +57,7 @@ const REFUSED = { refused: true } as const;
 /** A refusal, as the service answers it. */
 const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
 const NO_FEED = no("missing", "There is no such feed, or no longer.");
+const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
@@ -771,25 +772,28 @@ export class Library implements AdminApi {
     });
   }
   async statistics(token: string, days: number) {
-    return this.#call(
-      token,
-      "statistics",
-      [days],
-      (): PortalStatistics =>
-        this.figures?.(days) ?? {
-          days: [],
-          closed: [],
-          rolledAt: null,
-          figures: {},
-          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
-          groups: {
-            everyone: null,
-            months: [],
-            hidden: 0,
-            elsewhere: 0,
-            cost: { members: 0, microEur: 0 },
-          },
+    return this.#call(token, "statistics", [days], () => this.#statistics(days));
+  }
+  async downloadStatistics(token: string, days: number) {
+    return this.#call(token, "downloadStatistics", [days], () => this.#statistics(days));
+  }
+  #statistics(days: number): PortalStatistics {
+    return (
+      this.figures?.(days) ?? {
+        days: [],
+        closed: [],
+        rolledAt: null,
+        figures: {},
+        before: null,
+        month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        groups: {
+          everyone: null,
+          months: [],
+          hidden: 0,
+          elsewhere: 0,
+          cost: { members: 0, microEur: 0 },
         },
+      }
     );
   }
   async integrations(token: string) {
@@ -827,13 +831,17 @@ export class Library implements AdminApi {
     return { count: there.count };
   }
   async feeds(token: string) {
-    return this.#call(token, "feeds", [], () => this.feedList);
+    return this.#call(token, "feeds", [], () => (this.feedsAway ? FEEDS_AWAY : this.feedList));
   }
+  /** Whether the feeds Worker is away, as the service then answers. */
+  feedsAway = false;
   #feed(id: string) {
     return this.feedList.find((feed) => feed.id === id);
   }
   async feed(token: string, id: string) {
-    return this.#call(token, "feed", [id], () => this.#feed(id) ?? NO_FEED);
+    return this.#call(token, "feed", [id], () =>
+      this.feedsAway ? FEEDS_AWAY : (this.#feed(id) ?? NO_FEED),
+    );
   }
   async previewFeed(token: string, id: string, recipe: unknown) {
     return this.#call(token, "previewFeed", [id, recipe], () => {

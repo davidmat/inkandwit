@@ -385,6 +385,11 @@ export interface PortalStatistics {
   /** One value a day for every figure counted in the period. A figure never counted is absent. */
   figures: Record<string, number[]>;
   /**
+   * The period of the same length before this one (#766): each figure added up over its days, and
+   * the members there were on its last day. Null unless every one of its days was counted whole.
+   */
+  before: { sums: Record<string, number>; members: number } | null;
+  /**
    * What this calendar month has cost so far and the ceiling the admin set for a month, both in
    * millionths of a euro, for everyone together.
    */
@@ -742,6 +747,8 @@ export interface AdminApi {
 
   /** Statistics from the daily roll-up, for the last `days` days through today (at most 90). */
   statistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
+  /** The same figures for a file, which is written into the audit log. */
+  downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
 
   /** The services of the integrations gateway: each one's switch, state and figures. */
   integrations(token: string): Promise<Answer<PortalIntegration[]>>;
@@ -765,7 +772,8 @@ export interface AdminApi {
   dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
 
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
-  feeds(token: string): Promise<Answer<ManagedFeed[]>>;
+  /** Every feed made from a page; `away` when the Worker that keeps them does not answer. */
+  feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>>;
   feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
   /** What a recipe finds on the feed's page as it is now. Changes nothing. */
   previewFeed(token: string, id: string, recipe: unknown): Promise<Answer<FeedPreview | Failed>>;
@@ -935,6 +943,7 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "downloadStatistics",
   "health",
   "letters",
   "resendLetters",

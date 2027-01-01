@@ -6,6 +6,7 @@
 import { env } from "cloudflare:test";
 import { APP_FIGURES } from "@library/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { actorOf } from "../src/admin-audit";
 import {
   APP_HEADER,
   appVersion,
@@ -13,7 +14,9 @@ import {
   forgetOldest,
   isOlder,
   portalAppVersions,
+  setOldestApp,
 } from "../src/app-versions";
+import { dayStart } from "../src/fair-use";
 import { rollUp } from "../src/statistics";
 import { sha256Hex } from "../src/util";
 import { call, createUser, withPortalSetting } from "./helpers";
@@ -94,6 +97,44 @@ describe("the oldest version served", () => {
     await oldest("soon", async () => {
       expect((await asApp(token, "1.0 (12)")).status).toBe(200);
     });
+  });
+});
+
+describe("setting the oldest version served", () => {
+  it("takes none newer than the newest in use, whatever was typed", async () => {
+    const actor = await actorOf(env.DB, (await createUser()).id, "portal");
+    const today = dayStart(Date.now());
+    const clear = () =>
+      env.DB.prepare("DELETE FROM stat_days WHERE metric LIKE 'app.ios.%' AND day > ?")
+        .bind(today - 31 * DAY)
+        .run();
+    const used = (name: string, day: number) =>
+      env.DB.prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, 1)")
+        .bind(day, `app.ios.${name}`)
+        .run();
+    await clear();
+    const set = (version: string) => setOldestApp(env.DB, actor, version);
+    // What tells no version says nothing of the newest.
+    await used("unnamed", today);
+    await used("other", today);
+    expect(await set("1.0")).toMatchObject({
+      status: 400,
+      error: expect.stringMatching(/^No ver/),
+    });
+    await used("1.9 (7)", today - 2 * DAY);
+    await used("1.10 (20)", today - DAY);
+    await used("3.0 (1)", today - 40 * DAY);
+    for (const version of ["1.11", "1.10 (21)", "11.0", "2"])
+      expect(await set(version), version).toMatchObject({
+        status: 400,
+        error: expect.stringContaining("1.10 (20)"),
+      });
+    expect((await portalAppVersions(env.DB)).oldest).toBeNull();
+    for (const version of ["1.9", "1.10", "1.10 (20)"])
+      expect(await set(version)).toEqual({ oldest: version });
+    expect(await set("")).toEqual({ oldest: null });
+    await clear();
+    await env.DB.prepare("DELETE FROM stat_days WHERE metric = 'app.ios.3.0 (1)'").run();
   });
 });
 

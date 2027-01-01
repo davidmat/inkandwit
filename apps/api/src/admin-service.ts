@@ -80,7 +80,8 @@ import {
 import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
 import {
   changeFeed,
-  NO_FEED,
+  managedFeed,
+  managedFeeds,
   previewFeed,
   removeFeed,
   repairFeed,
@@ -107,7 +108,6 @@ import {
 import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
-import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
@@ -425,6 +425,17 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return statistics(this.env.DB, days);
   }
 
+  async downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const figures = await statistics(this.env.DB, days);
+    // A file leaves the portal, so it leaves a record, and there is no file without one.
+    await auditRecord(this.env.DB, actor, "statistics.download", null, {
+      after: { days: figures.days.length },
+    }).run();
+    return figures;
+  }
+
   async integrations(token: string): Promise<Answer<PortalIntegration[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return portalIntegrations(this.env);
@@ -465,14 +476,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in gone ? failed(gone) : gone;
   }
 
-  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+  async feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return feedsApi(this.env).list();
+    return managedFeeds(this.env);
   }
 
   async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+    return managedFeed(this.env, String(id));
   }
 
   async previewFeed(
