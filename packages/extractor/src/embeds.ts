@@ -191,13 +191,19 @@ export function framedPage(src: string): string {
   }
   if (host === "facebook.com" && url.pathname.startsWith("/plugins/"))
     return web(query("href"), /(?:^|\.)facebook\.com$/) ?? src;
-  if (host === "google.com" && url.pathname.startsWith("/maps")) {
+  if ((host === "google.com" || host === "maps.google.com") && url.pathname.startsWith("/maps")) {
     const drawn = query("pb") ?? "";
     const at = /!2d(-?[\d.]+)!3d(-?[\d.]+)/.exec(drawn);
     const place =
-      query("q") ?? /!1s0x[^!]*!2s([^!]+)/.exec(drawn)?.[1] ?? (at ? `${at[2]},${at[1]}` : null);
+      query("q") ??
+      /!1s0x[^!]*!2s([^!]+)/.exec(drawn)?.[1] ??
+      (at ? `${at[2]},${at[1]}` : query("center"));
     if (place)
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+    if (url.searchParams.has("key")) {
+      url.searchParams.delete("key");
+      return url.toString();
+    }
   }
   return src;
 }

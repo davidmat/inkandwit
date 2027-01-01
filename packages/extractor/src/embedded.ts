@@ -57,8 +57,8 @@ export const EMBED_HOSTS: readonly string[] = [
   "wistia.net",
   "instagram.com",
   "tiktok.com",
-  "facebook.com/plugins/post",
-  "facebook.com/plugins/video",
+  "facebook.com/plugins/post.php",
+  "facebook.com/plugins/video.php",
 ];
 
 /** Whether an address is on `EMBED_HOSTS`. */
@@ -67,7 +67,7 @@ function isEmbedHost({ hostname, pathname }: URL): boolean {
     const [host = "", ...path] = known.split("/");
     if (hostname !== host && !hostname.endsWith(`.${host}`)) return false;
     const under = path.length ? `/${path.join("/")}` : "";
-    return pathname === under || pathname.startsWith(under + (path.length > 1 ? "" : "/"));
+    return pathname === under || pathname.startsWith(`${under}/`);
   });
 }
 

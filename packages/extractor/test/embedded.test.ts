@@ -130,6 +130,10 @@ describe("videos, recordings and embeds of a page", () => {
       "https://docs.google.com/forms/d/e/1/viewform",
       "https://www.google.com/recaptcha/api2/anchor",
       "https://www.facebook.com/plugins/like.php",
+      "https://www.facebook.com/plugins/posts.php",
+      "https://www.facebook.com/plugins/post.phpx",
+      "https://www.facebook.com/plugins/video.php5/x",
+      "https://www.google.com/mapsearch",
       "https://comments.example/thread",
     ])
       expect(card(url)).toBeUndefined();
@@ -151,6 +155,16 @@ describe("videos, recordings and embeds of a page", () => {
     expect(shown("https://www.google.com/maps/embed/v1/place?key=SECRET&amp;q=Dam+Square")).toBe(
       "https://www.google.com/maps/search/?api=1&query=Dam%20Square",
     );
+    // No place to lead to: the address stays, without the key of the page's owner.
+    for (const host of ["www.google.com", "maps.google.com"])
+      expect(
+        shown(
+          `https://${host}/maps/embed/v1/directions?key=SECRET&amp;origin=Oslo&amp;destination=Bergen`,
+        ),
+      ).toBe(`https://${host}/maps/embed/v1/directions?origin=Oslo&destination=Bergen`);
+    expect(
+      shown("https://www.google.com/maps/embed/v1/view?key=SECRET&amp;center=52.37,4.89"),
+    ).toBe("https://www.google.com/maps/search/?api=1&query=52.37%2C4.89");
     expect(
       shown(
         "https://www.google.com/maps/embed?pb=!1m18!2d4.89!3d52.37!1s0x47c6:0x1!2sDam%20Square!5e0",
