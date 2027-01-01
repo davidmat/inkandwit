@@ -529,7 +529,8 @@ final class ReaderPage: NSObject {
 
         private static var room: CGRect {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            return scenes.first?.coordinateSpace.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
+            return scenes.first?.effectiveGeometry.coordinateSpace.bounds
+                ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         }
     }
 
