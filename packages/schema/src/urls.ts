@@ -9,6 +9,11 @@ import type { ItemType } from "./library";
  * the one-time `code` (decision 507).
  */
 export const EXTENSION_SIGN_IN_MESSAGE = "ink-and-wit:extension-sign-in";
+/**
+ * The `type` of what the extension's page answers the hand-off page once it has used the code,
+ * with `connected`: that page says "connected" only then (#780).
+ */
+export const EXTENSION_CONNECTED_MESSAGE = "ink-and-wit:extension-connected";
 
 const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com"]);
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"]);

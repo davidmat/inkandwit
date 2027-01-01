@@ -12,7 +12,7 @@ export interface AddApi {
   checkLinks(urls: string[]): Promise<LinkChecks>;
 }
 
-export const addApi = ({ client }: Core): AddApi => ({
+export const addApi = ({ client, sendFile }: Core): AddApi => ({
   async upload(file) {
     const type =
       file.type || (/\.epub$/i.test(file.name) ? "application/epub+zip" : "application/pdf");
@@ -23,6 +23,7 @@ export const addApi = ({ client }: Core): AddApi => ({
           body: file as unknown as string,
           bodySerializer: (body) => body,
           headers: { "Content-Type": type },
+          fetch: sendFile(file),
         }),
       ),
     );
