@@ -20,10 +20,12 @@ import {
   runRetention,
   X_UNHELD_DAYS,
 } from "../src/retention";
+import { libraryOf } from "../src/store/remote";
 import { newId } from "../src/util";
 import { call, createUser, resetModels, testEnv, vectors } from "./helpers";
 import { clearQueue } from "./intelligence";
 import { CANARY, everythingOf, seed } from "./isolation-seed";
+import { emptyStore, moveToStore } from "./store-copy";
 
 const PAGE_TEXT = Object.values(
   import.meta.glob("../../../docs/retention.md", { query: "?raw", import: "default", eager: true }),
@@ -642,7 +644,7 @@ describe("the shared X cache", () => {
     // An address that only begins with the post's id is another post.
     await save(userId, `https://x.com/somebody/status/${unheld}9`);
 
-    expect(await forgetXPosts(env.DB)).toBe(1);
+    expect(await forgetXPosts(testEnv)).toBe(1);
     const there = async (table: string, id: string) => count(`${table} WHERE post_id = ?`, id);
     for (const id of [saved, thread, waiting, fresh]) {
       expect(await there("x_captures", id)).toBe(1);
@@ -653,11 +655,11 @@ describe("the shared X cache", () => {
 
     // Deleted for good since: the next look, a week later, finds it held by nobody.
     await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item).run();
-    expect(await forgetXPosts(env.DB)).toBe(0);
+    expect(await forgetXPosts(testEnv)).toBe(0);
     await env.DB.prepare("UPDATE x_captures SET looked_at = ? WHERE post_id = ?")
       .bind(ago(8), saved)
       .run();
-    expect(await forgetXPosts(env.DB)).toBe(1);
+    expect(await forgetXPosts(testEnv)).toBe(1);
     expect(await there("x_captures", saved)).toBe(0);
 
     // The step asks once a day, since it reads every library's addresses.
@@ -677,6 +679,39 @@ describe("the shared X cache", () => {
     expect((await runRetention(testEnv)).posts).toBe(1);
   });
 
+  it("asks a library in its member's own store before it deletes a post (#1138)", async () => {
+    const { id: userId } = await createUser();
+    const post = String(7_900_000_000_000_000_000n + BigInt(Date.now()));
+    await keep(post, X_UNHELD_DAYS + 1);
+    const item = await save(userId, `https://x.com/somebody/status/${post}`);
+    await moveToStore(userId);
+    // As the mover leaves it: the library's rows are in the store alone.
+    await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item).run();
+    const kept = () => count("x_captures WHERE post_id = ?", post);
+    await forgetXPosts(testEnv);
+    expect(await kept()).toBe(1);
+
+    // Deleted for good there: the look a week later deletes the kept post.
+    const store = libraryOf(testEnv, userId, "own");
+    await store.prepare("DELETE FROM items WHERE id = ?").bind(item).run();
+    await env.DB.prepare("UPDATE x_captures SET looked_at = ? WHERE post_id = ?")
+      .bind(ago(8), post)
+      .run();
+    // While a store cannot be asked, nothing is known to be held by nobody.
+    const away = {
+      ...testEnv,
+      MEMBER_STORE: {
+        ...testEnv.MEMBER_STORE,
+        getByName: () => ({ statements: async () => ({ failed: "D1_ERROR: away" }) }),
+      },
+    } as unknown as typeof testEnv;
+    await expect(forgetXPosts(away)).rejects.toThrow("away");
+    expect(await kept()).toBe(1);
+    await forgetXPosts(testEnv);
+    expect(await kept()).toBe(0);
+    await emptyStore(userId);
+  });
+
   it("gets through every post that is due in one run, a page at a time", async () => {
     const base = 7_800_000_000_000_000_000n + BigInt(Date.now());
     const ids = [0n, 1n, 2n, 3n, 4n].map((n) => String(base + n));
@@ -684,9 +719,9 @@ describe("the shared X cache", () => {
     const left = () =>
       count("x_captures WHERE post_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
     // Never more than its pages, so a run has an end; the next one goes on.
-    expect(await forgetXPosts(env.DB, Date.now(), 2, 1)).toBe(2);
+    expect(await forgetXPosts(testEnv, Date.now(), 2, 1)).toBe(2);
     expect(await left()).toBe(3);
-    expect(await forgetXPosts(env.DB, Date.now(), 2)).toBe(3);
+    expect(await forgetXPosts(testEnv, Date.now(), 2)).toBe(3);
     expect(await left()).toBe(0);
   });
 });

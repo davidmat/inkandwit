@@ -1094,6 +1094,138 @@ describe("saving a link to an X post", () => {
     expect(picked).toBeNull();
   });
 
+  /**
+   * Ada's thread of two posts, the first with a video, kept whole and then put back to how it was
+   * kept before X was asked for a video's file: a save and the upkeep read it again.
+   */
+  async function outdatedThread() {
+    const first = newPostId();
+    const second = newPostId();
+    const posts = [
+      apiPost(first, "1/ Watch this.", { attachments: { media_keys: ["7_1"] } }),
+      apiPost(second, "2/ And the second post.", {
+        conversation_id: first,
+        referenced_tweets: [{ type: "replied_to", id: first }],
+      }),
+    ];
+    const includes = {
+      users: [ADA],
+      media: [
+        {
+          media_key: "7_1",
+          type: "video" as const,
+          preview_image_url: "https://pbs.twimg.com/kept.jpg",
+          variants: [
+            {
+              bit_rate: 832_000,
+              content_type: "video/mp4",
+              url: "https://video.twimg.com/kept.mp4",
+            },
+          ],
+        },
+      ],
+    };
+    const state = { limited: false, gone: false };
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") {
+        const post = posts.find((p) => p.id === url.searchParams.get("ids"));
+        return post ? { data: [post], includes } : null;
+      }
+      if (state.limited) return new Response("slow down", { status: 429 });
+      const found = state.gone ? [] : [posts[1] as ApiPost];
+      return { data: found, includes, meta: { result_count: found.length } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${first}`);
+    await drainQueue(deps);
+    const grace = await createUser();
+    const later = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${second}`);
+    await drainQueue(deps);
+    const kept = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
+      .bind(first)
+      .first<{ thread: string }>();
+    await env.DB.prepare("UPDATE x_captures SET thread = ? WHERE post_id = ?")
+      .bind(
+        (kept?.thread ?? "").replaceAll(',"asked":1', "").replace(/,"file":"[^"]*"/g, ""),
+        first,
+      )
+      .run();
+    const copy = async () => ({
+      row: await env.DB.prepare(
+        "SELECT thread, post_ids, all_ids, read_short_at FROM x_captures WHERE post_id = ?",
+      )
+        .bind(first)
+        .first<{
+          thread: string;
+          post_ids: string;
+          all_ids: string;
+          read_short_at: number | null;
+        }>(),
+      found: (
+        await env.DB.prepare(
+          "SELECT post_id FROM x_capture_posts WHERE capture_id = ? ORDER BY post_id",
+        )
+          .bind(first)
+          .all<{ post_id: string }>()
+      ).results.map((row) => row.post_id),
+    });
+    return { x, deps, state, first, second, saved, later, copy };
+  }
+
+  it("keeps a whole thread when it is read again and comes back short (#1135)", async () => {
+    const { x, deps, state, first, second, saved, copy } = await outdatedThread();
+    const before = await copy();
+    expect(before.found).toEqual([first, second]);
+    state.limited = true;
+    const at = Date.now() + 1000;
+    await refreshOldXArticles(testEnv, x.api, at);
+    await drainQueue(deps);
+    const after = await copy();
+    expect(after).toEqual({ ...before, row: { ...before.row, read_short_at: at } });
+    expect(await blocksOf(saved.id)).toContain("2/ And the second post.");
+    // It waits a week, whatever X would answer now.
+    state.limited = false;
+    const calls = x.calls.length;
+    await refreshOldXArticles(testEnv, x.api, at + 86_400_000);
+    expect(x.calls.slice(calls).join()).not.toContain(first);
+
+    // A save meanwhile asks X itself, and is given the whole copy when X answers short again.
+    state.limited = true;
+    const other = await createUser();
+    const item = await saveLink(other.cookie, `https://x.com/adalovelace/status/${second}`);
+    await drainQueue(deps);
+    expect(await blocksOf(item.id)).toContain("1/ Watch this.");
+    expect(await blocksOf(item.id)).toContain("2/ And the second post.");
+    expect((await copy()).found).toEqual([first, second]);
+  });
+
+  it("brings an item saved from another post of the thread up to date (#1135)", async () => {
+    const { x, deps, saved, later } = await outdatedThread();
+    for (const id of [saved.id, later.id])
+      await env.DB.prepare("UPDATE contents SET blocks = '[]' WHERE item_id = ?").bind(id).run();
+    await refreshOldXArticles(testEnv, x.api, Date.now() + 1000);
+    await drainQueue(deps);
+    for (const id of [saved.id, later.id]) {
+      expect(await blocksOf(id)).toContain("https://video.twimg.com/kept.mp4");
+      expect(await blocksOf(id)).toContain("2/ And the second post.");
+    }
+  });
+
+  it("leaves the items a post that is gone from the thread, and finds it there no more (#1135)", async () => {
+    const { x, deps, state, first, second, saved, copy } = await outdatedThread();
+    state.gone = true;
+    await refreshOldXArticles(testEnv, x.api, Date.now() + 1000);
+    await drainQueue(deps);
+    const after = await copy();
+    expect(after.found).toEqual([first]);
+    expect(after.row?.thread).not.toContain("second post");
+    // X is still asked whether the post was deleted, since an item holds it.
+    expect(JSON.parse(after.row?.post_ids ?? "[]")).toEqual([first, second]);
+    expect(JSON.parse(after.row?.all_ids ?? "[]")).toEqual([first, second]);
+    expect(await blocksOf(saved.id)).toContain("2/ And the second post.");
+  });
+
   it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {
     const id = newPostId();
     const post = apiPost(id, "https://t.co/art", {

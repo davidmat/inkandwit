@@ -56,7 +56,7 @@ import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { isMistake, stageFault } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
-import { fetchedOnce, onceFor, workedOnce } from "./shared-work";
+import { dropFetched, fetchedOnce, onceFor, workedOnce } from "./shared-work";
 import { keepWithRoom, NoRoom } from "./storage";
 import { registerOf } from "./store/database";
 import { type MoveMessage, moveStep } from "./store/moves";
@@ -123,12 +123,15 @@ export function snapshotKey(userId: string, itemId: string, hash: string): strin
 /** Visible text shorter than this means a plain fetch probably got a script shell or a block page. */
 export const MIN_FETCHED_TEXT = 500;
 
+/**
+ * Told when a page needed a browser and was read without one, so what was got may be less than the
+ * page: page rendering is switched off (`off`), or the browser failed or was refused (`failed`).
+ */
+export type Unrendered = (why: "off" | "failed") => Promise<void>;
+
 export interface StageDeps {
-  /**
-   * Fetches a page from the internet (only when the client sent no content). `unrendered` is
-   * called when the page needed a browser and page rendering is switched off.
-   */
-  fetchPage: (url: string, unrendered?: () => Promise<void>) => Promise<string>;
+  /** Fetches a page from the internet (only when the client sent no content). */
+  fetchPage: (url: string, unrendered?: Unrendered) => Promise<string>;
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
@@ -357,8 +360,11 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
             (await fetchedOnce(
               env,
               item.url,
-              (unrendered) => deps.fetchPage(item.url, unrendered),
-              () => library.markUnrendered(item.id, now()),
+              (address, unrendered) => deps.fetchPage(address, unrendered),
+              async (why) => {
+                // Tried again once the switch is on; a browser that failed has no such moment.
+                if (why === "off") await library.markUnrendered(item.id, now());
+              },
             ))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
@@ -412,9 +418,14 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   // A resting account's page is extracted without it: reading goes on, at no cost.
   const repair = item.doNotProcess || resting ? undefined : (deps.repair ?? meteredRepair(models));
   const html = await object.text();
+  // A page our server was refused is nobody's page: the next to ask reads the address again.
+  const refused = async (by: string) => {
+    if (snapshot.captureMethod === "server") await dropFetched(env, item.url);
+    return new StageSkipped(blockedMessage(item.url, by, snapshot.captureMethod));
+  };
   // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
   const wall = botWall(html);
-  if (wall) throw new StageSkipped(blockedMessage(item.url, wall, snapshot.captureMethod));
+  if (wall) throw await refused(wall);
   // The same public page is extracted once for everybody (decision 999): by the same code, which
   // the commit names, and with the same repair model or none.
   const result = await workedOnce(
@@ -430,10 +441,11 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       repair ? ((await effectiveConfig(env)).repair?.model ?? "repaired") : "",
     ],
     () => extract({ html, url: item.url, repair }),
+    (done) => blockedText(contentText(done.blocks)) === null,
   );
   // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
   const blocked = blockedText(contentText(result.blocks));
-  if (blocked) throw new StageSkipped(blockedMessage(item.url, blocked, snapshot.captureMethod));
+  if (blocked) throw await refused(blocked);
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
   const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
   const { enrich } = await library.recordContent(item.id, {
@@ -866,15 +878,16 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
 /**
  * Plain fetch first; Browser Rendering when the plain response is an error, nearly empty or a bot
  * wall. A wall from both is refused rather than saved as the item (decision 466). `unrendered` is
- * called when a browser was needed and page rendering is switched off, whether the page is then
- * kept as the plain fetch got it or fails, so it can be tried again once the switch is on
- * (decision 1031).
+ * called with `off` when a browser was needed and page rendering is switched off, whether the page
+ * is then kept as the plain fetch got it or fails, so it can be tried again once the switch is on
+ * (decision 1031), and with `failed` when the plain fetch's short page is kept because a browser
+ * did not get the page either (decision 1510).
  */
 export async function fetchPage(
   env: Pick<Env, "BROWSER" | "DB">,
   url: string,
   fetchImpl = fetch,
-  unrendered?: () => Promise<void>,
+  unrendered?: Unrendered,
 ): Promise<string> {
   // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
   let host: string;
@@ -915,6 +928,7 @@ export async function fetchPage(
   }
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;
+  let off = false;
   try {
     // Through the integrations gateway (decision 844), which throws while the admin has page
     // rendering switched off.
@@ -930,6 +944,7 @@ export async function fetchPage(
         throw new StageSkipped(
           renderedWall ? blockedMessage(url, renderedWall, "server") : refusedMessage(url),
         );
+      await unrendered?.("failed");
       return html;
     }
     renderError = rendered.html
@@ -941,18 +956,21 @@ export async function fetchPage(
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
-    if (error instanceof IntegrationOff) await unrendered?.();
+    off = error instanceof IntegrationOff;
+    if (off) await unrendered?.("off");
     // Switched off, no browser will open the page however often the stage runs: a wall from the
     // plain fetch is final at once, as it is when rendering answered that it could not load the
     // page. The item never waits for the switch instead (decision 844): a save from the
     // extension, the way past a wall, replaces a failed item and leaves a waiting one alone
     // (decision 752).
-    if (error instanceof IntegrationOff && !html && wall)
-      throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (off && !html && wall) throw new StageSkipped(blockedMessage(url, wall, "server"));
     renderError = (error as Error).message;
   }
   // Rendering failed, but the plain response had something: keep that.
-  if (html) return html;
+  if (html) {
+    if (!off) await unrendered?.("failed");
+    return html;
+  }
   // A plain-fetch wall while rendering was rate limited, down or unreachable: an ordinary error,
   // so the queue tries again, and the last attempt's message still says what blocked the page.
   if (wall)

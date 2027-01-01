@@ -7,6 +7,7 @@ import {
   platformVideo,
   platformVideoPage,
   sharedAddress,
+  withoutFragment,
   xPost,
   youtubeVideoId,
 } from "./urls";
@@ -34,6 +35,20 @@ describe("URL rules (#250)", () => {
     const started = performance.now();
     expect(pageKey(`https://example.com/a${"/".repeat(50_000)}`)).toBe("example.com/a");
     expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it("tells a site's pages apart by a route in the fragment and by a port, and not by a place", () => {
+    const page = pageKey("https://notes.example/");
+    for (const same of ["#", "#/", "#!", "#!/", "#section", "#page=3", "#:~:text=some/words"])
+      expect(pageKey(`https://notes.example/${same}`), same).toBe(page);
+    const routes = ["#/a", "#/b", "#!/a", "#!a", "#/a?tab=1"].map((hash) =>
+      pageKey(`https://notes.example/${hash}`),
+    );
+    expect(new Set([page, ...routes]).size).toBe(routes.length + 1);
+    expect(pageKey("https://notes.example:443/a")).toBe("notes.example/a");
+    expect(pageKey("http://notes.example:80/a")).toBe("notes.example/a");
+    expect(pageKey("https://notes.example:8443/a")).toBe("notes.example:8443/a");
+    expect(pageKey("https://www.youtube.com/watch?v=dQw4w9WgXcQ#/a")).toBe("youtube:dQw4w9WgXcQ");
   });
 
   it("lets WebMCP save web pages only", () => {
@@ -97,6 +112,32 @@ describe("where content came from (decision 999)", () => {
     expect(sharedAddress("https://example.com/search?q=bees")).toBeNull();
     expect(sharedAddress("https://name:word@example.com/post")).toBeNull();
     expect(sharedAddress("https://name@example.com/post")).toBeNull();
+    // The key names no scheme and no port, so an address with others is never shared.
+    expect(sharedAddress("https://example.com:443/post")).toBe("example.com/post");
+    expect(sharedAddress("https://example.com:8443/post")).toBeNull();
+    expect(sharedAddress("http://example.com/post")).toBeNull();
+    expect(sharedAddress("http://example.com:8081/post")).toBeNull();
+    expect(sharedAddress("https://youtube.com:8443/watch?v=dQw4w9WgXcQ")).toBeNull();
+    // A fragment that can choose or unlock what is shown: a route, a setting, a key.
+    for (const hash of [
+      "#/x",
+      "#!/x",
+      "#!x",
+      "#k=v",
+      "#a&b",
+      "#a%2Fb",
+      "#%E0",
+      "#1aB3xZ9kQ7mN2pL5vT8wY4cR6",
+    ])
+      expect(sharedAddress(`https://example.com/post${hash}`), hash).toBeNull();
+    // A place on the page is left out of the key, and of what is read for everybody.
+    for (const hash of ["#", "#section", "#what-we-learned-in-a-year", "#:~:text=a%20word"]) {
+      expect(sharedAddress(`https://example.com/post${hash}`), hash).toBe("example.com/post");
+      expect(withoutFragment(`https://example.com/post${hash}`)).toBe("https://example.com/post");
+    }
+    expect(sharedAddress("https://www.youtube.com/watch?v=dQw4w9WgXcQ#t=30")).toBe(
+      "youtube:dQw4w9WgXcQ",
+    );
     // A made-up id in the path is as good as a token: an unlisted document, a share link.
     expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
     expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();
