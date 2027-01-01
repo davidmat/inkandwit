@@ -762,7 +762,8 @@ final class ScreensTests: XCTestCase {
         XCTAssert(read.waitForExistence(timeout: 15))
         sleep(2)
         let reader = app.webViews.firstMatch
-        // Not down first: at its top that is the way to the item before this one.
+        // A flick down at the top stays in this text.
+        reader.swipeDown()
         reader.swipeUp()
         XCTAssert(read.waitForNonExistence(timeout: 15), "the bar stays over the text")
         sleep(1)
