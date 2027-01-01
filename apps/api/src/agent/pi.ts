@@ -254,6 +254,9 @@ export function migrateRuns(sql: SqlStorage): void {
     // Issue #142: a reply cut off at the output limit, and the material a compile run took in.
     ["cut_off", "INTEGER NOT NULL DEFAULT 0"],
     ["pending", "TEXT"],
+    // Decision 1590: the part of the input read from the provider's prompt cache, and written to it.
+    ["cache_read_units", "INTEGER NOT NULL DEFAULT 0"],
+    ["cache_write_units", "INTEGER NOT NULL DEFAULT 0"],
   ] as const)
     if (!columns.includes(name)) sql.exec(`ALTER TABLE librarian_runs ADD COLUMN ${name} ${type}`);
   // Runs from before milestone 17 were never metered: mark them scored, or they would be scored
@@ -631,6 +634,10 @@ export class Librarian extends DurableObject<Env> {
     const usage = {
       input: message.usage.input + message.usage.cacheRead + message.usage.cacheWrite,
       output: message.usage.output,
+      // The harness caches every prompt: what was read from the cache costs a fraction of the
+      // input price, and what was written to it a little more (decision 1590).
+      cacheRead: message.usage.cacheRead,
+      cacheWrite: message.usage.cacheWrite,
     };
     const config = await effectiveConfig(env);
     const cost = costMicroEur(config, "agent", usage);
@@ -643,8 +650,10 @@ export class Librarian extends DurableObject<Env> {
     // The run's own total, for its scores (decision 322), and a span for the trace.
     if (run)
       this.ctx.storage.sql.exec(
-        "UPDATE librarian_runs SET model_calls = model_calls + 1, input_units = input_units + ?, output_units = output_units + ?, cost_micro_eur = cost_micro_eur + ? WHERE id = ?",
+        "UPDATE librarian_runs SET model_calls = model_calls + 1, input_units = input_units + ?, cache_read_units = cache_read_units + ?, cache_write_units = cache_write_units + ?, output_units = output_units + ?, cost_micro_eur = cost_micro_eur + ? WHERE id = ?",
         usage.input,
+        usage.cacheRead,
+        usage.cacheWrite,
         usage.output,
         cost,
         run.id,
@@ -658,6 +667,8 @@ export class Librarian extends DurableObject<Env> {
       "librarian.run_kind": run?.kind,
       "gen_ai.request.model": message.model,
       "gen_ai.usage.input_tokens": usage.input,
+      "gen_ai.usage.cache_read.input_tokens": usage.cacheRead,
+      "gen_ai.usage.cache_creation.input_tokens": usage.cacheWrite,
       "gen_ai.usage.output_tokens": usage.output,
       "gen_ai.response.finish_reasons": message.stopReason,
       "library.cost_micro_eur": cost,
@@ -874,12 +885,14 @@ export class Librarian extends DurableObject<Env> {
         items: number;
         model_calls: number;
         input_units: number;
+        cache_read_units: number;
+        cache_write_units: number;
         output_units: number;
         cost_micro_eur: number;
         created_at: number;
         scored_at: number | null;
       }>(
-        "SELECT kind, model, items, model_calls, input_units, output_units, cost_micro_eur, created_at, scored_at FROM librarian_runs WHERE id = ?",
+        "SELECT kind, model, items, model_calls, input_units, cache_read_units, cache_write_units, output_units, cost_micro_eur, created_at, scored_at FROM librarian_runs WHERE id = ?",
         runId,
       )
       .toArray()[0];
@@ -893,6 +906,8 @@ export class Librarian extends DurableObject<Env> {
       {
         modelCalls: row.model_calls,
         inputUnits: row.input_units,
+        cacheReadUnits: row.cache_read_units,
+        cacheWriteUnits: row.cache_write_units,
         outputUnits: row.output_units,
         costMicroEur: row.cost_micro_eur,
       },
@@ -900,8 +915,8 @@ export class Librarian extends DurableObject<Env> {
     );
     await registerOf(env.DB)
       .prepare(
-        `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO run_scores (run_id, user_id, kind, status, model, started_at, finished_at, model_calls, input_units, cache_read_units, cache_write_units, output_units, cost_micro_eur, items, revisions, pages, sentences, support, unsupported, churn, contradictions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         runId,
@@ -913,6 +928,8 @@ export class Librarian extends DurableObject<Env> {
         now(),
         scores.modelCalls,
         scores.inputUnits,
+        scores.cacheReadUnits,
+        scores.cacheWriteUnits,
         scores.outputUnits,
         scores.costMicroEur,
         scores.items,
@@ -934,6 +951,8 @@ export class Librarian extends DurableObject<Env> {
       "gen_ai.request.model": row.model ?? undefined,
       "library.model_calls": scores.modelCalls,
       "gen_ai.usage.input_tokens": scores.inputUnits,
+      "gen_ai.usage.cache_read.input_tokens": scores.cacheReadUnits,
+      "gen_ai.usage.cache_creation.input_tokens": scores.cacheWriteUnits,
       "gen_ai.usage.output_tokens": scores.outputUnits,
       "library.cost_micro_eur": scores.costMicroEur,
       "library.items": scores.items,

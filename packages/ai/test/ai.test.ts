@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { admits, budgetLevel, nextMonthStart, worse } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
-import { applySettings, settingOf, type WorkloadConfig } from "../src/config.ts";
+import { applySettings, costMicroEur, settingOf, type WorkloadConfig } from "../src/config.ts";
 import { decideEnrichment } from "../src/enrich.ts";
 import { findQuote, proposeLinks } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
@@ -771,6 +771,34 @@ describe("web search (decision 186)", () => {
     });
     expect(applied.websearch).toEqual({ model: "linkup", limit: 5 });
     expect(applied.prices.websearch).toEqual({ input: 5000, output: 0 });
+  });
+});
+
+describe("the cost of a call (decision 1590)", () => {
+  const priced = (price: WorkloadConfig["prices"]["agent"]) => ({
+    ...config,
+    prices: { ...config.prices, agent: price },
+  });
+  it("prices what the cache was read for and given apart from the rest of the prompt", () => {
+    const usage = { input: 11_500, output: 100, cacheRead: 10_000, cacheWrite: 1_000 };
+    const cached = priced({ input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 });
+    expect(costMicroEur(cached, "agent", usage)).toBe(1_000 + 1_000 + 2_500 + 1_000);
+    // A model typed by hand has no cache prices: the whole prompt at the input price, as before.
+    expect(costMicroEur(priced({ input: 2, output: 10 }), "agent", usage)).toBe(24_000);
+  });
+
+  it("charges the whole call at the higher price once its prompt is long", () => {
+    const haiku = priced({
+      input: 0.1,
+      output: 0.5,
+      cacheRead: 0.01,
+      above: { tokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05 },
+    });
+    expect(costMicroEur(haiku, "agent", { input: 100_000, output: 1_000 })).toBe(10_500);
+    expect(costMicroEur(haiku, "agent", { input: 100_001, output: 1_000 })).toBe(52_501);
+    // What was read from the cache counts towards the length.
+    const long = { input: 120_000, output: 0, cacheRead: 100_000 };
+    expect(costMicroEur(haiku, "agent", long)).toBe(15_000);
   });
 });
 

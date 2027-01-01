@@ -8,8 +8,22 @@
 import { z } from "zod";
 import { WORKLOAD_KIND, WORKLOADS, type Workload } from "./workloads.ts";
 
-/** US dollars per million tokens (or units) in and out, as the provider lists them. */
-const Price = z.object({ input: z.number().nonnegative(), output: z.number().nonnegative() });
+const Rates = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  /** Tokens read from the provider's prompt cache, and written to it. Absent: the input price. */
+  cacheRead: z.number().nonnegative().optional(),
+  cacheWrite: z.number().nonnegative().optional(),
+});
+
+/**
+ * US dollars per million tokens (or units) in and out, as the provider lists them. `above` is what
+ * the whole call costs once its prompt is longer than that many tokens (decision 1590).
+ */
+const Price = Rates.extend({
+  above: Rates.extend({ tokens: z.number().int().positive() }).optional(),
+});
+export type Price = z.infer<typeof Price>;
 
 const DecisionModel = z.object({
   model: z.string().min(1),
@@ -186,15 +200,32 @@ export function applySettings(base: WorkloadConfig, settings: WorkloadSettings):
   return config;
 }
 
-/** Cost of a call in micro-euros, from the token counts the provider reported or estimated. */
+/**
+ * Cost of a call in micro-euros, from the token counts the provider reported or estimated. `input`
+ * is every token of the prompt; `cacheRead` and `cacheWrite` say how many of those were read from
+ * the provider's prompt cache and written to it, which have prices of their own (decision 1590).
+ */
 export function costMicroEur(
   config: WorkloadConfig,
   workload: Workload,
-  usage: { input: number; output: number },
+  usage: {
+    input: number;
+    output: number;
+    cacheRead?: number | undefined;
+    cacheWrite?: number | undefined;
+  },
 ): number {
   const price = config.prices[workload];
   if (!price) return 0;
-  const usd = (usage.input * price.input + usage.output * price.output) / 1_000_000;
+  const rates = price.above && usage.input > price.above.tokens ? price.above : price;
+  const read = usage.cacheRead ?? 0;
+  const written = usage.cacheWrite ?? 0;
+  const usd =
+    ((usage.input - read - written) * rates.input +
+      read * (rates.cacheRead ?? rates.input) +
+      written * (rates.cacheWrite ?? rates.input) +
+      usage.output * rates.output) /
+    1_000_000;
   return Math.round(usd * config.eurPerUsd * 1_000_000);
 }
 
