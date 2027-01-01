@@ -1,6 +1,11 @@
 /** The screens of the Encyclopedia's pages and the comments on them. */
 import type { Screen, Title } from "../screen.ts";
 
+/** Selects all of a paragraph, its citations with it. */
+function selectBlock(block: Element) {
+  getSelection()?.selectAllChildren(block);
+}
+
 export const encyclopediaScreens: Screen[] = [
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
   { name: "encyclopedia-kind", path: "/encyclopedia?kind=concept", states: ["ready"] },
@@ -8,6 +13,16 @@ export const encyclopediaScreens: Screen[] = [
   { name: "encyclopedia-find", path: "/encyclopedia?find=agent", states: ["ready"] },
   { name: "encyclopedia-find-none", path: "/encyclopedia?find=zebra", states: ["ready"] },
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },
+  {
+    // A passage is selected, over a citation: the panel beside it leads to the comment (#928).
+    name: "encyclopedia-passage",
+    path: "/encyclopedia/pg1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".page-body p").nth(2).evaluate(selectBlock);
+      await page.getByRole("button", { name: "Comment on this passage" }).waitFor();
+    },
+  },
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   {

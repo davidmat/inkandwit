@@ -42,6 +42,9 @@ import { LibrarianSwitch } from "./Librarian";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
+import { Popover } from "./Popover";
+import { appendNew, usePages } from "./paging";
+import { selectedWords } from "./passage";
 import { usePageTitle } from "./title";
 import { isoDay, Time } from "./when";
 
@@ -193,7 +196,6 @@ export function EncyclopediaHome({
   onFind?: (words: string) => void;
 }) {
   const [index, setIndex] = useState<EncyclopediaIndex | null>(null);
-  const [listed, setListed] = useState<PageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The field is the page's own while it is typed in: the address follows it. The address leads
   // only when it changes to something this field did not send (the sidebar's link, a way back).
@@ -254,21 +256,7 @@ export function EncyclopediaHome({
     api.encyclopedia().then(setIndex, (e: Error) => setError(e.message));
   }, [api]);
   useEffect(refresh, [refresh]);
-  useEffect(() => {
-    setListed(null);
-    if (!kind) return;
-    // A list for a kind left before it came is not shown (#275).
-    let current = true;
-    api.pages({ kind, limit: 200 }).then(
-      (list) => current && setListed(list.pages),
-      (e: Error) => current && setError(e.message),
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, kind]);
-
-  const kindName = index?.kinds.find((k) => k.key === kind)?.name;
+  const chosen = index?.kinds.find((k) => k.key === kind);
 
   return (
     <DropZone api={api} onSaved={refresh}>
@@ -354,16 +342,13 @@ export function EncyclopediaHome({
                 inText={inText}
               />
             ) : kind ? (
-              <section aria-label={kindName ?? kind}>
-                <h2>{kindName ?? kind}</h2>
-                {listed === null ? (
-                  <Loading rows={4} />
-                ) : listed.length === 0 ? (
-                  <Empty>No pages of this kind yet.</Empty>
-                ) : (
-                  <PageTiles pages={listed} label={`${kindName ?? kind} pages`} />
-                )}
-              </section>
+              <KindPages
+                key={kind}
+                api={api}
+                kind={kind}
+                name={chosen?.name ?? kind}
+                total={chosen?.pages ?? 0}
+              />
             ) : index.total === 0 ? (
               <Empty>
                 What your library knows, written by the Librarian from what you saved, highlighted
@@ -447,6 +432,82 @@ export function EncyclopediaHome({
         )}
       </section>
     </DropZone>
+  );
+}
+
+/** The most pages the API answers at once. */
+const PAGES_AT_ONCE = 200;
+
+/** The pages of one kind, the latest changed first: a page of the list at a time (#927). */
+function KindPages({
+  api,
+  kind,
+  name,
+  total,
+}: {
+  api: Api;
+  kind: string;
+  name: string;
+  /** How many the Encyclopedia has of it. */
+  total: number;
+}) {
+  const [listed, setListed] = useState<PageSummary[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pages = usePages();
+  const load = useCallback(
+    async (before?: string) => {
+      const loading = pages.start(before);
+      if (!loading) return;
+      try {
+        const list = await api.pages({ kind, limit: PAGES_AT_ONCE, ...(before ? { before } : {}) });
+        if (!loading.current()) return;
+        setListed((shown) => (before && shown ? appendNew(shown, list.pages) : list.pages));
+        setNext(list.next);
+      } finally {
+        loading.done();
+      }
+    },
+    [api, kind, pages],
+  );
+  const first = useCallback(() => {
+    setError(null);
+    load().catch((e: Error) => setError(e.message));
+  }, [load]);
+  useEffect(first, [first]);
+  return (
+    <section aria-label={name}>
+      <h2>{name}</h2>
+      {listed === null ? (
+        error ? (
+          <Failure message={error} onRetry={first} />
+        ) : (
+          <Loading rows={4} />
+        )
+      ) : listed.length === 0 ? (
+        <Empty>No pages of this kind yet.</Empty>
+      ) : (
+        <PageTiles pages={listed} label={`${name} pages`} />
+      )}
+      {listed && next ? (
+        <p className="found-more">
+          <span>
+            {listed.length} of {Math.max(total, listed.length)}
+          </span>
+          <button
+            type="button"
+            className="small"
+            onClick={() =>
+              void load(next).catch((e: Error) =>
+                notify({ name: "pages-failed", text: e.message, stays: true }),
+              )
+            }
+          >
+            More
+          </button>
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -822,9 +883,11 @@ const KINDS: { kind: CommentKind; mark?: CommentMark; label: string }[] = [
 
 function CommentForm({
   passage,
+  field,
   onClear,
   onSend,
 }: {
+  field: RefObject<HTMLTextAreaElement | null>;
   passage: { quote: string; prefix: string; suffix: string } | null;
   onClear: () => void;
   onSend: (choice: (typeof KINDS)[number], body: string) => Promise<void>;
@@ -878,6 +941,7 @@ function CommentForm({
       <label>
         <span className="visually-hidden">Your comment</span>
         <textarea
+          ref={field}
           rows={3}
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -1158,6 +1222,9 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     null,
   );
   const bodyRef = useRef<HTMLDivElement>(null);
+  const commentField = useRef<HTMLTextAreaElement>(null);
+  /** A passage is selected just now, by a finger or not: the panel beside it is shown. */
+  const [selecting, setSelecting] = useState<"finger" | "pointer" | null>(null);
   /** The note whose field is open: its row's menu asks for it. */
   const [noting, setNoting] = useState<string | null>(null);
 
@@ -1213,18 +1280,47 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     return () => clearInterval(timer);
   }, [waiting, load]);
 
-  /** A selection inside the body becomes the passage the next comment is on. */
-  function pickPassage() {
-    const selection = window.getSelection();
-    const quote = selection?.toString().trim() ?? "";
-    if (
-      !page ||
-      !quote ||
-      !selection?.anchorNode ||
-      !bodyRef.current?.contains(selection.anchorNode)
-    )
-      return;
-    setPassage(pagePassage(page.body, quote));
+  // A selection inside the body becomes the passage the next comment is on. The document says
+  // that it changed however it was made: with a mouse, a finger's handles or a keyboard (#928).
+  const text = page?.body ?? "";
+  useEffect(() => {
+    if (!text) return;
+    let finger = false;
+    const onDown = (event: PointerEvent) => {
+      finger = event.pointerType === "touch";
+    };
+    const onKey = () => {
+      finger = false;
+    };
+    const pick = () => {
+      const body = bodyRef.current;
+      const selected = body ? selectedWords(body, document.getSelection()) : null;
+      setSelecting(selected ? (finger ? "finger" : "pointer") : null);
+      // Gone again, as when the comment's field is pressed: the passage stays the comment's.
+      if (selected) setPassage(pagePassage(text, selected.words, selected.before));
+    };
+    document.addEventListener("pointerdown", onDown, { capture: true });
+    document.addEventListener("keydown", onKey, { capture: true });
+    document.addEventListener("selectionchange", pick);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, { capture: true });
+      document.removeEventListener("keydown", onKey, { capture: true });
+      document.removeEventListener("selectionchange", pick);
+    };
+  }, [text]);
+
+  // A link to a note of the page (from Search) leads to the note, once the page is there.
+  useEffect(() => {
+    if (!there || !window.location.hash.startsWith("#note-")) return;
+    document
+      .getElementById(decodeURIComponent(window.location.hash.slice(1)))
+      ?.scrollIntoView?.({ block: "center" });
+  }, [there]);
+
+  function commentOnPassage() {
+    setSelecting(null);
+    commentField.current?.focus({ preventScroll: true });
+    commentField.current?.form?.scrollIntoView?.({ block: "center" });
   }
 
   async function saveNote(existing: Note | null, body: string) {
@@ -1344,11 +1440,15 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           {page.item ? (
             <SourceItem api={api} item={page.item} onChange={() => void refresh()} />
           ) : null}
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: selecting text is the interaction */}
-          <div ref={bodyRef} onMouseUp={pickPassage} onKeyUp={pickPassage} className="generated">
+          <div ref={bodyRef} className="generated">
             {parts ? parts.text : <Empty>The Librarian has not written this page yet.</Empty>}
           </div>
-          <CommentForm passage={passage} onClear={() => setPassage(null)} onSend={sendComment} />
+          <CommentForm
+            passage={passage}
+            field={commentField}
+            onClear={() => setPassage(null)}
+            onSend={sendComment}
+          />
           {page.topicItems.length ? <TopicItems items={page.topicItems} /> : null}
         </div>
         <aside className="reader-rail" id="page-rail" aria-label="About this page">
@@ -1378,7 +1478,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
             {page.notes.length ? (
               <ul aria-label="Notes on this page" className="rail-list">
                 {page.notes.map((note) => (
-                  <li key={note.id} className="mark-row">
+                  <li key={note.id} id={`note-${note.id}`} className="mark-row">
                     <div className="mark-what">
                       <NoteEditor
                         note={note}
@@ -1455,37 +1555,82 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           ) : null}
         </aside>
       </div>
+      {selecting ? (
+        // By a finger the selection has the system's own menu beside it: the panel keeps clear.
+        <Popover
+          anchor={selecting === "finger" ? () => null : selectionPlace}
+          role="toolbar"
+          label="Selection"
+        >
+          <button
+            type="button"
+            className="primary"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={commentOnPassage}
+          >
+            Comment on this passage
+          </button>
+        </Popover>
+      ) : null}
     </article>
   );
 }
 
+/** The last line of what is selected, where the panel sits. */
+function selectionPlace(): DOMRect | null {
+  const selection = document.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const lines = selection.getRangeAt(0).getClientRects?.();
+  return lines?.length ? (lines[lines.length - 1] as DOMRect) : null;
+}
+
 /**
- * The old Topic address: finds the Topic's page and goes there (the Topics page is gone,
- * decision 213).
+ * The old Topic address: asks which page is the Topic's and goes there (the Topics page is gone,
+ * decision 213). `go` takes this address's place.
  */
-export function TopicRedirect({ api, topicId }: { api: Api; topicId: string }) {
+export function TopicRedirect({
+  api,
+  topicId,
+  go,
+}: {
+  api: Api;
+  topicId: string;
+  go: (href: string) => void;
+}) {
   const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const open = useRef(go);
+  open.current = go;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt asks again.
   useEffect(() => {
-    // Left before the pages came: stay where the reader went instead (#275).
+    // Left before the answer came: stay where the reader went instead (#275).
     let current = true;
-    api.pages({ kind: "topic", limit: 200 }).then(
-      (list) => {
-        if (!current) return;
-        const page = list.pages.find((p) => p.topicId === topicId);
-        if (page) window.location.replace(pageHref(page.id));
-        else setMissing(true);
-      },
-      () => current && setMissing(true),
-    );
+    setMissing(false);
+    setError(null);
+    const find = async () =>
+      (await api.pages({ kind: "topic", topicId })).pages.find((p) => p.topicId === topicId);
+    (async () => {
+      let page = await find();
+      if (!page && current) {
+        // A Topic is given its page when the Encyclopedia is next read, so a new one has none yet.
+        await api.encyclopedia();
+        page = await find();
+      }
+      if (!current) return;
+      if (page) open.current(pageHref(page.id));
+      else setMissing(true);
+    })().catch((e: Error) => current && setError(e.message));
     return () => {
       current = false;
     };
-  }, [api, topicId]);
+  }, [api, topicId, attempt]);
+  if (error) return <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} />;
   return missing ? (
     <Empty>
       This Topic is not in the Encyclopedia. <a href="/encyclopedia">Open the Encyclopedia</a>.
     </Empty>
   ) : (
-    <p>Opening the Topic…</p>
+    <Loading rows={8} label="Opening the Topic…" />
   );
 }

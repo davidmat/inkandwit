@@ -8,7 +8,7 @@ import type {
 } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Api } from "./api";
+import { type Api, ApiError } from "./api";
 import {
   ANSWER_POLL_LIMIT_MS,
   ANSWER_POLL_MS,
@@ -32,6 +32,14 @@ afterEach(() => {
   cleanup();
   clearNotices();
 });
+
+/** A home with one kind, for what is asked of a kind's list. */
+const CONCEPTS: EncyclopediaIndex = {
+  kinds: [{ key: "concept", name: "Concept", pages: 450 }],
+  topics: [],
+  recent: [],
+  total: 450,
+};
 
 const flush = () => act(async () => {});
 
@@ -526,22 +534,13 @@ describe("answers that come after the reader moved on (#275)", () => {
           }),
       ) as Api["pages"],
     };
-    const replace = vi.fn();
-    const location = window.location;
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...location, replace },
-    });
-    try {
-      const { unmount } = render(<TopicRedirect api={api} topicId="topic-1" />);
-      unmount();
-      await act(async () =>
-        finish({ pages: [summary({ id: "t1", kind: "topic", topicId: "topic-1" })], next: null }),
-      );
-      expect(replace).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(window, "location", { configurable: true, value: location });
-    }
+    const go = vi.fn();
+    const { unmount } = render(<TopicRedirect api={api} topicId="topic-1" go={go} />);
+    unmount();
+    await act(async () =>
+      finish({ pages: [summary({ id: "t1", kind: "topic", topicId: "topic-1" })], next: null }),
+    );
+    expect(go).not.toHaveBeenCalled();
   });
 });
 
@@ -969,5 +968,111 @@ describe("a page", () => {
     fireEvent.click(within(item).getByText("Delete"));
     await flush();
     expect(api.deleteItem).toHaveBeenCalledWith("item1");
+  });
+});
+
+describe("a kind with more pages than one answer holds (#927)", () => {
+  const MANY = Array.from({ length: 450 }, (_, i) => summary({ id: `p${i}`, title: `Page ${i}` }));
+
+  it("offers More until every page is listed, and says how many of how many", async () => {
+    const pages = vi.fn(
+      async ({ before, limit = 50 }: { before?: string; limit?: number } = {}) => {
+        const from = Number(before ?? 0);
+        const to = from + limit;
+        return { pages: MANY.slice(from, to), next: to < MANY.length ? String(to) : null };
+      },
+    );
+    render(
+      <EncyclopediaHome
+        api={{
+          ...emptyApi(),
+          encyclopedia: vi.fn(async () => CONCEPTS),
+          pages: pages as Api["pages"],
+        }}
+        kind="concept"
+      />,
+    );
+    await flush();
+    const tiles = () =>
+      within(screen.getByRole("list", { name: "Concept pages" })).getAllByRole("listitem").length;
+    expect(tiles()).toBe(200);
+    expect(screen.getByText("200 of 450")).toBeTruthy();
+    // Pressed twice, it asks once.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await flush();
+    expect(tiles()).toBe(400);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await flush();
+    expect(tiles()).toBe(450);
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(pages).toHaveBeenCalledTimes(3);
+  });
+
+  it("says that the list could not be read, with Try again and no skeleton", async () => {
+    const pages = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The library could not be read."))
+      .mockResolvedValue({ pages: [summary()], next: null });
+    render(
+      <EncyclopediaHome
+        api={{ ...emptyApi(), encyclopedia: vi.fn(async () => CONCEPTS), pages }}
+        kind="concept"
+      />,
+    );
+    await flush();
+    expect(screen.getByRole("alert").textContent).toBe("The library could not be read.");
+    expect(document.querySelector(".loading")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(screen.getByRole("list", { name: "Concept pages" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("an old Topic address (#929)", () => {
+  const topic = summary({ id: "t900", kind: "topic", topicId: "topic-900" });
+
+  it("asks for the Topic's own page, however many Topics there are", async () => {
+    const pages = vi.fn(async () => ({ pages: [topic], next: null }));
+    const go = vi.fn();
+    render(<TopicRedirect api={{ ...emptyApi(), pages }} topicId="topic-900" go={go} />);
+    await flush();
+    expect(pages).toHaveBeenCalledTimes(1);
+    expect(pages).toHaveBeenCalledWith({ kind: "topic", topicId: "topic-900" });
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
+  });
+
+  it("looks once more for a Topic that is given its page just now, then says it has none", async () => {
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce({ pages: [], next: null })
+      .mockResolvedValueOnce({ pages: [topic], next: null })
+      .mockResolvedValue({ pages: [], next: null });
+    const api: Api = { ...emptyApi(), pages, encyclopedia: vi.fn(async () => CONCEPTS) };
+    const go = vi.fn();
+    const first = render(<TopicRedirect api={api} topicId="topic-900" go={go} />);
+    await flush();
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
+    first.unmount();
+    render(<TopicRedirect api={api} topicId="topic-901" go={go} />);
+    await flush();
+    expect(screen.getByText(/This Topic is not in the Encyclopedia/)).toBeTruthy();
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that it could not ask, with Try again, and not that the Topic is missing", async () => {
+    const pages = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(503, "You are offline. This needs the network."))
+      .mockResolvedValue({ pages: [topic], next: null });
+    const go = vi.fn();
+    render(<TopicRedirect api={{ ...emptyApi(), pages }} topicId="topic-900" go={go} />);
+    await flush();
+    expect(screen.getByText(/You are offline/)).toBeTruthy();
+    expect(screen.queryByText(/not in the Encyclopedia/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(go).toHaveBeenCalledWith("/encyclopedia/t900");
   });
 });
