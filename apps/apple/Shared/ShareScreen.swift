@@ -76,7 +76,7 @@ struct ShareScreen: View {
             if model.canNote { way("Add a note", "square.and.pencil") { path = [.note] } }
         }
         .disabled(model.isFiling)
-        .padding(.top, 8)
+        .padding(.top, 16)
     }
 
     private func way(_ words: String, _ symbol: String, _ act: @escaping () -> Void) -> some View {
