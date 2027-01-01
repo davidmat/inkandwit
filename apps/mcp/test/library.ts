@@ -8,6 +8,7 @@ import type {
   AssistantCaller,
   AssistantConnection,
   AssistantItem,
+  AssistantItemsQuery,
   AssistantPage,
   AssistantSignIn,
 } from "@library/schema";
@@ -86,8 +87,42 @@ export class FakeLibrary implements AssistantApi {
     return {
       results: [...this.items.entries()]
         .filter(([, item]) => item.userId === userId)
-        .map(([id, item]) => ({ kind: "item", id, itemId: id, title: item.title, snippet: "" })),
+        .map(([id, item]) => ({
+          kind: "item" as const,
+          id,
+          itemId: id,
+          title: item.title,
+          url: "https://example.com",
+          snippet: "",
+        })),
     };
+  }
+
+  async listItems(userId: string, query: AssistantItemsQuery) {
+    this.calls.push({ method: "listItems", caller: userId, input: query });
+    const mine = [...this.items.entries()].filter(([, item]) => item.userId === userId);
+    const start = Number(query.cursor ?? 0);
+    const end = start + (query.limit ?? 50);
+    return {
+      items: mine.slice(start, end).map(([id, item]) => ({
+        id,
+        title: item.title,
+        url: "https://example.com",
+        type: "article" as const,
+        shelf: "reading" as const,
+        progress: "unread",
+        savedAt: new Date(0).toISOString(),
+        summary: null,
+        // A later API may answer more than this connector knows of.
+        later: "not in the schema",
+      })),
+      next: end < mine.length ? String(end) : null,
+    };
+  }
+
+  async listTags(userId: string) {
+    this.calls.push({ method: "listTags", caller: userId });
+    return { tags: [{ name: "winter", items: 2 }], next: null };
   }
 
   async readItem(userId: string, query: { itemId: string }) {
@@ -116,12 +151,12 @@ export class FakeLibrary implements AssistantApi {
 
   async readHighlights(userId: string, query: { itemId?: string | undefined }) {
     if (query.itemId && !this.mine(userId, query.itemId)) return { error: "No such item." };
-    return { highlights: [] };
+    return { highlights: [], notes: [], next: null };
   }
 
   async listCollections(userId: string) {
     this.calls.push({ method: "listCollections", caller: userId });
-    return { collections: [] };
+    return { collections: [], next: null };
   }
 
   async save(caller: AssistantCaller, input: { url: string }) {
@@ -166,6 +201,8 @@ export class FakeLibrary implements AssistantApi {
       status: "active",
       body: "",
       revision: 1,
+      sources: [],
+      items: [],
       links: [],
       comments: [],
     } satisfies AssistantPage;
@@ -173,7 +210,7 @@ export class FakeLibrary implements AssistantApi {
 
   async listPages(userId: string) {
     this.calls.push({ method: "listPages", caller: userId });
-    return { pages: [] };
+    return { pages: [], next: null };
   }
 
   async readIndex(userId: string) {
@@ -190,7 +227,7 @@ export class FakeLibrary implements AssistantApi {
 
   async listAcquisitions(userId: string) {
     this.calls.push({ method: "listAcquisitions", caller: userId });
-    return { acquisitions: [] };
+    return { acquisitions: [], next: null };
   }
 
   async acceptAcquisition(caller: AssistantCaller, input: { acquisitionId: string }) {
@@ -205,17 +242,17 @@ export class FakeLibrary implements AssistantApi {
 
   async listCards(userId: string, query: { history?: boolean | undefined }) {
     this.calls.push({ method: "listCards", caller: userId, input: query });
-    return { cards: [] };
+    return { cards: [], next: null };
   }
 
   async listSources(userId: string) {
     this.calls.push({ method: "listSources", caller: userId });
-    return { sources: [], connectors: [] };
+    return { sources: [], connectors: [], next: null };
   }
 
   async listEntries(userId: string) {
     this.calls.push({ method: "listEntries", caller: userId });
-    return { entries: [] };
+    return { entries: [], next: null };
   }
 
   async subscribe(caller: AssistantCaller, input: { kind: string }) {

@@ -181,7 +181,7 @@ describe.skipIf(Boolean(env.STORE))("a library that is being moved", () => {
     };
     // Every method of an assistant's actions is one of these changes, or one of its own helpers,
     // which change nothing by themselves: a new one is put on either list by choice.
-    const helpers = ["itemOrigin", "log", "reasonOf"];
+    const helpers = ["carriesMore", "itemOrigin", "log", "reasonOf"];
     const methods = Object.getOwnPropertyNames(AssistantActions.prototype).filter(
       (name) => name !== "constructor",
     );

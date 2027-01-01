@@ -88,9 +88,10 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | A request for an invitation | It has waited for seven days | **Requests** in the portal |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 | What is live | Something in production or staging runs another commit than `main`'s newest, no deploy waits or runs, no issue holds the deploys, and the merge is more than half an hour old. A deploy that was cancelled or cut at its time limit leaves it so, and so does a rollback of staging | The run it names; then start **Deploy** by hand, unless the rollback is meant to stay |
+| Chrome's trial token | The token in the web app's page ends within three weeks, has ended or cannot be read; without one the browser's own agent finds no tools | [Cloud setup](cloud-setup.md), section 6 |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |
 
-An address that does not answer, a package, the deploy, what is live and a branch are what Watch finds by itself. All the others come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
+An address that does not answer, a package, the deploy, what is live, the trial token and a branch are what Watch finds by itself. All the others come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
 
 The three that wait for the admin are named by their kind alone: not whose they are, how many wait or since when. They are looked at on production only, because on staging nobody waits, and each ends by itself once the thing was answered (decision 1524).
 

@@ -79,7 +79,8 @@ const FREE = new Set(
   assistantConnections disconnectAssistant
   myInvites withdrawInvite dataRequests membershipCard interests correctInterest memories addMemory
   updateMemory deleteMemory pitches getPitch dismissPitch drafts createDraft getDraft updateDraft
-  deleteDraft publishDraft unpublishDraft pushKey pushDevices removePushDevice`
+  deleteDraft publishDraft unpublishDraft pushKey pushDevices removePushDevice
+  webmcpBulletin webmcpPage`
     .split(/\s+/)
     .filter(Boolean),
 );

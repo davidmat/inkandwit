@@ -174,9 +174,12 @@ describe("the API contract", () => {
       const library = await seed(member);
       const wrong: string[] = [];
       const refused: string[] = [];
-      // Reads first, then changes, and what takes a thing away last: each finds what it needs.
-      const order = (o: (typeof CONTRACT)[number]) =>
-        o.method === "get" ? 0 : o.method === "delete" || o.id === "leaveMembership" ? 2 : 1;
+      // Reads first, then changes, and what takes a thing away last: each finds what it needs. The
+      // agent's highlight goes before the change that marks its item "do not process".
+      const order = (o: (typeof CONTRACT)[number]) => {
+        if (o.method === "get" || o.id === "webmcpHighlight") return 0;
+        return o.method === "delete" || o.id === "leaveMembership" ? 2 : 1;
+      };
       const asked = CONTRACT.filter(
         (o) => o.auth !== false && o.response !== null && typeof o.response === "object",
       ).sort((a, b) => order(a) - order(b));

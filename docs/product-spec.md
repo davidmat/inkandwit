@@ -260,8 +260,8 @@ The web app installs as an app on the Mac's Dock, the iPhone's Home Screen and i
 
 ## External assistants and browser agents
 
-- **MCP server:** lets assistants such as Claude and ChatGPT search, read items and pages, save, tag, highlight, annotate, add to Collections, ask the Librarian, read Bulletin cards, accept an Acquisition, read Feeds, subscribe to a feed, save an entry and comment on a page. They read and add only: they cannot archive, mark done, unsubscribe, dismiss or delete.
-- **WebMCP:** where the browser supports it, the web app offers nine tools to the browser's own agent for the page the owner has open (search, save a link, read, highlight and note on the open item, read and comment on the open Encyclopedia page, ask the Librarian, read the Bulletin), under the same read-and-add rule and logged with WebMCP as their origin (decision 323).
+- **MCP server:** lets assistants such as Claude and ChatGPT search, list items and tags, read items and pages, save, tag, highlight, annotate, add to Collections, ask the Librarian, read Bulletin cards, accept an Acquisition, read Feeds, subscribe to a feed, save an entry and comment on a page. They read and add only: they cannot archive, mark done, unsubscribe, dismiss or delete.
+- **WebMCP:** where the browser supports it, the web app offers nine tools to the browser's own agent, those for an item or a page only while it is open and none while signed out (search, save a link, read, highlight and note on the open item, read and comment on the open Encyclopedia page, ask the Librarian, read the Bulletin), under the same read-and-add rule and logged with WebMCP as their origin (decision 323). What the agent changed shows at once, with a notice that offers Undo (decision 1864).
 - Every change either makes is in the activity log with its origin.
 - What an outside assistant says to the Librarian is a question, never an instruction to archive, change a Collection or delete.
 
