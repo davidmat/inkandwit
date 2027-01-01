@@ -1,7 +1,7 @@
 import type { ConnectorInfo, Source, SourceDiscovery } from "@library/schema";
 import { type FormEvent, useId, useState } from "react";
 import type { Api } from "./api";
-import { Dialog, Failure, Loading } from "./Layout";
+import { Dialog, Failure, Loading, Said } from "./Layout";
 import { Time } from "./when";
 
 type Found = SourceDiscovery["sources"][number];
@@ -276,7 +276,7 @@ export function SubscribeDialog({
             address, not who asked.
           </small>
         ) : null}
-        {error && <p role="alert">{error}</p>}
+        <Said message={error} />
         <div className="page-actions">
           {already ? (
             <button

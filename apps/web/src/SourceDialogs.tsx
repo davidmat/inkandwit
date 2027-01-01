@@ -1,7 +1,7 @@
 /** The dialogs of Feeds' sources: one source's settings, ending a subscription, and an import. */
 import type { ImportedSource, Source, SourceContent } from "@library/schema";
 import { type FormEvent, useState } from "react";
-import { Dialog } from "./Layout";
+import { Dialog, Said } from "./Layout";
 
 /** The name a source is listed under. */
 export function sourceName(source: Source): string {
@@ -109,7 +109,7 @@ export function SourceDialog({
             ))}
           </fieldset>
         )}
-        {error ? <p role="alert">{error}</p> : null}
+        <Said message={error} />
         <div className="page-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -165,7 +165,7 @@ export function FolderDialog({
             <small>There is a folder {to} already: the two become one.</small>
           ) : null}
         </label>
-        {error ? <p role="alert">{error}</p> : null}
+        <Said message={error} />
         <div className="page-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -261,7 +261,7 @@ export function UnsubscribeDialog({
           {unread ? `, ${unread === 1 ? "one" : unread} of them unread` : ""}. What you saved from
           it stays in your library.
         </p>
-        {error ? <p role="alert">{error}</p> : null}
+        <Said message={error} />
         <div className="page-actions">
           <button type="button" onClick={onClose}>
             Cancel

@@ -14,7 +14,7 @@ import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
 import { hideRepeatedTitle } from "./ItemPage";
-import { Failure, Loading, Menu } from "./Layout";
+import { Failure, Loading, Menu, Said } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
 import { notify } from "./notify";
 import { Time } from "./when";
@@ -448,7 +448,7 @@ export function PeriodicalsArticle({
           </Menu>
         ) : null}
       </nav>
-      {actionError ? <p role="alert">{actionError}</p> : null}
+      <Said message={actionError} />
       {expired ? (
         // Nothing went wrong: an entry leaves after its 30 days. Said calmly, as a thing that is
         // no longer here (decision 906), not in the red of a fault.

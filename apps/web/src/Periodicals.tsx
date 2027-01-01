@@ -21,8 +21,8 @@ import { type EntryAct, EntryRow } from "./EntryRow";
 import { hasPlaceFor, merged, newIn, type Rows, reaches, withRow } from "./entry-list";
 import { libraryChanged, unreadChanged } from "./events";
 import { Icon } from "./Icon";
-import { forPage } from "./keys";
-import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { forPage, isEscape, useShortcuts } from "./keys";
+import { Dialog, Empty, Failure, Loading, Menu, PageHeader, Said } from "./Layout";
 import { notify } from "./notify";
 import {
   type ArticleActions,
@@ -864,6 +864,7 @@ export function PeriodicalsPage({
   // Feedbin's keys, on the Feeds screens only (decision 439): `/` and `n` stay the shell's.
   // The handler is replaced in a layout effect on every render, so it reads the latest rows from
   // the moment they are on screen; a passive effect left a gap where a key saw the rows before.
+  const keys = useShortcuts();
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
@@ -1222,7 +1223,7 @@ export function PeriodicalsPage({
               className="icon-button"
               aria-label="Check for new entries"
               title="Check for new entries"
-              aria-keyshortcuts="r"
+              aria-keyshortcuts={keys ? "r" : undefined}
               aria-busy={refreshing}
               disabled={refreshing}
               onClick={checkList}
@@ -1288,7 +1289,7 @@ export function PeriodicalsPage({
                 value={words}
                 onChange={(event) => typeWords(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
+                  if (!isEscape(event.nativeEvent)) return;
                   event.preventDefault();
                   stopFinding();
                 }}
@@ -1424,7 +1425,7 @@ export function PeriodicalsPage({
           if (file) void importFile(file);
         }}
       />
-      {error && !subscribing && !editing && !renaming ? <p role="alert">{error}</p> : null}
+      {subscribing || editing || renaming ? null : <Said message={error} />}
       {subscribing ? (
         <SubscribeDialog
           api={api}
