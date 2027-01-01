@@ -37,7 +37,7 @@ export function forgetGoogleReturn() {
 
 /**
  * Google's mark, as Google draws it: its four colours are the mark and not this app's inks, and
- * it sits on white in both themes (`.google-mark` in riso.css).
+ * it sits on white in both themes (`.google-mark` in styles/sign-in.css).
  */
 export function GoogleMark() {
   return (

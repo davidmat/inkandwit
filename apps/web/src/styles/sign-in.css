@@ -1,0 +1,158 @@
+/*
+ * Signed out, and the ways in.
+ */
+
+/* Signed out: no shell, a card on the plate (decision 297). */
+.welcome {
+  align-items: center;
+  background-color: var(--plate);
+  background-image: radial-gradient(var(--halftone) 1.2px, transparent 1.4px);
+  background-size: var(--halftone-pitch) var(--halftone-pitch);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  padding: calc(24px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(24px + var(--safe-bottom)) calc(16px + var(--safe-left));
+}
+
+.welcome-card {
+  background: var(--paper);
+  border: 2px solid var(--ink-line);
+  border-radius: 20px;
+  box-shadow: 6px 6px 0 var(--on-plate-shadow);
+  max-width: 440px;
+  padding: 36px 32px 32px;
+  width: 100%;
+}
+
+/* The full lockup on the signed-out card (docs/brand.md, decision 581). */
+.lockup {
+  margin: 0 0 22px;
+  text-align: center;
+}
+
+.lockup-small {
+  color: var(--ink-muted);
+  font-size: var(--text-overline);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  margin: 0;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* On a phone the card is narrower than the first small line at its full spacing, and its last
+   word stood alone on a second line (decision 910). */
+@media (max-width: 480px) {
+  .lockup-small {
+    letter-spacing: 0.18em;
+  }
+}
+
+.lockup-name {
+  line-height: 0;
+  margin: 14px 0 12px;
+}
+
+.lockup-name .wordmark-drawing {
+  height: 52px;
+  margin: 0 auto;
+  max-width: 100%;
+}
+
+.lockup-rule {
+  border: 0;
+  border-top: 2px solid var(--hairline);
+  margin: 0 auto 10px;
+  width: 50%;
+}
+
+.lockup-tagline {
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  font-style: italic;
+  margin: 0 0 10px;
+}
+
+.welcome-line {
+  color: var(--ink-muted);
+  font-size: var(--text-title);
+}
+
+.welcome form label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 16px;
+}
+
+/* "Continue with Google" (decision 816): this app's own button, with Google's mark as Google
+   draws it. The mark sits on white in both themes, which is Google's white and no token. */
+button.with-google {
+  gap: 10px;
+}
+
+button.large.with-google {
+  margin-top: 10px;
+}
+
+.google-mark {
+  align-items: center;
+  background: #ffffff;
+  border-radius: 50%;
+  display: inline-flex;
+  flex: none;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+/* Inside the shell (a signed-in member confirming something) what stands under the page's title
+   is as wide as the signed-out card, so its one button is a button and not a bar across the page
+   (decision 910). */
+.content > .sign-in > :not(.page-header) {
+  max-width: 28rem;
+}
+
+/* So does what is said under a link that is a button. */
+.sign-in > a.button + p {
+  margin-top: 16px;
+}
+
+/* What went wrong stands clear of the button above it. */
+.sign-in > [role="alert"] {
+  margin: 14px 0 0;
+}
+
+/* The way back in for a member without a passkey, under the sign-in button, and the way back
+   to that button from its page. */
+.sign-in-help {
+  margin: 16px 0 0;
+  text-align: center;
+}
+
+/* The demo account's form, closed up under the ways in for members (decision 1252). */
+.sign-in-password {
+  margin: 4px 0 0;
+}
+
+.sign-in-password > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  text-align: center;
+}
+
+.sign-in-password form {
+  margin-top: 14px;
+}
+
+/* Outlined, as Google's: the card's pink stays with the passkey, which is the members' way in. */
+.welcome .sign-in-password button[type="submit"]:enabled {
+  background: transparent;
+  border-color: var(--line-control);
+  color: var(--ink);
+}
+
+.welcome .sign-in-password button[type="submit"]:enabled:hover {
+  background: var(--tint);
+}
