@@ -42,6 +42,7 @@ import { Highlights } from "./highlights";
 import { plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
+import { fitBlocks, MAX_CONTENT_BYTES, storedBytes, whatIsMissing } from "./stored-content";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -186,6 +187,10 @@ export function nextTry(times: number, at: number): number | null {
   const wait = WAITS_MS[times];
   return wait === undefined ? null : at + wait;
 }
+
+/** A content's trace, with the line that its end was left out. */
+const cutTrace = (trace: string | null) =>
+  JSON.stringify({ ...(JSON.parse(trace ?? "null") as object | null), cut: true });
 
 export class Library {
   constructor(
@@ -570,6 +575,19 @@ export class Library {
     ]);
   }
 
+  /** The item the member keeps of the file with this hash, the newest first; not one in Deleted. */
+  async itemOfFile(hash: string): Promise<Item | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT s.item_id AS id FROM snapshots s JOIN items i ON i.id = s.item_id AND i.user_id = s.user_id
+         WHERE s.user_id = ? AND s.content_hash = ? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
+         ORDER BY s.created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, hash)
+      .first<{ id: string }>();
+    return row && this.getItem(row.id);
+  }
+
   async getSnapshot(itemId: string): Promise<SnapshotRecord | null> {
     const row = await this.db
       .prepare(
@@ -759,7 +777,10 @@ export class Library {
         await this.jobDone(itemId, "transcribe", at, src).run();
         return;
       }
-      const blocks = withTranscript(stored.blocks, src, transcript);
+      // A transcript gets the room the item's own words leave (decision 1882).
+      const room = MAX_CONTENT_BYTES - storedBytes(withTranscript(stored.blocks, src, []));
+      const said = fitBlocks(transcript, room);
+      const blocks = withTranscript(stored.blocks, src, said.blocks);
       const text = contentText(blocks);
       const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
       const place = item.reading_offset
@@ -772,9 +793,13 @@ export class Library {
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         // Added to what is indexed, which holds the item's summary and tags too.
-        appendToItemIndex(this.db, this.userId, itemId, contentText(transcript)),
+        appendToItemIndex(this.db, this.userId, itemId, contentText(said.blocks)),
         ...(enrich ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
-        ...this.contentWrite(itemId, { ...stored, blocks }, at),
+        ...this.contentWrite(
+          itemId,
+          { ...stored, blocks, ...(said.cut ? { trace: cutTrace(stored.trace) } : {}) },
+          at,
+        ),
         ...(Object.keys(fields).length ? this.itemUpdate(itemId, fields, at) : []),
         this.jobDone(itemId, "transcribe", at, src),
         ...(await new Highlights(this.db, this.userId).reanchorStatements(
@@ -806,6 +831,12 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
+      const described = withDescription(stored.blocks, src, description);
+      // No room for it beside the text: the picture stays without (decision 1882).
+      if (storedBytes(described) > MAX_CONTENT_BYTES) {
+        await this.jobDone(itemId, "visual", at, target).run();
+        return;
+      }
       const enrich = !item.doNotProcess && item.enrichment !== "skipped";
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
@@ -816,11 +847,7 @@ export class Library {
               ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
             ]
           : []),
-        ...this.contentWrite(
-          itemId,
-          { ...stored, blocks: withDescription(stored.blocks, src, description) },
-          at,
-        ),
+        ...this.contentWrite(itemId, { ...stored, blocks: described }, at),
         this.jobDone(itemId, "visual", at, target),
       ]);
     });
@@ -914,8 +941,11 @@ export class Library {
   ): Promise<{ enrich: boolean }> {
     return this.fromStored(itemId, (stored) => {
       const before = stored?.blocks ?? [];
-      const blocks = keepDescriptions(keepTranscripts(content.blocks, before), before);
-      return this.replaceContent(itemId, { ...content, blocks }, stored);
+      const { blocks, cut } = fitBlocks(
+        keepDescriptions(keepTranscripts(content.blocks, before), before),
+      );
+      const trace = cut ? { ...(content.trace as object | null), cut } : content.trace;
+      return this.replaceContent(itemId, { ...content, blocks, trace }, stored);
     });
   }
 
@@ -1221,7 +1251,7 @@ export class Library {
     const row = await this.db
       .prepare(
         // A deleted item's content stays in place for restore, but is not read (#255).
-        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality FROM contents c
+        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality, c.trace, i.type FROM contents c
          JOIN items i ON i.id = c.item_id AND i.user_id = c.user_id AND i.deleted_at IS NULL
          WHERE c.user_id = ? AND c.item_id = ? AND c.deleted_at IS NULL`,
       )
@@ -1231,13 +1261,18 @@ export class Library {
         extractor_name: string;
         extractor_version: string;
         quality: number;
+        trace: string | null;
+        type: ItemType;
       }>();
     if (!row) return null;
+    const blocks = JSON.parse(row.blocks) as Block[];
+    const missing = whatIsMissing(row.type, blocks, JSON.parse(row.trace ?? "null"));
     return {
       itemId,
-      blocks: JSON.parse(row.blocks) as Block[],
+      blocks,
       extractor: { name: row.extractor_name, version: row.extractor_version },
       quality: row.quality,
+      ...(missing ? { missing } : {}),
     };
   }
 

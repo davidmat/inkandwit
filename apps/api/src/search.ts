@@ -10,8 +10,24 @@ import { plainWords } from "./encyclopedia/text";
 import { reembedding } from "./reembed";
 import { queryVectors, type VectorKind } from "./vectors";
 
-/** Index bodies longer than this are cut: the full-text index does not need whole books. */
-const MAX_BODY = 200_000;
+/**
+ * Most bytes of a text that are indexed: what a row of the index holds (2 MB), with room for the
+ * summary, tags and transcripts added later. An item's own row is cut at the same size (decision
+ * 1882), so every word that is kept is found.
+ */
+const MAX_BODY = 1_800_000;
+/** Most bytes of an index entry once more was added to it. */
+const MAX_ENTRY = 1_950_000;
+
+/** The start of a text that takes at most `bytes`. */
+function startOf(text: string, bytes: number): string {
+  if (text.length * 3 <= bytes) return text;
+  const encoded = new TextEncoder().encode(text);
+  return encoded.byteLength <= bytes
+    ? text
+    : // A character cut in half at the end is left out.
+      new TextDecoder().decode(encoded.subarray(0, bytes), { stream: true });
+}
 /** Ranks from each list are fused with this constant (the usual value for reciprocal rank fusion). */
 const RRF_K = 60;
 
@@ -31,7 +47,7 @@ export function indexStatements(
       .prepare(
         "INSERT INTO search_index (title, body, user_id, kind, target_id, item_id) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .bind(title, body.slice(0, MAX_BODY), userId, kind, targetId, itemId ?? ""),
+      .bind(title, startOf(body, MAX_BODY), userId, kind, targetId, itemId ?? ""),
   ];
 }
 
@@ -64,7 +80,10 @@ export function reindexPageStatements(
   ];
 }
 
-/** Adds text to an item's index entry (its summary, tags and Topics) without losing its body. */
+/**
+ * Adds text to an item's index entry (its summary, tags and Topics) without losing its body. An
+ * entry with no room for it stays as it is.
+ */
 export function appendToItemIndex(
   db: D1Database,
   userId: string,
@@ -73,7 +92,8 @@ export function appendToItemIndex(
 ): D1PreparedStatement {
   return db
     .prepare(
-      "UPDATE search_index SET body = body || ? WHERE user_id = ? AND kind = 'item' AND target_id = ?",
+      `UPDATE search_index SET body = body || ?1 WHERE user_id = ?2 AND kind = 'item' AND target_id = ?3
+       AND length(CAST(body AS BLOB)) + length(CAST(?1 AS BLOB)) <= ${MAX_ENTRY}`,
     )
     .bind(`\n\n${extra}`, userId, itemId);
 }

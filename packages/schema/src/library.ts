@@ -130,8 +130,21 @@ export const UPLOAD_TYPES = {
   "application/epub+zip": "epub",
 } as const satisfies Record<string, ItemType>;
 export type UploadMediaType = keyof typeof UPLOAD_TYPES;
+/**
+ * Texts that can be uploaded too (decision 1885), by how the file's name ends: an item made of one
+ * is an article, whose original is the file.
+ */
+export const UPLOAD_TEXT_TYPES = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+} as const;
 /** The largest upload the API takes (Workers accept request bodies up to 100 MB). */
 export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
+/** The largest PDF: it is held in memory whole while its text is read (decision 1883). */
+export const MAX_PDF_BYTES = 80 * 1024 * 1024;
+/** The largest text file. */
+export const MAX_TEXT_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export const SaveResponse = z.object({
   id: z.string(),
@@ -228,6 +241,16 @@ export const PdfSpan = z.object({
 });
 export type PdfSpan = z.infer<typeof PdfSpan>;
 
+/** A link drawn on a PDF's page to an address on the web, and its box, as shares of the page. */
+export const PdfLink = z.object({
+  href: z.string(),
+  x: z.number(),
+  y: z.number(),
+  w: z.number(),
+  h: z.number(),
+});
+export type PdfLink = z.infer<typeof PdfLink>;
+
 export const PdfLayout = z.object({
   pages: z.array(
     z.object({
@@ -235,6 +258,8 @@ export const PdfLayout = z.object({
       width: z.number().positive(),
       height: z.number().positive(),
       spans: z.array(PdfSpan),
+      /** Left out of a page that has none. */
+      links: z.array(PdfLink).optional(),
     }),
   ),
 });
@@ -250,6 +275,8 @@ export const ItemContent = z.object({
   blocks: z.array(Block),
   extractor: ExtractorInfo,
   quality: z.number(),
+  /** What the text lacks of its file, as a line to show above it; left out when it is whole. */
+  missing: z.string().optional(),
 });
 export type ItemContent = z.infer<typeof ItemContent>;
 

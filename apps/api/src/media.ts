@@ -157,6 +157,8 @@ export async function storeMedia(
   limit = MAX_AUDIO_BYTES,
   /** The name the server gave the file, kept with it: an item's first title. */
   name: string | null = null,
+  /** What the file is called where it is too large. */
+  what = "recording",
 ): Promise<{ size: number; contentType: string }> {
   if (!response.ok || !response.body) throw new Error(`the media file returned ${response.status}`);
   const contentType = (response.headers.get("content-type") ?? "application/octet-stream")
@@ -164,8 +166,14 @@ export async function storeMedia(
     ?.trim() as string;
   const named = name ? { customMetadata: { name } } : {};
   const length = Number(response.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(length) && length > limit)
-    throw new StageSkipped(`the media file is ${Math.round(length / 1e6)} MB, over the limit`);
+  const tooLarge = () =>
+    new StageSkipped(
+      `This ${what} is larger than the Library keeps, which is ${Math.round(limit / 1024 / 1024)} MB.`,
+    );
+  if (Number.isFinite(length) && length > limit) {
+    await response.body.cancel().catch(() => {});
+    throw tooLarge();
+  }
   if (Number.isFinite(length) && length > 0) {
     const stream = new FixedLengthStream(length);
     const put = bucket.put(key, stream.readable, { httpMetadata: { contentType }, ...named });
@@ -180,7 +188,11 @@ export async function storeMedia(
     bytes = await readCapped(response, Math.min(limit, MAX_UNSIZED_BYTES));
   } catch (error) {
     if (error instanceof FetchError && error.failure === "size")
-      throw new StageSkipped("the media file is over the limit for a file sent without its size");
+      throw limit <= MAX_UNSIZED_BYTES
+        ? tooLarge()
+        : new StageSkipped(
+            `The site did not say how large this ${what} is, and it is larger than the Library takes unasked. Download it and add the file.`,
+          );
     throw error;
   }
   await bucket.put(key, bytes, { httpMetadata: { contentType }, ...named });
