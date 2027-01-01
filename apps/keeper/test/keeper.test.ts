@@ -758,6 +758,18 @@ describe("what opens an account, or a page of it, to somebody", () => {
     await insert("credentials", added);
     // Joined since: not among that day's accounts, and so neither are their sign-ins.
     const ben = await open("Ben");
+    // Two pages shared since: one of that day, and one that was saved after it.
+    const later = id();
+    const at = { user_id: ann.id, created_at: 1, updated_at: 1 };
+    await insert("items", { ...at, id: later, url: "https://example.test/new", status: "ready" });
+    for (const item of [ann.item, later])
+      await insert("reports", {
+        ...at,
+        id: id(),
+        item_id: item,
+        activity_id: id(),
+        expires_at: Date.now() + 1e9,
+      });
     await new Promise((resolve) => setTimeout(resolve, 1100));
     await backup();
     const into = async (request: Partial<RestoreRequest>) => {
@@ -769,10 +781,13 @@ describe("what opens an account, or a page of it, to somebody", () => {
         backup: manifest.id,
         ...request,
       });
-      expect(await outcome(instance)).toMatchObject({ error: null });
+      expect(await outcome(instance)).toMatchObject({ error: null, skipped: 0 });
       return { ann: await counts(ann, env.TRIAL), ben: await counts(ben, env.TRIAL) };
     };
-    expect(await into({})).toEqual({ ann: { ...NONE, credentials: 1 }, ben: NONE });
+    expect(await into({})).toEqual({
+      ann: { ...NONE, credentials: 1, reports: 1 },
+      ben: NONE,
+    });
     expect(
       await env.TRIAL.prepare("SELECT id FROM credentials WHERE user_id = ?").bind(ann.id).first(),
     ).toEqual({ id: added.id });

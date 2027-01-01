@@ -550,7 +550,7 @@ async function database(
       newer || library
         ? async (lines, from) => {
             const kept = library ? notOf(moved, lines, from) : lines;
-            if (latest) return ofAccountsIn(db, from, kept);
+            if (latest) return withTheirRows(db, from, kept);
             return newer ? withoutGone(env.KEEPER, instance, from, kept) : kept;
           }
         : undefined,
@@ -595,16 +595,26 @@ async function database(
   };
 }
 
-/** The lines whose account is in the database: one made since the restored day is not. */
-async function ofAccountsIn(db: D1Database, from: Table, lines: string[]): Promise<string[]> {
-  const at = from.columns.findIndex((c) => c.name === "user_id") + 1;
-  const owners = lines.map((line) => (JSON.parse(line) as string[])[at] as string);
-  const { results } = await db
-    .prepare("SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?))")
-    .bind(JSON.stringify([...new Set(owners)]))
-    .all<{ id: string }>();
-  const there = new Set(results.map((row) => row.id));
-  return lines.filter((_, n) => there.has(owners[n] as string));
+/**
+ * The newest backup's lines of a table whose account, and for a shared page whose item, the
+ * database has: one made since the day that came back is not there.
+ */
+async function withTheirRows(db: D1Database, from: Table, lines: string[]): Promise<string[]> {
+  let kept = lines;
+  for (const { column, table } of from.refs) {
+    const at = from.columns.findIndex((c) => c.name === column) + 1;
+    const pointsTo = (line: string) => (JSON.parse(line) as (string | null)[])[at] ?? null;
+    const { results } = await db
+      .prepare(`SELECT j.value AS id FROM json_each(?) j JOIN ${quoted(table)} t ON t.id = j.value`)
+      .bind(JSON.stringify([...new Set(kept.map(pointsTo))].filter((id) => id !== null)))
+      .all<{ id: string }>();
+    const there = new Set(results.map((row) => row.id));
+    kept = kept.filter((line) => {
+      const id = pointsTo(line);
+      return id === null || there.has(id);
+    });
+  }
+  return kept;
 }
 
 /** How often a store that does not answer is asked. */
