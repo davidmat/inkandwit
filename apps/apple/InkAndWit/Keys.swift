@@ -232,7 +232,9 @@ struct InkCommands: Commands {
     private func items(_ keys: [Key]) -> some View { ForEach(keys) { Item(app: app, key: $0) } }
 
     private func place(_ words: String, _ key: KeyEquivalent, _ tab: Standing.Tab) -> some View {
-        Entry(app: app, words: words, key: key) { app.standing.tab = tab }
+        Entry(app: app, words: words, key: key) {
+            if let place = tab.place { app.open(place, tab) } else { app.standing.tab = tab }
+        }
     }
 
     /// Something that can be done wherever the member is, once signed in.
@@ -270,11 +272,11 @@ struct BareKeys: View {
 
     var body: some View {
         ZStack {
-            key("Search", "/") { app.search() }
-            key("Add", "n") { app.isAdding = true }
-            key("Undo", "z") { if let notice = app.notice, notice.undo != nil { app.undo(notice) } }
-            key("Next", "j") { app.keys.press(.next) }
-            key("Previous", "k") { app.keys.press(.previous) }
+            key("Go to Search", "/") { app.search() }
+            key("Add Something", "n") { app.isAdding = true }
+            key("Undo the Last Change", "z") { if let notice = app.notice, notice.undo != nil { app.undo(notice) } }
+            key("Next Text", "j") { app.keys.press(.next) }
+            key("Previous Text", "k") { app.keys.press(.previous) }
         }
         .opacity(0)
         .allowsHitTesting(false)
@@ -283,6 +285,7 @@ struct BareKeys: View {
 
     private func key(_ words: String, _ key: KeyEquivalent, _ go: @escaping () -> Void) -> some View {
         Button(words) { if !Keys.isCovered { go() } }.keyboardShortcut(key, modifiers: [])
+            .accessibilityHidden(true)
     }
 }
 

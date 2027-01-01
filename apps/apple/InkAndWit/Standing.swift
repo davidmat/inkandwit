@@ -8,6 +8,16 @@ final class Standing {
     enum Tab: String, Codable { case reading, reference, periodicals, librarian, search
         /// Places of the sidebar alone, which an iPad has.
         case collections, desk, deleted
+
+        /// The same place in the account's sheet.
+        var place: MorePlace? {
+            switch self {
+            case .collections: .collections
+            case .desk: .desk
+            case .deleted: .deleted
+            default: nil
+            }
+        }
     }
 
     private struct Held: Codable {

@@ -165,7 +165,7 @@ struct LibraryScreen: View {
         list
             .reportsBars()
             .navigationTitle(title)
-            .toolbarTitleDisplayMode(picked == nil ? .inlineLarge : .inline)
+            .tabTitle(isInline: picked != nil)
             .toolbar {
                 if picked == nil {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -549,6 +549,11 @@ struct UpNextStrip: View {
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 270
     let entries: [UpNextEntry]
     let file: (Item) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.opensBeside) private var opensBeside
+
+    /// The one that is read beside the list, which a row says by being chosen.
+    private var open: String? { opensBeside.flatMap { app.standing.shown(on: $0.tab) } }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -578,6 +583,12 @@ struct UpNextStrip: View {
         .multilineTextAlignment(.leading)
         .boxed()
         .frame(width: min(width, 330))
+        .overlay {
+            if entry.item.id == open {
+                RoundedRectangle(cornerRadius: 26).strokeBorder(Ink.action, lineWidth: 2)
+            }
+        }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(entry.item.id == open ? .isSelected : [])
     }
 }

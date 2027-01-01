@@ -46,11 +46,13 @@ struct SearchScreen: View {
             .scrollDismissesKeyboard(.immediately)
             .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
                 text: $model.ask.words, tokens: $model.ask.tokens,
+                // In the bar of an iPad it is a sign alone once there are words in it.
+                placement: ThisDevice.isPad ? .navigationBarDrawer(displayMode: .always) : .automatic,
                 prompt: "Items, highlights, notes and pages"
             ) { Label($0.words, systemImage: $0.symbol) }
             .searchScopes($model.ask.scope) {

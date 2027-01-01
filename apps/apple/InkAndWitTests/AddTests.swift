@@ -103,7 +103,7 @@ struct AddTests {
             kept[$0] = $1
             return true
         }
-        #expect(words == "2 links are kept on this iPhone. They are saved when you are online.")
+        #expect(words == "2 links are kept on this \(ThisDevice.name). They are saved when you are online.")
         #expect(kept == [Self.feed: nil, Self.page: .reference])
     }
 
@@ -151,7 +151,7 @@ struct AddTests {
         let waiting = Waiting(folder: folder.appending(path: "Waiting"), settings: settings)
         waiting.member = "ada"
         let words = await model.send(Array(files.prefix(2)), with: server.library()) { waiting.keep(file: $0) }
-        #expect(words == "2 files are kept on this iPhone. They are saved when you are online.")
+        #expect(words == "2 files are kept on this \(ThisDevice.name). They are saved when you are online.")
         for file in files { try FileManager.default.removeItem(at: file) }
         #expect(waiting.keep("https://example.com/a", html: nil, shelf: .reference))
         #expect(await waiting.save(with: server.library().api, for: "ada").saved == 0, "still offline")

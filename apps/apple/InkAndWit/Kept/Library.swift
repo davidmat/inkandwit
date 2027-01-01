@@ -549,10 +549,12 @@ extension Library {
 // MARK: Drafts
 
 extension Library {
-    func readDrafts() async throws {
+    @discardableResult
+    func readDrafts() async throws -> [Draft] {
         let mine = turn
         let found = try await api.drafts()
         if mine == turn { try? kept.take(found.drafts) }
+        return found.drafts
     }
 
     /// Makes a change to a draft that only the API can: a new one, or where it was published.

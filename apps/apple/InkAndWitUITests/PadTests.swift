@@ -17,7 +17,7 @@ final class PadTests: XCTestCase {
         ("collections", ["-place", "collections"], "Collections"),
         ("desk", ["-place", "desk"], "Why now"),
         ("deleted", ["-place", "deleted"], "Deleted"),
-        ("account", ["-more", "membership"], "Membership card of"),
+        ("account", ["-more", "card"], "Membership card of"),
     ]
 
     override func setUp() async throws {
@@ -181,17 +181,39 @@ final class PadTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "nz/jk")
     }
 
-    /// The list a member sees while Command is held cannot be opened by a test, and the menu bar holds
-    /// the same.
-    func testTheMenusNameTheKeys() {
-        let app = open(["-item", "a1"])
-        XCTAssert(isOpen(app))
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        for menu in ["Text", "List", "Go"] {
-            let item = app.menuBars.menuBarItems[menu]
-            if item.exists { item.tap(); sleep(1); picture("pad-menu-\(menu.lowercased())") }
-            app.typeKey(.escape, modifierFlags: [])
+    /// What answers to which key, before anything was pressed and after: says it all in one failure.
+    func testWhatAnswersToKeys() {
+        continueAfterFailure = true
+        var said: [String] = []
+        let app = open()
+        XCTAssert(words("Up next", in: app).waitForExistence(timeout: 60))
+        sleep(4)
+        func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags, _ name: String, _ shows: String) {
+            app.typeKey(key, modifierFlags: modifiers)
+            said.append("\(name): \(words(shows, in: app).waitForExistence(timeout: 6) ? "yes" : "NO")")
         }
+        func all(_ when: String) {
+            said.append("-- \(when)")
+            press("3", .command, "⌘3", "Prompt injection")
+            press("2", .command, "⌘2", "Choose something to read")
+            press("6", .command, "⌘6", "Why now")
+            press("f", [.command, .option], "⌥⌘F", "Cancel")
+            app.typeKey(.escape, modifierFlags: [])
+            press("1", .command, "⌘1", "Up next")
+            press("2", .control, "⌃2", "Marked")
+            press("1", .control, "⌃1", "Up next")
+            press(",", .command, "⌘,", "Membership card of")
+            app.typeKey(.escape, modifierFlags: [])
+            sleep(1)
+            press("n", .command, "⌘N", "Save to")
+            app.typeKey(.escape, modifierFlags: [])
+            sleep(1)
+        }
+        all("nothing pressed yet")
+        words("Up next", in: app).tap()
+        all("after a tap")
+        said.append("menu bars: \(app.menuBars.count), items: " +
+            app.menuBarItems.allElementsBoundByIndex.map(\.label).joined(separator: ", "))
+        XCTFail(said.joined(separator: "\n"))
     }
 }

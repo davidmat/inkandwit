@@ -175,7 +175,7 @@ private struct CollectionsPage: View {
             }
         }
         .navigationTitle("Collections")
-        .navigationBarTitleDisplayMode(.inline)
+        .placeTitle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Collection", systemImage: "plus") {

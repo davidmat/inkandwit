@@ -10,6 +10,9 @@ extension EnvironmentValues {
     @Entry var opensBeside: OpensBeside?
     /// Leaves the text that fills the column beside a list, where there is no page to go back to.
     @Entry var closes: ClosesBeside?
+    /// The first page of a place in the sidebar, where the same page in the account's sheet has a page
+    /// before it.
+    @Entry var isFirstPage = false
 }
 
 /// What the two do, told apart by their tab, so that a list is not drawn again for them.
@@ -43,6 +46,13 @@ extension View {
             self
         }
     }
+
+    /// The title of a tab's first page: beside what the list offers, and on a line of its own where the
+    /// tabs are at the top too, which leave no room for it.
+    func tabTitle(isInline: Bool = false) -> some View { modifier(TabTitle(isInline: isInline)) }
+
+    /// The title of a page that is in the account's sheet and in the sidebar.
+    func placeTitle() -> some View { modifier(PlaceTitle()) }
 
     /// Rows and words as wide as they are read well, in the middle of a wide window.
     func readableRows() -> some View { modifier(ReadableRows()) }
@@ -95,19 +105,38 @@ private struct Room: ViewModifier {
 
 private struct ReadableRows: ViewModifier {
     static let widest: CGFloat = 720
-    @State private var side: CGFloat?
+    @State private var side: CGFloat = 0
 
     func body(content: Content) -> some View {
         if ThisDevice.isPad {
+            // Room beside the rows and not a margin of the list: that is counted from the edge of the
+            // window, which the sidebar lies over.
             content
-                .contentMargins(.horizontal, side, for: .scrollContent)
+                .safeAreaPadding(.horizontal, side)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    let free = (width - Self.widest) / 2
-                    side = free > Theme.margin ? free : nil
+                    side = max(0, (width - Self.widest) / 2)
                 }
         } else {
             content
         }
+    }
+}
+
+private struct TabTitle: ViewModifier {
+    let isInline: Bool
+    @Environment(\.hasRoom) private var hasRoom
+
+    func body(content: Content) -> some View {
+        content.toolbarTitleDisplayMode(isInline ? .inline : hasRoom ? .large : .inlineLarge)
+    }
+}
+
+private struct PlaceTitle: ViewModifier {
+    @Environment(\.hasRoom) private var hasRoom
+    @Environment(\.isFirstPage) private var isFirstPage
+
+    func body(content: Content) -> some View {
+        content.navigationBarTitleDisplayMode(hasRoom && isFirstPage ? .large : .inline)
     }
 }
 
@@ -128,6 +157,7 @@ struct SidebarPlace: View {
     var body: some View {
         NavigationStack(path: $path) {
             place.screen
+                .environment(\.isFirstPage, true)
                 .reportsBars()
                 .navigationDestination(for: MorePlace.self) { $0.screen }
                 .libraryPlaces()

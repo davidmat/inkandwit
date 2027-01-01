@@ -12,11 +12,14 @@ struct Columns<Side: View, Place: View>: View {
 
     @Environment(AppModel.self) private var app
     @State private var showing = NavigationSplitViewVisibility.doubleColumn
+    /// Which of the two a narrow window shows.
+    @State private var column = NavigationSplitViewColumn.sidebar
+    @Environment(\.hasRoom) private var hasRoom
 
     private var open: [LibraryPlace] { app.standing[tab] }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $showing) {
+        NavigationSplitView(columnVisibility: $showing, preferredCompactColumn: $column) {
             list
                 .environment(\.opensBeside, OpensBeside(tab: tab, standing: app.standing))
                 .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
@@ -38,10 +41,17 @@ struct Columns<Side: View, Place: View>: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .onChange(of: Opened(place: open.first, time: app.standing.opened), initial: true) {
+            column = open.isEmpty ? .sidebar : .detail
+        }
+        // The way back in a narrow window: what was open is left, as on an iPhone, and can be opened again.
+        .onChange(of: column) { _, now in
+            if now == .sidebar, !hasRoom { app.standing[tab] = [] }
+        }
     }
 
     private struct Opened: Hashable {
-        var place: LibraryPlace
+        var place: LibraryPlace?
         var time: Int
     }
 

@@ -166,7 +166,7 @@ struct PeriodicalsScreen: View {
             .reportsBars()
             .switchBar { if !model.sources.isEmpty { views } }
             .navigationTitle("Feeds")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle()
             .searchable(text: $words, prompt: "Titles and sources")
             .toolbar {
                 if !model.sources.isEmpty {

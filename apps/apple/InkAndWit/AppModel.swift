@@ -60,6 +60,10 @@ final class AppModel {
     /// A sheet says the notices itself, over what it covers.
     var isCovered = false
     var showsAccount = false
+    /// The page the account's sheet opens at, in place of its first.
+    @ObservationIgnored var accountPlace: MorePlace?
+    /// Whether the window has a sidebar, or the account's sheet holds what would be in it.
+    @ObservationIgnored var hasSidebar = false
     /// Goes up each time Search is asked for with a key, and its field is then typed in.
     private(set) var searches = 0
 
@@ -253,6 +257,13 @@ final class AppModel {
     func say(_ error: Error) {
         guard !(error is CancellationError) else { return }
         notice = Notice(words: error.localizedDescription, kind: .failed)
+    }
+
+    /// Opens a place of the sidebar, or of the account's sheet where there is no sidebar.
+    func open(_ place: MorePlace, _ tab: Standing.Tab) {
+        if hasSidebar { return standing.tab = tab }
+        accountPlace = place
+        showsAccount = true
     }
 
     /// Opens Search with its field ready.

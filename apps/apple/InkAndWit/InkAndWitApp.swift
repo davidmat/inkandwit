@@ -99,6 +99,7 @@ struct Tabs: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.horizontalSizeClass) private var width
     @State private var librarian: LibrarianModel
     /// What is shown was read since the app was last opened. Notification Centre or a call over the
     /// app is no reason to read all of it again.
@@ -130,7 +131,8 @@ struct Tabs: View {
             Tab(value: Standing.Tab.search, role: .search) {
                 SearchScreen().reportsBars()
             }
-            if ThisDevice.isPad {
+            // In a narrow window they would push Search out of the bar.
+            if ThisDevice.isPad, width == .regular {
                 TabSection("Library") {
                     Tab("Collections", systemImage: "square.stack", value: Standing.Tab.collections) {
                         SidebarPlace(place: .collections)
@@ -153,7 +155,18 @@ struct Tabs: View {
         // The account's sheet and an item's details have their own, over what they cover.
         .overlay { if !app.showsAccount, !app.isCovered { NoticeOverBars() } }
         .sheet(isPresented: $app.isAdding) { AddSheet() }
-        .sheet(isPresented: $app.showsAccount) { AccountSheet(library: app.library) }
+        .sheet(isPresented: $app.showsAccount) {
+            app.accountPlace = nil
+        } content: {
+            AccountSheet(library: app.library, at: app.accountPlace)
+        }
+        .onChange(of: width, initial: true) { _, now in
+            guard ThisDevice.isPad else { return }
+            app.hasSidebar = now == .regular
+            guard now == .compact, let place = standing.tab.place else { return }
+            standing.tab = .reading
+            app.open(place, .reading)
+        }
         .task(id: phase) {
             guard phase == .active, !isFresh else { return }
             if MorePlace.isAsked { app.showsAccount = true }
