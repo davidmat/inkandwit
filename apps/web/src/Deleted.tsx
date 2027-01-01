@@ -114,7 +114,8 @@ export function DeletedPage({ api }: { api: Api }) {
       setConfirming(null);
       const upTo = shown.current?.[0]?.deletedAt ?? Date.now();
       try {
-        let before = total ?? Number.POSITIVE_INFINITY;
+        // The page's own number may be an old one, so only the API's answers are compared.
+        let before = Number.POSITIVE_INFINITY;
         setLeft(total);
         for (;;) {
           const now = await api.emptyDeleted(upTo);
