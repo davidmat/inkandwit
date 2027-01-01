@@ -102,6 +102,7 @@ struct PeriodicalsScreen: View {
                 .toolbar {
                     if !model.sources.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) { readAll }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     }
                     LibraryToolbar()
                 }

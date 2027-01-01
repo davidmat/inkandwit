@@ -246,6 +246,8 @@ private struct PageDetails: View {
                 }
             }
         }
+        // The arrows of the folds.
+        .tint(Ink.inkMuted.color)
         .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) }.partSheet() }
         .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) }.partSheet() }
     }

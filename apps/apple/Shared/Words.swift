@@ -106,14 +106,15 @@ extension String {
     nonisolated var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-/// Why a page was not read, without the number a site answered with, which says nothing to a reader.
+/// Why a page or a feed was not read, without the number a site answered with, which says nothing to a reader.
 nonisolated func pageWords(_ reason: String) -> String {
-    guard let found = reason.firstMatch(of: /^[Tt]he page answered (\d{3})\b/) else { return reason }
-    switch Int(found.output.1) ?? 0 {
+    guard let found = reason.firstMatch(of: /^[Tt]he (page|feed) answered (\d{3})\b/) else { return reason }
+    let thing = found.output.1
+    switch Int(found.output.2) ?? 0 {
     case 401, 402, 403, 407, 429, 451: return "The site did not let the library read it."
-    case 404, 410: return "The page is no longer there."
+    case 404, 410: return "The \(thing) is no longer there."
     case 500...: return "The site had a fault of its own."
-    default: return "The site did not give the page."
+    default: return "The site did not give the \(thing)."
     }
 }
 

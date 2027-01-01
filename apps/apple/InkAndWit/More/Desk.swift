@@ -119,6 +119,8 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
+            // The arrows of the folds, which take their colour from the list and not from their row.
+            .tint(Ink.inkMuted.color)
             .onPaper()
             .refreshable { await model.load() }
         }
@@ -184,9 +186,7 @@ private struct PitchRows: View {
                 }
             }
         }
-        .tint(Ink.inkMuted.color)
         DisclosureGroup("From your reading") { PitchSources(sources: pitch.support) }
-            .tint(Ink.inkMuted.color)
         Button(
             isWriting ? "Writing a starter draft…" : "Write a starter draft",
             systemImage: "square.and.pencil", action: write

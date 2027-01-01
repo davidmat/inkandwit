@@ -629,7 +629,7 @@ struct CaptureView: View {
                     .frame(maxHeight: 320)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.inkLine, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(.separator, lineWidth: 0.5)
                     )
                     .accessibilityLabel(highlight.capture?.description ?? highlight.title)
             }

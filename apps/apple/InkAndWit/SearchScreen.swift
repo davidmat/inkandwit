@@ -23,6 +23,7 @@ struct SearchScreen: View {
                 ForEach(results ?? [], id: \.self) { result in
                     if let place = result.place {
                         NavigationLink(value: place) { row(result) }.paperRow()
+                            .topLine(result != results?.first)
                     }
                 }
             }

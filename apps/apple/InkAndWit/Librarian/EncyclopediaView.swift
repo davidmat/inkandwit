@@ -23,7 +23,6 @@ struct EncyclopediaView: View {
             }
         }
         .listStyle(.plain)
-        .listSectionSpacing(.compact)
         .onPaper()
         .scrollDismissesKeyboard(.immediately)
         .overlay { state }
@@ -79,31 +78,39 @@ struct EncyclopediaView: View {
         }
     }
 
+    /// A row and no section's header: a plain list keeps a wide gap around one, as above Up next.
+    private func heading(_ words: String) -> some View {
+        Text(words)
+            .font(.heading)
+            .foregroundStyle(Ink.ink)
+            .padding(.top, 12)
+            .accessibilityAddTraits(.isHeader)
+            .paperRow()
+            .listRowSeparator(.hidden)
+    }
+
     @ViewBuilder private func home(_ index: EncyclopediaIndex) -> some View {
         if !index.recent.isEmpty {
-            Section("Recent changes") {
-                ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
-                    PageRow(page: changed.page, said: said(changed))
-                }
+            heading("Recent changes")
+            ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
+                PageRow(page: changed.page, said: said(changed))
             }
         }
         if !index.topics.isEmpty {
-            Section("Topics") {
-                ForEach(index.topics, id: \.page.id) { topic in
-                    let pages = topic.pages.count
-                    PageRow(
-                        page: topic.page,
-                        said:
-                            "\(topic.items) \(topic.items == 1 ? "item" : "items") · \(pages) \(pages == 1 ? "page" : "pages")"
-                    )
-                }
+            heading("Topics")
+            ForEach(index.topics, id: \.page.id) { topic in
+                let pages = topic.pages.count
+                PageRow(
+                    page: topic.page,
+                    said:
+                        "\(topic.items) \(topic.items == 1 ? "item" : "items") · \(pages) \(pages == 1 ? "page" : "pages")"
+                )
             }
         }
         if index.recent.count > Self.changed {
-            Section("Earlier changes") {
-                ForEach(index.recent.dropFirst(Self.changed), id: \.page.id) { changed in
-                    PageRow(page: changed.page, said: said(changed), isShort: true)
-                }
+            heading("Earlier changes")
+            ForEach(index.recent.dropFirst(Self.changed), id: \.page.id) { changed in
+                PageRow(page: changed.page, said: said(changed), isShort: true)
             }
         }
     }

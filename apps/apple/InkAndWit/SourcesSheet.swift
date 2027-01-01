@@ -68,7 +68,7 @@ struct SourcesSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(source.name)
                 if source.status == .failing {
-                    Text(source.error ?? "It could not be read the last time.")
+                    Text(source.error.map(pageWords) ?? "It could not be read the last time.")
                         .font(.meta).foregroundStyle(Ink.danger)
                 } else if source.status == .pending {
                     Text("Being read…").font(.meta).foregroundStyle(Ink.inkMuted)

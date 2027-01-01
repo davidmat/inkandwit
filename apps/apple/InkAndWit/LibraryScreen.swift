@@ -301,6 +301,7 @@ struct ShelfList: View {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
         .paperRow()
+        .topLine(item.id != model.items.first?.id)
         .swipeActions(edge: .leading) {
             if let move = item.shelf.moves.first { button(item, move).tint(Ink.action.color) }
         }

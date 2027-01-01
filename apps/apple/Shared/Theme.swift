@@ -102,6 +102,11 @@ extension View {
     /// on the rows (a `Group` of them), since a list passes no background on to its own.
     func raisedRows() -> some View { listRowBackground(Ink.paperRaised.color) }
 
+    /// The line over a row of a plain list, which the first one goes without: nothing is above it.
+    func topLine(_ isShown: Bool) -> some View {
+        listRowSeparator(isShown ? .automatic : .hidden, edges: .top)
+    }
+
     /// The paper every page is printed on.
     func onPaper() -> some View { modifier(OnPaper()) }
 
