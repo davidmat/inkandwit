@@ -638,7 +638,10 @@ export async function itemEnrichment(
       .all<Tag>(),
     db
       .prepare(
-        `SELECT t.id, t.name, t.description FROM item_topics it JOIN topics t ON t.id = it.topic_id
+        `SELECT t.id, t.name, t.description, p.id AS pageId
+         FROM item_topics it JOIN topics t ON t.id = it.topic_id
+         LEFT JOIN pages p ON p.user_id = it.user_id AND p.topic_id = it.topic_id
+           AND p.deleted_at IS NULL AND p.status = 'active'
          WHERE it.user_id = ? AND it.item_id = ? AND it.deleted_at IS NULL ORDER BY t.name`,
       )
       .bind(userId, itemId)

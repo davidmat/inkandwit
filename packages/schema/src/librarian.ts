@@ -469,6 +469,16 @@ export const LibrarianAnswer = z.object({
 });
 export type LibrarianAnswer = z.infer<typeof LibrarianAnswer>;
 
+/**
+ * Why an action cannot be undone, as the API says it. The app tells by these words whether Undo is
+ * worth offering again.
+ */
+export const UNDO_REFUSED = {
+  already: "This was already undone.",
+  restore: "Restore the deleted item from Deleted first: its pages come back with it.",
+  gone: "What this would bring back was deleted for good.",
+} as const;
+
 /** Who wrote a Chat message: the owner, the Librarian, or an outside assistant by name. */
 export const ChatAuthor = z.enum(["owner", "librarian", "assistant"]);
 export type ChatAuthor = z.infer<typeof ChatAuthor>;
@@ -512,9 +522,12 @@ export const ChatHistory = z.object({
 });
 export type ChatHistory = z.infer<typeof ChatHistory>;
 
+/** The longest message Chat takes, in characters. */
+export const CHAT_MOST = 4000;
+
 /** Body of `POST /chat`: a message, optionally about a card (Discuss). */
 export const ChatSend = z.object({
-  body: z.string().trim().min(1).max(4000),
+  body: z.string().trim().min(1).max(CHAT_MOST),
   cardId: z.string().optional(),
 });
 export type ChatSend = z.infer<typeof ChatSend>;

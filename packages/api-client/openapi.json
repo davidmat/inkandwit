@@ -6611,6 +6611,9 @@
           "topic": {
             "type": "string"
           },
+          "topicId": {
+            "type": "string"
+          },
           "limit": {
             "default": 50,
             "type": "integer",
@@ -8564,6 +8567,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "pageId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8589,6 +8598,12 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "pageId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "items": {
                   "type": "integer",
@@ -12730,6 +12745,14 @@
           },
           {
             "name": "topic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topicId",
             "in": "query",
             "required": false,
             "schema": {

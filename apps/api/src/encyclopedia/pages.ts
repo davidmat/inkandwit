@@ -342,10 +342,11 @@ export class Encyclopedia {
     }));
   }
 
-  /** Active pages, most recently changed first; by kind, or filed under a Topic page. */
+  /** Active pages, most recently changed first; by kind, filed under a Topic page, or a Topic's own. */
   async list(query: {
     kind?: string | undefined;
     topic?: string | undefined;
+    topicId?: string | undefined;
     limit: number;
     before?: string | undefined;
   }): Promise<PageList> {
@@ -362,6 +363,10 @@ export class Encyclopedia {
           WHERE l.user_id = p.user_id AND l.target_page_id = ? AND r.key = 'part_of' AND l.deleted_at IS NULL)`,
       );
       values.push(query.topic);
+    }
+    if (query.topicId) {
+      filters.push("AND p.topic_id = ?");
+      values.push(query.topicId);
     }
     const { results } = await this.db
       .prepare(

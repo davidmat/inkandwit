@@ -8,10 +8,12 @@ import {
   Activity,
   CardList,
   EncyclopediaIndex,
+  ItemEnrichment,
   Page,
   PageKindList,
   PageList,
   SearchResponse,
+  UNDO_REFUSED,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
@@ -120,6 +122,8 @@ describe("the page kinds catalogue", () => {
     ).not.toContain("event");
 
     const undone = await call(`/activity/${added.activityId}/undo`, { method: "POST", cookie });
+    const twice = await call(`/activity/${added.activityId}/undo`, { method: "POST", cookie });
+    expect([twice.status, await twice.json()]).toEqual([409, { error: UNDO_REFUSED.already }]);
     expect(undone.status).toBe(200);
     const after = await json("/page-kinds", cookie, PageKindList);
     expect(after.kinds.find((k) => k.key === "event")?.status).toBe("retired");
@@ -658,6 +662,23 @@ describe("reading the Encyclopedia", () => {
     const [page] = (await json("/pages?kind=concept", cookie, PageList)).pages;
     for (const method of ["PUT", "PATCH", "DELETE"])
       expect((await call(`/pages/${page?.id}`, { method, cookie, body: "{}" })).status).toBe(404);
+  });
+
+  it("finds a Topic's page by the Topic, and names it with the item's Topics (#929)", async () => {
+    const { cookie } = await createUser();
+    const itemId = await saved(cookie, "topic-page");
+    // The home gives a new Topic its page.
+    await json("/encyclopedia", cookie, EncyclopediaIndex);
+    const { topics } = ItemEnrichment.parse(
+      await (await call(`/items/${itemId}/enrichment`, { cookie })).json(),
+    );
+    const topic = topics.find((t) => t.pageId);
+    const { pages } = await json(`/pages?topicId=${topic?.id}`, cookie, PageList);
+    expect(pages.map((p) => [p.kind, p.topicId])).toEqual([["topic", topic?.id]]);
+    expect(topic?.pageId).toBe(pages[0]?.id);
+    // Another member's Topic is no Topic of theirs.
+    const other = await createUser();
+    expect((await json(`/pages?topicId=${topic?.id}`, other.cookie, PageList)).pages).toEqual([]);
   });
 
   it("lists a changed page once, with how often and why it changed this week (#377)", async () => {

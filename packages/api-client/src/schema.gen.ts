@@ -3798,6 +3798,7 @@ export interface components {
         PageListQuery: {
             kind?: string;
             topic?: string;
+            topicId?: string;
             /** @default 50 */
             limit: number;
             before?: string;
@@ -4232,12 +4233,14 @@ export interface components {
             id: string;
             name: string;
             description: string;
+            pageId?: string | null;
         };
         TopicList: {
             topics: {
                 id: string;
                 name: string;
                 description: string;
+                pageId?: string | null;
                 items: number;
             }[];
         };
@@ -6923,6 +6926,7 @@ export interface operations {
             query?: {
                 kind?: string;
                 topic?: string;
+                topicId?: string;
                 limit?: number;
                 before?: string;
             };

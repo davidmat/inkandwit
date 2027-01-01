@@ -228,6 +228,8 @@ export const PageListQuery = z.object({
   kind: z.string().optional(),
   /** A Topic page's id: pages linked to it. */
   topic: z.string().optional(),
+  /** A Topic's own id, as an item and a card name it: its page alone. */
+  topicId: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().optional(),
 });

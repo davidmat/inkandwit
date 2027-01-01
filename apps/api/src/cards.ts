@@ -20,6 +20,7 @@ import type {
   CardRef,
   CardState,
 } from "@library/schema";
+import { UNDO_REFUSED } from "@library/schema";
 import { acceptAcquisition } from "./acquire";
 import { Activities } from "./activity";
 import { Acquisitions } from "./bulletin";
@@ -85,6 +86,8 @@ export const HOUSEKEEPING = new Set([
 ]);
 
 const ON_BOARD: CardState[] = ["new", "seen"];
+const ALREADY_ANSWERED = "This card was already answered.";
+const BEING_ACCEPTED = "That suggestion is being accepted just now.";
 
 /** What a card's actions need, by kind. */
 export interface CardData {
@@ -488,30 +491,25 @@ export class Cards {
   async act(env: Env, id: string, action: string): Promise<CardActResult> {
     const row = await this.row(id);
     if (!row) return { error: "not found", status: 404 };
-    if (!ON_BOARD.includes(row.state))
-      return {
-        error: `the card was already ${row.state === "acted" ? "acted on" : row.state}`,
-        status: 409,
-      };
+    if (!ON_BOARD.includes(row.state)) return { error: ALREADY_ANSWERED, status: 409 };
     const data = JSON.parse(row.data) as CardData;
     const done = async (extra: { itemId?: string | null; sourceId?: string | null } = {}) => {
       await this.db.batch(this.stateStatements(id, "acted", action));
       return this.answer(id, extra);
     };
-    const unknown = { error: `this card has no action “${action}”`, status: 422 as const };
+    const unknown = { error: "This card does not offer that.", status: 422 as const };
 
     switch (row.kind) {
       case "acquisition": {
         if (action !== "accept" && action !== "decline") return unknown;
         const acquisitions = new Acquisitions(this.db, this.userId);
         const acquisition = row.subject_id ? await acquisitions.get(row.subject_id) : null;
-        if (!acquisition) return { error: "the suggestion is gone", status: 410 };
+        if (!acquisition) return { error: "That suggestion is no longer there.", status: 410 };
         if (acquisition.state !== "pending")
-          return { error: `the suggestion was already ${acquisition.state}`, status: 409 };
+          return { error: "That suggestion was already answered.", status: 409 };
         if (action === "decline") {
           const declined = await acquisitions.decide(acquisition.id, "declined", null);
-          if (declined === "taken")
-            return { error: "the suggestion is being accepted", status: 409 };
+          if (declined === "taken") return { error: BEING_ACCEPTED, status: 409 };
           return this.answer(id);
         }
         // Accepting saves, and a member's saves have a limit whichever door they come through:
@@ -524,9 +522,8 @@ export class Cards {
         } catch (error) {
           return dayFull(error);
         }
-        if (accepted === "taken")
-          return { error: "the suggestion is already being accepted", status: 409 };
-        if (accepted === "gone") return { error: "the entry is gone", status: 410 };
+        if (accepted === "taken") return { error: BEING_ACCEPTED, status: 409 };
+        if (accepted === "gone") return { error: "That entry is no longer in Feeds.", status: 410 };
         if ("error" in accepted) return { error: accepted.error, status: 503 };
         return this.answer(id, { itemId: accepted.itemId });
       }
@@ -534,7 +531,7 @@ export class Cards {
         if (action !== "read") return unknown;
         const library = new Library(this.db, this.userId);
         const item = data.itemId ? await library.getItem(data.itemId) : null;
-        if (!item) return { error: "the item is gone", status: 410 };
+        if (!item) return { error: "That item is no longer in the library.", status: 410 };
         if (item.shelf !== "reading") await library.moveToShelf(item.id, "reading");
         return done({ itemId: item.id });
       }
@@ -557,7 +554,7 @@ export class Cards {
         if (action !== "add" || !data.collectionId) return unknown;
         const collections = new Collections(this.db, this.userId);
         if (!(await collections.get(data.collectionId)))
-          return { error: "the Collection is gone", status: 410 };
+          return { error: "That Collection is no longer there.", status: 410 };
         const library = new Library(this.db, this.userId);
         for (const itemId of data.itemIds ?? [])
           if (await library.getItem(itemId)) await collections.addItem(data.collectionId, itemId);
@@ -569,15 +566,9 @@ export class Cards {
         const activityId = action.slice(5);
         if (!data.lines?.some((l) => l.activityId === activityId)) return unknown;
         const undone = await new Activities(this.db, this.userId).undo(activityId, env);
-        if (undone === "missing") return { error: "the action is gone", status: 410 };
-        if (undone === "already") return { error: "already undone", status: 409 };
-        if (undone === "restore")
-          return {
-            error: "restore the deleted item from Deleted to put these pages back",
-            status: 409,
-          };
-        if (undone === "gone")
-          return { error: "What this would bring back was deleted for good.", status: 409 };
+        if (undone === "missing")
+          return { error: "That change is no longer in the log.", status: 410 };
+        if (typeof undone === "string") return { error: UNDO_REFUSED[undone], status: 409 };
         // Once every line is undone there is nothing left to decide.
         const card = await this.get(id);
         if (card?.lines.every((l) => l.undone)) return done();
@@ -594,7 +585,7 @@ export class Cards {
           )
           .bind(action, at, at, this.userId, id)
           .run();
-        if (!claimed.meta.changes) return { error: "the card was already acted on", status: 409 };
+        if (!claimed.meta.changes) return { error: ALREADY_ANSWERED, status: 409 };
         await recordRecall(this.db, this.userId, data.highlightId, action === "remembered", at);
         return done();
       }

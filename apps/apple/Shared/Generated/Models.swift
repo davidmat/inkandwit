@@ -1585,6 +1585,7 @@ nonisolated struct Topic: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
 }
 
 nonisolated struct TopicList: Codable, Hashable, Sendable {
@@ -1595,6 +1596,7 @@ nonisolated struct TopicListTopics: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
     var items: Int
 }
 
