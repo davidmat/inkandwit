@@ -519,6 +519,8 @@ export const demoApi: Api = {
   removePasskey: () => fail(),
   // Two extensions connected, the newest first; none for a new member.
   extensionConnections: () => ok({ connections: state === "empty" ? [] : F.EXTENSION_CONNECTIONS }),
+  assistantConnections: () => ok({ connections: state === "empty" ? [] : F.ASSISTANT_CONNECTIONS }),
+  disconnectAssistant: () => ok({ connections: F.ASSISTANT_CONNECTIONS.slice(1) }),
   disconnectExtension: () => ok({ connections: F.EXTENSION_CONNECTIONS.slice(1) }),
   removeGoogle: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),

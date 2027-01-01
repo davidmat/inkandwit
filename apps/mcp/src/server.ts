@@ -26,6 +26,8 @@ export const SCOPES = { read: "library:read", write: "library:write" } as const;
 export interface McpProps {
   userId: string;
   clientName: string;
+  /** The account's connection this grant is (decision 1493). None on a grant made before. */
+  connection?: string;
 }
 
 /** Tools that read, and tools that add. Nothing else is registered. */

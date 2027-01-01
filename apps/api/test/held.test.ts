@@ -76,6 +76,7 @@ const FREE = new Set(
   librarianRuns activity undo bulletin getCard markCardsSeen dismissCard chat acquisitions
   declineAcquisition membership updateMembership leaveMembership accountEmail signInWays
   newPasskeyOptions addPasskey removePasskey removeGoogle extensionConnections disconnectExtension
+  assistantConnections disconnectAssistant
   myInvites withdrawInvite dataRequests membershipCard interests correctInterest memories addMemory
   updateMemory deleteMemory pitches getPitch dismissPitch drafts createDraft getDraft updateDraft
   deleteDraft publishDraft unpublishDraft pushKey pushDevices removePushDevice`

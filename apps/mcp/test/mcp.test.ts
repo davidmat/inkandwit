@@ -30,6 +30,9 @@ const testEnv = {
   ...env,
   LIBRARY: library,
   REGISTER_LIMIT: { limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }) },
+  AUTHORIZE_LIMIT: {
+    limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }),
+  },
   CALL_LIMIT: { limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }) },
 } as unknown as Env;
 
@@ -439,6 +442,82 @@ describe("OAuth", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers.get("Retry-After")).toBe("60");
     expect((await register("203.0.113.10")).status).toBe(201);
+  });
+
+  it("counts who opens the sign-in address, before anything is looked up (decision 1495)", async () => {
+    // The real binding, which counts a minute at a time.
+    const open = (ip?: string) =>
+      handle(
+        new Request(`${ORIGIN}/authorize?client_id=nobody&response_type=code`, {
+          headers: { Host: new URL(ORIGIN).host, ...(ip ? { "CF-Connecting-IP": ip } : {}) },
+          redirect: "manual",
+        }),
+        { ...testEnv, AUTHORIZE_LIMIT: env.AUTHORIZE_LIMIT } as unknown as Env,
+        ctx,
+      );
+    const many = async (ip?: string) => {
+      const statuses = [];
+      for (let i = 0; i < 65; i++) statuses.push((await open(ip)).status);
+      return statuses;
+    };
+    expect(await many("203.0.113.77")).toContain(429);
+    const refused = await open("203.0.113.77");
+    expect(refused.headers.get("Retry-After")).toBe("60");
+    expect(await refused.text()).toContain("Try again in a minute");
+    expect((await open("203.0.113.78")).status).not.toBe(429);
+    // Without an address it is no caller from the internet (wrangler dev, the conformance run).
+    expect(await many()).not.toContain(429);
+  });
+
+  it("revokes the grant of an assistant that was disconnected, and no other (decision 1493)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const { client } = await connect(owner, { name: "Lost laptop" });
+    const { client: second } = await connect(owner, { name: "Claude" });
+    const oauth = oauthServers(env).authorization.getOAuthApi(env);
+    const grants = async () =>
+      (await oauth.listUserGrants(owner)).items.map(
+        (grant) => (grant.metadata as { clientName: string }).clientName,
+      );
+    const mine = [...library.connections.values()].filter((c) => c.userId === owner);
+    expect(mine.map((c) => c.clientName)).toEqual(["Lost laptop", "Claude"]);
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+
+    const lost = mine[0];
+    if (lost) lost.ended = true;
+    await expect(client.listTools()).rejects.toThrow();
+    expect(await grants()).toEqual(["Claude"]);
+    expect((await second.listTools()).tools.length).toBeGreaterThan(0);
+  });
+
+  it("names a grant from before connections by its client, and revokes that one alone", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const { authorization } = oauthServers(env);
+    const helpers = authorization.getOAuthApi.bind(authorization);
+    // As the Worker before this one made a grant: no connection in its props or its metadata.
+    const older = vi.spyOn(authorization, "getOAuthApi").mockImplementation((given) => {
+      const oauth = helpers(given);
+      const complete = oauth.completeAuthorization.bind(oauth);
+      oauth.completeAuthorization = ({ props, metadata, ...rest }) =>
+        complete({
+          ...rest,
+          props: { userId: props.userId, clientName: props.clientName },
+          metadata: { clientName: metadata.clientName },
+        });
+      return oauth;
+    });
+    const { client } = await connect(owner, { name: "From before" });
+    older.mockRestore();
+    const { client: newer } = await connect(owner, { name: "Newer" });
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+    const taken = [...library.connections.values()].find((c) => c.userId === owner && c.before);
+    expect(taken?.clientName).toBe("From before");
+    if (taken) taken.ended = true;
+    await expect(client.listTools()).rejects.toThrow();
+    const left = (await helpers(env).listUserGrants(owner)).items;
+    expect(left.map((grant) => (grant.metadata as { clientName: string }).clientName)).toEqual([
+      "Newer",
+    ]);
+    expect((await newer.listTools()).tools.length).toBeGreaterThan(0);
   });
 
   it("limits what a member's assistants call in a minute, and nobody else's (decision 1086)", async () => {

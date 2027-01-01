@@ -96,6 +96,7 @@ import {
   AppSession,
   AppSignInCode,
   AskDataRequest,
+  AssistantConnections,
   ChangePage,
   Collection,
   CollectionDetail,
@@ -1262,6 +1263,20 @@ export const CONTRACT: Operation[] = [
     path: "/membership/extensions/{id}",
     summary: "Disconnects one of the account's Chrome extensions or iPhone apps: its session ends",
     response: ExtensionConnections,
+  }),
+  op({
+    id: "assistantConnections",
+    method: "get",
+    path: "/membership/assistants",
+    summary: "The assistants connected to the account, newest first",
+    response: AssistantConnections,
+  }),
+  op({
+    id: "disconnectAssistant",
+    method: "delete",
+    path: "/membership/assistants/{id}",
+    summary: "Disconnects one of the account's assistants: its next call is refused",
+    response: AssistantConnections,
   }),
   op({
     id: "myInvites",

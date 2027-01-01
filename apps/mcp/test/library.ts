@@ -6,6 +6,7 @@
 import type {
   AssistantApi,
   AssistantCaller,
+  AssistantConnection,
   AssistantItem,
   AssistantPage,
   AssistantSignIn,
@@ -18,6 +19,11 @@ export interface Call {
 }
 
 export class FakeLibrary implements AssistantApi {
+  /** The accounts' assistants, as the API records them. */
+  readonly connections = new Map<
+    string,
+    AssistantConnection & { userId: string; ended: boolean }
+  >();
   readonly users = new Map<string, { name: string; active: boolean }>();
   readonly items = new Map<string, { userId: string; title: string }>();
   readonly tickets = new Map<string, AssistantSignIn & { request: string; used: boolean }>();
@@ -37,16 +43,32 @@ export class FakeLibrary implements AssistantApi {
     return ticket;
   }
 
-  async signIn(ticket: string, authorizeUrl: string, consume: boolean) {
+  async signIn(
+    ticket: string,
+    authorizeUrl: string,
+    consume: boolean,
+    connection?: AssistantConnection,
+  ) {
     const found = this.tickets.get(ticket);
     if (!found || found.used || found.request !== authorizeUrl) return null;
     if (!this.users.get(found.userId)?.active) return null;
     if (consume) found.used = true;
+    if (consume && connection)
+      this.connections.set(connection.id, { ...connection, userId: found.userId, ended: false });
     return { userId: found.userId, name: found.name };
   }
 
-  async userActive(userId: string) {
-    return this.users.get(userId)?.active ?? false;
+  async userActive(userId: string, connection?: AssistantConnection) {
+    if (!this.users.get(userId)?.active) return false;
+    if (!connection) return true;
+    if (connection.before && !this.connections.has(connection.id))
+      this.connections.set(connection.id, { ...connection, userId, ended: false });
+    return !(await this.connectionEnded(userId, connection.id));
+  }
+
+  async connectionEnded(userId: string, id: string) {
+    const found = this.connections.get(id);
+    return !found || found.userId !== userId || found.ended;
   }
 
   async userGone(userId: string) {

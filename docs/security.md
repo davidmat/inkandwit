@@ -55,7 +55,8 @@ One Worker besides the API can ask a member's store: the keeper, which copies ea
 | Have a member approve one request and use it for another | The ticket belongs to one request and is spent by the answer, whichever it is | `mcp.test.ts` |
 | Do harm with a token | Tools read or add. None archives, deletes or unsubscribes, each change is in the activity log and can be undone, and a question to the Librarian changes nothing | `mcp.test.ts`, `librarian-guards.test.ts` |
 | Keep a token after the account is paused or gone | The account is asked for at every call | `mcp.test.ts` |
-| Call in a loop | 240 calls a minute for a member's assistants together; 10 registrations a minute for an address | `mcp.test.ts` |
+| Keep a connection the member does not want | Each is listed in Membership with Disconnect, and the account's address is told of a new one. Removing a way to sign in, or a recovery by e-mail, ends them all. The connection is asked for at every call, and the grant of one that ended is revoked (decision 1493) | `assistant-connections.test.ts`, `sign-in-ways.test.ts`, `recovery.test.ts`, `google.test.ts`, `mcp.test.ts` |
+| Call in a loop | 240 calls a minute for a member's assistants together; for an address, 10 registrations a minute and 30 openings of the sign-in address (decision 1495) | `mcp.test.ts` |
 
 A page a member saved can hold words meant for the assistant that reads it. What the connector lets it do is above; what the assistant can do elsewhere is for its own maker to guard.
 
@@ -75,7 +76,7 @@ The library it keeps on the phone, with the PDFs that were opened, is in the app
 
 ### The admin portal
 
-Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.
+Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, and asks the same of the passkey before it gives its ticket (`admin-door.ts`, decision 1494), since it can make a model the default; it holds no library. Removing one of the admin's passkeys closes both everywhere.
 
 ### The other open addresses
 

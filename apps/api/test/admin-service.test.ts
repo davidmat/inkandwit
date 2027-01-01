@@ -27,13 +27,9 @@ import { withoutLibraryWords } from "@library/schema/logs";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf, auditRecord } from "../src/admin-audit";
+import { PASSKEY_FRESH_MS } from "../src/admin-door";
 import { runJobNow } from "../src/admin-jobs";
-import {
-  ADMIN_SESSION_TTL_MS,
-  ADMIN_TICKET_TTL_MS,
-  AdminService,
-  PASSKEY_FRESH_MS,
-} from "../src/admin-service";
+import { ADMIN_SESSION_TTL_MS, ADMIN_TICKET_TTL_MS, AdminService } from "../src/admin-service";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";

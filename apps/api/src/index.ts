@@ -101,6 +101,7 @@ import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runti
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { servedVersion, versionsInUse } from "./app-versions";
+import { assistantConnections, disconnectAssistant } from "./assistant-connections";
 import { assistantSignIn } from "./assistant-service";
 import {
   type AppEnv,
@@ -206,7 +207,7 @@ import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
 import { LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
-import { sha256Hex } from "./util";
+import { now, sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
@@ -1884,6 +1885,19 @@ api.delete("/membership/extensions/:id", async (c) => {
   if (!(await disconnectExtension(c.env.DB, c.var.userId, c.req.param("id"))))
     return c.json({ error: "not found" }, 404);
   return c.json(await extensionConnections(c.env.DB, c.var.userId));
+});
+
+// The assistants connected to the account, seen and ended from the web app alone (decision 1493).
+api.get("/membership/assistants", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
+});
+
+api.delete("/membership/assistants/:id", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  if (!(await disconnectAssistant(c.env.DB, c.var.userId, c.req.param("id"), now())))
+    return c.json({ error: "not found" }, 404);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
 });
 
 // The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked

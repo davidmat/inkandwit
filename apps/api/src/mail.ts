@@ -254,13 +254,30 @@ const WAYS = {
   "passkey added": "A passkey was added to your Ink & Wit account.",
   "passkey added by link":
     "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
-  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so the way you signed in before stays yours.`,
-  "passkey removed": "A passkey was removed from your Ink & Wit account.",
+  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out and every assistant disconnected. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so the way you signed in before stays yours.`,
+  "passkey removed":
+    "A passkey was removed from your Ink & Wit account. Every other device was signed out and every assistant disconnected.",
   "google added":
     "A Google account was added as a way to sign in to your Ink & Wit account. Whoever signs in to that Google account can now open your library.",
   "google removed":
-    "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more.",
+    "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more. Every other device was signed out and every assistant disconnected.",
 } as const;
+
+/**
+ * To an account's address, when an assistant was connected to it (decision 1493). The assistant's
+ * name is its own choice, so it is not in the message: a stranger could write one there.
+ */
+export function assistantConnectedMail(to: string): Mail {
+  return {
+    to,
+    subject: "An assistant was connected to your Ink & Wit account",
+    lines: [
+      "An assistant can now search and read your library, and add to it if that was allowed. It was connected by someone who was signed in to your account.",
+      "If this was you, there is nothing to do. If it was not, sign in and disconnect it under Extension and assistants in Membership, and remove any way to sign in that you do not know.",
+    ],
+  };
+}
+
 /** To a member whose data request was answered. The answer is in the app only. */
 export function dataAnswerMail(to: string): Mail {
   return {

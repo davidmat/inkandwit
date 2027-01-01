@@ -531,6 +531,10 @@ async function everyTable(userId: string, library: { page: string; highlight: st
     )?.id as string;
   const rows: [string, Record<string, unknown>][] = [
     [
+      "assistant_connections",
+      { id: newId(), client_name: "Claude", connected_at: at, last_used_at: at },
+    ],
+    [
       "assistant_sign_ins",
       { ticket_hash: newId(), request_hash: "hash", expires_at: at, created_at: at },
     ],

@@ -46,6 +46,7 @@ const MOMENT: Rule = { out: "Opens or finishes a sign-in under way, for minutes;
 export const EXPORT: Record<MemberTable, Rule> = {
   acquisitions: DATA,
   activities: DATA,
+  assistant_connections: DATA,
   assistant_sign_ins: MOMENT,
   auth_challenges: MOMENT,
   bench_sign_ins: MOMENT,

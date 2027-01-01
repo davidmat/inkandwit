@@ -159,6 +159,7 @@ describe("the API contract", () => {
     requestDraft: "its pitch has no checks",
     leaveMembership: "takes the member's own name",
     removeGoogle: "no Google account opens it",
+    disconnectAssistant: "it was ended with the passkey removed before",
     disconnectExtension: "its session ended with the passkey removed before",
   };
 

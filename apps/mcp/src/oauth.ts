@@ -22,6 +22,7 @@ import {
   OAuthAuthorizationServer,
   OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider";
+import type { AssistantConnection } from "@library/schema";
 import { libraryOf, MCP_PATH, type McpProps, mcpHandler, SCOPES } from "./server";
 
 /** The query parameter the API's sign-in hand-off returns its one-time ticket in. */
@@ -83,24 +84,37 @@ export function oauthServers(env: Env): Servers {
             return insufficientScope(ctx.auth, [SCOPES.read]);
           // A paused or removed member's tokens stop working at once.
           const library = libraryOf(env);
-          if (!(await library.userActive(ctx.props.userId))) {
+          const { userId } = ctx.props;
+          const connection = await connectionOf(ctx.props, ctx.auth.clientId);
+          if (!(await library.userActive(userId, connection))) {
             // An account deleted for good leaves nothing here either: its grants are revoked,
             // so no client keeps one alive by refreshing it. A paused account's grants wait
             // for it to be resumed. A grant that is never used again ends by itself, 30 days
             // after its last use.
-            const gone = await library.userGone(ctx.props.userId);
-            if (gone) await forgetGrants(authorization, env, ctx.props.userId);
+            const gone = await library.userGone(userId);
+            if (gone) await forgetGrants(authorization, env, userId);
+            // One that was disconnected, in Membership or with a way to sign in (decision 1493).
+            const ended = !gone && (await library.connectionEnded(userId, connection.id));
+            if (ended)
+              await forgetGrants(authorization, env, userId, {
+                id: connection.id,
+                clientId: ctx.auth.clientId,
+              });
             return Response.json(
               {
                 error: "invalid_token",
-                error_description: gone ? "the account no longer exists" : "the account is paused",
+                error_description: gone
+                  ? "the account no longer exists"
+                  : ended
+                    ? "this assistant was disconnected"
+                    : "the account is paused",
               },
               { status: 401 },
             );
           }
           // A member's assistants together, a minute: fair use holds what the models cost, this
           // what a loop could ask (decision 1086).
-          if (!(await env.CALL_LIMIT.limit({ key: ctx.props.userId })).success)
+          if (!(await env.CALL_LIMIT.limit({ key: userId })).success)
             return Response.json(
               { error: "too_many_requests", error_description: "Too many calls. Try later." },
               { status: 429, headers: { "Retry-After": "60" } },
@@ -114,17 +128,47 @@ export function oauthServers(env: Env): Servers {
   return found;
 }
 
-/** Revokes every grant, and with it every token, this Worker holds for a user. */
+/** What a grant carries beside its props: who it was given to, and the connection it is. */
+interface GrantMetadata {
+  clientName: string;
+  connection?: string;
+}
+
+/**
+ * The account's connection a token belongs to. A grant made before they were recorded has none:
+ * the client and the member name it, so the account can take it up at its next call.
+ */
+async function connectionOf(
+  props: McpProps,
+  clientId: string | undefined,
+): Promise<AssistantConnection> {
+  if (props.connection) return { id: props.connection, clientName: props.clientName };
+  const text = new TextEncoder().encode(`${props.userId}:${clientId ?? ""}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", text));
+  const id = [...digest.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { id, clientName: props.clientName, before: true };
+}
+
+/**
+ * Revokes the grants, and with them every token, this Worker holds for a user: all of them, or
+ * those of one connection. A connection from before is every older grant of its client.
+ */
 async function forgetGrants(
   authorization: OAuthAuthorizationServer<Env>,
   env: Env,
   userId: string,
+  only?: { id: string; clientId: string | undefined },
 ): Promise<void> {
+  const ofOne = (grant: { clientId: string; metadata: unknown }) => {
+    const connection = (grant.metadata as GrantMetadata | null)?.connection;
+    return connection ? connection === only?.id : grant.clientId === only?.clientId;
+  };
   const oauth = authorization.getOAuthApi(env);
   let cursor: string | undefined;
   do {
     const page = await oauth.listUserGrants(userId, cursor ? { cursor } : undefined);
-    for (const grant of page.items) await oauth.revokeGrant(grant.id, userId);
+    for (const grant of page.items)
+      if (!only || ofOne(grant)) await oauth.revokeGrant(grant.id, userId);
     cursor = page.cursor;
   } while (cursor);
 }
@@ -136,12 +180,20 @@ export async function routeOAuth(
   ctx: ExecutionContext,
 ): Promise<Response | null> {
   const { pathname } = new URL(request.url);
-  if (pathname === "/authorize") return authorize(request, env);
-  // Anyone may register a client, and each registration is kept: a few a minute per address
-  // is plenty for a person adding a connector (#281, decision 707).
   // Cloudflare's edge always names the address; a request without it (wrangler dev, the
   // conformance run) is not from the internet and is not counted in one shared bucket.
   const address = request.headers.get("CF-Connecting-IP");
+  if (pathname === "/authorize") {
+    // Opened by anybody, before it is known who asks: a person connecting an assistant opens it
+    // a few times, signing in included (decision 1495).
+    if (request.method === "GET" && address) {
+      const { success } = await env.AUTHORIZE_LIMIT.limit({ key: address });
+      if (!success) return tooOften();
+    }
+    return authorize(request, env);
+  }
+  // Anyone may register a client, and each registration is kept: a few a minute per address
+  // is plenty for a person adding a connector (#281, decision 707).
   if (pathname === "/oauth/register" && request.method === "POST" && address) {
     const { success } = await env.REGISTER_LIMIT.limit({ key: address });
     if (!success)
@@ -217,6 +269,16 @@ function page(
 <title>${html(title)}</title>
 <style>${RISO}</style></head><body>${body}</body></html>`,
     { status, headers },
+  );
+}
+
+/** What a browser is shown that opened the sign-in address too often in a minute. */
+function tooOften(): Response {
+  return page(
+    "Try again in a minute",
+    "<h1>Try again in a minute</h1><p>This page was opened too often from your connection. Wait a minute, then start connecting again from the app.</p>",
+    429,
+    new Headers({ "Retry-After": "60" }),
   );
 }
 
@@ -352,19 +414,20 @@ async function authorize(request: Request, env: Env): Promise<Response> {
       throw new AuthorizationError("access_denied", {
         description: "This sign-in was for another request.",
       });
-    const user = await library.signIn(ticket, ticketed.href, true);
+    const client = await oauth.lookupClient(approved.request.clientId);
+    const clientName = client?.clientName ?? approved.request.clientId;
+    // The account records the connection as the ticket is spent, so none is open that its member
+    // cannot see and end (decision 1493).
+    const connection = crypto.randomUUID();
+    const user = await library.signIn(ticket, ticketed.href, true, { id: connection, clientName });
     // The ticket expired while the page was open: sign in again rather than refuse.
     if (!user) return signInFirst(env, ticketed);
-    const client = await oauth.lookupClient(approved.request.clientId);
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request,
       userId: user.userId,
-      metadata: { clientName: client?.clientName ?? approved.request.clientId },
+      metadata: { clientName, connection } satisfies GrantMetadata,
       scope: approved.request.scope,
-      props: {
-        userId: user.userId,
-        clientName: client?.clientName ?? approved.request.clientId,
-      } satisfies McpProps,
+      props: { userId: user.userId, clientName, connection } satisfies McpProps,
     });
     approved.headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers: approved.headers });

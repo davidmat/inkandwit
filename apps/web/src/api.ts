@@ -10,6 +10,7 @@ import {
   ActivityList,
   type ActivityQuery,
   type AskDataRequest,
+  AssistantConnections,
   Card,
   CardActed,
   CardList,
@@ -360,6 +361,10 @@ export interface Api {
   extensionConnections(): Promise<ExtensionConnections>;
   /** Disconnects one of them: its session ends. Answers the ones left. */
   disconnectExtension(id: string): Promise<ExtensionConnections>;
+  /** The assistants connected to the account (decision 1493). */
+  assistantConnections(): Promise<AssistantConnections>;
+  /** Disconnects one: its next call is refused. Answers with the ones left. */
+  disconnectAssistant(id: string): Promise<AssistantConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -1044,6 +1049,14 @@ export function createApi(
     },
     async extensionConnections() {
       return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+    },
+    async assistantConnections() {
+      return AssistantConnections.parse(await unwrap(client.GET("/membership/assistants")));
+    },
+    async disconnectAssistant(id) {
+      return AssistantConnections.parse(
+        await unwrap(client.DELETE("/membership/assistants/{id}", { params: { path: { id } } })),
+      );
     },
     async disconnectExtension(connectionId) {
       return ExtensionConnections.parse(

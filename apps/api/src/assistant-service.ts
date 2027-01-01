@@ -21,6 +21,7 @@ import type {
   AssistantApi,
   AssistantCaller,
   AssistantCard,
+  AssistantConnection,
   AssistantConnector,
   AssistantEncyclopediaIndex,
   AssistantEntry,
@@ -39,10 +40,12 @@ import type {
 import { connectorList } from "@library/sources";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
+import { contactOf } from "./account-email";
 import { noteSeen } from "./agent/idle";
 import { AgentBudgetRefused, agentRuntime, storeFlag } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { AssistantActions } from "./assistant";
+import { connectionEnded, connectionOpen, shownName } from "./assistant-connections";
 import { type AppEnv, SESSION_COOKIE, sessionUser } from "./auth";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
@@ -51,6 +54,7 @@ import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { Highlights } from "./highlights";
 import { Library } from "./library";
+import { assistantConnectedMail, sendMail } from "./mail";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
@@ -138,6 +142,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     ticket: string,
     authorizeUrl: string,
     consume: boolean,
+    connection?: AssistantConnection,
   ): Promise<AssistantSignIn | null> {
     const request = authorizeRequest(this.env, authorizeUrl);
     if (!ticket || !request) return null;
@@ -154,29 +159,52 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       .first<{ id: string; name: string }>();
     if (!user) return null;
     if (consume) {
-      const spent = await this.env.DB.prepare(
+      const spend = this.env.DB.prepare(
         "UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL",
-      )
-        .bind(at, ticketHash)
-        .run();
-      if (spent.meta.changes !== 1) return null;
+      ).bind(at, ticketHash);
+      // Recorded with the spending and by its own ticket, so that what ends the account's other
+      // sessions (`endWhatWasOpened`) comes wholly before it or wholly after.
+      const record = connection
+        ? [
+            this.env.DB.prepare(
+              `INSERT INTO assistant_connections (id, user_id, client_name, connected_at, last_used_at)
+               SELECT ?1, user_id, ?2, ?3, ?3 FROM assistant_sign_ins
+               WHERE ticket_hash = ?4 AND user_id = ?5 AND used_at IS NULL`,
+            ).bind(connection.id, shownName(connection.clientName), at, ticketHash, user.id),
+          ]
+        : [];
+      const spent = (await this.env.DB.batch([...record, spend])).at(-1);
+      if (spent?.meta.changes !== 1) return null;
+      if (connection) this.ctx.waitUntil(this.#tellConnected(user.id));
     }
     return { userId: user.id, name: user.name };
+  }
+
+  /** The account's address hears of a new assistant, as it does of a new way to sign in. */
+  async #tellConnected(userId: string): Promise<void> {
+    const to = await contactOf(this.env.DB, userId);
+    if (to) await sendMail(this.env, assistantConnectedMail(to));
   }
 
   /**
    * Whether the account is open, asked by the connector as it takes a member's token. A member
    * who uses the library through an assistant alone is here too (decision 990), so the call
-   * notes them as seen, at most once an hour and never at the cost of the answer.
+   * notes them as seen, at most once an hour and never at the cost of the answer. Given the
+   * connection the token belongs to, whether that one is open too (decision 1493).
    */
-  async userActive(userId: string): Promise<boolean> {
+  async userActive(userId: string, connection?: AssistantConnection): Promise<boolean> {
     const user = await this.env.DB.prepare(
       "SELECT id, seen_at FROM users WHERE id = ? AND paused_at IS NULL",
     )
       .bind(userId)
       .first<{ id: string; seen_at: number | null }>();
     if (user) await noteSeen(this.env.DB, user.id, user.seen_at).catch(() => {});
-    return user !== null;
+    if (!user) return false;
+    return connection ? connectionOpen(this.env.DB, userId, connection, now()) : true;
+  }
+
+  async connectionEnded(userId: string, id: string): Promise<boolean> {
+    return connectionEnded(this.env.DB, userId, id);
   }
 
   async userGone(userId: string): Promise<boolean> {

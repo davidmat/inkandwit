@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   ChatSent,
   Collection,
+  ConnectedAssistant,
   ConnectorInfo,
   DataRequest,
   Draft,
@@ -2479,6 +2480,21 @@ export const SIGN_IN_WAYS: SignInWays = {
   googleOffered: false,
   check: "passkey",
 };
+/** The assistants connected to the account, as they named themselves (decision 1493). */
+export const ASSISTANT_CONNECTIONS: ConnectedAssistant[] = [
+  {
+    id: "5c1d7a52-6f0e-4a39-9c57-2f1f0a9e4b10",
+    name: "ChatGPT",
+    connectedAt: NOW - 3 * DAY,
+    lastUsedAt: null,
+  },
+  {
+    id: "9e0b4c86-13d7-4f2b-8a61-7d2c5b3f6e21",
+    name: "Claude",
+    connectedAt: NOW - 24 * DAY,
+    lastUsedAt: NOW - DAY,
+  },
+];
 /** An iPhone app and a Chrome extension connected to the account, the newest first (#240). */
 export const EXTENSION_CONNECTIONS: ExtensionConnection[] = [
   {

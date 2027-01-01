@@ -75,6 +75,7 @@ describe("bindings", () => {
       "0076_sign_up.sql",
       "0077_app_versions.sql",
       "0078_flags_set_at.sql",
+      "0079_assistant_connections.sql",
     ]);
   });
 
