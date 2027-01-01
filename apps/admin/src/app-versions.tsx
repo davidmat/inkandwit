@@ -8,8 +8,10 @@ import type { FC } from "hono/jsx";
 const DAY = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
 
 /** A version as the pages say it. */
-export const versionName = (version: string) =>
-  version === APP_FIGURES.unnamed ? "Before versions were told" : version;
+export const versionName = (version: string) => {
+  if (version === APP_FIGURES.unnamed) return "Before versions were told";
+  return version === APP_FIGURES.other ? "Other versions" : version;
+};
 
 export const AppVersionsPage: FC<{ app: PortalAppVersions; error?: string }> = ({ app, error }) => (
   <>

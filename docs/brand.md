@@ -256,7 +256,7 @@ The lowercase is a property of the drawing. It does not license writing the name
 |---|---|---|
 | Full lockup | Descriptor in spaced capitals, the wordmark, a short rule, the tagline in italic, the motto line in spaced capitals, all centred inside a thin frame | The landing page, the sign-in card, the social card, the cover of anything printed, the top of a store listing image |
 | Wordmark | The wordmark alone | The sidebar header, the top bar, the docs site, the front of the membership card (with its pink), any place under about 240 pixels wide |
-| App mark | The wordmark's ampersand in black over one in pink frosted glass, on white | Icons: favicon, home screen, Dock, extension toolbar, notification icon, avatar |
+| App mark | The wordmark's ampersand in black over one in pink frosted glass, on white. The black one is centred from side to side; the pink hangs out to the lower right | Icons: favicon, home screen, Dock, extension toolbar, notification icon, avatar |
 | Mark and wordmark | The app mark on its tile to the left of the wordmark, centred on its x-height | Only where a store or a system puts the icon and the name in one row. Elsewhere the wordmark stands alone, because it has the ampersand in it |
 
 The full lockup, from top to bottom:

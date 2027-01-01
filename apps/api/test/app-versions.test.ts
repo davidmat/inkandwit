@@ -4,6 +4,7 @@
  * app (decision 1390), which is told by names and by nothing else.
  */
 import { env } from "cloudflare:test";
+import { APP_FIGURES } from "@library/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   APP_HEADER,
@@ -135,6 +136,25 @@ describe("the members on each version", () => {
       { version: "unnamed", lastDay: day, most: 1 },
       { version: "1.0 (12)", lastDay: day, most: 2 },
     ]);
+  });
+
+  it("fill a day with so many names and no more, whatever an app says it is", async () => {
+    const at = day + 9 * DAY;
+    const ada = await createUser();
+    await env.DB.batch(
+      Array.from({ length: APP_FIGURES.most }, (_, n) =>
+        env.DB.prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, 1)").bind(
+          at,
+          `app.ios.1.${n} (1)`,
+        ),
+      ),
+    );
+    await countVersion(env.DB, ada.id, await appToken(ada.id), "9.9 (1)", at);
+    await countVersion(env.DB, ada.id, await appToken(ada.id), "9.8 (1)", at);
+    await countVersion(env.DB, ada.id, await appToken(ada.id), "1.3 (1)", at);
+    const found = await figures(at);
+    expect(Object.keys(found)).toHaveLength(APP_FIGURES.most + 1);
+    expect(found).toMatchObject({ "app.ios.other": 2, "app.ios.1.3 (1)": 2 });
   });
 
   it("are counted from what the app asks, and not from the web app", async () => {
