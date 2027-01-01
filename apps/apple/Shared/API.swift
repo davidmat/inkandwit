@@ -223,8 +223,8 @@ final class API {
 
     /// Subscribes to what a list from another reader holds.
     func importSources(_ kind: String, _ list: URL) async throws -> SourceImport {
-        try answer(
-            await data(
+        try await answer(
+            data(
                 "POST", ["sources", "import"], query: ["kind": kind], file: (list, "text/xml")))
     }
 
