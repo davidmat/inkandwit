@@ -3,8 +3,9 @@ name: Chrome Web Store
 # Uploads the Chrome extension to the Chrome Web Store and submits it for review (decisions 500
 # to 504). Deploy runs it after production; it can be run by hand from main. It builds the
 # extension for production, and uploads only when the build differs from the last one it
-# submitted. Until the owner has added the secrets and variables in docs/chrome-web-store.md it
-# says so in the run's summary and uploads nothing.
+# submitted. Every run says which version the store serves and which one it built. Where nothing of
+# the store is set up (a fork) it says so and uploads nothing; with only a part of it, it fails
+# and names what is missing (decision 1470).
 
 on:
   workflow_call:
@@ -74,21 +75,18 @@ jobs:
           key: chrome-web-store-${{ steps.build.outputs.fingerprint }}
           lookup-only: true
 
-      - name: Upload and submit
+      # Runs for a build submitted before too: it then uploads nothing, and still says what the
+      # store serves (decision 1470).
+      - name: Upload and submit, and say what the store serves
         id: publish
-        if: steps.seen.outputs.cache-hit != 'true'
         # The store's key and IDs reach this step only, not the install or build steps.
         env:
           EXTENSION_VERSION: ${{ steps.build.outputs.version }}
+          ALREADY_SUBMITTED: ${{ steps.seen.outputs.cache-hit }}
           CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
           CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
         run: node scripts/chrome-web-store.ts publish apps/extension/${{ steps.build.outputs.package }}
-
-      - name: Note that the store has this build
-        if: steps.seen.outputs.cache-hit == 'true'
-        run: |
-          echo "Chrome Web Store: this build was submitted before, so nothing was uploaded." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remember this build
         if: steps.publish.outputs.published == 'true'
