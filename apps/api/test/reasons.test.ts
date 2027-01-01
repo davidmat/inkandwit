@@ -1,9 +1,14 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ITEM_COLUMNS, type ItemRow, rowItem, toItem } from "../src/library";
 import { MAX_ATTEMPTS } from "../src/pipeline";
 import { OUR_FAULT, plainOrNone, plainReason } from "../src/reasons";
 import { call, createUser, drainQueue, noFetch } from "./helpers";
+import { clearQueue } from "./intelligence";
+
+// What is failed here on purpose is this file's alone: a save another file left in the shared queue
+// would fail with it, and be counted with it.
+beforeEach(() => clearQueue());
 
 /** The stages the keeper is told of. */
 const faults = (lines: unknown[][]) =>
