@@ -426,6 +426,23 @@ final class ScreensTests: XCTestCase {
         return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > 12
     }
 
+    func testASearchIsThereToComeBackTo() {
+        let app = open(["-place", "search", "-search", "agents"])
+        let found = app.cells.firstMatch
+        XCTAssert(found.waitForExistence(timeout: 60))
+        found.tap()
+        let back = app.navigationBars.buttons.firstMatch
+        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 30))
+        back.tap()
+        let clear = app.buttons["Clear text"].firstMatch
+        XCTAssert(clear.waitForExistence(timeout: 15))
+        clear.tap()
+        XCTAssert(app.staticTexts["Recent searches"].waitForExistence(timeout: 15))
+        picture("search-recent", dark: false)
+        app.buttons["agents"].firstMatch.tap()
+        XCTAssert(text(app, "Your note").waitForExistence(timeout: 15))
+    }
+
     func testACardIsDiscussedAndTheAnswerKept() {
         let app = open(["-place", "librarian"])
         XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
