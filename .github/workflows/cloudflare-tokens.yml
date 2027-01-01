@@ -1,8 +1,9 @@
 name: Check Cloudflare tokens
 
 # Says whether staging and production each deploy with a Cloudflare token of their own, and whether
-# each opens what a deploy uses (docs/security.md, decision 1091). It only reads. Run it after making
-# or replacing a token. It fails while something is still to do, and says what.
+# each opens what a deploy uses (docs/security.md, decision 1091), and which other secrets the
+# repository still has that belong to an environment (decision 1534). It only reads. Run it after
+# making, moving or replacing one. It fails while something is still to do, and says what.
 on:
   workflow_dispatch:
 
@@ -31,6 +32,25 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/cloudflare-token.ts look repository
+      # The other secrets a deploy or a store uses belong to an environment too (decision 1534). Their
+      # names alone reach this step, and only of those the repository still has.
+      - if: always()
+        env:
+          LEFT: >-
+            ${{ secrets.X_API_BEARER_TOKEN != '' && 'X_API_BEARER_TOKEN' || '' }}
+            ${{ secrets.GOOGLE_CLIENT_ID != '' && 'GOOGLE_CLIENT_ID' || '' }}
+            ${{ secrets.GOOGLE_CLIENT_SECRET != '' && 'GOOGLE_CLIENT_SECRET' || '' }}
+            ${{ secrets.APPLE_PUSH_KEY != '' && 'APPLE_PUSH_KEY' || '' }}
+            ${{ secrets.APPLE_PUSH_KEY_ID != '' && 'APPLE_PUSH_KEY_ID' || '' }}
+            ${{ secrets.APPLE_TEAM_ID != '' && 'APPLE_TEAM_ID' || '' }}
+            ${{ secrets.APP_STORE_KEY != '' && 'APP_STORE_KEY' || '' }}
+            ${{ secrets.APP_STORE_KEY_ID != '' && 'APP_STORE_KEY_ID' || '' }}
+            ${{ secrets.APP_STORE_ISSUER_ID != '' && 'APP_STORE_ISSUER_ID' || '' }}
+            ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT != '' && 'CHROME_WEB_STORE_SERVICE_ACCOUNT' || '' }}
+            ${{ secrets.STAGING_PASSKEY != '' && 'STAGING_PASSKEY' || '' }}
+            ${{ secrets.RESTORE_MEMBER != '' && 'RESTORE_MEMBER' || '' }}
+            ${{ secrets.INVITE_ACCOUNT != '' && 'INVITE_ACCOUNT' || '' }}
+        run: node scripts/cloudflare-token.ts left
 
   staging:
     if: github.ref == 'refs/heads/main'

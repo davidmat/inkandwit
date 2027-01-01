@@ -10,7 +10,7 @@ It is closed until the admin opens it, in the [admin portal](admin-portal.md) un
 
 | Setting | Unless changed | What it does |
 |---|---|---|
-| Anybody can make an account | Off | Off, the card does not offer it and the page says that new accounts are closed. Accounts that were made stay |
+| Anybody can make an account | Off | Off, the card does not offer it, and the page the landing page leads to says so before anything is typed and points to the request slip. Accounts that were made stay |
 | Accounts made this way, at most | 50 | Counts accounts, those being removed included, so that nobody gets a fresh allowance by deleting an account, and links that can still be used. It is apart from the [ceiling on members](#limits), so strangers never take the place of somebody who is invited |
 | Messages with a link in 24 hours, at most | 20 | Every message counts, whatever became of it. One address gets one an hour and three in 24 hours, whoever asks; a newer link never ends an older one. One connection can ask for five in 24 hours, so that a script with made-up addresses cannot use up the day for everybody |
 | Monthly allowance | 1 euro | What the account starts with under [Fair use](#fair-use), where the admin can change it for one account. The ceiling for everyone holds these accounts too |
@@ -45,7 +45,7 @@ An invitation opens nothing while the account that sent it is paused or being re
 
 ## Requests for an invitation
 
-The landing page has a request slip, "Ask for an invitation" (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
+The landing page has a request slip, under "No room just now? Ask for an invitation." (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
 
 Nothing is sent to the address at that point. The request waits in the [admin portal](admin-portal.md), under **Requests**, oldest first, with the address, the line, when it was asked and the day it will be deleted. The Overview says how many wait.
 
@@ -167,7 +167,7 @@ The admin sees each account's size on the Fair use page once it was measured, wi
 
 ## E-mail address
 
-Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, and a notice when a way to sign in is added or removed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is opened by a passkey, or by the Google account its member added, which is matched by Google's id for it and never by an address.
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, a notice when a way to sign in is added or removed, the link that makes an account for an address somebody signed up with, or the notice that it has one already, and a notice that a data request was answered. A message that says something changed names the support page, which is where help is, whether or not anybody invited you (decision 1482). Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is opened by a passkey, or by the Google account its member added, which is matched by Google's id for it and never by an address.
 
 An address counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link. A confirmed address belongs to one account. An address that nobody confirmed, which an account carries only when the admin passed its invite on by hand, reserves nothing: when another account confirms that address, or an e-mailed invitation for it is used, that account takes it and the one that only carried it is left without an address, for its member to add their own.
 
@@ -195,6 +195,8 @@ A change needs a check of who you are in the last 10 minutes, as changing the e-
 - While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
 - An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for. A passkey made with a link by e-mail counts as one only after its seven days ([Lost your passkey](#lost-your-passkey), decision 1490): until then the account goes on confirming with Google, and can remove that passkey.
 
+Closing the passkey prompt changes nothing, and the page says so. A browser that has no passkeys, such as the one inside a mail or chat app, says so in place of the button: open the page in Safari, Chrome, Edge or Firefox (decision 1642).
+
 The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
 
 ## Sign in with Google
@@ -220,10 +222,10 @@ What to know:
 For the admin. Google is off until all three steps are done, in each environment.
 
 1. Make a Google OAuth client, one for both environments. In the Google Cloud console, under [Google Auth Platform, Clients](https://console.developers.google.com/auth/clients), create a client of the type **Web application**, in a project whose audience is **External**, with two authorised redirect URIs: `https://api.inkandwit.app/auth/google/callback` and `https://api.stage.inkandwit.app/auth/google/callback`. The app asks for `openid` and `email` only. Google's [page on audiences](https://support.google.com/cloud/answer/15549945) says that an app which asks for nothing more is open to every Google account while it is in Testing, without a list of test users and without sign-ins that expire; once the app is In production, Google may ask to verify it before its page shows the app's name and logo.
-2. Add the client's id and secret to the repository as the GitHub secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The next deploy copies both to the API Worker of staging and of production. The secret is in no file and no log.
+2. In the repository's [Settings, Environments](https://github.com/davidmat/inkandwit/settings/environments), add the client's id and secret to `staging` and to `production` as the secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` ([why there](security.md#where-each-secret-lives)). The next deploy gives each API Worker its own. The secret is in no file and no log.
 3. In the admin portal, under Members, **Ways to sign in** says "Google: off". Choose **Turn Google on**. While the Worker has no client it says "not set up" and offers nothing. Each change is in the audit log.
 
-To take it away again, choose **Turn Google off**. To change the client, change the two secrets and deploy.
+To take it away again, choose **Turn Google off**. To change the client, change the two secrets in each environment and deploy.
 
 ## Lost your passkey
 
@@ -259,7 +261,7 @@ The first account of an environment becomes its admin. While an environment has 
 A member adds a passkey under [Ways to sign in](#ways-to-sign-in), and one who lost every passkey asks for a link [by e-mail](#lost-your-passkey). For what those two do not reach, the same workflow adds a passkey to an account that already exists (decision 578): the admin's own account, a member's account that has no confirmed address, and every account after a move to a new address (a passkey belongs to the web app's address, decision 576).
 
 1. Run `node scripts/create-invite.ts token production` (or `staging`) as above.
-2. Run **Create first invite** with the purpose **passkey** and the hash. Give the account's name, or leave it empty for the admin's account.
+2. Run **Create first invite** with the hash and the purpose **passkey** for the admin's account. For another account, first put its id (in the portal, under **Members**) in the secret `INVITE_ACCOUNT` of the [environment](https://github.com/davidmat/inkandwit/settings/environments), then choose **passkey-member** and type the last four characters of the id. Everybody can read what a run was given, so no name is typed (decision 1535). Delete the secret afterwards.
 3. Open the link. The page names the account and asks for nothing else: the passkey is added to that account, and its library, Encyclopedia and settings are kept.
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.
@@ -329,6 +331,8 @@ What goes while an account is open, and after how long, is on a page of its own:
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+When the session ends while the web app is open (it ran out, or was ended elsewhere), the next thing that needs it opens **Sign in again** over the page (decision 1640). The page stays as it is, with what was typed, and what was asked for goes on once you are signed in. Closed without signing in, the page says "You were signed out" and offers the way back. Signing in as somebody else loads the page again as theirs, and what the first member had not sent yet is removed from the device.
 
 Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).
 

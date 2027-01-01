@@ -6,6 +6,7 @@
  *   apps/web/src/mark-path.ts
  *                         the outline, for the membership card
  *   apps/site/public/     favicon.svg, favicon.ico, apple-touch-icon.png
+ *   docs/public/          the same three, for the docs site
  *   apps/extension/icons/ 16, 32, 48 and 128 pixel PNGs for the toolbar and the extensions page
  *   apps/apple/InkAndWit/AppIcon.icon
  *                         the iPhone app's, in layers: iOS draws its glass and its dark, clear and
@@ -192,6 +193,7 @@ async function main(): Promise<void> {
 
   const web = join(root, "apps/web/public");
   const site = join(root, "apps/site/public");
+  const docs = join(root, "docs/public");
   const extension = join(root, "apps/extension/icons");
   await mkdir(web, { recursive: true });
   await mkdir(extension, { recursive: true });
@@ -203,7 +205,7 @@ async function main(): Promise<void> {
   ]);
   // iOS rounds the corners of a home-screen icon itself, so this one is square.
   const touch = await png({ rounded: false, small: false, scale: 1 }, 180);
-  for (const place of [web, site]) {
+  for (const place of [web, site, docs]) {
     await writeFile(join(place, "favicon.svg"), FAVICON);
     await writeFile(join(place, "favicon.ico"), favicon);
     await writeFile(join(place, "apple-touch-icon.png"), touch);
@@ -222,7 +224,7 @@ async function main(): Promise<void> {
   await mkdir(join(app, "Assets"), { recursive: true });
   for (const [path, words] of Object.entries(APP_ICON)) await writeFile(join(app, path), words);
   await browser.close();
-  console.log("Wrote the icons to apps/web, apps/site, apps/extension/icons and apps/apple");
+  console.log("Wrote the icons to apps/web, apps/site, docs, apps/extension/icons and apps/apple");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

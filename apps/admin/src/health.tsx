@@ -46,6 +46,7 @@ const RESTORES: Record<KeptRestore["kind"], string> = {
   member: "One member",
   database: "Everything",
   files: "Missing files",
+  register: "Which libraries live in stores",
 };
 
 const Outcome: FC<{ run: { finishedAt: number | null; error: string | null } }> = ({ run }) =>

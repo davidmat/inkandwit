@@ -217,7 +217,8 @@ Additionally, other tools might not be able to find it, for example the VS Code 
 You can optionally deploy your FastAPI app to FastAPI Cloud with a single command. 🚀
 
 ```
-uv run fastapi deployuv run fasta
+uv run fastapi deploy
+uv run fasta
 ```
 
 The CLI will automatically detect your FastAPI application and deploy it to the cloud. If you are not logged in, your browser will open to complete the authentication process.

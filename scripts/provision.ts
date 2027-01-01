@@ -11,7 +11,6 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { applyEdits, modify, parse } from "jsonc-parser";
-import { newVapidKey } from "../apps/api/src/web-push.ts";
 import {
   copyDatabase,
   LOCATION,
@@ -53,9 +52,12 @@ export function kvTitle(environment: string, binding: string): string {
 type EnvConfig = {
   name?: string;
   d1_databases?: { binding: string; database_name: string }[];
-  r2_buckets?: { bucket_name: string }[];
-  queues?: { producers?: { queue: string }[]; consumers?: { queue: string }[] };
-  vectorize?: { index_name: string }[];
+  r2_buckets?: { binding: string; bucket_name: string }[];
+  queues?: {
+    producers?: { binding: string; queue: string }[];
+    consumers?: { queue: string }[];
+  };
+  vectorize?: { binding: string; index_name: string }[];
   kv_namespaces?: { binding: string }[];
 };
 
@@ -225,6 +227,77 @@ async function moveDatabase(
 }
 
 const COPY_ATTEMPTS = 3;
+
+/**
+ * A new name for a bucket, an index, a queue or a KV namespace that a live Worker already has under
+ * another: the new name, the old one it takes the place of, and the decision that says what becomes of
+ * what the old one holds. A database that moves goes in `MOVES` instead, which copies it.
+ */
+type Replaced = Record<string, { from: string; decision: number }>;
+export const REPLACED: Replaced = {};
+
+/**
+ * Stops a deploy that would give a live Worker another resource than the one it uses (decision
+ * 1537). What a configuration names and Cloudflare does not have is created, empty: one word changed
+ * in a `wrangler.jsonc` would otherwise open an empty library to every member, with every check
+ * green. A Worker that was never deployed has nothing to lose, a new binding is no replacement, and a
+ * database that is gone may be made again under its own name (docs/backups.md).
+ */
+export async function keepWhatIsLive(
+  api: Api,
+  configText: string,
+  environment: string,
+  replaced: Replaced = REPLACED,
+  moves: Moves = MOVES,
+): Promise<void> {
+  const env = (parse(configText) as { env?: Record<string, EnvConfig> }).env?.[environment];
+  const worker = env?.name;
+  if (!env || !worker) return;
+  const live = await api("GET", `/workers/scripts/${worker}/settings`);
+  if (live.status === 404) return;
+  if (live.status !== 200) throw new Error(`Cannot read ${worker}'s bindings (${live.status})`);
+  const bindings = (live.result as { bindings?: Record<string, string>[] }).bindings ?? [];
+  const wanted = [
+    ...(env.d1_databases ?? []).map((d) => ["d1", d.binding, d.database_name]),
+    ...(env.r2_buckets ?? []).map((b) => ["r2_bucket", b.binding, b.bucket_name]),
+    ...(env.vectorize ?? []).map((v) => ["vectorize", v.binding, v.index_name]),
+    ...(env.queues?.producers ?? []).map((q) => ["queue", q.binding, q.queue]),
+    ...(env.kv_namespaces ?? []).map((n) => [
+      "kv_namespace",
+      n.binding,
+      kvTitle(environment, n.binding),
+    ]),
+  ] as [string, string, string][];
+  for (const [type, binding, name] of wanted) {
+    const held = bindings.find((b) => b.type === type && b.name === binding);
+    if (!held) continue;
+    const now = await nameOf(api, held);
+    // An entry lets its own old name go and no other, so one left behind excuses nothing later.
+    const meant = (type === "d1" ? moves : replaced)[name]?.from;
+    if (now !== null && now !== name && now !== meant)
+      throw new Error(
+        `${worker} uses ${now} as ${binding}, and its configuration names ${name}: a deploy would leave what is in ${now} behind. ` +
+          `Put the name back, or say that it is meant: a database in MOVES (scripts/move-database.ts), anything else in REPLACED (scripts/provision.ts).`,
+      );
+  }
+}
+
+/** The name of what a live binding points to; null when that is no longer there. */
+async function nameOf(api: Api, held: Record<string, string>): Promise<string | null> {
+  if (held.type === "r2_bucket") return held.bucket_name ?? null;
+  if (held.type === "vectorize") return held.index_name ?? null;
+  if (held.type === "queue") return held.queue_name ?? null;
+  const d1 = held.type === "d1";
+  const found = await api(
+    "GET",
+    d1
+      ? `/d1/database/${held.id ?? held.database_id}`
+      : `/storage/kv/namespaces/${held.namespace_id}`,
+  );
+  if (found.status === 404) return null;
+  const { name, title } = found.result as { name?: string; title?: string };
+  return (d1 ? name : title) ?? null;
+}
 
 /** Ensures every resource exists. Returns the IDs the config needs. Safe to run on every deploy. */
 export async function provision(
@@ -471,87 +544,6 @@ export async function withoutMissingClasses(
 }
 
 /**
- * Secrets a Worker needs that provisioning makes itself, once, by the Worker's name prefix: the
- * API's VAPID key for push notifications (decision 489). An existing secret is never replaced,
- * since browsers' subscriptions are tied to it.
- */
-export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<string>>> = {
-  "library-api": { VAPID_KEY: newVapidKey },
-};
-
-/**
- * Secrets the owner keeps in GitHub and the deploy copies to a Worker on every run, so a new value
- * reaches it by itself (decision 666). An unset one is left as it is on the Worker. The Google
- * client is what signing in with Google needs (decision 816): without both there is none. The
- * same goes for Apple's key and the iPhone app's notifications (decision 1116).
- */
-export const COPIED_SECRETS: Record<string, string[]> = {
-  "library-api": [
-    "X_API_BEARER_TOKEN",
-    "GOOGLE_CLIENT_ID",
-    "GOOGLE_CLIENT_SECRET",
-    "APPLE_PUSH_KEY",
-    "APPLE_PUSH_KEY_ID",
-    "APPLE_TEAM_ID",
-  ],
-};
-
-export async function copySecrets(
-  api: Api,
-  worker: string,
-  log: Log,
-  values: Record<string, string | undefined> = process.env,
-  copied: Record<string, string[]> = COPIED_SECRETS,
-): Promise<void> {
-  const names = Object.entries(copied).find(([prefix]) => worker.startsWith(prefix))?.[1] ?? [];
-  for (const name of names) {
-    const value = values[name];
-    if (!value) {
-      log(`Secret ${name}: not set in GitHub; left as it is`);
-      continue;
-    }
-    const put = await api("PUT", `/workers/scripts/${worker}/secrets`, {
-      name,
-      text: value,
-      type: "secret_text",
-    });
-    if (put.status === 404) {
-      log(`Secret ${name}: the Worker is not deployed yet; copied on the next deploy`);
-      continue;
-    }
-    log(`Secret ${name}: copied`);
-  }
-}
-
-export async function ensureSecrets(
-  api: Api,
-  worker: string,
-  log: Log,
-  generated: Record<string, Record<string, () => Promise<string>>> = GENERATED_SECRETS,
-): Promise<void> {
-  const wanted = Object.entries(generated).find(([prefix]) => worker.startsWith(prefix))?.[1];
-  if (!wanted) return;
-  const listed = await api("GET", `/workers/scripts/${worker}/secrets`);
-  if (listed.status === 404) {
-    log(`Secrets of ${worker}: the Worker is not deployed yet; made on the next deploy`);
-    return;
-  }
-  const have = new Set(((listed.result as { name: string }[] | null) ?? []).map((s) => s.name));
-  for (const [name, make] of Object.entries(wanted)) {
-    if (have.has(name)) {
-      log(`Secret ${name}: exists`);
-      continue;
-    }
-    await api("PUT", `/workers/scripts/${worker}/secrets`, {
-      name,
-      text: await make(),
-      type: "secret_text",
-    });
-    log(`Secret ${name}: created`);
-  }
-}
-
-/**
  * The D1 database the live Worker is bound to, for a job that writes to the database the app
  * uses now (the first invite) and must not create or copy anything.
  */
@@ -591,11 +583,9 @@ async function main() {
     return;
   }
   const api = cloudflareApi(token, accountId);
+  // Before anything is created.
+  await keepWhatIsLive(api, configText, environment);
   const { databaseId, moreIds, kvIds, moved } = await provision(api, resources, console.log);
-  if (resources.worker) {
-    await ensureSecrets(api, resources.worker, console.log);
-    await copySecrets(api, resources.worker, console.log);
-  }
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
     : configText;

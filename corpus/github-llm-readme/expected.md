@@ -1,3 +1,11 @@
+# simonw/llm
+
+Access large language models from the command-line
+
+Python · Apache-2.0 license · 13.0k stars · llm.datasette.io
+
+Topics: ai, llms, openai
+
 # LLM
 
 A CLI tool and Python library for interacting with **OpenAI**, **Anthropic’s Claude**, **Google’s Gemini**, **Qwen**, **Gemma**, **Kimi**, **DeepSeek**, **Mistral**, and dozens of other Large Language Models, both via remote APIs and with models that can be installed and run on your own machine.

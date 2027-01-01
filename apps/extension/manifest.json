@@ -21,6 +21,10 @@
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+S" },
       "description": "Save this page"
+    },
+    "highlight-selection": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Highlight the selection"
     }
   }
 }

@@ -55,6 +55,53 @@ describe("reading view", () => {
     expect(root.querySelectorAll("pre")).toHaveLength(2);
   });
 
+  it("draws a break between two parts, which has no text", () => {
+    const say = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
+    const { root } = expectLeavesMatchModel([say("One"), { type: "rule" }, say("Two")]);
+    expect(root.querySelector("p + hr + p")?.textContent).toBe("Two");
+  });
+
+  it("sets a cell over the columns and rows it stands over", () => {
+    const cell = (text: string, over = {}) => ({ header: false, content: [{ text }], ...over });
+    const { root } = expectLeavesMatchModel([
+      {
+        type: "table",
+        rows: [
+          { cells: [cell("A"), cell("B", { colspan: 2 })] },
+          { cells: [cell("C", { rowspan: 2 }), cell("1"), cell("2")] },
+          { cells: [cell("3"), cell("4")] },
+        ],
+      },
+    ]);
+    const cells = [...root.querySelectorAll("td")];
+    expect(cells.map((td) => [td.colSpan, td.rowSpan])).toEqual([
+      [1, 1],
+      [2, 1],
+      [1, 2],
+      [1, 1],
+      [1, 1],
+      [1, 1],
+      [1, 1],
+    ]);
+  });
+
+  it("gives each block the direction of its own words, and code and math none but its own", () => {
+    const say = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
+    const { root } = expectLeavesMatchModel([
+      say("שלום עולם."),
+      { type: "quote", blocks: [say("… مرحبا بالعالم")] },
+      { type: "quote", blocks: [say("Hello, שלום")] },
+      { type: "list", ordered: false, items: [[say("مرحبا")], [say("Hello")]] },
+      { type: "code", language: "js", text: "let a = 1;" },
+      { type: "math", latex: "a" },
+    ]);
+    expect(root.querySelector("p")?.dir).toBe("auto");
+    expect([...root.querySelectorAll("blockquote")].map((el) => el.dir)).toEqual(["rtl", "ltr"]);
+    expect(root.querySelector("ul")?.dir).toBe("rtl");
+    expect(root.querySelector<HTMLElement>(".reader-code")?.dir).toBe("ltr");
+    expect(root.querySelector<HTMLElement>(".reader-math-block")?.dir).toBe("ltr");
+  });
+
   it("gives a picture's description to a screen reader where its alt text is empty, and shows it nowhere", () => {
     const picture = (alt: string, description?: string): Block => ({
       type: "image",

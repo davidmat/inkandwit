@@ -271,6 +271,11 @@ describe("a forced feed run", () => {
   it("checks sources that are not due yet, but not one checked a moment ago or backing off", async () => {
     const { id: userId } = await createUser();
     const at = Date.now();
+    // A run takes so many sources and no more, and the other test files leave hundreds: none of
+    // theirs is to be checked now.
+    await env.DB.prepare("UPDATE sources SET last_checked_at = ?1, next_check_at = ?1 + 86400000")
+      .bind(at)
+      .run();
     const insert = (id: string, lastChecked: number, failures = 0) =>
       env.DB.prepare(
         `INSERT INTO sources (id, user_id, kind, address, status, failures, last_checked_at, next_check_at, created_at, updated_at)

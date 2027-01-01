@@ -1,6 +1,17 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TROUBLES, WAITING } from "../packages/schema/src/keeper.ts";
-import { type Alert, deploys, type GitHub, GRACE_MS, live, look, settle } from "./watch.ts";
+import {
+  type Alert,
+  deploys,
+  type GitHub,
+  GRACE_MS,
+  live,
+  look,
+  packages,
+  secrets,
+  settle,
+} from "./watch.ts";
 
 const now = async () => {};
 /** Every address answers, but for those given. */
@@ -172,6 +183,62 @@ describe("what is live", () => {
   it("leaves a part that does not answer to the other check", async () => {
     const away: typeof fetch = async () => new Response("no", { status: 503 });
     expect(await live(main(ended), away, now, later)).toEqual([]);
+  });
+});
+
+describe("the scan for secrets", () => {
+  const workflow = (name: string) =>
+    readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+
+  it("is an alert when it found something, and not known when it was not made", () => {
+    expect(secrets("no")).toEqual({ alerts: [], unknown: [] });
+    expect(secrets("yes").alerts).toMatchObject([{ key: "secrets" }]);
+    for (const none of [undefined, ""])
+      expect(secrets(none)).toEqual({ alerts: [], unknown: ["secrets"] });
+  });
+
+  it("reads every branch in the watch, with the gitleaks a pull request is read with", () => {
+    const image = /gitleaks\/gitleaks:v[\d.]+/;
+    const [scan, watch] = [workflow("secret-scan"), workflow("watch")];
+    expect(watch.match(image)?.[0]).toBe(scan.match(image)?.[0]);
+    expect(watch).toContain('--log-opts="--diff-merges=first-parent --all"');
+    expect(watch).toContain("fetch-depth: 0");
+  });
+});
+
+describe("the packages", () => {
+  const advisory = (github_advisory_id: string, severity: string, module_name = "hono") => ({
+    github_advisory_id,
+    severity,
+    module_name,
+    overview: "words of the registry",
+  });
+
+  it("are an alert each when a known vulnerability is high or critical, in fixed words", () => {
+    const { alerts, unknown } = packages(
+      JSON.stringify({
+        advisories: {
+          1: advisory("GHSA-aaaa-bbbb-cccc", "high"),
+          2: advisory("GHSA-aaaa-bbbb-dddd", "critical", "@scope/name"),
+          3: advisory("GHSA-aaaa-bbbb-eeee", "moderate"),
+          4: advisory("GHSA-aaaa-bbbb-ffff", "high", "a name <b>"),
+          5: advisory("elsewhere", "high"),
+        },
+      }),
+    );
+    expect(unknown).toEqual([]);
+    expect(alerts.map(({ key, title }) => `${key} ${title}`)).toEqual([
+      "package/GHSA-aaaa-bbbb-cccc A package has a known vulnerability: hono",
+      "package/GHSA-aaaa-bbbb-dddd A package has a known vulnerability: @scope/name",
+      "package/unnamed A package has a known vulnerability",
+    ]);
+    expect(JSON.stringify(alerts)).not.toMatch(/words of the registry|<b>|elsewhere/);
+  });
+
+  it("are well when the audit finds nothing, and not known when it did not answer", () => {
+    expect(packages('{"advisories":{}}')).toEqual({ alerts: [], unknown: [] });
+    for (const answer of ["", "no json", '{"error":{"code":"down"}}'])
+      expect(packages(answer)).toEqual({ alerts: [], unknown: ["package/"] });
   });
 });
 

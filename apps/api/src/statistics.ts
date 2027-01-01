@@ -76,7 +76,7 @@ const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
 
 /**
  * The kind of a stage's failure, from the words its error was stored with. The first that fits
- * names it. What the words say is in `pipeline.ts`, `media.ts` and `documents.ts`.
+ * names it. What the words say is in `stages/` and `page-fetch.ts`, `media.ts` and `documents.ts`.
  */
 const FAILURE_WORDS: [FailureKind, string[]][] = [
   // The words of `NO_ROOM` in `storage.ts`.

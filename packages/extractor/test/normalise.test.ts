@@ -4,7 +4,7 @@
  * on real pages; these tests pin each rule on a small page.
  */
 import { describe, expect, it } from "vitest";
-import { codeLanguage, codeText, htmlToBlocks, srcsetUrls } from "../src/blocks";
+import { codeLanguage, codeText, htmlToBlocks, srcset } from "../src/blocks";
 import { parseDocument, prepareForExtraction } from "../src/dom";
 import { mathmlToLatex } from "../src/mathml";
 
@@ -236,9 +236,10 @@ describe("review fixes (#277)", () => {
   });
 
   it("reads a srcset's addresses as the standard splits them", () => {
-    expect(srcsetUrls("a.png, b.png 2x")).toEqual(["a.png", "b.png"]);
-    expect(srcsetUrls("a.png 1x,b.png 2x")).toEqual(["a.png", "b.png"]);
-    expect(srcsetUrls("  data:image/gif;base64,R0,lGOD 1x, c.png 2x")).toEqual([
+    const urls = (value: string) => srcset(value).map(({ url }) => url);
+    expect(urls("a.png, b.png 2x")).toEqual(["a.png", "b.png"]);
+    expect(urls("a.png 1x,b.png 2x")).toEqual(["a.png", "b.png"]);
+    expect(urls("  data:image/gif;base64,R0,lGOD 1x, c.png 2x")).toEqual([
       "data:image/gif;base64,R0,lGOD",
       "c.png",
     ]);

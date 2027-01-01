@@ -67,11 +67,16 @@ function memberWays(member: PortalMember): Child {
 }
 
 /** How many invitations the member has left, and behind the number the form that sets it. */
-const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, from }) =>
+const MemberInvites: FC<{
+  member: PortalMember;
+  from: number;
+  /** What was typed and refused. */
+  typed?: string | undefined;
+}> = ({ member, from, typed }) =>
   member.state === "leaving" ? (
     <span class="muted">None</span>
   ) : (
-    <details class="set">
+    <details class="set" open={typed !== undefined}>
       <summary aria-label={`${member.invitesLeft} left, set invitations: ${member.name}`}>
         {member.invitesLeft} left
       </summary>
@@ -86,7 +91,7 @@ const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, fro
           name="left"
           min="0"
           max={INVITES_LEFT_MAX}
-          value={member.invitesLeft}
+          value={typed ?? member.invitesLeft}
           required
           aria-label={`Invitations left: ${member.name}`}
         />
@@ -129,7 +134,9 @@ export const MembersPage: FC<{
   ways: PortalWays;
   at: number;
   error?: string;
-}> = ({ members, ways, at, error }) => (
+  /** The invitations typed for a member and refused. */
+  typed?: { member: string; left: string };
+}> = ({ members, ways, at, error, typed }) => (
   <>
     <header class="head">
       <div>
@@ -170,7 +177,7 @@ export const MembersPage: FC<{
         </thead>
         <tbody>
           {members.members.map((member) => (
-            <tr>
+            <tr id={`member-${member.id}`}>
               <td class="whose">
                 <strong>{member.name}</strong>{" "}
                 {member.admin ? <span class="chip">Admin</span> : null}
@@ -189,7 +196,11 @@ export const MembersPage: FC<{
                 )}
               </td>
               <td>
-                <MemberInvites member={member} from={members.from} />
+                <MemberInvites
+                  member={member}
+                  from={members.from}
+                  typed={typed?.member === member.id ? typed.left : undefined}
+                />
               </td>
               <td>{memberActions(member, at, members.from)}</td>
             </tr>

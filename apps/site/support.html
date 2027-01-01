@@ -51,7 +51,7 @@
           />
         </svg>
       </a>
-      <a class="masthead-link" href="https://members.inkandwit.app">Sign in</a>
+      <a class="masthead-link" href="%VITE_WEB_URL%">Sign in</a>
     </header>
 
     <main class="page">
@@ -59,8 +59,8 @@
         <h1>Support</h1>
         <div class="prose">
           <p>
-            Help with Ink&nbsp;&amp;&nbsp;Wit, on the web and on your iPhone. The
-            <a href="https://docs.inkandwit.app/">docs</a> say how each part works.
+            Help with Ink&nbsp;&amp;&nbsp;Wit, in the web app, on your iPhone and in Chrome. Each
+            answer leads to the guide that says more.
           </p>
 
           <h2 id="contact">Get in touch</h2>
@@ -68,57 +68,83 @@
             <!-- controller: support -->
           </p>
 
-          <h2>Getting in</h2>
+          <h2 id="app">In the app</h2>
           <ul>
             <li>
-              <strong>No account yet.</strong> Press Sign in, then &ldquo;Create an
-              account&rdquo;, and type your e-mail address. Open the link that is sent to it, make
-              your passkey, then sign in to the app. If no new accounts can be made just then, you
-              can <a href="/#ask">ask for an invitation</a>.
+              <strong>You have no account yet, or you lost your passkey.</strong> Press Sign
+              in. &ldquo;Create an account&rdquo; and &ldquo;Lost your passkey?&rdquo; both
+              send a link to your e-mail address. If no new accounts can be made just then,
+              you can <a href="/#invitation">ask for an invitation</a>.
+              <a href="https://docs.inkandwit.app/getting-started">Getting started</a>
             </li>
             <li>
-              <strong>You lost your passkey.</strong> Press Sign in, then
-              &ldquo;Lost your passkey?&rdquo;, and type the address of your account. A link that
-              lets you back in is sent to it.
+              <strong>A page did not come through well.</strong> A page behind a paywall or
+              a sign-in comes through whole when you save it from Chrome, or from Safari on
+              your iPhone. If it is still wrong, choose &ldquo;Report a problem&rdquo; in
+              its menu: that shares this one page, so that it can be looked at.
+              <a href="https://docs.inkandwit.app/link-or-extension">Link or extension</a>
+            </li>
+            <li>
+              <strong>You want it as an app, or with notifications.</strong> Open
+              Membership, then This device. It installs the web app and turns on at most one
+              notification a day.
+              <a href="https://docs.inkandwit.app/getting-started">Getting started</a>
+            </li>
+            <li>
+              <strong>You want to use it from Claude or ChatGPT.</strong> Add the connector,
+              whose address is in Membership under Extension and assistants.
+              <a href="https://docs.inkandwit.app/assistants">Connect an assistant</a>
+            </li>
+            <li>
+              <strong>You want your library out, or your account gone.</strong> Open
+              Membership, then <a href="%VITE_WEB_URL%/membership?section=data">Your
+              data</a> to download everything, or <a
+              href="%VITE_WEB_URL%/membership?section=account">Account</a> to delete it. It
+              closes at once, and everything in it is deleted 30 days later.
+              <a href="https://docs.inkandwit.app/your-data">Your data</a>
             </li>
           </ul>
 
-          <h2>Saving and reading</h2>
+          <h2 id="iphone">On your iPhone</h2>
           <ul>
             <li>
-              <strong>A page did not come through well.</strong> On your iPhone, open the item and
-              choose &ldquo;Open the page&rdquo;: sign in there if the site asks for it, then
-              &ldquo;Keep this page&rdquo;. In the web app, &ldquo;Report a problem&rdquo; on an item
-              shares that one page, so that it can be looked at.
+              <strong>Ink&nbsp;&amp;&nbsp;Wit is not in the share sheet.</strong> Scroll the
+              row of apps to its end, press More, then Edit, and add it.
+              <a href="https://docs.inkandwit.app/iphone-app">The iPhone app</a>
             </li>
             <li>
-              <strong>Ink&nbsp;&amp;&nbsp;Wit is not in the share sheet.</strong> Scroll the row of
-              apps to its end, press More, then Edit, and add it.
-            </li>
-            <li>
-              <strong>Something you saved is missing on your iPhone.</strong> Pull the list down to
-              bring it up to date. What you change without a connection is sent when there is one.
+              <strong>Something you saved is missing.</strong> Pull the list down to bring
+              it up to date. What you change without a connection is sent when there is one.
+              <a href="https://docs.inkandwit.app/iphone-app">The iPhone app</a>
             </li>
           </ul>
 
-          <h2>Your data and your account</h2>
+          <h2 id="chrome">In Chrome</h2>
           <ul>
             <li>
-              <strong>Take your library with you.</strong> In the web app, open Membership, then
-              <a href="https://members.inkandwit.app/membership?section=data">Your data</a>, and
-              download everything.
+              <strong>The button shows a &ldquo;!&rdquo;.</strong> The page was not saved.
+              The message on the page says why. Most often the extension is not connected:
+              press Connect in that message and sign in.
+              <a href="https://docs.inkandwit.app/extension">The Chrome extension</a>
             </li>
             <li>
-              <strong>Delete your account.</strong> In the web app, open Membership, then
-              <a href="https://members.inkandwit.app/membership?section=account">Account</a>, and
-              choose &ldquo;Delete my account&rdquo; at the end. It closes at once, and everything in
-              it is deleted 30 days later.
+              <strong>The saved page is not what you saw.</strong> A very large page is
+              saved by its address alone, as a link would be. Wait until the page has
+              finished loading, then press the button again.
+              <a href="https://docs.inkandwit.app/extension">The Chrome extension</a>
             </li>
             <li>
-              <strong>What is kept, and who can see it</strong> is in the
-              <a href="/privacy">privacy policy</a>.
+              <strong>Your highlights do not show on the page.</strong> Press the button
+              once: the extension reads a page only when you ask it to. If the page was
+              changed since, a passage may no longer be there. It is still in your library,
+              where the page is as you saved it.
+              <a href="https://docs.inkandwit.app/extension">The Chrome extension</a>
             </li>
           </ul>
+
+          <p>
+            What is kept, and who can see it, is in the <a href="/privacy">privacy policy</a>.
+          </p>
         </div>
       </div>
     </main>
@@ -130,7 +156,7 @@
         </div>
         <p class="motto">Est. 2026 · Sapere aude</p>
         <ul>
-          <li><a href="https://members.inkandwit.app">Sign in</a></li>
+          <li><a href="%VITE_WEB_URL%">Sign in</a></li>
           <li><a href="https://docs.inkandwit.app/">Docs</a></li>
           <li><a href="/privacy">Privacy</a></li>
           <li><a href="/terms">Terms</a></li>

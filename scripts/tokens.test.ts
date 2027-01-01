@@ -1,5 +1,5 @@
 /**
- * Six surfaces print the Riso look, and each holds a copy of the tokens it uses, because each is
+ * Seven surfaces print the Riso look, and each holds a copy of the tokens it uses, because each is
  * a Worker, a page or a shadow root with a stylesheet of its own. Copies went stale (#408): the
  * muted ink of decision 797 reached the web app alone, the link's ink in the dark theme (decision
  * 794) never reached the portal or the bench, and the connector's Approve button kept an ink on
@@ -13,12 +13,13 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
 
 /** Where each surface declares its tokens. */
 const SURFACES: Record<string, string> = {
-  "the web app": "apps/web/src/riso.css",
+  "the web app": "apps/web/src/styles/tokens.css",
   "the landing page": "apps/site/src/site.css",
   "the admin portal": "apps/admin/public/admin.css",
   "the bench": "apps/bench/public/bench.css",
   "the connector's sign-in pages": "apps/mcp/src/oauth.ts",
   "the extension": "apps/extension/src/ui.ts",
+  "the docs site": "docs/.vitepress/theme/docs.css",
 };
 
 /** The short names a surface gives a token where its whole stylesheet is one string. */
@@ -56,10 +57,12 @@ const plain = (value: string) =>
     .replace(/\s+/g, "")
     .replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, "#$1$1$2$2$3$3");
 
-/** The stretches of a stylesheet that hold the dark theme: its media query and `data-theme`. */
+/** The stretches of a stylesheet that hold the dark theme: its media query, `data-theme` and VitePress's `.dark`. */
 function darkParts(css: string): [number, number][] {
   const parts: [number, number][] = [];
-  for (const match of css.matchAll(/prefers-color-scheme:\s*dark\)|\[data-theme="?dark"?\]/g)) {
+  for (const match of css.matchAll(
+    /prefers-color-scheme:\s*dark\)|\[data-theme="?dark"?\]|^\.dark(?= \{)/gm,
+  )) {
     const open = css.indexOf("{", match.index);
     let depth = 1;
     let at = open + 1;

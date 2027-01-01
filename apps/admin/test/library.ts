@@ -39,6 +39,7 @@ import type {
   PortalStatistics,
   PortalStores,
   PortalWays,
+  RefusalKind,
 } from "@library/schema";
 import {
   AppOldestInput,
@@ -52,7 +53,9 @@ import {
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
-const NO_FEED = { error: "There is no such feed, or no longer." };
+/** A refusal, as the service answers it. */
+const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
+const NO_FEED = no("missing", "There is no such feed, or no longer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
@@ -665,9 +668,9 @@ export class Library implements AdminApi {
   async changeMember(token: string, change: MemberChange, id: string) {
     return this.#call(token, "changeMember", [change, id], () => {
       const member = this.membersList.find((m) => m.id === id);
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (member.admin && (change === "pause" || change === "remove"))
-        return { error: "An admin's account cannot be paused or removed." };
+        return no("taken", "An admin's account cannot be paused or removed.");
       const from: Record<MemberChange, MemberState[]> = {
         pause: ["open"],
         resume: ["paused"],
@@ -675,7 +678,7 @@ export class Library implements AdminApi {
         restore: ["leaving"],
       };
       if (!from[change].includes(member.state))
-        return { error: `This account cannot be changed that way now (${change}).` };
+        return no("taken", `This account cannot be changed that way now (${change}).`);
       const removalAt = change === "remove" ? Date.now() + REMOVAL_GRACE_DAYS * 86_400_000 : null;
       member.state = change === "pause" ? "paused" : change === "remove" ? "leaving" : "open";
       member.closedBy = member.state === "open" ? null : "admin";
@@ -686,9 +689,9 @@ export class Library implements AdminApi {
   async setInvites(token: string, id: string, left: number) {
     return this.#call(token, "setInvites", [id, left], () => {
       const member = this.membersList.find((m) => m.id === id);
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (!Number.isInteger(left) || left < 0 || left > 100)
-        return { error: "A member can have from 0 to 100 invitations left." };
+        return no("refused", "A member can have from 0 to 100 invitations left.");
       member.invitesLeft = left;
       return { left };
     });
@@ -700,9 +703,9 @@ export class Library implements AdminApi {
     return this.#call(token, "setLimits", [input], () => {
       const { memberCeiling, newMemberInvites } = input as MemberLimits;
       if (!Number.isInteger(memberCeiling) || memberCeiling < 1 || memberCeiling > 10_000)
-        return { error: "The ceiling is a whole number from 1 to 10,000." };
+        return no("refused", "The ceiling is a whole number from 1 to 10,000.");
       if (!Number.isInteger(newMemberInvites) || newMemberInvites < 0 || newMemberInvites > 100)
-        return { error: "A new member starts with 0 to 100 invitations." };
+        return no("refused", "A new member starts with 0 to 100 invitations.");
       this.memberLimits = { memberCeiling, newMemberInvites };
       return this.memberLimits;
     });
@@ -735,7 +738,7 @@ export class Library implements AdminApi {
   async setFairUse(token: string, input: unknown) {
     return this.#call(token, "setFairUse", [input], () => {
       const settings = FairUse.safeParse(input);
-      if (!settings.success) return { error: "An allowance is from 0 to 1000 euros." };
+      if (!settings.success) return no("refused", "An allowance is from 0 to 1000 euros.");
       this.fairUseSettings = settings.data;
       return this.fairUseSettings;
     });
@@ -743,9 +746,9 @@ export class Library implements AdminApi {
   async setAllowance(token: string, id: string, eur: number) {
     return this.#call(token, "setAllowance", [id, eur], () => {
       const member = this.membersList.find((m) => m.id === id && m.state !== "leaving");
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (!Number.isFinite(eur) || eur < 0 || eur > 1000)
-        return { error: "An allowance is from 0 to 1000 euros a month." };
+        return no("refused", "An allowance is from 0 to 1000 euros a month.");
       const now = this.spend[id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const };
       this.spend[id] = { ...now, allowanceEur: eur };
       return { allowanceEur: eur };
@@ -780,7 +783,7 @@ export class Library implements AdminApi {
   async setIntegration(token: string, id: string, on: boolean) {
     return this.#call(token, "setIntegration", [id, on], () => {
       const service = this.services.find((s) => s.id === id);
-      if (!service) return { error: "no such service" };
+      if (!service) return no("missing", "no such service");
       service.on = on;
       return this.services;
     });
@@ -797,13 +800,13 @@ export class Library implements AdminApi {
   async dropLetters(token: string, kind: string) {
     return this.#call(token, "dropLetters", [kind], () => {
       const there = this.letterList.find((letter) => letter.kind === kind);
-      if (!there?.stuck) return { error: "None of that kind waits for you any more." };
+      if (!there?.stuck) return no("missing", "None of that kind waits for you any more.");
       return this.#answerLetters(kind);
     });
   }
   #answerLetters(kind: string) {
     const there = this.letterList.find((letter) => letter.kind === kind);
-    if (!there) return { error: "There are no messages of that kind any more." };
+    if (!there) return no("missing", "There are no messages of that kind any more.");
     this.letterList = this.letterList.filter((letter) => letter !== there);
     return { count: there.count };
   }
@@ -819,7 +822,9 @@ export class Library implements AdminApi {
   async previewFeed(token: string, id: string, recipe: unknown) {
     return this.#call(token, "previewFeed", [id, recipe], () => {
       if (!this.#feed(id)) return NO_FEED;
-      return (recipe as FeedRecipe).entry ? this.preview : { error: "A recipe needs an entry." };
+      return (recipe as FeedRecipe).entry
+        ? this.preview
+        : no("refused", "A recipe needs an entry.");
     });
   }
   async changeFeed(token: string, id: string, input: { title: string; recipe: unknown }) {
@@ -827,7 +832,7 @@ export class Library implements AdminApi {
       const feed = this.#feed(id);
       if (!feed) return NO_FEED;
       const recipe = input.recipe as FeedRecipe;
-      if (!recipe.entry) return { error: "A recipe needs an entry." };
+      if (!recipe.entry) return no("refused", "A recipe needs an entry.");
       return Object.assign(feed, { title: input.title, recipe });
     });
   }
@@ -870,10 +875,15 @@ export class Library implements AdminApi {
   }
   async setSharedRemoved(token: string, address: string, removed: boolean) {
     return this.#call(token, "setSharedRemoved", [address, removed], () => {
-      if (!this.shared) return { error: "Shared work does not answer. Try again later." };
-      if (address.includes("?")) return { error: "Nothing is ever kept for this address." };
+      if (!this.shared) return no("away", "Shared work does not answer. Try again later.");
+      if (address.includes("?")) return no("refused", "Nothing is ever kept for this address.");
       return { removed: removed ? 2 : 0 };
     });
+  }
+  async repeatSharedRemovals(token: string) {
+    return this.#call(token, "repeatSharedRemovals", [], () =>
+      this.shared ? { told: 3 } : no("away", "Shared work does not answer. Try again later."),
+    );
   }
   async models(token: string) {
     return this.#call(token, "models", [], () => this.settings);
@@ -881,7 +891,7 @@ export class Library implements AdminApi {
   async setModel(token: string, workload: string, setting: unknown) {
     return this.#call(token, "setModel", [workload, setting], () =>
       workload === "embed" && (setting as { dimensions?: number }).dimensions !== 1024
-        ? { error: "the search index holds vectors of 1024 dimensions" }
+        ? no("refused", "the search index holds vectors of 1024 dimensions")
         : ({ ok: true } as const),
     );
   }
@@ -891,7 +901,7 @@ export class Library implements AdminApi {
   async tryWebSearch(token: string, query: string) {
     return this.#call(token, "tryWebSearch", [query], () =>
       query.length < 2
-        ? { error: "give a query of 2 to 300 characters" }
+        ? no("refused", "give a query of 2 to 300 characters")
         : query === "fail"
           ? { provider: "exa", query, ok: false, results: [], error: "401 from the provider" }
           : {
@@ -913,9 +923,10 @@ export class Library implements AdminApi {
   async createInvite(token: string, input: unknown) {
     return this.#call(token, "createInvite", [input], () => {
       const { note, email } = input as { note?: string; email?: string };
-      if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email)) return { error: "invalid invite" };
+      if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email))
+        return no("refused", "invalid invite");
       if (email && this.inviteList.some((i) => i.email === email && !i.revoked && !i.usedAt))
-        return { error: "This address already has an account or an open invite." };
+        return no("taken", "This address already has an account or an open invite.");
       const sent = email !== undefined && this.mail;
       const invite: Invite = {
         id: `inv-${this.#next++}`,
@@ -939,8 +950,8 @@ export class Library implements AdminApi {
   async revokeInvite(token: string, id: string) {
     return this.#call(token, "revokeInvite", [id], () => {
       const invite = this.inviteList.find((i) => i.id === id);
-      if (!invite) return { error: "no such invite" };
-      if (invite.usedAt !== null) return { error: "This invite has already been used." };
+      if (!invite) return no("missing", "no such invite");
+      if (invite.usedAt !== null) return no("taken", "This invite has already been used.");
       invite.revoked = true;
       return invite;
     });
@@ -957,12 +968,15 @@ export class Library implements AdminApi {
     return this.#call(token, "approveRequest", [id], () => {
       const request = this.requestList.find((r) => r.id === id);
       if (!request)
-        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+        return no(
+          "missing",
+          "This request is gone: it was answered already, or it waited 90 days.",
+        );
       if (request.known)
-        return {
-          error:
-            "This address already has an account or an open invite, so no invite was made. Decline the request.",
-        };
+        return no(
+          "taken",
+          "This address already has an account or an open invite, so no invite was made. Decline the request.",
+        );
       this.requestList = this.requestList.filter((r) => r.id !== id);
       const invite: Invite = {
         id: `inv-${this.#next++}`,
@@ -986,7 +1000,10 @@ export class Library implements AdminApi {
   async declineRequest(token: string, id: string) {
     return this.#call(token, "declineRequest", [id], () => {
       if (!this.requestList.some((r) => r.id === id))
-        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+        return no(
+          "missing",
+          "This request is gone: it was answered already, or it waited 90 days.",
+        );
       this.requestList = this.requestList.filter((r) => r.id !== id);
       return { ok: true } as const;
     });
@@ -1004,7 +1021,7 @@ export class Library implements AdminApi {
   async setGoogle(token: string, on: boolean) {
     return this.#call(token, "setGoogle", [on], () => {
       if (on && this.google === "unset")
-        return { error: "This environment has no Google client yet." };
+        return no("taken", "This environment has no Google client yet.");
       this.google = on ? "on" : "off";
       return { google: this.google };
     });
@@ -1022,7 +1039,7 @@ export class Library implements AdminApi {
   async setOldestApp(token: string, input: unknown) {
     return this.#call(token, "setOldestApp", [input], () => {
       const oldest = AppOldestInput.safeParse(input);
-      if (!oldest.success) return { error: "Write a version as 1.2." };
+      if (!oldest.success) return no("refused", "Write a version as 1.2.");
       this.appVersions_ = { ...this.appVersions_, oldest: oldest.data };
       return { oldest: oldest.data };
     });
@@ -1039,7 +1056,7 @@ export class Library implements AdminApi {
   async setSignUp(token: string, input: unknown) {
     return this.#call(token, "setSignUp", [input], () => {
       const settings = SignUpSettings.safeParse(input);
-      if (!settings.success) return { error: "The number of accounts is from 0 to 10,000." };
+      if (!settings.success) return no("refused", "The number of accounts is from 0 to 10,000.");
       this.signUp_ = { ...this.signUp_, settings: settings.data };
       return settings.data;
     });
@@ -1056,7 +1073,7 @@ export class Library implements AdminApi {
   }
   async closeReview(token: string) {
     return this.#call(token, "closeReview", [], () => {
-      if (!this.review_.open) return { error: "There is no way in to close." };
+      if (!this.review_.open) return no("missing", "There is no way in to close.");
       this.review_ = { open: false };
       return { ok: true as const };
     });
@@ -1080,7 +1097,7 @@ export class Library implements AdminApi {
         return { asked: 1 };
       }
       if (state.mine !== "own")
-        return { error: "Your own library moves first: the others wait for it." };
+        return no("taken", "Your own library moves first: the others wait for it.");
       const asked = Math.min(MOVES_AT_ONCE, state.places.shared);
       state.places.shared -= asked;
       state.places.moving += asked;
@@ -1094,8 +1111,8 @@ export class Library implements AdminApi {
   async answerDataRequest(token: string, id: string, answer: string) {
     return this.#call(token, "answerDataRequest", [id, answer], () => {
       const request = this.dataRequestList.find((r) => r.id === id && r.answeredAt === null);
-      if (!answer.trim()) return { error: "Write an answer of at most 4000 characters." };
-      if (!request) return { error: "This request is gone or was answered already." };
+      if (!answer.trim()) return no("refused", "Write an answer of at most 4000 characters.");
+      if (!request) return no("missing", "This request is gone or was answered already.");
       Object.assign(request, { answer, answeredAt: Date.now(), overdue: false });
       return { ok: true } as const;
     });
@@ -1112,7 +1129,7 @@ export class Library implements AdminApi {
   async report(token: string, id: string) {
     return this.#call(token, "report", [id], () => {
       const report = this.reportList.find((r) => r.id === id);
-      if (!report) return { error: "This page is not shared, or no longer." };
+      if (!report) return no("missing", "This page is not shared, or no longer.");
       report.openedAt ??= Date.now();
       return report;
     });
@@ -1120,8 +1137,8 @@ export class Library implements AdminApi {
   async reportCopy(token: string, id: string) {
     return this.#call(token, "reportCopy", [id], () => {
       const report = this.reportList.find((r) => r.id === id);
-      if (!report) return { error: "This page is not shared, or no longer." };
-      if (!report.copy) return { error: "No copy of this page was kept." };
+      if (!report) return no("missing", "This page is not shared, or no longer.");
+      if (!report.copy) return no("missing", "No copy of this page was kept.");
       return {
         contentType: report.copy.contentType,
         bytes: this.copyBytes.buffer.slice(0) as ArrayBuffer,
@@ -1132,7 +1149,7 @@ export class Library implements AdminApi {
   async runJob(token: string, job: string) {
     return this.#call(token, "runJob", [job], () => {
       const state = this.jobList.find((j) => j.job === job);
-      if (!state) return { error: "no such job" };
+      if (!state) return no("missing", "no such job");
       if (state.active) return { busy: state.active };
       const run = {
         id: `run-${this.#next++}`,
@@ -1160,7 +1177,7 @@ export class Library implements AdminApi {
   async recordOutsideRead(token: string, reason: OutsideReason, store: OutsideStore) {
     return this.#call(token, "recordOutsideRead", [reason, store], () => {
       if (!OUTSIDE_REASONS.includes(reason) || !OUTSIDE_STORES.includes(store))
-        return { error: "Choose what was read and why." };
+        return no("refused", "Choose what was read and why.");
       this.log = [
         {
           id: `outside-${this.log.length}`,

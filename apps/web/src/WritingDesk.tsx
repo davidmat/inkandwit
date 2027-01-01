@@ -18,23 +18,35 @@ import {
 import {
   type FormEvent,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
+import { Account } from "./account";
 import type { Api } from "./api";
+import { useAutosave } from "./autosave";
 import { citationKeys, numberable, withMarks, withNumbers } from "./citations";
+import {
+  draftHref,
+  isSent,
+  type KeptDraft,
+  keep,
+  openDraft,
+  pageOpen,
+  sayApart,
+  sendWords,
+  type Words,
+} from "./draft-words";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
-import { notify } from "./notify";
+import { closeNotice, notify } from "./notify";
 import { shareOut } from "./share";
 import { usePageTitle } from "./title";
 import { Time } from "./when";
 
 const itemHref = (itemId: string) => `/items/${encodeURIComponent(itemId)}`;
-const draftHref = (id: string) => `/desk/drafts/${encodeURIComponent(id)}`;
 
 /** Runs an action and keeps its error for the page to show. */
 function useAction(): [string | null, (action: () => Promise<unknown>) => Promise<void>] {
@@ -215,6 +227,7 @@ function TitleField({ value, onChange }: { value: string; onChange: (title: stri
       className="title-input"
       rows={1}
       value={value}
+      maxLength={300}
       onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, " "))}
       onKeyDown={(e) => {
         if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -374,14 +387,67 @@ function CitationLine({
   );
 }
 
-/** One draft: edit, copy out, mark published. */
-export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
+/**
+ * One draft: edit, copy out, mark published. When its words became a draft of their own
+ * (`draft-words.ts`), the page stays as it is and only its address moves (`onMoved`); any other new
+ * address is another draft, drawn afresh.
+ */
+export function DraftPage({
+  api,
+  draftId,
+  onMoved,
+}: {
+  api: Api;
+  draftId: string;
+  onMoved?: (draftId: string) => void;
+}) {
+  const shown = useRef({ id: draftId, nth: 0 });
+  if (shown.current.id !== draftId) shown.current = { id: draftId, nth: shown.current.nth + 1 };
+  return (
+    <DraftEditor
+      key={shown.current.nth}
+      api={api}
+      draftId={draftId}
+      onMoved={(id) => {
+        if (!onMoved) return;
+        shown.current.id = id;
+        onMoved(id);
+      }}
+    />
+  );
+}
+
+/** What is said when a save did not work: where the words are meanwhile. */
+function notSaved(reason: string, stored: boolean): string {
+  if (!stored) return `This draft is not saved: ${reason} Keep this page open until it is.`;
+  return navigator.onLine === false
+    ? "You are offline. What you write is kept on this device and saved when the network is back."
+    : `This draft is not saved: ${reason} What you wrote is kept on this device.`;
+}
+
+function DraftEditor({
+  api,
+  draftId,
+  onMoved,
+}: {
+  api: Api;
+  draftId: string;
+  onMoved: (draftId: string) => void;
+}) {
+  const user = useContext(Account)?.id ?? "";
+  // The draft as the Library last answered it. Its words are not put back in the fields: they are
+  // older than what is being typed (#934).
   const [draft, setDraft] = useState<Draft | null>(null);
   usePageTitle(draft?.title);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [format, setFormat] = useState<PitchFormat>("linkedin");
+  const [words, setWords] = useState<Words>({ title: "", body: "", format: "linkedin" });
   const [url, setUrl] = useState("");
+  // The editor shows a mark as its source's number, `[source 2]`, and `words.body` stays the text
+  // as it is stored (`citations.ts`). A number stays its source's for as long as the page is open,
+  // also while the source is out of the text: the page saves itself between a cut and its paste,
+  // and a number that moved meanwhile would come back as another source.
+  const [numbers, setNumbers] = useState<{ keys: string[]; on: boolean }>({ keys: [], on: true });
+  const { keys } = numbers;
+  const numbered = numbers.on;
   // What was done is said in the one place for notices (decision 827): the page may be long, and
   // a line under its last paragraph was out of sight from the bar that was pressed. What could
   // not be done is said there too, in the same notice's place, and stays until it is closed or
@@ -395,30 +461,136 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     }
   }, []);
   const [error, setError] = useState<string | null>(null);
-  const show = useCallback((d: Draft) => {
+
+  // The words of this page until the Library has them, and whether the browser keeps them too.
+  const [page] = useState(() => crypto.randomUUID());
+  const kept = useRef<KeptDraft | null>(null);
+  const stored = useRef(true);
+  const latest = useRef<Draft | null>(null);
+  const mounted = useRef(false);
+  const moved = useRef(onMoved);
+  moved.current = onMoved;
+
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef<number | null>(null);
+
+  /** Takes the Library's answer to a save: its sources and its dates, never its words. */
+  const answered = useCallback((d: Draft) => {
+    latest.current = d;
+    if (!mounted.current) return;
     setDraft(d);
-    setTitle(d.title);
-    setBody(d.body);
-    setFormat(d.format);
-    setUrl(d.publishedUrl ?? "");
+    setNumbers((now) => {
+      const more = citationKeys(d.citations).filter((key) => !now.keys.includes(key));
+      if (more.length === 0) return now;
+      const body = kept.current?.words.body ?? d.body;
+      const next = [...now.keys, ...more];
+      const on = now.on && numberable(body, next);
+      // A mark typed as it is stored becomes a number, which is shorter: the caret stays behind
+      // the same words.
+      const field = editor.current;
+      if (now.on && field && field === document.activeElement) {
+        const before = withMarks(field.value.slice(0, field.selectionStart), now.keys);
+        caret.current = (on ? withNumbers(before, next) : before).length;
+      }
+      return { keys: next, on };
+    });
   }, []);
-  const load = useCallback(() => {
+
+  const save = useAutosave<"words">(async () => {
+    const mine = kept.current;
+    if (!mine) return;
+    const sent = await sendWords(api, mine);
+    if (sent.draft) answered(sent.draft);
+    if (sent.draft && sent.apart) {
+      sayApart(sent.draft, sent.apart, mounted.current);
+      if (mounted.current) moved.current(sent.draft.id);
+    }
+  });
+  const { changed, finish } = save;
+
+  function write(change: Partial<Words>, pace: "now" | "typing") {
+    const mine = kept.current;
+    if (!mine) return;
+    mine.words = { ...mine.words, ...change };
+    mine.at = Date.now();
+    stored.current = keep(mine);
+    setWords(mine.words);
+    changed("words", pace);
+  }
+
+  const load = useCallback(async () => {
     setError(null);
-    return api.draft(draftId).then(show, (e: Error) => setError(e.message));
-  }, [api, draftId, show]);
+    try {
+      const found = await openDraft(api, draftId, page, user);
+      if (!mounted.current || kept.current) return;
+      kept.current = found.kept;
+      latest.current = found.draft;
+      const keys = citationKeys(found.draft.citations);
+      setNumbers({ keys, on: numberable(found.kept.words.body, keys) });
+      setWords(found.kept.words);
+      setUrl(found.draft.publishedUrl ?? "");
+      setDraft(found.draft);
+      if (!isSent(found.kept)) changed("words", "now");
+    } catch (e) {
+      if (mounted.current) setError((e as Error).message);
+    }
+  }, [api, draftId, page, user, changed]);
+  // An address this page moved to itself is not another draft to read.
+  const first = useRef(load);
   useEffect(() => {
-    void load();
-  }, [load]);
-  // The editor shows a mark as its source's number, `[source 2]`, and `body` stays the text as it
-  // is stored (`citations.ts`). The numbers are those of the draft as it was last read, so they
-  // hold still while the owner types and follow the text again with each save.
-  const keys = useMemo(() => citationKeys(draft?.citations ?? []), [draft]);
-  const numbered = useMemo(() => numberable(draft?.body ?? "", keys), [draft, keys]);
+    mounted.current = true;
+    const close = pageOpen(page, finish);
+    void first.current();
+    return () => {
+      mounted.current = false;
+      const mine = kept.current;
+      if (!mine || isSent(mine)) return close();
+      // The last words are on their way; the page is this draft's until they are answered.
+      void finish()
+        .catch((e: Error) =>
+          notify({
+            name: "draft",
+            text: notSaved(e.message, stored.current),
+            stays: !stored.current,
+            link: { label: "Open the draft", href: draftHref(mine.draftId) },
+          }),
+        )
+        .finally(() => {
+          if (!mounted.current) close();
+        });
+    };
+  }, [page, finish]);
+
+  // Only words the browser does not keep are lost with the page, so only then does it ask.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (kept.current && !isSent(kept.current) && !stored.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
+
+  // A save that failed is said once, with a way to try again, until one worked.
+  const failure = save.failures[0]?.message ?? null;
+  const saved = save.mark?.state === "saved";
+  const notice = useRef<number | null>(null);
+  useEffect(() => {
+    if (failure !== null)
+      notice.current = notify({
+        name: "draft",
+        text: notSaved(failure, stored.current),
+        stays: true,
+        action: { label: "Try again", run: finish },
+      });
+    else if (saved && notice.current !== null) {
+      closeNotice(notice.current);
+      notice.current = null;
+    }
+  }, [failure, saved, finish]);
+
   // A number as it was typed and as the field writes it differ in their space, which does not
   // break a line. Where the field's text is not what was typed, the caret is put back where the
   // owner left it: a field given new text moves it to the end.
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const caret = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (caret.current === null) return;
     editor.current?.setSelectionRange(caret.current, caret.current);
@@ -435,22 +607,17 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
         )}
       </div>
     );
-  const changed = title !== draft.title || body !== draft.body || format !== draft.format;
+  const { title, body, format } = words;
   const blocked = draft.citations.filter((c) => !c.publishable);
   const problem = formatProblem(format, body);
-  async function save(event?: FormEvent) {
-    event?.preventDefault();
-    await run(async () => {
-      show(await api.updateDraft(draftId, { title, body, format }));
-      say("Saved.");
-    });
+  /** The draft with the editor's words, once the Library has them. */
+  async function whole(): Promise<Draft> {
+    await finish();
+    return { ...(latest.current as Draft), ...(kept.current?.words ?? words) };
   }
   async function copy() {
     await run(async () => {
-      if (!draft) return;
-      const current = changed ? await api.updateDraft(draftId, { title, body, format }) : draft;
-      show(current);
-      await navigator.clipboard.writeText(exportDraft(current));
+      await navigator.clipboard.writeText(exportDraft(await whole()));
       say("Copied. Paste it where you publish.");
     });
   }
@@ -459,18 +626,22 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     if (!draft) return;
     // The share sheet opens straight from the press, with what the editor shows: the browser
     // allows it only while the press is recent, so the save of a changed draft comes after.
-    const current = { ...draft, title, body, format };
+    const current = { ...draft, ...words };
     await run(async () => {
       const done = await shareOut({ title: current.title, text: exportDraft(current) });
-      if (changed) show(await api.updateDraft(draftId, { title, body, format }));
+      await finish();
       if (done === "copied") say("Copied. Paste it where you publish.");
       if (done === "shared") say("Shared.");
     });
   }
   /** Marks it published (or not), saving the editor's changes first so they are not lost (#274). */
   async function markPublished(at: string | null) {
-    if (changed) await api.updateDraft(draftId, { title, body, format });
-    show(await api.publishDraft(draftId, at));
+    await finish();
+    const mine = kept.current as KeptDraft;
+    const d = await api.publishDraft(mine.draftId, at);
+    mine.basedOn = Math.max(mine.basedOn, d.updatedAt);
+    answered(d);
+    setUrl(d.publishedUrl ?? "");
   }
   async function publish(event: FormEvent) {
     event.preventDefault();
@@ -479,6 +650,12 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
       say("Marked published. The Publicist will not pitch this topic again.");
     });
   }
+  // In sight while writing, at the top of the page: what became of the words as they stand now.
+  const waits = kept.current !== null && !isSent(kept.current);
+  const mark = failure !== null ? "Not saved" : waits ? "Saving…" : saved ? "Saved" : null;
+  const sources = draft.citations
+    .map((citation) => ({ citation, n: keys.indexOf(`${citation.type}:${citation.id}`) + 1 }))
+    .sort((a, b) => a.n - b.n);
   return (
     <div className="reader-page">
       <nav className="reader-bar" aria-label="Draft">
@@ -486,14 +663,25 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
           <Icon name="back" size={18} />
         </a>
         <span className="grow" />
+        {mark ? <small className="save-mark">{mark}</small> : null}
         <a className="button small rail-link" href="#draft-rail">
           Sources
         </a>
       </nav>
       <div className="reader-layout">
-        <form onSubmit={save} className="reader-main draft-form">
-          <TitleField value={title} onChange={setTitle} />
-          <FormatSelect value={format} onChange={setFormat} />
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.leave();
+          }}
+          onBlur={save.leave}
+          className="reader-main draft-form"
+        >
+          <TitleField value={title} onChange={(title) => write({ title }, "typing")} />
+          {title.trim() ? null : (
+            <p role="status">Without a title, the draft keeps the last one it had.</p>
+          )}
+          <FormatSelect value={format} onChange={(format) => write({ format }, "now")} />
           <textarea
             aria-label="Draft"
             className="draft-body"
@@ -505,7 +693,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
               const stored = numbered ? withMarks(typed, keys) : typed;
               if (numbered && withNumbers(stored, keys) !== typed)
                 caret.current = e.target.selectionStart;
-              setBody(stored);
+              write({ body: stored }, "typing");
             }}
           />
           {format === "x" || draft.citations.length > 0 ? (
@@ -528,9 +716,6 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
           </p>
           {problem ? <p role="status">{problem}</p> : null}
           <div className="row-actions">
-            <button type="submit" disabled={!changed}>
-              Save
-            </button>
             <button type="button" onClick={() => void copy()} disabled={blocked.length > 0}>
               Copy
             </button>
@@ -546,8 +731,13 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
               <p className="muted">This draft cites nothing from your library.</p>
             ) : (
               <ul className="source-groups draft-sources">
-                {draft.citations.map((c, i) => (
-                  <CitationLine key={`${c.type}:${c.id}`} citation={c} n={i + 1} mark={!numbered} />
+                {sources.map(({ citation, n }) => (
+                  <CitationLine
+                    key={`${citation.type}:${citation.id}`}
+                    citation={citation}
+                    n={n}
+                    mark={!numbered}
+                  />
                 ))}
               </ul>
             )}

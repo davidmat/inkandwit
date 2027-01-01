@@ -1,6 +1,16 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["corpus/**"],
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  },
+  "globalDependencies": [
+    "corpus/**",
+    ".github/workflows/ci.yml",
+    ".npmrc",
+    ".nvmrc",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -20,28 +30,44 @@
       "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/screens/fixtures.ts",
+        "$TURBO_ROOT$/apps/web/screens/**",
         "$TURBO_ROOT$/docs/design/riso-tokens.json"
       ],
       "dependsOn": ["^build"]
     },
     "@library/apple#test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/design/riso-tokens.json"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/design/riso-tokens.json",
+        "$TURBO_ROOT$/apps/web/src/mark-path.ts"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/scripts#test": {
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/corpus/**",
-        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/apps/*/config/**",
+        "$TURBO_ROOT$/apps/*/index.html",
+        "$TURBO_ROOT$/apps/*/manifest.json",
+        "$TURBO_ROOT$/apps/*/migrations/**",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/public/**",
         "$TURBO_ROOT$/apps/*/src/**",
-        "$TURBO_ROOT$/apps/api/config/models.json",
-        "$TURBO_ROOT$/apps/site/privacy.html",
-        "$TURBO_ROOT$/apps/site/public/_headers",
-        "$TURBO_ROOT$/docs/privacy-records.md",
-        "$TURBO_ROOT$/packages/schema/src/portal.ts"
+        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/apple/InkAndWit/AppIcon.icon/**",
+        "$TURBO_ROOT$/apps/site/*.html",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/docs/.vitepress/*.ts",
+        "$TURBO_ROOT$/docs/.vitepress/theme/docs.css",
+        "$TURBO_ROOT$/feed-corpus/**",
+        "$TURBO_ROOT$/listing-corpus/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/turbo.json"
       ]
     },
     "@library/extension#test": {
@@ -57,12 +83,23 @@
         "$TURBO_ROOT$/apps/mcp/src/**",
         "$TURBO_ROOT$/apps/web/src/**",
         "$TURBO_ROOT$/apps/extension/src/**",
-        "$TURBO_ROOT$/packages/schema/src/**"
+        "$TURBO_ROOT$/packages/schema/src/**",
+        "$TURBO_ROOT$/feed-corpus/**",
+        "$TURBO_ROOT$/listing-corpus/**"
       ]
+    },
+    "@library/api#test:sources": {
+      "dependsOn": [],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**", "$TURBO_ROOT$/packages/*/src/**"]
     },
     "@library/api#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/sources/test/fixtures/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/sources/test/fixtures/**",
+        "$TURBO_ROOT$/docs/retention.md",
+        "$TURBO_ROOT$/docs/security.md"
+      ]
     },
     "@library/keeper#test": {
       "dependsOn": ["^build"],
@@ -74,13 +111,21 @@
     },
     "@library/admin#test": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/admin-portal.md"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+    },
+    "@library/site#build": {
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/wrangler.jsonc"],
+      "dependsOn": ["^build"]
     },
     "@library/site#test": {
       "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/deploy.yml",
+        "$TURBO_ROOT$/.github/workflows/deploy-environment.yml",
+        "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/api/wrangler.jsonc",
         "$TURBO_ROOT$/apps/api/src/invite-requests.ts"
       ],
@@ -88,7 +133,52 @@
     },
     "@library/web#test": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift",
+        "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts",
+        "$TURBO_ROOT$/apps/api/src/fair-use.ts",
+        "$TURBO_ROOT$/apps/api/src/storage.ts",
+        "$TURBO_ROOT$/apps/api/src/store/moving.ts"
+      ]
+    },
+    "@library/scripts#conformance": {
+      "dependsOn": ["@library/api#build", "@library/mcp#build"],
+      "cache": false
+    },
+    "@library/scripts#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/docs/.vitepress/decisions.ts"
+      ]
+    },
+    "@library/web#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts"]
+    },
+    "@library/apple#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/screens/**",
+        "$TURBO_ROOT$/apps/web/src/mark-path.ts",
+        "$TURBO_ROOT$/docs/design/riso-tokens.json"
+      ]
+    },
+    "@library/extension#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/icons.ts", "$TURBO_ROOT$/scripts/mark.ts"]
+    },
+    "@library/mcp#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**"]
+    },
+    "@library/bench#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/listing-corpus/**"]
     }
   }
 }

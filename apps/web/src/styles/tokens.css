@@ -1,0 +1,176 @@
+/*
+ * The tokens: colours, type, space and layers. Values come from docs/design/riso-tokens.json;
+ * change them there first. Appearance follows the system unless <html data-theme="light|dark">
+ * forces one (decision 195).
+ */
+
+:root {
+  /* The phone's safe areas (notch, home indicator), with viewport-fit=cover (epic #131). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* Layers, lowest first. A new layer takes its place here, never a number of its own. */
+  --z-part: 1; /* over its neighbours within one part of a page */
+  --z-sticky: 5; /* what stays in sight inside a page: a player, Chat's composer */
+  --z-notch: 9; /* the paper behind a phone's status bar */
+  --z-top-bar: 10;
+  --z-page-bar: 15;
+  --z-progress: 16; /* the line of the reader's place, once a phone's bars are away */
+  --z-details-phone: 18; /* an item's details on a phone, between its bars */
+  --z-tab-bar: 20;
+  --z-panel: 20; /* beside what it is about: a selection, a highlight */
+  --z-notice-under: 22; /* a notice while More's sheet is open */
+  --z-scrim: 25;
+  --z-details: 26;
+  --z-sheet: 30; /* More's sheet */
+  --z-menu: 40;
+  --z-notice: 45;
+  --z-sidebar-rail: 46; /* the narrow sidebar of an upright tablet, whose menu opens over a page */
+  --z-over: 50; /* the drop overlay and the skip link */
+  --z-dialog: 60;
+  /* What dims the page under a sheet or a dialog, in both themes. */
+  --scrim: rgba(0, 0, 0, 0.45);
+  /* The card on the plate has the day's ink as its shadow in both themes: the plate is no paper. */
+  --on-plate-shadow: #141414;
+  --paper: #fafafa;
+  --paper-raised: #ffffff;
+  --tint: #efefef;
+  --ink: #141414;
+  --ink-reading: #1f1f1f;
+  --ink-muted: #6b6b6b;
+  --ink-line: #141414;
+  --line-control: #858585;
+  --pink: #ff7fb6;
+  --on-pink: #141414;
+  --mark: #ffc4de;
+  --mark-ink: #141414;
+  --plate: #2f5ae0;
+  --on-plate: #ffffff;
+  --on-plate-muted: #e3e9ff;
+  --link: #2449c9;
+  --action: #2f5ae0;
+  --on-action: #ffffff;
+  --action-hover: #1f3fb0;
+  --focus: #d6337a;
+  --danger: #c4271f;
+  --success: #1d7a55;
+  --offset: 3px 3px 0 #141414;
+  --offset-selected: 5px 5px 0 #ff7fb6;
+  --halftone: rgba(255, 255, 255, 0.22);
+  --nav-active: #2f5ae0;
+  --on-nav-active: #ffffff;
+  --hairline: #e2e2e2;
+  --skeleton: #ececec;
+
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --font-reading: Spectral, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /*
+   * Type sizes (decision 796). Every font size in this file is one of these, or an `em` of the
+   * text it sits in; `test/design/every-screen.test.ts` fails on any other. A size names what it is
+   * first used for, and others of that size borrow it.
+   */
+  --text-overline: 11px; /* a label in capitals: a rail's heading, a card's kind, a tab's name */
+  --text-meta: 12px; /* source, time and counts; 13px on a phone and under a finger, below */
+  --text-small: 13px; /* a second line: a row's summary, a hint, a caption */
+  --text-label: 14px; /* buttons, chips, navigation */
+  --text-body: 15px; /* the interface's sentences */
+  --text-title: 16px; /* an item's title in a list; a field under a finger */
+  --text-prose: 17px; /* the Librarian's words and quotes, in the reading face */
+  --text-reading: 19px; /* an article, an Encyclopedia page, a draft */
+  --text-reading-l: 22px; /* an article whose reader chose Large; Small is `--text-prose` */
+  --text-heading: 20px; /* a section of a page */
+  --text-display-s: clamp(24px, 2.4vw, 32px); /* an entry's title, in a pane */
+  --text-display-m: 32px; /* a page's title where room is short; a draft's title */
+  --text-display-l: clamp(32px, 4.5vw, 44px); /* a page's title, and an article's */
+
+  /*
+   * The measure (decision 834): how wide a column of text for reading is. It is counted in the
+   * text's own size, so a line holds about 66 characters at each of the three sizes (570 px at the
+   * medium one), and about 80 where the reader chose wide lines (680 px). `Reading.tsx` puts the
+   * choice on this element.
+   */
+  --reading-size: var(--text-reading);
+  --reading-ems: 30;
+  --measure: calc(var(--reading-size) * var(--reading-ems));
+
+  --radius-note: 10px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --overprint-x: 3px;
+  --overprint-y: 2px;
+  --halftone-pitch: 7px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121212;
+    --paper-raised: #1c1c1c;
+    --tint: #262626;
+    --ink: #f2f2f2;
+    --ink-reading: #e4e4e4;
+    --ink-muted: #a6a6a6;
+    --ink-line: #f2f2f2;
+    --line-control: #808080;
+    --on-pink: #141414;
+    --mark: #7a2450;
+    --mark-ink: #ffffff;
+    --plate: #2348c4;
+    --on-plate-muted: #e3e9ff;
+    --link: #8fb8ff;
+    --action: #5b8dff;
+    --on-action: #141414;
+    --action-hover: #7fa6ff;
+    --focus: #ff9cc8;
+    --danger: #ff8a7a;
+    --success: #6fdcab;
+    --offset: 3px 3px 0 #f2f2f2;
+    --halftone: rgba(255, 255, 255, 0.16);
+    --nav-active: #5b8dff;
+    --on-nav-active: #141414;
+    --hairline: #2e2e2e;
+    --skeleton: #262626;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #121212;
+  --paper-raised: #1c1c1c;
+  --tint: #262626;
+  --ink: #f2f2f2;
+  --ink-reading: #e4e4e4;
+  --ink-muted: #a6a6a6;
+  --ink-line: #f2f2f2;
+  --line-control: #808080;
+  --on-pink: #141414;
+  --mark: #7a2450;
+  --mark-ink: #ffffff;
+  --plate: #2348c4;
+  --on-plate-muted: #e3e9ff;
+  --link: #8fb8ff;
+  --action: #5b8dff;
+  --on-action: #141414;
+  --action-hover: #7fa6ff;
+  --focus: #ff9cc8;
+  --danger: #ff8a7a;
+  --success: #6fdcab;
+  --offset: 3px 3px 0 #f2f2f2;
+  --halftone: rgba(255, 255, 255, 0.16);
+  --nav-active: #5b8dff;
+  --on-nav-active: #141414;
+  --hairline: #2e2e2e;
+  --skeleton: #262626;
+  color-scheme: dark;
+}
+
+/* Small type is hardest to read at arm's length: metadata is a size up on a phone and a tablet. */
+@media (max-width: 800px), (pointer: coarse) {
+  :root {
+    --text-meta: 13px;
+  }
+}
