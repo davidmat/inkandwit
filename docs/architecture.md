@@ -43,7 +43,7 @@ Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyper
 
 Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions. How a merge reaches production, rollbacks and every workflow are in [Deploys and workflows](operations.md).
 
-The Chrome extension is built for each environment and attached to its Deploy run, to load unpacked. After production, the Chrome Web Store workflow uploads the production build to the store, unlisted, when it changed, and the store updates every Chrome that installed it. Until the owner has created the store item and added its credentials, the workflow only builds the package ([Chrome Web Store](chrome-web-store.md), decisions 500 to 504). Like deploys, store uploads happen only in GitHub Actions.
+The Chrome extension is built for each environment and attached to its Deploy run, to load unpacked. After production, the Chrome Web Store workflow uploads the production build to the store, unlisted, when it changed, and the store updates every Chrome that installed it. A run says which version the store serves, and fails when a part of the store's credentials is missing ([Chrome Web Store](chrome-web-store.md), decisions 500 to 504). Like deploys, store uploads happen only in GitHub Actions.
 
 ## Repository layout
 

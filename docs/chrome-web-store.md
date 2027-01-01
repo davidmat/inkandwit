@@ -1,6 +1,6 @@
 # Chrome Web Store
 
-The Chrome extension is to be published on the Chrome Web Store as an **unlisted** item: only someone with its link finds it, and every Chrome that installed it updates by itself (decisions 500 to 504). Everything in the repository is ready; the item exists once the owner has done the steps under [Setting it up](#setting-it-up-the-owner-once), and until then the workflow uploads nothing. Staging's extension is not in the store: each Deploy run still attaches a build per environment to load unpacked (decision 123).
+The Chrome extension is on the Chrome Web Store as an **unlisted** item: only someone with its link finds it, and every Chrome that installed it updates by itself (decisions 500 to 504). It has been [in the store](https://chromewebstore.google.com/detail/lpjionhfoicobghbabhlecpkcnmhidpb) since 15 December 2026, when Google approved version 0.4.0.157, the package the owner uploaded by hand. Later versions are uploaded by the workflow below, once the repository has the three values under [Setting it up](#setting-it-up-the-owner-once); each run's summary says which version the store serves. Staging's extension is not in the store: each Deploy run still attaches a build per environment to load unpacked (decision 123).
 
 This page holds everything the store asks for, so the listing can be pasted in and kept in step with the code. The images are in `apps/extension/store/`.
 
@@ -11,7 +11,12 @@ This page holds everything the store asks for, so the listing can be pasted in a
 3. It compares a fingerprint of the build (every file, without the version) with the builds it submitted before. When nothing changed, it stops.
 4. Otherwise `scripts/chrome-web-store.ts` uploads the package through the Chrome Web Store API (version 2) as the service account and submits it for review. It waits instead when a version is still in review (a new submission would cancel that review) and tries again after the next production deploy, or in the workflow's daily run. Once approved, the version is published with the item's visibility, unlisted.
 
-The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>.zip`, the zip itself. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
+The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>.zip`, the zip itself.
+
+What a run says (decision 1470):
+
+- **The versions.** Its summary names the version the store serves, the version `main` builds, and one that waits for review or was refused. It warns when the store's version is more than five days old while `main` has a newer extension. The store's API gives no date, so the day is that of the commit the version's fourth part counts.
+- **Something missing.** With the service account's key or the publisher ID there and another of the three values missing, the run fails and names it. A repository where neither is set, such as a fork, builds the package, says that the store is not set up, and uploads nothing.
 
 The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the store item's origin is listed in production's `EXTENSION_ORIGINS` (decision 509). Production's `EXTENSION_STORE_ID` in `apps/api/wrangler.jsonc` names the item too: it is where the app sends a new member to install the extension (`https://chromewebstore.google.com/detail/<id>`, decision 848). The deploy passes the repository variable `CHROME_WEB_STORE_ITEM_ID` in its place only when that variable is set (decision 501); the upload below still needs the variable.
 

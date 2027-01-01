@@ -6,12 +6,16 @@
  *   node scripts/chrome-web-store.ts publish <zip>       uploads the package and submits it
  *
  * `publish` reads the service account's JSON key from CHROME_WEB_STORE_SERVICE_ACCOUNT and the
- * IDs from CHROME_WEB_STORE_PUBLISHER_ID and CHROME_WEB_STORE_ITEM_ID. Without all three it
- * says so and stops without failing, so deploys run before the owner has set the store up. It
+ * IDs from CHROME_WEB_STORE_PUBLISHER_ID and CHROME_WEB_STORE_ITEM_ID. With neither the key nor
+ * the publisher it says so and stops without failing, as in a fork; with a part of the three it
+ * fails and names what is missing, because a green run that uploads nothing hid for two weeks that
+ * the store stood still (decision 1470). Every run says which version the store serves and which
+ * one was built, and warns when the store has fallen behind. It
  * stops without uploading when a version is still in review (a second submission would cancel
  * it) or when the store already has this version or a later one. It writes `published=true` to
  * GITHUB_OUTPUT when it submitted a version, so the workflow can remember the fingerprint.
  */
+import { execFileSync } from "node:child_process";
 import { createHash, createSign } from "node:crypto";
 import { appendFile, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -181,16 +185,23 @@ export async function release(
     log?: (message: string) => void;
     pollMs?: number;
     waitMs?: number;
+    /** What the store reported, when the caller asked already. */
+    status?: ItemStatus;
+    /** The same code was submitted before, under another version. */
+    submittedBefore?: boolean;
   } = {},
 ): Promise<Outcome> {
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? ((message) => console.log(message));
-  const status = await store.status();
+  const status = options.status ?? (await store.status());
   if (status.takenDown)
     throw new Error("The item has been taken down: see the Developer Dashboard");
   if (status.warned)
     log("The store has warned the item about a policy: see the Developer Dashboard");
 
+  if (options.submittedBefore) {
+    return { published: false, reason: "this build was submitted before" };
+  }
   const submitted = status.submittedItemRevisionStatus;
   if (submitted?.state === "PENDING_REVIEW") {
     return {
@@ -219,6 +230,64 @@ export async function release(
   return { published: true, state: submission.state ?? "submitted" };
 }
 
+/** How long the store may serve an older build than `main`'s before a run warns about it. */
+export const BEHIND_DAYS = 5;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * When a store version was built: its fourth part is the number of commits `main` had (decision
+ * 500), and `main` is one line, so it names a commit. The store's API gives no date. Null when the
+ * history does not hold that commit.
+ */
+export function builtAt(version: string, git = gitLines): number | null {
+  const count = Number(version.split(".")[3]);
+  if (!Number.isInteger(count) || count < 1) return null;
+  try {
+    const seconds = Number(git()[count - 1]);
+    return seconds > 0 ? seconds * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The time of every commit of this checkout, oldest first. */
+const gitLines = (): string[] =>
+  execFileSync("git", ["log", "--reverse", "--format=%ct"], { encoding: "utf8" })
+    .trim()
+    .split("\n");
+
+/** What the store serves beside what was built, and whether that is worth a warning. */
+export function standing(
+  status: ItemStatus,
+  version: string,
+  options: {
+    submittedBefore?: boolean;
+    builtAt?: (version: string) => number | null;
+    now?: number;
+  },
+): { line: string; warning: string | null } {
+  const served = versionOf(status.publishedItemRevisionStatus);
+  const submitted = status.submittedItemRevisionStatus;
+  const waiting = submitted?.state && submitted.state !== "PUBLISHED" ? submitted : undefined;
+  const line = [
+    `The store serves ${served ? `version ${served}` : "no version yet"}; main builds version ${version}.`,
+    waiting ? `Version ${versionOf(waiting) ?? "?"} is ${waiting.state}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // The same code under an older number: the store is not behind, `main` changed something else.
+  if (!served || (options.submittedBefore && !waiting)) return { line, warning: null };
+  const built = (options.builtAt ?? builtAt)(served);
+  const days = built === null ? 0 : Math.floor(((options.now ?? Date.now()) - built) / DAY_MS);
+  return {
+    line,
+    warning:
+      days > BEHIND_DAYS
+        ? `The Chrome Web Store serves version ${served}, built ${days} days ago, and main has a newer extension: see docs/chrome-web-store.md.`
+        : null,
+  };
+}
+
 /** The command line; `env` and `connectTo` are parameters for the tests. */
 export async function main(
   [command, path]: string[],
@@ -240,11 +309,22 @@ export async function main(
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `${line}\n`);
   };
-  if (!key || !publisher || !item) {
+  // The item's ID alone is no sign of a store: it may be set for the API only (decision 501).
+  if (!key && !publisher) {
     await summary(
       "Chrome Web Store: not set up yet (docs/chrome-web-store.md), so nothing was uploaded.",
     );
     return;
+  }
+  if (!key || !publisher || !item) {
+    const missing = [
+      key ? "" : "the secret CHROME_WEB_STORE_SERVICE_ACCOUNT",
+      publisher ? "" : "the variable CHROME_WEB_STORE_PUBLISHER_ID",
+      item ? "" : "the variable CHROME_WEB_STORE_ITEM_ID",
+    ].filter(Boolean);
+    const line = `Chrome Web Store: nothing was uploaded, because the repository lacks ${missing.join(" and ")} (docs/chrome-web-store.md, "Setting it up").`;
+    await summary(line);
+    throw new Error(line);
   }
   const zip = await readFile(path);
   const version = env.EXTENSION_VERSION;
@@ -254,7 +334,12 @@ export async function main(
     publisher,
     item,
   });
-  const outcome = await release(store, zip, version, options);
+  const status = await store.status();
+  const submittedBefore = env.ALREADY_SUBMITTED === "true";
+  const { line, warning } = standing(status, version, { submittedBefore });
+  await summary(`Chrome Web Store: ${line}`);
+  if (warning) console.log(`::warning title=Chrome Web Store::${warning}`);
+  const outcome = await release(store, zip, version, { ...options, status, submittedBefore });
   if (outcome.published) {
     await summary(`Chrome Web Store: version ${version} submitted (${outcome.state}).`);
     if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, "published=true\n");
