@@ -428,6 +428,20 @@ extension Library {
         changes += 1
         return draft
     }
+
+    /// Deletes a draft, which only the API can. Words of it that wait are sent first: they would
+    /// have no draft to go to afterwards.
+    func remove(_ draft: Draft) async throws {
+        let mine = turn
+        await sync()
+        // It was changed elsewhere, which the member is told: what they wanted deleted is another now.
+        guard kept.apart[draft.id] == nil else { return }
+        guard kept.waitingDraft(draft.id) == nil else { throw failure ?? .unreachable }
+        try await api.deleteDraft(draft.id)
+        guard mine == turn else { return }
+        try? kept.remove(draft: draft.id)
+        changes += 1
+    }
 }
 
 // MARK: Feeds

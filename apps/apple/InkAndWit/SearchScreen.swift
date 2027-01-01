@@ -11,34 +11,45 @@ struct SearchScreen: View {
     @State private var isLocal = false
     @State private var path = NavigationPath()
     @State private var recent: [String] = []
+    /// The items of what was found that the phone held then: one it holds no more was deleted since.
+    @State private var held: Set<String> = []
+    /// The item whose Collections are chosen.
+    @State private var filed: Item?
 
     var body: some View {
         NavigationStack(path: $path) {
+            let found = shown
             List {
                 if asked.isEmpty, !recent.isEmpty { earlier }
-                if isLocal, results?.isEmpty == false {
+                if isLocal, !found.isEmpty {
                     Text(Self.local)
                         .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
                         .paperRow()
                         .listRowSeparator(.hidden)
                 }
-                ForEach(results ?? [], id: \.self) { result in
+                ForEach(found, id: \.self) { result in
                     if let place = result.place {
-                        NavigationLink(value: place) { row(result) }.paperRow()
-                            .topLine(result != results?.first)
+                        let item = result.kind == .item ? app.library.kept.item(result.id) : nil
+                        NavigationLink(value: place) { row(result, item) }
+                            .paperRow()
+                            .topLine(result != found.first)
+                            .endLine(result != found.last)
+                            .modifier(FoundMenu(item: item) { filed = $0 })
                     }
                 }
             }
             .listStyle(.plain)
             .onPaper()
-            .overlay { state }
+            .scrollDismissesKeyboard(.immediately)
+            .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
             .toolbarTitleDisplayMode(.inlineLarge)
             .libraryPlaces()
             .searchable(text: $words, prompt: "Items, highlights, notes and pages")
             .onSubmit(of: .search) { remember() }
         }
+        .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
         .onAppear { recent = app.library.kept.searches }
         // A search that led somewhere is one to come back to.
         .onChange(of: path.count) { before, now in if before == 0, now > 0 { remember() } }
@@ -46,11 +57,23 @@ struct SearchScreen: View {
         // What is found on the phone follows what the phone holds: its first reading may still run.
         .onChange(of: app.changes) {
             guard isLocal, results != nil else { return }
-            results = app.library.kept.search(words)
+            take(app.library.kept.search(words))
         }
     }
 
     private var asked: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var shown: [SearchResult] {
+        (results ?? []).filter { result in
+            guard let item = result.itemId, held.contains(item) else { return true }
+            return app.library.kept.item(item) != nil
+        }
+    }
+
+    private func take(_ found: [SearchResult]) {
+        held = Set(found.compactMap(\.itemId).filter { app.library.kept.item($0) != nil })
+        results = found
+    }
 
     private func remember() {
         app.library.remember(search: asked)
@@ -94,10 +117,10 @@ struct SearchScreen: View {
     private static let local =
         "Without a connection, only titles, highlights and notes on this iPhone are searched."
 
-    @ViewBuilder private var state: some View {
+    @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure {
             FailureView(failure: failure) { attempt += 1 }
-        } else if let results, results.isEmpty {
+        } else if results != nil, isEmpty {
             if isLocal {
                 NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
             } else {
@@ -112,13 +135,19 @@ struct SearchScreen: View {
         }
     }
 
-    private func row(_ result: SearchResult) -> some View {
+    private func row(_ result: SearchResult, _ item: Item?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(kind(result)).font(.meta).foregroundStyle(Ink.inkMuted)
+            // An item says what it is and where it is from, as in every list.
+            Text(item.map { $0.meta(showsShelf: $0.shelf != .reading) } ?? kind(result))
+                .font(.meta).foregroundStyle(Ink.inkMuted)
             if let title = result.title {
                 Text(title).font(.rowTitle).foregroundStyle(Ink.ink).lines(2)
             }
-            Text(result.snippet).font(.label).foregroundStyle(Ink.inkReading).lines(4)
+            // Found on the phone, an item has no words beside that line.
+            if !(isLocal && item != nil), !result.snippet.isEmpty {
+                Text(marked(result.snippet, asked))
+                    .font(.label).foregroundStyle(Ink.inkReading).lines(4)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -144,12 +173,12 @@ struct SearchScreen: View {
         do {
             let found = try await app.api.search(asked).results.filter { $0.place != nil }
             guard !Task.isCancelled else { return }
-            results = found
+            take(found)
             isLocal = false
             failure = nil
         } catch let error as Failure where error.isOffline {
             guard !Task.isCancelled else { return }
-            results = app.library.kept.search(asked)
+            take(app.library.kept.search(asked))
             isLocal = true
             failure = nil
         } catch let error as Failure {
@@ -165,6 +194,38 @@ struct SearchScreen: View {
             ""
         #endif
     }
+}
+
+/// The menu an item has in every list, for a result that is one.
+private struct FoundMenu: ViewModifier {
+    let item: Item?
+    let file: (Item) -> Void
+
+    func body(content: Content) -> some View {
+        if let item {
+            content.modifier(ItemMenu(item: item, file: file))
+        } else {
+            content
+        }
+    }
+}
+
+/// The words that were looked for stand out where they were found.
+func marked(_ text: String, _ asked: String) -> AttributedString {
+    var shown = AttributedString(text)
+    for word in asked.split(whereSeparator: \.isWhitespace) where word.count > 1 {
+        var from = text.startIndex
+        while let found = text.range(
+            of: word, options: [.caseInsensitive, .diacriticInsensitive],
+            range: from..<text.endIndex), !found.isEmpty
+        {
+            if let range = Range(found, in: shown) {
+                shown[range].font = Font.label.weight(.semibold)
+            }
+            from = found.upperBound
+        }
+    }
+    return shown
 }
 
 extension SearchResult {

@@ -48,6 +48,11 @@ final class DeskModel {
         return draft
     }
 
+    func remove(_ draft: Draft) async throws {
+        try await library.remove(draft)
+        read()
+    }
+
     func start(_ title: String, _ format: PitchFormat) async throws -> Draft {
         let draft = try await library.draft { try await library.api.startDraft(title, format) }
         read()
@@ -74,6 +79,8 @@ private struct DeskPage: View {
     @State private var isStarting = false
     /// The draft that was just made.
     @State private var made: MorePlace?
+    /// The draft the member is asked about before it is deleted.
+    @State private var asked: Draft?
 
     init(library: Library) { _model = State(wrappedValue: DeskModel(library: library)) }
 
@@ -114,6 +121,17 @@ private struct DeskPage: View {
                                 }
                                 .accessibilityElement(children: .combine)
                             }
+                            // Not a destructive role: that takes the row away before the question
+                            // is answered.
+                            .swipeActions(allowsFullSwipe: false) {
+                                Button("Delete", systemImage: "trash") { asked = draft }
+                                    .tint(Ink.danger.color)
+                            }
+                            .contextMenu {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    asked = draft
+                                }
+                            }
                         }
                     }
                 }
@@ -136,6 +154,16 @@ private struct DeskPage: View {
             }
         }
         .navigationDestination(item: $made) { $0.screen }
+        .alert(
+            "Delete “\(asked?.title ?? "")”?",
+            isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }),
+            presenting: asked
+        ) { draft in
+            Button("Delete draft", role: .destructive) { act { try await model.remove(draft) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("A draft does not go to Deleted. This cannot be undone.")
+        }
         .onChange(of: app.changes) { model.read() }
         .onAppear {
             model.read()
@@ -185,10 +213,13 @@ private struct PitchRows: View {
             }
         }
         DisclosureGroup("From your reading") { PitchSources(sources: pitch.support) }
-        Button(
-            isWriting ? "Writing a starter draft…" : "Write a starter draft",
-            systemImage: "square.and.pencil", action: write
-        )
+        Button(action: write) {
+            Label {
+                Text(isWriting ? "Writing a starter draft…" : "Write a starter draft")
+            } icon: {
+                if isWriting { ProgressView() } else { Image(systemName: "square.and.pencil") }
+            }
+        }
         .rowAction()
         .disabled(isBusy)
         Button("Not interested", systemImage: "hand.thumbsdown", action: dismiss)

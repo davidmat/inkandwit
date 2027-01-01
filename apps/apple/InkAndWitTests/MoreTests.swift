@@ -60,6 +60,7 @@ struct MoreTests {
                 draft.updatedAt += 1
                 desk.drafts[draft.id] = draft
                 return self.say(draft, 200)
+            case ("DELETE", _): return ("", desk.drafts.removeValue(forKey: parts[1]) == nil ? 404 : 204)
             default: return nil
             }
         }
@@ -69,6 +70,36 @@ struct MoreTests {
     }
 
     // MARK: Drafts
+
+    @Test func aDraftIsDeletedWithTheWordsThatWaited() async throws {
+        let (server, desk) = (Server(), Desk())
+        desk.drafts = ["d": draft(), "e": draft("e")]
+        let library = try await signedIn(server, desk)
+        let list = DeskModel(library: library)
+        await list.load()
+        let model = DraftModel(id: "d", library: library)
+        model.text = "Second."
+        server.isAway = true
+        try model.save()
+        await #expect(throws: Failure.self) { try await list.remove(self.draft()) }
+        #expect(list.drafts?.count == 2, "it stays until the API has deleted it")
+        server.isAway = false
+        try await list.remove(draft())
+        #expect(desk.drafts.keys.sorted() == ["e"])
+        #expect(list.drafts?.map(\.id) == ["e"])
+        #expect(library.unsent == 0)
+        // Another device was first.
+        desk.drafts = [:]
+        try await list.remove(draft("e"))
+        #expect(list.drafts?.isEmpty == true)
+    }
+
+    @Test func whatWasLookedForStandsOut() {
+        let found = marked("Café culture, and a cafe.", "cafe a")
+        let strong = found.runs.filter { $0.font != nil }.map { String(found[$0.range].characters) }
+        #expect(strong == ["Café", "cafe"])
+        #expect(String(found.characters) == "Café culture, and a cafe.")
+    }
 
     @Test func whatIsWrittenWithoutAConnectionIsSentLater() async throws {
         let (server, desk) = (Server(), Desk())

@@ -28,6 +28,14 @@ struct ShareScreen: View {
                 }
             }
         }
+        .sensoryFeedback(trigger: model.state) { _, now in
+            switch now {
+            case .saving: nil
+            case .saved: .success
+            case .waiting: .warning
+            case .refused: .error
+            }
+        }
         .onChange(of: model.state) { AccessibilityNotification.Announcement(words).post() }
     }
 

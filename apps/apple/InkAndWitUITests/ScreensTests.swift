@@ -812,6 +812,86 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "30 characters").waitForExistence(timeout: 15))
     }
 
+    func testADraftIsDeletedOnceAsked() {
+        let app = open(["-more", "desk"])
+        let row = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'Software that leaves you alone'")
+        ).firstMatch
+        for _ in 0..<6 where !(row.waitForExistence(timeout: 10) && row.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        row.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Cancel"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssert(row.exists, "the row went before the question was answered")
+        row.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Delete draft"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Delete draft"].tap()
+        XCTAssert(row.waitForNonExistence(timeout: 15))
+    }
+
+    func testACollectionIsMadeRenamedAndRemovedInTheList() {
+        let app = open(["-more", "collections"])
+        let new = app.buttons["New Collection"]
+        XCTAssert(new.waitForExistence(timeout: 60))
+        new.tap()
+        let create = app.alerts.buttons["Create"]
+        XCTAssert(create.waitForExistence(timeout: 15))
+        XCTAssertFalse(create.isEnabled, "one without a name can be made")
+        app.alerts.textFields.firstMatch.typeText("Urban trees")
+        XCTAssert(create.isEnabled)
+        create.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Urban trees'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 15))
+
+        row.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Rename…"].waitForExistence(timeout: 15))
+        picture("collection-menu", dark: false)
+        app.buttons["Rename…"].tap()
+        XCTAssert(app.alerts.buttons["Rename"].waitForExistence(timeout: 15))
+        app.alerts.textFields.firstMatch.typeText(" and shade")
+        app.alerts.buttons["Rename"].tap()
+        let renamed = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Urban trees and shade'")
+        ).firstMatch
+        XCTAssert(renamed.waitForExistence(timeout: 15))
+
+        renamed.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssert(app.alerts.buttons["Remove Collection"].waitForExistence(timeout: 15))
+        app.alerts.buttons["Remove Collection"].tap()
+        XCTAssert(renamed.waitForNonExistence(timeout: 15))
+    }
+
+    func testAWrongAddressIsSaidAndCleared() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Add"].tap()
+        let field = app.textFields["Paste a link"]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.typeText("trees\n")
+        XCTAssert(text(app, "That is not a web address.").waitForExistence(timeout: 15))
+        picture("add-refused", dark: false)
+        app.buttons["Clear"].tap()
+        XCTAssert(text(app, "That is not a web address.").waitForNonExistence(timeout: 15))
+        field.typeText("example.org/trees\n")
+        XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
+    }
+
+    func testWhatIsFoundHasItsMenuAndGoesWhenDeleted() {
+        let app = open(["-place", "search", "-search", "agents"])
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'undo button'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 60))
+        row.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 15), "no menu on a result")
+        app.buttons["Delete"].tap()
+        XCTAssert(row.waitForNonExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        XCTAssert(row.waitForExistence(timeout: 15))
+    }
+
     func testASettingIsSavedOrGivenUp() {
         let app = open(["-more", "librarian"])
         let recall = app.switches.firstMatch
