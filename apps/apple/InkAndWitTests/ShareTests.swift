@@ -100,7 +100,8 @@ struct ShareTests {
         #expect(store.write("app.secret"))
         defer { store.delete() }
         let app = AppModel(
-            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory())
+            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory(),
+            permission: .given())
         await app.saveWaiting()
         #expect(app.notice == nil, "still offline")
         isOffline = false
@@ -128,7 +129,8 @@ struct ShareTests {
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
         let app = AppModel(
-            api: api(away), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory())
+            api: api(away), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory(),
+            permission: .given())
         #expect(await app.stillWaiting() == 1, "said before it is deleted")
         await app.signOut()
         #expect(store.read() == nil)
@@ -144,7 +146,8 @@ struct ShareTests {
         defer { store.delete() }
         #expect(store.write("app.old"))
         let app = AppModel(
-            api: api(ended), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory())
+            api: api(ended), store: store, waiting: waiting(for: "ada"), kept: Kept.inMemory(),
+            permission: .given())
         await app.saveWaiting()
         #expect(!app.isSignedIn)
         #expect(waiting().count(for: "ada") == 1)
@@ -189,7 +192,8 @@ struct ShareTests {
         #expect(store.write("app.secret"))
         defer { store.delete() }
         let app = AppModel(
-            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory())
+            api: api(door), store: store, waiting: waiting(), kept: Kept.inMemory(),
+            permission: .given())
         await app.saveWaiting()
         #expect(
             app.notice?.words

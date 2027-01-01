@@ -67,12 +67,15 @@ final class AppModel {
         Task { await notifications.renew() }
     }
 
-    /// Brings the phone and the API in step: when the app opens, and when a connection is back.
+    /// Brings the phone and the API in step: when the app opens, and when a connection is back. The
+    /// connection can come back while the member is asked for their permission: it waits for the yes.
     func refresh() async {
         await endWhatWasLeft()
-        guard isSignedIn else { return }
+        guard isSignedIn, isAllowed else { return }
         await loadMe()
         await saveWaiting()
+        // Signing out ends the yes, also while this waited for an answer.
+        guard isAllowed else { return }
         await library.refresh()
     }
 
@@ -95,7 +98,7 @@ final class AppModel {
 
     /// Saves what was shared while there was no connection, for the member who shared it.
     func saveWaiting() async {
-        guard let waiting, !isDemo, !isSavingWaiting, isSignedIn else { return }
+        guard let waiting, !isDemo, !isSavingWaiting, isSignedIn, isAllowed else { return }
         isSavingWaiting = true
         defer { isSavingWaiting = false }
         await loadMe()

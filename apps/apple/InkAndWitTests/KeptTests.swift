@@ -311,7 +311,9 @@ struct KeptTests {
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
         let api = API(base: URL(string: "https://api.example")!, transport: server)
-        return (AppModel(api: api, store: store, waiting: nil, kept: kept), store)
+        let app = AppModel(
+            api: api, store: store, waiting: nil, kept: kept, permission: .given())
+        return (app, store)
     }
 
     @Test func severalItemsAreMovedWithOneUndo() async throws {
@@ -370,8 +372,14 @@ struct KeptTests {
             permission: Permission(settings: settings))
         #expect(app.isSignedIn)
         #expect(!app.isAllowed)
+        // The phone's connection comes back while the member is asked.
+        await app.refresh()
+        await app.saveWaiting()
+        #expect(server.asked.isEmpty, "nothing is read or sent before the yes")
         app.allow()
         #expect(app.isAllowed)
+        await app.refresh()
+        #expect(app.me?.id == "ada")
         #expect(Permission(settings: settings).isGiven, "the share sheet reads it there")
         await app.signOut()
         #expect(!app.isAllowed)
