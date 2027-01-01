@@ -99,9 +99,10 @@ Behind that stands the web app's own policy (decision 1085): a script that got i
 
 An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
 
-- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
+- **A run that reads the open web** (Feeds, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`). It may suggest only what it was shown, a feed's entry, a cited link or a search's result, under the title its source gives it, and never an address that carries the words of a highlight or a note or is longer than an address needs to be (decision 1593, `suggest-shown.test.ts`). The card names the site it leads to.
+- **A run that answers an outside assistant** is shown that assistant's own questions and the answers to them, and nothing the member said in Chat, no standing instructions and no interest profile, because its answer leaves the app (decision 1592, `librarian-guards.test.ts`).
 - **Nothing is archived, marked as read or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
-- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
+- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and never with the words of a highlight or a note, unless the member's own question asks for it.
 - **Every change is in the activity log**, with its reason, and can be undone.
 
 What is left: the runs that write (after a save, the Encyclopedia's, upkeep, insights) read saved pages. Such a page could talk the Librarian into a wrong sentence, a wrong Topic, a merge or a card. The member sees it in the log and undoes it. Taking those tools away would take the Librarian's work away.
