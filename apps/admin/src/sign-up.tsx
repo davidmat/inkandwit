@@ -4,8 +4,14 @@
  */
 import { ALLOWANCE_MAX_EUR, type PortalSignUp } from "@library/schema";
 import type { FC } from "hono/jsx";
+import type { Typed } from "./route";
 
-export const SignUpPage: FC<{ signUp: PortalSignUp; error?: string }> = ({ signUp, error }) => {
+export const SignUpPage: FC<{
+  signUp: PortalSignUp;
+  error?: string;
+  /** What was typed and refused. */
+  typed?: Typed;
+}> = ({ signUp, error, typed }) => {
   const { settings, accounts, sentToday } = signUp;
   return (
     <>
@@ -39,7 +45,12 @@ export const SignUpPage: FC<{ signUp: PortalSignUp; error?: string }> = ({ signU
             </p>
           ) : null}
           <label>
-            <input type="checkbox" name="open" value="1" checked={settings.open} />
+            <input
+              type="checkbox"
+              name="open"
+              value="1"
+              checked={typed ? typed.open === "1" : settings.open}
+            />
             Anybody can make an account
           </label>
           <label>
@@ -50,12 +61,19 @@ export const SignUpPage: FC<{ signUp: PortalSignUp; error?: string }> = ({ signU
               min="0"
               max="10000"
               required
-              value={settings.ceiling}
+              value={typed?.ceiling ?? settings.ceiling}
             />
           </label>
           <label>
             Messages with a link in 24 hours, at most
-            <input type="number" name="aDay" min="0" max="1000" required value={settings.aDay} />
+            <input
+              type="number"
+              name="aDay"
+              min="0"
+              max="1000"
+              required
+              value={typed?.aDay ?? settings.aDay}
+            />
           </label>
           <label>
             Monthly allowance such an account starts with, in euros
@@ -66,7 +84,7 @@ export const SignUpPage: FC<{ signUp: PortalSignUp; error?: string }> = ({ signU
               max={ALLOWANCE_MAX_EUR}
               step="0.01"
               required
-              value={settings.allowanceEur}
+              value={typed?.allowanceEur ?? settings.allowanceEur}
             />
           </label>
           <button type="submit">Save</button>

@@ -1,8 +1,9 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { AppReviewPage } from "../review";
-import { need, page } from "../route";
+import { need, page, statusOf } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -23,14 +24,14 @@ routes.post("/app-review", async (c) => {
   if (form.what !== "open" && form.what !== "close") return c.redirect("/app-review", 303);
   if (form.what === "close") {
     const closed = need(await api.closeReview(c.var.token));
-    if (!isFailed(closed)) return c.redirect("/app-review", 303);
+    if (!isFailed(closed)) return c.redirect(doneAt("/app-review", "review-closed"), 303);
     const review = need(await api.review(c.var.token));
     return page(
       c,
       "App review",
       "app-review",
       <AppReviewPage review={review} error={closed.error} />,
-      { status: 409 },
+      { status: statusOf(closed) },
     );
   }
   // The password is in this one answer and in no address, and is never shown again.
@@ -44,6 +45,6 @@ routes.post("/app-review", async (c) => {
       review={review}
       {...(isFailed(opened) ? { error: opened.error } : { opened })}
     />,
-    { status: isFailed(opened) ? 409 : 200 },
+    { status: isFailed(opened) ? statusOf(opened) : 200 },
   );
 });
