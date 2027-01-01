@@ -27,6 +27,8 @@ export interface Core {
    * of them gets the answer.
    */
   askAtStart: (request: Request) => Promise<Response>;
+  /** How a file goes out: it is never copied, which would hold all of it in memory once more. */
+  sendFile: (file: Blob) => (request: Request) => Promise<Response>;
   baseUrl: string;
   webauthn: WebAuthn;
 }
@@ -176,15 +178,17 @@ export function createCore(
     return sent.then((response) => response.clone());
   };
 
-  const send = async (request: Request): Promise<Response> => {
+  const kept = (request: Request) => () => request;
+
+  const send = async (request: Request, anew?: () => Request): Promise<Response> => {
     const isRead = request.method === "GET";
     const once = isRead ? read : change;
     // What is sent a second time once the member signed in again. A read has no body to keep.
     const again = ABOUT_THE_SESSION.test(new URL(request.url).pathname)
       ? null
       : isRead
-        ? request
-        : request.clone();
+        ? () => request
+        : (anew ?? kept(request.clone()));
     const response = await once(request);
     if (response.status !== 401 || !again) return plainAnswer(response);
     // The session ended: nothing was done (decision 1640). The shell asks the member to sign in
@@ -192,7 +196,7 @@ export function createCore(
     if (!(await sessionEnded(isRead ? "read" : "change"))) return saying(response, SIGNED_OUT);
     // What the start was answered before that is a refusal too, and not for the second time.
     forget();
-    const answer = await once(again);
+    const answer = await once(again());
     return answer.status === 401 ? saying(answer, SIGNED_OUT) : plainAnswer(answer);
   };
 
@@ -205,13 +209,18 @@ export function createCore(
     warm.set(request.url, { at: Date.now(), response, shared });
     return response.then((r) => r.clone());
   };
-  const client = createClient(baseUrl, { fetch: send });
+  const sendFile = (file: Blob) => (request: Request) => {
+    const { url, method, headers, credentials } = request;
+    return send(request, () => new Request(url, { method, headers, credentials, body: file }));
+  };
+  const client = createClient(baseUrl, { fetch: (request: Request) => send(request) });
   const id = (value: string) => ({ params: { path: { id: value } } });
   return {
     client,
     id,
     ask: askAhead(false),
     askAtStart: askAhead(true),
+    sendFile,
     baseUrl,
     webauthn,
   };

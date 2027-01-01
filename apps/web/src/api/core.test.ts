@@ -179,6 +179,27 @@ describe("the start of the app", () => {
     }
   });
 
+  it("sends a file once more after signing in again, and never copies it", async () => {
+    const clone = vi.spyOn(Request.prototype, "clone");
+    const bodies: string[] = [];
+    const api = answering(async (_, request) => {
+      bodies.push(`${request.headers.get("content-type")} ${await request.text()}`);
+      return bodies.length > 1
+        ? Response.json({ id: "a1", type: "pdf", status: "queued" })
+        : Response.json({ error: "sign in" }, { status: 401 });
+    });
+    const stop = onSessionEnded(async () => true);
+    try {
+      const file = new File(["%PDF"], "paper.pdf", { type: "application/pdf" });
+      expect((await api.upload(file)).id).toBe("a1");
+      expect(bodies).toEqual(["application/pdf %PDF", "application/pdf %PDF"]);
+      expect(clone).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      clone.mockRestore();
+    }
+  });
+
   it("asks for an item's text where the app starts on one, and for nothing it cannot know", async () => {
     const api = answering(() => Response.json({}));
     api.start?.("/items/i1", "");
