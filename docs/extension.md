@@ -10,13 +10,13 @@ The extension saves the page in front of you as you see it, signed in and with i
 
 ## Save a page
 
-Press the button, or `Alt+Shift+S`. A card on the page says what was saved. In it you can put the page in a Collection; it goes away by itself when you do nothing. On X, the whole thread is read before it is saved, so leave the tab open until the card is there.
+Press the button, or `Alt+Shift+S`. A card on the page says what was saved and where. In it you can put the page in a Collection; it goes away by itself when you do nothing. Press the button again while the card is there to go into it with the keyboard. On X the whole thread is read first, so leave the tab open until the card says that it is saved.
 
 What you save is on your Reading shelf within a minute, with its summary.
 
 ## Highlight
 
-Select words on the page and press **Highlight** beside them. A page that is not in your library yet is saved first.
+Select words on the page, then choose **Highlight in Ink & Wit** in the menu of the right mouse button, or press `Alt+Shift+H`. Once you have pressed the button on a page, **Highlight** also shows beside the words you select. A page that is not in your library yet is saved first.
 
 To see the highlights you made before, press the button: the extension reads a page only when you ask it to, so nothing shows by itself when you come back.
 
@@ -30,10 +30,10 @@ Press the right mouse button on a picture and choose **Capture image to Ink & Wi
 |---|---|
 | A "!" on the button | The page was not saved, and the message on the page says why |
 | "Connect the extension to Ink & Wit to save" | Press **Connect** in that message and sign in |
-| A teaser, or half of the page | Wait until the page has finished loading and save it again. A very large page is saved by its address alone, as a link would be |
+| A teaser, or half of the page | Wait until the page has finished loading and save it again. A very large page is saved by its address alone, as a link would be, and the card says so |
 | "That passage is not in the saved copy of this page" | The page changed after it was saved, or the words are in a part the reader leaves out, such as a menu. Save the page again, or highlight in the app |
 | A highlight that no longer shows on the page | The page was changed since. The highlight is still in your library, on the copy that was saved |
-| Nothing happens | Chrome lets no extension work on its own pages, such as the settings and the store |
+| The button says that this page cannot be saved | Chrome lets no extension work on its own pages, such as the settings and the store |
 
 ## Disconnect it
 

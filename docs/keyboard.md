@@ -40,7 +40,8 @@ The web app can be used without a mouse. The same lists are in the app, in Membe
 | Key | What it does |
 |---|---|
 | `Alt+Shift+S` | Save the page |
+| `Alt+Shift+H` | Highlight the words you selected |
 
-Chrome lets you change it, at `chrome://extensions/shortcuts`. On a Mac, `Alt` is the Option key.
+Chrome lets you change them, at `chrome://extensions/shortcuts`. On a Mac, `Alt` is the Option key.
 
 A letter does nothing while you are typing in a field.
