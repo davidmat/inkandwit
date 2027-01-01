@@ -2344,6 +2344,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-faults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Counts what went wrong in the iPhone app, by its kind, place and version */
+        post: operations["reportAppFaults"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/apps": {
         parameters: {
             query?: never;
@@ -2571,6 +2588,7 @@ export interface components {
         AppFaults: {
             faults: components["schemas"]["AppFault"][];
         };
+        AppOldestInput: unknown;
         AppSession: {
             token: string;
             expiresAt: number;
@@ -9751,6 +9769,46 @@ export interface operations {
                     kind: string;
                     place: string;
                     frame: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reportAppFaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    faults: {
+                        /** @enum {string} */
+                        kind: "answer" | "text" | "library" | "change" | "share" | "crash" | "hang";
+                        place: string;
+                        frame: string;
+                        version: string;
+                        build: string;
+                    }[];
                 };
             };
         };

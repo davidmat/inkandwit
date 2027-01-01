@@ -55,7 +55,7 @@ struct UpdateView: View {
     }
 
     private var words: String {
-        let start = "This version is too old to reach your library. The new one is free."
+        let start = "This version is too old to reach your library.\nThe new one is free."
         let count = app.library.unsent
         guard app.isSignedIn, count > 0 else { return start }
         let what = count == 1 ? "1 change you made waits" : "\(count) changes you made wait"

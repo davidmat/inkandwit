@@ -25,6 +25,7 @@ import { cleanLogs } from "@library/schema/logs";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { JSX } from "hono/jsx/jsx-runtime";
+import { AppVersionsPage } from "./app-versions";
 import {
   finishSignIn,
   library,
@@ -603,6 +604,27 @@ app.post("/sign-up", async (c) => {
   if (!isFailed(set)) return c.redirect("/sign-up", 303);
   const signUp = need(await api.signUp(c.var.token));
   return page(c, "Sign-up", "sign-up", <SignUpPage signUp={signUp} error={set.error} />, {
+    status: 400,
+  });
+});
+
+// The versions of the iPhone app in use, and the oldest one served (decision 1391).
+app.get("/iphone-app", async (c) =>
+  page(
+    c,
+    "iPhone app",
+    "iphone-app",
+    <AppVersionsPage app={need(await library(c.env).appVersions(c.var.token))} />,
+  ),
+);
+
+app.post("/iphone-app", async (c) => {
+  const form = await c.req.parseBody();
+  const api = library(c.env);
+  const set = need(await api.setOldestApp(c.var.token, String(form.oldest ?? "")));
+  if (!isFailed(set)) return c.redirect("/iphone-app", 303);
+  const versions = need(await api.appVersions(c.var.token));
+  return page(c, "iPhone app", "iphone-app", <AppVersionsPage app={versions} error={set.error} />, {
     status: 400,
   });
 });

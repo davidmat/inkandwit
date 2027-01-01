@@ -124,7 +124,13 @@ final class PhoneSearch {
     func clear() {
         guard let index else { return }
         turn += 1
-        then { _ = await index.clear() }
+        // At once, and once more after what was on its way, which may still arrive: the phone takes
+        // what it is told in its own time.
+        running = Task { [running] in
+            _ = await index.clear()
+            await running?.value
+            _ = await index.clear()
+        }
     }
 
     private func then(_ change: @escaping () async -> Void) {

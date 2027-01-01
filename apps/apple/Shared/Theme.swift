@@ -63,6 +63,11 @@ enum Theme {
         bar.titleTextAttributes = [
             .font: scaled(.bold, 17, .headline), .foregroundColor: Ink.ink.ui,
         ]
+        // Search has five scopes, and "Highlights" is cut at the system's own size.
+        let scopes = UISegmentedControl.appearance(whenContainedInInstancesOf: [UISearchBar.self])
+        scopes.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 11.5)], for: .normal)
+        scopes.setTitleTextAttributes(
+            [.font: UIFont.systemFont(ofSize: 11.5, weight: .medium)], for: .selected)
     }
 
     private static func scaled(_ weight: DisplayWeight, _ size: CGFloat, _ style: UIFont.TextStyle)

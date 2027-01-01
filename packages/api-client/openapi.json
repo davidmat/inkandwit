@@ -832,6 +832,7 @@
         ],
         "additionalProperties": false
       },
+      "AppOldestInput": {},
       "AppSession": {
         "type": "object",
         "properties": {
@@ -17166,6 +17167,92 @@
                   "kind",
                   "place",
                   "frame"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app-faults": {
+      "post": {
+        "operationId": "reportAppFaults",
+        "summary": "Counts what went wrong in the iPhone app, by its kind, place and version",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "faults": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "answer",
+                            "text",
+                            "library",
+                            "change",
+                            "share",
+                            "crash",
+                            "hang"
+                          ]
+                        },
+                        "place": {
+                          "type": "string",
+                          "pattern": "^([A-Z]{3,6} )?[A-Za-z/{}.-]{1,80}$"
+                        },
+                        "frame": {
+                          "type": "string",
+                          "pattern": "^(InkAndWit(Share)?\\+0x[0-9a-f]{1,8})?$"
+                        },
+                        "version": {
+                          "type": "string",
+                          "pattern": "^\\d{1,4}(\\.\\d{1,4}){0,2}$"
+                        },
+                        "build": {
+                          "type": "string",
+                          "pattern": "^\\d{1,9}$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "place",
+                        "frame",
+                        "version",
+                        "build"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "faults"
                 ]
               }
             }

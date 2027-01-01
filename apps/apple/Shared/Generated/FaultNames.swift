@@ -122,6 +122,7 @@ extension Fault {
         "POST /acquisitions/{id}/accept",
         "POST /acquisitions/{id}/decline",
         "POST /activity/{id}/undo",
+        "POST /app-faults",
         "POST /app/sessions",
         "POST /auth/email/confirm",
         "POST /auth/google/start",

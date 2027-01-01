@@ -27,7 +27,8 @@ actor Texts {
             for (item, mark) in here {
                 if marks[item] == mark {
                     known.insert(item)
-                } else {
+                } else if marks[item] == nil {
+                    // One that only changed is found by what it said until it is given again.
                     try Self.remove(item, from: database)
                 }
             }

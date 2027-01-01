@@ -513,6 +513,8 @@ const CALLS: Record<
   setGoogle: (api, token) => api.setGoogle(token, false),
   signUp: (api, token) => api.signUp(token),
   // Closed, as it is anyway: the test files share one database.
+  appVersions: (api, token) => api.appVersions(token),
+  setOldestApp: (api, token) => api.setOldestApp(token, ""),
   setSignUp: (api, token) =>
     api.setSignUp(token, { open: false, ceiling: 50, aDay: 20, allowanceEur: 1 }),
   review: (api, token) => api.review(token),
@@ -735,6 +737,7 @@ describe("the audit log", () => {
       "requests",
       "ways",
       "signUp",
+      "appVersions",
       "review",
       "jobs",
       "stores",

@@ -18,7 +18,7 @@ struct SearchScreen: View {
                         model.ask = model.ask.wide
                     }
                 }
-                ForEach(model.offers) { offer($0) }
+                ForEach(model.offers) { offer($0).topLine($0 != model.offers.first) }
                 if !model.ask.isAsked, !model.ask.isNarrowed, !model.recent.isEmpty { earlier }
                 if model.reach == .phone, !found.isEmpty {
                     Text(Self.local)
