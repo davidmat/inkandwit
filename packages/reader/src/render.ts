@@ -170,6 +170,8 @@ class Renderer {
           row.cells.forEach((cell, c) => {
             if (c > 0) this.pos += 1; // "\t"
             const td = this.el(cell.header ? "th" : "td");
+            // What a heading is of: its column in the first row, its row below that.
+            if (cell.header) (td as HTMLTableCellElement).scope = r === 0 ? "col" : "row";
             this.inlines(cell.content, td);
             tr.appendChild(td);
           });

@@ -33,6 +33,7 @@ import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { READER_SHORTCUTS } from "./reader-keys";
 import { restingLine } from "./rest";
 import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
@@ -1161,6 +1162,8 @@ export function MembershipPage({
             <h2 id="shortcuts">Keyboard shortcuts</h2>
             <p className="muted">They work anywhere except while typing in a field.</p>
             <ShortcutList shortcuts={SHORTCUTS} />
+            <h3>In the reader</h3>
+            <ShortcutList shortcuts={READER_SHORTCUTS} />
             <h3>In Feeds</h3>
             <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
           </section>

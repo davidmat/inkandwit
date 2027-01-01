@@ -290,6 +290,34 @@
   margin-top: 32px;
 }
 
+/* The next text of the list, at the end of this one (#888): a row under a line, in the page's own
+   column, its title in the reading size. */
+.next-item {
+  border-top: 1px solid var(--hairline);
+  color: var(--ink);
+  display: grid;
+  gap: 2px;
+  margin-top: 24px;
+  padding: 16px 0;
+  text-decoration: none;
+}
+
+.next-item:hover strong {
+  text-decoration: underline;
+}
+
+.next-item strong {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  line-height: 1.25;
+}
+
+.next-item small,
+.next-label {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
 /* Media captures: captured images in the list. */
 .capture-media {
   border: 2px solid var(--hairline);
@@ -522,6 +550,50 @@
   gap: 4px 10px;
   margin: 0;
   padding: 0 0 12px;
+}
+
+/* What a long text holds (#891): its headings, a step further in for each level under the first. */
+.rail-contents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-contents button {
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  color: var(--ink);
+  display: block;
+  font-size: var(--text-label);
+  font-weight: 400;
+  line-height: 1.35;
+  margin: 0;
+  padding: 5px 0 5px 9px;
+  text-align: left;
+  width: 100%;
+}
+
+.rail-contents [data-depth="1"] button {
+  padding-left: 23px;
+}
+
+.rail-contents [data-depth="2"] button {
+  padding-left: 37px;
+}
+
+.rail-contents [data-depth="3"] button {
+  padding-left: 51px;
+}
+
+.rail-contents button:hover {
+  text-decoration: underline;
+}
+
+.rail-contents [aria-current] {
+  border-left-color: var(--pink);
+  font-weight: 700;
 }
 
 .rail-list,

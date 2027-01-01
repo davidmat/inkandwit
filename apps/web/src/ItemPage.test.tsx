@@ -657,7 +657,13 @@ describe("item page", () => {
 
     // What changes the row is behind More, Delete last.
     fireEvent.click(within(first).getByRole("button", { name: "More for this highlight" }));
-    expect(names(first).slice(2)).toEqual(["Edit note", "Remove note", "Delete highlight"]);
+    expect(names(first).slice(2)).toEqual([
+      "Copy",
+      "Copy with source",
+      "Edit note",
+      "Remove note",
+      "Delete highlight",
+    ]);
     fireEvent.click(within(first).getByRole("button", { name: "Edit note" }));
     const field = within(first).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
     expect(field.value).toBe("First program ever");
@@ -668,7 +674,12 @@ describe("item page", () => {
     await vi.waitFor(() => expect(within(first).queryByRole("textbox")).toBeNull());
 
     fireEvent.click(within(lost).getByRole("button", { name: "More for this highlight" }));
-    expect(names(lost).slice(1)).toEqual(["Add note", "Delete highlight"]);
+    expect(names(lost).slice(1)).toEqual([
+      "Add note",
+      "Copy",
+      "Copy with source",
+      "Delete highlight",
+    ]);
     fireEvent.click(within(lost).getByRole("button", { name: "Delete highlight" }));
     await vi.waitFor(() => expect(api.deleteHighlight).toHaveBeenCalledWith("h3"));
 
@@ -753,7 +764,7 @@ describe("item page", () => {
       within(dialog)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Add note", "Delete highlight"]);
+    ).toEqual(["Add note", "Copy", "Copy with source", "Delete highlight"]);
     fireEvent.keyDown(document, { key: "Escape" });
     await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
 

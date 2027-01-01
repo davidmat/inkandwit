@@ -1,4 +1,5 @@
 export {
+  type Heading,
   HIGHLIGHT_CLASS,
   leafAt,
   leaves,

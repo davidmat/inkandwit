@@ -1,7 +1,9 @@
 import type { Block, BlockTranscript } from "@library/schema";
 import { drawDiagrams } from "./diagrams";
 import {
+  type Heading,
   HIGHLIGHT_CLASS,
+  headingsOf,
   leafLength,
   leaves,
   offsetAtTop,
@@ -20,6 +22,7 @@ import {
 } from "./played";
 import { onePlaysAtATime, playFrom, stopHearing } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
+import { reachWideTables } from "./tables";
 import { contentText, describe, type Position, type Selector } from "./text";
 import { drawTranscriptState, TRANSCRIPT_STATE } from "./transcripts";
 
@@ -127,7 +130,7 @@ export class ReaderView {
       const place = placeOf?.(figure.dataset.media ?? "");
       if (place) figure.dataset.place = String(place);
     }
-    this.stops = [onePlaysAtATime(root.ownerDocument), drawDiagrams(root)];
+    this.stops = [onePlaysAtATime(root.ownerDocument), drawDiagrams(root), reachWideTables(root)];
     if (onCaptureMoment || onMediaTime)
       this.stops.push(
         watchTimes(root, (figure, time) => {
@@ -287,6 +290,11 @@ export class ReaderView {
     }
     this.text = contentText(blocks);
     return true;
+  }
+
+  /** The headings of the text, in order: its contents. */
+  headings(): Heading[] {
+    return headingsOf(this.root);
   }
 
   /** Text-model offset of the content at the top of the viewport (below `top` pixels). */

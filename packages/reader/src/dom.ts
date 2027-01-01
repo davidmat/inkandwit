@@ -306,6 +306,27 @@ export function showSource(figure: HTMLElement, shown: boolean): void {
   figure.querySelector(".reader-source")?.setAttribute("aria-pressed", String(shown));
 }
 
+/** A heading of a text, or a page of a PDF: a place its contents go to. */
+export interface Heading {
+  level: number;
+  text: string;
+  element: HTMLElement;
+}
+
+/**
+ * The headings of rendered content, in order. One that is hidden (the title said again above its
+ * own text) or folded away in a transcript is no place to go to.
+ */
+export function headingsOf(root: HTMLElement): Heading[] {
+  return Array.from(root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")).flatMap(
+    (element) => {
+      const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (!text || element.closest("[hidden]") || folded(element)) return [];
+      return [{ level: Number(element.tagName.slice(1)), text, element }];
+    },
+  );
+}
+
 /** What stands on the page for a leaf: itself, or the diagram drawn from it. */
 function standing(leaf: HTMLElement): HTMLElement {
   return leaf.closest<HTMLElement>('figure[data-diagram="drawn"]') ?? leaf;

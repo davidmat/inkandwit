@@ -5,7 +5,7 @@
  * so selections, highlights and reading progress work the same way.
  */
 import type { PageRect, PdfLayout } from "@library/schema";
-import { offsetAtTop, rangeToPosition, scrollToOffset } from "./dom";
+import { type Heading, offsetAtTop, rangeToPosition, scrollToOffset } from "./dom";
 import { type Area, blockAt } from "./layout";
 import { drawPageHighlights, PdfTextLayer } from "./pdf";
 import { describe, type Selector } from "./text";
@@ -350,6 +350,15 @@ export class PdfView {
       );
     }
     return null;
+  }
+
+  /** The pages, in order: what a PDF has for contents. */
+  headings(): Heading[] {
+    return this.pages.map(({ box }, index) => ({
+      level: 1,
+      text: `Page ${index + 1}`,
+      element: box,
+    }));
   }
 
   /** The page at the top of the window, from 0: the PDF's reading position. */
