@@ -208,13 +208,15 @@ describe("offline reading", () => {
     const { context, page } = await openControlled(app);
     try {
       await readAhead(page);
+      // The menu is open before the session ends: once a read in the background hears of it, the
+      // card for signing in again lies over the page (decision 1640).
+      await page.locator(".account-button").click();
       // The session had already ended: the API answers the sign-out, and everything, with 401.
       app.signIn(null);
       app.answer = (method, path) =>
         method === "POST" && path === "/auth/sign-out"
           ? { status: 401, body: { error: "Sign in" } }
           : undefined;
-      await page.locator(".account-button").click();
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect.poll(() => keptPaths(page)).toEqual([]);
       await expect
