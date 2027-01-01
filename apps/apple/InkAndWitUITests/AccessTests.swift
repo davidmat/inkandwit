@@ -80,6 +80,13 @@ final class AccessTests: XCTestCase {
         // The words on the membership card lie on its foil, which has no one colour to measure. VoiceOver
         // reads them from the card itself.
         if issue.auditType == .contrast, let card, card.contains(element.frame) { return true }
+        // In a text, what is left of a line after a link is an element of its own, as its full stop,
+        // and nobody presses it. The number of a source stands in the line, and is pressed on the room
+        // around it (`.cite button::after`), which the audit does not see.
+        if issue.auditType == .hitRegion {
+            if element.elementType == .staticText { return true }
+            if element.label.hasPrefix("Source ") { return true }
+        }
         // The button in the system's search field.
         if element.label == "Clear text" { return true }
         // A title in the demo library ends in the word "button".
