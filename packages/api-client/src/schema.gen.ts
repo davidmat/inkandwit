@@ -3275,10 +3275,12 @@ export interface components {
             email: string | null;
             sent: boolean;
             invitedBy: string | null;
+            invitedById: string | null;
             createdAt: number;
             expiresAt: number;
             usedAt: number | null;
             usedBy: string | null;
+            usedById: string | null;
             revoked: boolean;
         };
         InviteLink: {

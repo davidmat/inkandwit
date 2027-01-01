@@ -457,6 +457,7 @@ const CALLS: Record<
 > = {
   overview: (api, token) => api.overview(token),
   members: (api, token) => api.members(token),
+  member: (api, token) => api.member(token, "no-such-member"),
   changeMember: (api, token) => api.changeMember(token, "pause", "no-such-member"),
   setInvites: (api, token) => api.setInvites(token, "no-such-member", 3),
   limits: (api, token) => api.limits(token),
@@ -730,6 +731,7 @@ describe("the audit log", () => {
     const READS = [
       "overview",
       "members",
+      "member",
       "limits",
       "fairUse",
       "statistics",
@@ -1131,15 +1133,15 @@ describe("the audit log", () => {
     const api = service();
     for (const name of ["Paged one", "Paged two", "Paged three"]) await createUser(name);
     const at = Date.now();
-    const first = await fairUseFigures(env.DB, at, 0, 2);
+    const first = await fairUseFigures(env.DB, at, { from: 0, size: 2 });
     expect(first.from).toBe(0);
     expect(first.members).toHaveLength(2);
     expect(first.total).toBeGreaterThan(4);
-    const second = await fairUseFigures(env.DB, at, 2, 2);
+    const second = await fairUseFigures(env.DB, at, { from: 2, size: 2 });
     expect(second.from).toBe(2);
     expect(second.total).toBe(first.total);
-    // Oldest first, no account twice and none passed over: two pages are the first four of all.
-    const all = await fairUseFigures(env.DB, at, 0, first.total);
+    // No account twice and none passed over: two pages are the first four of all.
+    const all = await fairUseFigures(env.DB, at, { from: 0, size: first.total });
     expect(all.members).toHaveLength(first.total);
     expect([...first.members, ...second.members]).toEqual(all.members.slice(0, 4));
     // The month's total and the ceiling are everyone's on every page.
@@ -1149,11 +1151,10 @@ describe("the audit log", () => {
     const last = await api.fairUse(token, first.total - 1);
     if (isRefused(last)) throw new Error("refused");
     expect(last.members).toEqual(all.members.slice(-1));
-    expect(["Paged one", "Paged two", "Paged three"]).toContain(last.members[0]?.name);
-    expect((await fairUseFigures(env.DB, at, first.total, 2)).members).toEqual([]);
+    expect((await fairUseFigures(env.DB, at, { from: first.total, size: 2 })).members).toEqual([]);
     // A start that is no count of accounts is the start.
     for (const from of [-1, 1.5, Number.NaN])
-      expect(await fairUseFigures(env.DB, at, from, 2)).toEqual(first);
+      expect(await fairUseFigures(env.DB, at, { from: from, size: 2 })).toEqual(first);
   });
 
   it("shows each account's spend against its allowance, and sets the allowance and fair use", async () => {
@@ -1500,7 +1501,8 @@ describe("what the portal can see", () => {
     };
     const everyAnswer = async (): Promise<Record<string, unknown>> => ({
       overview: await api.overview(token),
-      members: await api.members(token),
+      members: await api.members(token, 0, { text: "Alice" }),
+      member: await api.member(token, alice.id),
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),
       statistics: await api.statistics(token, 90),

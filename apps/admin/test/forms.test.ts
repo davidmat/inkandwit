@@ -216,6 +216,7 @@ describe("a form sent after the session ended", () => {
     const names = new Set<string>();
     for (const path of [
       "/members",
+      "/members/m2",
       "/fair-use",
       "/invites",
       "/requests",
@@ -229,7 +230,11 @@ describe("a form sent after the session ended", () => {
       "/models",
       "/audit",
     ]) {
-      const html = await (await portal.get(path)).text();
+      // A form that only asks (find, narrow) changes nothing, so nothing typed there is lost.
+      const html = (await (await portal.get(path)).text()).replaceAll(
+        /<form method="get"[\s\S]*?<\/form>/g,
+        "",
+      );
       for (const [field] of html.matchAll(/<(?:input|textarea)\b[^>]*>/g)) {
         if (/type="(hidden|checkbox)"/.test(field)) continue;
         names.add(/name="([^"]+)"/.exec(field)?.[1] ?? field);

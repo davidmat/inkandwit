@@ -20,6 +20,7 @@ import {
   FAIR_USE_DEFAULTS,
   FAIR_USE_PAGE,
   FairUse,
+  type FairUseMember,
   type LibrarianRest,
   type PortalFairUse,
   STORAGE_MAX_GB,
@@ -211,69 +212,105 @@ function levelFrom(
   return everyone >= ceiling ? worse(own, "essential-only") : own;
 }
 
-/**
- * Fair use for the admin's portal: the settings, the month so far and the accounts that are not
- * leaving, with each one's allowance, spend and level. Figures of accounts: nothing of a library.
- * The accounts come a page at a time, oldest first, after the first `from` of them; the month's
- * total and the count are of every account, whatever the page.
- */
-export async function fairUseFigures(
-  db: D1Database,
-  at = now(),
-  from = 0,
-  size = FAIR_USE_PAGE,
-): Promise<PortalFairUse> {
+interface FiguresRow {
+  id: string;
+  name: string;
+  allowance: number;
+  spent: number;
+  measured: number | null;
+  stored: number | null;
+}
+
+/** An account's figures of a month: what it may use, what it used, and what it keeps in files. */
+const FIGURES = `SELECT u.id, u.name, u.monthly_budget_micro_eur AS allowance,
+    (SELECT COALESCE(SUM(g.cost_micro_eur), 0) FROM usage g
+       WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent,
+    s.measured_at AS measured, MAX(s.measured_bytes + s.delta_bytes, 0) AS stored
+  FROM users u LEFT JOIN member_storage s ON s.user_id = u.id`;
+
+/** What everyone's figures are held against: the settings, and the month so far. */
+async function monthOf(db: D1Database, at: number) {
   const month = monthStart(at);
-  const skip = Number.isInteger(from) && from > 0 ? from : 0;
-  const [settings, everyone, total, members] = await Promise.all([
+  const [settings, everyone] = await Promise.all([
     fairUse(db),
     db
       .prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
       .bind(month)
       .first<{ micro_eur: number }>(),
-    db.prepare("SELECT COUNT(*) AS n FROM users WHERE removal_at IS NULL").first<{ n: number }>(),
-    db
-      .prepare(
-        `SELECT u.id, u.name, u.monthly_budget_micro_eur AS allowance,
-           (SELECT COALESCE(SUM(g.cost_micro_eur), 0) FROM usage g
-              WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent,
-           s.measured_at AS measured, MAX(s.measured_bytes + s.delta_bytes, 0) AS stored
-         FROM users u LEFT JOIN member_storage s ON s.user_id = u.id
-         WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
-      )
-      .bind(month, size, skip)
-      .all<{
-        id: string;
-        name: string;
-        allowance: number;
-        spent: number;
-        measured: number | null;
-        stored: number | null;
-      }>(),
   ]);
   const spent = everyone?.micro_eur ?? 0;
   const ceiling = microEur(settings.ceilingEur);
   const room = Math.round(settings.storageGb * GB);
+  const figures = (row: FiguresRow): FairUseMember => ({
+    id: row.id,
+    name: row.name,
+    allowanceEur: row.allowance / MICRO,
+    spentEur: row.spent / MICRO,
+    level: levelFrom(row.spent, row.allowance, spent, ceiling),
+    // Until the files were measured once, what is known is only what came since: no figure.
+    storedBytes: row.measured === null ? null : (row.stored ?? 0),
+    measuredAt: row.measured,
+    // The same sum the doors hold a file against (`holdRoom`), measured or not.
+    full: (row.stored ?? 0) >= room,
+  });
+  return { month, settings, spent, atCeiling: spent >= ceiling, figures };
+}
+
+/** Whether something waits for the account now: work that costs, or a new large file. */
+const heldBack = (member: FairUseMember) => member.level !== "normal" || member.full;
+
+/** How much of the allowance is used. Without one, everything that costs waits: all of it. */
+const share = (member: FairUseMember) =>
+  member.allowanceEur > 0 ? member.spentEur / member.allowanceEur : Number.POSITIVE_INFINITY;
+
+/**
+ * Fair use for the admin's portal: the settings, the month so far and the accounts that are not
+ * leaving, with each one's allowance, spend and level. Figures of accounts: nothing of a library.
+ * Those held back come first, then the one that used most of its allowance (#753), a page at a
+ * time after the first `from` of them, or only those held back. So every account's spend is
+ * added up for each page. The month's total and the counts are of every account.
+ */
+export async function fairUseFigures(
+  db: D1Database,
+  at = now(),
+  { from = 0, size = FAIR_USE_PAGE, held = false } = {},
+): Promise<PortalFairUse> {
+  const skip = Number.isInteger(from) && from > 0 ? from : 0;
+  const { month, settings, spent, atCeiling, figures } = await monthOf(db, at);
+  const { results } = await db
+    .prepare(`${FIGURES} WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id`)
+    .bind(month)
+    .all<FiguresRow>();
+  const all = results.map(figures);
+  const waiting = all.filter(heldBack);
+  const first = (a: FairUseMember, b: FairUseMember) => {
+    const order = Number(heldBack(b)) - Number(heldBack(a));
+    // Two without an allowance are equal: their difference is no number.
+    return order || (share(a) === share(b) ? 0 : share(b) - share(a));
+  };
+  // Accounts that are equal stay in the order they were made.
+  const listed = (held ? waiting : all).sort(first);
   return {
     settings,
     monthStart: month,
     spentEur: spent / MICRO,
-    atCeiling: spent >= ceiling,
-    total: total?.n ?? 0,
+    atCeiling,
+    total: listed.length,
+    held: waiting.length,
     from: skip,
-    members: members.results.map((row) => ({
-      id: row.id,
-      name: row.name,
-      allowanceEur: row.allowance / MICRO,
-      spentEur: row.spent / MICRO,
-      level: levelFrom(row.spent, row.allowance, spent, ceiling),
-      // Until the files were measured once, what is known is only what came since: no figure.
-      storedBytes: row.measured === null ? null : (row.stored ?? 0),
-      measuredAt: row.measured,
-      // The same sum the doors hold a file against (`holdRoom`), measured or not.
-      full: (row.stored ?? 0) >= room,
-    })),
+    members: listed.slice(skip, skip + size),
   };
+}
+
+/** One account's figures, whatever its state; null when there is no such account. */
+export async function memberFigures(
+  db: D1Database,
+  id: string,
+  at = now(),
+): Promise<{ monthStart: number; fairUse: FairUseMember } | null> {
+  const { month, figures } = await monthOf(db, at);
+  const row = await db.prepare(`${FIGURES} WHERE u.id = ?2`).bind(month, id).first<FiguresRow>();
+  return row ? { monthStart: month, fairUse: figures(row) } : null;
 }
 
 /**

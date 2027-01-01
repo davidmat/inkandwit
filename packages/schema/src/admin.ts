@@ -162,11 +162,14 @@ export const Invite = z.object({
   sent: z.boolean(),
   /** The name of the account that made it; null once that account is gone. */
   invitedBy: z.string().nullable(),
+  /** Its id, which a member's page is at in the portal. */
+  invitedById: z.string().nullable(),
   createdAt: z.number(),
   expiresAt: z.number(),
   usedAt: z.number().nullable(),
   /** The account it created, once used. */
   usedBy: z.string().nullable(),
+  usedById: z.string().nullable(),
   /** Set when it was withdrawn before it was used. */
   revoked: z.boolean(),
 });
