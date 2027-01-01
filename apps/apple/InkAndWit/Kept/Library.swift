@@ -33,6 +33,8 @@ final class Library {
     @ObservationIgnored private var retries = 0
     /// Something was not taken and waits, though the API can be reached.
     @ObservationIgnored private var isHeldUp = false
+    @ObservationIgnored private var isHomelessSaid = false
+    @ObservationIgnored private var isLossSaid = false
     /// How long until it is tried again, longer each time: a fault of a moment is over soon, and a
     /// long one is not asked about all the time.
     @ObservationIgnored var waits: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)]
@@ -106,7 +108,10 @@ final class Library {
     /// Makes a change on the phone, and sends it when it can be.
     func make(_ edit: Edit) throws {
         do {
-            try kept.add(edit)
+            do { try kept.add(edit) } catch {
+                guard mended(error) else { throw error }
+                try kept.add(edit)
+            }
         } catch {
             throw Failure.phoneFull
         }
@@ -126,6 +131,7 @@ final class Library {
 
     /// Reads everything anew that can have changed, Up next included.
     func refresh() async {
+        lookAtTheFile()
         wantsUpNext = true
         await sync()
         Task {
@@ -214,9 +220,49 @@ final class Library {
             }
         } catch let failure as Failure {
             if mine == turn { self.failure = failure }
-        } catch is Database.Fault {
-            if mine == turn { failure = .phoneFull }
+        } catch let fault as Database.Fault {
+            guard mine == turn else { return }
+            if mended(fault) {
+                // Read again from the start, in the file that is there now.
+                isAskedAgain = true
+            } else {
+                failure = .phoneFull
+            }
         } catch {}
+    }
+
+    // MARK: Its file
+
+    /// Whether the file was damaged and is made anew, so that it is worth trying again.
+    private func mended(_ error: Error) -> Bool {
+        guard kept.mend(error) else { return false }
+        isWhole = kept.isWhole
+        changes += 1
+        sayWhatWasLost()
+        return true
+    }
+
+    /// A library that is in memory, because its file could not be opened, goes back into it as soon
+    /// as that can be. Until then the member is told, once.
+    private func lookAtTheFile() {
+        // Not while a change is on its way: its place in the queue would be another.
+        if kept.isHomeless, running == nil, kept.comeBack() {
+            me = kept.me
+            isWhole = kept.isWhole
+            changes += 1
+            isHomelessSaid = false
+        }
+        sayWhatWasLost()
+    }
+
+    private func sayWhatWasLost() {
+        if kept.isSomethingLost, !isLossSaid {
+            isLossSaid = true
+            say("The library on this iPhone was damaged and is read again. Something you did without a connection may be lost.")
+        } else if kept.isHomeless, !isHomelessSaid {
+            isHomelessSaid = true
+            say("This iPhone could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
+        }
     }
 
     private func sendWaiting(_ mine: Int) async throws {
