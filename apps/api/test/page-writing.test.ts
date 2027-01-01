@@ -611,3 +611,103 @@ describe("a page's versions (decision 1839)", () => {
     expect((await t.putBack(pageId, 1)).status).toBe(409);
   });
 });
+
+describe("a Topic's page is an overview (decision 1594)", () => {
+  async function topicPage(userId: string, actions: EncyclopediaActions, name: string) {
+    const topicId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, 1, 1)",
+    )
+      .bind(topicId, userId, name)
+      .run();
+    await planCompile(env.DB, userId);
+    const page = await env.DB.prepare("SELECT id FROM pages WHERE user_id = ? AND topic_id = ?")
+      .bind(userId, topicId)
+      .first<{ id: string }>();
+    const pageId = page?.id ?? "";
+    return {
+      pageId,
+      write: (text: string, heading = "") =>
+        actions.writeSection({
+          pageId,
+          heading,
+          text,
+          summary: `What ${name} is.`,
+          reason: "test",
+        }),
+    };
+  }
+
+  /** Cited text of this length at least, no sentence twice. */
+  const long = (itemId: string, chars: number) => {
+    const out: string[] = [];
+    for (let i = 0; out.join(" ").length < chars; i++)
+      out.push(
+        `Archiving a snapshot keeps the original text for readers of kind ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"abcdefghijklmnopqrstuvwxyz"[Math.floor(i / 26)]} [item:${itemId}].`,
+      );
+    return out.join(" ");
+  };
+
+  it("is not given a sentence that stands on another page", async () => {
+    const { id, itemId, actions, make } = await setUp("topic-repeats");
+    const said = `Half of all links cited in court opinions stop working within a decade [item:${itemId}].`;
+    const law = await topicPage(id, actions, "Law");
+    const web = await topicPage(id, actions, "The web");
+    done(await law.write(said));
+    expect(await web.write(said)).toMatchObject({
+      error: expect.stringContaining("already stands on the page “Law”"),
+    });
+    done(await web.write(`Links on the web stop working over time [item:${itemId}].`));
+    // A subject's page takes the sentence from its Topic's, which may be written on meanwhile.
+    await make("Link rot", said);
+    done(await law.write(`Court opinions cite links [item:${itemId}].`, "Citations"));
+  });
+
+  it("keeps no sentence of a part split off it", async () => {
+    const { id, itemId, actions } = await setUp("topic-splits");
+    const topic = await topicPage(id, actions, "Archiving");
+    const said = `Archiving a snapshot of every saved page keeps the original text available [item:${itemId}].`;
+    const lead = `Archiving keeps what a page said [item:${itemId}].`;
+    done(await topic.write(`${lead} ${said}`));
+    const split = (body: string) =>
+      actions.splitPage({
+        pageId: topic.pageId,
+        body,
+        parts: [{ kind: "concept", title: "Snapshot", summary: "A saved copy.", body: said }],
+        reason: "test",
+      });
+    expect(await split(`${lead} ${said}`)).toMatchObject({
+      error: expect.stringContaining("already stands on the page “Snapshot”"),
+    });
+    done(await split(lead));
+  });
+
+  it("is turned into one by upkeep, two a run, and by a compile that touches it", async () => {
+    const { id, itemId, actions } = await setUp("topic-long");
+    for (const name of ["One", "Two", "Three"]) {
+      const topic = await topicPage(id, actions, name);
+      done(await topic.write(long(itemId, 3_100).replaceAll("readers", `${name} readers`)));
+    }
+    const short = await topicPage(id, actions, "Short");
+    done(await short.write(`Links stop working [item:${itemId}].`));
+    const plan = await planUpkeep(env.DB, id, 0);
+    expect(plan.pages.filter((p) => p.overgrown)).toHaveLength(2);
+    expect(plan.pages.find((p) => p.id === short.pageId)?.overgrown).toBe(false);
+    const told = (prompt: string) => prompt.split("longer than an overview").length - 1;
+    expect(told(upkeepPrompt(plan, 2))).toBe(2);
+
+    const pages = await env.DB.prepare("SELECT * FROM pages WHERE user_id = ? AND kind = 'topic'")
+      .bind(id)
+      .all();
+    const prompt = compilePrompt({
+      pendingIds: [],
+      items: [],
+      pages: pages.results as never,
+      rewrite: [],
+      rewriteReasons: {},
+    });
+    expect(told(prompt)).toBe(1);
+    expect(prompt).toContain("A Topic page is an overview, under 3,000 characters");
+    expect(prompt).toContain("even from one source");
+  });
+});

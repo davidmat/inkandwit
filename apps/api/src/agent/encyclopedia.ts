@@ -161,7 +161,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   const createPage: ToolRegistration<typeof CreateArgs> = {
     name: "create_page",
     description:
-      "Write a new page, filed under parent pages (a Topic, a platform, a company) with typed links. Only when several sources support it.",
+      "Write a new page, filed under parent pages (a Topic, a platform, a company) with typed links. For a named subject that a source is mainly about and says enough on, or that several sources say something about; never for a mention or an author's byline.",
     parameters: CreateArgs,
     async execute({ confirm, ...args }, api) {
       const run = runOf(api.conversationId);
@@ -242,7 +242,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   const splitPage: ToolRegistration<typeof SplitArgs> = {
     name: "split_page",
     description:
-      "Split a page that grew past the size limit or covers several subjects: the parts become pages filed under it, and it keeps the body you give.",
+      "Split a page that grew past the size limit or covers several subjects, such as a Topic page longer than an overview: the parts become pages filed under it, and it keeps the body you give.",
     parameters: SplitArgs,
     async execute(args, api) {
       return written(await actions(api.conversationId).splitPage(args));

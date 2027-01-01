@@ -23,6 +23,7 @@ import {
   doubtsIn,
   doubtsOf,
   hasSection,
+  normalise,
   passagesIn,
   problemCount,
   refKey,
@@ -492,6 +493,52 @@ export class EncyclopediaActions {
     return { ok: true, activityId, pageId: page.id, summary };
   }
 
+  /**
+   * A fact stands on one page (decision 1594): why a Topic's page may not say this, when a sentence
+   * new to it stands word for word on another page, or on one of the parts split off it now. Only
+   * the overview is held to it: a subject's page takes its sentences from the Topic's first, and
+   * the Topic's page loses them after.
+   */
+  private async saidElsewhere(
+    pages: Pick<PageRow, "id" | "kind">[],
+    body: string,
+    before: string,
+    parts: { title: string; body: string }[] = [],
+  ): Promise<string | null> {
+    if (!pages.some((p) => p.kind === "topic")) return null;
+    const keys = (text: string) => new Set(sentencesOf(text).map((s) => normalise(s.text)));
+    const stood = keys(before);
+    const fresh = sentencesOf(body).filter((s) => !stood.has(normalise(s.text)));
+    const cited = [
+      ...new Map(fresh.flatMap((s) => s.refs).map((r) => [refKey(r), [r.type, r.id]])).values(),
+    ];
+    const others = [...parts];
+    if (cited.length) {
+      const { results } = await this.db
+        .prepare(
+          `SELECT DISTINCT p.id, p.title, p.body FROM json_each(?1) j
+           CROSS JOIN page_citations c ON c.user_id = ?2 AND c.target_type = json_extract(j.value, '$[0]')
+             AND c.target_id = json_extract(j.value, '$[1]')
+           JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
+           WHERE p.deleted_at IS NULL AND p.status = 'active' AND p.kind NOT IN ('source', 'answer')
+           LIMIT 40`,
+        )
+        .bind(JSON.stringify(cited), this.userId)
+        .all<{ id: string; title: string; body: string }>();
+      others.push(...results.filter((r) => !pages.some((p) => p.id === r.id)));
+    }
+    // What is kept of the page is held against its new parts too, though it is not new to it.
+    for (const other of others) {
+      const said = keys(other.body);
+      const again = (parts.includes(other) ? sentencesOf(body) : fresh).find((s) =>
+        said.has(normalise(s.text)),
+      );
+      if (again)
+        return `“${again.text.slice(0, 160)}” already stands on the page “${other.title}”: a Topic page gives each subject a sentence or two of its own and leaves the rest to that page`;
+    }
+    return null;
+  }
+
   /** A new revision of a page, checked and logged with an undo that puts the page back. */
   private async revise(
     page: PageRow,
@@ -516,6 +563,8 @@ export class EncyclopediaActions {
       before: `${page.title}\n\n${page.summary}\n\n${page.body}`,
     });
     if (problemCount(problems)) return { error: describeProblems(problems, next.body) };
+    const repeated = await this.saidElsewhere([page], next.body, page.body);
+    if (repeated) return { error: repeated };
     const at = now();
     const { id: activityId, statements: log } = this.record(
       {
@@ -556,6 +605,8 @@ export class EncyclopediaActions {
     const kept = await this.check(input.body, { before: page.body });
     if (problemCount(kept.problems))
       return { error: `the page: ${describeProblems(kept.problems, input.body)}` };
+    const repeated = await this.saidElsewhere([page], input.body, page.body, input.parts);
+    if (repeated) return { error: `the page: ${repeated}` };
     // Two parts with one title would make the second fail its insert (#262).
     const titles = new Set(input.parts.map((p) => `${p.kind}\n${p.title.trim().toLowerCase()}`));
     if (titles.size < input.parts.length) return { error: "two parts have the same title" };
