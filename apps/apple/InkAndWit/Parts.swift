@@ -84,12 +84,11 @@ extension View {
     func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
 }
 
-/// A row that leads out of the app: to the browser, where the member is signed in to the web app, or
-/// to one of our public pages, which opens inside the app.
+/// A row that leads out of the app, to the browser: to the web app, where the member is signed in,
+/// or to one of our public pages.
 struct WebRow: View {
     let words: String
     let address: URL
-    var isInApp = false
     @Environment(\.openURL) private var openURL
 
     init(_ words: String, _ address: URL) {
@@ -100,12 +99,11 @@ struct WebRow: View {
     init(_ page: SitePage) {
         words = page.words
         address = page.address
-        isInApp = true
     }
 
     var body: some View {
         Button {
-            openURL(address, prefersInApp: isInApp)
+            openURL(address)
         } label: {
             HStack(spacing: 8) {
                 Text(words).foregroundStyle(Ink.ink)
@@ -213,25 +211,29 @@ struct NoticeBar: View {
     }
 
     private func bar(_ notice: Notice) -> some View {
-        HStack(spacing: 12) {
+        // Very large text has the whole width, with its buttons under it.
+        Beside(spacing: 12) {
             Text(notice.words).font(.label).lines(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityActions {
                     if notice.undo != nil {
                         Button("Undo") { app.undo(notice) }
                         Button("Dismiss") { dismiss(notice) }
                     }
                 }
-            Spacer(minLength: 0)
             if notice.undo != nil {
-                Button("Undo") { app.undo(notice) }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Ink.link)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            if stays(notice) {
-                Button("Dismiss", systemImage: "xmark") { dismiss(notice) }
-                    .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                HStack(spacing: 12) {
+                    Button("Undo") { app.undo(notice) }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Ink.link)
+                        .frame(minWidth: 44, minHeight: 44)
+                    // Only a notice with Undo stays, so only that one has to be put away.
+                    if stays(notice) {
+                        Button("Dismiss", systemImage: "xmark") { dismiss(notice) }
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                }
             }
         }
         .foregroundStyle(Ink.ink)

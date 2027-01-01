@@ -21,6 +21,7 @@
  */
 import { monthStart, WORKLOADS } from "@library/ai";
 import {
+  APP_FIGURES,
   CAPACITY_LIMITS,
   CAPACITY_NEAR,
   FAILURE_KINDS,
@@ -51,7 +52,8 @@ const DAYS_A_RUN = 31;
  * Figures that are added to as they happen, because no row is left to count them from: an account
  * that was deleted has none, a read the app made by itself is booked to no member, so it has no
  * row in `usage` (decision 841), and a call to an outside service leaves no row at all (the
- * integrations gateway counts it, decision 844). The roll-up leaves them alone.
+ * integrations gateway counts it, decision 844). The roll-up leaves them alone, and the versions of
+ * the iPhone app too (`app-versions.ts`), whose names are known only when they are used.
  */
 const REMOVED = "members.removed";
 const AS_IT_HAPPENS = [
@@ -79,7 +81,7 @@ const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
 const FAILURE_WORDS: [FailureKind, string[]][] = [
   // The words of `NO_ROOM` in `storage.ts`.
   ["room", ["%no room for more files%"]],
-  ["blocked", ["%bot check%"]],
+  ["blocked", ["%bot check%", "%refused to give%"]],
   ["address", ["%public host%", "%is not a web address%", "%redirects %"]],
   ["too-large", ["%is larger than%", "%over the limit%", "%too long to%"]],
   ["file", ["%missing from R2%", "%was not stored%", "%ended before its size%"]],
@@ -446,10 +448,10 @@ export async function rollUp(
     await db.batch([
       db
         .prepare(
-          `DELETE FROM stat_days WHERE day = ? AND metric NOT LIKE ?
+          `DELETE FROM stat_days WHERE day = ? AND metric NOT LIKE ? AND metric NOT LIKE ?
              AND metric NOT IN (${AS_IT_HAPPENS.map(() => "?").join(", ")})`,
         )
-        .bind(day, MEASURED, ...AS_IT_HAPPENS),
+        .bind(day, MEASURED, `${APP_FIGURES.prefix}%`, ...AS_IT_HAPPENS),
       ...[...figures]
         .filter(([, value]) => value !== 0)
         .map(([metric, value]) =>

@@ -78,6 +78,16 @@ struct FindTests {
         #expect(await after.search("lighthouse", limit: 9).isEmpty)
     }
 
+    @Test func aTextWhoseDetailsCameIsFoundMeanwhile() async {
+        let index = Texts(file: nil)
+        let body = Data(text("a", #"{"type":"paragraph","content":[{"text":"Lighthouse"}]}"#).utf8)
+        await index.keep("a", mark: "1", json: body, enrichment: Data(), turn: 0)
+        #expect(await index.missing(["a": "2"], turn: 0) == ["a"])
+        #expect(await index.search("lighthouse", limit: 9).count == 1)
+        await index.keep("a", mark: "2", json: body, enrichment: Data(), turn: 0)
+        #expect(await index.search("lighthouse", limit: 9).count == 1)
+    }
+
     @Test func aDamagedIndexIsMadeAgainFromTheLibrary() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

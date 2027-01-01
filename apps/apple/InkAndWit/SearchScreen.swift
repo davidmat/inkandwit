@@ -62,8 +62,8 @@ struct SearchScreen: View {
         .task(id: "\(attempt) \(words)") { await search() }
         // What is found on the phone follows what the phone holds: its first reading may still run.
         .onChange(of: app.changes) {
-            guard isLocal, results != nil else { return }
-            take(app.library.kept.search(words))
+            guard let results else { return }
+            if isLocal { take(app.library.kept.search(words)) } else { hold(results) }
         }
     }
 
@@ -77,8 +77,14 @@ struct SearchScreen: View {
     }
 
     private func take(_ found: [SearchResult]) {
-        held = Set(found.compactMap(\.itemId).filter { app.library.kept.item($0) != nil })
+        held = []
+        hold(found)
         results = found
+    }
+
+    /// Also what the phone came to hold after it was found.
+    private func hold(_ found: [SearchResult]) {
+        held.formUnion(found.compactMap(\.itemId).filter { app.library.kept.item($0) != nil })
     }
 
     private func remember() {

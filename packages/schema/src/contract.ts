@@ -48,7 +48,7 @@ import {
   PageList,
   PageListQuery,
 } from "./encyclopedia";
-import { ClientError, Health } from "./health";
+import { APP_FAULTS, type AppFault, AppFaults, ClientError, Health } from "./health";
 import {
   ItemEnrichment,
   ItemsOfTopic,
@@ -1517,6 +1517,14 @@ export const CONTRACT: Operation[] = [
     response: null,
   }),
   op({
+    id: "reportAppFaults",
+    method: "post",
+    path: "/app-faults",
+    summary: "Counts what went wrong in the iPhone app, by its kind, place and version",
+    body: AppFaults,
+    response: null,
+  }),
+  op({
     id: "addPushDevice",
     method: "post",
     path: "/push/devices",
@@ -1555,3 +1563,11 @@ export const CONTRACT: Operation[] = [
  * 410 Gone and point to the MCP Worker (decision 183).
  */
 export const RETIRED_PATHS = ["/mcp", "/authorize"];
+
+const ROUTES = new Set(CONTRACT.map(({ method, path }) => `${method.toUpperCase()} ${path}`));
+
+/** Where a fault of the app was, when that is a place there is; a phone can send anything. */
+export function faultPlace({ kind, place }: Pick<AppFault, "kind" | "place">): string {
+  const places: readonly string[] = APP_FAULTS[kind];
+  return (kind === "answer" ? ROUTES.has(place) : places.includes(place)) ? place : "other";
+}
