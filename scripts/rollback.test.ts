@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { secretsFor } from "./api-secrets.ts";
-import type { GitHub } from "./github.ts";
+import { type GitHub, heldBy } from "./github.ts";
 import { live, type Version, WORKERS, type Worker } from "./live.ts";
 import { refusal } from "./may-deploy.ts";
 import type { Api } from "./provision.ts";
@@ -243,6 +243,13 @@ describe("whether a commit may be deployed", () => {
 
   it("refuses everything while the deploys are held, and says where it says why", async () => {
     expect(await ask([A, B], C, true)).toContain("https://github.test/issues/7");
+  });
+
+  it("is held by an issue, never by a pull request with the label", async () => {
+    const pull = { number: 8, html_url: "https://github.test/pull/8", pull_request: {} };
+    const issue = { number: 7, html_url: "https://github.test/issues/7" };
+    expect(await heldBy(async () => [pull])).toBeNull();
+    expect(await heldBy(async () => [pull, issue])).toEqual(issue);
   });
 });
 
