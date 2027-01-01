@@ -6,7 +6,7 @@ nonisolated struct Findable: Equatable, Sendable {
     var title: String
     var about: String
 
-    init(_ item: Item) {
+    @MainActor init(_ item: Item) {
         id = item.id
         title = item.name
         about = item.author.map { "\($0) · \(item.place)" } ?? item.place
