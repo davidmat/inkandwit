@@ -106,7 +106,8 @@ final class ScreensTests: XCTestCase {
         picture("periodicals", dark: dark)
         periodicals.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sources'"))
             .firstMatch.tap()
-        XCTAssert(text(periodicals, "Quanta Magazine").waitForExistence(timeout: 15))
+        // The names of the feeds are in the list behind it too, so the sheet is known by its bar.
+        XCTAssert(periodicals.navigationBars["Sources"].waitForExistence(timeout: 15))
         picture("sources", dark: dark)
         periodicals.terminate()
 
@@ -425,6 +426,37 @@ final class ScreensTests: XCTestCase {
         return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > 12
     }
 
+    func testASearchIsThereToComeBackTo() {
+        let app = open(["-place", "search", "-search", "agents"])
+        let found = app.cells.firstMatch
+        XCTAssert(found.waitForExistence(timeout: 60))
+        found.tap()
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        // While the article slides in, the first button of a bar can still be one of the search's.
+        sleep(2)
+        app.navigationBars.buttons.firstMatch.tap()
+        let field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 10) {
+            // The system may have folded the field into its tab meanwhile, which opens it again.
+            app.tabBars.buttons["Search"].firstMatch.tap()
+        }
+        XCTAssert(field.waitForExistence(timeout: 15), "the search did not come back")
+        // The field keeps what was typed, and shows its button to clear it only now and then.
+        let clear = app.buttons["Clear text"].firstMatch
+        if clear.waitForExistence(timeout: 5) {
+            clear.tap()
+        } else if field.value as? String == "agents" {
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        }
+        XCTAssert(
+            app.staticTexts["Recent searches"].waitForExistence(timeout: 15),
+            "no searches under “\(field.value ?? "")”")
+        picture("search-recent", dark: false)
+        app.buttons["agents"].firstMatch.tap()
+        XCTAssert(text(app, "Your note").waitForExistence(timeout: 15))
+    }
+
     func testACardIsDiscussedAndTheAnswerKept() {
         let app = open(["-place", "librarian"])
         XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
@@ -475,7 +507,7 @@ final class ScreensTests: XCTestCase {
 
     func testAPageIsFoundByItsName() {
         let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
-        let field = app.textFields["Find a page by its name"]
+        let field = app.textFields["Find a page"]
         XCTAssert(field.waitForExistence(timeout: 60))
         // The switch stands where it stands on the Librarian's other places.
         let place = app.segmentedControls.firstMatch.frame.minY
@@ -550,6 +582,51 @@ final class ScreensTests: XCTestCase {
         note.tap()
         XCTAssert(app.buttons["Remove highlight"].waitForExistence(timeout: 15))
         picture("highlight", dark: false)
+    }
+
+    func testAPictureIsLookedAtAndCapturedAndWordsAreFound() {
+        let app = open(["-item", "e1"])
+        let plate = app.webViews.images["Three paths that meet at a round square"]
+        XCTAssert(plate.waitForExistence(timeout: 60))
+        sleep(2)
+        plate.tap()
+        XCTAssert(app.buttons["Capture"].waitForExistence(timeout: 15), "the picture did not open")
+        let large = app.scrollViews.images["Three paths that meet at a round square"]
+        XCTAssert(large.waitForExistence(timeout: 15), "the picture is not there")
+        sleep(1)
+        picture("picture", dark: false)
+        let width = large.frame.width
+        large.doubleTap()
+        sleep(1)
+        XCTAssertGreaterThan(large.frame.width, width * 1.5, "it was not enlarged")
+        app.buttons["Capture"].tap()
+        XCTAssert(text(app, "Captured. It is in Details.").waitForExistence(timeout: 15))
+
+        app.buttons["More"].tap()
+        app.buttons["Find in the text"].tap()
+        XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 15), "no bar to find with")
+        app.searchFields.firstMatch.typeText("pattern")
+        sleep(2)
+        picture("find", dark: false)
+    }
+
+    func testTheIconsMenuOpensWhereItSays() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for (words, sign) in [
+            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose a PDF"),
+        ] {
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            let icon = home.icons["Ink & Wit staging"].firstMatch
+            for _ in 0..<3 where !icon.isHittable { home.swipeLeft() }
+            icon.press(forDuration: 1.5)
+            let way = home.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”")
+            way.tap()
+            XCTAssert(text(app, sign).waitForExistence(timeout: 30), "“\(words)” led elsewhere")
+        }
     }
 
     func testARegionOfAPageIsCaptured() {

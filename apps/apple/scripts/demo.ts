@@ -1,4 +1,5 @@
 /** The demo library: what the API answers to the app's reads, from the web screens' fixtures. */
+import { crc32, deflateSync } from "node:zlib";
 import { contentText } from "@library/reader";
 import type {
   Block,
@@ -25,6 +26,58 @@ import type {
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
 import * as F from "../../web/screens/fixtures";
+
+/** A picture of the demo's book, kept with the item as the API keeps one. */
+const PLATE = "/items/e1/assets/plate.png";
+const BOOK: Block[] = [
+  {
+    type: "paragraph",
+    content: [
+      {
+        text: "Each pattern describes a problem that comes back again and again, and then the heart of its solution, so that you can use it a million times without doing it the same way twice.",
+      },
+    ],
+  },
+  {
+    type: "image",
+    src: PLATE,
+    alt: "Three paths that meet at a round square",
+    caption: [{ text: "Paths and goals: people walk to what they can see." }],
+  },
+  ...F.ARTICLE.slice(0, 2),
+];
+
+/** A plate in three flat colours, as a PNG: lines and a round square. */
+function makePicture(width = 1200, height = 900): Buffer {
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [dx, dy] = [x - 600, y - 450];
+      const isSquare = Math.hypot(dx, dy) < 170;
+      const isPath = Math.abs(dy) < 26 || (dy < 0 && Math.abs(dx) < 26) || Math.abs(dx - dy) < 36;
+      const colour = isSquare ? [255, 72, 176] : isPath ? [29, 29, 31] : [242, 242, 244];
+      rows.set(colour, y * (width * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const part = (name: string, data: Buffer) => {
+    const named = Buffer.concat([Buffer.from(name), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(named));
+    return Buffer.concat([size, named, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  // Eight bits a colour, and three colours.
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    part("IHDR", head),
+    part("IDAT", deflateSync(rows)),
+    part("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 /** A recording, which the web's fixtures have only within a text. `DemoTransport` makes its file. */
 const RECORDING: Item = {
@@ -190,7 +243,10 @@ const collections = Object.fromEntries(
 export const DEMO = {
   now: F.NOW,
   /** What is no JSON, in Base64. */
-  files: { "/items/p1/file": Buffer.from(pdf).toString("base64") },
+  files: {
+    "/items/p1/file": Buffer.from(pdf).toString("base64"),
+    [PLATE]: makePicture().toString("base64"),
+  },
   answers: {
     "/me": { id: "demo", name: "Ada", admin: false },
     // The whole library in one page.
@@ -221,6 +277,7 @@ export const DEMO = {
     "/search": { results: F.SEARCH, meaning: true },
     "/items/*/content": content("demo", F.ARTICLE),
     "/items/p1/content": content("p1", PAPER),
+    "/items/e1/content": content("e1", BOOK),
     "/items/p1/layout": layout,
     "/items/rec1/content": content("rec1", TRANSCRIPT),
     "/items/v1/media": media("v1", { kind: "youtube", videoId: "aqz-KE-bpKQ" }),

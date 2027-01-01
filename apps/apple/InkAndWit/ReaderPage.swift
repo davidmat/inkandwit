@@ -131,6 +131,7 @@ final class ReaderPage: NSObject {
         view.accessibilityIdentifier = "reader"
         // A text shorter than the screen is pulled too.
         view.scrollView.alwaysBounceVertical = true
+        view.isFindInteractionEnabled = true
         view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(dragged))
         #if DEBUG
             view.isInspectable = true
@@ -140,6 +141,7 @@ final class ReaderPage: NSObject {
     /// Lets go of the screen it was on, which holds it: a reader that was left goes away.
     func quiet() {
         swipesBack(true)
+        view.findInteraction?.dismissFindNavigator()
         onHighlight = { _ in }
         onTitle = { _ in }
         onLink = { _ in }
@@ -216,6 +218,9 @@ final class ReaderPage: NSObject {
     }
 
     func reveal(_ highlight: String) { call("inkAndWit.reveal(id)", ["id": highlight]) }
+
+    /// Finds words in the text, with the system's own bar for it.
+    func find() { view.findInteraction?.presentFindNavigator(showingReplace: false) }
 
     /// Pauses what plays in the text.
     func pause() { call("inkAndWit.pause()", [:]) }
@@ -350,6 +355,56 @@ final class ReaderPage: NSObject {
 
     fileprivate func stop(_ task: any WKURLSchemeTask) {
         loading.removeValue(forKey: ObjectIdentifier(task))?.cancel()
+    }
+
+    /// Asks a site for a picture as the page does: without cookies, and without saying where it stands.
+    private static let sites: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 30
+        return URLSession(configuration: configuration)
+    }()
+
+    /// The most one picture may weigh: what a site sends is not taken into memory without an end.
+    nonisolated private static let mostBytes = 25_000_000
+
+    /// What a site answers with, whole or not at all. What kind of picture it is, is told by its bytes
+    /// and not by what the site calls it, as the page does.
+    @concurrent nonisolated private static func fetched(
+        _ address: URL, from session: URLSession
+    ) async -> Data? {
+        guard let (bytes, response) = try? await session.bytes(from: address),
+            let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
+            response.expectedContentLength <= Int64(mostBytes)
+        else { return nil }
+        var data = Data()
+        data.reserveCapacity(max(0, Int(response.expectedContentLength)))
+        do {
+            for try await byte in bytes {
+                guard data.count < mostBytes else { return nil }
+                data.append(byte)
+            }
+        } catch { return nil }
+        return data
+    }
+
+    /// A picture of the text, by the address the text has for it, to be shown by itself.
+    func picture(at src: String) async -> UIImage? {
+        guard let url = URL(string: src, relativeTo: Self.home)?.absoluteURL else { return nil }
+        let data: Data?
+        switch url.scheme {
+        case Self.scheme: data = await file(at: url)?.0
+        case "data": data = try? Data(contentsOf: url)
+        case "https", "http":
+            // The page asks for every picture over HTTPS too.
+            var safe = URLComponents(url: url, resolvingAgainstBaseURL: true)
+            safe?.scheme = "https"
+            guard let address = safe?.url else { return nil }
+            data = await Self.fetched(address, from: Self.sites)
+        default: data = nil
+        }
+        guard let data else { return nil }
+        return await UIImage.looked(at: data)
     }
 
     private func file(at url: URL) async -> (Data, String)? {

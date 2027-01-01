@@ -12,7 +12,7 @@ struct FailureView: View {
                 failure.isOffline ? "No connection" : "Not loaded",
                 systemImage: failure.isOffline ? "wifi.slash" : "exclamationmark.triangle")
         } description: {
-            Text(failure.words)
+            Text(failure.words).foregroundStyle(Ink.inkMuted)
         } actions: {
             Button("Try again") { Task { await retry() } }.buttonStyle(FilledButton())
         }
@@ -26,11 +26,20 @@ struct NothingHere: View {
     let words: String
 
     var body: some View {
-        ContentUnavailableView(title, systemImage: symbol, description: Text(words))
+        // The system's own grey for these words is too pale on paper to read easily.
+        ContentUnavailableView(
+            title, systemImage: symbol, description: Text(words).foregroundStyle(Ink.inkMuted))
     }
 }
 
 extension View {
+    /// In the middle of its page, and scrolled where large text makes it longer than that.
+    func scrolledIfLong() -> some View {
+        ScrollView { self }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+    }
+
     /// The switch between the views of a list or a place, right under the bar. The edge is hard, so
     /// no row is read through it (decision 1125).
     func switchBar<Switch: View>(@ViewBuilder _ picker: () -> Switch) -> some View {
@@ -42,6 +51,37 @@ extension View {
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
     }
+}
+
+/// Things beside each other in a row, and under each other for a member whose text is so large that
+/// they would leave no room for the words (decision 1133).
+struct Beside<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var alignment: VerticalAlignment = .center
+    var spacing: CGFloat?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        layout { content }
+    }
+}
+
+/// So many lines and no more, except in very large text, where that would be a word or two.
+private struct Lines: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+    let count: Int
+
+    func body(content: Content) -> some View {
+        content.lineLimit(size.isAccessibilitySize ? nil : count)
+    }
+}
+
+extension View {
+    func lines(_ count: Int) -> some View { modifier(Lines(count: count)) }
 }
 
 /// What the app says after something was done, over every page, for a few seconds.

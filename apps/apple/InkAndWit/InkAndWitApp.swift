@@ -114,16 +114,31 @@ struct Tabs: View {
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
         }
-        .onChange(of: Doorbell.shared.path, initial: true) { _, path in
-            guard path != nil else { return }
-            Doorbell.shared.path = nil
-            app.isAdding = false
-            app.showsAccount = false
-            librarian.place = .bulletin
-            place = .librarian
+        .onChange(of: Doorbell.shared.way, initial: true) { _, way in
+            guard let way else { return }
+            Doorbell.shared.way = nil
+            go(way)
         }
         // Signed out: nobody is there to read the answers any more.
         .onDisappear { librarian.chat.leave() }
+    }
+
+    private func go(_ way: WayIn) {
+        let isCovered = app.showsAccount
+        app.showsAccount = false
+        if way != .add { app.isAdding = false }
+        switch way {
+        case .add:
+            // One sheet comes only when the other is gone.
+            Task {
+                if isCovered { try? await Task.sleep(for: .seconds(0.6)) }
+                app.isAdding = true
+            }
+        case .search: place = .search
+        case .bulletin, .ask:
+            librarian.place = way == .ask ? .chat : .bulletin
+            place = .librarian
+        }
     }
 
     /// The tests and the pictures open the app at a place.

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Chat: the one conversation with the Librarian. An answer appears as it is written, and is kept,
 /// so it is there whole when the app is opened again.
@@ -10,6 +11,9 @@ struct ChatView: View {
 
     private var chat: ChatModel { librarian.chat }
 
+    /// A question asked after it, or an answer still being written, takes nothing away from it.
+    private var lastAnswer: String? { chat.messages?.last(where: \.isSourced)?.id }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
@@ -19,7 +23,7 @@ struct ChatView: View {
                         .foregroundStyle(Ink.inkMuted)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
-                    ForEach(day) { MessageView(message: $0) }
+                    ForEach(day) { MessageView(message: $0, isLast: $0.id == lastAnswer) }
                 }
             }
             .padding(.horizontal, Theme.margin)
@@ -83,7 +87,7 @@ struct ChatView: View {
             }
             if let subject = chat.subject {
                 HStack(spacing: 8) {
-                    Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+                    Text("About the card: “\(subject.body)”").font(.meta).lines(2)
                         .foregroundStyle(Ink.inkMuted)
                     Spacer(minLength: 0)
                     Button("Not about this card", systemImage: "xmark") { chat.subject = nil }
@@ -136,6 +140,9 @@ private func dayWords(_ time: Double) -> String {
 
 private struct MessageView: View {
     let message: ChatMessage
+    /// The newest answer with sources. What can be done with an answer stands under it; an older one
+    /// has it in its menu, so that a long talk is not full of the same words (decision 1134).
+    let isLast: Bool
 
     @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
@@ -166,7 +173,7 @@ private struct MessageView: View {
 
     @ViewBuilder private var subject: some View {
         if let subject = message.subject {
-            Text("About the card: “\(subject.body)”").font(.meta).lineLimit(2)
+            Text("About the card: “\(subject.body)”").font(.meta).lines(2)
         }
     }
 
@@ -177,6 +184,8 @@ private struct MessageView: View {
             HStack(spacing: 6) {
                 Text(author).foregroundStyle(Ink.ink)
                 Text(time).foregroundStyle(Ink.inkMuted)
+                Spacer(minLength: 8)
+                if message.status == .done, !message.body.isEmpty { others }
             }
             .font(.meta)
             if isWriting { steps }
@@ -194,19 +203,16 @@ private struct MessageView: View {
                 Text("The rest of this answer comes when you are online.").font(.meta)
                     .foregroundStyle(Ink.inkMuted)
             }
-            ForEach(sources) { source in
-                NavigationLink(value: source.place) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(source.title).foregroundStyle(Ink.link).lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        if source.highlights > 0 {
-                            Text(
-                                "\(source.highlights) \(source.highlights == 1 ? "highlight" : "highlights")"
-                            )
-                            .font(.meta).foregroundStyle(Ink.inkMuted)
+            if !sources.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sources) { source in
+                        NavigationLink(value: source.place) {
+                            SourceLabel(
+                                title: source.title, kind: source.isPage ? "Page" : "Item",
+                                symbol: source.isPage ? "book.closed" : "doc.text",
+                                note: source.note)
                         }
                     }
-                    .frame(minHeight: 44)
                 }
             }
             if let outside = message.outside {
@@ -222,6 +228,28 @@ private struct MessageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var others: some View {
+        Menu {
+            Button("Copy", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = ChatText.plain(message.body)
+            }
+            if message.canBeKept { Button("Save as a page", systemImage: "book.closed", action: keep) }
+        } label: {
+            MoreSign()
+        }
+        .tint(.secondary)
+        .inSmallLine()
+        .disabled(isSaving)
+    }
+
+    private func keep() {
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do { try await librarian.chat.save(message) } catch { app.say(error) }
+        }
+    }
+
     private var steps: some View {
         ForEach(Array(message.steps.enumerated()), id: \.offset) { _, step in
             Text(step).font(.meta).foregroundStyle(Ink.inkMuted)
@@ -233,16 +261,10 @@ private struct MessageView: View {
         if let page = message.pageId {
             NavigationLink("Open its page", value: LibraryPlace.page(page))
                 .buttonStyle(QuietButton())
-        } else if message.author == .librarian, message.status == .done, !message.citations.isEmpty {
-            Button(isSaving ? "Saving…" : "Save as a page") {
-                isSaving = true
-                Task {
-                    defer { isSaving = false }
-                    do { try await librarian.chat.save(message) } catch { app.say(error) }
-                }
-            }
-            .buttonStyle(QuietButton())
-            .disabled(isSaving)
+        } else if message.canBeKept, isLast || isSaving {
+            Button(isSaving ? "Saving…" : "Save as a page", action: keep)
+                .buttonStyle(QuietButton())
+                .disabled(isSaving)
         }
     }
 
@@ -261,12 +283,26 @@ private struct MessageView: View {
     private var sources: [ChatSource] { ChatSource.of(message.citations) }
 }
 
+extension ChatMessage {
+    /// An answer with sources can be kept as a page of the Encyclopedia, once.
+    fileprivate var canBeKept: Bool { pageId == nil && isSourced }
+
+    fileprivate var isSourced: Bool {
+        author == .librarian && status == .done && !citations.isEmpty
+    }
+}
+
 /// What an answer rests on, once for each item or page, however many of its highlights it cites.
 struct ChatSource: Identifiable, Equatable {
     var place: LibraryPlace
     var title: String
     var highlights: Int
     var id: LibraryPlace { place }
+
+    var isPage: Bool { if case .page = place { true } else { false } }
+    var note: String? {
+        highlights == 0 ? nil : "\(highlights) \(highlights == 1 ? "highlight" : "highlights")"
+    }
 
     static func of(_ citations: [Citation]) -> [ChatSource] {
         citations.reduce(into: []) { found, citation in

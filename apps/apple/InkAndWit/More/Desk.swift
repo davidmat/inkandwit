@@ -109,7 +109,7 @@ private struct DeskPage: View {
                             NavigationLink(value: MorePlace.draft(draft.id)) {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(draft.title).font(.rowTitle).foregroundStyle(Ink.ink)
-                                        .lineLimit(3)
+                                        .lines(3)
                                     Text(line(draft)).font(.meta).foregroundStyle(Ink.inkMuted)
                                 }
                                 .accessibilityElement(children: .combine)
@@ -119,8 +119,6 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
-            // The arrows of the folds, which take their colour from the list and not from their row.
-            .tint(Ink.inkMuted.color)
             .onPaper()
             .refreshable { await model.load() }
         }

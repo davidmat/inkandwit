@@ -153,7 +153,7 @@ struct PeriodicalsScreen: View {
         } label: {
             LabeledContent("Sources") {
                 HStack(spacing: 6) {
-                    Text(model.name).lineLimit(1)
+                    Text(model.name).lines(1)
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                 }
                 .foregroundStyle(Ink.link)
@@ -221,7 +221,7 @@ struct PeriodicalsScreen: View {
                 ContentUnavailableView {
                     Label(emptyTitle, systemImage: "newspaper")
                 } description: {
-                    Text(emptyWords)
+                    Text(emptyWords).foregroundStyle(Ink.inkMuted)
                 } actions: {
                     if model.sources.isEmpty {
                         Button("Subscribe") { showsSources = true }.buttonStyle(FilledButton())
@@ -314,13 +314,13 @@ struct EntryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 // As on the web: pink says there is something new, and what was read steps back.
                 if !entry.isRead {
                     Circle().fill(Ink.pink).frame(width: 9, height: 9)
                         .accessibilityElement().accessibilityLabel("Unread")
                 }
-                Text(entry.meta(source: source)).lineLimit(1)
+                Text(entry.meta(source: source)).lines(1)
                 if entry.isSaved { Text("Saved").foregroundStyle(Ink.success) }
             }
             .font(.meta)
@@ -328,9 +328,9 @@ struct EntryRow: View {
             Text(entry.name)
                 .font(.rowTitle)
                 .foregroundStyle(entry.isRead ? Ink.inkMuted : Ink.ink)
-                .lineLimit(3)
+                .lines(3)
             if let summary = entry.summary {
-                Text(summary).font(.meta).foregroundStyle(Ink.inkMuted).lineLimit(2)
+                Text(summary).font(.meta).foregroundStyle(Ink.inkMuted).lines(2)
             }
         }
         .accessibilityElement(children: .combine)

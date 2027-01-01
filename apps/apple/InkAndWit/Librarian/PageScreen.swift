@@ -23,6 +23,8 @@ private struct PageReader: View {
     @State private var model: PageModel
     @State private var page: ReaderPage
     @State private var sheet: Sheet?
+    /// The figure that was pressed.
+    @State private var picture: PressedPicture?
     /// What a sheet leads to, once it is out of the way.
     @State private var led: LibraryPlace?
 
@@ -44,6 +46,7 @@ private struct PageReader: View {
                 NavigationStack { content(of: sheet) }
                     .partSheet()
             }
+            .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
             .task(id: phase) {
                 guard phase == .active else { return }
                 listen()
@@ -102,6 +105,7 @@ private struct PageReader: View {
                 .barSign()
                 .disabled(model.page == nil)
             Menu("More", systemImage: "ellipsis") {
+                if model.page != nil { FindButton(page: page) }
                 Button("Open on the web", systemImage: "safari") {
                     openURL(
                         AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
@@ -134,6 +138,7 @@ private struct PageReader: View {
         page.onTitle = { isTitleAway = $0 }
         page.onLink = { openURL($0, prefersInApp: true) }
         page.onCite = { sheet = .source($0) }
+        page.on.image = { picture = PressedPicture(src: $0, alt: $1) }
         page.view.onComment = {
             Task {
                 // A word that comes twice names no passage: the comment is then on the whole page.
@@ -251,8 +256,6 @@ private struct PageDetails: View {
                 }
             }
         }
-        // The arrows of the folds.
-        .tint(Ink.inkMuted.color)
         .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) }.partSheet() }
         .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) }.partSheet() }
     }
@@ -311,7 +314,7 @@ private struct PageDetails: View {
                         ForEach(group.passages) { source in
                             Lead(place: source.citation?.place(in: app.library.kept), go: go) {
                                 Text("\(source.number). \(source.citation?.said ?? "A captured picture")")
-                                    .font(.quote).lineLimit(4)
+                                    .font(.quote).lines(4)
                             }
                         }
                     }
@@ -506,7 +509,7 @@ private struct CommentThread: View {
     }
 
     private func move(_ move: CommentMove) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        Beside(alignment: .firstTextBaseline) {
             Lead(place: move.shelf == nil ? nil : .item(move.itemId), go: go) {
                 Text("\(move.undone ? "Undone: " : "")\(words(move.action)): \(move.title)")
                     .foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)

@@ -53,6 +53,13 @@ beforeAll(async () => {
       return route.abort();
     }
     const name = url.pathname.slice(1);
+    // The one that is pressed: a figure whose picture does not come is taken out of the page.
+    if (name === "highlights/shown/media") {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>',
+      });
+    }
     // The app answers these from the API; here there is none.
     if (name.endsWith("/media")) return route.abort();
     // A page of a PDF, which the system draws: here a red one.
@@ -318,6 +325,26 @@ it("hands a video of YouTube, a line of a transcript and a picture to Swift", as
     await page.evaluate((src) => (window as unknown as Bridge).inkAndWit.play("h", 30, src), src),
   ).toBe(true);
   expect(await said()).toContainEqual({ type: "video", src, id: "aqz-KE-bpKQ", at: 30 });
+});
+
+it("hands a picture of an entry and a figure of an Encyclopedia page to Swift", async () => {
+  const src = "https://app.test/index.html?figure.png";
+  await draw({ entry: "https://a.test/", blocks: [{ type: "image", src, alt: "A chart" }] });
+  await page.locator(".reader-image img").dispatchEvent("click");
+  expect(await said()).toContainEqual({ type: "image", src, alt: "A chart" });
+
+  const source = { type: "highlight", id: "shown", itemId: "a1", title: "A", quote: null };
+  const capture = { kind: "image", description: "Two curves", hasMedia: true, at: null };
+  await draw({
+    blocks: [],
+    page: { body: "[figure:shown]", citations: [{ ...source, capture } as never] },
+  });
+  await page.locator("#text figure img").dispatchEvent("click");
+  expect(await said()).toContainEqual({
+    type: "image",
+    src: "/highlights/shown/media",
+    alt: "Two curves",
+  });
 });
 
 it("follows the phone's text size, a step of the member's and a typeface", async () => {

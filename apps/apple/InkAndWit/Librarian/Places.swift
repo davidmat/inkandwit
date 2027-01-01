@@ -73,6 +73,17 @@ extension CardRef {
         default: ""
         }
     }
+
+    var symbol: String {
+        switch type {
+        case "item": "doc.text"
+        case "page": "book.closed"
+        case "topic": "tag"
+        case "collection": "square.stack"
+        case "entry": "newspaper"
+        default: "link"
+        }
+    }
 }
 
 /// A kind of page as a word, where the catalogue's name for it is not at hand.
