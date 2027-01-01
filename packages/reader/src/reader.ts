@@ -27,6 +27,7 @@ import { type RenderOptions, renderBlocks } from "./render";
 import { reachWideTables } from "./tables";
 import { contentText, describe, type Position, type Selector } from "./text";
 import { drawTranscriptState, TRANSCRIPT_STATE } from "./transcripts";
+import { followPlaces } from "./within";
 
 export interface ShownHighlight {
   id: string;
@@ -69,6 +70,11 @@ export interface ReaderOptions extends RenderOptions {
    * the room under each player (decision 1056).
    */
   onRecordings?: (recordings: LongRecording[]) => void;
+  /**
+   * Called when a link inside the text moved the reader to another place in it, with the way back;
+   * with null when none is to be offered, as at a note with its own "↩" (decision 1678).
+   */
+  onMoved?: (back: (() => void) | null) => void;
 }
 
 const TRANSCRIPT = ".reader-transcript";
@@ -164,6 +170,7 @@ export class ReaderView {
       onePlaysAtATime(root.ownerDocument),
       drawDiagrams(root),
       reachWideTables(root),
+      followPlaces(root, options.onMoved),
       this.paintLater(),
     ];
     if (onCaptureMoment || onMediaTime)

@@ -189,6 +189,16 @@ export const readerScreens: Screen[] = [
     },
   },
   {
+    // A note that was gone to from its number, with its own way back (decision 1678).
+    name: "reader-note",
+    path: "/items/e1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("link", { name: "1", exact: true }).click();
+      await page.locator(".reader-arrived").waitFor();
+    },
+  },
+  {
     // The end of a text: that it was reached, and the next one of the list it was opened from.
     name: "reader-end",
     path: "/items/a3",

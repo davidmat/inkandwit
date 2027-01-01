@@ -54,7 +54,7 @@ import { useReaderKeys } from "./reader-keys";
 import { leftAt, POSITION_SAVE_MS, usePlayedPlace, useReadingPlace } from "./reading-place";
 import { useSelectionToHighlight } from "./selection";
 import { useShownMarks } from "./shown-marks";
-import { hideRepeatedTitle, offerLinks } from "./text-body";
+import { hideRepeatedTitle, offerLinks, offerWayBack } from "./text-body";
 import { usePageTitle } from "./title";
 import { useTranscripts } from "./transcripts";
 import { useMedia } from "./use-media";
@@ -336,6 +336,7 @@ export function ItemPage({
         placeOf: (src) => places.current.find((place) => place.src === src)?.at,
         onMediaTime,
         onRecordings: setRecordings,
+        onMoved: offerWayBack,
       });
       hideRepeatedTitle(root, title);
       take(view, passage ? null : restoreOffset);

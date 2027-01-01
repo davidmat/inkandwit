@@ -69,6 +69,22 @@
   max-width: 100%;
 }
 
+/* A link to another place in the same text, and the place it led to (decision 1678). */
+.reader a[data-leads] {
+  color: var(--reader-accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.reader .reader-arrived {
+  background: var(--reader-code-bg);
+  box-shadow: 0 0 0 0.25rem var(--reader-code-bg);
+}
+
+.reader .reader-arrived:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .reader figcaption {
   color: var(--reader-muted);
   font-size: 0.875rem;

@@ -97,9 +97,34 @@ export const BOOK: Block[] = [
       cells: row.map((text) => ({ header: at === 0, content: [{ text }] })),
     })),
   },
-  p(
-    "Give each room daylight from two sides and the shadows soften. It costs a more wrinkled outline and a few more corners, and it is worth both.",
-  ),
+  {
+    type: "paragraph",
+    content: [
+      {
+        text: "Give each room daylight from two sides and the shadows soften. It costs a more wrinkled outline and a few more corners, and it is worth both.",
+      },
+      { text: "1", marks: ["sup"], id: "ref-1", to: "note-1" },
+    ],
+  },
+  { type: "heading", level: 2, content: [{ text: "Notes" }] },
+  {
+    type: "list",
+    ordered: true,
+    items: [
+      [
+        {
+          type: "paragraph",
+          content: [
+            {
+              text: "The idea is older than its name: see the long houses of the coast. ",
+              id: "note-1",
+            },
+            { text: "↩", to: "ref-1" },
+          ],
+        },
+      ],
+    ],
+  },
 ];
 
 export const MIXED: Block[] = [

@@ -3,6 +3,8 @@
  * The reader in the built app, under its own content policy (#894 to #898): PDFs whose pictures and
  * characters need PDF.js's own files, and what a text asks for when it holds no code or formula.
  */
+import { contentText } from "@library/reader";
+import type { Block } from "@library/schema";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { helveticaWidth } from "../../../packages/extractor/test/make-pdf.ts";
@@ -275,6 +277,106 @@ describe("what a text asks for", () => {
     await context.setOffline(true);
     await kept.reload();
     await painted();
+    await context.close();
+  });
+
+  it("opens a kept place at the same line before and after the pictures above it load (#1103)", async () => {
+    const pictures = [1, 2, 3].map((n) => ({
+      type: "image",
+      src: `https://slow.example/${n}.svg`,
+      alt: "",
+      width: 1200,
+      height: 800,
+    }));
+    const lines = Array.from({ length: 60 }, (_, n) => words(`Line ${n} of the text.`));
+    const blocks = [words("First."), ...pictures, words("The kept line."), ...lines];
+    app.answer = withBlocks(blocks);
+    const context = await app.browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    let load = () => {};
+    const held = new Promise<void>((done) => {
+      load = done;
+    });
+    await page.route("https://slow.example/**", async (route) => {
+      await held;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800"/></svg>',
+      });
+    });
+    await page.route(
+      (url) => url.pathname.endsWith("/items/a2"),
+      async (route) => {
+        if (route.request().resourceType() === "document") return route.fallback();
+        const response = await route.fetch();
+        const item = await response.json();
+        // "First." and a separator; the pictures hold no text.
+        item.readingOffset = contentText(blocks as Block[]).indexOf("The kept line.");
+        await route.fulfill({ response, json: item });
+      },
+    );
+    await page.goto(`${app.origin}/items/a2`);
+    const line = page.getByText("The kept line.");
+    await line.waitFor();
+    const stands = () =>
+      line.evaluate((element) => ({
+        inWindow: Math.round(element.getBoundingClientRect().top),
+        inPage: Math.round(element.getBoundingClientRect().top + window.scrollY),
+      }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    const before = await stands();
+    load();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLImageElement>(".reader img")].every(
+        (img) => img.complete && img.naturalWidth > 0,
+      ),
+    );
+    expect(await stands()).toEqual(before);
+    await context.close();
+  });
+
+  it("moves to a note and back inside the text, with the address as it was (#1102)", async () => {
+    app.answer = withBlocks([
+      {
+        type: "paragraph",
+        content: [
+          { text: "the end", to: "end" },
+          { text: ", or a claim" },
+          { text: "1", id: "ref", to: "note" },
+        ],
+      },
+      ...Array.from({ length: 60 }, (_, n) => words(`Line ${n} of the text.`)),
+      { type: "heading", level: 2, content: [{ text: "Last words", id: "end" }] },
+      {
+        type: "paragraph",
+        content: [
+          { text: "The note. ", id: "note" },
+          { text: "↩", to: "ref" },
+        ],
+      },
+    ]);
+    const context = await app.browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.goto(`${app.origin}/items/a2`);
+    const note = page.getByText("The note.");
+    await note.waitFor();
+    const address = page.url();
+    const number = page.getByRole("link", { name: "1", exact: true });
+    const inSight = (at: typeof note) =>
+      at.evaluate((element) => {
+        const { top } = element.getBoundingClientRect();
+        return top >= 0 && top < window.innerHeight;
+      });
+    await number.click();
+    await expect.poll(() => inSight(note)).toBe(true);
+    await page.getByRole("link", { name: "↩" }).press("Enter");
+    await expect.poll(() => inSight(number)).toBe(true);
+    expect(await page.getByRole("button", { name: "Go back" }).count()).toBe(0);
+    await page.getByRole("link", { name: "the end" }).press("Enter");
+    await expect.poll(() => inSight(page.getByText("Last words"))).toBe(true);
+    await page.getByRole("button", { name: "Go back" }).click();
+    await expect.poll(() => inSight(number)).toBe(true);
+    expect(page.url()).toBe(address);
     await context.close();
   });
 });

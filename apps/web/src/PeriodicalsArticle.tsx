@@ -14,9 +14,9 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
-import { hideRepeatedTitle } from "./ItemPage";
 import { Failure, Loading, Menu } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
+import { hideRepeatedTitle, offerWayBack } from "./text-body";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -205,6 +205,7 @@ export function PeriodicalsArticle({
     const view = new ReaderView(
       element,
       withoutShown(content.blocks, content.enclosures, entry?.url ?? null),
+      { onMoved: offerWayBack },
     );
     hideRepeatedTitle(element, entry?.title ?? null);
     for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"))) {

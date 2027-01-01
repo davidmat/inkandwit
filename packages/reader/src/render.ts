@@ -11,6 +11,7 @@ import { paintCode, paintMath } from "./painters";
 import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
 import { blockText, contentText, inlinesText } from "./text";
 import { formatTime } from "./time";
+import { offerPlaces } from "./within";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -112,6 +113,7 @@ class Renderer {
         // A picture its page says nothing about is heard by its description (decision 1065).
         img.alt = block.alt.trim() ? block.alt : (block.description ?? "");
         img.loading = "lazy";
+        keepPlace(img, block);
         figure.appendChild(img);
         this.caption(block.caption, figure);
         return figure;
@@ -303,7 +305,11 @@ class Renderer {
       a.href = href;
       a.rel = "noopener noreferrer";
       outer = a;
+    } else if (part.to) {
+      outer = this.el("a");
+      outer.dataset.leads = part.to;
     } else outer = this.el("span");
+    if (part.id) outer.dataset.here = part.id;
     let inner = outer;
     for (const mark of part.marks ?? []) {
       const element = this.el(MARK_TAGS[mark] as "span");
@@ -323,6 +329,16 @@ class Renderer {
   }
 }
 
+/** A side shorter than this is a ratio written as a size (`16` by `9`), or an icon. */
+const LEAST_SIDE = 32;
+
+/** Gives a picture the size its page gave, so what is under it stays where it is as it loads. */
+function keepPlace(img: HTMLImageElement, { width, height }: { width?: number; height?: number }) {
+  if (!width || !height || width < LEAST_SIDE || height < LEAST_SIDE) return;
+  img.setAttribute("width", String(Math.round(width)));
+  img.setAttribute("height", String(Math.round(height)));
+}
+
 /** Renders blocks into a fragment of `doc`. Returns it with the length of its text model. */
 export function renderBlocks(
   doc: Document,
@@ -332,6 +348,7 @@ export function renderBlocks(
   const renderer = new Renderer(doc, options);
   const fragment = doc.createDocumentFragment();
   renderer.blocks(blocks, fragment);
+  offerPlaces(fragment);
   return { fragment, length: renderer.pos };
 }
 

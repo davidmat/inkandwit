@@ -1,4 +1,5 @@
 /** What the page does with the drawn text itself: its repeated title and its links. */
+import { closeNotice, notify } from "./notify";
 import type { LinkTarget } from "./ReaderPanels";
 
 /**
@@ -49,4 +50,16 @@ export function offerLinks(root: HTMLElement, offer: (target: LinkTarget) => voi
   return () => {
     root.removeEventListener("click", onLinkClick);
   };
+}
+
+let wayBack = 0;
+
+/** Offers the way back after a link inside the text moved the reader (decision 1678). */
+export function offerWayBack(back: (() => void) | null): void {
+  closeNotice(wayBack);
+  if (back)
+    wayBack = notify({
+      text: "Moved to another place in this text.",
+      action: { label: "Go back", run: async () => back() },
+    });
 }
