@@ -1160,13 +1160,18 @@ export class Library {
 
   /**
    * Records that the owner opened an item, which touches it. Opening an archived item the Librarian
-   * resurfaced returns it to Reading (decision 207).
+   * resurfaced returns it to Reading (decision 207). `made` is when it was opened: one sent late
+   * touches the item then, and not at all when it was touched since (decision 1106).
    */
-  async recordOpened(itemId: string): Promise<Item | null> {
+  async recordOpened(itemId: string, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
     const at = now();
-    const statements = [this.event("opened", itemId, at), ...this.touchStatements(itemId, at)];
+    const opened = made ?? at;
+    const statements = [
+      this.event("opened", itemId, opened),
+      ...this.touchStatements(itemId, opened),
+    ];
     if (item.resurfaced)
       statements.push(
         ...this.shelfStatements(itemId, "reading", "owner", at),
@@ -1183,7 +1188,7 @@ export class Library {
           touchedAt: at,
           updatedAt: at,
         }
-      : { ...item, touchedAt: at };
+      : { ...item, touchedAt: Math.max(item.touchedAt, opened) };
   }
 
   private event(kind: string, itemId: string, at: number, data?: unknown): D1PreparedStatement {

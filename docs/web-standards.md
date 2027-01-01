@@ -168,7 +168,7 @@ The manifest's `file_handlers` names PDF and EPUB. "Open with Library" on a file
 
 The rule exists (decisions 39 and 212): at most one push a day, off by default. This gives it something behind it.
 
-- Turning on the Membership setting on a device asks for the browser's permission and stores that device's push subscription. "This device" lists the devices that receive pushes, with "Send a test" and "Remove".
+- Turning on the Membership setting on a device asks for the browser's permission and stores that device's push subscription. "This device" lists the devices that receive pushes, with "Send a test" and "Remove". An account keeps 20 at most, browsers and phones together (decision 1492): one more is refused with that sentence, and a device already kept is still brought up to date.
 - A push is sent when a user has the setting on, a card newer than the last push, 24 hours since that push, and it is not between 22:00 and 08:00 in the device's time zone. It is a new step of the cron trigger (`push` in `JOB_NAMES`), so it appears under Background jobs with "Run now".
 - The notification is the newest card's title, "and 2 more" when there are more, and opens the Bulletin.
 - The payload is in the Declarative Web Push form, so Safari shows it with no code running, and the service worker shows the same in Chrome and Firefox.

@@ -105,7 +105,7 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Going on to an assistant, the extension, the test bench or the portal with the app's session, and signing out | 60 calls a minute | the caller's connection |
-| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail (decision 1086) | 240 calls a minute, all together | the member |
+| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail, a device for notifications (decision 1086) | 240 calls a minute, all together | the member |
 | A connected assistant's calls | 240 a minute, all of a member's assistants together | the member |
 | Asking for a link back into an account, or for one to sign up with, together | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |

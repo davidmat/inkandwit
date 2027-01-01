@@ -123,6 +123,8 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 
 Every route of the API is in one of the lists of `held.test.ts`: an open door is limited by the caller's address, what costs money or work by the member, and what is left is named as free. A new route fails there until it has its place. The numbers are in [Accounts](accounts.md#limits-on-calls). What the models cost in a month is held by [fair use](accounts.md#fair-use).
 
+A request's body has a size it may be, by its route (`apps/api/src/body-size.ts`, decision 1491): 16 KB at a door anybody can knock at, 1 MB at every other route, and more where a route takes a page (40 MB), a picture (12 MB), a file (95 MB, streamed to storage) or a list of subscriptions (2 MB). A larger one is answered 413, by the length it says before it is read, or by counting one that says none; behind a session it is counted only once the session was checked. `body-size.test.ts` tries every route of the contract.
+
 Two open doors have no limit of the app's own. The token address of the OAuth server takes secrets that cannot be guessed, and is called from the few addresses of an assistant's maker for all of its users, so a limit by address would shut members out. A made feed is served from what was kept, whoever asks. Cloudflare's protection against floods stands before every address.
 
 ## Headers

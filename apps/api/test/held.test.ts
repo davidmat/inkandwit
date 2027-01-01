@@ -6,9 +6,13 @@
  */
 import { CONTRACT } from "@library/schema/contract";
 import { describe, expect, it } from "vitest";
+import { useLinkWeb } from "../src/link-check";
 import { COSTLY, type Limit } from "../src/rate-limits";
 import { newId } from "../src/util";
-import { call, createUser, testEnv } from "./helpers";
+import { BODIES, QUERIES } from "./bodies";
+import { call, createUser, passkeyChecked, queued, settleBackground, testEnv } from "./helpers";
+import { seed } from "./isolation-seed";
+import { pathFor } from "./owned";
 
 /** Doors that need no session, each counted by the caller's address. */
 const OPEN: Record<string, Limit> = {
@@ -43,14 +47,13 @@ const OPEN_AND_FREE = ["health", "openApi"];
 /** Refused by a redirect to a page that says so, not with 429 (tested in `rate-limits.test.ts`). */
 const REDIRECTED = ["requestInvite", "googleCallback"];
 
-/** Held inside the route, by a limit `rate-limits.test.ts` tries at each of these doors. */
+/** Held inside the route, by a limit asked once the route knows what it is given. */
 const HELD_ELSEWHERE: Record<string, Limit> = {
   save: "SAVE_LIMIT",
   upload: "SAVE_LIMIT",
   saveEntry: "SAVE_LIMIT",
   acceptAcquisition: "SAVE_LIMIT",
   webmcpSave: "SAVE_LIMIT",
-  requestTranscript: "SAVE_LIMIT",
   checkLinks: "CHECK_LIMIT",
   discoverSources: "CHECK_LIMIT",
   makeSource: "CHECK_LIMIT",
@@ -75,7 +78,7 @@ const FREE = new Set(
   newPasskeyOptions addPasskey removePasskey removeGoogle extensionConnections disconnectExtension
   myInvites withdrawInvite dataRequests membershipCard interests correctInterest memories addMemory
   updateMemory deleteMemory pitches getPitch dismissPitch drafts createDraft getDraft updateDraft
-  deleteDraft publishDraft unpublishDraft pushKey pushDevices addPushDevice addPushApp removePushDevice`
+  deleteDraft publishDraft unpublishDraft pushKey pushDevices removePushDevice`
     .split(/\s+/)
     .filter(Boolean),
 );
@@ -142,6 +145,82 @@ describe("a limit on every door", () => {
       await useUp(limit, address);
       expect((await knock()).status, op.id).toBe(429);
     }
+  });
+
+  it("refuses a member past the limit at each door that holds itself, with something to do there", async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
+    try {
+      const member = await createUser("Knocks inside");
+      await passkeyChecked(member.id);
+      const library = await seed(member);
+      await settleBackground();
+      queued.length = 0;
+      const saves = () =>
+        testEnv.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+          .bind(member.id)
+          .first<{ n: number }>();
+      const before = await saves();
+      for (const [id, limit] of Object.entries(HELD_ELSEWHERE)) {
+        const op = CONTRACT.find((one) => one.id === id) as (typeof CONTRACT)[number];
+        const sent = BODIES[id]?.(library).body ?? null;
+        const pdf = "%PDF-1.4";
+        const ask = () =>
+          call(
+            `${pathFor(op, library)}${id === "upload" ? "?name=a.pdf" : (QUERIES[id]?.(library) ?? "")}`,
+            {
+              method: op.method.toUpperCase(),
+              cookie: member.cookie,
+              redirect: "manual",
+              ...(id === "upload"
+                ? {
+                    body: pdf,
+                    headers: {
+                      "Content-Type": "application/pdf",
+                      "Content-Length": String(pdf.length),
+                    },
+                  }
+                : sent === null
+                  ? {}
+                  : { body: JSON.stringify(sent) }),
+            },
+          );
+        await useUp(limit, member.id);
+        // A download is refused by the page with its link, which says so.
+        const refused = (answer: Response) =>
+          id === "exportArchive"
+            ? answer.headers.get("Location")?.endsWith("download=busy") === true
+            : answer.status === 429;
+        let answer = await ask();
+        if (!refused(answer)) {
+          // The minute turned: use the new one up and ask again.
+          await useUp(limit, member.id);
+          answer = await ask();
+        }
+        expect(refused(answer), `${id}: ${answer.status}`).toBe(true);
+        await answer.body?.cancel();
+      }
+      expect(await saves()).toEqual(before);
+      expect(queued).toEqual([]);
+    } finally {
+      useLinkWeb(null);
+    }
+  });
+
+  it("makes no transcript again past the limit (#802)", async () => {
+    const member = await createUser("Transcribes a lot");
+    const at = Date.now();
+    await testEnv.DB.prepare(
+      `INSERT INTO items (id, user_id, type, url, title, status, shelf, shelf_changed_at, touched_at, created_at, updated_at)
+       VALUES (?, ?, 'video', ?, 'A talk', 'ready', 'reading', ?, ?, ?, ?)`,
+    )
+      .bind(`talk-${member.id}`, member.id, "https://example.com/talk", at, at, at, at)
+      .run();
+    const ask = () =>
+      call(`/items/talk-${member.id}/transcript`, { method: "POST", cookie: member.cookie });
+    queued.length = 0;
+    await useUp("WORK_LIMIT", member.id);
+    expect((await ask()).status).toBe(429);
+    expect(queued).toEqual([]);
   });
 
   it("refuses a member past the limit at everything that costs", async () => {
