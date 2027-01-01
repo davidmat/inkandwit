@@ -47,11 +47,21 @@ export type AiPrice = z.infer<typeof AiPrice>;
 const modelName = z.string().trim().min(1).max(200);
 
 /** One workload's model setting. Which fields apply depends on `kind`. */
+/** The levels, least first. They are `EFFORTS` in `@library/ai`, which a test holds them to. */
+export const AI_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
+/** Whether a model takes one. */
+export const aiTakesEffort = (model: string): boolean => model.startsWith("anthropic/");
+
 export const AiSetting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("chat"),
     model: modelName,
     fallback: modelName.optional(),
+    /** How hard the model thinks, for the models that take a level (decision 1801). */
+    effort: z.enum(AI_EFFORTS).optional(),
+    /** The Librarian's level for a Chat answer, when it is another. */
+    chatEffort: z.enum(AI_EFFORTS).optional(),
     price: AiPrice,
   }),
   z.object({
@@ -66,6 +76,7 @@ export const AiSetting = z.discriminatedUnion("kind", [
     protocol: z.enum(["workers-ai", "openai"]),
     dimensions: z.number().int().positive(),
     minSimilarity: z.number().min(-1).max(1),
+    queryInstruction: z.string().min(1).max(500).optional(),
     price: AiPrice,
   }),
   z.object({
@@ -107,6 +118,7 @@ export const AiCatalogueModel = z.object({
   protocol: z.enum(["workers-ai", "openai", "gemini"]).optional(),
   dimensions: z.number().int().positive().optional(),
   minSimilarity: z.number().optional(),
+  queryInstruction: z.string().min(1).max(500).optional(),
   chunkBytes: z.number().int().positive().optional(),
   limit: z.number().int().min(1).max(10).optional(),
 });

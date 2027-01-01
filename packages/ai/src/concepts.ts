@@ -71,27 +71,25 @@ export async function proposeConcept(
   passages: ConceptPassage[],
   existingTitles: string[],
 ): Promise<{ title: string; description: string } | null> {
-  const reply = ProposedConcept.parse(
-    await models.chatJson(
-      "relate",
-      [
-        {
-          role: "system",
-          content: [
-            "These passages from a personal library were linked to each other.",
-            "If they share one specific idea worth its own page (a technique, principle, phenomenon or debate, not a broad field), name it:",
-            '{"title": "<short English name, title case>", "description": "<one sentence defining it>"}.',
-            'Otherwise reply {"title": null}. Do not repeat an existing concept page. Reply with JSON only.',
-          ].join(" "),
-        },
-        {
-          role: "user",
-          content: `${existingTitles.length ? `Existing concept pages: ${existingTitles.join(", ")}\n\n` : ""}${formatPassages(passages)}`,
-        },
-      ],
-      "optional",
-      { maxTokens: 200 },
-    ),
+  const reply = await models.chatJson(
+    "relate",
+    [
+      {
+        role: "system",
+        content: [
+          "These passages from a personal library were linked to each other.",
+          "If they share one specific idea worth its own page (a technique, principle, phenomenon or debate, not a broad field), name it:",
+          '{"title": "<short English name, title case>", "description": "<one sentence defining it>"}.',
+          'Otherwise reply {"title": null}. Do not repeat an existing concept page. Reply with JSON only.',
+        ].join(" "),
+      },
+      {
+        role: "user",
+        content: `${existingTitles.length ? `Existing concept pages: ${existingTitles.join(", ")}\n\n` : ""}${formatPassages(passages)}`,
+      },
+    ],
+    "optional",
+    { maxTokens: 200, check: (value) => ProposedConcept.parse(value) },
   );
   if (!reply.title) return null;
   if (existingTitles.some((t) => t.toLowerCase() === reply.title?.toLowerCase())) return null;

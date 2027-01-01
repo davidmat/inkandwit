@@ -8,7 +8,15 @@
  * in the same batch (decision 762). One door calls them: the admin portal, through `AdminService`.
  * The API has no admin route (decision 871).
  */
-import { settingOf, WORKLOAD_KIND, type Workload, WorkloadSetting } from "@library/ai";
+import {
+  applySettings,
+  CallTimedOut,
+  faultStatus,
+  settingOf,
+  WORKLOAD_KIND,
+  type Workload,
+  WorkloadSetting,
+} from "@library/ai";
 import {
   AI_WORKLOADS,
   AiCatalogueModel,
@@ -26,9 +34,20 @@ import { ADDRESS } from "@library/schema/logs";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
 import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
-import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
+import { agentKnows } from "./agent/metering";
+import {
+  effectiveConfig,
+  forgetSettings,
+  gatewayRunner,
+  modelsFor,
+  modelsWith,
+  storedSettings,
+  workloadConfig,
+} from "./ai";
 import { GOOGLE_SETTING, googleSignIn } from "./google";
+import { WorkloadOff } from "./integrations/models";
 import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
+import { trialGate } from "./ledger";
 import { memberLimits, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
 import { newId, now, randomToken } from "./util";
@@ -90,12 +109,59 @@ export function settingProblem(
     return `${workload} needs a ${WORKLOAD_KIND[workload]} model`;
   if (setting.kind === "chat" && setting.fallback && workload === "agent")
     return "the Librarian's model cannot have a fallback yet";
+  if (setting.kind === "chat" && setting.chatEffort && workload !== "agent")
+    return "only the Librarian's model has a level of its own for Chat";
   if (setting.kind === "chat" && setting.fallback === setting.model)
     return "the fallback must be another model";
   const base = workloadConfig(env);
   if (setting.kind === "embedding" && setting.dimensions !== base.embed.dimensions)
     return `the search index holds vectors of ${base.embed.dimensions} dimensions; this model's are ${setting.dimensions}`;
   return null;
+}
+
+/** What a trial's fault says of the model, in words of the app's own and never the provider's. */
+function trialFault(error: unknown): string {
+  const status = faultStatus(error);
+  if (status === 401 || status === 403)
+    return "the gateway may not use this model: look at its key or its terms";
+  if (status === 402) return "the gateway has no credit for this model";
+  if (status === 429) return "this model takes no more calls for the moment: try again later";
+  if (status !== undefined && status >= 400 && status < 500)
+    return "the gateway does not know this model, or it does not take what this feature sends";
+  if (status !== undefined || error instanceof CallTimedOut)
+    return "this model did not answer: try again later";
+  return "this model answered with something this feature cannot use";
+}
+
+/**
+ * Tries a setting before it is saved (decision 1804): one small call to its model, and to its
+ * fallback, by the way the workload calls it. Null when they answer, else why not. For the
+ * Librarian the harness is asked first whether it knows the name, which costs nothing: a name it
+ * does not know would fail every run. A service that is switched off is not called, so its model
+ * is saved untried.
+ */
+export async function trialProblem(
+  env: Env,
+  workload: Workload,
+  setting: WorkloadSetting,
+): Promise<string | null> {
+  if (workload === "agent" && !(await agentKnows(env, setting.model)))
+    return "the Librarian cannot run this model: its name is not one its harness knows";
+  const config = applySettings(await effectiveConfig(env, { fresh: true }), {
+    [workload]: setting,
+  });
+  try {
+    await modelsWith(env, config, gatewayRunner(env, "upkeep"), trialGate(env.DB)).trial(workload);
+    return null;
+  } catch (error) {
+    if (error instanceof WorkloadOff) return null;
+    console.warn("A model's trial failed", {
+      workload,
+      model: setting.model,
+      error: withoutSecrets(error instanceof Error ? error.message : String(error)),
+    });
+    return trialFault(error);
+  }
 }
 
 /**
@@ -115,7 +181,8 @@ export async function setModel(
   const body = AiSetting.safeParse(input);
   if (!body.success) return { error: "invalid setting", status: 400 };
   const setting = WorkloadSetting.parse(body.data);
-  const problem = settingProblem(env, workload, setting);
+  const problem =
+    settingProblem(env, workload, setting) ?? (await trialProblem(env, workload, setting));
   if (problem) return { error: problem, status: 400 };
   await saveSetting(env, actor, workload, setting, { via: "admin" });
   return { ok: true };

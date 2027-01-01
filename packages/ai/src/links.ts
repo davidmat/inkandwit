@@ -135,7 +135,7 @@ export async function proposeLinks(
     .filter((c) => c.related?.value === true && typeof c.relation?.value === "string");
   if (!accepted.length) return { links: [], reduced: decided.reduced };
 
-  const reply = await models.chatJson(
+  const explained = await models.chatJson(
     "relate",
     explainMessages(
       source,
@@ -147,9 +147,8 @@ export async function proposeLinks(
       })),
     ),
     "optional",
-    { maxTokens: 300 + 250 * accepted.length },
+    { maxTokens: 300 + 250 * accepted.length, check: parseExplanations },
   );
-  const explained = parseExplanations(reply);
 
   const links: ProposedLink[] = [];
   for (const { target, i, related, relation } of accepted) {

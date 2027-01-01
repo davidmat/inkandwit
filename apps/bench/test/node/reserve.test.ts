@@ -15,7 +15,8 @@ describe("what a relate case may use (#280)", () => {
       { id: "p", kind: "pair", a: "one", b: "two", relation: null },
       null as never,
     );
-    expect(pair.output).toBe(850 + 2 * THINKING_ROOM);
+    // The explanation is asked for once more when it cannot be read (decision 1802).
+    expect(pair.output).toBe(1_400 + 3 * THINKING_ROOM);
     expect(pair.input).toBeGreaterThan(2 * 2_000);
   });
 });

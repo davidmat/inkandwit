@@ -230,13 +230,27 @@ async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome>
   if (!ctx.documentVectors) return failed(new Error("the documents could not be embedded"));
   let query: number[];
   try {
-    query = (await ctx.models.embed([c.text], "standard"))[0] as number[];
+    query = (await ctx.models.embed([c.text], "standard", "query"))[0] as number[];
   } catch (error) {
     return failed(error);
   }
   const ranked = documents
     .map((d, i) => ({ id: d.id, similarity: cosine(query, ctx.documentVectors?.[i] ?? []) }))
     .sort((a, b) => b.similarity - a.similarity);
+  const floor = ctx.models.minSimilarity;
+  const highest = ranked[0]?.similarity ?? 0;
+  const top = ranked
+    .slice(0, 5)
+    .map((r) => `${r.id} ${round(r.similarity)}`)
+    .join("\n");
+  // A question with no answer here is right when nothing reaches the floor, as search shows it.
+  if (!c.relevant.length)
+    return ok(
+      highest < floor ? 1 : 0,
+      { "empty@floor": highest < floor ? 1 : 0, "similarity.other.max": highest },
+      top,
+      highest < floor ? null : `nothing answers it, and ${ranked[0]?.id} reaches ${floor}`,
+    );
   const first = ranked.findIndex((r) => c.relevant.includes(r.id));
   const rr = first >= 0 ? 1 / (first + 1) : 0;
   const relevant = ranked.filter((r) => c.relevant.includes(r.id)).map((r) => r.similarity);
@@ -247,14 +261,13 @@ async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome>
       rr,
       "recall@1": first === 0 ? 1 : 0,
       "recall@3": first >= 0 && first < 3 ? 1 : 0,
+      // Whether search would show it at all.
+      "found@floor": (ranked[first]?.similarity ?? -1) >= floor ? 1 : 0,
       // For the run's cut-off suggestion: the lowest relevant and the highest other similarity.
       "similarity.relevant.min": relevant.length ? Math.min(...relevant) : 0,
       "similarity.other.max": other.length ? Math.max(...other) : 0,
     },
-    ranked
-      .slice(0, 5)
-      .map((r) => `${r.id} ${round(r.similarity)}`)
-      .join("\n"),
+    top,
     first === 0 ? null : `first relevant at rank ${first + 1}, top was ${ranked[0]?.id}`,
   );
 }

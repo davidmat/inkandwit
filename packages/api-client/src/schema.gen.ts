@@ -2504,6 +2504,7 @@ export interface components {
             protocol?: "workers-ai" | "openai" | "gemini";
             dimensions?: number;
             minSimilarity?: number;
+            queryInstruction?: string;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2527,6 +2528,10 @@ export interface components {
             kind: "chat";
             model: string;
             fallback?: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @enum {string} */
+            chatEffort?: "low" | "medium" | "high" | "xhigh" | "max";
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -2543,6 +2548,7 @@ export interface components {
             protocol: "workers-ai" | "openai";
             dimensions: number;
             minSimilarity: number;
+            queryInstruction?: string;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */

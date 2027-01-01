@@ -295,7 +295,11 @@ describe("fair use", () => {
     expect(await exempt.admit("embed", "standard")).toBe(true);
     expect(await new Ledger(env.DB, id).admit("embed", "essential")).toBe(false);
     const before = await everyone();
-    await exempt.record("embed", "standard", { input: 10, output: 0 }, 1234);
+    await exempt.record("embed", "standard", { input: 10, output: 0 }, 1234, {
+      model: "a-model",
+      ms: 12,
+      fallback: false,
+    });
     expect((await everyone()) - before).toBe(1234);
   });
 

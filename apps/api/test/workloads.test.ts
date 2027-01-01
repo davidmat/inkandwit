@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
-import { NO_TEXT_KEPT, WORKLOADS } from "@library/ai";
+import { EFFORTS, NO_TEXT_KEPT, takesEffort, WORKLOADS } from "@library/ai";
+import { AI_EFFORTS, aiTakesEffort } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { catalogue } from "../src/admin";
 import { agentKnows } from "../src/agent/metering";
@@ -15,6 +16,12 @@ const MODEL_ID =
   /@cf\/|(?<!@|\/auth\/|"\/)\b(openai|anthropic|google|typesafe|cloudflare|meta|mistral|qwen|baai)\/[\w.-]+|\bclaude-(opus|sonnet|haiku|fable)|\bgpt-\d|\bgemini-(\d|decision)|\bjev\b|\bclef\b|text-embedding-|\bbge-m3\b/i;
 
 describe("workload aliases", () => {
+  it("the portal and the models know the same levels of thinking (decision 1801)", () => {
+    expect(AI_EFFORTS).toEqual(EFFORTS);
+    for (const model of catalogue.map((m) => m.model))
+      expect(aiTakesEffort(model), model).toBe(takesEffort(model));
+  });
+
   it("no model identifier appears in application code", () => {
     const sources: Record<string, string> = {
       ...import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }),
@@ -93,7 +100,11 @@ describe("workload aliases", () => {
       }
     expect(files(/\bcreateAI\(\{/)).toEqual(["src/agent/metering.ts"]);
     expect(sources["../src/agent/metering.ts"]).toMatch(
-      /createAI\(\{\s*binding: env\.AI,\s*id: env\.AI_GATEWAY_ID,\s*collectLog: false,\s*\}\)/,
+      /createAI\(\{\s*binding: env\.AI,\s*id: env\.AI_GATEWAY_ID,\s*collectLog: false,/,
+    );
+    // And it gives a fault that passes one more try, and a silent provider up (decision 1802).
+    expect(sources["../src/agent/metering.ts"]).toMatch(
+      /retries: \{ maxAttempts: 2, [^}]*\},\s*requestTimeoutMs: 120_000,/,
     );
     expect(NO_TEXT_KEPT).toEqual({ "cf-aig-collect-log-payload": "false" });
   });

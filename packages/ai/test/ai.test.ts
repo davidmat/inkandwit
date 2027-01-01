@@ -3,10 +3,12 @@ import { admits, budgetLevel, nextMonthStart, worse } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
 import { applySettings, costMicroEur, settingOf, type WorkloadConfig } from "../src/config.ts";
 import { decideEnrichment } from "../src/enrich.ts";
+import { CallFailed, replyOf } from "../src/fault.ts";
 import { findQuote, proposeLinks } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
 import {
   BudgetRefused,
+  type Call,
   type Gate,
   Models,
   normaliseAnswer,
@@ -42,11 +44,11 @@ const config: WorkloadConfig = {
 };
 
 function gate(admitted: (workload: string, priority: string) => boolean = () => true) {
-  const recorded: { workload: string; priority: string; cost: number }[] = [];
+  const recorded: { workload: string; priority: string; cost: number; call: Call }[] = [];
   const g: Gate = {
     admit: async (workload, priority) => admitted(workload, priority),
-    record: async (workload, priority, _usage, cost) => {
-      recorded.push({ workload, priority, cost });
+    record: async (workload, priority, _usage, cost, call) => {
+      recorded.push({ workload, priority, cost, call });
     },
   };
   return { gate: g, recorded };
@@ -371,6 +373,162 @@ describe("models", () => {
     ]);
   });
 
+  describe("a call that fails (#985)", () => {
+    const withFallback = applySettings(config, {
+      summarise: {
+        kind: "chat",
+        model: "first",
+        fallback: "second",
+        price: { input: 1, output: 1 },
+      },
+    });
+    const hi = [{ role: "user" as const, content: "hi" }];
+    /** Answers in turn; a number is a fault of that status. */
+    const inTurn = (...answers: (string | number)[]) => {
+      const asked: string[] = [];
+      const runner: Runner = async (model) => {
+        asked.push(model);
+        const answer = answers.shift();
+        if (typeof answer === "number") throw new CallFailed(model, answer, "");
+        return chatReply(answer);
+      };
+      return { asked, runner };
+    };
+    const json = (runner: Runner, g: Gate, told?: (call: Call) => void) =>
+      new Models(withFallback, runner, g).chatJson("summarise", hi, "standard", {
+        maxTokens: 100,
+        check: (value) => {
+          if (!(value as { a?: number }).a) throw new Error("no a");
+          return value;
+        },
+        ...(told ? { told } : {}),
+      });
+
+    it("tries the first model again when the fault passes, and books its answer once", async () => {
+      const { asked, runner } = inTurn(503, "yes");
+      const { gate: g, recorded } = gate();
+      const models = new Models(withFallback, runner, g);
+      expect(await models.chat("summarise", hi, "standard", { maxTokens: 9 })).toBe("yes");
+      expect(asked).toEqual(["first", "first"]);
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0]?.call).toMatchObject({ model: "first", fallback: false });
+    });
+
+    it("asks the fallback at once after a fault that does not pass, and says who answered", async () => {
+      const { asked, runner } = inTurn(404, '{"a": 1}');
+      const { gate: g, recorded } = gate();
+      let told: Call | undefined;
+      expect(
+        await json(runner, g, (call) => {
+          told = call;
+        }),
+      ).toEqual({ a: 1 });
+      expect(asked).toEqual(["first", "second"]);
+      expect(told).toMatchObject({ model: "second", fallback: true });
+      expect(recorded.map((r) => r.call.model)).toEqual(["second"]);
+    });
+
+    it("asks the fallback, and not the same model a third time, when an answer fails its check twice", async () => {
+      const { asked, runner } = inTurn("{}", "not JSON", '{"a": 2}');
+      const { gate: g, recorded } = gate();
+      expect(await json(runner, g)).toEqual({ a: 2 });
+      expect(asked).toEqual(["first", "first", "second"]);
+      // Every one of them was paid for.
+      expect(recorded.map((r) => r.call.fallback)).toEqual([false, false, true]);
+    });
+
+    it("gives the fallback one try", async () => {
+      const { asked, runner } = inTurn("{}", "{}", "{}", '{"a": 3}');
+      await expect(json(runner, gate().gate)).rejects.toThrow("no a");
+      expect(asked).toEqual(["first", "first", "second"]);
+    });
+
+    it("reads the binding's raw response, and a fault's status from it", async () => {
+      expect(await replyOf("m", Response.json({ response: "x" }))).toEqual({ response: "x" });
+      expect(await replyOf("m", { response: "x" })).toEqual({ response: "x" });
+      const fault = await replyOf(
+        "m",
+        Response.json({ errors: [{ message: "too many" }] }, { status: 429 }),
+      ).catch((error) => error);
+      expect(fault).toMatchObject({ status: 429, message: "the model m answered 429: too many" });
+    });
+  });
+
+  it("embeds a search as a query where the model has words for it, and a text as a text (#988)", async () => {
+    const bodies: unknown[] = [];
+    const runner: Runner = async (_model, body) => {
+      bodies.push(body);
+      return { data: [[0, 0, 1]] };
+    };
+    const instruction = "Find what answers the search";
+    const embed = { ...config.embed, dimensions: 3, protocol: "workers-ai" as const };
+    const ask = async (setting: typeof config.embed, as?: "query") =>
+      new Models({ ...config, embed: setting }, runner, gate().gate).embed(["x"], "standard", as);
+    await ask({ ...embed, queryInstruction: instruction }, "query");
+    await ask({ ...embed, queryInstruction: instruction });
+    // Until the floor was measured with the instruction, a search is sent as before.
+    await ask(embed, "query");
+    await ask({ ...embed, protocol: "openai", queryInstruction: instruction }, "query");
+    expect(bodies).toEqual([
+      { queries: ["x"], instruction },
+      { text: ["x"] },
+      { text: ["x"] },
+      { input: ["x"], dimensions: 3 },
+    ]);
+  });
+
+  it("sends how hard to think to a model that takes a level, and to no other (#984)", async () => {
+    const bodies: [string, unknown][] = [];
+    const runner: Runner = async (model, body) => {
+      bodies.push([model, (body as { output_config?: unknown }).output_config]);
+      if (model.startsWith("anthropic/")) throw new CallFailed(model, 404, "");
+      return chatReply("ok");
+    };
+    const setting = {
+      kind: "chat" as const,
+      model: "anthropic/a",
+      fallback: "@cf/b",
+      effort: "low" as const,
+      price: { input: 1, output: 1 },
+    };
+    const models = new Models(
+      applySettings(config, { summarise: setting, describe: setting }),
+      runner,
+      gate().gate,
+    );
+    await models.chat("summarise", [{ role: "user", content: "hi" }], "standard", { maxTokens: 9 });
+    await models.describe(null, "Describe.", "A heron.", "standard");
+    expect(bodies).toEqual([
+      ["anthropic/a", { effort: "low" }],
+      ["@cf/b", undefined],
+      ["anthropic/a", { effort: "low" }],
+      ["@cf/b", undefined],
+    ]);
+  });
+
+  it("books a video answered without text, and one that does not say its tokens at the most (#987)", async () => {
+    const usages: { input: number; output: number }[] = [];
+    const g: Gate = {
+      admit: async () => true,
+      record: async (_w, _p, usage) => {
+        usages.push(usage);
+      },
+    };
+    const watch = (reply: unknown) =>
+      new Models(config, async () => reply, g).watch("https://youtu.be/x", "Say it.", "standard", {
+        maxTokens: 100,
+      });
+    await expect(
+      watch({
+        candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }],
+        usageMetadata: { promptTokenCount: 90_000, thoughtsTokenCount: 4_000 },
+      }),
+    ).rejects.toThrow("cut off");
+    expect(usages).toEqual([{ input: 90_000, output: 4_000 }]);
+    await watch({ candidates: [{ content: { parts: [{ text: "Said." }] } }] });
+    expect(usages[1]?.input).toBeGreaterThan(100_000);
+  });
+
   it("sends yes/no criteria in the shape of the configured decision model", () => {
     const qs = {
       q: { type: "noul" as const, instructions: "?", criteria: { true: "yes", false: "no" } },
@@ -534,7 +692,7 @@ describe("media workloads", () => {
       fileData: { fileUri: "https://youtu.be/abc", mimeType: "video/*" },
     });
     expect(body.generationConfig.mediaResolution).toBe("MEDIA_RESOLUTION_LOW");
-    expect(recorded).toEqual([{ workload: "watch", priority: "essential", cost: 5200 }]);
+    expect(recorded).toMatchObject([{ workload: "watch", priority: "essential", cost: 5200 }]);
   });
 
   it("keeps a transcript when a few segments are malformed, and reads clock times", async () => {
@@ -736,7 +894,7 @@ describe("web search (decision 186)", () => {
       },
     ]);
     // $7,000 per million searches: one search is $0.007, 7,000 micro-euros at one euro a dollar.
-    expect(recorded).toEqual([{ workload: "websearch", priority: "optional", cost: 7000 }]);
+    expect(recorded).toMatchObject([{ workload: "websearch", priority: "optional", cost: 7000 }]);
   });
 
   it("refuses a reply without a results list, and makes no call past the budget", async () => {

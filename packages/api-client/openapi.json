@@ -413,6 +413,11 @@
           "minSimilarity": {
             "type": "number"
           },
+          "queryInstruction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
           "chunkBytes": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -529,6 +534,26 @@
                 "minLength": 1,
                 "maxLength": 200
               },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "chatEffort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
               "price": {
                 "$ref": "#/components/schemas/AiPrice"
               }
@@ -599,6 +624,11 @@
                 "type": "number",
                 "minimum": -1,
                 "maximum": 1
+              },
+              "queryInstruction": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
               },
               "price": {
                 "$ref": "#/components/schemas/AiPrice"

@@ -176,9 +176,11 @@ const RUNS_SQL = `SELECT r.kind AS kind, COUNT(*) AS n,
   WHERE ${IN_DAY("r.finished_at")}
   GROUP BY r.kind`;
 
-/** What was booked in the day, by workload: calls, their units and their cost. */
+/** What was booked in the day, by workload: calls, their units, cost and time. */
 const SPEND_SQL = `SELECT g.workload AS workload, COUNT(*) AS n,
-    COALESCE(SUM(g.input_units), 0) AS units, COALESCE(SUM(g.cost_micro_eur), 0) AS cost
+    COALESCE(SUM(g.input_units), 0) AS units, COALESCE(SUM(g.cost_micro_eur), 0) AS cost,
+    COUNT(g.duration_ms) AS timed, COALESCE(SUM(g.duration_ms), 0) AS ms,
+    COALESCE(SUM(g.fallback), 0) AS fallback
   FROM users u JOIN usage g ON g.user_id = u.id
   WHERE ${IN_DAY("g.created_at")}
   GROUP BY g.workload`;
@@ -265,6 +267,10 @@ async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<
     const workload = name === X_WORKLOAD || known(WORKLOADS, name) ? name : "other";
     add(`calls.${workload}`, row.n);
     add(`spend.${workload}`, row.cost);
+    // The calls whose time is known: the rows from before decision 1803 have none.
+    add(`timed.${workload}`, row.timed);
+    add(`ms.${workload}`, row.ms);
+    add(`fallback.${workload}`, row.fallback);
     // For X the units are the posts it returned to a member's save (a read under way shows the
     // posts it holds until it is settled), for a transcript the seconds of sound. The posts the
     // app read by itself are no row here: they are counted as they happen (`upkeepRead`).
@@ -507,6 +513,15 @@ export function upkeepRead(
   return figures
     .filter(([, value]) => value > 0)
     .map(([metric, value]) => db.prepare(ADD_SQL).bind(day, metric, value));
+}
+
+/** Counts a model that was tried before it was set (#989), in the batch that books its cost. */
+export function trialMade(db: D1Database, costMicroEur: number, at = now()): D1PreparedStatement[] {
+  const day = dayStart(at);
+  return [
+    db.prepare(ADD_SQL).bind(day, STAT_UPKEEP.trials, 1),
+    db.prepare(ADD_SQL).bind(day, STAT_UPKEEP.trialSpend, Math.max(0, costMicroEur)),
+  ];
 }
 
 /** The figures of the last `days` days through today, for the portal. */

@@ -132,7 +132,7 @@ export async function search(
   // While the library is re-embedded with a new model, old and new vectors cannot be compared.
   if (models && !(await reembedding(db, userId))) {
     try {
-      const [vector] = await models.embed([q], "standard");
+      const [vector] = await models.embed([q], "standard", "query");
       if (vector) {
         meaning = (await queryVectors(vectors, userId, vector, 50))
           .filter((m) => m.score >= models.minSimilarity)

@@ -68,22 +68,19 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
 
   const subset: Questions = {};
   for (const name of uncertain) subset[name] = request.questions[name] as Question;
-  let reply: unknown;
+  let parsed: z.infer<typeof Escalated>;
   try {
-    reply = await models.chatJson(
+    parsed = await models.chatJson(
       request.escalateTo,
       escalationMessages(request.state, subset),
       escalationPriority,
-      { maxTokens: 200 + 60 * uncertain.length },
+      { maxTokens: 200 + 60 * uncertain.length, check: (value) => Escalated.parse(value) },
     );
   } catch (error) {
     // Spending crossed the line between the check above and the call (other calls at once).
     if (error instanceof BudgetRefused) return reduced();
     throw error;
   }
-  const parsed = z
-    .record(z.string(), z.object({ answer: z.unknown(), confidence: z.number().min(0).max(1) }))
-    .parse(reply);
   for (const name of uncertain) {
     const question = request.questions[name] as Question;
     const generated = parsed[name];
@@ -95,6 +92,11 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
   }
   return { answers, escalated: uncertain, reduced: false };
 }
+
+const Escalated = z.record(
+  z.string(),
+  z.object({ answer: z.unknown(), confidence: z.number().min(0).max(1) }),
+);
 
 function coerceAnswer(question: Question, answer: unknown): boolean | string | number | undefined {
   if (question.type === "noul") {

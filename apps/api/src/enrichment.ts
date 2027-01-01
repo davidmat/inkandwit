@@ -6,6 +6,7 @@
  */
 import {
   BudgetRefused,
+  type Call,
   decideEnrichment,
   type EnrichInput,
   type EnrichmentDecision,
@@ -17,6 +18,7 @@ import {
   type OwnerContext,
   RENDITION_LISTS,
   type Renditions,
+  unreached,
   WHY_TOKENS,
   Why,
   whyMessages,
@@ -38,6 +40,11 @@ import { upsertVector } from "./vectors";
  * (decision 550) writes short English renditions; older ones are rewritten by the `summaries` job.
  */
 export const SUMMARISE_GENERATOR = "summarise@2";
+/**
+ * The label of what the fallback model wrote with the same prompt (decision 1802): the
+ * `summaries` job asks the first model for it again, as it does for an older prompt's.
+ */
+export const BY_FALLBACK = `${SUMMARISE_GENERATOR}:fallback`;
 /** Existing Topics put to the decision model for one item, at most. */
 const TOPIC_CANDIDATES = 20;
 /** New Topics one item may create when it fits none of the existing ones. */
@@ -68,15 +75,21 @@ async function renditionsOf(
   owner: OwnerContext,
   importance: "essential" | "standard",
   once: Once,
-): Promise<Renditions> {
+  firstOnly = false,
+): Promise<{ renditions: Renditions; generator: string }> {
   const messages = gistMessages(input);
-  const ask = async () =>
-    Gist.parse(
-      await models.chatJson("summarise", messages, importance, {
-        maxTokens: GIST_TOKENS,
-        lists: RENDITION_LISTS,
-      }),
-    );
+  let fallback = false;
+  const told = (call: Call) => {
+    fallback ||= call.fallback;
+  };
+  const ask = () =>
+    models.chatJson("summarise", messages, importance, {
+      maxTokens: GIST_TOKENS,
+      lists: RENDITION_LISTS,
+      check: (value) => Gist.parse(value),
+      told,
+      firstOnly,
+    });
   // The key names the answer's fields, so a change to what a gist holds makes a new key: work
   // kept once is never replaced, and every member would be asked for again under the old one.
   const found = Gist.safeParse(
@@ -84,16 +97,23 @@ async function renditionsOf(
       "gist",
       [await sha256Hex(JSON.stringify(messages)), Object.keys(Gist.shape).sort().join(",")],
       ask,
+      // What the fallback wrote is this member's alone: work kept once is never replaced, and
+      // everybody would have it for as long as the prompt stands.
+      () => !fallback,
     ),
   );
   // Kept badly all the same: asked again, for this member.
   const gist = found.success ? found.data : await ask();
-  const why = Why.parse(
-    await models.chatJson("summarise", whyMessages(input, gist, owner), importance, {
-      maxTokens: WHY_TOKENS,
-    }),
-  );
-  return { ...gist, ...why };
+  const why = await models.chatJson("summarise", whyMessages(input, gist, owner), importance, {
+    maxTokens: WHY_TOKENS,
+    check: (value) => Why.parse(value),
+    told,
+    firstOnly,
+  });
+  return {
+    renditions: { ...gist, ...why },
+    generator: fallback ? BY_FALLBACK : SUMMARISE_GENERATOR,
+  };
 }
 
 export async function enrichItem(
@@ -116,7 +136,7 @@ export async function enrichItem(
   // A new save's summary is essential enrichment: past the allowance it is still written, while
   // page writing waits (decision 230). Only a resting account's is refused (decision 840), and
   // the refusal leaves this stage waiting: the pipeline queues it again when the account works.
-  const renditions = await renditionsOf(models, input, owner, "essential", once);
+  const { renditions, generator } = await renditionsOf(models, input, owner, "essential", once);
 
   const allTopics = await topicsByUse(db, userId);
   const proposed = renditions.topics;
@@ -161,6 +181,7 @@ export async function enrichItem(
     try {
       await writeEnrichment(db, library, item, itemId, {
         renditions,
+        generator,
         decision,
         topics: [...chosen.values()],
         extra,
@@ -184,25 +205,19 @@ async function writeEnrichment(
   item: Item,
   itemId: string,
   result: {
-    renditions: Renditions | null;
+    renditions: Renditions;
+    generator: string;
     decision: EnrichmentDecision;
     topics: string[];
     extra: () => D1PreparedStatement[];
   },
 ): Promise<ItemType | undefined> {
-  const { renditions, decision } = result;
+  const { renditions, generator, decision } = result;
   const userId = library.userId;
   const at = now();
-  const statements: D1PreparedStatement[] = [];
-  if (renditions) {
-    statements.push(
-      ...renditionStatements(db, userId, itemId, "summary", renditions.summary, at),
-      ...renditionStatements(db, userId, itemId, "key_points", renditions.keyPoints, at),
-      ...renditionStatements(db, userId, itemId, "why_it_matters", renditions.whyItMatters, at),
-    );
-    if (!item.language && renditions.language)
-      statements.push(...library.itemUpdate(itemId, { language: renditions.language }, at));
-  }
+  const statements = summaryStatements(db, userId, itemId, renditions, generator, at);
+  if (!item.language && renditions.language)
+    statements.push(...library.itemUpdate(itemId, { language: renditions.language }, at));
   const tags = await ensureNamed(db, userId, "tags", "tag", decision.tags, at, statements);
   const topics = await ensureNamed(db, userId, "topics", "topic", result.topics, at, statements);
   statements.push(
@@ -244,8 +259,8 @@ async function writeEnrichment(
       userId,
       itemId,
       [
-        renditions?.summary ?? "",
-        ...(renditions?.keyPoints ?? []),
+        renditions.summary,
+        ...renditions.keyPoints,
         tags.map((t) => t.name).join(" "),
         topics.map((t) => t.name).join(" "),
       ]
@@ -303,7 +318,22 @@ export async function rewriteSummary(
   const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, library.userId);
   // Background work: past the allowance it stops (BudgetRefused), unlike a new save's summary.
-  const renditions = await renditionsOf(models, input, owner, "standard", once);
+  // What the fallback wrote is asked of the first model alone: the fallback would only write the
+  // same again, and be paid for it every time until the first model answers.
+  const written = await db
+    .prepare(
+      "SELECT generator FROM renditions WHERE user_id = ? AND item_id = ? AND kind = 'summary'",
+    )
+    .bind(library.userId, itemId)
+    .first<{ generator: string }>();
+  const { renditions, generator } = await renditionsOf(
+    models,
+    input,
+    owner,
+    "standard",
+    once,
+    written?.generator.startsWith(BY_FALLBACK),
+  );
   const at = now();
   const kept = await itemEnrichment(db, library.userId, itemId);
   // A video's visual pass appended its scene notes to the entry; they are kept.
@@ -317,16 +347,7 @@ export async function rewriteSummary(
     ? ((JSON.parse(visual.data) as { scenes?: VisualScene[] }).scenes ?? [])
     : [];
   await db.batch([
-    ...renditionStatements(db, library.userId, itemId, "summary", renditions.summary, at),
-    ...renditionStatements(db, library.userId, itemId, "key_points", renditions.keyPoints, at),
-    ...renditionStatements(
-      db,
-      library.userId,
-      itemId,
-      "why_it_matters",
-      renditions.whyItMatters,
-      at,
-    ),
+    ...summaryStatements(db, library.userId, itemId, renditions, generator, at),
     // The search entry is built again, so the old summary's words do not stay findable.
     ...indexStatements(
       db,
@@ -353,8 +374,8 @@ export async function rewriteSummary(
 }
 
 /**
- * The `summaries` job: rewrites a few items whose renditions an older prompt wrote, oldest first,
- * and their source pages with them. Safe to run twice: a rewritten item carries the current
+ * The `summaries` job: rewrites a few items whose renditions an older prompt or the fallback model
+ * wrote, oldest first, and their source pages with them. Safe to run twice: a rewritten item carries the current
  * generator and is not picked again. Stops at the monthly budget's cap.
  */
 export async function rewriteOldSummaries(
@@ -404,6 +425,12 @@ export async function rewriteOldSummaries(
           .bind(now(), row.user_id, SUMMARISE_GENERATOR)
           .run();
         refused++;
+        continue;
+      }
+      if (row.generator.startsWith(BY_FALLBACK) && unreached(error)) {
+        // The first model is still away, which says nothing about this item: it waits uncounted.
+        await mark(row.item_id, row.generator);
+        failed++;
         continue;
       }
       // A failure goes to the back of the line and counts; after MAX_SUMMARY_TRIES the old
@@ -498,12 +525,29 @@ export function pickTopicCandidates<T extends { name: string }>(
     .map(({ t }) => t);
 }
 
+/** The three renditions of a summary, with the label of what wrote them. */
+function summaryStatements(
+  db: D1Database,
+  userId: string,
+  itemId: string,
+  renditions: Renditions,
+  generator: string,
+  at: number,
+): D1PreparedStatement[] {
+  return [
+    ["summary", renditions.summary] as const,
+    ["key_points", renditions.keyPoints] as const,
+    ["why_it_matters", renditions.whyItMatters] as const,
+  ].flatMap(([kind, data]) => renditionStatements(db, userId, itemId, kind, data, generator, at));
+}
+
 function renditionStatements(
   db: D1Database,
   userId: string,
   itemId: string,
   kind: string,
   data: unknown,
+  generator: string,
   at: number,
 ): D1PreparedStatement[] {
   // One rendition per item and kind, so its identifier is derived from them.
@@ -517,11 +561,11 @@ function renditionStatements(
          ON CONFLICT (item_id, kind) DO UPDATE SET generator = excluded.generator, status = 'ready',
            data = excluded.data, updated_at = excluded.updated_at, deleted_at = NULL`,
       )
-      .bind(id, userId, itemId, kind, SUMMARISE_GENERATOR, json, at, at),
+      .bind(id, userId, itemId, kind, generator, json, at, at),
     changeRow(db, userId, "rendition", id, {
       itemId,
       kind,
-      generator: SUMMARISE_GENERATOR,
+      generator,
       status: "ready",
       data,
       updatedAt: at,

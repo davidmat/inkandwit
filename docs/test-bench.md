@@ -64,7 +64,7 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 | `repair` | 24 corpus pages that fit one reply | The page's HTML as the repair stage sends it; anchors from `expected.md` (issue #78) |
 | `relate` | 26 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
 | `decide` | 30 bounded choices | `apps/bench/data/sets/decide.json` |
-| `embed` | 46 queries over 41 passages | `apps/bench/data/sets/embed.json` |
+| `embed` | 67 queries over 47 passages: ten of the queries nothing there answers, and six of the passages are a title alone (#988) | `apps/bench/data/sets/embed.json` |
 | `watch` | 20 public talks on YouTube | A list of addresses with phrases each talk says |
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
@@ -81,7 +81,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | Workload | Score |
 |---|---|
 | `decide` | Share of questions answered right |
-| `embed` | Reciprocal rank of the first relevant passage; the run also suggests the similarity cut-off |
+| `embed` | Reciprocal rank of the first relevant passage, and for a query nothing answers whether every passage stays under the model's `minSimilarity`; the run also suggests the similarity cut-off |
 | `relate` | Classification right (0.4), evidence quotes found in the passages (0.3), one sentence (0.1); concept cases: share of passages cited |
 | `repair` | Share of anchor lines found: every heading, the first paragraph and the first line of every code block |
 | `watch` | Share of the talk's phrases in the transcript |

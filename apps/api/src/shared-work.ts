@@ -151,7 +151,8 @@ export async function onceFor(env: Env, library: Library, itemId: string): Promi
   const origin = item ? await library.origin(itemId) : "private";
   if (!item || !mayBeShared(origin) || !sharedWork(env)) return (_kind, _input, work) => work();
   const config = await effectiveConfig(env);
-  // The fallback is named too: its answer is kept under a key that says it may be its own.
+  // The fallback stays in the key only because what is kept was kept under it: its own answers are
+  // never kept (decision 1802).
   const models = {
     gist: `${config.summarise?.model ?? ""}|${config.summarise?.fallback ?? ""}`,
     embed: config.embed?.model ?? "",

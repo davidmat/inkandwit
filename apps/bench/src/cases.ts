@@ -51,6 +51,7 @@ export type RelateCase =
 export interface EmbedCase {
   id: string;
   text: string;
+  /** The passages that answer it; empty for a question nothing here answers. */
   relevant: string[];
 }
 

@@ -257,6 +257,21 @@ describe("scoring one case", () => {
       documentVectors: vectors,
     });
     expect(outcome).toMatchObject({ status: "ok", score: 1 });
+
+    // A question nothing here answers is right when no passage reaches the floor (#988).
+    const none = sets.embed.cases.find((q) => !q.relevant.length);
+    if (!none) throw new Error("case missing");
+    const unanswered = (towards: number[]) =>
+      scoreCase("embed", none, {
+        ...ctx("embed", modelsWith("embed", setting, async () => ({ data: [towards] })).models),
+        documentVectors: vectors,
+      });
+    expect(await unanswered([0, 0, 1])).toMatchObject({ status: "ok", score: 1 });
+    expect(await unanswered([0, 1, 1])).toMatchObject({
+      status: "ok",
+      score: 0,
+      note: expect.stringContaining("nothing answers it"),
+    });
   });
 
   it("transcribe: word error rate for a paragraph read aloud, phrases for a recording", async () => {

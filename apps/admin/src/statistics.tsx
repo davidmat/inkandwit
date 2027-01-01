@@ -439,8 +439,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const failed = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
   const runKinds = family(stats, "runs.").sort((a, b) => total(stats, b) - total(stats, a));
   const runs = sum(runKinds.map((name) => total(stats, name)));
-  const spend = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend];
-  const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
+  const spend = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend, UPKEEP.trialSpend];
+  const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads, UPKEEP.trials];
   // Every post X returned: to a member's save, and to the app's own reading.
   const posts = total(stats, "x.posts") + total(stats, UPKEEP.posts);
   const sound = total(stats, "transcribe.seconds");
@@ -743,6 +743,12 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                       Calls
                     </th>
                     <th scope="col" class="num">
+                      Time a call
+                    </th>
+                    <th scope="col" class="num">
+                      By the fallback
+                    </th>
+                    <th scope="col" class="num">
                       Spent
                     </th>
                   </tr>
@@ -754,19 +760,39 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                     <tr>
                       <th scope="row">{workloadName(workload)}</th>
                       <td class="num">{count(total(stats, `calls.${workload}`))}</td>
+                      <td class="num">
+                        {duration(
+                          total(stats, `ms.${workload}`) /
+                            Math.max(1, total(stats, `timed.${workload}`)),
+                        )}
+                      </td>
+                      <td class="num">{count(total(stats, `fallback.${workload}`))}</td>
                       <td class="num">{euros(total(stats, `spend.${workload}`))}</td>
                     </tr>
                   ))}
                   <tr>
                     <th scope="row">Articles from X brought up to date</th>
                     <td class="num">{count(total(stats, UPKEEP.reads))}</td>
+                    <td class="num">–</td>
+                    <td class="num">–</td>
                     <td class="num">{euros(total(stats, UPKEEP.spend))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Models tried before they were set</th>
+                    <td class="num">{count(total(stats, UPKEEP.trials))}</td>
+                    <td class="num">–</td>
+                    <td class="num">–</td>
+                    <td class="num">{euros(total(stats, UPKEEP.trialSpend))}</td>
                   </tr>
                 </tbody>
                 <tfoot>
                   <tr>
                     <th scope="row">Everything</th>
                     <td class="num">{count(sum(calls.map((name) => total(stats, name))))}</td>
+                    <td class="num">–</td>
+                    <td class="num">
+                      {count(sum(SPENT.map((workload) => total(stats, `fallback.${workload}`))))}
+                    </td>
                     <td class="num">{euros(sum(spend.map((name) => total(stats, name))))}</td>
                   </tr>
                 </tfoot>
