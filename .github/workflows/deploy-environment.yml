@@ -13,9 +13,10 @@ on:
       keeper-url: { type: string, required: true }
       site-url: { type: string, required: true }
 
-# The job token reads the repository and nothing else (#253).
+# The job token only reads (#253).
 permissions:
   contents: read
+  issues: read # the issue that holds the deploys
 
 jobs:
   deploy:
@@ -28,12 +29,14 @@ jobs:
     environment:
       name: ${{ inputs.environment }}
       url: ${{ inputs.web-url }}
+    # No secret here: each step that calls Cloudflare is given the token itself, so that nothing
+    # which is installed or built holds it (decision 1534).
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # which commit came first is asked below
       - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
@@ -41,17 +44,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
+      # Before anything changes: not while a rollback holds the deploys, and never older code over
+      # newer, which running an old deploy again would do (decisions 1531 and 1532).
+      - name: See whether this commit may go there
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/may-deploy.ts ${{ inputs.environment }}
+
       - name: Create missing Cloudflare resources
         env:
-          # Copied to the API Worker on every deploy (decision 666); unset leaves it as it is.
-          X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
-          # The Google client for signing in with Google (decision 816); unset, there is none.
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          # Apple's key for the iPhone app's notifications (decision 1116); unset, there are none.
-          APPLE_PUSH_KEY: ${{ secrets.APPLE_PUSH_KEY }}
-          APPLE_PUSH_KEY_ID: ${{ secrets.APPLE_PUSH_KEY_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc
@@ -62,26 +67,41 @@ jobs:
 
       - name: Apply D1 migrations
         working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
       # The model test bench has its own database (decision 331).
       - name: Apply the bench's D1 migrations
         working-directory: apps/bench
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
       # So has the Worker that makes feeds (decision 1012).
       - name: Apply the feeds Worker's D1 migrations
         working-directory: apps/feeds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
       # And the Worker that keeps work done once for everybody (decision 999).
       - name: Apply the shared work Worker's D1 migrations
         working-directory: apps/shared
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
       # The keeper's list of backups and restores is apart from the library (decision 1071).
       - name: Apply the keeper's D1 migrations
         working-directory: apps/keeper
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler d1 migrations apply KEEPER --env ${{ inputs.environment }} --remote
 
       # Deploys go through scripts/retry.ts, which runs a call again only when Cloudflare's
@@ -92,19 +112,28 @@ jobs:
       # restore by its own clock (docs/backups.md).
       - name: Deploy the keeper
         working-directory: apps/keeper
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
       # Before the API, whose binding calls its FeedsService entrypoint: a binding to a Worker that
       # does not exist yet refuses the deploy (decision 1012).
       - name: Deploy the feeds Worker
         working-directory: apps/feeds
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
       # Before the API as well, which will call its SharedWorkService entrypoint (decision 999). It
       # has no address, so nothing checks its commit afterwards: a deploy that fails stops here.
       - name: Deploy the shared work Worker
         working-directory: apps/shared
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
       # Production's configuration names the Chrome Web Store item (decisions 509 and 848). The
       # repository variable CHROME_WEB_STORE_ITEM_ID replaces it only when it is set (decision
@@ -113,35 +142,62 @@ jobs:
       - name: Deploy API
         working-directory: apps/api
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STORE_ID: ${{ inputs.environment == 'production' && vars.CHROME_WEB_STORE_ITEM_ID || '' }}
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT} ${STORE_ID:+--var "EXTENSION_STORE_ID:${STORE_ID}"}
+          # Given to the API Worker on every deploy (decision 666); unset leaves it as it is.
+          X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
+          # The Google client for signing in with Google (decision 816); unset, there is none.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # Apple's key for the iPhone app's notifications (decision 1116); unset, there are none.
+          APPLE_PUSH_KEY: ${{ secrets.APPLE_PUSH_KEY }}
+          APPLE_PUSH_KEY_ID: ${{ secrets.APPLE_PUSH_KEY_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        # Its secrets travel with the code, so that a deploy is one version (decision 1533).
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/api-secrets.json"' EXIT
+          node ../../scripts/api-secrets.ts ${{ inputs.environment }} "$RUNNER_TEMP/api-secrets.json"
+          node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT} ${STORE_ID:+--var "EXTENSION_STORE_ID:${STORE_ID}"} --secrets-file "$RUNNER_TEMP/api-secrets.json"
 
       # After a deploy that moved the database (decision 410): warns when the old database took
       # writes between the copy and the new API going live.
       # The new API is live by now: this step only informs, and never holds production back.
       - name: Check the old database took no writes after the move
         continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/move-database.ts check
 
       # After the API: its AssistantService entrypoint is what the MCP Worker's binding calls
       # (decision 183).
       - name: Deploy MCP Worker
         working-directory: apps/mcp
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
       # After the API too: its BenchService entrypoint is what the bench's binding calls. The
       # Wrangler build step builds the datasets from the repository first (decision 334).
       - name: Deploy the model test bench
         working-directory: apps/bench
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
       # After the API as well: its AdminService entrypoint is what the portal's binding calls, and
       # it keeps the portal's sessions (decision 762). The portal has nothing of its own to create.
       - name: Deploy the admin portal
         working-directory: apps/admin
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT" --var COMMIT:${COMMIT}
 
-      - name: Build and deploy web app
+      - name: Build the web app
         working-directory: apps/web
         env:
           CLOUDFLARE_ENV: ${{ inputs.environment }}
@@ -161,13 +217,18 @@ jobs:
           # link opens in the browser.
           APPLE_TEAM_ID: ${{ vars.APP_LINKS == 'on' && secrets.APPLE_TEAM_ID || '' }}
           APPLE_APP_ID: ${{ inputs.environment == 'production' && 'app.inkandwit' || 'app.inkandwit.staging' }}
-        run: |
-          pnpm exec vite build
-          node ../../scripts/retry.ts pnpm exec wrangler deploy
+        run: pnpm exec vite build
+      - name: Deploy the web app
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ENV: ${{ inputs.environment }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --tag "$COMMIT"
 
       # The landing page (issue #198, decision 590): static pages only and no bindings. Its one
       # form, the request slip, posts to this environment's API (decision 810).
-      - name: Build and deploy the landing page
+      - name: Build the landing page
         working-directory: apps/site
         env:
           VITE_COMMIT: ${{ github.sha }}
@@ -177,9 +238,13 @@ jobs:
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
           # The country whose law the terms are under, where the owner lives (decision 873).
           VITE_CONTROLLER_COUNTRY: ${{ vars.CONTROLLER_COUNTRY }}
-        run: |
-          pnpm exec vite build
-          node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }}
+        run: pnpm exec vite build
+      - name: Deploy the landing page
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --tag "$COMMIT"
 
       # The runner's Microsoft package source can fail apt-get update (403 on 11/12/2026), which
       # stops Playwright's --with-deps install; nothing here needs it, so it is dropped first.
@@ -190,6 +255,15 @@ jobs:
 
       - name: Check the API, the MCP Worker, the bench, the admin portal, the feeds Worker, the keeper, the landing page and the web app in a browser report this commit
         run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}" "${{ inputs.site-url }}" "${{ inputs.admin-url }}" "${{ inputs.feeds-url }}" "${{ inputs.keeper-url }}"
+
+      # That the right commit is live says little of whether it works. As the staging test account: sign
+      # in, read the library, save a page (decision 1536). Production follows only when it passes, and
+      # is never asked any of it (decision 940).
+      - name: Sign in, read and save as the test account
+        if: inputs.environment == 'staging'
+        env:
+          STAGING_PASSKEY: ${{ secrets.STAGING_PASSKEY }}
+        run: node scripts/check-library.ts "${{ inputs.site-url }}"
 
       # Each deploy attaches a build for this environment to the run, to load unpacked in Chrome
       # (decision 123). Production's also goes to the Chrome Web Store, from chrome-web-store.yml
