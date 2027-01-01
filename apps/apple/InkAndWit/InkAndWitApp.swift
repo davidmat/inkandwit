@@ -6,14 +6,7 @@ struct InkAndWitApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = InkAndWitApp.start()
 
-    init() {
-        Theme.apply()
-        // Pressed while nobody is signed in, the control opens the first page and nothing is saved later.
-        SaveCopiedIntent.run = { [_model] in
-            let app = _model.wrappedValue
-            if app.isSignedIn, app.isAllowed { Doorbell.shared.way = .copied }
-        }
-    }
+    init() { Theme.apply() }
 
     var body: some Scene {
         WindowGroup {
@@ -65,6 +58,10 @@ struct InkAndWitApp: App {
         Faults.shared.start(Faults.settings)
         let model = AppModel(index: SystemIndex(), glances: .shared)
         SystemFaults.shared.follow(for: model)
+        // Pressed while nobody is signed in, the control opens the first page and nothing is saved later.
+        SaveCopiedIntent.run = {
+            if model.isSignedIn, model.isAllowed { Doorbell.shared.way = .copied }
+        }
         return model
     }
 
