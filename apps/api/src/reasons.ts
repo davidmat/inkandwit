@@ -45,18 +45,17 @@ const SYSTEMS_WORDS = /^D1_(EXEC_)?ERROR\b/;
 
 /** What JavaScript itself says when the program has a mistake in it ("Cannot read properties"). */
 const MISTAKE =
-  /^Cannot \w|\bis not (?:a function|a constructor|iterable|an object)\b|^Reduce of empty/;
+  /^Cannot \w|\bis not (?:a function|a constructor|iterable|an object)\b|^Reduce of empty|^Maximum call stack/;
 
 /**
- * Whether an error a stage threw is a fault of ours, and not something about a page. Text that is
- * no JSON (a `SyntaxError`) and an address that is none came from a page or a service, and a
- * connection that was cut is a `TypeError` too, so one is ours only when it says so.
+ * Whether an error a stage threw is a fault of ours, and not something about a page. What a page
+ * or a service sent throws the same kinds of error (an address or a date that is none, a
+ * connection that was cut, text that is no JSON), so one is ours only when it says so.
  */
 export const isMistake = (error: unknown): boolean =>
-  (error instanceof TypeError && MISTAKE.test(error.message)) ||
-  error instanceof RangeError ||
   error instanceof ReferenceError ||
-  error instanceof Missing;
+  error instanceof Missing ||
+  ((error instanceof TypeError || error instanceof RangeError) && MISTAKE.test(error.message));
 
 /** The stages whose work a model does: any other failure of theirs is most likely its. */
 const BY_MODEL: ReadonlySet<string> = new Set(["enrich", "transcribe", "visual", "connect"]);

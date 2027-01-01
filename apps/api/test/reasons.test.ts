@@ -151,7 +151,7 @@ describe("why a stage failed, as a member is told", () => {
     ).toEqual(["snapshot"]);
     for (const error of [
       new TypeError("Cannot destructure property 'x' of 'y' as it is null."),
-      new RangeError("Invalid array length"),
+      new RangeError("Maximum call stack size exceeded"),
       new Missing("snapshot snapshots/a/b/c.html is missing from R2"),
     ])
       expect(await failing(error), error.message).toEqual(["snapshot"]);
@@ -159,6 +159,7 @@ describe("why a stage failed, as a member is told", () => {
     for (const words of ["Invalid URL", "fetch failed", "Network connection lost."])
       expect(await failing(new TypeError(words)), words).toEqual([]);
     expect(await failing(new SyntaxError("Unexpected token"))).toEqual([]);
+    expect(await failing(new RangeError("Invalid time value"))).toEqual([]);
     expect(await failing(new TryLater("The site could not be reached."))).toEqual([]);
     expect(await failing(new StageSkipped("There is no page here."))).toEqual([]);
     expect(await failing(new Error("Network connection lost."))).toEqual([]);
