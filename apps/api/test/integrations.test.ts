@@ -611,6 +611,7 @@ describe("page rendering behind the gateway", () => {
         type: "article",
         status: "queued",
         shelf: "reading",
+        keptBefore: true,
       });
       await drainQueue(noFetch);
       expect(await library.getItem(walled)).toMatchObject({ status: "ready", error: null });
