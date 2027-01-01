@@ -81,6 +81,22 @@ struct PeriodicalsTests {
         #expect(model.entries.map(\.id) == ["c1"])
     }
 
+    @Test func whatFollowsIsReadBeforeTheEnd() async throws {
+        let server = Server()
+        server.subscribe("a")
+        for n in 1...60 { server.publish("e\(n)", in: "a", at: Double(n)) }
+        let library = server.library()
+        await library.sync()
+        let model = PeriodicalsModel()
+        model.read(library.kept)
+        #expect(model.entries.count == 50)
+        #expect(!model.isNearEnd("e60"))
+        #expect(model.isNearEnd("e15"))
+        model.more(library.kept)
+        #expect(model.entries.count == 60)
+        #expect(!model.isNearEnd("e1"), "there is nothing more")
+    }
+
     @Test func whatWasSavedIsAListOfItsOwn() async throws {
         let server = filled()
         let library = server.library()

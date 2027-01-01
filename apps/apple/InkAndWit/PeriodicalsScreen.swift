@@ -36,6 +36,11 @@ final class PeriodicalsModel {
 
     func more(_ kept: Kept) { read(kept, entries.count + Self.page) }
 
+    /// Whether what follows this entry is to be read already, so that nobody scrolls into the end.
+    func isNearEnd(_ id: String) -> Bool {
+        hasMore && entries.suffix(15).contains { $0.id == id }
+    }
+
     private func read(_ kept: Kept, _ length: Int) {
         sources = kept.sources
         unread = kept.unread()
@@ -137,8 +142,11 @@ struct PeriodicalsScreen: View {
         .onChange(of: app.changes, initial: true) { model.read(app.library.kept) }
         .sheet(item: $sheet) { SourcesSheet(model: model, path: $0.path) }
         .task(id: model.isChecking) {
-            while model.isChecking, (try? await Task.sleep(for: .seconds(5))) != nil {
+            // Most are read in seconds; one that takes long is asked about less and less often.
+            var pause = Duration.seconds(3)
+            while model.isChecking, (try? await Task.sleep(for: pause)) != nil {
                 await app.library.sync()
+                pause = min(pause * 1.5, .seconds(60))
             }
         }
     }
@@ -151,7 +159,11 @@ struct PeriodicalsScreen: View {
                     .listRowSeparator(.hidden)
             }
             ForEach(model.entries) { entry in
-                row(entry).topLine(entry.id != model.entries.first?.id)
+                row(entry)
+                    .topLine(entry.id != model.entries.first?.id)
+                    .onAppear {
+                        if model.isNearEnd(entry.id) { model.more(app.library.kept) }
+                    }
             }
             if model.hasMore {
                 ProgressView()
