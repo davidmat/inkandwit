@@ -58,6 +58,7 @@
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
         "$TURBO_ROOT$/apps/apple/InkAndWit/AppIcon.icon/**",
+        "$TURBO_ROOT$/apps/apple/screenshots/store/**",
         "$TURBO_ROOT$/apps/site/*.html",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/docs/.vitepress/*.ts",
