@@ -1,3 +1,11 @@
+# astral-sh/uv
+
+An extremely fast Python package and project manager, written in Rust.
+
+Rust · Apache-2.0, MIT licenses · 93.1k stars · docs.astral.sh/uv
+
+Topics: packaging, python, resolver, uv
+
 # uv
 
 An extremely fast Python package and project manager, written in Rust.

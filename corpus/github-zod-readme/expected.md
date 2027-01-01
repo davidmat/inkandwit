@@ -1,3 +1,11 @@
+# colinhacks/zod
+
+TypeScript-first schema validation with static type inference
+
+TypeScript · MIT license · 44.7k stars · zod.dev
+
+Topics: runtime-validation, schema-validation, static-types, type-inference, typescript
+
 # Zod
 
 TypeScript-first schema validation with static type inference

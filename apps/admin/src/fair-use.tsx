@@ -6,6 +6,7 @@ import {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { EUROS, size } from "./format";
+import type { Typed } from "./route";
 
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const GIGABYTES = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
@@ -26,7 +27,10 @@ export const FairUsePage: FC<{
   fairUse: PortalFairUse;
   error?: string;
   settingsError?: string;
-}> = ({ fairUse, error, settingsError }) => (
+  /** What was typed and refused: an allowance, or the settings. */
+  typed?: { member: string; eur: string };
+  typedSettings?: Typed;
+}> = ({ fairUse, error, settingsError, typed, typedSettings }) => (
   <>
     <header class="head">
       <div>
@@ -84,7 +88,7 @@ export const FairUsePage: FC<{
         </thead>
         <tbody>
           {fairUse.members.map((member) => (
-            <tr>
+            <tr id={`member-${member.id}`}>
               <td>{member.name}</td>
               <td class="num">{EUROS.format(member.spentEur)}</td>
               <td>
@@ -99,7 +103,7 @@ export const FairUsePage: FC<{
                     min="0"
                     max={ALLOWANCE_MAX_EUR}
                     step="0.01"
-                    value={member.allowanceEur}
+                    value={typed?.member === member.id ? typed.eur : member.allowanceEur}
                     required
                     aria-label={`Allowance in euros: ${member.name}`}
                   />
@@ -169,7 +173,7 @@ export const FairUsePage: FC<{
               min="0"
               max={ALLOWANCE_MAX_EUR}
               step="0.01"
-              value={fairUse.settings.newMemberAllowanceEur}
+              value={typedSettings?.newMemberAllowanceEur ?? fairUse.settings.newMemberAllowanceEur}
               required
             />
           </label>
@@ -181,7 +185,7 @@ export const FairUsePage: FC<{
               min="0"
               max="100000"
               step="0.01"
-              value={fairUse.settings.ceilingEur}
+              value={typedSettings?.ceilingEur ?? fairUse.settings.ceilingEur}
               required
             />
           </label>
@@ -192,7 +196,7 @@ export const FairUsePage: FC<{
               name="dailySaves"
               min="0"
               max="100000"
-              value={fairUse.settings.dailySaves}
+              value={typedSettings?.dailySaves ?? fairUse.settings.dailySaves}
               required
             />
           </label>
@@ -203,7 +207,7 @@ export const FairUsePage: FC<{
               name="dailyXPosts"
               min="0"
               max="100000"
-              value={fairUse.settings.dailyXPosts}
+              value={typedSettings?.dailyXPosts ?? fairUse.settings.dailyXPosts}
               required
             />
           </label>
@@ -215,7 +219,7 @@ export const FairUsePage: FC<{
               min="0"
               max={STORAGE_MAX_GB}
               step="0.1"
-              value={fairUse.settings.storageGb}
+              value={typedSettings?.storageGb ?? fairUse.settings.storageGb}
               required
             />
           </label>

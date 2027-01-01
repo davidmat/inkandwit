@@ -21,6 +21,7 @@ import { type EntryAct, EntryRow } from "./EntryRow";
 import { hasPlaceFor, merged, newIn, type Rows, reaches, withRow } from "./entry-list";
 import { libraryChanged, unreadChanged } from "./events";
 import { Icon } from "./Icon";
+import { forPage } from "./keys";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import {
@@ -75,23 +76,6 @@ const VIEWS: { view: EntryView; label: string }[] = [
   { view: "all", label: "All" },
   { view: "saved", label: "Saved" },
 ];
-
-/** Keys that belong to fields, menus and dialogs, not to the reader. */
-function typing(event: KeyboardEvent) {
-  const target = event.target;
-  return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    (target instanceof HTMLElement && target.isContentEditable) ||
-    (target instanceof Element &&
-      !!target.closest(
-        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items",
-      ))
-  );
-}
 
 /**
  * Keys a player, a slider or a selection in the text uses itself (#911): with focus on a
@@ -883,7 +867,7 @@ export function PeriodicalsPage({
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
-      if (typing(event) || usedOnThePage(event)) return;
+      if (!forPage(event) || usedOnThePage(event)) return;
       if (subscribing || editing || renaming || leaving || confirmAll || imported) return;
       const key = event.key;
       if (pickingSource) {

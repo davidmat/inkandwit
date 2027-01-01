@@ -109,6 +109,7 @@
     },
     "@library/admin#test": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/admin-portal.md"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/site#test": {
@@ -124,7 +125,13 @@
     "@library/web#test": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift",
+        "$TURBO_ROOT$/apps/api/src/fair-use.ts",
+        "$TURBO_ROOT$/apps/api/src/storage.ts",
+        "$TURBO_ROOT$/apps/api/src/store/moving.ts"
+      ]
     },
     "@library/scripts#conformance": {
       "dependsOn": ["@library/api#build", "@library/mcp#build"],

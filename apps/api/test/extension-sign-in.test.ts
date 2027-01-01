@@ -5,6 +5,7 @@
  */
 import { env } from "cloudflare:test";
 import {
+  EXTENSION_CONNECTED_MESSAGE,
   EXTENSION_SIGN_IN_MESSAGE,
   ExtensionConnections,
   ExtensionSession,
@@ -75,6 +76,17 @@ describe("the extension's sign-in hand-off", () => {
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe-inline");
+  });
+
+  it("says that the extension is connected only once the extension has said so (#780)", async () => {
+    const { cookie } = await createUser();
+    const html = await (await handOff(cookie)).text();
+    // What is written as the code is handed over promises nothing; "connected" is in the answer.
+    const [answered, handed] = html.split("window.opener.postMessage(");
+    expect(handed).not.toContain("The extension is connected");
+    expect(answered).toContain(`event.origin !== "${EXTENSION}"`);
+    expect(answered).toContain(EXTENSION_CONNECTED_MESSAGE);
+    expect(answered).toContain("The extension is connected. This tab closes by itself.");
   });
 
   it("sends a signed-out owner to the web app's sign-in, which comes back", async () => {

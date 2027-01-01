@@ -195,6 +195,8 @@ A change needs a check of who you are in the last 10 minutes, as changing the e-
 - While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
 - An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for. A passkey made with a link by e-mail counts as one only after its seven days ([Lost your passkey](#lost-your-passkey), decision 1490): until then the account goes on confirming with Google, and can remove that passkey.
 
+Closing the passkey prompt changes nothing, and the page says so. A browser that has no passkeys, such as the one inside a mail or chat app, says so in place of the button: open the page in Safari, Chrome, Edge or Firefox (decision 1642).
+
 The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
 
 ## Sign in with Google
@@ -329,6 +331,8 @@ What goes while an account is open, and after how long, is on a page of its own:
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+When the session ends while the web app is open (it ran out, or was ended elsewhere), the next thing that needs it opens **Sign in again** over the page (decision 1640). The page stays as it is, with what was typed, and what was asked for goes on once you are signed in. Closed without signing in, the page says "You were signed out" and offers the way back. Signing in as somebody else loads the page again as theirs, and what the first member had not sent yet is removed from the device.
 
 Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).
 

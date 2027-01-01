@@ -55,6 +55,9 @@ const MAX_BACKOFF_MS = 24 * 3600_000;
 const GIVE_UP_BACKOFF_MS = 7 * 24 * 3600_000;
 /** A check in progress holds its source for this long (Queue consumers stop after 15 minutes). */
 const CHECK_LEASE_MS = 16 * 60_000;
+/** After this many checks in a row that never came back, a source is shown as not working. */
+const LOST_CHECKS = 3;
+const LOST_CHECK = "the source takes too long to read";
 /** At most this many new entries are taken from one check. */
 const MAX_NEW_ENTRIES = 200;
 /** Entries are written in JSON chunks under D1's statement size limit. */
@@ -808,15 +811,46 @@ export class Periodicals {
     io: SourceIo,
   ): Promise<"checked" | "unchanged" | "failed" | "busy"> {
     const at = io.now;
-    const row = await this.db
-      .prepare(
-        `UPDATE sources SET check_started_at = ?
-         WHERE user_id = ? AND id = ? AND deleted_at IS NULL
-           AND (check_started_at IS NULL OR check_started_at < ?)
-         RETURNING ${SOURCE_COLUMNS}`,
-      )
-      .bind(at, this.userId, sourceId, at - CHECK_LEASE_MS)
-      .first<SourceRow>();
+    // A check that never came back left its lease, and nobody wrote down that it failed: taking
+    // the lease counts that failure, so such a source is read less and less often (#1150).
+    const lost = "check_started_at IS NOT NULL AND check_started_at < ?1";
+    const [, , taken] = await this.db.batch<SourceRow>([
+      this.db
+        .prepare(
+          `UPDATE sources SET failures = failures + 1,
+             next_check_at = ?2 + MIN(?3 * (1 << MIN(failures, 10)), ?4),
+             status = CASE WHEN failures + 1 >= ?5 THEN 'failing' ELSE status END,
+             error = CASE WHEN failures + 1 >= ?5 THEN ?6 ELSE error END, updated_at = ?2
+           WHERE user_id = ?7 AND id = ?8 AND deleted_at IS NULL AND ${lost}`,
+        )
+        .bind(
+          at - CHECK_LEASE_MS,
+          at,
+          CHECK_INTERVAL_MS,
+          MAX_BACKOFF_MS,
+          LOST_CHECKS,
+          LOST_CHECK,
+          this.userId,
+          sourceId,
+        ),
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'source', id, 'upsert',
+             json_object('status', status, 'error', error, 'nextCheckAt', next_check_at, 'updatedAt', updated_at), ?2
+           FROM sources WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL AND ${lost}`,
+        )
+        .bind(at - CHECK_LEASE_MS, at, this.userId, sourceId),
+      this.db
+        .prepare(
+          `UPDATE sources SET check_started_at = ?2
+           WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL
+             AND (check_started_at IS NULL OR check_started_at < ?1)
+           RETURNING ${SOURCE_COLUMNS}`,
+        )
+        .bind(at - CHECK_LEASE_MS, at, this.userId, sourceId),
+    ]);
+    const row = taken?.results[0];
     if (!row) return "busy";
     try {
       const connector = connectorFor(row.kind);

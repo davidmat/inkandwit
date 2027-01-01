@@ -29,3 +29,15 @@ export const UNREAD = "library:unread";
 export function unreadChanged(total: number) {
   window.dispatchEvent(new CustomEvent<number>(UNREAD, { detail: total }));
 }
+
+/**
+ * Sent by the shell when the window is looked at again after a few seconds away (`visible.ts`):
+ * something may have been saved, read or moved elsewhere, so a page with a list reads it again.
+ */
+export const SEEN_AGAIN = "library:seen-again";
+
+/** Sent after a Collection was made, changed, removed or used, so the sidebar's list follows. */
+export const COLLECTIONS_CHANGED = "library:collections-changed";
+
+/** Sent once somebody signed in, here or again after their session had ended. */
+export const SIGNED_IN = "library:signed-in";

@@ -402,6 +402,7 @@ api.post("/items", async (c) => {
         type: known.item.type,
         status: known.item.status,
         shelf: known.item.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );
@@ -432,6 +433,7 @@ api.post("/items", async (c) => {
         type: found.type,
         status: "queued",
         shelf: found.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );
@@ -444,6 +446,7 @@ api.post("/items", async (c) => {
         type: found.type,
         status: "queued",
         shelf: found.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );

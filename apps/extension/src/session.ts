@@ -5,18 +5,21 @@
  */
 import { forgetPages } from "./page-index";
 
-const KEY = "session";
+/** The session's key in `chrome.storage.local`; the service worker listens for its changes. */
+export const SESSION_KEY = "session";
 
 export async function sessionToken(): Promise<string | null> {
-  const stored = (await chrome.storage.local.get(KEY))[KEY] as { token?: unknown } | undefined;
+  const stored = (await chrome.storage.local.get(SESSION_KEY))[SESSION_KEY] as
+    | { token?: unknown }
+    | undefined;
   return typeof stored?.token === "string" ? stored.token : null;
 }
 
 export async function keepSession(session: { token: string; expiresAt: number }): Promise<void> {
-  await chrome.storage.local.set({ [KEY]: session });
+  await chrome.storage.local.set({ [SESSION_KEY]: session });
 }
 
 /** Forgets the session, and the pages known saved by its account (page-index.ts, #268). */
 export async function forgetSession(): Promise<void> {
-  await Promise.all([chrome.storage.local.remove(KEY), forgetPages()]);
+  await Promise.all([chrome.storage.local.remove(SESSION_KEY), forgetPages()]);
 }

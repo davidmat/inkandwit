@@ -2,7 +2,8 @@ import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { AppVersionsPage } from "../app-versions";
 import { library, type PortalEnv } from "../auth";
-import { need, page } from "../route";
+import { doneAt } from "../done";
+import { need, page, statusOf, typedIn } from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -17,12 +18,18 @@ routes.get("/iphone-app", async (c) =>
 );
 
 routes.post("/iphone-app", async (c) => {
-  const form = await c.req.parseBody();
+  const form = await typedIn(c);
   const api = library(c.env);
-  const set = need(await api.setOldestApp(c.var.token, String(form.oldest ?? "")));
-  if (!isFailed(set)) return c.redirect("/iphone-app", 303);
+  const set = need(await api.setOldestApp(c.var.token, form.oldest ?? ""));
+  if (!isFailed(set)) return c.redirect(doneAt("/iphone-app", "oldest-set"), 303);
   const versions = need(await api.appVersions(c.var.token));
-  return page(c, "iPhone app", "iphone-app", <AppVersionsPage app={versions} error={set.error} />, {
-    status: 400,
-  });
+  return page(
+    c,
+    "iPhone app",
+    "iphone-app",
+    <AppVersionsPage app={versions} error={set.error} typed={form} />,
+    {
+      status: statusOf(set),
+    },
+  );
 });

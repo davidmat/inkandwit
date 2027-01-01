@@ -15,6 +15,7 @@ const BROWSER = [
   "test/push.test.ts",
   "test/service-worker.test.ts",
   "test/share.test.ts",
+  "test/start.test.ts",
   "test/webmcp.test.ts",
 ];
 

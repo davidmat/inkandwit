@@ -36,6 +36,7 @@ import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
 import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
+import { useModalLayer } from "./layer";
 import { MEDIA_POLL_MS, type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
@@ -184,6 +185,9 @@ export function ItemPage({
   const tight = useMedia("(max-width: 389px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
+  // As a sheet the details lie over the text and its bar, which are out of reach behind it (#865).
+  const sheet = useMedia("(max-width: 1279px)");
+  useModalLayer(railRef, detailsOpen && sheet, ".reader-page");
   const showDetails = useCallback((open: boolean) => {
     setDetailsOpen(open);
     storeDetailsOpen(open);
