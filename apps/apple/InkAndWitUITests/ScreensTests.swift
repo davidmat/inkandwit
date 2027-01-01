@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Walks the app on the demo library and takes a picture of each screen, by day and by night.
@@ -37,6 +38,20 @@ final class ScreensTests: XCTestCase {
             for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: button)],
             timeout: 30)
         button.tap()
+    }
+
+    /// An app the API no longer serves says so over everything, and its library can still be read.
+    func testAnAppThatIsTooOld() {
+        for dark in [false, true] {
+            let app = open(["-old", "YES"], dark: dark)
+            XCTAssert(app.buttons["Update"].waitForExistence(timeout: 60))
+            sleep(1)
+            picture("update", dark: dark)
+            app.buttons["Read what is on this iPhone"].tap()
+            XCTAssert(text(app, article).waitForExistence(timeout: 15))
+            XCTAssertFalse(app.buttons["Update"].exists)
+            app.terminate()
+        }
     }
 
     private func walk(dark: Bool) {
@@ -158,6 +173,7 @@ final class ScreensTests: XCTestCase {
             ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Delete your account"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
+            ("invitations", "sam@example.com"), ("runs", "Pages written"), ("phone", "Read ahead"),
         ] {
             let more = open(["-more", place], dark: dark)
             XCTAssert(text(more, words).waitForExistence(timeout: 60), "\(place) shows nothing")
@@ -192,13 +208,32 @@ final class ScreensTests: XCTestCase {
 
     func testSignedOut() {
         for dark in [false, true] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-night", dark ? "YES" : "NO", "-still", "YES"]
-            app.launch()
-            XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
+            let app = open(["-signup", "open"], dark: dark)
+            XCTAssert(app.buttons["Create an account"].waitForExistence(timeout: 60))
+            XCTAssert(app.buttons["Sign in"].exists)
+            sleep(1)
             picture("signed-out", dark: dark)
             app.terminate()
         }
+    }
+
+    /// Nothing promises an account while none can be made, nor before the API has answered.
+    func testSignedOutWhileSignUpIsClosed() {
+        for dark in [false, true] {
+            let app = open(["-signup", "closed"], dark: dark)
+            XCTAssert(text(app, "New accounts are closed at the moment.").waitForExistence(timeout: 60))
+            XCTAssert(
+                app.links["Ask for an invitation"].exists || app.buttons["Ask for an invitation"].exists)
+            XCTAssertFalse(app.buttons["Create an account"].exists)
+            sleep(1)
+            picture("signed-out-closed", dark: dark)
+            app.terminate()
+        }
+        let app = open(["-signup", "unknown"])
+        XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 60))
+        sleep(2)
+        XCTAssertFalse(app.buttons["Create an account"].exists)
+        XCTAssertFalse(text(app, "New accounts are closed at the moment.").exists)
     }
 
     /// Left to move by itself, as it does in a hand: it turns over, and back.
@@ -250,6 +285,83 @@ final class ScreensTests: XCTestCase {
             XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
             app.terminate()
         }
+    }
+
+    /// Brings something of the sheet on top into sight, which the sheet grows for first.
+    private func show(_ element: XCUIElement, in app: XCUIApplication) {
+        let sheet = app.collectionViews.firstMatch
+        for _ in 0..<10 where !(element.exists && element.isHittable) { sheet.swipeUp(velocity: .slow) }
+    }
+
+    func testDetailsLeadOn() {
+        for dark in [false, true] {
+            let app = open(["-item", "a1"], dark: dark)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            app.buttons["Details"].tap()
+            XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
+            let tags = app.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH 'Tags: ' AND label CONTAINS 'scaling'")
+            ).firstMatch
+            show(tags, in: app)
+            XCTAssert(tags.exists, "no tags")
+            picture("details-topics", dark: dark)
+            let link = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'why every agent needs an undo button'")
+            ).firstMatch
+            show(link, in: app)
+            XCTAssert(link.exists, "no links")
+            sleep(1)
+            picture("details-links", dark: dark)
+            let process = app.switches["Do not process"].firstMatch
+            show(process, in: app)
+            XCTAssert(process.exists, "no switches")
+            sleep(1)
+            picture("details-settings", dark: dark)
+            app.terminate()
+        }
+
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["Details"].tap()
+        let link = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'why every agent needs an undo button'")
+        ).firstMatch
+        XCTAssert(app.staticTexts["Summary"].waitForExistence(timeout: 15))
+        show(link, in: app)
+        link.swipeLeft()
+        let dismiss = app.buttons["Dismiss"].firstMatch
+        if dismiss.waitForExistence(timeout: 5) { dismiss.tap() }
+        XCTAssert(text(app, "Link dismissed.").waitForExistence(timeout: 15))
+        XCTAssert(link.waitForNonExistence(timeout: 15))
+        let topic = app.buttons["AI agents"].firstMatch
+        for _ in 0..<10 where !(topic.exists && topic.isHittable) {
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        }
+        topic.tap()
+        // A page has Comment in its bar, and an article has not.
+        XCTAssert(app.buttons["Comment"].waitForExistence(timeout: 30), "the Topic's page did not open")
+    }
+
+    func testAPageIsReportedAndNoLongerShared() {
+        let app = open(["-item", "a1"])
+        XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        app.buttons["More"].tap()
+        app.buttons["Report a problem…"].tap()
+        let send = app.buttons["Share with the admin"]
+        XCTAssert(send.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("report", dark: false)
+        send.tap()
+        XCTAssert(text(app, "Shared with the admin for 30 days.").waitForExistence(timeout: 15))
+        app.buttons["Details"].tap()
+        XCTAssert(text(app, "The admin has not opened it yet.").waitForExistence(timeout: 15))
+        picture("details-shared", dark: false)
+        app.buttons["Close"].tap()
+        app.buttons["More"].tap()
+        let stop = app.buttons["Stop sharing with the admin"]
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        XCTAssert(text(app, "No longer shared with the admin.").waitForExistence(timeout: 15))
     }
 
     /// A row that leads out of the app, over the account sheet: the App Store asks for this one.
@@ -305,6 +417,7 @@ final class ScreensTests: XCTestCase {
         picture("read", dark: false)
         view("Unread").tap()
 
+        app.buttons["List options"].tap()
         app.buttons["Select"].tap()
         XCTAssert(app.buttons["Select all"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.tabBars.firstMatch.isHittable, "the tab bar covers what is done with them")
@@ -321,7 +434,7 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "Marked 2 items as read.").waitForExistence(timeout: 15))
         view("Read").tap()
         for name in names { XCTAssert(text(app, name).waitForExistence(timeout: 15), name) }
-        XCTAssert(app.buttons["Select"].exists, "still selecting")
+        XCTAssert(app.buttons["List options"].exists, "still selecting")
 
         // The way back is the same swipe.
         let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", read)).firstMatch
@@ -469,11 +582,13 @@ final class ScreensTests: XCTestCase {
         size.buttons.element(boundBy: 1).tap()
         XCTAssert(text(app, "115").waitForExistence(timeout: 15))
         app.buttons["San Francisco"].tap()
+        app.buttons["Wide"].tap()
         sleep(2)
         picture("reader-look", dark: false)
         // It is kept for every text: the other tests' pictures are drawn with what is usual.
         size.buttons.element(boundBy: 0).tap()
         app.buttons["New York"].tap()
+        app.buttons["Usual"].tap()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
         XCTAssert(size.waitForNonExistence(timeout: 15))
 
@@ -484,7 +599,92 @@ final class ScreensTests: XCTestCase {
             app.navigationBars.staticTexts.matching(
                 NSPredicate(format: "label CONTAINS %@", article)
             ).firstMatch.waitForExistence(timeout: 15), "the bar does not say the title")
+        XCTAssert(
+            app.navigationBars.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS 'min left'")
+            ).firstMatch.waitForExistence(timeout: 15), "the bar does not say what is left")
         picture("reader-scrolled", dark: false)
+    }
+
+    /// Lines of a text pass behind the bar and the clock, and none of them can be read there.
+    func testNothingOfATextShowsBehindTheBar() {
+        for dark in [false, true] {
+            look(at: open(["-item", "a1"], dark: dark), "article", dark: dark)
+            look(at: open(["-item", "p1"], dark: dark), "pdf", dark: dark)
+
+            let feeds = open(["-place", "periodicals"], dark: dark)
+            let entry = feeds.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'Mathematicians find a new kind of tiling'")
+            ).firstMatch
+            XCTAssert(entry.waitForExistence(timeout: 60))
+            entry.tap()
+            look(at: feeds, "entry", dark: dark)
+
+            let pages = open(["-place", "librarian", "-librarian", "encyclopedia"], dark: dark)
+            let page = pages.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI agents'"))
+                .firstMatch
+            XCTAssert(page.waitForExistence(timeout: 60))
+            for _ in 0..<6 where !page.isHittable { pages.swipeUp() }
+            page.tap()
+            look(at: pages, "page", dark: dark)
+        }
+    }
+
+    /// Reads on a little at a time, and looks each time at the corner left of the clock, where a line
+    /// of the text begins and nothing else is.
+    private func look(at app: XCUIApplication, _ name: String, dark: Bool) {
+        let web = app.webViews.firstMatch
+        XCTAssert(web.staticTexts.firstMatch.waitForExistence(timeout: 60))
+        sleep(2)
+        for step in 1...4 {
+            let from = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -70)),
+                withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+            let contrast = contrastBesideTheClock()
+            XCTAssertLessThan(contrast, 6, "\(name) shows behind the bar after step \(step)")
+        }
+        picture("bar-\(name)", dark: dark)
+        XCTAssert(app.navigationBars.buttons.firstMatch.isHittable, "the way back is covered")
+    }
+
+    /// The difference between the lightest and the darkest point there, of 255.
+    private func contrastBesideTheClock() -> Int {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let image = shot.cgImage else { return 255 }
+        let scale = CGFloat(image.width) / shot.size.width
+        // Above the way back, and higher than one line of a text.
+        let corner = CGRect(x: 20 * scale, y: 22 * scale, width: 24 * scale, height: 32 * scale)
+        guard let part = image.cropping(to: corner) else { return 255 }
+        var points = [UInt8](repeating: 0, count: part.width * part.height)
+        let drawn = points.withUnsafeMutableBytes { bytes in
+            guard
+                let context = CGContext(
+                    data: bytes.baseAddress, width: part.width, height: part.height,
+                    bitsPerComponent: 8, bytesPerRow: part.width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return false }
+            context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+            return true
+        }
+        guard drawn, let least = points.min(), let most = points.max() else { return 255 }
+        return Int(most) - Int(least)
+    }
+
+    func testPressingTwiceFitsAColumnOfAPDF() {
+        let app = open(["-item", "p1"])
+        let words = text(app, "A demo page in place")
+        XCTAssert(words.waitForExistence(timeout: 60))
+        sleep(3)
+        let before = words.frame.width
+        words.doubleTap()
+        sleep(3)
+        XCTAssertGreaterThan(words.frame.width, before * 1.1, "the page was not enlarged")
+        picture("pdf-enlarged", dark: false)
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        sleep(2)
+        XCTAssertEqual(words.frame.width, before, accuracy: 2, "the page did not go back")
     }
 
     /// The text can be there for VoiceOver and not be painted, which only a picture tells. Twenty
@@ -558,11 +758,12 @@ final class ScreensTests: XCTestCase {
 
     func testASearchIsThereToComeBackTo() {
         let app = open(["-place", "search", "-search", "agents"])
-        let found = app.cells.firstMatch
+        // Not the first row: above what was found stands what the search can be held to.
+        let found = text(app, "built around a model")
         XCTAssert(found.waitForExistence(timeout: 60))
         found.tap()
         XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
-        // While the article slides in, the first button of a bar can still be one of the search's.
+        // While the page slides in, the first button of a bar can still be one of the search's.
         sleep(2)
         app.navigationBars.buttons.firstMatch.tap()
         let field = app.searchFields.firstMatch
@@ -646,6 +847,41 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.navigationBars["Correct"].waitForExistence(timeout: 15))
     }
 
+    func testAnInvitationIsSentAndWithdrawn() {
+        let app = open(["-more", "invitations"])
+        let field = app.textFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Send invitation"].isEnabled)
+        field.tap()
+        field.typeText("lea@example.com")
+        app.buttons["Send invitation"].tap()
+        let row = text(app, "lea@example.com, Open until")
+        XCTAssert(row.waitForExistence(timeout: 15), "the invitation is not in the list")
+        XCTAssert(text(app, "You have no invitations left.").exists)
+        row.swipeLeft()
+        app.buttons["Withdraw"].firstMatch.tap()
+        XCTAssert(text(app, "lea@example.com, Withdrawn").waitForExistence(timeout: 15))
+        XCTAssert(text(app, "You have 1 invitation left.").exists)
+    }
+
+    func testWhatIsKeptOnThePhoneIsRemoved() {
+        let app = open(["-more", "phone"])
+        let remove = app.buttons["Remove kept files"].firstMatch
+        XCTAssert(remove.waitForExistence(timeout: 60))
+        // The demo library reads its texts ahead as the app opens.
+        let isThere = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: remove)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [isThere], timeout: 60), .completed, "what came is not counted")
+        remove.tap()
+        XCTAssert(text(app, "Remove what is kept on this").waitForExistence(timeout: 15))
+        sleep(1)
+        // The button behind the question has the same name, and cannot be pressed now.
+        app.buttons.matching(identifier: "Remove kept files").allElementsBoundByIndex
+            .first(where: \.isHittable)?.tap()
+        XCTAssert(text(app, "Removed.").waitForExistence(timeout: 15))
+        XCTAssertFalse(remove.isEnabled)
+    }
+
     func testAnInterestIsAddedAsARow() {
         let app = open(["-more", "librarian"])
         let field = app.descendants(matching: .any)
@@ -684,6 +920,56 @@ final class ScreensTests: XCTestCase {
         picture("encyclopedia-kind", dark: false)
         all.tap()
         XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
+    }
+
+    func testWhatTheLibrarianChangedIsReadAndTakenBack() {
+        let app = open(["-place", "librarian"])
+        XCTAssert(text(app, "Two of your sources disagree").waitForExistence(timeout: 60))
+        let changes = app.buttons["What the Librarian changed"]
+        for _ in 0..<12 where !(changes.exists && changes.isHittable) { app.swipeUp() }
+        changes.tap()
+        XCTAssert(app.navigationBars["Changes"].waitForExistence(timeout: 15))
+        let archived = text(app, "Archived “Ten predictions for the browser in 2027”")
+        XCTAssert(archived.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("changes", dark: false)
+        // A morning of one page's upkeep is one row, which opens.
+        text(app, "10 times").tap()
+        XCTAssert(text(app, "Revised “Agent scaffolding” (Planning)").waitForExistence(timeout: 15))
+        picture("changes-open", dark: false)
+        archived.swipeLeft()
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssert(text(app, "Undone: Archived").waitForExistence(timeout: 15))
+        picture("changes-undone", dark: false)
+    }
+
+    func testAPageShowsItsContentsAndItsRevisions() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI agents'")).firstMatch
+        for _ in 0..<6 where !(page.exists && page.isHittable) { app.swipeUp() }
+        page.tap()
+        let contents = app.buttons["Contents"]
+        XCTAssert(contents.waitForExistence(timeout: 60))
+        sleep(2)
+        contents.tap()
+        sleep(1)
+        picture("page-contents", dark: false)
+        let heading = app.buttons["How they are built"].firstMatch
+        XCTAssert(heading.waitForExistence(timeout: 15))
+        heading.tap()
+        // The title has gone up, so the bar says it.
+        XCTAssert(app.navigationBars["AI agents"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("page-heading", dark: false)
+
+        app.buttons["Details"].tap()
+        let revisions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Revisions'"))
+            .firstMatch
+        XCTAssert(text(app, "Your notes").waitForExistence(timeout: 15))
+        for _ in 0..<20 where !(revisions.exists && revisions.isHittable) { app.swipeUp() }
+        revisions.tap()
+        XCTAssert(text(app, "Two sections said the same").waitForExistence(timeout: 15))
+        picture("page-revisions", dark: false)
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {
@@ -811,11 +1097,14 @@ final class ScreensTests: XCTestCase {
     }
 
     func testTheIconsMenuOpensWhereItSays() {
+        // XCTest waits a minute at each press for the home screen to rest, which it does not while an
+        // icon's menu is open.
+        executionTimeAllowance = 600
         let app = open()
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for (words, sign) in [
-            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose a PDF"),
+            ("Ask the Librarian", "small, replaceable tools"), ("Add a link", "Choose PDFs"),
         ] {
             XCUIDevice.shared.press(.home)
             sleep(2)
@@ -884,6 +1173,46 @@ final class ScreensTests: XCTestCase {
         XCTAssert(stop.waitForExistence(timeout: 15))
         stop.tap()
         XCTAssert(stop.waitForNonExistence(timeout: 15))
+    }
+
+    func testAnArticleIsListenedTo() {
+        for dark in [false, true] {
+            let app = open(["-item", "a1"], dark: dark)
+            XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            sleep(2)
+            app.buttons["More"].tap()
+            app.buttons["Listen"].tap()
+            XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 30), "nothing is read aloud")
+            sleep(1)
+            picture("spoken", dark: dark)
+            if dark { return app.terminate() }
+            app.buttons["On a paragraph"].tap()
+            app.navigationBars.buttons.firstMatch.tap()
+            let stop = app.buttons["Stop listening"]
+            XCTAssert(stop.waitForExistence(timeout: 15), "it ended with its page")
+            text(app, " left").tap()
+            XCTAssert(app.buttons["On a paragraph"].waitForExistence(timeout: 30))
+            XCTAssert(app.buttons["Pause"].exists, "it stopped on the way back")
+            app.buttons["Stop listening"].tap()
+            XCTAssert(app.buttons["On a paragraph"].waitForNonExistence(timeout: 15))
+            app.terminate()
+        }
+    }
+
+    func testARecordingIsKeptAndStopped() {
+        let app = open(["-item", "rec1"])
+        XCTAssert(app.buttons["Play"].waitForExistence(timeout: 60))
+        picture("recording-panel", dark: false)
+        app.buttons["More"].tap()
+        app.buttons["Keep on this iPhone"].tap()
+        sleep(1)
+        app.buttons["More"].tap()
+        let stop = app.buttons["Stop the download"]
+        XCTAssert(stop.waitForExistence(timeout: 15))
+        stop.tap()
+        sleep(1)
+        app.buttons["More"].tap()
+        XCTAssert(app.buttons["Keep on this iPhone"].waitForExistence(timeout: 15))
     }
 
     func testAnItemIsPutInACollection() {
@@ -1001,6 +1330,101 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "That is not a web address.").waitForNonExistence(timeout: 15))
         field.typeText("example.org/trees\n")
         XCTAssert(text(app, "Saved to").waitForExistence(timeout: 15))
+    }
+
+    /// Several links, each with what Save does with it, and one of them changed (#719).
+    func testSeveralLinksAreAddedWithOnePress() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["Add"].tap()
+        let field = app.textFields["Paste a link"]
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.typeText("https://notes.example/feed.xml")
+        XCTAssert(text(app, "Field Notes on Software").waitForExistence(timeout: 15))
+        picture("add-link", dark: false)
+        field.typeText(" https://github.com/acme/tool https://example.com/trees")
+        XCTAssert(text(app, "Repository").waitForExistence(timeout: 15))
+        app.swipeUp()
+        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'")).firstMatch
+        XCTAssert(article.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("add-links", dark: false)
+        article.tap()
+        app.buttons["Reference"].firstMatch.tap()
+        app.buttons["Save 3 links"].tap()
+        XCTAssert(text(app, "Subscribed to").waitForExistence(timeout: 15))
+    }
+
+    /// Feeds looked through by words, and what is under an entry marked as read and back (#722).
+    func testFeedsAreSearchedAndMarkedFromAnEntryDown() {
+        let app = open(["-place", "periodicals"])
+        let first = app.cells.containing(NSPredicate(format: "label CONTAINS 'Prompt injection'")).firstMatch
+        XCTAssert(first.waitForExistence(timeout: 60))
+        first.press(forDuration: 1.5)
+        XCTAssert(app.buttons["Mark older as read"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-older", dark: false)
+        app.buttons["Mark older as read"].tap()
+        XCTAssert(text(app, "as read.").waitForExistence(timeout: 15))
+        app.buttons["Undo"].tap()
+        XCTAssert(text(app, "as read.").waitForNonExistence(timeout: 15))
+
+        let field = app.searchFields.firstMatch
+        if !field.exists || !field.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssert(field.waitForExistence(timeout: 15), "nowhere to type")
+        field.tap()
+        field.typeText("injection")
+        XCTAssert(text(app, "Prompt injection").waitForExistence(timeout: 15))
+        sleep(1)
+        picture("periodicals-searched", dark: false)
+        field.typeText("zzz")
+        XCTAssert(text(app, "No Results").waitForExistence(timeout: 15))
+    }
+
+    /// A list of one kind, the oldest first, and back to all of it (#721).
+    func testAListIsHeldToOneKind() {
+        let app = open()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.buttons["List options"].tap()
+        XCTAssert(app.buttons["Oldest first"].waitForExistence(timeout: 15))
+        sleep(1)
+        picture("reading-options", dark: false)
+        app.buttons["Oldest first"].tap()
+        XCTAssert(text(app, "Oldest first").waitForExistence(timeout: 15))
+        app.buttons["List options"].tap()
+        let kind = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kind'")).firstMatch
+        XCTAssert(kind.waitForExistence(timeout: 15))
+        kind.tap()
+        app.buttons["Videos"].tap()
+        XCTAssert(text(app, "Filtered by: Videos · Oldest first").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Up next"].exists, "what is up next is of every kind")
+        sleep(1)
+        picture("reading-filtered", dark: false)
+        app.buttons["Clear the filter"].tap()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
+    }
+
+    /// A search held to a Topic and to one kind of result, which its list says (#720).
+    func testASearchIsNarrowedToATopicAndAKind() {
+        let app = open(["-place", "search"])
+        let field = app.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        field.tap()
+        field.typeText("machine")
+        let offer = app.buttons["Only Machine learning"]
+        XCTAssert(offer.waitForExistence(timeout: 15))
+        picture("search-offer", dark: false)
+        offer.tap()
+        XCTAssert(text(app, "Filtered by: Machine learning").waitForExistence(timeout: 15))
+        field.typeText("agents")
+        let highlights = app.buttons["Highlights"].firstMatch
+        XCTAssert(highlights.waitForExistence(timeout: 15))
+        highlights.tap()
+        XCTAssert(text(app, "Filtered by: Highlights, Machine learning").waitForExistence(timeout: 15))
+        sleep(2)
+        picture("search-narrowed", dark: false)
+        app.buttons["Clear the filter"].tap()
+        XCTAssert(text(app, "Filtered by").waitForNonExistence(timeout: 15))
     }
 
     func testWhatIsFoundHasItsMenuAndGoesWhenDeleted() {

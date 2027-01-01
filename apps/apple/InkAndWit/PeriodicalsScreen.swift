@@ -13,6 +13,8 @@ final class PeriodicalsModel {
 
     private(set) var scope = Kept.Scope.all
     private(set) var view = EntryView.unread
+    /// What is looked for in this list: in the titles, and in the names of the sources.
+    private(set) var words = ""
     private(set) var entries: [Entry] = []
     private(set) var sources: [SyncSource] = []
     private(set) var unread: [String: Int] = [:]
@@ -22,6 +24,19 @@ final class PeriodicalsModel {
         self.scope = scope
         self.view = view
         begin(kept)
+    }
+
+    func look(for words: String, _ kept: Kept) {
+        let asked = words.trimmed
+        guard asked != self.words else { return }
+        self.words = asked
+        begin(kept)
+    }
+
+    /// The unread entries on one side of another in the list as it is shown, with what it is narrowed
+    /// to, and also those that were not scrolled to.
+    func unread(_ side: Kept.Side, _ entry: Entry, _ kept: Kept) -> [String] {
+        kept.unread(side, entry.id, in: scope, saved: view == .saved, words: words)
     }
 
     /// Reads the list from its start: of Unread, only what is unread now.
@@ -50,8 +65,8 @@ final class PeriodicalsModel {
             entries = []
         }
         let found = kept.entries(
-            scope, unread: view == .unread, saved: view == .saved, beside: entries.map(\.id),
-            limit: length + 1)
+            scope, unread: view == .unread, saved: view == .saved, words: words,
+            beside: entries.map(\.id), limit: length + 1)
         entries = Array(found.prefix(length))
         hasMore = found.count > length
     }
@@ -110,23 +125,22 @@ final class PeriodicalsModel {
     var isCheckingHere: Bool { sources.contains { $0.status == .pending && isInside($0) } }
 }
 
-/// Where the reader of an entry is in the way back.
-struct EntryPlace: Hashable {
-    var id: String
-}
-
 struct PeriodicalsScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = PeriodicalsModel()
     @State private var sheet = PeriodicalsScreen.first
     @State private var asksAll = false
+    @State private var words = ""
 
     var body: some View {
-        NavigationStack {
+        @Bindable var standing = app.standing
+        NavigationStack(path: $standing[.periodicals]) {
             list
+                .reportsBars()
                 .switchBar { if !model.sources.isEmpty { views } }
                 .navigationTitle("Feeds")
                 .toolbarTitleDisplayMode(.inlineLarge)
+                .searchable(text: $words, prompt: "Titles and sources")
                 .toolbar {
                     if !model.sources.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) { readAll }
@@ -134,11 +148,15 @@ struct PeriodicalsScreen: View {
                     }
                     LibraryToolbar()
                 }
-                .navigationDestination(for: EntryPlace.self) { place in
-                    EntryScreen(id: place.id, order: model)
+                .navigationDestination(for: LibraryPlace.self) { place in
+                    if case .entry(let id) = place {
+                        EntryScreen(id: id, order: model)
+                    } else {
+                        place.screen
+                    }
                 }
-                .navigationDestination(for: String.self) { ItemScreen(id: $0) }
         }
+        .onChange(of: words) { model.look(for: words, app.library.kept) }
         .onChange(of: app.changes, initial: true) { model.read(app.library.kept) }
         .sheet(item: $sheet) { SourcesSheet(model: model, path: $0.path) }
         .task(id: model.isChecking) {
@@ -272,7 +290,9 @@ struct PeriodicalsScreen: View {
     /// The one state a list shows while it has no rows.
     @ViewBuilder private var state: some View {
         if model.entries.isEmpty {
-            if app.library.isWhole {
+            if app.library.isWhole, !model.words.isEmpty {
+                ContentUnavailableView.search(text: model.words)
+            } else if app.library.isWhole {
                 let empty = nothing
                 ContentUnavailableView {
                     Label(empty.title, systemImage: empty.symbol)
@@ -335,7 +355,7 @@ struct PeriodicalsScreen: View {
     }
 
     private func row(_ entry: Entry) -> some View {
-        NavigationLink(value: EntryPlace(id: entry.id)) {
+        NavigationLink(value: LibraryPlace.entry(entry.id)) {
             EntryRow(
                 entry: entry, source: model.source(of: entry), isInSource: model.only != nil)
         }
@@ -350,6 +370,12 @@ struct PeriodicalsScreen: View {
             if let url = URL(string: entry.url) {
                 ShareLink(item: url)
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }
+            }
+            if entry.id != model.entries.last?.id {
+                sideButton("Mark older as read", "arrow.down.to.line", .older, entry)
+            }
+            if entry.id != model.entries.first?.id {
+                sideButton("Mark newer as read", "arrow.up.to.line", .newer, entry)
             }
             if model.only == nil, let source = model.source(of: entry) {
                 Button("Only \(source.name)", systemImage: "line.3.horizontal.decrease") {
@@ -368,6 +394,14 @@ struct PeriodicalsScreen: View {
             entry.isRead ? "Mark as unread" : "Mark as read",
             systemImage: entry.isRead ? "circle" : "checkmark"
         ) { app.mark(entry, read: !entry.isRead) }
+    }
+
+    private func sideButton(
+        _ words: String, _ symbol: String, _ side: Kept.Side, _ entry: Entry
+    ) -> some View {
+        Button(words, systemImage: symbol) {
+            app.markRead(model.unread(side, entry, app.library.kept))
+        }
     }
 
     private func saveButton(_ entry: Entry) -> some View {
@@ -402,6 +436,23 @@ struct PeriodicalsScreen: View {
 extension AppModel {
     func mark(_ entry: Entry, read: Bool) {
         do { try library.make(.readEntry(id: entry.id, read: read)) } catch { say(error) }
+    }
+
+    /// Marks several as read, with one Undo for exactly these.
+    func markRead(_ entries: [String]) {
+        guard !entries.isEmpty else {
+            notice = Notice(words: "Those are read already.")
+            return
+        }
+        do {
+            try library.make(.readThese(entries: entries, read: true))
+            let what = entries.count == 1 ? "an entry" : "\(entries.count) entries"
+            notice = Notice(words: "Marked \(what) as read.") { [library] in
+                try library.make(.readThese(entries: entries, read: false))
+            }
+        } catch {
+            say(error)
+        }
     }
 
     func save(_ entry: Entry) {

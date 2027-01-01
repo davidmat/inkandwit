@@ -22,7 +22,7 @@ import {
 } from "@library/schema";
 import { Hono } from "hono";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
-import { type AppEnv, bearer } from "./auth";
+import { type AppEnv, bearer, sessionClient } from "./auth";
 import { CONFIRMED, memberLimits, OPEN_INVITE, roomFor, unknownAddress } from "./limits";
 import { alreadyMemberMail, inviteMail, sendMail } from "./mail";
 import { newId, now, randomToken, sha256Hex } from "./util";
@@ -353,8 +353,10 @@ export const invites = new Hono<AppEnv>();
 invites.get("/", async (c) => c.json(await myInvites(c.env.DB, c.var.userId)));
 
 invites.post("/", async (c) => {
-  // Only the web app's own session sends mail in a member's name, never the extension's token.
-  if (bearer(c.req.header("Authorization")))
+  // The web app's own session and the iPhone app's send mail in a member's name (decision 1452),
+  // never the extension's token.
+  const token = bearer(c.req.header("Authorization"));
+  if (token && sessionClient(token) !== "app")
     return c.json({ error: "Invite people in the web app, in Membership." }, 403);
   const sent = await sendInvite(c.env, c.var.userId, await c.req.json().catch(() => null));
   if ("error" in sent) return c.json({ error: sent.error }, sent.status);

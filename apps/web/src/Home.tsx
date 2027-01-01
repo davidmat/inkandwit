@@ -58,6 +58,10 @@ export function continueTo(search: string, apiUrl = config.apiUrl): string | nul
   }
 }
 
+/** A page of signing in or up, with where to go afterwards kept in its address (decision 1365). */
+export const onTheWayTo = (path: "/" | "/sign-up", next: string | null) =>
+  next ? `${path}?continue=${encodeURIComponent(next)}` : path;
+
 /** Shows the library when signed in, and a passkey sign-in button otherwise. */
 export function Home({
   api,
@@ -285,7 +289,7 @@ export function SignIn({
       {error && <p role="alert">{error}</p>}
       {signUp ? (
         <p className="sign-in-help">
-          New here? <a href="/sign-up">Create an account</a>
+          New here? <a href={onTheWayTo("/sign-up", next)}>Create an account</a>
         </p>
       ) : null}
       <p className="sign-in-help">

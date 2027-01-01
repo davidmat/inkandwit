@@ -1,7 +1,8 @@
+import { countWords, timeLeft, WORDS_A_MINUTE } from "@library/reader";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countWords, ReadingPosition, timeLeft, WORDS_A_MINUTE } from "./ReadingPosition";
+import { ReadingPosition } from "./ReadingPosition";
 
 afterEach(() => {
   cleanup();

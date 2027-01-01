@@ -247,9 +247,16 @@
             analytics and no code from anyone else that reports on you.
           </p>
           <p>
+            Each request of the app says which version it is, and the service counts how many
+            members used which version on a day. To count you once, your session holds the version it
+            was last counted with and the day, until the session ends. When the app fails, crashes or hangs, it tells the
+            service what kind of fault it was, in which part of the program and in which version.
+            That holds nothing you saved or wrote, and it is counted for 30 days without your name.
+          </p>
+          <p>
             So that you can read without a connection, the app keeps a copy of your library on your
             iPhone: your items, highlights and notes, your subscriptions and their entries, and the texts of
-            what is newest in Reading and in Feeds and of what you opened, with the PDFs you opened. It also keeps the Bulletin, your conversation with the Librarian, a
+            what is newest in Reading and in Feeds and of what you opened, with the PDFs you opened, the pictures of those texts and the recordings you asked it to keep. It also keeps the Bulletin, your conversation with the Librarian, a
             message you began to type, your last eight searches, the Encyclopedia pages you opened, your Collections, drafts and deleted items, and your
             Membership settings with what the Librarian knows about you, as you last saw them. What you change there without a connection waits on the phone and is
             sent when there is one. The copy is in the app&rsquo;s own folder and goes into no
@@ -258,9 +265,14 @@
             that phone.
           </p>
           <p>
-            The iPhone&rsquo;s own search finds what is in your library by its title. For that the
-            app gives the titles, authors and sites of your items to the search index that iOS keeps
-            on the phone. Signing out takes them out of it again.
+            <strong>Listen</strong> reads a text aloud with a voice that is on your iPhone. The text goes
+            to nobody for that.
+          </p>
+          <p>
+            The iPhone&rsquo;s own search finds your items and the pages of your Encyclopedia. For that
+            the app gives the titles and summaries of both, and of an item also its author, site,
+            tags, Topics and the words you highlighted, to the search index that iOS keeps on the
+            phone. Signing out takes them out of it again.
           </p>
           <p>
             It is also in the share sheet of other apps. It reads only what you share with it: a
@@ -468,6 +480,12 @@
             A YouTube or Vimeo video then opens that platform&rsquo;s own player, which follows the
             platform&rsquo;s own privacy policy; before that only its still picture is loaded, for
             YouTube from Google.
+          </p>
+          <p>
+            The iPhone app keeps the pictures of a text on the phone. It asks their sites for those
+            of the newest items in Reading before you open them, so these sites see your internet
+            address then. It does not do so in Low Data Mode, nor for an article in Feeds that you
+            have not opened.
           </p>
           <p>
             Messages about your account are sent through Cloudflare&rsquo;s e-mail service.

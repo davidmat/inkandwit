@@ -4,18 +4,19 @@ import {
   hideVideoPoster,
   isLong,
   type LongRecording,
+  languageTag,
   type MediaTime,
   markCaptured,
   type PageRenderer,
   PdfView,
   ReaderView,
   type Selector,
+  wordsToRead,
 } from "@library/reader";
 import { OUTBOX_SENT } from "./outbox";
 import { shareOut } from "./share";
 import "@library/reader/reader.css";
 import {
-  type Block,
   type BlockTranscript,
   type CreateCapture,
   type Highlight,
@@ -49,7 +50,7 @@ import {
   storeDetailsOpen,
   useReadingText,
 } from "./Reading";
-import { countWords, fractionRead, ReadingPosition } from "./ReadingPosition";
+import { fractionRead, ReadingPosition } from "./ReadingPosition";
 import { ReportDialog, SharedLine } from "./ReportProblem";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
@@ -88,12 +89,6 @@ const CAPTURE_LABEL: Record<Highlight["kind"], string> = {
 /** The address of the video in the text a moment is of; null for anything else (decision 1054). */
 const videoInText = (h: Highlight | undefined): string | null =>
   h?.kind === "video_moment" ? (h.capture?.source ?? null) : null;
-
-/** The text without what is folded under its players, wherever they stand in it. */
-const withoutTranscripts = (blocks: Block[]): Block[] =>
-  JSON.parse(
-    JSON.stringify(blocks, (key, value) => (key === "transcript" ? undefined : value)),
-  ) as Block[];
 
 /** The share of a video or a recording from which it counts as played to its end, as the API has it. */
 const PLAYED_OUT = 0.97;
@@ -572,10 +567,7 @@ export function ItemPage({
   const lineWhenAway = useRef<HTMLSpanElement>(null);
   // How long the text is, for "12 min left" in the bar; counted once for a text. A transcript
   // folded under a player is not on the way to the end.
-  const words = useMemo(
-    () => (content ? countWords(contentText(withoutTranscripts(content.blocks))) : 0),
-    [content],
-  );
+  const words = useMemo(() => (content ? wordsToRead(content.blocks) : 0), [content]);
   useEffect(() => {
     if (!content || !loaded || isMedia) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1286,6 +1278,8 @@ export function ItemPage({
     : movesFor(item.shelf)
         // Reading and Reference swap from the More menu.
         .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
+  // What is read aloud, and where its words break, follow the text's own language.
+  const language = languageTag(item.language) ?? undefined;
   const canCapture = isPdf && item.status === "ready" && !deleted;
   // Where the reader is in the text, at any depth (decision 828). Video and audio have their
   // player's own line, and Reference is looked up, not read through (acceptance round 1).
@@ -1477,7 +1471,7 @@ export function ItemPage({
         <div className={item.status === "ready" ? "reader-layout" : undefined}>
           <div className="reader-main">
             <header className="item-header">
-              <h1>{heading}</h1>
+              <h1 lang={item.title ? language : undefined}>{heading}</h1>
               {/* Each fact is one piece that stays whole, and the dot between two of them is
                   drawn before the second, so no row of the line ends or begins with one (#385). */}
               <p className="meta-line">
@@ -1571,7 +1565,7 @@ export function ItemPage({
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
-            <div ref={articleRef} data-testid="reader" />
+            <div ref={articleRef} lang={language} data-testid="reader" />
             <RecordingMoves
               recordings={recordings}
               about={{ title: heading, artist: item.author ?? item.site ?? "" }}

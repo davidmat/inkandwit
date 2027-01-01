@@ -11,6 +11,8 @@ struct Notice: Identifiable {
     let id = UUID()
     var words: String
     var kind = Kind.done
+    /// What was done, as the system names it where it offers to undo it: "Undo Delete".
+    var act = ""
     var undo: (() throws -> Void)?
 }
 
@@ -19,6 +21,7 @@ struct Notice: Identifiable {
 final class AppModel {
     let library: Library
     let notifications: Notifications
+    let standing = Standing()
     private let store: SessionStore
     private let isDemo: Bool
     private let waiting: Waiting?
@@ -27,8 +30,6 @@ final class AppModel {
     @ObservationIgnored private var network: NWPathMonitor?
     /// Whether there was a connection when the phone last said so.
     @ObservationIgnored private var isConnected = true
-    /// The library as the iPhone's own search was last given it (`Library.changes`).
-    @ObservationIgnored private var searchable: Int?
 
     private(set) var isSignedIn = false
     /// Whether the last sign-in ended by itself, which the page for signing in says.
@@ -36,12 +37,22 @@ final class AppModel {
     /// Whether the member said yes to the companies whose models read their library. Until then
     /// nothing of it is read or sent.
     private(set) var isAllowed: Bool
+    /// The API serves this version of the app no longer (`UpdateScreen.swift`).
+    private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
-    /// The recording that plays while its page is not open.
+    /// The notice whose Undo was used last, wherever it was offered.
+    private(set) var undone: Notice.ID?
+    /// The app is not on the screen: what it has to say waits until it is.
+    @ObservationIgnored private var isAway = false
+    @ObservationIgnored private var unsaid: Notice?
+    /// How much of the screen the bars at the bottom take, as each screen that is shown finds it
+    /// (`reportsBars`).
+    var bars: [UUID: CGFloat] = [:]
+    /// What is listened to while its page is not open.
     private(set) var listening: Listening?
     var isAdding = false
     /// A sheet says the notices itself, over what it covers.
@@ -50,6 +61,7 @@ final class AppModel {
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
+        demoIsSignedOut: Bool = false,
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
         settings: UserDefaults = .standard, permission: Permission = Permission(),
@@ -63,7 +75,7 @@ final class AppModel {
         self.waiting = waiting
         self.store = store
         isDemo = demo
-        api.token = demo ? "demo" : store.read()
+        api.token = demo ? (demoIsSignedOut ? nil : "demo") : store.read()
         isSignedIn = api.token != nil
         api.onSessionEnded = { [weak self] in
             guard let self else { return }
@@ -71,9 +83,17 @@ final class AppModel {
             forget()
             hasEnded = wasSignedIn
         }
-        library.say = { [weak self] words in
-            self?.notice = Notice(words: words, kind: .failed)
+        api.onServed = { [weak self] isServed in
+            guard let self, isTooOld == isServed else { return }
+            isTooOld = !isServed
+            // What waited for the update is sent now.
+            if isServed { Task { await self.library.sync() } }
         }
+        library.say = { [weak self] words in
+            self?.tell(Notice(words: words, kind: .failed))
+        }
+        library.recordings.say = library.say
+        if isSignedIn { standing.bringBack(from: kept) }
     }
 
     var api: API { library.api }
@@ -93,14 +113,37 @@ final class AppModel {
 
     /// Brings the phone and the API in step: when the app opens, and when a connection is back. The
     /// connection can come back while the member is asked for their permission: it waits for the yes.
-    func refresh() async {
+    func refresh(toTheEnd: Bool = false) async {
         await endWhatWasLeft()
         guard isSignedIn, isAllowed else { return }
         await loadMe()
         await saveWaiting()
         // Signing out ends the yes, also while this waited for an answer.
         guard isAllowed else { return }
-        await library.refresh()
+        await library.refresh(toTheEnd: toTheEnd)
+        await Faults.shared.send()
+    }
+
+    /// The same while the app is not open, in the moment iOS gives it (`Errand`). Where the phone is
+    /// to be spared, only what waits is sent, and nothing is asked for when nothing does.
+    func refreshUnseen(isSparing: Bool) async {
+        guard isSparing else { return await refresh(toTheEnd: true) }
+        await saveWaiting()
+        if isSignedIn, library.hasWaiting { await library.sync() }
+    }
+
+    /// The app is not on the screen any more.
+    func left() { isAway = true }
+
+    /// It is again, and says what went on meanwhile.
+    func cameBack() {
+        isAway = false
+        if let unsaid { notice = unsaid }
+        unsaid = nil
+    }
+
+    private func tell(_ said: Notice) {
+        if isAway { unsaid = said } else { notice = said }
     }
 
     /// Follows the phone's connection for as long as the app runs.
@@ -135,14 +178,14 @@ final class AppModel {
         guard isSignedIn, isAllowed else { return }
         let time = Overtime("Saving what you did")
         defer { time.end() }
-        if searchable != library.changes {
-            searchable = library.changes
-            // A bound on memory as the app is left: of a larger library, the newest saves.
-            phoneSearch.hold(library.kept.items(limit: 20_000))
-        }
+        phoneSearch.tell(library.kept)
         // What the screen that is left still has to keep is kept in the same moment.
         await Task.yield()
-        if library.isSyncing || library.hasWaiting { await library.sync() }
+        if library.isSyncing || library.hasWaiting {
+            await library.sync()
+            // Signing out may have come meanwhile.
+            if isSignedIn { phoneSearch.tell(library.kept) }
+        }
         await phoneSearch.running?.value
     }
 
@@ -153,25 +196,20 @@ final class AppModel {
         defer { isSavingWaiting = false }
         await loadMe()
         guard isMeRead, let me else { return }
-        let (saved, refused) = await waiting.save(with: api, for: me.id)
-        if saved == 0, refused.isEmpty { return }
-        var words: [String] = []
-        if saved > 0 {
-            words.append("Saved \(saved == 1 ? "a link" : "\(saved) links") you shared offline.")
-        }
-        // By its address, so the member can still find it.
-        if let first = refused.first {
-            let others = refused.count == 1 ? "" : " and \(refused.count - 1) more"
-            words.append("Could not save \(first.prefix(80))\(others).")
-        }
-        notice = Notice(
-            words: words.joined(separator: " "), kind: refused.isEmpty ? .done : .failed)
+        let sent = await waiting.save(with: api, for: me.id)
+        guard let words = sent.words else { return }
+        tell(Notice(words: words, kind: sent.refused.isEmpty ? .done : .failed))
         await library.sync()
     }
 
     /// Keeps a link that could not be saved now, for when there is a connection. False when the
     /// phone does not take it.
-    func keepLink(_ url: String) -> Bool { !isDemo && waiting?.keep(url, html: nil) == true }
+    func keepLink(_ url: String, for shelf: Shelf? = nil) -> Bool {
+        !isDemo && waiting?.keep(url, html: nil, shelf: shelf) == true
+    }
+
+    /// Keeps a copy of a file in the same way.
+    func keepFile(_ file: URL) -> Bool { !isDemo && waiting?.keep(file: file) == true }
 
     /// Saves a link of a text that is being read.
     func saveLink(_ url: URL) async {
@@ -189,22 +227,22 @@ final class AppModel {
     // MARK: What is listened to
 
     /// A recording goes on when its page is left; what played before it is let go.
-    func listen(to player: Player, of item: Item) {
+    func listen(to sound: any Sound, of item: Item) {
         endListening()
-        listening = Listening(item: item, player: player)
+        listening = Listening(item: item, sound: sound)
     }
 
     /// Ends it. `another` begins in its place, so the sound stays with the app.
     func endListening(another: Bool = false) {
-        listening?.player.stop(another: another)
+        listening?.sound.stop(another: another)
         listening = nil
     }
 
-    /// Gives the recording back to its page, which is open again.
-    func takeBack(_ item: String) -> Player? {
+    /// Gives it back to its page, which is open again.
+    func takeBack(_ item: String) -> (any Sound)? {
         guard let listening, listening.item.id == item else { return nil }
         self.listening = nil
-        return listening.player
+        return listening.sound
     }
 
     /// Something a member asked for did not work: said where notices are, as the app's sentence.
@@ -235,7 +273,7 @@ final class AppModel {
         // Also when only some of them could be moved.
         defer { endListeningToWhatIsDone(moved) }
         return change(
-            moved, words: { movedWords($0, to: shelf) },
+            moved, act: act(items, to: shelf), words: { movedWords($0, to: shelf) },
             { .move(item: $0.id, shelf: shelf) }, back: { .move(item: $0.id, shelf: $0.shelf) })
     }
 
@@ -246,14 +284,14 @@ final class AppModel {
     func delete(_ items: [Item]) -> Bool {
         if let listening, items.contains(where: { $0.id == listening.item.id }) { endListening() }
         return change(
-            items, words: { "Deleted \(named($0))." }, { .delete(item: $0.id) },
+            items, act: "Delete", words: { "Deleted \(named($0))." }, { .delete(item: $0.id) },
             back: { .restore(item: $0.id) })
     }
 
     /// Makes the same change to each item. When the phone takes no more, what was changed until
     /// then can still be undone.
     private func change(
-        _ items: [Item], words: ([Item]) -> String, _ edit: (Item) -> Edit,
+        _ items: [Item], act: String, words: ([Item]) -> String, _ edit: (Item) -> Edit,
         back: @escaping (Item) -> Edit
     ) -> Bool {
         var changed: [Item] = []
@@ -272,7 +310,7 @@ final class AppModel {
         guard !changed.isEmpty else { return true }
         let said = [words(changed), failure?.localizedDescription].compactMap { $0 }
         notice = Notice(
-            words: said.joined(separator: " "), kind: failure == nil ? .done : .failed
+            words: said.joined(separator: " "), kind: failure == nil ? .done : .failed, act: act
         ) { [library, changed] in
             for item in changed { try library.make(back(item)) }
         }
@@ -280,12 +318,23 @@ final class AppModel {
     }
 
     func undo(_ notice: Notice) {
-        self.notice = nil
+        // Undone by a shake, it may have made room for another by now.
+        if self.notice?.id == notice.id { self.notice = nil }
+        undone = notice.id
         do { try notice.undo?() } catch { say(error) }
     }
 
     private func named(_ items: [Item]) -> String {
         items.count == 1 ? "“\(items[0].name)”" : "\(items.count) items"
+    }
+
+    private func act(_ items: [Item], to shelf: Shelf) -> String {
+        switch shelf {
+        case .done: "Mark as Read"
+        case .stacks: "Archive"
+        case .reference: "Keep as Reference"
+        default: items.allSatisfy { $0.shelf == .done } ? "Mark as Unread" : "Move to Reading"
+        }
     }
 
     private func movedWords(_ items: [Item], to shelf: Shelf) -> String {
@@ -307,13 +356,14 @@ final class AppModel {
         isAllowed = true
     }
 
-    /// Signs in on the web app's own page, in the system's sign-in sheet (decision 1102).
-    func signIn(with browser: WebAuthenticationSession) async throws {
+    /// Signs in on the web app's own page, in the system's sign-in sheet (decision 1102). Somebody
+    /// new begins at the page that makes an account, and comes back the same way (decision 1365).
+    func signIn(with browser: WebAuthenticationSession, asNew: Bool = false) async throws {
         let request = SignInRequest()
         let answer: URL
         do {
             answer = try await browser.authenticate(
-                using: request.address(api: api.base),
+                using: request.address(api: api.base, asNew: asNew),
                 callback: .customScheme(AppEnvironment.scheme),
                 additionalHeaderFields: [:])
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
@@ -412,12 +462,15 @@ final class AppModel {
         notifications.forget()
         library.leave(withChanges: false)
         phoneSearch.clear()
-        searchable = nil
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil
+        unsaid = nil
         isAdding = false
         showsAccount = false
+        standing.clear()
+        Doorbell.shared.clear()
+        Errand.cancel()
         isSignedIn = false
         hasEnded = false
         // Asked again after the next sign-in, which can be another member's.
@@ -452,11 +505,12 @@ struct SignInRequest {
 
     var challenge: String { Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8)))) }
 
-    func address(api: URL) -> URL {
-        api.appending(path: "app-sign-in").appending(queryItems: [
-            URLQueryItem(name: "challenge", value: challenge),
-            URLQueryItem(name: "state", value: state),
-        ])
+    func address(api: URL, asNew: Bool = false) -> URL {
+        api.appending(path: "app-sign-in").appending(
+            queryItems: [
+                URLQueryItem(name: "challenge", value: challenge),
+                URLQueryItem(name: "state", value: state),
+            ] + (asNew ? [URLQueryItem(name: "join", value: "1")] : []))
     }
 
     func code(in answer: URL) -> String? {

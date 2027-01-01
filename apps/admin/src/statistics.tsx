@@ -6,6 +6,7 @@
  */
 import {
   AI_WORKLOADS,
+  APP_FIGURES,
   CAPACITY_DECIDE,
   CAPACITY_LIMITS,
   CAPACITY_NEAR,
@@ -32,6 +33,7 @@ import {
   tableFigures,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
+import { versionName } from "./app-versions";
 import { size } from "./format";
 import { EUROS, When } from "./pages";
 import { FAILURES, FEATURES, INTEGRATION_WORDS, JOBS, RUNS, STAGES } from "./words";
@@ -462,6 +464,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   // A member's use of a day cannot be added over days: the same member is in each.
   const active = of(stats, "members.active").filter((_, day) => day < last && counted(stats, day));
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
+  const versions = family(stats, APP_FIGURES.prefix).sort().reverse();
   const limits = limitsOf(stats);
   const items = latest(stats, "items");
   const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");
@@ -597,6 +600,27 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             <p class="muted">
               A member used their library on a day when they saved, opened, read on, highlighted,
               finished or archived something.
+            </p>
+          </section>
+
+          <section aria-labelledby="iphone-app">
+            <h2 id="iphone-app">The iPhone app</h2>
+            {versions.length ? (
+              <Figures
+                label="Members by version of the app"
+                what="Version"
+                head="Most members on one day"
+                rows={versions.map((name) => [
+                  versionName(name.slice(APP_FIGURES.prefix.length)),
+                  count(Math.max(...of(stats, name))),
+                ])}
+              />
+            ) : (
+              <p class="muted">Nobody used the app in these days.</p>
+            )}
+            <p class="muted">
+              A member counts once a day for each version they used. The last day of each, and the
+              oldest version served, are under <a href="/iphone-app">iPhone app</a>.
             </p>
           </section>
 

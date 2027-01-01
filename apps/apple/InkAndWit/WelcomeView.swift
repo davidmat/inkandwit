@@ -27,7 +27,7 @@ struct WelcomeView: View {
             } label: {
                 Text("Add a link or a file").frame(maxWidth: .infinity)
             }
-            .buttonStyle(FilledButton())
+            .buttonStyle(FilledButton(fill: Ink.pink, words: Ink.onPink))
         }
         .padding(.horizontal, Theme.margin)
         .padding(.vertical, 24)

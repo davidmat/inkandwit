@@ -171,6 +171,10 @@ struct EncyclopediaView: View {
                     Text("No page has this in its name. Search looks through what the pages say.")
                         .foregroundStyle(Ink.inkMuted)
                     if !model.words.trimmed.isEmpty {
+                        Button("Search for “\(model.words.trimmed)”") {
+                            Doorbell.shared.search(for: model.words.trimmed)
+                        }
+                        .buttonStyle(QuietButton())
                         Button("Ask the Librarian", action: ask).buttonStyle(QuietButton())
                     }
                 }

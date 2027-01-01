@@ -77,8 +77,13 @@ struct Failure: LocalizedError, Equatable {
     static let unreachable = Failure(
         words: "Ink & Wit could not be reached. Check your connection.")
     static let otherFile = Failure(words: "Only PDF and EPUB files can be saved.", status: 415)
+    /// This version of the app is older than the oldest one the API still serves (decision 1391).
+    static let tooOld = Failure(
+        words: "This version of Ink & Wit is too old. Update the app to go on.", status: 426)
+    var isTooOld: Bool { status == Self.tooOld.status }
+
     static func unanswered(_ status: Int) -> Failure {
-        Failure(words: "Ink & Wit could not answer just now.", status: status)
+        status == tooOld.status ? tooOld : Failure(words: "Ink & Wit could not answer just now.", status: status)
     }
 }
 
@@ -89,6 +94,8 @@ final class API {
     var token: String?
     /// The session ended elsewhere: signed out in Membership, or run out.
     var onSessionEnded: () -> Void = {}
+    /// Whether the API still serves this version of the app, said with each answer that shows it.
+    var onServed: (Bool) -> Void = { _ in }
 
     init(base: URL = AppEnvironment.api, transport: Transport = NetworkTransport()) {
         self.base = base
@@ -103,6 +110,9 @@ final class API {
         other.token = token
         return other
     }
+
+    /// What the page for signing in offers: whether anybody can make an account now.
+    func signInOffer() async throws -> SignInOffer { try await send("GET", ["auth", "ways"]) }
 
     func session(code: String, verifier: String) async throws -> AppSession {
         try await send("POST", ["app", "sessions"], body: ["code": code, "verifier": verifier])
@@ -136,7 +146,7 @@ final class API {
         let data = try await data(
             "POST", ["uploads"], query: ["name": String(file.lastPathComponent.prefix(300))],
             file: (file, kind.rawValue))
-        return try await answer(data)
+        return try await answer(data, to: ("POST", ["uploads"]))
     }
 
     func search(_ words: String) async throws -> SearchResponse {
@@ -170,7 +180,10 @@ final class API {
     func file(_ id: String) async throws -> URL {
         let request = question("GET", ["items", id, "file"])
         let (file, status) = try await reach { try await transport.download(request) }
-        if (200..<300).contains(status) { return file }
+        if (200..<300).contains(status) {
+            onServed(true)
+            return file
+        }
         let said = (try? Data(contentsOf: file)) ?? Data()
         try? FileManager.default.removeItem(at: file)
         throw refused(said, status, sent: request)
@@ -225,7 +238,8 @@ final class API {
     func importSources(_ kind: String, _ list: URL) async throws -> SourceImport {
         try await answer(
             data(
-                "POST", ["sources", "import"], query: ["kind": kind], file: (list, "text/xml")))
+                "POST", ["sources", "import"], query: ["kind": kind], file: (list, "text/xml")),
+            to: ("POST", ["sources", "import"]))
     }
 
     private struct Subscription: Encodable {
@@ -263,8 +277,7 @@ final class API {
     /// Gives an answer as it is written, each time as it stands, until it is whole or the
     /// connection ends: it is kept by the API, so nothing is lost with a connection.
     func follow(_ answer: String, each: (ChatMessage) -> Void) async throws {
-        var request = URLRequest(url: address(["chat", answer, "stream"]))
-        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        var request = question("GET", ["chat", answer, "stream"])
         // The Librarian can read for a while without a word.
         request.timeoutInterval = 120
         try await transport.lines(request) { line in
@@ -329,13 +342,17 @@ final class API {
     ) async throws -> Answer {
         try await answer(
             data(
-                method, path, query: query, body: body, headers: headers, patience: patience))
+                method, path, query: query, body: body, headers: headers, patience: patience),
+            to: (method, path))
     }
 
-    private func answer<Answer: Decodable & Sendable>(_ data: Data) async throws -> Answer {
+    private func answer<Answer: Decodable & Sendable>(
+        _ data: Data, to asked: (method: String, path: [String])
+    ) async throws -> Answer {
         do {
             return try await Self.read(Answer.self, data)
         } catch {
+            Faults.shared.note(.answer(asked.method, asked.path))
             throw Failure.unanswered(200)
         }
     }
@@ -372,7 +389,10 @@ final class API {
             guard method == "GET" else { return try await transport.send(asked) }
             return try await twice { try await transport.send(asked) }
         }
-        if (200..<300).contains(status) { return data }
+        if (200..<300).contains(status) {
+            onServed(true)
+            return data
+        }
         throw refused(data, status, sent: asked)
     }
 
@@ -382,6 +402,7 @@ final class API {
     ) -> URLRequest {
         var request = URLRequest(url: address(path, query))
         request.httpMethod = method
+        request.setValue(AppVersion.this.named, forHTTPHeaderField: AppVersion.header)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
@@ -418,6 +439,10 @@ final class API {
             sent.value(forHTTPHeaderField: "Authorization") == "Bearer \(token)"
         {
             onSessionEnded()
+        }
+        if status == Failure.tooOld.status {
+            onServed(false)
+            return .tooOld
         }
         let said = try? JSONDecoder().decode(ApiError.self, from: data)
         return said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)

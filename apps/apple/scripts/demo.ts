@@ -2,6 +2,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import { contentText } from "@library/reader";
 import type {
+  ActivityList,
   Block,
   CardList,
   ChatHistory,
@@ -15,6 +16,12 @@ import type {
   ItemContent,
   ItemList,
   ItemMedia,
+  ItemReportState,
+  ItemsOfTopic,
+  LibrarianRunList,
+  Link,
+  LinkList,
+  MyInvites,
   OwnerMemoryList,
   Page,
   PageList,
@@ -23,9 +30,12 @@ import type {
   PushDeviceList,
   PushKey,
   SyncPage,
+  TopicList,
 } from "@library/schema";
 import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf";
 import * as F from "../../web/screens/fixtures";
+
+const TOPICS = F.ENRICHMENT.topics;
 
 /** A picture of the demo's book, kept with the item as the API keeps one. */
 const PLATE = "/items/e1/assets/plate.png";
@@ -240,6 +250,17 @@ const collections = Object.fromEntries(
   ]),
 );
 
+/** A page of the Encyclopedia that rests on the article, beside the post it is connected to. */
+const PAGE_LINK: Link = {
+  ...(F.LINKS[0] as Link),
+  id: "l2",
+  source: { type: "item", id: "a1", itemId: "a1", title: null, quote: "" },
+  target: { type: "page", id: F.PAGE.id, itemId: null, title: F.PAGE.title, quote: "" },
+  relation: { key: "supports", name: "supports" },
+  explanation: "The page takes its main claim from this article.",
+  evidence: { source: "", target: "" },
+};
+
 export const DEMO = {
   now: F.NOW,
   /** What is no JSON, in Base64. */
@@ -283,6 +304,9 @@ export const DEMO = {
     "/items/v1/media": media("v1", { kind: "youtube", videoId: "aqz-KE-bpKQ" }),
     "/items/rec1/media": media("rec1", { kind: "audio", src: "demo:recording" }),
     "/items/*/enrichment": F.ENRICHMENT,
+    "/items/*/links": { links: [] } satisfies LinkList,
+    "/items/a1/links": { links: [...F.LINKS, PAGE_LINK] } satisfies LinkList,
+    "/items/*/report": { report: null } satisfies ItemReportState,
     "/entries/*/content": F.entryContent("en1", "feed"),
     ...entryTexts,
     "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,
@@ -290,16 +314,28 @@ export const DEMO = {
     "/sources/make": F.MADE,
     "/bulletin": { cards: [...F.CARDS, F.QUOTED_CARD], next: null } satisfies CardList,
     "/bulletin?history=true": { cards: F.PAST_CARDS, next: null } satisfies CardList,
+    "/activity": { activities: F.ACTIVITY, next: null } satisfies ActivityList,
     "/chat": { messages: F.CHAT, keepDays: 7 } satisfies ChatHistory,
     "/encyclopedia": F.ENCYCLOPEDIA,
     "/pages": { pages: F.PAGES, next: null } satisfies PageList,
     ...pages,
+    "/topics": {
+      topics: TOPICS.map((topic, n) => ({ ...topic, items: 4 - n })),
+    } satisfies TopicList,
+    ...Object.fromEntries(
+      TOPICS.map((topic, n) => [
+        `/topics/${topic.id}`,
+        { topic, items: reading.slice(n, n + 4) } satisfies ItemsOfTopic,
+      ]),
+    ),
     "/collections": { collections: F.COLLECTIONS, suggested: ["c2"] } satisfies CollectionList,
     ...collections,
     "/items/*/collections": { collectionIds: ["c1"] } satisfies ItemCollections,
     "/items?limit=200&view=deleted": { items: F.DELETED, next: null } satisfies ItemList,
     "/pitches": { pitches: F.PITCHES } satisfies PitchList,
     "/drafts": { drafts: F.DRAFTS } satisfies DraftList,
+    "/invites": F.MY_INVITES satisfies MyInvites,
+    "/librarian/runs": F.LIBRARIAN_RUNS satisfies LibrarianRunList,
     "/membership": F.MEMBERSHIP,
     "/push/key": { publicKey: null, apps: true } satisfies PushKey,
     "/push/devices": { devices: [] } satisfies PushDeviceList,

@@ -765,6 +765,17 @@ export const SCREENS: Screen[] = [
       await page.getByRole("status").waitFor();
     },
   },
+  {
+    // The same for somebody who came from the iPhone app, with the way on once they are back.
+    name: "sign-up-sent-app",
+    path: `/sign-up?continue=${encodeURIComponent("https://api.screens.test/app-sign-in?challenge=c&state=s")}`,
+    states: ["signed-out"],
+    act: async (page) => {
+      await page.getByLabel("Your e-mail address").fill("david@example.com");
+      await page.getByRole("button", { name: "Send me a link" }).click();
+      await page.getByRole("status").waitFor();
+    },
+  },
   // "Lost your passkey?", from the sign-in card, and its answer, the same for every address.
   { name: "recover", path: "/recover", states: ["signed-out"] },
   {

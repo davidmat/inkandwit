@@ -128,6 +128,10 @@ final class Server: Transport {
         case ("PUT", "items", "shelf"):
             items[id]?.shelf = Shelf(rawValue: asked.body["shelf"] as? String ?? "")
             return item(id)
+        case ("PATCH", "items", _):
+            if let isOn = asked.body["notForPublication"] as? Bool { items[id]?.notForPublication = isOn }
+            if let isOn = asked.body["doNotProcess"] as? Bool { items[id]?.doNotProcess = isOn }
+            return item(id)
         case ("PUT", "items", "progress"):
             if let offset = asked.body["offset"] as? Int { items[id]?.readingOffset = offset }
             if let at = asked.body["position"] as? Double { items[id]?.mediaPosition = at }
@@ -184,6 +188,10 @@ final class Server: Transport {
             let origin = asked.query == "origin=feed" ? "feed" : "page"
             return (Data(Self.text(id, origin).utf8), 200)
         case ("POST", "entries", "read") where parts.count == 2:
+            if let ids = asked.body["ids"] as? [String] {
+                for id in ids { entries[id]?.readAt = asked.body["read"] as? Bool == true ? 9 : nil }
+                return (Data(#"{"marked":1}"#.utf8), 200)
+            }
             let before = asked.body["before"] as? Double ?? 0
             for (id, entry) in entries where entry.createdAt <= before {
                 entries[id]?.readAt = entry.readAt ?? 9

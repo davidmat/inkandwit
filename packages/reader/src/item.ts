@@ -2,9 +2,13 @@
 import type { Item } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 
+/** The address the text has for a picture, also where the app loads it from a place of its own. */
+export const sourceOf = (img: HTMLImageElement): string =>
+  img.dataset.source ?? img.getAttribute("src") ?? "";
+
 /** Whether an image element in the reader shows the image a capture was taken from. */
 export function showsSource(img: HTMLImageElement, source: string): boolean {
-  const src = img.getAttribute("src") ?? "";
+  const src = sourceOf(img);
   return (
     src === source || img.src === source || (source.startsWith("/") && img.src.endsWith(source))
   );
@@ -35,7 +39,7 @@ export function hideVideoPoster(root: HTMLElement, item: Pick<Item, "type" | "ur
   if (!videoId) return;
   const poster = root.querySelector<HTMLElement>(":scope > figure.reader-image");
   const image = poster?.querySelector("img");
-  if (!poster || !image?.getAttribute("src")?.includes(`/vi/${videoId}/`)) return;
+  if (!poster || !image || !sourceOf(image).includes(`/vi/${videoId}/`)) return;
   poster.setAttribute("hidden", "");
   const byline = poster.nextElementSibling;
   if (byline?.tagName === "P" && /^Video by /.test(byline.textContent ?? ""))
