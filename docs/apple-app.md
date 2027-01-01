@@ -117,6 +117,14 @@ The library is a file of the system's SQLite in the app's own folder, in no back
 
 **What may cost time** is kept off the thread that draws: `API.answer` and `WrittenPage.of` run beside it. `Kept` itself is on it, so that a change shows at once. A statement there on a table with texts in it must not read past the text to find a column behind it: give it an index, as `texts_used`. A list reads its rows through `seen`, which decodes only what changed.
 
+## Faults, and a version that is too old
+
+**What went wrong is told** (decision 1390, `Shared/Faults.swift`), as the web app tells its errors. A fault is a kind, a place and the version, all names of the program's own: an answer the app could not read, by its route in the contract; a text that was not painted after ten seconds on the screen; a library opened in memory or begun anew; a change the API refused for good; a share that failed; and crashes and hangs, which iOS hands over the next time the app is opened (`InkAndWit/SystemFaults.swift`), with the offset in the app's own file. A fault is made only from the cases of `Fault.What`, which take no words, so a title or an address cannot be in one. Each is told once while the app runs. Up to twenty wait on the phone, for the share sheet too, and one phone sends at most twenty a day, once its member has signed in and given their permission.
+
+To add a kind or a place, add its name to `APP_FAULTS` in `packages/schema/src/health.ts`, generate, and call `Faults.shared.note`. To find the line of a crash, take the symbols of that build from App Store Connect and ask `atos -o InkAndWit.app.dSYM/Contents/Resources/DWARF/InkAndWit -offset 0x…`.
+
+**Each request says the version** in a header, `Ink-App: ios 1.0 (12)` (`Shared/AppVersion.swift`, decision 1391). An API that serves this version no longer answers 426 to everything but signing out. The app then shows **Update Ink & Wit** over everything, each time it is opened, with the way to the App Store, or to TestFlight for who has the app from there (`InkAndWit/UpdateScreen.swift`). **Read what is on this iPhone** closes it: the library on the phone can be read and changed as without a connection. Nothing that waits is dropped, a shared link waits too, nobody is signed out, and the first answer that is served again takes the page away and sends what waited.
+
 ## How it is made
 
 `apps/apple` is a package of the workspace and an Xcode project.
@@ -183,7 +191,7 @@ On a Mac with Xcode 26 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.
-- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
+- The launch argument `-demo YES` opens the staging build on the demo library, without signing in; `-away YES` beside it answers Search as without a connection, `-old YES` shows an app that is too old, `-item p1` opens an item, `-place librarian` opens at a tab and `-librarian chat` at one of the Librarian's places.
 - To run it on a phone, put the signing team in `apps/apple/Config/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), a file the repository ignores, and choose the phone in Xcode. A free Apple account is enough for one's own phone, for seven days at a time. TestFlight and notifications need the paid membership: with it, add `INK_ENTITLEMENTS = Config/Push.entitlements` to the same file to have notifications in a build from Xcode.
 
 ## The acceptance walk

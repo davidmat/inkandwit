@@ -49,7 +49,10 @@ struct InkAndWitApp: App {
                     phone: DemoPhone(), settings: settings, permission: permission)
             }
         #endif
-        return AppModel(index: SystemIndex())
+        Faults.shared.start(Faults.settings)
+        let model = AppModel(index: SystemIndex())
+        SystemFaults.shared.follow(for: model)
+        return model
     }
 }
 
@@ -66,6 +69,7 @@ struct RootView: View {
                 SignInView().transition(.opacity)
             }
         }
+        .updateScreen()
         .animation(.smooth, value: app.isSignedIn)
         .animation(.smooth, value: app.isAllowed)
     }

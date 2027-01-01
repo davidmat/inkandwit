@@ -135,10 +135,17 @@ final class Kept {
             return try Kept(path: path)
         } catch let fault as Database.Fault where fault.isDamaged {
             for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + end) }
-            return (try? Kept(path: path)) ?? inMemory()
+            guard let kept = try? Kept(path: path) else { return instead() }
+            Faults.shared.note(.library(.anew))
+            return kept
         } catch {
-            return inMemory()
+            return instead()
         }
+    }
+
+    private static func instead() -> Kept {
+        Faults.shared.note(.library(.memory))
+        return inMemory()
     }
 
     static func inMemory() -> Kept {
