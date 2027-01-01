@@ -531,8 +531,11 @@ private struct NameBesideIcon: LabelStyle {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             configuration.icon
                 .frame(minWidth: width)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
-            configuration.title
+                .alignmentGuide(.firstTextBaseline) { [middle] in
+                    $0[VerticalAlignment.center] + middle
+                }
+            // The line under the row starts at the name, not at the letter in an icon.
+            configuration.title.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
     }
 }
