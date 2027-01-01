@@ -18,14 +18,25 @@ interface Image {
 }
 
 /** App Store Connect as its documentation describes it, with one app and one version. */
-function apple({ state = "PREPARE_FOR_SUBMISSION", languages = 1, fails = "" } = {}) {
+function apple({
+  state = "PREPARE_FOR_SUBMISSION",
+  languages = 1,
+  fails = "",
+  refuseAt = 0,
+  old = 1,
+} = {}) {
   const images: Image[] = [];
   let placements: { id: string; image: string; group: string }[] = [
-    { id: "old-1", image: "theirs", group: "IPHONE_DYNAMIC_ISLAND_MEDIUM_PROFILE" },
+    ...Array.from({ length: old }, (_, at) => ({
+      id: `old-${at}`,
+      image: "theirs",
+      group: "IPHONE_DYNAMIC_ISLAND_MEDIUM_PROFILE",
+    })),
     { id: "other-1", image: "theirs", group: "IPAD_PROFILE" },
   ];
   const calls: string[] = [];
   let made = 0;
+  let asked = 0;
   const shown = (image: Image) => ({
     id: image.id,
     attributes: {
@@ -112,23 +123,34 @@ function apple({ state = "PREPARE_FOR_SUBMISSION", languages = 1, fails = "" } =
     }
     if (last === "placements") {
       const group = url.searchParams.get("filter[placementGroup]");
-      return answer(placements.filter((one) => one.group === group));
+      return answer(
+        placements
+          .filter((one) => one.group === group)
+          .map(({ id, image }) => ({ id, relationships: { image: { data: { id: image } } } })),
+      );
     }
     if (method === "DELETE") {
       placements = placements.filter(({ id }) => id !== last);
       return answer(null, 204);
     }
     if (path === "appAssetLibraryPlacements") {
+      const group = body.attributes.placementGroup;
+      const there = placements.filter((one) => one.group === group).length;
+      if (there >= 10 || ++asked === refuseAt) return new Response("no", { status: 409 });
       const place = {
         id: `p${++made}`,
         image: body.relationships.image.data.id,
-        group: body.attributes.placementGroup,
+        group,
       };
       placements.unshift(place);
       return answer(place, 201);
     }
     if (path === "appAssetLibraryPlacementOrderingRequests") {
       const order = body.relationships.orderedPlacements.data.map(({ id }: { id: string }) => id);
+      // Apple orders a whole group: one that is left out has no place.
+      expect(order).toHaveLength(
+        placements.filter(({ group }) => group === body.attributes.placementGroup).length,
+      );
       placements.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       return answer({ id: "o" }, 201);
     }
@@ -188,11 +210,29 @@ describe("the pictures of the App Store page", () => {
     expect(said.at(-1)).toBe("Nothing was submitted.");
   });
 
-  it("uploads nothing twice", async () => {
+  it("keeps to ten of a size while it replaces them", async () => {
+    const store = apple({ old: 10 });
+    await putPictures(key, options(store.fetch));
+    expect(store.page(MEDIUM)).toEqual([...ORDER]);
+  });
+
+  it("takes nothing away when Apple refuses a place, and finishes the next time", async () => {
+    const store = apple({ refuseAt: 3 });
+    await expect(putPictures(key, options(store.fetch))).rejects.toThrow("409");
+    expect(store.calls.filter((call) => call.startsWith("DELETE"))).toEqual([]);
+    expect(store.page(MEDIUM)).toContain("theirs");
+    await putPictures(key, options(store.fetch));
+    expect(store.page(MEDIUM)).toEqual([...ORDER]);
+    expect(store.page(LARGE)).toEqual([...ORDER]);
+  });
+
+  it("changes nothing on a page that is right already", async () => {
     const store = apple();
     await putPictures(key, options(store.fetch));
+    store.calls.length = 0;
     await putPictures(key, options(store.fetch));
     expect(store.images).toHaveLength(12);
+    expect(store.calls.filter((call) => !call.startsWith("GET"))).toEqual([]);
     expect(store.page(MEDIUM)).toEqual([...ORDER]);
   });
 

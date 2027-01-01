@@ -6,8 +6,8 @@
  *
  * It reads `apps/apple/screenshots/store`, and the key from APP_STORE_KEY, APP_STORE_KEY_ID and
  * APP_STORE_ISSUER_ID. It changes the pictures of a version that can still be edited and nothing
- * else: it submits nothing. Every picture is uploaded and processed before one on the page is taken
- * away. A picture is named by what it holds, so a second run uploads only what changed.
+ * else: it submits nothing. Every picture is uploaded and placed before the old ones on the page are
+ * taken away. A picture is named by what it holds, so a second run uploads only what changed.
  */
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
@@ -22,6 +22,9 @@ const PICTURES = fileURLToPath(new URL("../apps/apple/screenshots/store", import
 export const ORDER = ["reading", "article", "feeds", "bulletin", "page", "card"] as const;
 export const SIZES = ["medium", "large"] as const;
 type Size = (typeof SIZES)[number];
+
+/** How many pictures of one size Apple takes. */
+const MOST = 10;
 
 /** The states of a version whose page can still be changed. */
 const EDITABLE = ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"];
@@ -52,6 +55,7 @@ interface Thing {
   id: string;
   // biome-ignore lint/suspicious/noExplicitAny: each kind of thing has its own, named where it is read.
   attributes: any;
+  relationships?: { image?: { data?: { id: string } } };
 }
 
 interface Operation {
@@ -203,33 +207,45 @@ export async function putPictures(key: Key, options: Options = {}): Promise<void
   }
 
   for (const { slot, size, images } of ready) {
+    // Only what is read here tells the order: a place has no number of its own.
     const placed = await all(
-      `appStoreVersionLocalizations/${words.id}/placements?filter[placementType]=APP_SCREENSHOT&filter[placementGroup]=${slot}`,
+      `appStoreVersionLocalizations/${words.id}/placements?filter[placementType]=APP_SCREENSHOT&filter[placementGroup]=${slot}&sort=placementGroupPosition&include=image&limit=50`,
     );
-    for (const { id } of placed) await call("DELETE", `appAssetLibraryPlacements/${id}`);
+    const pictureOf = (place: Thing) => place.relationships?.image?.data?.id;
+    const wanted = images.map(({ id }) => id);
+    const what = `Version ${version.attributes.versionString}: the ${size} pictures`;
+    if (placed.map(pictureOf).join() === wanted.join()) {
+      log(`${what} are on the page already (${slot}).`);
+      continue;
+    }
+    const remove = ({ id }: Thing) => call("DELETE", `appAssetLibraryPlacements/${id}`);
+    const old = placed.filter((place) => !wanted.includes(pictureOf(place) ?? ""));
+    // The old ones go last, so a run that stops halfway leaves pictures on the page. Only those
+    // that leave no room for the new go first.
+    for (const place of old.splice(Math.max(0, MOST - images.length))) await remove(place);
     const page = to("appStoreVersionLocalizations", words.id);
     const places: Thing[] = [];
     for (const image of images)
       places.push(
-        await make(
-          "appAssetLibraryPlacements",
-          { placementType: "APP_SCREENSHOT", placementGroup: slot },
-          { image: to("appAssetLibraryImages", image.id), appStoreVersionLocalization: page },
-        ),
+        placed.find((place) => pictureOf(place) === image.id) ??
+          (await make(
+            "appAssetLibraryPlacements",
+            { placementType: "APP_SCREENSHOT", placementGroup: slot },
+            { image: to("appAssetLibraryImages", image.id), appStoreVersionLocalization: page },
+          )),
       );
     await make(
       "appAssetLibraryPlacementOrderingRequests",
       { placementGroup: slot },
       {
         orderedPlacements: {
-          data: places.map(({ id }) => ({ type: "appAssetLibraryPlacements", id })),
+          data: [...places, ...old].map(({ id }) => ({ type: "appAssetLibraryPlacements", id })),
         },
         appStoreVersionLocalization: page,
       },
     );
-    log(
-      `Version ${version.attributes.versionString}: ${places.length} ${size} pictures are on the page (${slot}).`,
-    );
+    for (const place of old) await remove(place);
+    log(`${what} are on the page now (${slot}).`);
   }
   log("Nothing was submitted.");
 }
