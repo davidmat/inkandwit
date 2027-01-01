@@ -26,6 +26,9 @@ final class DraftModel {
     /// The sources by their numbers. A number stays with its source for as long as this is open.
     private(set) var keys: [String] = []
     private(set) var isNumbered = true
+    /// What stands between an article's title and its text, where the text opens with the title: the
+    /// editor leaves that line out, and it follows the title's own field.
+    private var gap: String?
     private var isOpen = false
 
     init(id: String, library: Library) {
@@ -43,10 +46,15 @@ final class DraftModel {
 
     private var words: Words? {
         guard let saved else { return nil }
-        let title = Self.line(title)
-        return Words(
-            title: title.isEmpty ? saved.title : title,
-            body: isNumbered ? DraftText.stored(text, keys) : text, format: format)
+        var title = Self.line(title)
+        if title.isEmpty { title = saved.title }
+        var body = isNumbered ? DraftText.stored(text, keys) : text
+        // A post has no title in it.
+        if format == .article, let gap {
+            // Under a title that stood alone, the first words begin a paragraph of their own.
+            body = "# \(title)\(gap.isEmpty && !body.isEmpty ? "\n\n" : gap)\(body)"
+        }
+        return Words(title: title, body: body, format: format)
     }
 
     var body: String { words?.body ?? "" }
@@ -118,8 +126,11 @@ final class DraftModel {
         title = words.title
         format = words.format
         keys = draft?.citations.map(DraftText.key) ?? []
-        isNumbered = DraftText.isNumberable(words.body, keys)
-        text = isNumbered ? DraftText.numbered(words.body, keys) : words.body
+        let under = words.format == .article ? DraftText.underTitle(words.body, words.title) : nil
+        gap = under?.gap
+        let body = under?.text ?? words.body
+        isNumbered = DraftText.isNumberable(body, keys)
+        text = isNumbered ? DraftText.numbered(body, keys) : body
     }
 
     /// Saves what was written. Signed out, there is nobody to save it for.
@@ -228,6 +239,7 @@ private struct DraftPage: View {
                     Text(problem).foregroundStyle(Ink.danger)
                 }
             }
+            .groupWords()
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if model.format == .x { Text("Separate posts with a line holding only ---.") }
@@ -239,11 +251,12 @@ private struct DraftPage: View {
                     )
                 }
             }
+            .groupWords()
         }
     }
 
     private var sources: some View {
-        Section("Sources") {
+        Section(named: "Sources") {
             if model.citations.isEmpty {
                 Text("This draft cites nothing from your library.").foregroundStyle(Ink.inkMuted)
             }
@@ -279,7 +292,7 @@ private struct DraftPage: View {
     }
 
     private func published(_ draft: Draft) -> some View {
-        Section("Published") {
+        Section(named: "Published") {
             if let at = draft.publishedAt {
                 Text("Published \(age(of: at))").foregroundStyle(Ink.ink)
                 if let words = draft.publishedUrl, let url = webAddress(words) {

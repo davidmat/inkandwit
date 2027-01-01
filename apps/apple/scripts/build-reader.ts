@@ -12,7 +12,7 @@ import { build } from "esbuild";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const OUT = at("../InkAndWit/Reader");
-const DEMO = at("../InkAndWit/Demo");
+const DEMO_DIR = at("../InkAndWit/Demo");
 
 type Token = { name: string; value: { light: string; dark: string } | string };
 
@@ -69,7 +69,11 @@ await build({
 await cp(at("../InkAndWitShare/Page.js"), `${OUT}/keep.js`);
 
 const demo = await build({
-  entryPoints: [at("./demo.ts")],
+  stdin: {
+    contents: 'export { DEMO } from "./demo"; export { STORE } from "./store-demo";',
+    resolveDir: at("."),
+    loader: "ts",
+  },
   bundle: true,
   write: false,
   format: "esm",
@@ -77,9 +81,11 @@ const demo = await build({
   logLevel: "warning",
 });
 const source = Buffer.from(demo.outputFiles[0]?.contents ?? []).toString("base64");
-const { DEMO: answers } = (await import(`data:text/javascript;base64,${source}`)) as {
+const { DEMO, STORE } = (await import(`data:text/javascript;base64,${source}`)) as {
   DEMO: unknown;
+  STORE: unknown;
 };
-await rm(DEMO, { recursive: true, force: true });
-await mkdir(DEMO, { recursive: true });
-await writeFile(`${DEMO}/demo.json`, JSON.stringify(answers));
+await rm(DEMO_DIR, { recursive: true, force: true });
+await mkdir(DEMO_DIR, { recursive: true });
+await writeFile(`${DEMO_DIR}/demo.json`, JSON.stringify(DEMO));
+await writeFile(`${DEMO_DIR}/store.json`, JSON.stringify(STORE));

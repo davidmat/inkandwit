@@ -34,7 +34,7 @@ jobs:
       matrix:
         include:
           - part: code and moves
-            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight
+            only: -skip-testing:InkAndWitUITests/ScreensTests/testScreensByDay -skip-testing:InkAndWitUITests/ScreensTests/testScreensByNight -skip-testing:InkAndWitUITests/StoreTests
           - part: screens by day
             only: -only-testing:InkAndWitUITests/ScreensTests/testScreensByDay
           - part: screens by night
@@ -59,10 +59,41 @@ jobs:
           path: apps/apple/screenshots
           if-no-files-found: ignore
 
+  # The App Store's pictures, on the two sizes Apple asks for, and the same walk on an iPad, where Apple
+  # may review an app made for the iPhone. Drawn only when asked for.
+  store:
+    name: The App Store's pictures (${{ matrix.device }})
+    if: github.event.label.name == 'pictures'
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [max, medium, ipad]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The demo library is made from the web app's screen fixtures, which import its packages.
+      - run: pnpm install --frozen-lockfile --filter '@library/apple...' --filter '@library/web...'
+      - name: Build the reader's page and the demo library
+        run: pnpm --filter @library/apple build
+      - name: Build the app and run its tests
+        run: node apps/apple/scripts/xcode-test.ts --pictures --device=${{ matrix.device }} -only-testing:InkAndWitUITests/StoreTests
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots ${{ matrix.device }}
+          path: apps/apple/screenshots
+          if-no-files-found: ignore
+
   # Only after every part passed, so a run with a part missing never takes pictures away.
   pictures:
     name: Commit the pictures
-    needs: test
+    needs: [test, store]
     if: github.event.label.name == 'pictures' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:

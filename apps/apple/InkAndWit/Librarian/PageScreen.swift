@@ -47,7 +47,7 @@ private struct PageReader: View {
             .task(id: phase) {
                 guard phase == .active else { return }
                 listen()
-                await model.load()
+                await open()
             }
             // The clock starts again with each comment and each reply.
             .task(id: Waiting(comments: model.waiting, isActive: phase == .active)) {
@@ -55,6 +55,12 @@ private struct PageReader: View {
             }
             .onChange(of: model.page, initial: true) { draw() }
             .onDisappear { page.quiet() }
+    }
+
+    /// Opens the page, and says so once it is there: at once, or when trying again found it.
+    private func open() async {
+        await model.load()
+        await model.opened()
     }
 
     private struct Waiting: Equatable {
@@ -66,7 +72,7 @@ private struct PageReader: View {
         if model.page != nil {
             ReaderWebView(page: page).ignoresSafeArea()
         } else if let failure = model.failure {
-            FailureView(failure: failure) { await model.load() }
+            FailureView(failure: failure) { await open() }
         } else {
             ProgressView("Loading…")
         }
@@ -229,22 +235,24 @@ private struct PageDetails: View {
         PageSheet(title: "Details") {
             if let page = model.page {
                 if let item = page.item {
-                    Section("The item") { row(item) }
+                    Section(named: "The item") { row(item) }
                 }
-                if !page.related.isEmpty { Section("Related") { related(page) } }
+                if !page.related.isEmpty { Section(named: "Related") { related(page) } }
                 Section {
                     notes(page)
                 } header: {
-                    Text("Your notes")
+                    GroupName("Your notes")
                 } footer: {
-                    Text("Yours alone: the Librarian never reads or changes them.")
+                    Text("Yours alone: the Librarian never reads or changes them.").groupWords()
                 }
-                if !page.sourceGroups.isEmpty { Section("Sources") { sources(page) } }
+                if !page.sourceGroups.isEmpty { Section(named: "Sources") { sources(page) } }
                 if !page.topicItems.isEmpty {
-                    Section("In this Topic") { ForEach(page.topicItems) { row($0) } }
+                    Section(named: "In this Topic") { ForEach(page.topicItems) { row($0) } }
                 }
             }
         }
+        // The arrows of the folds.
+        .tint(Ink.inkMuted.color)
         .sheet(isPresented: $isAdding) { NavigationStack { NoteForm(model: model, note: nil) }.partSheet() }
         .sheet(item: $editing) { note in NavigationStack { NoteForm(model: model, note: note) }.partSheet() }
     }
@@ -379,13 +387,13 @@ private struct CommentForm: View {
                 TextField(
                     "What should the Librarian know or change?", text: $words, axis: .vertical
                 )
-                .font(.prose)
                 .lineLimit(4...12)
             } footer: {
                 if let error {
                     Text(error).foregroundStyle(Ink.danger)
                 } else if passage == nil || isWhole {
                     Text("On the whole page. Select a passage in the text to comment on it.")
+                        .groupWords()
                 }
             }
         }
@@ -472,7 +480,7 @@ private struct CommentThread: View {
                 .accessibilityLabel("Send the reply")
             }
         } header: {
-            Text(said)
+            GroupName(said)
         }
         .disabled(isBusy)
     }
@@ -547,7 +555,6 @@ private struct NoteForm: View {
     var body: some View {
         PageSheet(title: "Your note") {
             TextField("Your note", text: $words, axis: .vertical)
-                .font(.prose)
                 .lineLimit(4...12)
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
         }

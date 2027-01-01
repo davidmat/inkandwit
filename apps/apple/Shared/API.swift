@@ -270,6 +270,9 @@ final class API {
 
     func page(_ id: String) async throws -> Page { try await send("GET", ["pages", id]) }
 
+    /// Says that a page was opened. The API counts it once a day.
+    func opened(page: String) async throws { try await run("POST", ["pages", page, "opened"]) }
+
     func comment(on page: String, _ comment: NewComment) async throws {
         try await run("POST", ["pages", page, "comments"], body: comment)
     }

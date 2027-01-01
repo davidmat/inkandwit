@@ -311,7 +311,9 @@ struct KeptTests {
         let store = SessionStore(service: "test.\(UUID())")
         #expect(store.write("app.secret"))
         let api = API(base: URL(string: "https://api.example")!, transport: server)
-        return (AppModel(api: api, store: store, waiting: nil, kept: kept), store)
+        let app = AppModel(
+            api: api, store: store, waiting: nil, kept: kept, permission: .given())
+        return (app, store)
     }
 
     @Test func severalItemsAreMovedWithOneUndo() async throws {
@@ -347,11 +349,44 @@ struct KeptTests {
         server.isAway = true
         try app.library.make(.move(item: "a", shelf: .done))
         #expect(await app.stillWaiting() == 1, "asked about first")
+        server.isAway = false
+        #expect(await app.stillWaiting(sending: false) == 1, "taking the yes back sends nothing")
+        #expect(server.changes.isEmpty)
         await app.signOut()
         let kept = try open()
         #expect(kept.items(limit: 9).isEmpty)
         #expect(kept.waiting().isEmpty)
         #expect(kept.me == nil)
+    }
+
+    @Test func thePermissionForAIEndsWithTheSession() async throws {
+        let server = Server()
+        server.save("a")
+        let name = "permission-test"
+        let settings = try #require(UserDefaults(suiteName: name))
+        settings.removePersistentDomain(forName: name)
+        defer { settings.removePersistentDomain(forName: name) }
+        let store = SessionStore(service: "app.inkandwit.test.permission")
+        #expect(store.write("app.secret"))
+        defer { store.delete() }
+        let api = API(base: URL(string: "https://api.example")!, transport: server)
+        let app = AppModel(
+            api: api, store: store, waiting: nil, kept: try open(),
+            permission: Permission(settings: settings))
+        #expect(app.isSignedIn)
+        #expect(!app.isAllowed)
+        // The phone's connection comes back while the member is asked.
+        await app.refresh()
+        await app.saveWaiting()
+        #expect(server.asked.isEmpty, "nothing is read or sent before the yes")
+        app.allow()
+        #expect(app.isAllowed)
+        await app.refresh()
+        #expect(app.me?.id == "ada")
+        #expect(Permission(settings: settings).isGiven, "the share sheet reads it there")
+        await app.signOut()
+        #expect(!app.isAllowed)
+        #expect(!Permission(settings: settings).isGiven)
     }
 
     @Test func aSessionEndedElsewhereLeavesOnlyWhatWaitsForTheSameMember() async throws {

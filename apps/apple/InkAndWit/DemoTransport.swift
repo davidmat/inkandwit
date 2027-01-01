@@ -14,7 +14,9 @@
         }
 
         init() {
-            guard let file = Bundle.main.url(forResource: "demo", withExtension: "json", subdirectory: "Demo"),
+            // The App Store's pictures show a library of made-up works (scripts/store-demo.ts).
+            let name = UserDefaults.standard.bool(forKey: "store") ? "store" : "demo"
+            guard let file = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Demo"),
                 let data = try? Data(contentsOf: file),
                 let demo = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                 let found = demo["answers"] as? [String: Any]
@@ -66,7 +68,7 @@
             case ("POST", "sources", "discover"): return try read(parts, url)
             case ("POST", "cards", "act"), ("POST", "cards", "dismiss"):
                 return act(on: parts[1], body?["action"] as? String)
-            case ("POST", "cards", "seen"): return (Data(), 204)
+            case ("POST", "cards", "seen"), ("POST", "pages", "opened"): return (Data(), 204)
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
             case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])

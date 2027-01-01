@@ -126,7 +126,7 @@ final class EntryModel {
             return "\(missing) could not be read. \(failure.words)"
         }
         if let why = said?.pageError, said?.origin == .feed {
-            return "The full page could not be read. \(why)"
+            return "The full page could not be read. \(pageWords(why))"
         }
         return nil
     }

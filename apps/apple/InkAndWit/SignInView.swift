@@ -33,6 +33,11 @@ struct SignInView: View {
                 Text("Ink & Wit is by invitation. Open your invitation’s link first to make your account.")
                     .font(.meta)
                     .foregroundStyle(Ink.inkMuted)
+                // Under each other where the words are set large.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { pages }
+                    VStack(alignment: .leading, spacing: 0) { pages }
+                }
             }
             .padding(24)
             .risoCard()
@@ -43,6 +48,15 @@ struct SignInView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Halftone().ignoresSafeArea())
+    }
+
+    private var pages: some View {
+        ForEach(SitePage.allCases) { page in
+            Link(page.words, destination: page.address)
+                .font(.meta)
+                .foregroundStyle(Ink.link)
+                .frame(minHeight: 44)
+        }
     }
 
     private func signIn() async {

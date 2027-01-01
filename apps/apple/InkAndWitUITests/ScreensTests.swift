@@ -5,10 +5,15 @@ import XCTest
 final class ScreensTests: XCTestCase {
     private let article = "The bitter lesson, revisited"
 
-    private func open(_ arguments: [String] = [], dark: Bool = false) -> XCUIApplication {
+    private func open(_ arguments: [String] = [], dark: Bool = false, still: Bool = true)
+        -> XCUIApplication
+    {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "YES", "-night", dark ? "YES" : "NO"] + arguments
+        app.launchArguments =
+            [
+                "-demo", "YES", "-night", dark ? "YES" : "NO", "-still", still ? "YES" : "NO",
+            ] + arguments
         app.launch()
         return app
     }
@@ -144,7 +149,7 @@ final class ScreensTests: XCTestCase {
         for (place, words) in [
             ("collections", "Home renovation"), ("collection", "4 items"),
             ("desk", "Why now"), ("draft", " characters"),
-            ("deleted", "Crypto is the future"), ("membership", "Member since"),
+            ("deleted", "Crypto is the future"), ("ai", "Ceramic"), ("membership", "Member since"),
             ("librarian", "How bold it may be"), ("about", "a book on urban trees"),
             ("publicist", "Most pitches a week"), ("notifications", "At most one a day"),
         ] {
@@ -154,6 +159,18 @@ final class ScreensTests: XCTestCase {
             picture("more-\(place)", dark: dark)
             more.terminate()
         }
+
+        // The membership card's back.
+        let card = open(["-more", "card"], dark: dark)
+        let front = card.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Membership card of'")
+        ).firstMatch
+        XCTAssert(front.waitForExistence(timeout: 60))
+        front.tap()
+        XCTAssert(text(card, "Late fees").waitForExistence(timeout: 15))
+        sleep(1)
+        picture("card-back", dark: dark)
+        card.terminate()
 
         // The share sheet's page, which the system draws in another app and these pictures in this one.
         for state in ["saved", "waiting", "refused"] {
@@ -176,6 +193,42 @@ final class ScreensTests: XCTestCase {
             picture("signed-out", dark: dark)
             app.terminate()
         }
+    }
+
+    /// Left to move by itself, as it does in a hand: it turns over, and back.
+    func testTheMembershipCardTurnsOver() {
+        let app = open(["-more", "card"], still: false)
+        let front = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Membership card of'")
+        ).firstMatch
+        XCTAssert(front.waitForExistence(timeout: 60))
+        front.tap()
+        let back = text(app, "Late fees")
+        XCTAssert(back.waitForExistence(timeout: 15))
+        back.tap()
+        XCTAssert(front.waitForExistence(timeout: 15))
+    }
+
+    func testNothingIsShownBeforeTheMemberAllowsAI() {
+        let app = open(["-asks", "YES"])
+        XCTAssert(app.buttons["Allow"].waitForExistence(timeout: 60))
+        for name in ["Anthropic", "Google", "Cloudflare", "Ceramic", "OpenAI"] {
+            for _ in 0..<3 where !text(app, name).isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssert(text(app, name).exists, name)
+        }
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "the library is open already")
+        app.swipeDown()
+        sleep(1)
+        picture("permission", dark: false)
+        app.buttons["Allow"].tap()
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
+        app.terminate()
+
+        let other = open(["-asks", "YES"])
+        XCTAssert(other.buttons["Don’t allow, sign out"].waitForExistence(timeout: 60))
+        other.buttons["Don’t allow, sign out"].tap()
+        XCTAssert(other.buttons["Sign in"].waitForExistence(timeout: 30))
+        XCTAssert(other.links["Privacy policy"].exists || other.buttons["Privacy policy"].exists)
     }
 
     func testReadIsASwipeWithUndo() {
@@ -378,10 +431,13 @@ final class ScreensTests: XCTestCase {
         let answer = app.buttons["Show the answer"].firstMatch
         XCTAssert(answer.waitForExistence(timeout: 15))
         answer.tap()
-        let known = app.buttons["Discuss"].firstMatch
-        XCTAssert(known.waitForExistence(timeout: 15))
+        XCTAssert(app.buttons["I remembered"].waitForExistence(timeout: 15))
         picture("card-answer", dark: false)
-        known.tap()
+        app.buttons["More"].firstMatch.tap()
+        let discuss = app.buttons["Discuss"].firstMatch
+        XCTAssert(discuss.waitForExistence(timeout: 15))
+        picture("card-menu", dark: false)
+        discuss.tap()
         XCTAssert(text(app, "About the card").waitForExistence(timeout: 15))
         let field = app.textViews["Message the Librarian"].firstMatch
         let typed = field.waitForExistence(timeout: 5) ? field : app.textFields["Message the Librarian"]
@@ -392,6 +448,47 @@ final class ScreensTests: XCTestCase {
         let save = app.buttons["Save as a page"].firstMatch
         XCTAssert(save.waitForExistence(timeout: 15))
         picture("chat-answer", dark: false)
+    }
+
+    func testWhatTheLibrarianKnowsIsCorrectedAndForgotten() {
+        let app = open(["-more", "about"])
+        let fact = app.buttons.matching(NSPredicate(format: "label CONTAINS 'a book on urban trees'"))
+            .firstMatch
+        XCTAssert(fact.waitForExistence(timeout: 60))
+        fact.swipeLeft()
+        XCTAssert(app.buttons["Forget"].waitForExistence(timeout: 15))
+        fact.swipeRight()
+        fact.tap()
+        XCTAssert(app.navigationBars["Correct"].waitForExistence(timeout: 15))
+    }
+
+    func testAnInterestIsAddedAsARow() {
+        let app = open(["-more", "librarian"])
+        let field = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "placeholderValue == 'Add an interest'")).firstMatch
+        XCTAssert(field.waitForExistence(timeout: 60))
+        field.tap()
+        field.typeText("Letterpress\n")
+        XCTAssert(app.staticTexts["Letterpress"].waitForExistence(timeout: 15))
+        XCTAssert(app.buttons["Save"].exists)
+    }
+
+    func testAPageIsFoundByItsName() {
+        let app = open(["-place", "librarian", "-librarian", "encyclopedia"])
+        let field = app.textFields["Find a page by its name"]
+        XCTAssert(field.waitForExistence(timeout: 60))
+        // The switch stands where it stands on the Librarian's other places.
+        let place = app.segmentedControls.firstMatch.frame.minY
+        app.segmentedControls.buttons["Bulletin"].tap()
+        XCTAssertEqual(app.segmentedControls.firstMatch.frame.minY, place, accuracy: 1)
+        app.segmentedControls.buttons["Encyclopedia"].tap()
+        XCTAssert(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("Durable")
+        XCTAssert(text(app, "Durable Objects").waitForExistence(timeout: 15))
+        XCTAssert(app.staticTexts["Recent changes"].waitForNonExistence(timeout: 15))
+        app.buttons["Clear"].tap()
+        XCTAssert(app.staticTexts["Recent changes"].waitForExistence(timeout: 15))
     }
 
     func testAPageShowsItsSourcesAndTakesAComment() {

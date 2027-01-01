@@ -6,11 +6,11 @@ The iPhone app is to be published on the App Store ([#656](https://github.com/da
 
 | What | Rule | State |
 |---|---|---|
-| The app names the AI companies that receive what a member reads, and asks for a yes before anything is sent | 5.1.2(i) | Planned, [#657](https://github.com/davidmat/inkandwit/issues/657) |
-| The privacy policy, the terms and support are one press away in the app | 5.1.1(i), 1.5 | Planned, #657. The [support page](https://inkandwit.app/support) is built |
-| Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Planned, #657 |
-| Notifications work, or are not shown | 2.1 | Planned, #657; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
-| Version 1.0, looked at on an iPad too | 2.1 | Planned, #657 |
+| The app names the AI companies that receive what a member reads, and asks for a yes before anything is sent | 5.1.2(i) | Built (decision 1126) |
+| The privacy policy, the terms and support are one press away in the app | 5.1.1(i), 1.5 | Built: on the sign-in page and in Membership, with the [support page](https://inkandwit.app/support) |
+| Deleting the account is easy to find in the app and leads straight to where it is done | 5.1.1(v) | Built: Membership, Delete your account |
+| Notifications work, or are not shown | 2.1 | Built: they are not shown until the environment can send them; the key is the owner's to make ([Operations](operations.md#notifications-to-the-iphone-app)) |
+| Version 1.0, looked at on an iPad too | 2.1 | Built |
 | A user name and a password with which a reviewer gets in | 2.1(a) | Built ([#659](https://github.com/davidmat/inkandwit/issues/659)). The owner opens it just before sending a version in ([The way in for the reviewer](#the-way-in-for-the-reviewer)) |
 | A public name and an address to write to | 1.5 | The owner's ([Privacy records](privacy-records.md#to-be-confirmed)) |
 | The walk through the app on a phone | 2.1(a) | The owner's ([The acceptance walk](apple-app.md#the-acceptance-walk)) |
@@ -85,11 +85,11 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 **Price:** free, with no in-app purchase (decision 1253). Anything digital sold in the app later goes through Apple's in-app purchase (3.1.1).
 
-**Screenshots:** at least one at 1206 by 2622 pixels, which Apple requires, and the same at 1320 by 2868; ten at most of each, without transparency. They show the app in use (2.3.3), on content nobody else owns (2.3.9). In this order: Reading, an article with a highlight, Feeds, the Bulletin, a page of the Encyclopedia, a PDF, the share sheet. They are drawn with #657.
+**Screenshots:** at least one at 1206 by 2622 pixels, which Apple requires, and the same at 1320 by 2868; ten at most of each, without transparency. They show the app in use (2.3.3), on content nobody else owns (2.3.9). In this order: Reading, an article with a highlight, Feeds, the Bulletin, a page of the Encyclopedia, a PDF, the share sheet. They are in `apps/apple/screenshots/store/`, in `medium` and `large`, drawn on made-up works by the workflow "iPhone app" ([The iPhone app](apple-app.md)).
 
 ## App privacy
 
-Nothing is used for tracking. Everything below is linked to the member. The answers follow the [privacy policy](https://inkandwit.app/privacy); a change to one is a change to the other, and to the app's `PrivacyInfo.xcprivacy`, which names only Other User Content until #657.
+Nothing is used for tracking. Everything below is linked to the member. The answers follow the [privacy policy](https://inkandwit.app/privacy); a change to one is a change to the other, and to the app's `PrivacyInfo.xcprivacy`, which names the same.
 
 | Data type | What it is here | Purpose |
 |---|---|---|
@@ -111,7 +111,7 @@ The terms ask for 18 or older, so under **Additional Information** choose **Over
 
 ## Review notes
 
-The user name and the password go in their own fields, never on this page. The text for **Notes**, to be used once #657 is built:
+The user name and the password go in their own fields, never on this page. The text for **Notes**:
 
 > Ink & Wit is a personal reading library. Accounts are by invitation, and members sign in with a passkey. The user name and password above open a demo account with a filled library: press Sign in, then "Sign in with a password".
 >

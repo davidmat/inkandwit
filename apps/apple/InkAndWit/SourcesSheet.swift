@@ -27,6 +27,7 @@ struct SourcesSheet: View {
                     Section {
                     } footer: {
                         Text("Names, folders and lists from another reader are in the web app.")
+                            .groupWords()
                     }
                 }
                 .raisedRows()
@@ -67,7 +68,7 @@ struct SourcesSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(source.name)
                 if source.status == .failing {
-                    Text(source.error ?? "It could not be read the last time.")
+                    Text(source.error.map(pageWords) ?? "It could not be read the last time.")
                         .font(.meta).foregroundStyle(Ink.danger)
                 } else if source.status == .pending {
                     Text("Being read…").font(.meta).foregroundStyle(Ink.inkMuted)
@@ -150,11 +151,12 @@ struct SubscribeView: View {
                     Section {
                         ForEach(found.sources, id: \.settings) { row($0) }
                     } header: {
-                        if !found.sources.isEmpty { Text("Found there") }
+                        if !found.sources.isEmpty { GroupName("Found there") }
                     } footer: {
                         if found.sources.isEmpty {
                             Text(["Nothing to subscribe to was found there.", found.problem]
                                 .compactMap { $0 }.joined(separator: " "))
+                                .groupWords()
                         }
                     }
                 }

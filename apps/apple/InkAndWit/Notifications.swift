@@ -318,7 +318,7 @@ struct NotificationsScreen: View {
                             }
                             Text(words(state))
                         }
-                        .font(.meta)
+                        .groupWords()
                     }
                 }
                 .raisedRows()

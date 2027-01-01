@@ -235,3 +235,12 @@ final class Server: Transport {
         ((try? JSONEncoder().encode(value)) ?? Data(), status)
     }
 }
+
+extension Permission {
+    /// A member who said yes, in settings of the test's own.
+    static func given() -> Permission {
+        let permission = Permission(settings: UserDefaults(suiteName: "given.\(UUID())"))
+        permission.give()
+        return permission
+    }
+}

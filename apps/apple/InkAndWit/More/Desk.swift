@@ -82,7 +82,7 @@ private struct DeskPage: View {
             List {
                 Group {
                     if model.open.isEmpty {
-                        Section("Pitches") {
+                        Section(named: "Pitches") {
                             Text(
                                 "No pitches right now. The Publicist pitches from what you have been reading and highlighting; nothing is ever posted for you."
                             )
@@ -97,10 +97,10 @@ private struct DeskPage: View {
                                 write: { act { made = .draft(try await model.write(pitch).id) } },
                                 dismiss: { act { try await model.dismiss(pitch) } })
                         } header: {
-                            if pitch.id == model.open.first?.id { Text("Pitches") }
+                            if pitch.id == model.open.first?.id { GroupName("Pitches") }
                         }
                     }
-                    Section("Drafts") {
+                    Section(named: "Drafts") {
                         if model.drafts?.isEmpty == true {
                             Text("No drafts yet. Start one from a pitch, or with New draft.")
                                 .foregroundStyle(Ink.inkMuted)
@@ -119,6 +119,8 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
+            // The arrows of the folds, which take their colour from the list and not from their row.
+            .tint(Ink.inkMuted.color)
             .onPaper()
             .refreshable { await model.load() }
         }

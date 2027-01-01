@@ -78,12 +78,15 @@ private struct DeletedPage: View {
                 HStack(spacing: 12) {
                     ItemRow(item: item)
                     Spacer(minLength: 0)
-                    Button("Restore") { restore(item) }
-                        .buttonStyle(.bordered)
+                    Button("Restore", systemImage: "arrow.uturn.backward") { restore(item) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .tint(Ink.link.color)
+                        .frame(minWidth: 44, minHeight: 44)
                         .accessibilityLabel("Restore \(item.name)")
                 }
                 .disabled(model.isErasing)
-                .paperRow()
+                .raisedRows()
                 // Not a destructive role: that takes the row away before the question is answered.
                 .swipeActions(allowsFullSwipe: false) {
                     Button("Delete permanently", systemImage: "trash") { ask([item]) }
@@ -96,7 +99,6 @@ private struct DeletedPage: View {
                     }
                 }
             }
-            .listStyle(.plain)
             .onPaper()
             .refreshable { await model.load() }
             .overlay {

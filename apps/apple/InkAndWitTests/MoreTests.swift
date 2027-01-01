@@ -163,6 +163,33 @@ struct MoreTests {
         #expect(DraftModel.line(model.title) == "One line")
     }
 
+    @Test func anArticlesTitleIsShownOnceAndKeptInItsText() async throws {
+        let (server, desk) = (Server(), Desk())
+        desk.drafts["d"] = draft("d", "# Calm\n\nIt asks little.", at: 1)
+        desk.drafts["d"]?.title = "Calm"
+        desk.drafts["d"]?.format = .article
+        let library = try await signedIn(server, desk)
+        let model = DraftModel(id: "d", library: library)
+        await model.load()
+        #expect(model.text == "It asks little.")
+        #expect(!model.isChanged)
+        model.title = "Calmer"
+        try model.save()
+        await library.sync()
+        #expect(desk.drafts["d"]?.body == "# Calmer\n\nIt asks little.")
+        model.format = .linkedin
+        #expect(model.body == "It asks little.")
+        desk.drafts["bare"] = draft("bare", "# Calm", at: 1)
+        desk.drafts["bare"]?.title = "Calm"
+        desk.drafts["bare"]?.format = .article
+        let bare = DraftModel(id: "bare", library: library)
+        await bare.load()
+        #expect(bare.text.isEmpty && !bare.isChanged)
+        bare.text = "It asks little."
+        #expect(bare.body == "# Calm\n\nIt asks little.")
+        #expect(DraftText.underTitle("# Calmer still\n\nText", "Calmer") == nil)
+    }
+
     // MARK: A draft's text
 
     @Test func aMarkIsANumberInTheEditor() {
@@ -279,6 +306,16 @@ struct MoreTests {
         #expect(model.isChanged, "what was set stays on the screen")
         model.undo()
         #expect(!model.isChanged)
+    }
+
+    /// What is typed and not entered yet is saved with the rest.
+    @Test func aRowOfTheMembersWordsEndsItsLine() {
+        #expect(LineRows.text([]) == "")
+        #expect(LineRows.text(["trees", "type"]) == "trees\ntype\n")
+        #expect(LineRows.rows("trees\ntype\nin") == ["trees", "type"])
+        #expect(LineRows.typed("trees\ntype\nin") == "in")
+        #expect(LineRows.rows("").isEmpty)
+        #expect(LineRows.typed("trees\n") == "")
     }
 
     @Test func aMemoryIsSaidToTheMember() {

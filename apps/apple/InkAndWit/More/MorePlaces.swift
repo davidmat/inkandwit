@@ -51,6 +51,8 @@ enum MorePlace: Hashable {
             case "about": path.append(MorePlace.part(.about))
             case "publicist": path.append(MorePlace.part(.publicist))
             case "notifications": path.append(MorePlace.part(.notifications))
+            case "card": break
+            case "ai": path.append(MorePlace.part(.ai))
             default: return nil
             }
             return path
@@ -91,4 +93,25 @@ struct Loaded<Thing, Shown: View>: View {
 extension View {
     /// A row of a plain list, on the paper of its page.
     func paperRow() -> some View { listRowBackground(Color.clear) }
+
+    /// The words over and under a group of rows, in one quiet colour on every page. A page's own ink,
+    /// which the rows take, would reach them too.
+    func groupWords() -> some View { font(.meta).foregroundStyle(Ink.inkMuted) }
+    func groupName() -> some View {
+        font(.subheadline.weight(.semibold)).foregroundStyle(Ink.inkMuted).textCase(nil)
+    }
+}
+
+/// The name over a group of rows.
+struct GroupName: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+
+    var body: some View { Text(words).groupName() }
+}
+
+extension Section where Parent == GroupName, Content: View, Footer == EmptyView {
+    init(named name: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { GroupName(name) })
+    }
 }

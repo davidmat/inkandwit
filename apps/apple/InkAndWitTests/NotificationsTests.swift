@@ -159,7 +159,7 @@ private final class StandInPhone: Phone {
             AppModel(
                 api: API(base: URL(string: "https://api.example")!, transport: api.server),
                 store: session, waiting: nil, kept: Kept.inMemory(), files: .temporary(),
-                phone: phone, settings: store)
+                phone: phone, settings: store, permission: .given())
         }
         api.server.isAway = true
         await app().signOut()

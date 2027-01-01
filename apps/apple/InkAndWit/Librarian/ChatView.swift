@@ -31,6 +31,8 @@ struct ChatView: View {
         .onPaper()
         .overlay { state }
         .safeAreaBar(edge: .bottom, spacing: 0) { composer }
+        // The conversation ends at the field: no line of it is read through the field or the tabs.
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .onChange(of: chat.messages?.count) { before, _ in
             // The conversation opens at its end; only a new message is scrolled to.
             withAnimation(before == nil ? nil : .default) { position.scrollTo(edge: .bottom) }
@@ -153,7 +155,8 @@ private struct MessageView: View {
             Text(message.body).textSelection(.enabled)
         }
         .foregroundStyle(Ink.onAction)
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(Ink.action, in: RoundedRectangle(cornerRadius: 20))
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 40)

@@ -23,6 +23,10 @@ final class AppModel {
     @ObservationIgnored private var network: NWPathMonitor?
 
     private(set) var isSignedIn = false
+    /// Whether the member said yes to the companies whose models read their library. Until then
+    /// nothing of it is read or sent.
+    private(set) var isAllowed: Bool
+    private let permission: Permission
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
@@ -33,8 +37,10 @@ final class AppModel {
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
-        settings: UserDefaults = .standard
+        settings: UserDefaults = .standard, permission: Permission = Permission()
     ) {
+        self.permission = permission
+        isAllowed = permission.isGiven
         library = Library(api: api, kept: kept, files: files)
         notifications = Notifications(api: api, phone: phone, store: settings)
         self.waiting = waiting
@@ -61,12 +67,15 @@ final class AppModel {
         Task { await notifications.renew() }
     }
 
-    /// Brings the phone and the API in step: when the app opens, and when a connection is back.
+    /// Brings the phone and the API in step: when the app opens, and when a connection is back. The
+    /// connection can come back while the member is asked for their permission: it waits for the yes.
     func refresh() async {
         await endWhatWasLeft()
-        guard isSignedIn else { return }
+        guard isSignedIn, isAllowed else { return }
         await loadMe()
         await saveWaiting()
+        // Signing out ends the yes, also while this waited for an answer.
+        guard isAllowed else { return }
         await library.refresh()
     }
 
@@ -89,7 +98,7 @@ final class AppModel {
 
     /// Saves what was shared while there was no connection, for the member who shared it.
     func saveWaiting() async {
-        guard let waiting, !isDemo, !isSavingWaiting, isSignedIn else { return }
+        guard let waiting, !isDemo, !isSavingWaiting, isSignedIn, isAllowed else { return }
         isSavingWaiting = true
         defer { isSavingWaiting = false }
         await loadMe()
@@ -193,6 +202,12 @@ final class AppModel {
 
     // MARK: Signing in and out
 
+    /// The member says yes to what `Company.all` lists.
+    func allow() {
+        permission.give()
+        isAllowed = true
+    }
+
     /// Signs in on the web app's own page, in the system's sign-in sheet (decision 1102).
     func signIn(with browser: WebAuthenticationSession) async throws {
         let request = SignInRequest()
@@ -232,11 +247,15 @@ final class AppModel {
         isSignedIn = true
     }
 
-    /// How many things done offline signing out would delete, once sending them was tried.
-    func stillWaiting() async -> Int {
+    /// How many things done offline signing out would delete, once sending them was tried. Who takes
+    /// their permission back has nothing sent any more: it is counted alone.
+    func stillWaiting(sending: Bool = true) async -> Int {
         while isSavingWaiting { try? await Task.sleep(for: .milliseconds(100)) }
-        await saveWaiting()
-        await library.sync()
+        // Who has not said yes, or says no, has nothing sent on the way out.
+        if isAllowed, sending {
+            await saveWaiting()
+            await library.sync()
+        }
         guard !isDemo, let waiting, let member = waiting.member else { return library.unsent }
         return library.unsent + waiting.count(for: member)
     }
@@ -297,6 +316,9 @@ final class AppModel {
         isAdding = false
         showsAccount = false
         isSignedIn = false
+        // Asked again after the next sign-in, which can be another member's.
+        permission.takeBack()
+        isAllowed = false
     }
 }
 

@@ -94,7 +94,11 @@ struct LibraryTests {
         item.status = .failed
         item.error = "The page answered 403 and the extension sent no copy."
         #expect(item.meta(showsShelf: false) == "Couldn't read this page")
-        #expect(item.whyFailed.hasSuffix("sent no copy."))
+        #expect(item.whyFailed == "Couldn't read this page. The site did not let the library read it.")
+        #expect(pageWords("The page answered 404") == "The page is no longer there.")
+        #expect(pageWords("the page answered 503") == "The site had a fault of its own.")
+        #expect(pageWords("the feed answered 404") == "The feed is no longer there.")
+        #expect(pageWords("The page took too long") == "The page took too long")
         item.error = nil
         #expect(item.whyFailed == "Couldn't read this page.")
     }

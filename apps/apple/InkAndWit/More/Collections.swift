@@ -61,9 +61,8 @@ private struct CollectionsPage: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                .paperRow()
+                .raisedRows()
             }
-            .listStyle(.plain)
             .onPaper()
             .refreshable { await model.load() }
             .overlay {
@@ -180,25 +179,23 @@ private struct CollectionPage: View {
     var body: some View {
         Loaded(thing: model.detail, failure: model.failure, load: model.load) { detail in
             List {
-                Text(line(detail.items.count, detail.collection.notForPublication))
-                    .font(.meta)
-                    .foregroundStyle(Ink.inkMuted)
-                    .paperRow()
-                    .listRowSeparator(.hidden)
-                ForEach(model.items) { item in
-                    NavigationLink(value: LibraryPlace.item(item.id)) {
-                        ItemRow(item: item, showsShelf: true)
-                    }
-                    .paperRow()
-                    .swipeActions(edge: .trailing) {
-                        Button("Take out", systemImage: "minus.circle") {
-                            act { try await model.remove(item) }
+                Section {
+                    ForEach(model.items) { item in
+                        NavigationLink(value: LibraryPlace.item(item.id)) {
+                            ItemRow(item: item, showsShelf: item.shelf != .reading)
                         }
-                        .tint(Ink.inkMuted.color)
+                        .swipeActions(edge: .trailing) {
+                            Button("Take out", systemImage: "minus.circle") {
+                                act { try await model.remove(item) }
+                            }
+                            .tint(Ink.inkMuted.color)
+                        }
                     }
+                } header: {
+                    GroupName(line(detail.items.count, detail.collection.notForPublication))
                 }
+                .raisedRows()
             }
-            .listStyle(.plain)
             .onPaper()
             .refreshable { await model.load() }
             .overlay {

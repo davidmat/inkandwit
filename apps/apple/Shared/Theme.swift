@@ -27,8 +27,9 @@ nonisolated struct InkColor: ShapeStyle, Sendable {
     }
 }
 
-/// The two typefaces, Bricolage for titles and names and Spectral for what is read, and the system's
-/// own for the rest (decision 1121). Every size follows the reader's own text size (Dynamic Type).
+/// Bricolage for titles and names, and the system's own for the rest (decision 1121): New York for
+/// what is read, as the texts themselves are set, and San Francisco for the app's own words and for
+/// what is typed (decision 1131). Every size follows the reader's own text size (Dynamic Type).
 extension Font {
     static func display(_ size: CGFloat, _ weight: DisplayWeight, relativeTo style: TextStyle)
         -> Font
@@ -39,8 +40,8 @@ extension Font {
     static let meta: Font = .footnote
     static let label: Font = .subheadline
     static let heading = display(20, .extraBold, relativeTo: .title3)
-    static let prose = custom("Spectral-Regular", size: 18, relativeTo: .body)
-    static let quote = custom("Spectral-Italic", size: 18, relativeTo: .body)
+    static let prose = system(.body, design: .serif)
+    static let quote = prose.italic()
 }
 
 nonisolated enum DisplayWeight: String {
@@ -53,16 +54,11 @@ enum Theme {
     /// The system's margin on a phone, where a large title starts.
     static let margin: CGFloat = 16
 
-    /// The bars' titles are Bricolage, and a place's large title carries the pink overprint.
+    /// The bars' titles are Bricolage. A tab's stands large at the start of its bar (decision 1128).
     static func apply() {
         let bar = UINavigationBar.appearance()
-        let ghost = NSShadow()
-        ghost.shadowColor = Ink.pink.ui
-        ghost.shadowOffset = CGSize(width: 3, height: 2)
-        ghost.shadowBlurRadius = 0
         bar.largeTitleTextAttributes = [
-            .font: scaled(.extraBold, 36, .largeTitle), .foregroundColor: Ink.ink.ui,
-            .shadow: ghost,
+            .font: scaled(.extraBold, 28, .title1), .foregroundColor: Ink.ink.ui,
         ]
         bar.titleTextAttributes = [
             .font: scaled(.bold, 17, .headline), .foregroundColor: Ink.ink.ui,
@@ -77,8 +73,8 @@ enum Theme {
     }
 }
 
-/// A printed card, for the three things that are one: the membership card, the welcome and the mark on
-/// the share sheet. Paper, a line around it and the hard offset (docs/design-system.md).
+/// A printed card, for the two things that are one: the welcome and the mark on the share
+/// sheet. Paper, a line around it and the hard offset (docs/design-system.md).
 struct RisoCard: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20)
@@ -105,6 +101,11 @@ extension View {
     /// The rows of a grouped list on raised paper, which the system would draw grey at night. It goes
     /// on the rows (a `Group` of them), since a list passes no background on to its own.
     func raisedRows() -> some View { listRowBackground(Ink.paperRaised.color) }
+
+    /// The line over a row of a plain list, which the first one goes without: nothing is above it.
+    func topLine(_ isShown: Bool) -> some View {
+        listRowSeparator(isShown ? .automatic : .hidden, edges: .top)
+    }
 
     /// The paper every page is printed on.
     func onPaper() -> some View { modifier(OnPaper()) }

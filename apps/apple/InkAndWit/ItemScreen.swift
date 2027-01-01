@@ -629,7 +629,7 @@ struct CaptureView: View {
                     .frame(maxHeight: 320)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.inkLine, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(.separator, lineWidth: 0.5)
                     )
                     .accessibilityLabel(highlight.capture?.description ?? highlight.title)
             }
@@ -667,9 +667,8 @@ struct HighlightSheet: View {
                             Button("Play from \(clock(second))", systemImage: "play.fill", action: play)
                         }
                     }
-                    Section("Your note") {
+                    Section(named: "Your note") {
                         TextField("Your note", text: $note, prompt: Text("Nothing yet"), axis: .vertical)
-                            .font(.prose)
                             .lineLimit(3...10)
                     }
                     if let error { Text(error).foregroundStyle(Ink.danger) }
@@ -730,22 +729,22 @@ struct DetailsSheet: View {
             List {
                 Group {
                     if let summary = enrichment?.summary {
-                        Section("Summary") { Text(summary).font(.prose) }
+                        Section(named: "Summary") { Text(summary).font(.prose) }
                     }
                     if let points = enrichment?.keyPoints, !points.isEmpty {
-                        Section("Key points") {
+                        Section(named: "Key points") {
                             ForEach(points, id: \.self) { Text($0).font(.prose) }
                         }
                     }
                     if let why = enrichment?.whyItMatters {
-                        Section("Why it matters to you") { Text(why).font(.prose) }
+                        Section(named: "Why it matters to you") { Text(why).font(.prose) }
                     }
                     if let topics = enrichment?.topics, !topics.isEmpty {
-                        Section("Topics") {
+                        Section(named: "Topics") {
                             Text(topics.map(\.name).joined(separator: " · "))
                         }
                     }
-                    Section("Highlights and notes") { marks }
+                    Section(named: "Highlights and notes") { marks }
                 }
                 .foregroundStyle(Ink.inkReading)
                 .raisedRows()

@@ -2,10 +2,11 @@
  * Builds the app and runs its tests in a simulator, on a Mac with Xcode: the "iPhone app" workflow
  * runs it, and so can you.
  *
- *   node scripts/xcode-test.ts [--pictures] [-only-testing:... | -skip-testing:...]
+ *   node scripts/xcode-test.ts [--device=max|medium|ipad] [--pictures] [-only-testing:... | -skip-testing:...]
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
- * `--pictures` writes what the UI tests photographed to `screenshots/`.
+ * `--pictures` writes what the UI tests photographed to `screenshots/`. The device is a plain
+ * iPhone, or one of the two the App Store takes its pictures from, or an iPad.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -21,8 +22,23 @@ interface Device {
   udid: string;
 }
 
-/** The newest plain iPhone of the newest iOS this Xcode has. */
+const MODELS: Record<string, RegExp> = {
+  max: /^iPhone \d+ Pro Max$/,
+  medium: /^iPhone \d+$/,
+  ipad: /^iPad Pro 13-inch/,
+};
+const asked = process.argv.find((argument) => argument.startsWith("--device="))?.slice(9);
+const MODEL = asked ? MODELS[asked] : /^iPhone \d+$/;
+
+/** What Apple asks of a picture in the App Store, in pixels, and where each size is put. */
+const STORE: Record<string, { directory: string; size: string }> = {
+  max: { directory: "store/large", size: "1320x2868" },
+  medium: { directory: "store/medium", size: "1206x2622" },
+};
+
+/** The newest of that model, with the newest iOS this Xcode has. */
 function simulator(): Device {
+  if (!MODEL) throw new Error(`No device is called ${asked}: say max, medium or ipad`);
   const { devices } = JSON.parse(xcrun("simctl", "list", "devices", "available", "-j")) as {
     devices: Record<string, Device[]>;
   };
@@ -30,9 +46,9 @@ function simulator(): Device {
     .filter((runtime) => runtime.includes("iOS") && devices[runtime]?.length)
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
     .at(-1);
-  const phones = (devices[newest ?? ""] ?? []).filter(({ name }) => /^iPhone \d+$/.test(name));
+  const phones = (devices[newest ?? ""] ?? []).filter(({ name }) => MODEL.test(name));
   const phone = phones.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })).at(-1);
-  if (!phone) throw new Error("Xcode has no iPhone simulator: add one in its settings");
+  if (!phone) throw new Error("Xcode has no such simulator: add one in its settings");
   return phone;
 }
 
@@ -119,9 +135,12 @@ try {
 } catch (error) {
   console.log(`No test results to read: ${error}`);
 }
-process.exitCode = code ?? 1;
+if (code !== 0) process.exitCode = code ?? 1;
 
-/** Each picture at half its size, as JPEG: to look at, not to publish. */
+/**
+ * Each picture at half its size, as JPEG: to look at, not to publish. The App Store's, `store-…`,
+ * keep their size, and as JPEG have no transparency, which Apple refuses.
+ */
 function pictures(): void {
   const raw = `${root}DerivedData/attachments`;
   const out = `${root}screenshots`;
@@ -138,9 +157,24 @@ function pictures(): void {
     // "reading-light_0_<uuid>.png"; what XCTest attaches by itself has other names.
     const name = /^([a-z-]+)_\d+_[\w-]+\.png$/.exec(suggestedHumanReadableName)?.[1];
     if (!name) continue;
+    const store = name.startsWith("store-") ? STORE[asked ?? ""] : undefined;
+    if (store) {
+      mkdirSync(`${out}/${store.directory}`, { recursive: true });
+      const file = `${raw}/${exportedFileName}`;
+      const said = execFileSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", file]);
+      const size = [...said.toString().matchAll(/pixel\w+: (\d+)/g)].map(([, n]) => n).join("x");
+      if (size !== store.size) {
+        annotate("A picture Apple refuses", [`${name} is ${size}, not ${store.size}`]);
+        process.exitCode = 1;
+      }
+    }
     execFileSync("sips", [
-      ...["-s", "format", "jpeg", "-s", "formatOptions", "70", "--resampleWidth", "603"],
-      ...[`${raw}/${exportedFileName}`, "--out", `${out}/${name}.jpg`],
+      ...["-s", "format", "jpeg", "-s", "formatOptions", store ? "92" : "70"],
+      ...(store ? [] : ["--resampleWidth", "603"]),
+      ...[`${raw}/${exportedFileName}`, "--out"],
+      store
+        ? `${out}/${store.directory}/${name.slice(6)}.jpg`
+        : `${out}/${asked ? name.replace("store", asked) : name}.jpg`,
     ]);
   }
 }

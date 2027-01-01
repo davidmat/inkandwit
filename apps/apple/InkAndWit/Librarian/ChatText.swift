@@ -34,7 +34,7 @@ struct ChatText: View {
         .textSelection(.enabled)
     }
 
-    private static let strong = Font.custom("Spectral-SemiBold", size: 18, relativeTo: .body)
+    private static let strong = Font.prose.weight(.semibold)
 
     /// The marks that say where a claim is from are listed under the answer, not in its words.
     static func lines(of text: String) -> [Line] {
