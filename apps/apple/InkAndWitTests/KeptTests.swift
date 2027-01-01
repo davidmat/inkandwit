@@ -316,6 +316,34 @@ struct KeptTests {
         return (app, store)
     }
 
+    @Test func theLibraryIsReadAgainOnlyWhenAConnectionCameBack() async throws {
+        let server = Server()
+        server.save("a")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        let asked = server.asked.count { $0.path == "/sync" }
+        // iOS says where the connection stands as soon as it is asked, and with every change of it.
+        await app.network(isThere: true)
+        await app.network(isThere: true)
+        #expect(server.asked.count { $0.path == "/sync" } == asked)
+        await app.network(isThere: false)
+        await app.network(isThere: true)
+        #expect(server.asked.count { $0.path == "/sync" } > asked)
+    }
+
+    @Test func whatWasJustDoneIsSentWhenTheAppIsLeft() async throws {
+        let server = Server()
+        server.save("a")
+        let (app, store) = signedIn(server, try open())
+        defer { store.delete() }
+        await app.refresh()
+        try app.library.make(.place(item: "a", offset: 12, fraction: 0.3, page: nil))
+        await app.finish()
+        #expect(server.items["a"]?.readingOffset == 12)
+        #expect(!app.library.hasWaiting)
+    }
+
     @Test func severalItemsAreMovedWithOneUndo() async throws {
         let server = Server()
         server.save("a")

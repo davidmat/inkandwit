@@ -21,6 +21,9 @@ final class Kept {
     var sending: Int?
     /// The drafts whose words went on in another one, by the id they had (`Settled.apart`).
     private(set) var apart: [String: String] = [:]
+    /// What was read before, so a list that is read again after each change reads only what is new.
+    private var seenItems = Seen<Item>()
+    private var seenEntries = Seen<Entry>()
 
     /// How many texts are kept: the newest of Reading are read ahead, and the last opened stay.
     static let textsAhead = 100
@@ -74,6 +77,11 @@ final class Kept {
                 CREATE TABLE IF NOT EXISTS entry_texts (
                   entry TEXT NOT NULL, origin TEXT NOT NULL, json BLOB NOT NULL, used REAL NOT NULL,
                   PRIMARY KEY (entry, origin));
+                -- A row holds a whole text before it says when it was used: without these, finding
+                -- what was opened longest ago reads every text there is.
+                CREATE INDEX IF NOT EXISTS texts_used ON texts(used DESC, item)
+                  WHERE json IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS entry_texts_used ON entry_texts(used DESC);
                 CREATE TABLE IF NOT EXISTS lasts (
                   name TEXT PRIMARY KEY, json BLOB NOT NULL, used REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS queue (
@@ -153,8 +161,15 @@ final class Kept {
         }
     }
 
+    /// Lets go of what was read before: the phone asks for room, or the library leaves it.
+    func forgetSeen() {
+        seenItems = Seen()
+        seenEntries = Seen()
+    }
+
     /// Deletes all of it.
     func clear() throws {
+        forgetSeen()
         try database.together {
             for table in Self.library + ["queue", "ids", "facts"] {
                 try database.script("DELETE FROM \(table)")
@@ -167,6 +182,7 @@ final class Kept {
 
     /// Deletes the library and leaves the changes that wait, for the same member to sign in again.
     func clearLibrary() throws {
+        forgetSeen()
         try database.together {
             for table in Self.library { try database.script("DELETE FROM \(table)") }
             for name in ["cursor", "whole", "upNext"] {
@@ -179,15 +195,18 @@ final class Kept {
     // MARK: What the API said
 
     /// Takes a page: things as they are now, over what was here, under what waits to be sent.
-    func take(_ page: SyncPage) throws {
+    func take(_ page: SyncPage) throws { try take(WrittenPage(page)) }
+
+    func take(_ written: WrittenPage) throws {
+        let page = written.page
         try database.together {
             if page.first { try set("round", to: round + 1) }
             let round = self.round
-            for item in page.items { try put(item, round) }
-            for highlight in page.highlights { try put(highlight, round) }
-            for note in page.notes { try put(note, round) }
+            for item in written.items { try put(item, round) }
+            for highlight in written.highlights { try put(highlight, round) }
+            for note in written.notes { try put(note, round) }
             for source in page.sources { try put(source, round) }
-            for entry in page.entries { try put(entry, round) }
+            for entry in written.entries { try put(entry, round) }
             for text in page.texts {
                 try database.run(
                     """
@@ -221,27 +240,35 @@ final class Kept {
         }
     }
 
-    private func put(_ item: Item, _ round: Int) throws {
+    private func put(_ item: Item, _ round: Int) throws { try put(Written(item), round) }
+    private func put(_ highlight: Highlight, _ round: Int) throws {
+        try put(Written(highlight), round)
+    }
+    private func put(_ note: Note, _ round: Int) throws { try put(Written(note), round) }
+    private func put(_ entry: Entry, _ round: Int) throws { try put(Written(entry), round) }
+
+    private func put(_ written: Written<Item>, _ round: Int) throws {
+        let item = written.thing
         try database.run(
             "INSERT OR REPLACE INTO items (id, shelf, created, words, json, round) VALUES (?, ?, ?, ?, ?, ?)",
             .text(item.id), .text(item.shelf.rawValue), .number(item.createdAt),
-            .text(Self.folded([item.title, item.author, item.site, item.url])),
-            .data(try Self.json(item)), .whole(round))
+            .text(written.words), .data(written.json), .whole(round))
     }
 
-    private func put(_ highlight: Highlight, _ round: Int) throws {
+    private func put(_ written: Written<Highlight>, _ round: Int) throws {
+        let highlight = written.thing
         try database.run(
             "INSERT OR REPLACE INTO highlights (id, item, words, json, round) VALUES (?, ?, ?, ?, ?)",
             .text(highlight.id), .text(highlight.itemId),
-            .text(Self.folded([highlight.quote, highlight.capture?.description])),
-            .data(try Self.json(highlight)), .whole(round))
+            .text(written.words), .data(written.json), .whole(round))
     }
 
-    private func put(_ note: Note, _ round: Int) throws {
+    private func put(_ written: Written<Note>, _ round: Int) throws {
+        let note = written.thing
         try database.run(
             "INSERT OR REPLACE INTO notes (id, item, target, words, json, round) VALUES (?, ?, ?, ?, ?, ?)",
             .text(note.id), .text(note.itemId ?? ""), .text(note.targetId),
-            .text(Self.folded([note.body])), .data(try Self.json(note)), .whole(round))
+            .text(written.words), .data(written.json), .whole(round))
     }
 
     private func put(_ source: SyncSource, _ round: Int) throws {
@@ -250,7 +277,8 @@ final class Kept {
             .text(source.id), .data(try Self.json(source)), .whole(round))
     }
 
-    private func put(_ entry: Entry, _ round: Int) throws {
+    private func put(_ written: Written<Entry>, _ round: Int) throws {
+        let entry = written.thing
         // The API's own order: by its day, or by when it arrived when its day is still to come.
         let day = entry.publishedAt ?? entry.createdAt
         try database.run(
@@ -260,7 +288,7 @@ final class Kept {
             """,
             .text(entry.id), .text(entry.sourceId), .number(min(day, entry.createdAt)),
             .number(entry.createdAt), .number(entry.expiresAt),
-            .whole(entry.readAt == nil ? 1 : 0), .data(try Self.json(entry)), .whole(round))
+            .whole(entry.readAt == nil ? 1 : 0), .data(written.json), .whole(round))
     }
 
     /// What the member unsubscribed from, with its entries.
@@ -308,9 +336,29 @@ final class Kept {
     }
 
     /// The changes that wait, the oldest first. One this version cannot read holds up no other.
-    func waiting() -> [WaitingEdit] {
-        let found = try? database.rows(
-            "SELECT place, key, json, made, failures, failed FROM queue ORDER BY place"
+    func waiting() -> [WaitingEdit] { waiting("ORDER BY place") }
+
+    /// Those on one item, entry or draft, with the ones that are about many.
+    func waiting(on item: String) -> [WaitingEdit] {
+        waiting("WHERE item IN (?, '') ORDER BY place", .text(item))
+    }
+
+    /// The one to send now. The others are not read: with pictures in them they are large.
+    func next() -> WaitingEdit? {
+        var place = 0
+        while let row = try? database.rows(
+            "SELECT MIN(place) FROM queue WHERE place > ?", .whole(place),
+            read: { $0.isNull(0) ? nil : $0.whole(0) }
+        ).first, let found = row {
+            if let waiting = waiting("WHERE place = ?", .whole(found)).first { return waiting }
+            place = found
+        }
+        return nil
+    }
+
+    private func waiting(_ which: String, _ values: Database.Value...) -> [WaitingEdit] {
+        let found = try? database.ask(
+            "SELECT place, key, json, made, failures, failed FROM queue \(which)", values
         ) { row -> WaitingEdit? in
             guard let edit = Self.read(Edit.self, row.data(2)) else { return nil }
             return WaitingEdit(
@@ -346,7 +394,13 @@ final class Kept {
                 apart[before] = draft.id
             case .nothing: break
             }
-            try replay()
+            // An answer says something of one thing, so only what waits on that is made again:
+            // after a day offline, all of it for each answer would be a long wait.
+            if case .apart = answer {
+                try replay()
+            } else {
+                for later in self.waiting(on: waiting.edit.item) { try make(later.edit, later.made) }
+            }
         }
     }
 
@@ -540,18 +594,19 @@ final class Kept {
     /// One shelf, or all of them, the newest save first.
     func items(_ shelf: Shelf? = nil, limit: Int) -> [Item] {
         if let shelf {
-            return found(
-                Item.self,
-                "SELECT json FROM items WHERE shelf = ? AND deleted = 0 ORDER BY created DESC, id LIMIT ?",
-                .text(shelf.rawValue), .whole(limit))
+            return seen(
+                \.seenItems,
+                "SELECT id, json FROM items WHERE shelf = ? AND deleted = 0 ORDER BY created DESC, id LIMIT ?",
+                [.text(shelf.rawValue), .whole(limit)])
         }
-        return found(
-            Item.self, "SELECT json FROM items WHERE deleted = 0 ORDER BY created DESC, id LIMIT ?",
-            .whole(limit))
+        return seen(
+            \.seenItems,
+            "SELECT id, json FROM items WHERE deleted = 0 ORDER BY created DESC, id LIMIT ?",
+            [.whole(limit)])
     }
 
     func item(_ id: String) -> Item? {
-        found(Item.self, "SELECT json FROM items WHERE id = ? AND deleted = 0", .text(id)).first
+        seen(\.seenItems, "SELECT id, json FROM items WHERE id = ? AND deleted = 0", [.text(id)]).first
     }
 
     /// In the order they are read; those whose place was lost come last.
@@ -657,10 +712,22 @@ final class Kept {
             values.append(.text(list ?? "[]"))
         }
         values.append(.whole(limit))
-        let found = try? ask(
-            Entry.self, "SELECT json FROM entries WHERE \(which) ORDER BY sort DESC, id LIMIT ?",
+        return seen(
+            \.seenEntries, "SELECT id, json FROM entries WHERE \(which) ORDER BY sort DESC, id LIMIT ?",
             values)
-        return found ?? []
+    }
+
+    /// The newest unread entries whose feed's text is not here yet.
+    func entriesToRead(limit: Int) -> [Entry] {
+        seen(
+            \.seenEntries,
+            """
+            SELECT id, json FROM (
+              SELECT id, json FROM entries WHERE unread = 1 AND expires > ?
+              ORDER BY sort DESC, id LIMIT ?) AS newest
+            WHERE NOT EXISTS (
+              SELECT 1 FROM entry_texts WHERE entry = newest.id AND origin = 'feed')
+            """, [.number(milliseconds()), .whole(limit)])
     }
 
     /// When the newest unread entry here arrived, by the API's clock: what is marked as read is
@@ -689,9 +756,9 @@ final class Kept {
     }
 
     func entry(_ id: String) -> Entry? {
-        found(
-            Entry.self, "SELECT json FROM entries WHERE id = ? AND expires > ?", .text(id),
-            .number(milliseconds())
+        seen(
+            \.seenEntries, "SELECT id, json FROM entries WHERE id = ? AND expires > ?",
+            [.text(id), .number(milliseconds())]
         ).first
     }
 
@@ -727,6 +794,34 @@ final class Kept {
     }
 
     // MARK: Texts
+
+    /// An item whose text, or what a model wrote about it, is not here as the API has it.
+    struct Missing {
+        var item: Item
+        var text: Bool
+        var details: Bool
+    }
+
+    /// The newest of Reading that cannot be read without a connection yet. Asked each time the app
+    /// opens, so it looks at no text itself.
+    func itemsToRead(limit: Int) -> [Missing] {
+        let found = try? database.rows(
+            """
+            SELECT items.id, items.json, texts.held IS NULL OR texts.held <> texts.version,
+              texts.json IS NULL OR texts.enrichment IS NULL
+            FROM items JOIN texts ON texts.item = items.id
+            WHERE items.shelf = ? AND items.deleted = 0
+            ORDER BY items.created DESC, items.id LIMIT ?
+            """, .text(Shelf.reading.rawValue), .whole(limit)
+        ) { row -> Missing? in
+            let (text, details) = (row.whole(2) == 1, row.whole(3) == 1)
+            guard text || details, let item = seenItems.thing(row.text(0), row.data(1)) else {
+                return nil
+            }
+            return Missing(item: item, text: text, details: details && item.enrichment == .done)
+        }
+        return (found ?? []).compactMap { $0 }.filter { $0.text || $0.details }
+    }
 
     /// An item's text as it is kept, and whether it is the one the API has now.
     func text(_ item: String) -> (json: Data, isCurrent: Bool)? {
@@ -843,7 +938,7 @@ final class Kept {
     /// before a draft was last saved here says less than what is kept.
     func take(_ found: [Draft]) throws {
         try database.together {
-            let before = Dictionary(uniqueKeysWithValues: (drafts ?? []).map { ($0.id, $0) })
+            let before = Dictionary((drafts ?? []).map { ($0.id, $0) }) { first, _ in first }
             let newest = found.map { draft in
                 before[draft.id].flatMap { $0.updatedAt > draft.updatedAt ? $0 : nil } ?? draft
             }
@@ -897,6 +992,14 @@ final class Kept {
         try database.ask(sql, values) { Self.read(type, $0.data(0)) }.compactMap { $0 }
     }
 
+    private func seen<Thing: Decodable>(
+        _ memory: ReferenceWritableKeyPath<Kept, Seen<Thing>>, _ sql: String,
+        _ values: [Database.Value]
+    ) -> [Thing] {
+        let rows = try? database.ask(sql, values) { ($0.text(0), $0.data(1)) }
+        return (rows ?? []).compactMap { self[keyPath: memory].thing($0.0, $0.1) }
+    }
+
     private func fact<Fact: Decodable>(_ name: String, as type: Fact.Type) -> Fact? {
         found(type, "SELECT value FROM facts WHERE name = ?", .text(name)).first
     }
@@ -911,7 +1014,7 @@ final class Kept {
             .text(name), .data(try Self.json(value)))
     }
 
-    private static func json(_ value: some Encodable) throws -> Data {
+    fileprivate nonisolated static func json(_ value: some Encodable) throws -> Data {
         try JSONEncoder().encode(value)
     }
 
@@ -919,9 +1022,80 @@ final class Kept {
         try? JSONDecoder().decode(type, from: data)
     }
 
-    private static func folded(_ words: [String?]) -> String {
+    fileprivate nonisolated static func folded(_ words: [String?]) -> String {
         words.compactMap { $0 }.joined(separator: " ")
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+/// Things as they were last read, by their id. What is kept of one says whether it is still so: one
+/// that was written since is read again.
+private struct Seen<Thing: Decodable> {
+    private static var most: Int { 2_000 }
+    private var held: [String: (json: Data, thing: Thing)] = [:]
+
+    mutating func thing(_ id: String, _ json: Data) -> Thing? {
+        if let found = held[id], found.json == json { return found.thing }
+        guard let thing = try? JSONDecoder().decode(Thing.self, from: json) else { return nil }
+        if held.count >= Self.most { held = [:] }
+        held[id] = (json, thing)
+        return thing
+    }
+}
+
+/// A thing as its row has it, so that writing it is all that is left to do.
+nonisolated struct Written<Thing: Encodable & Sendable>: Sendable {
+    var thing: Thing
+    var json: Data
+    var words: String
+
+    fileprivate init(_ thing: Thing, words: [String?]) throws {
+        self.thing = thing
+        json = try Kept.json(thing)
+        self.words = Kept.folded(words)
+    }
+}
+
+extension Written where Thing == Item {
+    nonisolated init(_ item: Item) throws {
+        try self.init(item, words: [item.title, item.author, item.site, item.url])
+    }
+}
+
+extension Written where Thing == Highlight {
+    nonisolated init(_ highlight: Highlight) throws {
+        try self.init(highlight, words: [highlight.quote, highlight.capture?.description])
+    }
+}
+
+extension Written where Thing == Note {
+    nonisolated init(_ note: Note) throws { try self.init(note, words: [note.body]) }
+}
+
+extension Written where Thing == Entry {
+    /// Entries are searched by nothing.
+    nonisolated init(_ entry: Entry) throws { try self.init(entry, words: []) }
+}
+
+/// A page of changes, ready for the tables.
+nonisolated struct WrittenPage: Sendable {
+    let page: SyncPage
+    let items: [Written<Item>]
+    let highlights: [Written<Highlight>]
+    let notes: [Written<Note>]
+    let entries: [Written<Entry>]
+
+    init(_ page: SyncPage) throws {
+        self.page = page
+        items = try page.items.map { try Written($0) }
+        highlights = try page.highlights.map { try Written($0) }
+        notes = try page.notes.map { try Written($0) }
+        entries = try page.entries.map { try Written($0) }
+    }
+
+    /// Away from the screen's own work: a page is two hundred things, and more.
+    @concurrent static func of(_ page: SyncPage) async throws -> WrittenPage {
+        try WrittenPage(page)
     }
 }
 

@@ -28,6 +28,20 @@ final class Library {
     @ObservationIgnored private var wantsUpNext = false
     @ObservationIgnored private var isReadingAhead = false
     @ObservationIgnored private var isReadingEntriesAhead = false
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    /// How often it was tried again by itself since it last went well.
+    @ObservationIgnored private var retries = 0
+    /// Something was not taken and waits, though the API can be reached.
+    @ObservationIgnored private var isHeldUp = false
+    /// How long until it is tried again, longer each time: a fault of a moment is over soon, and a
+    /// long one is not asked about all the time.
+    @ObservationIgnored var waits: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)]
+    /// The pictures of captures that were shown, for when they are shown again.
+    @ObservationIgnored private let pictures: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        return cache
+    }()
     /// Texts that could not be read ahead: not asked again until the app is opened anew.
     @ObservationIgnored private var unread: Set<String> = []
 
@@ -58,6 +72,10 @@ final class Library {
     /// when they sign out, and waits for them when their session ended by itself.
     func leave(withChanges: Bool) {
         turn += 1
+        retry?.cancel()
+        retry = nil
+        retries = 0
+        pictures.removeAllObjects()
         unread = []
         failure = nil
         files.clear()
@@ -79,6 +97,9 @@ final class Library {
 
     /// What the member did that the API does not know yet.
     var unsent: Int { kept.waiting().count { !$0.edit.isReading } }
+
+    /// Whether anything waits to be sent, the place in a text included.
+    var hasWaiting: Bool { kept.next() != nil }
 
     // MARK: Changing it
 
@@ -127,14 +148,43 @@ final class Library {
             } while isAskedAgain
             // Before anything else runs, so nobody waits for a round that is over.
             running = nil
+            tryAgainLater()
         }
         running = round
         await round.value
     }
 
+    /// Whether a round is under way.
+    var isSyncing: Bool { running != nil }
+
+    /// After a round that did not go well, goes around again by itself: a change that waits is not
+    /// left until the member happens to do something else.
+    private func tryAgainLater() {
+        retry?.cancel()
+        retry = nil
+        guard api.token != nil, isHeldUp || failure?.canPass == true else {
+            retries = 0
+            return
+        }
+        let wait = waits[min(retries, waits.count - 1)]
+        retry = Task { [weak self] in
+            guard (try? await Task.sleep(for: wait)) != nil, let self else { return }
+            retry = nil
+            retries += 1
+            await sync()
+        }
+    }
+
+    /// The phone has little room left: what can be read again is let go.
+    func makeRoom() {
+        kept.forgetSeen()
+        pictures.removeAllObjects()
+    }
+
     private func once() async {
         guard api.token != nil else { return }
         let mine = turn
+        isHeldUp = false
         do {
             if kept.me == nil {
                 let found = try await api.me()
@@ -146,7 +196,9 @@ final class Library {
             while more, mine == turn {
                 let page = try await api.sync(kept.cursor)
                 guard mine == turn else { return }
-                try kept.take(page)
+                let written = try await WrittenPage.of(page)
+                guard mine == turn else { return }
+                try kept.take(written)
                 more = page.more
                 if page.last { isWhole = true }
                 if !page.isEmpty { changes += 1 }
@@ -168,7 +220,7 @@ final class Library {
     }
 
     private func sendWaiting(_ mine: Int) async throws {
-        while mine == turn, let next = kept.waiting().first, let me = kept.me {
+        while mine == turn, let next = kept.next(), let me = kept.me {
             kept.sending = next.place
             defer { kept.sending = nil }
             try kept.isTried(next)
@@ -189,6 +241,7 @@ final class Library {
                     say(failure.status == 403 ? "\(words) \(failure.words)" : words)
                 case .later:
                     // What changed elsewhere can still be read.
+                    isHeldUp = true
                     try kept.failed(next)
                     return
                 case .away: throw failure
@@ -225,7 +278,11 @@ final class Library {
 
     // MARK: Texts
 
-    /// An item's text: the kept one when the API has none newer, or when it cannot be reached.
+    /// How long the API is waited for when there is something to show instead, in seconds.
+    private static let patience = 4.0
+
+    /// An item's text: the kept one when the API has none newer, or when it cannot be reached. On a
+    /// poor connection an older one is shown after a few seconds.
     func text(_ item: String) async throws -> Data {
         let held = kept.text(item)
         if let held, held.isCurrent {
@@ -233,7 +290,7 @@ final class Library {
             return held.json
         }
         do {
-            return try await read(item)
+            return try await read(item, patience: held == nil ? nil : Self.patience)
         } catch {
             guard let held, (error as? Failure)?.status != 404 else { throw error }
             kept.used(item)
@@ -241,11 +298,11 @@ final class Library {
         }
     }
 
-    private func read(_ item: String) async throws -> Data {
+    private func read(_ item: String, patience: TimeInterval? = nil) async throws -> Data {
         let mine = turn
         // Before it is asked for: one written meanwhile is then found to be newer, and read again.
         let version = kept.version(item)
-        let text = try await api.content(item)
+        let text = try await api.content(item, patience: patience)
         // Not keeping it is no reason not to show it.
         if mine == turn, let version { try? kept.keep(text: text, of: item, version: version) }
         return text
@@ -254,7 +311,11 @@ final class Library {
     /// The summary and the rest of the details, as they are now or as they were last read.
     func enrichment(_ item: String) async -> ItemEnrichment? {
         let mine = turn
-        guard let found = try? await api.enrichment(item) else { return kept.enrichment(item) }
+        let held = kept.enrichment(item)
+        guard
+            let found = try? await api.enrichment(
+                item, patience: held == nil ? nil : Self.patience)
+        else { return held }
         if mine == turn { try? kept.keep(found, of: item) }
         return found
     }
@@ -265,12 +326,16 @@ final class Library {
         isReadingAhead = true
         defer { isReadingAhead = false }
         let mine = turn
-        for item in kept.items(.reading, limit: Kept.textsAhead) where item.status == .ready {
+        for missing in kept.itemsToRead(limit: Kept.textsAhead) {
+            let item = missing.item
             guard mine == turn, !isSparing else { return }
-            guard !unread.contains(item.id) else { continue }
+            guard item.status == .ready, !unread.contains(item.id) else { continue }
             do {
-                if kept.text(item.id)?.isCurrent != true { _ = try await read(item.id) }
-                if item.enrichment == .done, kept.enrichment(item.id) == nil {
+                // It may have been opened meanwhile, and read for that.
+                if missing.text, kept.version(item.id) != kept.heldVersion(item.id) {
+                    _ = try await read(item.id)
+                }
+                if missing.details {
                     let found = try await api.enrichment(item.id)
                     guard mine == turn else { return }
                     try kept.keep(found, of: item.id)
@@ -319,11 +384,18 @@ extension Library {
 
     /// What a capture shows: the phone's own picture until it was sent, then the API's.
     func picture(of highlight: Highlight) async -> Data? {
-        for waiting in kept.waiting() {
+        for waiting in kept.waiting(on: highlight.itemId) {
             guard case .capture(highlight.id, _, let capture) = waiting.edit else { continue }
             return capture.image.flatMap { Data(base64Encoded: $0.data) }
         }
-        return try? await api.asset(path: "/highlights/\(kept.real(highlight.id))/media")
+        let id = kept.real(highlight.id)
+        if let held = pictures.object(forKey: id as NSString) { return Data(referencing: held) }
+        let mine = turn
+        guard let found = try? await api.asset(path: "/highlights/\(id)/media") else { return nil }
+        if mine == turn {
+            pictures.setObject(found as NSData, forKey: id as NSString, cost: found.count)
+        }
+        return found
     }
 }
 
@@ -435,10 +507,10 @@ extension Library {
         isReadingEntriesAhead = true
         defer { isReadingEntriesAhead = false }
         let mine = turn
-        for entry in kept.entries(.all, unread: true, limit: Kept.textsAhead)
+        for entry in kept.entriesToRead(limit: Kept.textsAhead)
         where entry.contentKind != .none {
             guard mine == turn, !isSparing else { return }
-            guard !unread.contains(entry.id), kept.text(entry.id, .feed) == nil else { continue }
+            guard !unread.contains(entry.id) else { continue }
             do {
                 _ = try await readEntry(entry.id, origin: "feed")
             } catch let failure as Failure {
@@ -487,4 +559,10 @@ extension SyncPage {
 extension Failure {
     static let phoneFull = Failure(
         words: "This iPhone could not keep that. It may be full.", status: 0)
+
+    /// It may go well in a while, with nothing changed here.
+    var canPass: Bool {
+        guard let status else { return true }
+        return status >= 500 || status == 408 || status == 429
+    }
 }

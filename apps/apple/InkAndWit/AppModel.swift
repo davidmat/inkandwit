@@ -5,8 +5,12 @@ import SwiftUI
 
 /// What an action says after it was done, with a way back where there is one (decision 827).
 struct Notice: Identifiable {
+    /// What it says went well, or did not: the phone is felt to say it too (`feels`).
+    enum Kind { case done, failed }
+
     let id = UUID()
     var words: String
+    var kind = Kind.done
     var undo: (() throws -> Void)?
 }
 
@@ -21,6 +25,10 @@ final class AppModel {
     private var isSavingWaiting = false
     private var isMeRead = false
     @ObservationIgnored private var network: NWPathMonitor?
+    /// Whether there was a connection when the phone last said so.
+    @ObservationIgnored private var isConnected = true
+    /// The library as the iPhone's own search was last given it (`Library.changes`).
+    @ObservationIgnored private var searchable: Int?
 
     private(set) var isSignedIn = false
     /// Whether the member said yes to the companies whose models read their library. Until then
@@ -52,7 +60,9 @@ final class AppModel {
         api.token = demo ? "demo" : store.read()
         isSignedIn = api.token != nil
         api.onSessionEnded = { [weak self] in self?.forget() }
-        library.say = { [weak self] words in self?.notice = Notice(words: words) }
+        library.say = { [weak self] words in
+            self?.notice = Notice(words: words, kind: .failed)
+        }
     }
 
     var api: API { library.api }
@@ -92,11 +102,36 @@ final class AppModel {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.library.isSparing = isSparing
-                if isThere { await self.refresh() }
+                await self.network(isThere: isThere)
             }
         }
         monitor.start(queue: .main)
         network = monitor
+    }
+
+    /// The phone says where it stands as soon as it is asked, and each time anything about its
+    /// connection changes. The library is read again only when that helps: a connection came back,
+    /// or the last reading failed on the one before.
+    func network(isThere: Bool) async {
+        let was = isConnected
+        isConnected = isThere
+        if isThere, !was || library.failure?.canPass == true { await refresh() }
+    }
+
+    /// The app is left. What was just done is sent before iOS stops it, so that it is there on the
+    /// member's other devices, and the iPhone's own search is brought in step.
+    func finish() async {
+        guard isSignedIn, isAllowed else { return }
+        let time = Overtime("Saving what you did")
+        defer { time.end() }
+        if searchable != library.changes {
+            searchable = library.changes
+            phoneSearch.hold(library.kept.items(limit: 20_000))
+        }
+        // What the screen that is left still has to keep is kept in the same moment.
+        await Task.yield()
+        if library.isSyncing || library.hasWaiting { await library.sync() }
+        await phoneSearch.running?.value
     }
 
     /// Saves what was shared while there was no connection, for the member who shared it.
@@ -117,7 +152,8 @@ final class AppModel {
             let others = refused.count == 1 ? "" : " and \(refused.count - 1) more"
             words.append("Could not save \(first.prefix(80))\(others).")
         }
-        notice = Notice(words: words.joined(separator: " "))
+        notice = Notice(
+            words: words.joined(separator: " "), kind: refused.isEmpty ? .done : .failed)
         await library.sync()
     }
 
@@ -128,7 +164,7 @@ final class AppModel {
     /// Something a member asked for did not work: said where notices are, as the app's sentence.
     func say(_ error: Error) {
         guard !(error is CancellationError) else { return }
-        notice = Notice(words: error.localizedDescription)
+        notice = Notice(words: error.localizedDescription, kind: .failed)
     }
 
     // MARK: The Library's moves, the same wherever an item is listed
@@ -177,7 +213,9 @@ final class AppModel {
         }
         guard !changed.isEmpty else { return true }
         let said = [words(changed), failure?.localizedDescription].compactMap { $0 }
-        notice = Notice(words: said.joined(separator: " ")) { [library, changed] in
+        notice = Notice(
+            words: said.joined(separator: " "), kind: failure == nil ? .done : .failed
+        ) { [library, changed] in
             for item in changed { try library.make(back(item)) }
         }
         return failure == nil
@@ -314,6 +352,7 @@ final class AppModel {
         notifications.forget()
         library.leave(withChanges: false)
         phoneSearch.clear()
+        searchable = nil
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil
@@ -323,6 +362,24 @@ final class AppModel {
         // Asked again after the next sign-in, which can be another member's.
         permission.takeBack()
         isAllowed = false
+    }
+}
+
+/// The time iOS gives an app that was left to finish what it is at: some seconds.
+private final class Overtime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            // The time is up, and an app that holds on to it is closed.
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 
