@@ -40,7 +40,9 @@ final class ItemModel {
             read()
         }
         guard item != nil else {
-            failure = library.failure ?? Failure(words: "This is not in your library.", status: 404)
+            failure =
+                library.failure
+                ?? Failure(words: String(localized: "This is not in your library."), status: 404)
             return
         }
         // Counts as a touch. A phone that is full can still read.
@@ -71,10 +73,10 @@ final class ItemModel {
             if let pages = PDFPages(found.file) {
                 pdf = (pages, found.layout)
             } else {
-                noPages = "The pages of this PDF cannot be drawn. This is its text."
+                noPages = String(localized: "The pages of this PDF cannot be drawn. This is its text.")
             }
         } catch let error as Failure {
-            noPages = "The pages could not be loaded, so this is the text. \(error.words)"
+            noPages = String(localized: "The pages could not be loaded, so this is the text. \(error.words)")
         } catch {}
     }
 
@@ -343,7 +345,7 @@ private struct ItemReader: View {
     /// Where the member is in a PDF, whose pages have numbers.
     private var pageWords: String? {
         guard showsPages, let pdf = model.pdf, let pageAt else { return nil }
-        return "Page \(pageAt + 1) of \(pdf.pages.count)"
+        return String(localized: "Page \(pageAt + 1) of \(pdf.pages.count)")
     }
 
     private var overlaid: some View {
@@ -374,7 +376,11 @@ private struct ItemReader: View {
 
     /// The details, over the text or beside their button.
     private func details(beside: Bool) -> Binding<Bool> {
-        Binding { showsDetails && hasRoom == beside } set: { showsDetails = $0 }
+        Binding {
+            showsDetails && hasRoom == beside
+        } set: {
+            showsDetails = $0
+        }
     }
 
     private var detailsSheet: some View {
@@ -408,7 +414,8 @@ private struct ItemReader: View {
                 Group {
                     Text(item.whyFailed)
                     if let address, Browser.isPage(address) {
-                        Text("It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
+                        Text(
+                            "It may ask for a sign-in or a check. Open it here, and keep it once you see it.")
                     }
                 }
                 .foregroundStyle(Ink.inkMuted)
@@ -455,8 +462,9 @@ private struct ItemReader: View {
     }
 
     private var waiting: String {
-        if model.item?.isProcessing == true { return "Still being read…" }
-        return model.item?.type == .pdf ? "Loading the pages…" : "Loading…"
+        if model.item?.isProcessing == true { return String(localized: "Still being read…") }
+        return model.item?.type == .pdf
+            ? String(localized: "Loading the pages…") : String(localized: "Loading…")
     }
 
     /// What cannot be played or drawn here opens where it came from.
@@ -477,9 +485,9 @@ private struct ItemReader: View {
 
     private func words(for item: Item) -> String? {
         switch item.type {
-        case .video where isWithoutPlayer: "Watch on \(item.place)"
-        case .audio where isWithoutPlayer: "Listen on \(item.place)"
-        case .pdf where model.noPages != nil: "Open the PDF"
+        case .video where isWithoutPlayer: String(localized: "Watch on \(item.place)")
+        case .audio where isWithoutPlayer: String(localized: "Listen on \(item.place)")
+        case .pdf where model.noPages != nil: String(localized: "Open the PDF")
         default: nil
         }
     }
@@ -563,15 +571,21 @@ private struct ItemReader: View {
     private var keys: [Key: Keys.Act] {
         var keys = steps.keys
         keys[.details] = .init(
-            words: showsDetails ? "Hide Details" : nil, isOn: model.item != nil, closes: showsDetails
+            words: showsDetails ? String(localized: "Hide Details") : nil, isOn: model.item != nil,
+            closes: showsDetails
         ) { showsDetails.toggle() }
         let isText = model.content != nil && (model.pdf == nil || !showsPages)
         if model.content != nil { keys.merge(page.keys(finds: isText)) { $1 } }
         if model.pdf != nil {
-            keys[.region] = .init(words: isCapturing ? "Stop Capturing" : nil, isOn: showsPages) {
+            keys[.region] = .init(
+                words: isCapturing ? String(localized: "Stop Capturing") : nil, isOn: showsPages
+            ) {
                 capture(region: !isCapturing)
             }
-            keys[.other] = .init(words: showsPages ? "Show the Text Alone" : "Show the Pages") {
+            keys[.other] = .init(
+                words: showsPages
+                    ? String(localized: "Show the Text Alone") : String(localized: "Show the Pages")
+            ) {
                 showsPages.toggle()
             }
         }
@@ -580,7 +594,7 @@ private struct ItemReader: View {
             keys[.note] = .init { page.view.onHighlight(true) }
         }
         if model.content != nil, model.item?.isMedia == false {
-            keys[.listen] = .init(words: spoken == nil ? nil : "Stop Listening") {
+            keys[.listen] = .init(words: spoken == nil ? nil : String(localized: "Stop Listening")) {
                 if spoken == nil { Task { await listenToText() } } else { endVoice() }
             }
         }
@@ -593,7 +607,9 @@ private struct ItemReader: View {
         keys[.delete] = .init { if app.delete(item) { leave() } }
         if !item.isUpload { keys.merge(page.keys(of: URL(string: item.url), openURL)) { $1 } }
         if let act = item.keeping(app) { keys[.keep] = act }
-        keys[.report] = .init(words: sharing.report == nil ? nil : "Stop Sharing with the Admin") {
+        keys[.report] = .init(
+            words: sharing.report == nil ? nil : String(localized: "Stop Sharing with the Admin")
+        ) {
             if sharing.report == nil { isReporting = true } else { Task { await sharing.stop(saying: app) } }
         }
         return keys
@@ -626,7 +642,9 @@ private struct ItemReader: View {
         page.on.region = { rect, image in
             isCapturing = false
             guard let image else {
-                app.notice = Notice(words: "That page is not drawn yet. Try again in a moment.", kind: .failed)
+                app.notice = Notice(
+                    words: String(localized: "That page is not drawn yet. Try again in a moment."),
+                    kind: .failed)
                 return
             }
             keep(
@@ -776,13 +794,17 @@ private struct ItemReader: View {
     /// Reads the text aloud from the paragraph at the top of the screen.
     private func listenToText() async {
         guard let item = model.item, let (text, at) = await page.passages(), spoken == nil else {
-            app.notice = Notice(words: "There is no text here to listen to.", kind: .failed)
+            app.notice = Notice(
+                words: String(localized: "There is no text here to listen to."), kind: .failed)
             return
         }
         let words = text.passages.map(\.words).joined(separator: " ")
         guard let voice = Voice.ofPhone(for: item.language, words: words) else {
             app.notice = Notice(
-                words: "This \(ThisDevice.name) has no voice for the language of this text. Settings, Accessibility has more voices.",
+                words: String(
+                    localized:
+                        "This \(ThisDevice.name) has no voice for the language of this text. Settings, Accessibility has more voices."
+                ),
                 kind: .failed)
             return
         }
@@ -836,7 +858,8 @@ private struct ItemReader: View {
                 if src == nil {
                     if let player { player.play(from: second) } else { page.reveal(highlight.id) }
                 } else {
-                    app.notice = Notice(words: "That video is no longer in the text.", kind: .failed)
+                    app.notice = Notice(
+                        words: String(localized: "That video is no longer in the text."), kind: .failed)
                 }
             }
         }
@@ -876,7 +899,7 @@ private struct ItemReader: View {
             if withNote {
                 opened = made
             } else {
-                app.notice = Notice(words: "Captured. It is in Details.") { [model] in
+                app.notice = Notice(words: String(localized: "Captured. It is in Details.")) { [model] in
                     try model.remove(made)
                 }
             }
@@ -926,10 +949,11 @@ extension Highlight {
     /// What it is, over its picture or its words.
     var title: String {
         switch kind {
-        case .image: "Picture"
-        case .pdfRegion: "Part of a page"
-        case .videoMoment: capture?.at.map { "Moment at \(clock($0))" } ?? "Moment"
-        default: "Highlight"
+        case .image: String(localized: "Picture")
+        case .pdfRegion: String(localized: "Part of a page")
+        case .videoMoment:
+            capture?.at.map { String(localized: "Moment at \(clock($0))") } ?? String(localized: "Moment")
+        default: String(localized: "Highlight")
         }
     }
 
@@ -993,7 +1017,7 @@ struct HighlightSheet: View {
                         }
                         ShareLink(item: model.shared(highlight))
                     }
-                    Section(named: "Your note") {
+                    Section(named: String(localized: "Your note")) {
                         TextField("Your note", text: $note, prompt: Text("Nothing yet"), axis: .vertical)
                             .lineLimit(3...10)
                     }
@@ -1051,7 +1075,8 @@ extension ItemModel {
         let comesBack = !isMoreThanWords(highlight)
         try remove(highlight)
         var notice = Notice(
-            words: highlight.capture == nil ? "Highlight removed." : "Capture removed.")
+            words: highlight.capture == nil
+                ? String(localized: "Highlight removed.") : String(localized: "Capture removed."))
         if comesBack { notice.undo = { try self.putBack(highlight) } }
         app.notice = notice
     }

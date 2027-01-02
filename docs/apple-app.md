@@ -97,6 +97,15 @@ An item or a page that is open is offered to the member's other devices (Handoff
 
 iOS learns the addresses from a file of the web app, `/.well-known/apple-app-site-association`, which the deploy writes with the owner's team (`apps/web/app-links.ts`). The list there and the one in `InkAndWit/Links.swift` are held to each other by a test. The App ID needs the capability Associated Domains. Until the owner turned that on and set the repository variable `APP_LINKS` to `on`, both the file and the app's request for it are left out, and links open in the browser (decision 1140, [Operations](operations.md#testflight)).
 
+## The app's words
+
+Every word a member reads can be translated (issue #1229). In a view a literal is enough: `Text("Saved")`. Where the words are a `String`, write `String(localized: "Saved")`, also for a literal beside a `??`.
+
+- Write whole sentences, one for each case: `count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")`, and never an "s" or a half sentence put in. Another language joins and counts in its own way.
+- One English word that means two things gets a name of its own: `String(localized: "Archive (place)", defaultValue: "Archive")`.
+- What the API says in English (a failure, a line of Changes, a card's button) goes through `heard()` (`Shared/Heard.swift`).
+- No code compares a sentence. The UI tests start the app in English.
+
 ## Notifications
 
 In the account sheet, **Notifications** turns them on for this iPhone (decision 1116). They follow the rules of the web app's: one a day at most, between 8:00 and 22:00 where the phone is, when the Librarian has put something new on the Bulletin. A notification says how many new cards there are and nothing of what they say, because Apple's service can read it. Pressing it opens the Bulletin. The app's icon carries the number of new cards while notifications are on: it is right whenever the app was open, and each notification brings it.

@@ -92,7 +92,7 @@ private struct DeskPage: View {
             List {
                 Group {
                     if model.open.isEmpty {
-                        Section(named: "Pitches") {
+                        Section(named: String(localized: "Pitches")) {
                             Text(
                                 "No pitches right now. The Publicist pitches from what you have been reading and highlighting; nothing is ever posted for you."
                             )
@@ -107,10 +107,10 @@ private struct DeskPage: View {
                                 write: { act { made = .draft(try await model.write(pitch).id) } },
                                 dismiss: { act { try await model.dismiss(pitch) } })
                         } header: {
-                            if pitch.id == model.open.first?.id { GroupName("Pitches") }
+                            if pitch.id == model.open.first?.id { GroupName(String(localized: "Pitches")) }
                         }
                     }
-                    Section(named: "Drafts") {
+                    Section(named: String(localized: "Drafts")) {
                         if model.drafts?.isEmpty == true {
                             Text("No drafts yet. Start one from a pitch, or with New draft.")
                                 .foregroundStyle(Ink.inkMuted)
@@ -144,7 +144,7 @@ private struct DeskPage: View {
             .onPaper()
             .refreshable { await model.load() }
         }
-        .placeTitle("Writing desk")
+        .placeTitle(String(localized: "Writing desk"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New draft", systemImage: "square.and.pencil") { isStarting = true }
@@ -309,7 +309,7 @@ private struct NewDraftSheet: View {
                         .barSign().keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    SaveButton(words: "Start the draft", isSaving: isStarting) { begin() }
+                    SaveButton(words: String(localized: "Start the draft"), isSaving: isStarting) { begin() }
                         .disabled(isStarting || title.trimmed.isEmpty)
                 }
             }

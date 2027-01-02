@@ -31,13 +31,13 @@ struct AccountSheet: View {
                     Section {
                         ForEach([MorePlace.collections, .desk, .deleted], id: \.self) { row($0) }
                     }
-                    Section(named: "Settings") {
+                    Section(named: String(localized: "Settings")) {
                         ForEach(membership.parts) { row(.part($0)) }
                         row(.phone)
                     }
                     Section {
                         row(.membership)
-                        WebRow("Open the web app", AppEnvironment.web)
+                        WebRow(String(localized: "Open the web app"), AppEnvironment.web)
                     }
                     Section {
                         SignOutButton()
@@ -77,8 +77,10 @@ struct AccountSheet: View {
             .aspectRatio(1.586, contentMode: .fit)
             .frame(maxWidth: 460)
             .overlay {
-                Text(app.me?.name ?? "Your library").font(.heading).foregroundStyle(Ink.ink)
-                    .padding(Theme.margin)
+                Text(app.me?.name ?? String(localized: "Your library")).font(.heading).foregroundStyle(
+                    Ink.ink
+                )
+                .padding(Theme.margin)
             }
     }
 
@@ -86,6 +88,6 @@ struct AccountSheet: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
-        return "Version \(short) (\(build))"
+        return String(localized: "Version \(short) (\(build))")
     }
 }

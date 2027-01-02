@@ -109,8 +109,13 @@ private struct Changes: View {
         let actors = Set(group.changes.map(\.actor))
         let times = [group.changes.last, group.changes.first].compactMap { $0 }
             .map { timeOfDay($0.createdAt) }
-        return "\(group.changes.count) times, \(times.joined(separator: " to ")) · "
-            + (actors.count == 1 ? actors.first ?? "" : "\(actors.count) roles")
+        let count = group.changes.count
+        let when =
+            times.count == 2
+            ? String(localized: "\(count) times, \(times[0]) to \(times[1])")
+            : String(localized: "\(count) times")
+        let who = actors.count == 1 ? actors.first ?? "" : String(localized: "\(actors.count) roles")
+        return "\(when) · \(who)"
     }
 
     @ViewBuilder private var rest: some View {
@@ -167,7 +172,7 @@ private struct Changes: View {
         Task {
             do {
                 try await model.undo(change)
-                app.notice = Notice(words: "Undone: \(change.summary)")
+                app.notice = Notice(words: String(localized: "Undone: \(heard(change.summary))"))
             } catch { app.say(error) }
         }
     }
@@ -178,7 +183,8 @@ private struct Changes: View {
         isLookedFor = true
         guard await model.find(at) else {
             if model.failure == nil {
-                app.notice = Notice(words: "That change is no longer in the log.", kind: .failed)
+                app.notice = Notice(
+                    words: String(localized: "That change is no longer in the log."), kind: .failed)
             }
             return
         }
@@ -199,13 +205,16 @@ private struct Changes: View {
         if model.changes?.isEmpty == true {
             if model.isFiltered {
                 NothingHere(
-                    title: "No changes like that", symbol: "checklist",
-                    words: "The button above shows everything again.")
+                    title: String(localized: "No changes like that"), symbol: "checklist",
+                    words: String(localized: "The button above shows everything again."))
             } else {
                 NothingHere(
-                    title: "Nothing changed yet", symbol: "checklist",
+                    title: String(localized: "Nothing changed yet"), symbol: "checklist",
                     words:
-                        "Everything the Librarian, the Publicist and your assistants change is listed here with the reason, and can be undone."
+                        String(
+                            localized:
+                                "Everything the Librarian, the Publicist and your assistants change is listed here with the reason, and can be undone."
+                        )
                 )
             }
         } else if model.changes == nil {
@@ -228,14 +237,14 @@ private struct ChangeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(change.summary)
+            Text(heard(change.summary))
                 .font(isFolded ? .label : .body)
                 .strikethrough(isUndone)
                 .foregroundStyle(isUndone ? Ink.inkMuted : Ink.ink)
-            Text(change.reason).font(.label)
+            Text(heard(change.reason)).font(.label)
                 .foregroundStyle(isUndone ? Ink.inkMuted : Ink.inkReading)
             Text(
-                [isUndone ? "Undone" : nil, timeOfDay(change.createdAt), change.actor]
+                [isUndone ? String(localized: "Undone") : nil, timeOfDay(change.createdAt), change.actor]
                     .compactMap { $0 }.joined(separator: " · ")
             )
             .font(.meta).foregroundStyle(Ink.inkMuted)

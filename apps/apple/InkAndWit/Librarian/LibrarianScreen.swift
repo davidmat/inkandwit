@@ -17,7 +17,7 @@ struct LibrarianScreen: View {
                 case .encyclopedia: EncyclopediaView()
                 }
             }
-            .switchBar(heading: hasRoom ? "Librarian" : nil) {
+            .switchBar(heading: hasRoom ? String(localized: "Librarian") : nil) {
                 Picker("The Librarian's places", selection: $librarian.place) {
                     ForEach(LibrarianModel.Place.allCases) { Text($0.words).tag($0) }
                 }

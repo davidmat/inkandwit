@@ -4,6 +4,13 @@ import SwiftUI
 enum EntryView: String, CaseIterable, Identifiable {
     case unread, all, saved
     var id: Self { self }
+    var words: String {
+        switch self {
+        case .unread: String(localized: "Unread")
+        case .all: String(localized: "All")
+        case .saved: String(localized: "Saved")
+        }
+    }
 }
 
 /// The entries of Feeds as a list shows them: of all sources, of a folder or of one source.
@@ -99,8 +106,8 @@ final class PeriodicalsModel {
 
     var name: String {
         switch scope {
-        case .all: "All sources"
-        case .source(let id): sources.first { $0.id == id }?.name ?? "All sources"
+        case .all: String(localized: "All sources")
+        case .source(let id): sources.first { $0.id == id }?.name ?? String(localized: "All sources")
         case .folder(let folder): folder
         }
     }
@@ -137,7 +144,9 @@ struct PeriodicalsScreen: View {
         @Bindable var standing = app.standing
         Group {
             if ThisDevice.isPad {
-                Columns(tab: .periodicals, nothing: ("Choose an entry to read", "newspaper")) {
+                Columns(
+                    tab: .periodicals, nothing: (String(localized: "Choose an entry to read"), "newspaper")
+                ) {
                     feed
                 } place: {
                     opened($0)
@@ -194,7 +203,7 @@ struct PeriodicalsScreen: View {
         guard !model.sources.isEmpty else { return keys }
         keys[.readAll] = .init(isOn: model.unread(in: model.scope) > 0) { asksAll = true }
         for (key, view) in zip(Key.views, EntryView.allCases) {
-            keys[key] = .init(words: view.rawValue.capitalized, isOn: view != model.view) {
+            keys[key] = .init(words: view.words, isOn: view != model.view) {
                 model.show(model.scope, view, app.library.kept)
             }
         }
@@ -291,8 +300,8 @@ struct PeriodicalsScreen: View {
                 set: { model.show(model.scope, $0, app.library.kept) })
         ) {
             Text(unreadWords).tag(EntryView.unread)
-            Text("All").tag(EntryView.all)
-            Text("Saved").tag(EntryView.saved)
+            Text(EntryView.all.words).tag(EntryView.all)
+            Text(EntryView.saved.words).tag(EntryView.saved)
         }
     }
 
@@ -309,13 +318,18 @@ struct PeriodicalsScreen: View {
 
     private var unreadWords: String {
         let count = model.unread(in: model.scope)
-        return count == 0 ? "Unread" : "Unread \(count)"
+        return count == 0 ? String(localized: "Unread") : String(localized: "Unread \(count)")
     }
 
     private var question: String {
         let count = model.unread(in: model.scope)
-        let place = model.scope == .all ? "all sources" : model.name
-        return "Mark \(count) \(count == 1 ? "entry" : "entries") in \(place) as read?"
+        let name = model.name
+        return switch (model.scope == .all, count == 1) {
+        case (true, true): String(localized: "Mark 1 entry in all sources as read?")
+        case (true, false): String(localized: "Mark \(count) entries in all sources as read?")
+        case (false, true): String(localized: "Mark 1 entry in \(name) as read?")
+        case (false, false): String(localized: "Mark \(count) entries in \(name) as read?")
+        }
     }
 
     private func markAll() {
@@ -375,31 +389,38 @@ struct PeriodicalsScreen: View {
     private var nothing: (title: String, symbol: String, words: String) {
         if model.sources.isEmpty {
             return (
-                "No subscriptions yet", "newspaper",
-                "Subscribe to feeds and sites, and read what they publish here. Entries leave after 30 days unless you save them."
+                String(localized: "No subscriptions yet"), "newspaper",
+                String(
+                    localized:
+                        "Subscribe to feeds and sites, and read what they publish here. Entries leave after 30 days unless you save them."
+                )
             )
         }
         if model.view == .saved {
             return (
-                "Nothing saved yet", "tray.and.arrow.down",
-                "Swipe an entry to the left to save it. It becomes an item in your library."
+                String(localized: "Nothing saved yet"), "tray.and.arrow.down",
+                String(
+                    localized: "Swipe an entry to the left to save it. It becomes an item in your library.")
             )
         }
         if model.isCheckingHere {
             return (
-                "No entries yet", "newspaper",
-                "A new subscription is being read. Its entries appear here in a moment."
+                String(localized: "No entries yet"), "newspaper",
+                String(localized: "A new subscription is being read. Its entries appear here in a moment.")
             )
         }
         if let trouble = model.only?.trouble {
-            return ("This source could not be read", "exclamationmark.triangle", trouble)
+            return (String(localized: "This source could not be read"), "exclamationmark.triangle", trouble)
         }
         if model.view == .all {
-            return ("No entries yet", "newspaper", "New ones appear here after the next check.")
+            return (
+                String(localized: "No entries yet"), "newspaper",
+                String(localized: "New ones appear here after the next check.")
+            )
         }
         return (
-            "You have read everything", "checkmark.circle",
-            "Entries leave 30 days after they arrive unless you save them."
+            String(localized: "You have read everything"), "checkmark.circle",
+            String(localized: "Entries leave 30 days after they arrive unless you save them.")
         )
     }
 
@@ -421,10 +442,10 @@ struct PeriodicalsScreen: View {
                 Link(destination: url) { Label("Open the original", systemImage: "safari") }
             }
             if entry.id != model.entries.last?.id {
-                sideButton("Mark older as read", "arrow.down.to.line", .older, entry)
+                sideButton(String(localized: "Mark older as read"), "arrow.down.to.line", .older, entry)
             }
             if entry.id != model.entries.first?.id {
-                sideButton("Mark newer as read", "arrow.up.to.line", .newer, entry)
+                sideButton(String(localized: "Mark newer as read"), "arrow.up.to.line", .newer, entry)
             }
             if model.only == nil, let source = model.source(of: entry) {
                 Button("Only \(source.name)", systemImage: "line.3.horizontal.decrease") {
@@ -459,7 +480,8 @@ struct PeriodicalsScreen: View {
 
     /// What the sheet opens at.
     private enum Sheet: Hashable, Identifiable {
-        case sources, subscribe, settings(String)
+        case sources, subscribe
+        case settings(String)
         var id: Self { self }
 
         var path: [SourcePlace] {
@@ -490,13 +512,16 @@ extension AppModel {
     /// Marks several as read, with one Undo for exactly these.
     func markRead(_ entries: [String]) {
         guard !entries.isEmpty else {
-            notice = Notice(words: "Those are read already.")
+            notice = Notice(words: String(localized: "Those are read already."))
             return
         }
         do {
             try library.make(.readThese(entries: entries, read: true))
-            let what = entries.count == 1 ? "an entry" : "\(entries.count) entries"
-            notice = Notice(words: "Marked \(what) as read.") { [library] in
+            notice = Notice(
+                words: entries.count == 1
+                    ? String(localized: "Marked an entry as read.")
+                    : String(localized: "Marked \(entries.count) entries as read.")
+            ) { [library] in
                 try library.make(.readThese(entries: entries, read: false))
             }
         } catch {
@@ -507,7 +532,7 @@ extension AppModel {
     func save(_ entry: Entry) {
         do {
             try library.make(.saveEntry(id: entry.id, title: entry.name))
-            notice = Notice(words: "Saved “\(entry.name)” to your library.")
+            notice = Notice(words: String(localized: "Saved “\(entry.name)” to your library."))
         } catch {
             say(error)
         }

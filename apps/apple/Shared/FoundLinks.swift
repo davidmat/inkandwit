@@ -31,22 +31,26 @@ func sharedLinks(in text: String) -> [String] {
 /// Where things were saved to: the shelf of one, and how many of several went to Reference.
 func savedWords(_ shelves: [Shelf]) -> String {
     let count = shelves.count
-    if let shelf = shelves.first, count == 1 { return "Saved to \(shelf.place)." }
+    if let shelf = shelves.first, count == 1 { return String(localized: "Saved to \(shelf.place).") }
     let reference = shelves.count { $0 == .reference }
-    if reference == 0 { return "Saved \(count) items." }
+    if reference == 0 { return String(localized: "Saved \(count) items.") }
     return reference == count
-        ? "Saved \(count) items to Reference." : "Saved \(count) items, \(reference) of them to Reference."
+        ? String(localized: "Saved \(count) items to Reference.")
+        : String(localized: "Saved \(count) items, \(reference) of them to Reference.")
 }
 
 /// What an address says the thing behind it is, before anything was read, as the API files it
 /// (`itemTypeForUrl` in packages/schema).
 func itemType(ofLink link: String) -> ItemType {
-    guard let parts = URLComponents(string: link), let host = parts.host?.lowercased().replacing(/^www\./, with: "")
+    guard let parts = URLComponents(string: link),
+        let host = parts.host?.lowercased().replacing(/^www\./, with: "")
     else { return .article }
     let path = parts.path
     if let file = UploadKind(URL(filePath: path)) { return file == .pdf ? .pdf : .epub }
     if ["youtube.com", "m.youtube.com", "youtu.be"].contains(host), path.count > 1 { return .video }
-    if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host), path.contains("/status") { return .tweet }
+    if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host), path.contains("/status") {
+        return .tweet
+    }
     if host == "github.com", path.wholeMatch(of: /\/[\w.\-]+\/[\w.\-]+\/?/) != nil { return .repo }
     return .article
 }

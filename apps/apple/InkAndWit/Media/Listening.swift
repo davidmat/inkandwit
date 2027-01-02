@@ -54,9 +54,9 @@ private struct ListeningBar: View {
             }
             .accessibilityHint("Opens its page")
             sign(
-                sound.isPlaying ? "Pause" : "Play",
+                sound.isPlaying ? String(localized: "Pause") : String(localized: "Play"),
                 sound.isPlaying ? "pause.fill" : "play.fill", action: sound.toggle)
-            sign("Stop listening", "xmark") { app.endListening() }
+            sign(String(localized: "Stop listening"), "xmark") { app.endListening() }
         }
         .buttonStyle(.plain)
         .padding(.leading, Theme.margin)

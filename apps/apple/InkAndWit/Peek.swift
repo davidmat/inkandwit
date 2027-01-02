@@ -54,7 +54,7 @@ struct ItemMenu: ViewModifier {
             Peek(
                 name: item.name, line: item.meta(showsShelf: false),
                 words: item.status == .failed
-                    ? item.whyFailed : app.library.kept.enrichment(item.id)?.summary ?? reason)
+                    ? item.whyFailed : app.library.kept.enrichment(item.id)?.summary ?? reason.map(heard))
         }
     }
 }

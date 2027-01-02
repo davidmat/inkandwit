@@ -8,10 +8,10 @@ enum ChangedPlace: String, CaseIterable, Identifiable {
 
     var words: String {
         switch self {
-        case .library: "Library"
-        case .encyclopedia: "Encyclopedia"
-        case .periodicals: "Feeds"
-        case .writing: "Writing desk"
+        case .library: String(localized: "Library")
+        case .encyclopedia: String(localized: "Encyclopedia")
+        case .periodicals: String(localized: "Feeds")
+        case .writing: String(localized: "Writing desk")
         }
     }
 
@@ -162,7 +162,9 @@ final class ChangesModel {
         do {
             undone = try await library.api.takeBack(change.id)
         } catch let failure as Failure where failure.isOffline {
-            throw Failure(words: "Undo needs a connection. Try again when you are online.", status: nil)
+            throw Failure(
+                words: String(localized: "Undo needs a connection. Try again when you are online."),
+                status: nil)
         }
         begin()
         if let at = changes?.firstIndex(where: { $0.id == change.id }) { changes?[at] = undone }
@@ -223,11 +225,12 @@ func changeDays(_ changes: [Activity], calendar: Calendar = .current) -> [Change
         let groups = day.changes.compactMap { change -> ChangeGroup? in
             let kind = "\(change.action):\(change.targetType):\(change.targetId)"
             guard let same = kinds[kind], same.count >= ChangeGroup.foldsFrom else {
-                return ChangeGroup(id: change.id, words: change.summary, changes: [change])
+                return ChangeGroup(id: change.id, words: heard(change.summary), changes: [change])
             }
             guard done.insert(kind).inserted else { return nil }
             return ChangeGroup(
-                id: "\(day.start.timeIntervalSince1970):\(kind)", words: inCommon(same.map(\.summary)),
+                id: "\(day.start.timeIntervalSince1970):\(kind)",
+                words: inCommon(same.map { heard($0.summary) }),
                 changes: same)
         }
         return ChangeDay(id: day.start, groups: groups)
@@ -259,11 +262,11 @@ extension ActivityRole {
     /// As the filter says it.
     var by: String {
         switch self {
-        case .librarian: "by the Librarian"
-        case .publicist: "by the Publicist"
-        case .assistant: "by assistants"
-        case .owner: "by you"
-        default: "by \(rawValue)"
+        case .librarian: String(localized: "by the Librarian")
+        case .publicist: String(localized: "by the Publicist")
+        case .assistant: String(localized: "by assistants")
+        case .owner: String(localized: "by you")
+        default: rawValue
         }
     }
 
@@ -274,18 +277,21 @@ extension Activity {
     /// Who made the change: a role, an assistant of the member's, the browser's agent, or the member,
     /// whose one line is a page shared with the admin.
     var actor: String {
-        if role == .owner { return "You" }
+        if role == .owner { return String(localized: "You") }
         switch origin?.via {
-        case "webmcp": return "The browser’s agent (WebMCP)"
-        case "mcp": return "\(origin?.clientName ?? "An assistant") (connected assistant)"
-        case "comment": return "Librarian, as you asked in a comment"
-        case "chat": return "Librarian, as you asked in Chat"
+        case "webmcp": return String(localized: "The browser’s agent (WebMCP)")
+        case "mcp":
+            return String(
+                localized: "\(origin?.clientName ?? String(localized: "An assistant")) (connected assistant)")
+        case "comment": return String(localized: "Librarian, as you asked in a comment")
+        case "chat": return String(localized: "Librarian, as you asked in Chat")
         default: break
         }
         switch role {
-        case .assistant: return "An assistant (connected assistant)"
-        case .publicist: return "Publicist"
-        default: return "Librarian"
+        case .assistant:
+            return String(localized: "\(String(localized: "An assistant")) (connected assistant)")
+        case .publicist: return String(localized: "Publicist")
+        default: return String(localized: "Librarian")
         }
     }
 

@@ -22,9 +22,9 @@ enum ReadingLines: String, CaseIterable, Identifiable {
 
     var words: String {
         switch self {
-        case .close: "Close"
-        case .usual: "Usual"
-        case .wide: "Wide"
+        case .close: String(localized: "Close (lines)", defaultValue: "Close")
+        case .usual: String(localized: "Usual")
+        case .wide: String(localized: "Wide (lines)", defaultValue: "Wide")
         }
     }
 
