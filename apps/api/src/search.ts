@@ -113,6 +113,9 @@ export interface SearchFilters {
   topic?: string | undefined;
   collection?: string | undefined;
   kind?: SearchKind | undefined;
+  /** Only what belongs to an item saved from this moment on, or before this one. */
+  savedFrom?: number | undefined;
+  savedBefore?: number | undefined;
   /**
    * Leaves out results from items marked "do not process" before the limit is counted (decision
    * 734). Only the ranked candidates are looked at, so a library where many marked items rank
@@ -229,7 +232,7 @@ async function meaningHits(
   q: string,
   filters: SearchFilters,
 ): Promise<Hit[] | null> {
-  const narrowed = filters.type || filters.topic || filters.collection || filters.kind;
+  const narrowed = filters.kind || itemConditions(filters).sql;
   const find = async (): Promise<Hit[] | null> => {
     // While the library is re-embedded with a new model, old and new vectors cannot be compared.
     if (await reembedding(db, userId)) return null;
@@ -373,8 +376,9 @@ export async function keywordHits(
 function allowed(userId: string, filters: SearchFilters): { sql: string; values: unknown[] } {
   const kind = filters.kind ? { sql: "AND kind = ?", values: [filters.kind] } : NOTHING;
   const narrow = itemConditions(filters);
-  // Narrowed to a type, a Topic or a Collection: only what belongs to such an item (#1039). Each
-  // match asks for its own item, so a narrow search reads no more of the library than a wide one.
+  // Narrowed to a type, a Topic, a Collection or the days it was saved on: only what belongs to
+  // such an item (#1039). Each match asks for its own item, so a narrow search reads no more of the
+  // library than a wide one.
   if (narrow.sql)
     return {
       sql: `${kind.sql} AND kind <> 'page' AND EXISTS (
@@ -417,6 +421,14 @@ function itemConditions(filters: SearchFilters): { sql: string; values: unknown[
       "AND EXISTS (SELECT 1 FROM collection_items c WHERE c.user_id = i.user_id AND c.item_id = i.id AND c.collection_id = ? AND c.deleted_at IS NULL)",
     );
     values.push(filters.collection);
+  }
+  if (filters.savedFrom !== undefined) {
+    conditions.push("AND i.created_at >= ?");
+    values.push(filters.savedFrom);
+  }
+  if (filters.savedBefore !== undefined) {
+    conditions.push("AND i.created_at < ?");
+    values.push(filters.savedBefore);
   }
   return { sql: conditions.join(" "), values };
 }

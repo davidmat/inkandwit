@@ -286,6 +286,10 @@ nonisolated struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     var subject: Card?
     var cards: [Card]
     var pageId: String?
+    var failure: String?
+    var cut: Bool?
+    var outsideSources: [OutsideSource]?
+    var changes: [Activity]?
     var createdAt: Double
 }
 
@@ -1065,6 +1069,11 @@ nonisolated struct NoteTarget: RawRepresentable, Codable, Hashable, Sendable {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
+}
+
+nonisolated struct OutsideSource: Codable, Hashable, Sendable {
+    var title: String?
+    var url: String
 }
 
 nonisolated struct OwnerMemory: Codable, Hashable, Sendable, Identifiable {

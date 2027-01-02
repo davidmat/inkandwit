@@ -68,6 +68,7 @@ const TOOLS: Record<string, Record<string, Reach>> = {
     write_draft: "changes",
   },
   grounding: { read_item: "reads", record_grounding: "changes" },
+  today: {},
 };
 
 let installed: Record<string, { name: string; replay?: string; mode?: string }[]>;

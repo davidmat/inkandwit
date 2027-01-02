@@ -1048,6 +1048,13 @@
       "AssistantAnswer": {
         "type": "object",
         "properties": {
+          "pending": {
+            "description": "Still being written: ask again with `questionId` alone. `answer` is empty until then",
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string"
+          },
           "answer": {
             "type": "string"
           },
@@ -3397,6 +3404,27 @@
               "string",
               "null"
             ]
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cut": {
+            "type": "boolean"
+          },
+          "outsideSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutsideSource"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            }
           },
           "createdAt": {
             "type": "number"
@@ -6590,6 +6618,12 @@
               "string",
               "null"
             ]
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string"
           }
         },
         "required": [
@@ -7704,6 +7738,25 @@
           "highlight",
           "page"
         ]
+      },
+      "OutsideSource": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "additionalProperties": false
       },
       "OwnerMemory": {
         "type": "object",
@@ -10512,11 +10565,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "questionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         },
-        "required": [
-          "question"
-        ],
         "additionalProperties": false
       },
       "WebMcpCards": {
@@ -19214,11 +19269,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "questionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
-                },
-                "required": [
-                  "question"
-                ]
+                }
               }
             }
           }

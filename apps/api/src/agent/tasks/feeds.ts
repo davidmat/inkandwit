@@ -6,12 +6,14 @@ import { CHANGED_ROW, changeRow } from "../../changes";
 import { Highlights } from "../../highlights";
 import { knownPages } from "../../known-pages";
 import { Library } from "../../library";
-import { avoids, Members, saidByOwner, siteOf } from "../../membership";
+import { authorKey, avoids, Members, saidByOwner, siteOf } from "../../membership";
 import { freshReferences } from "../../references";
 import { avoidedSubjects, excludedBy, libraryEvidence } from "../../specific";
+import { registerOf } from "../../store/database";
 import { now } from "../../util";
 import type { TaskHost } from "../host";
 import { FEEDS_EVERY_MS } from "../idle";
+import { declinedLately, material, oneLine } from "../prompts";
 import type { RunReceipt } from "../runtime";
 import { SEARCHES_PER_RUN } from "../suggest";
 
@@ -86,37 +88,18 @@ export async function readPeriodicals(host: TaskHost, operationId: string): Prom
     const site = siteOf(entry.url);
     const own = [siteOf(entry.address), siteOf(entry.site_url)];
     return !avoided.some((i) => {
-      if (i.kind === "author") return entry.author?.toLowerCase() === i.key.toLowerCase();
+      if (i.kind === "author")
+        return authorKey(entry.author)?.toLowerCase() === i.key.toLowerCase();
       if (i.kind === "topic") return excludedBy([i.key], texts) !== null;
       // The member subscribes to this site: only their own word takes its entries out.
       return isOfSite(site, i.key) && (saidByOwner(i) || !own.some((s) => isOfSite(s, i.key)));
     });
   });
   // Every entry looked at is read by the Librarian (docs/data-model.md, Entry states). They are
-  // marked before the run is submitted, so the run never sees one still unread; a submit that
-  // fails gives back the ones this call marked, for the next try (#256).
-  const marked = (from: string, to: string) =>
-    env.DB.batch(
-      results.flatMap((entry) => {
-        return [
-          env.DB.prepare(
-            // Giving back touches only what this call marked.
-            "UPDATE entries SET state = ?, updated_at = ? WHERE user_id = ? AND id = ? AND state = ? AND (? = 'unread' OR updated_at = ?)",
-          ).bind(to, at, userId, entry.id, from, from, at),
-          changeRow(
-            env.DB,
-            userId,
-            "entry",
-            entry.id,
-            { state: to, updatedAt: at },
-            "upsert",
-            // Only when the update above changed this entry (#263).
-            CHANGED_ROW,
-          ),
-        ];
-      }),
-    );
-  const markRead = () => marked("unread", "read");
+  // marked before the run is submitted, so the run never sees one still unread. They come back
+  // for the next try when the submit fails (#256), or the run later does (`pi.ts`, decision 1811).
+  const ids = results.map((entry) => entry.id);
+  const markRead = () => markEntries(env.DB, userId, ids, at, "read");
   if (!candidates.length) {
     await markRead();
     return { runId: "", status: "done", reason: "nothing new fits Membership and the profile" };
@@ -124,25 +107,70 @@ export async function readPeriodicals(host: TaskHost, operationId: string): Prom
   const list = candidates
     .map(
       (e) =>
-        `- [entry:${e.id}] ${e.title ?? e.url}${e.source ? ` (${e.source})` : ""}${
-          e.author ? `, by ${e.author}` : ""
-        }\n  ${(e.summary ?? "").slice(0, 300)}`,
+        `- [entry:${e.id}] ${oneLine(e.title ?? e.url, 300)}${e.source ? ` (${oneLine(e.source, 100)})` : ""}${
+          e.author ? `, by ${oneLine(e.author, 100)}` : ""
+        }\n  ${oneLine(e.summary ?? "", 300)}`,
     )
     .join("\n");
-  const evidence = await libraryEvidence(env.DB, userId, await avoidedSubjects(env.DB, userId));
+  const [evidence, declined] = await Promise.all([
+    avoidedSubjects(env.DB, userId).then((avoid) => libraryEvidence(env.DB, userId, avoid)),
+    declinedLately(env.DB, userId),
+  ]);
   await markRead();
   const receipt = await host
     .submit(
       "periodicals",
       operationId,
-      `New feed entries to read:\n${list}\n\nWhat the owner has been reading:\n${evidence}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Feeds.`,
-      { shown: { entries: candidates.map((e) => e.id) } },
+      `New feed entries to read:\n${material(list, "feeds")}\n\nWhat the owner has been reading:\n${material(evidence, "the library")}${declined}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Feeds.`,
+      {
+        shown: { entries: candidates.map((e) => e.id) },
+        pending: JSON.stringify({ ids, at } satisfies Taken),
+      },
     )
     .catch(async (error) => {
-      await marked("read", "unread").catch(() => {});
+      await markEntries(env.DB, userId, ids, at, "unread").catch(() => {});
       throw error;
     });
   return receipt;
+}
+
+/** Makes the feeds due for the next tick, for a reading that failed (decision 1811). */
+export async function feedsAgain(host: Pick<TaskHost, "env" | "userId">): Promise<void> {
+  await registerOf(host.env().DB)
+    .prepare("UPDATE users SET librarian_feeds_at = ? WHERE id = ?")
+    .bind(now(), host.userId())
+    .run();
+}
+
+/** What a run took out of the library's waiting lists before it began, and when. */
+export interface Taken {
+  ids: string[];
+  at: number;
+}
+
+/**
+ * Marks entries as read by the Librarian, or gives back the ones it marked at `at`: an entry the
+ * member read or kept since then stays as it is.
+ */
+export async function markEntries(
+  db: D1Database,
+  userId: string,
+  ids: string[],
+  at: number,
+  to: "read" | "unread",
+): Promise<void> {
+  const from = to === "read" ? "unread" : "read";
+  await db.batch(
+    ids.flatMap((id) => [
+      db
+        .prepare(
+          "UPDATE entries SET state = ?, updated_at = ? WHERE user_id = ? AND id = ? AND state = ? AND (? = 'unread' OR updated_at = ?)",
+        )
+        .bind(to, at, userId, id, from, from, at),
+      // Only when the update above changed this entry (#263).
+      changeRow(db, userId, "entry", id, { state: to, updatedAt: at }, "upsert", CHANGED_ROW),
+    ]),
+  );
 }
 
 /**
@@ -188,11 +216,14 @@ export async function discover(host: TaskHost, operationId: string): Promise<Run
     ...topics.map((t) => `- Topic: ${t}`),
     ...written.map((i) => `- Interest from Membership: ${i}`),
   ].join("\n");
-  const evidence = await libraryEvidence(env.DB, userId, await avoidedSubjects(env.DB, userId));
+  const [evidence, declined] = await Promise.all([
+    avoidedSubjects(env.DB, userId).then((avoid) => libraryEvidence(env.DB, userId, avoid)),
+    declinedLately(env.DB, userId),
+  ]);
   return host.submit(
     "discover",
     operationId,
-    `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${evidence}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url as the search gave it, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
+    `Weekly discovery. The owner's Topics and interests:\n${lines}\n\nWhat the owner actually saved, highlighted and has in the Encyclopedia:\n${material(evidence, "the library")}${declined}\n\nFind new material that takes this particular reading further. Build every search from something specific above (a named idea, claim, method, person, project or tool in an item or a highlight, or an open question on a page), never from a Topic name alone: searching "artificial intelligence" finds primers the owner does not need. A search names the idea, claim, person, title or tool; never put the owner's highlighted passages or notes into a search, which goes to an outside provider. Look for the next step: a follow-up by the same author, the primary source behind a claim, a serious counterpoint, a deeper treatment of a passage they highlighted. Use search_web (at most ${SEARCHES_PER_RUN} searches; search the library first if you need more of what the owner has). Prefer substantial, recent pieces from good sources over news and listicles; never suggest an overview, introduction, "what is" page or encyclopedia article, which are refused. Skip results marked as already in the library, suggested or declined, and anything Membership excludes. Suggest only what is clearly worth the owner's time with propose_acquisition: the url as the search gave it, because (the items, highlights or pages it builds on) and a reason that names them and says what this adds, such as “Goes past the passage you highlighted in [title] on X: …”. If nothing is good enough, suggest nothing.`,
   );
 }
 
@@ -217,11 +248,11 @@ export async function followReferences(
   return host.submit(
     "references",
     operationId,
-    `The owner highlighted this passage in [item:${item.id}] "${item.title ?? item.url}":\n\n> ${highlight.quote}\n\nIt cites:\n${fresh
-      .map((r) => `- ${r.url} ("${r.text}")`)
-      .join(
-        "\n",
-      )}\n\nA highlighted citation is a strong sign of interest. Suggest the one most worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). If none is worth it, such as navigation, an encyclopedia article or the author's own home page, suggest nothing.`,
+    `The owner highlighted this passage in [item:${item.id}]:\n\n${material(
+      `“${oneLine(item.title ?? item.url, 300)}”\n> ${highlight.quote}\n\nIt cites:\n${fresh
+        .map((r) => `- ${r.url} ("${oneLine(r.text, 300)}")`)
+        .join("\n")}`,
+    )}${await declinedLately(env.DB, userId)}\n\nA highlighted citation is a strong sign of interest. Suggest the one most worth reading with propose_acquisition (the url as it stands above, and a reason that names the passage). If none is worth it, such as navigation, an encyclopedia article or the author's own home page, suggest nothing.`,
     {
       highlightId,
       shown: { addresses: fresh.map((r) => ({ url: r.url, title: r.text })) },

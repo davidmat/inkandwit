@@ -13,7 +13,6 @@ import {
   CardsSeen,
   CHANGE_AGE,
   CHAT_MOST,
-  type ChatMessage,
   type ChatSaved,
   ChatSend,
   type ChatSent,
@@ -106,6 +105,7 @@ import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
 import { keepDeadLetters } from "./again";
+import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
@@ -130,6 +130,7 @@ import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
+import { chatStream } from "./chat-stream";
 import { Collections } from "./collections";
 import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
@@ -340,10 +341,6 @@ for (const path of RETIRED_PATHS)
       410,
     ),
   );
-
-/** How long one Chat stream stays open, and how often it looks for more of the answer. */
-const STREAM_FOR_MS = 5 * 60_000;
-const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
@@ -1664,7 +1661,10 @@ api.post("/cards/:id/dismiss", async (c) => {
 });
 
 /** Chat: the last 7 days of the one conversation with the Librarian. */
-api.get("/chat", async (c) => c.json(await new Chat(c.env.DB, c.var.userId).list()));
+api.get("/chat", async (c) => {
+  await expireAnswers(c.env, c.var.userId);
+  return c.json(await new Chat(c.env.DB, c.var.userId).list());
+});
 
 /**
  * The owner says something to the Librarian, optionally about a card (Discuss). The answer is
@@ -1685,7 +1685,7 @@ api.post("/chat", async (c) => {
     await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);
-  const sent = await chat.send("owner", body.data.body, { cardId: body.data.cardId ?? null });
+  const sent = await chat.send(body.data.body, { cardId: body.data.cardId ?? null });
   try {
     await agentRuntime(c.env).run(
       c.var.userId,
@@ -1700,82 +1700,12 @@ api.post("/chat", async (c) => {
   return c.json({ message: sent.message, answer } satisfies ChatSent, 202);
 });
 
-/**
- * An answer as it is written: server-sent events, each the whole message as it stands, until it
- * is done or failed (decision 268). A reader that goes away loses nothing: the answer is stored.
- */
+/** An answer as it is written, as server-sent events (`chat-stream.ts`). */
 api.get("/chat/:id/stream", async (c) => {
-  const chat = new Chat(c.env.DB, c.var.userId);
   const id = c.req.param("id");
-  if (!(await chat.message(id))) return c.json({ error: "not found" }, 404);
-  const encoder = new TextEncoder();
-  // The loop stops as soon as the reader goes away (the stream is cancelled or the request is
-  // aborted), instead of polling D1 until the deadline (issue #259).
-  let stopped = false;
-  let cancelled = false;
-  let wake: (() => void) | null = null;
-  const stop = () => {
-    stopped = true;
-    wake?.();
-  };
-  c.req.raw.signal.addEventListener("abort", stop, { once: true });
-  const pause = () =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, STREAM_POLL_MS);
-      wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let seen: string | null = null;
-      let last: ChatMessage | null = null;
-      const deadline = Date.now() + STREAM_FOR_MS;
-      const send = (text: string) => {
-        if (!stopped) controller.enqueue(encoder.encode(text));
-      };
-      const sendMessage = (message: ChatMessage) =>
-        send(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
-      try {
-        while (!stopped) {
-          // One query a poll; the whole message (several queries) only when more than its text
-          // changed. Text written word by word is sent from the poll's own answer (decision 324).
-          const version = await chat.version(id);
-          if (version === null) break;
-          if (version.key !== seen || !last) {
-            seen = version.key;
-            last = await chat.message(id);
-            if (!last) break;
-            sendMessage(last);
-            if (last.status === "done" || last.status === "failed") break;
-          } else if (version.body !== last.body) {
-            const grown: ChatMessage = { ...(last as ChatMessage), body: version.body };
-            last = grown;
-            sendMessage(grown);
-          }
-          if (Date.now() > deadline) break;
-          await pause();
-        }
-        send("event: end\ndata: {}\n\n");
-      } catch (error) {
-        // A failed read ends the stream; the page reconnects or reads the message itself.
-        if (!stopped) console.warn("chat stream ended early", id, error);
-      } finally {
-        stopped = true;
-        c.req.raw.signal.removeEventListener("abort", stop);
-        // A cancelled stream is closed already; one whose request was aborted is closed here.
-        if (!cancelled) controller.close();
-      }
-    },
-    cancel() {
-      cancelled = true;
-      stop();
-    },
-  });
-  return new Response(stream, {
-    headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
-  });
+  await expireAnswers(c.env, c.var.userId, id);
+  const answer = await chatStream(c.env, c.var.userId, id, c.req.raw.signal);
+  return answer ?? c.json({ error: "not found" }, 404);
 });
 
 /** Saves an answer as an answer page; what came from outside the library is left out. */

@@ -10,6 +10,7 @@ import {
   PushDeviceList,
   PushKey,
   PushTest,
+  type WebMcpAsk,
   type WebMcpComment,
   WebMcpCommented,
   type WebMcpHighlight,
@@ -37,7 +38,7 @@ export interface DeviceApi {
   /** What the browser's agent is given of a page and of the board; it can stop waiting for both. */
   webmcpPage(pageId: string, signal?: AbortSignal): Promise<AssistantPage>;
   webmcpBulletin(cursor?: string, signal?: AbortSignal): Promise<AssistantCards>;
-  webmcpAsk(question: string, signal?: AbortSignal): Promise<LibrarianAnswer>;
+  webmcpAsk(body: WebMcpAsk, signal?: AbortSignal): Promise<LibrarianAnswer>;
 }
 
 export const deviceApi = ({ client, id }: Core): DeviceApi => ({
@@ -94,11 +95,9 @@ export const deviceApi = ({ client, id }: Core): DeviceApi => ({
       ),
     );
   },
-  async webmcpAsk(question, signal) {
+  async webmcpAsk(body, signal) {
     return LibrarianAnswer.parse(
-      await unwrap(
-        client.POST("/webmcp/ask", { body: json({ question }), signal: signal ?? null }),
-      ),
+      await unwrap(client.POST("/webmcp/ask", { body: json(body), signal: signal ?? null })),
     );
   },
 });

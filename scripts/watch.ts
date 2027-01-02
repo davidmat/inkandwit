@@ -72,6 +72,10 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
     title: "Saves failed through a fault of ours",
     body: `At least one save failed for good in the last ${KEEPER_LATE.saves} hours, and not because of its page. The portal's Health page says at which stage; the API's log has the reason for seven days.`,
   },
+  runs: {
+    title: "The Librarian's runs keep failing",
+    body: `${KEEPER_LATE.runs} runs or more of the Librarian or the Publicist failed in the last ${KEEPER_LATE.runsWithin} hours through a fault of ours: no answer in Chat, no pages written, or both. The portal's Health page says which kind of run and why. A model that was changed in the portal, or a provider that is down, are the first things to look at.`,
+  },
   "made-feeds": {
     title: "A made feed has failed for a week",
     body: "A feed made from a page that has none brings its readers nothing new, and the app could not mend it. The portal's Feeds page says which and why; correct its recipe, pause it or delete it there.",

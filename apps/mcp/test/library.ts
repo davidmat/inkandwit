@@ -235,8 +235,15 @@ export class FakeLibrary implements AssistantApi {
     return { itemId: "accepted" };
   }
 
-  async ask(caller: AssistantCaller, input: { question: string }) {
+  async ask(
+    caller: AssistantCaller,
+    input: { question?: string | undefined; questionId?: string | undefined },
+  ) {
     this.calls.push({ method: "ask", caller, input });
+    if (input.question === "What takes long?")
+      return { answer: "", outside: null, citations: [], pending: true, questionId: "q1" };
+    if (input.questionId) return { answer: "It took a while.", outside: null, citations: [] };
+    if (input.question === "What fails?") return { error: "the model gave an error" };
     return { answer: `About “${input.question}”: see [item:i1].`, outside: null, citations: [] };
   }
 

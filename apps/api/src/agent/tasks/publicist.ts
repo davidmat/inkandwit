@@ -28,6 +28,26 @@ const DAY = 24 * 3600_000;
 const PITCHES_AT = "pitches:at";
 
 /**
+ * Makes the account due for pitches at the next tick, for a run that failed: its material counts
+ * as not looked at (decision 1811).
+ */
+export async function pitchesAgain(
+  host: Pick<TaskHost, "env" | "userId" | "kv">,
+  pending: string | null,
+): Promise<void> {
+  if (pending) host.kv.put(PITCHES_AT, (JSON.parse(pending) as LookedBefore).pitchesAt);
+  await registerOf(host.env().DB)
+    .prepare("UPDATE users SET publicist_pitch_at = ? WHERE id = ?")
+    .bind(now(), host.userId())
+    .run();
+}
+
+/** What a pitch run that failed needs to be started again (decision 1811). */
+interface LookedBefore {
+  pitchesAt: number;
+}
+
+/**
  * The Publicist looks for pitches (decision 51): as many as the last week's reading and
  * highlighting earns, from publishable material only. A quiet week earns none, and no model is
  * asked. The next look is a day later, and only once there is a highlight or a note newer than the
@@ -102,15 +122,23 @@ export async function pitches(
         `- [note:${n.id}] the owner's note on “${n.title}” [item:${n.item_id}]: "${n.body.slice(0, 600)}"`,
     ),
   ].join("\n");
-  const receipt = await host.submit(
+  const submitted = host.submit(
     "pitches",
     operationId,
     `The owner's recent highlights and notes:\n${material}\n\nThis week's reading earns ${quota.remaining} more pitch${
       quota.remaining === 1 ? "" : "es"
     } at most. Look for pieces the owner could write: a point their highlights support, a disagreement between sources, a pattern across what they read, an opinion their notes already hold. Read items or search the library when it helps. Call propose_pitch for each pitch worth writing, up to that number, and fewer if the material does not support more. Use only the formats Membership allows, and skip topics already published or pitched.`,
+    { pending: JSON.stringify({ pitchesAt: looked } satisfies LookedBefore) },
   );
+  // Set before the run can end, which puts it back when it fails (`pitchesAgain`).
+  host.kv.put(PITCHES_AT, at);
+  const unseen = () => host.kv.put(PITCHES_AT, looked);
+  const receipt = await submitted.catch((error) => {
+    unseen();
+    throw error;
+  });
   // Only a run that was handed to the model has looked.
-  if (receipt.status === "submitted") host.kv.put(PITCHES_AT, at);
+  if (receipt.status !== "submitted") unseen();
   return receipt;
 }
 

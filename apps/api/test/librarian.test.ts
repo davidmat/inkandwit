@@ -803,7 +803,7 @@ describe("Acquisitions", () => {
     const later = await recorded([{ text: "Nothing." }]);
     await runtime.run(userId, { kind: "periodicals" }, "later");
     await settleAll(userId);
-    expect(later[0]).toMatch(/Recently declined Acquisitions.*Exactly-once is a lie/);
+    expect(later[0]).toMatch(/declined these lately[\s\S]*Exactly-once is a lie/);
   });
 
   it('does not follow references in an item marked "do not process" (#244)', async () => {

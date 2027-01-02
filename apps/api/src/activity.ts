@@ -266,6 +266,30 @@ export class Activities {
     };
   }
 
+  /**
+   * What each of these runs changed, oldest first, by run. A suggestion is left out: it is a card,
+   * which its answer shows as one.
+   */
+  async ofRuns(runs: string[]): Promise<Map<string, Activity[]>> {
+    const changes = new Map<string, Activity[]>();
+    if (!runs.length) return changes;
+    const { results } = await this.db
+      .prepare(
+        // From the runs to what they did, through the index made for it (decision 997).
+        `SELECT a.id, a.role, a.origin, a.action, a.target_type, a.target_id, a.summary, a.reason, a.undo, a.undone_at, a.created_at, a.run_id
+         FROM json_each(?2) j CROSS JOIN activities a INDEXED BY activities_run
+           ON a.user_id = ?1 AND a.run_id = j.value
+         WHERE a.user_id = ?1 AND a.run_id IS NOT NULL AND a.action <> 'propose_acquisition'
+         ORDER BY a.created_at, a.id`,
+      )
+      .bind(this.userId, JSON.stringify(runs))
+      .all<ActivityRow & { run_id: string }>();
+    const activities = await this.withThere(results.map(toActivity));
+    for (const [i, { run_id: run }] of results.entries())
+      changes.set(run, [...(changes.get(run) ?? []), ...activities.slice(i, i + 1)]);
+    return changes;
+  }
+
   /** Says of each change to an item, a page or a draft whether that can still be opened (#926). */
   private async withThere(activities: Activity[]): Promise<Activity[]> {
     const there = new Set<string>();

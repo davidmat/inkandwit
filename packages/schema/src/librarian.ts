@@ -472,6 +472,12 @@ export const LibrarianAnswer = z.object({
    * labelled as coming from outside the library; it never reaches an Encyclopedia page.
    */
   outside: z.string().nullable().default(null),
+  /**
+   * The answer is still being written: ask again with `questionId` for it (decision 1816). Absent
+   * from one that is whole.
+   */
+  pending: z.boolean().optional(),
+  questionId: z.string().optional(),
 });
 export type LibrarianAnswer = z.infer<typeof LibrarianAnswer>;
 
@@ -499,6 +505,10 @@ export type ChatAuthor = z.infer<typeof ChatAuthor>;
 export const ChatStatus = z.enum(["pending", "answering", "done", "failed"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
+/** A web page the part of an answer from outside the library refers to, as [1], [2] and so on. */
+export const OutsideSource = z.object({ title: z.string().nullable(), url: z.string() });
+export type OutsideSource = z.infer<typeof OutsideSource>;
+
 /** One message of the owner's single conversation with the Librarian; kept for 7 days. */
 export const ChatMessage = z.object({
   id: z.string(),
@@ -520,6 +530,17 @@ export const ChatMessage = z.object({
   cards: z.array(Card),
   /** The answer page this answer was saved as. */
   pageId: z.string().nullable(),
+  /**
+   * Why the answer was not written, or not to its end, in a sentence of the app's. `body` holds
+   * what was written before it broke off, or the same sentence when nothing was.
+   */
+  failure: z.string().nullable().optional(),
+  /** The answer stopped at its length limit: there is more to ask for. */
+  cut: z.boolean().optional(),
+  /** The web pages `outside` refers to by number, the first as [1]. */
+  outsideSources: z.array(OutsideSource).optional(),
+  /** What the Librarian changed while answering, each with its Undo; suggestions are in `cards`. */
+  changes: z.array(Activity).optional(),
   createdAt: z.number(),
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;

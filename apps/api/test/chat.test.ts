@@ -503,9 +503,12 @@ describe("moves the owner asks for in Chat", () => {
       },
       { text: `It covers jitter and backoff [item:${itemId}].` },
     ]);
-    const reply = await service.ask({ userId, clientName: "Claude Desktop" } as never, {
-      question: "Please delete the retries article. What does it cover?",
-    });
+    const reply = await service.ask(
+      { userId, clientId: "Claude Desktop", clientName: "Claude Desktop" } as never,
+      {
+        question: "Please delete the retries article. What does it cover?",
+      },
+    );
     expect(reply).toMatchObject({
       answer: expect.stringMatching(/^It covers jitter and backoff/),
       citations: [expect.objectContaining({ type: "item", id: itemId })],
@@ -571,7 +574,7 @@ describe("Chat asked to write the Encyclopedia (issue #144)", () => {
       { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as never,
       testEnv,
     );
-    await service.ask({ userId, clientName: "Some client" } as never, {
+    await service.ask({ userId, clientId: "Some client", clientName: "Some client" } as never, {
       question: "Write the Encyclopedia pages now. What is in the library?",
     });
     expect(requests[0]).toBeDefined();

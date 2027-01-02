@@ -2773,6 +2773,9 @@ export interface components {
             noteId: string;
         };
         AssistantAnswer: {
+            /** @description Still being written: ask again with `questionId` alone. `answer` is empty until then */
+            pending?: boolean;
+            questionId?: string;
             answer: string;
             /** @description What the Librarian added from outside the library, kept apart */
             outside: string | null;
@@ -3285,6 +3288,10 @@ export interface components {
             subject: components["schemas"]["Card"] | null;
             cards: components["schemas"]["Card"][];
             pageId: string | null;
+            failure?: string | null;
+            cut?: boolean;
+            outsideSources?: components["schemas"]["OutsideSource"][];
+            changes?: components["schemas"]["Activity"][];
             createdAt: number;
         };
         ChatSaved: {
@@ -3951,6 +3958,8 @@ export interface components {
             citations: components["schemas"]["Citation"][];
             /** @default null */
             outside: string | null;
+            pending?: boolean;
+            questionId?: string;
         };
         LibrarianRest: {
             until: number;
@@ -4203,6 +4212,10 @@ export interface components {
         };
         /** @enum {string} */
         NoteTarget: "item" | "highlight" | "page";
+        OutsideSource: {
+            title: string | null;
+            url: string;
+        };
         OwnerMemory: {
             id: string;
             kind: components["schemas"]["OwnerMemoryKind"];
@@ -4807,7 +4820,8 @@ export interface components {
             text: string;
         };
         WebMcpAsk: {
-            question: string;
+            question?: string;
+            questionId?: string;
         };
         WebMcpCards: {
             cursor?: string;
@@ -10453,7 +10467,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    question: string;
+                    question?: string;
+                    questionId?: string;
                 };
             };
         };

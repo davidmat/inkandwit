@@ -220,6 +220,8 @@ export const WITH_REGISTER: Record<string, string> = {
   "POST /webmcp/items/:id/notes": MARKED,
   "POST /webmcp/pages/:id/comments": MARKED,
   "POST /chat": "the ledger, and where the member's Librarian is",
+  "GET /chat": "where the member's Librarian is, for an answer that seems lost",
+  "GET /chat/:id/stream": "where the member's Librarian is, which holds the answer being written",
   "POST /webmcp/ask": "where the member's Librarian is, whose run asks the ledger",
   "POST /pitches/:id/draft": "where the member's Librarian is, whose run asks the ledger",
 };

@@ -713,6 +713,21 @@ describe("the pages", () => {
       ["/requests", "Requests"],
     ])
       expect(waits).toContain(`: <a href="${href}">${page}</a>.`);
+    const fault = { worker: "api", frame: "", count: 6, today: 6, firstAt: 1, lastAt: 2 };
+    library.keeper = {
+      troubles: [{ what: "runs" }],
+      faults: [
+        { ...fault, place: "run chat", kind: "model_error" },
+        { ...fault, place: "run diary", kind: "odd" },
+      ],
+      backups: [],
+      restores: [],
+    };
+    html = await (await get("/app-health", cookie)).text();
+    expect(html).toContain("At least five runs of the Librarian or the Publicist failed");
+    expect(html).toMatch(/run chat: [A-Z]/);
+    expect(html).toContain("The model gave an error");
+    expect(html).toContain("run diary<");
     library.keeper = { troubles: [], faults: [], backups: [], restores: [] };
     html = await (await get("/app-health", cookie)).text();
     expect(html).toContain("All is well");

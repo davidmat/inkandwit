@@ -39,7 +39,7 @@ const COLUMNS: Record<Exclude<CapacityTable, "search">, string[]> = {
   entries: ["key", "url", "title", "author", "summary", "content", "image", "enclosures"],
   entry_contents: ["blocks", "error"],
   activities: ["action", "target_type", "target_id", "summary", "reason", "undo"],
-  chat_messages: ["body", "outside", "citations", "steps"],
+  chat_messages: ["body", "outside", "citations", "steps", "outside_sources"],
   events: ["kind", "target_type", "target_id", "data"],
   usage: ["id", "workload", "priority", "input_units", "output_units", "cost_micro_eur"],
   job_runs: ["id", "job", "trigger", "status", "result", "error", "queued_at", "finished_at"],

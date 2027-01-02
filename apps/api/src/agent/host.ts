@@ -5,9 +5,11 @@
  */
 
 import type { Provider } from "@earendil-works/pi-ai/models";
+import type { RUN_KINDS } from "@library/schema/logs";
 import type { PiHarness } from "agents/harness/pi";
 import type { FindSources } from "../source-suggestion";
-import type { Shown } from "./run-notes";
+import type { LiveAnswers } from "./answering";
+import type { RunNotes, Shown } from "./run-notes";
 import type { RunReceipt } from "./runtime";
 
 export interface AgentHostOverrides {
@@ -15,6 +17,8 @@ export interface AgentHostOverrides {
   provider?: { provider: Provider; model: { provider: string; id: string } };
   /** Bindings to use instead of the object's own. */
   env?: Partial<Env>;
+  /** How long an outside assistant's question waits for its answer, in milliseconds. */
+  askWaitMs?: number;
   /** Looks for a site's feeds in place of the web. */
   findSources?: FindSources;
 }
@@ -25,18 +29,7 @@ export const agentHost: AgentHostOverrides = {};
 export const MAX_TURNS = 16;
 
 /** Every kind of run. */
-export type RunKind =
-  | "insights"
-  | "periodicals"
-  | "discover"
-  | "references"
-  | "chat"
-  | "pitches"
-  | "grounding"
-  | "draft"
-  | "compile"
-  | "upkeep"
-  | "comment";
+export type RunKind = (typeof RUN_KINDS)[number];
 
 /** What a run is about, beside its prompt. */
 export interface RunSubject {
@@ -46,7 +39,10 @@ export interface RunSubject {
   chatMessageId?: string;
   /** Items the run takes in, for the cost per article. */
   items?: number;
-  /** A compile run's pending marks and when they were taken (JSON). */
+  /**
+   * What is put back when the run fails (JSON): the material a compile took in, the entries a
+   * feeds run marked read, or when the run before it was made.
+   */
   pending?: string;
   /** What its prompt lists that it may suggest (decision 1593). */
   shown?: Shown;
@@ -54,6 +50,8 @@ export interface RunSubject {
 
 /** What the stream of a Chat answer and the end of a model turn tell each other, per answer. */
 export interface Answering {
+  /** The answers as they are written, for whoever follows one. */
+  live: LiveAnswers;
   /** How many model turns ended in a tool call, so the stream never shows them. */
   toolTurnsEnded: Map<string, { turns: number }>;
   /** The stream's latest partial write, which a clear waits for. */
@@ -83,4 +81,8 @@ export interface TaskHost {
   ): Promise<RunReceipt>;
   /** The session a run's conversation is in. */
   sessionOf(runId: string): string | undefined;
+  /** What the run was shown and counted (`run-notes.ts`), until it has ended. */
+  notes: RunNotes;
+  /** Waits until a run has ended and what it leaves behind is written. */
+  settled(runId: string): Promise<unknown>;
 }

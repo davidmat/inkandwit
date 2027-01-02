@@ -11,6 +11,7 @@ import { z } from "zod";
 import { app } from "../src/index";
 import { useLinkWeb } from "../src/link-check";
 import { newVapidKey } from "../src/web-push";
+import { answersPlainly } from "./agent";
 import { BODIES, QUERIES } from "./bodies";
 import { call, createUser, passkeyChecked, queued, settleBackground, testEnv } from "./helpers";
 import { seed } from "./isolation-seed";
@@ -186,6 +187,8 @@ describe("the API contract", () => {
       ).sort((a, b) => order(a) - order(b));
       for (const o of asked) {
         const sent = BODIES[o.id]?.(library);
+        // A question whose run fails is a 502, so the model has an answer to give.
+        if (o.id === "webmcpAsk") answersPlainly();
         const response = await call(
           `${pathFor(o, library)}${QUERIES[o.id]?.(library) ?? ""}`,
           {

@@ -99,6 +99,8 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       noteShown(host.notes, run.id, {
         addresses: results.map((r) => ({ url: r.url, title: r.title || null })),
       });
+      // In Chat a result is referred to by its number among all its run found (decision 1817).
+      const found = run.kind === "chat" ? shownAddresses(host.notes, run.id) : [];
       const known = await knownPages(
         env.DB,
         host.userId(),
@@ -106,6 +108,7 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       );
       return text(
         results.map((r) => ({
+          ...(found.length ? { number: found.findIndex((page) => page.url === r.url) + 1 } : {}),
           url: r.url,
           title: r.title,
           description: r.description?.slice(0, 500) ?? null,
