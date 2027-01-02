@@ -43,9 +43,9 @@ The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning)
 
 **Name** (30 characters at most): the owner's choice, which is open. App Store Connect holds "Ink & Wit - Sapere Aude". The recommendation is:
 
-> Ink & Wit: Library & Librarian
+> Ink & Wit: My Brain's Library
 
-It is the category in the name, and on 02/01/2027 no app in the store was found with it or near it. The other candidate, "Ink & Wit: Your AI Librarian", puts the mechanism first, which the brand does not (decision 1957), and stands near two products that already carry those words, "LibrarianAI" and "The Librarian". The motto says nothing to who does not know the app yet.
+It is the owner's own phrase for the app, "your brain's library", in the form that fits: with "Your" the name is 31 characters. On 02/01/2027 no app in the store was found with it or near it; the nearest, "The Better Brain Library", holds summaries of books about the brain. The other candidates are "Ink & Wit: Your Mind's Library", and the plain name "Ink & Wit" with the phrase as its subtitle, "Your brain's library" or "Your brain's librarian"; the cited wiki then stands in the promotional text. The motto says nothing to who does not know the app yet.
 
 **Subtitle** (30 characters at most):
 
@@ -88,9 +88,9 @@ The part "On your Home Screen" is for a build that carries the widgets, which is
 
 **Keywords** (100 bytes at most), without the words of the name and the subtitle, which the store reads already. The words a reading app is searched by stand here, where nobody reads them, and not in the name:
 
-> later,rss,feeds,reader,highlights,articles,pdf,epub,podcast,offline,notes,encyclopedia,ai,llm,mcp
+> later,rss,feeds,reader,highlights,articles,pdf,epub,offline,notes,encyclopedia,librarian,ai,llm,mcp
 
-With another name, the words that name no longer carries (`library`, or `ai` out and `library` in) take the place of the last ones.
+With another name or subtitle, the words it no longer carries (`library`, `wiki`) take the place of `notes`, and a word it carries leaves the list.
 
 **Support URL:** `https://inkandwit.app/support`
 
