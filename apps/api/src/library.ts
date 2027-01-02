@@ -846,7 +846,9 @@ export class Library {
   async wordsUnderWay(itemId: string): Promise<boolean> {
     const row = await this.db
       .prepare(
-        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
+        // `+` keeps SQLite from the index by member, which reads every job there ever was; the
+        // item's own are a handful (#831).
+        "SELECT 1 FROM jobs WHERE +user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first();

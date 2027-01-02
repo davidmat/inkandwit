@@ -197,6 +197,7 @@ export const JOBS: Record<
       unfinished: ["account still being measured", "accounts still being measured"],
       waiting: ["account waiting for the next run", "accounts waiting for the next run"],
       files: ["file counted", "files counted"],
+      orphans: ["file without an item deleted", "files without an item deleted"],
     },
   },
   statistics: {
@@ -219,6 +220,8 @@ export const JOBS: Record<
       ],
       history: ["old record deleted", "old records deleted"],
       erased: ["deleted thing erased", "deleted things erased"],
+      purged: ["permanent deletion finished", "permanent deletions finished"],
+      left: ["permanent deletion not finished yet", "permanent deletions not finished yet"],
       files: ["file deleted", "files deleted"],
       posts: ["kept X post deleted", "kept X posts deleted"],
     },

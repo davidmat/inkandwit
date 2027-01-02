@@ -126,7 +126,11 @@ export const noFetch: StageDeps = {
 };
 
 /** Runs every queued pipeline message (and those they queue) until the queue is empty. */
-export async function drainQueue(deps: StageDeps = noFetch, attempts = 1) {
+export async function drainQueue(
+  deps: StageDeps = noFetch,
+  attempts = 1,
+  environment: Env = testEnv,
+) {
   const outcomes: { body: PipelineMessage; result: "ack" | "retry" }[] = [];
   while (queued.length) {
     const body = queued.shift() as PipelineMessage;
@@ -150,7 +154,7 @@ export async function drainQueue(deps: StageDeps = noFetch, attempts = 1) {
         ackAll() {},
         retryAll() {},
       } as unknown as MessageBatch<PipelineMessage>,
-      testEnv,
+      environment,
       deps,
     );
     outcomes.push({ body, result });

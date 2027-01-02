@@ -79,6 +79,7 @@ export const MEMBER_TABLES = [
   "reports",
   "run_scores",
   "search_index",
+  "search_entries",
   "sessions",
   "sign_in_flows",
   "snapshots",

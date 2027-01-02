@@ -92,6 +92,16 @@ export async function fill(
       ),
     ],
     [
+      "search entries",
+      db
+        .prepare(
+          `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         SELECT rowid, user_id, kind, target_id, item_id FROM search_index
+         WHERE user_id = ?2 AND target_id >= ?1 || '-i' AND target_id < ?1 || '-j'`,
+        )
+        .bind(key, userId),
+    ],
+    [
       "tags",
       made(
         `INSERT INTO tags (id, user_id, name, created_at, updated_at)

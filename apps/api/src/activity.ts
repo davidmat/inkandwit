@@ -18,7 +18,7 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, rowItem } from "./library";
-import { reindexPageStatements, unindexStatement } from "./search";
+import { moveInIndexStatements, reindexPageStatements, unindexStatements } from "./search";
 import { newId, now } from "./util";
 
 /** Tables an undo may write, with the synced entity each holds. */
@@ -427,13 +427,16 @@ export class Activities {
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
           this.db
-            .prepare(`UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}`)
+            .prepare(
+              // An item that is being deleted for good does not come back (decision 1516).
+              `UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}${step.table === "items" ? " AND purging_at IS NULL" : ""}`,
+            )
             .bind(step.op === "remove" ? at : null, at, ...keys),
         );
         // A removed highlight or note leaves keyword search with it (#261).
         if (step.op === "remove" && (step.table === "highlights" || step.table === "notes"))
           statements.push(
-            unindexStatement(
+            ...unindexStatements(
               this.db,
               this.userId,
               step.table === "highlights" ? "highlight" : "note",
@@ -512,13 +515,13 @@ export class Activities {
     );
     if (moved.length)
       await this.db.batch(
-        moved.map((t) =>
-          this.db
-            .prepare(
-              `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
-               WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
-            )
-            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        moved.flatMap((t) =>
+          moveInIndexStatements(
+            this.db,
+            this.userId,
+            t.table === "highlights" ? "highlight" : "note",
+            t.id,
+          ),
         ),
       );
     // And page citations of it name its item again (#262).

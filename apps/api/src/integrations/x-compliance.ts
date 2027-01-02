@@ -12,7 +12,7 @@ import { xPost } from "@library/schema/urls";
 import { changeRow } from "../changes";
 import { Library } from "../library";
 import { removePassages } from "../passages";
-import { unindexStatement } from "../search";
+import { unindexStatements } from "../search";
 import { deleteVectors } from "../vectors";
 import { X_FILE_TIMEOUT_MS, type XApi } from "./x-api";
 import { noteEdits } from "./x-edits";
@@ -318,7 +318,7 @@ export async function removeCaptures(
             endOffset: null,
             updatedAt: now,
           }),
-          unindexStatement(env.DB, userId, "highlight", id),
+          ...unindexStatements(env.DB, userId, "highlight", id),
         ]),
       );
     await removePassages(env.DB, env.VECTORS, userId, itemId);

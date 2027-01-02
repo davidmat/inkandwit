@@ -23,7 +23,7 @@ import { Highlights } from "./highlights";
 import { knownPages } from "./known-pages";
 import { Library } from "./library";
 import { Members } from "./membership";
-import { unindexStatement } from "./search";
+import { moveInIndexStatements, unindexStatements } from "./search";
 import { anchorRefs, excludedBy } from "./specific";
 import { newId, now } from "./util";
 
@@ -251,11 +251,7 @@ export class LibrarianActions {
             this.userId,
             highlight.id,
           ),
-        this.db
-          .prepare(
-            "UPDATE search_index SET item_id = ? WHERE user_id = ? AND kind = 'highlight' AND target_id = ?",
-          )
-          .bind(intoId, this.userId, highlight.id),
+        ...moveInIndexStatements(this.db, this.userId, "highlight", highlight.id),
         changeRow(this.db, this.userId, "highlight", highlight.id, {
           itemId: intoId,
           quote: moved.quote,
@@ -292,11 +288,7 @@ export class LibrarianActions {
             "UPDATE notes SET item_id = ?, target_id = ?, updated_at = ? WHERE user_id = ? AND id = ?",
           )
           .bind(intoId, onItem ? intoId : note.targetId, at, this.userId, note.id),
-        this.db
-          .prepare(
-            "UPDATE search_index SET item_id = ? WHERE user_id = ? AND kind = 'note' AND target_id = ?",
-          )
-          .bind(intoId, this.userId, note.id),
+        ...moveInIndexStatements(this.db, this.userId, "note", note.id),
         changeRow(this.db, this.userId, "note", note.id, {
           itemId: intoId,
           targetId: onItem ? intoId : note.targetId,
@@ -383,7 +375,7 @@ export class LibrarianActions {
           )
           .bind(at, this.userId, source.id),
         changeRow(this.db, this.userId, "page", source.id, { status: "retired", updatedAt: at }),
-        unindexStatement(this.db, this.userId, "page", source.id),
+        ...unindexStatements(this.db, this.userId, "page", source.id),
       );
       undo.push({ op: "set", table: "pages", id: source.id, values: { status: "active" } });
     }
