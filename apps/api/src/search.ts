@@ -91,6 +91,16 @@ export function ftsQuery(q: string): string | null {
     .join(" ");
 }
 
+/** The same for a name alone: every word from its start, in any order, in the title. */
+export function titleQuery(q: string): string | null {
+  const words = q.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.length) return null;
+  return `title : (${words
+    .slice(0, 12)
+    .map((word) => `"${word}"*`)
+    .join(" AND ")})`;
+}
+
 export interface SearchFilters {
   type?: ItemType | undefined;
   topic?: string | undefined;
@@ -319,6 +329,7 @@ async function describeHit(
         kind: hit.kind,
         id: hit.id,
         itemId: null,
+        pageId: row.target_id,
         title: page.title,
         snippet: snippet(row.body, q),
       };

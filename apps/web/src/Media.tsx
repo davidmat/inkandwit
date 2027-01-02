@@ -264,8 +264,8 @@ export const MediaPanel = forwardRef<
     api: Api;
     item: Item;
     onTranscript?: () => void;
-    /** Where playback is, in seconds, and how long the media is: the item's progress. */
-    onPosition?: (seconds: number, duration: number) => void;
+    /** Where playback is, in seconds, how long the media is, and whether it stopped there. */
+    onPosition?: (seconds: number, duration: number, stopped?: boolean) => void;
     /** Opens the player at this second (a video moment's link, `?t=`). */
     startAt?: number | null;
     /** Captures the moment on screen (videos only; decision 217). */
@@ -353,11 +353,12 @@ export const MediaPanel = forwardRef<
     const element = mediaRef.current;
     if (!element) return;
     const report = () => onPosition(element.currentTime, element.duration);
+    const stopped = () => onPosition(element.currentTime, element.duration, true);
     element.addEventListener("timeupdate", report);
-    element.addEventListener("pause", report);
+    element.addEventListener("pause", stopped);
     return () => {
       element.removeEventListener("timeupdate", report);
-      element.removeEventListener("pause", report);
+      element.removeEventListener("pause", stopped);
     };
   }, [onPosition, player]);
 
@@ -404,6 +405,9 @@ export const MediaPanel = forwardRef<
         youtubePosition.current = message.info.currentTime;
         reportPosition.current?.(message.info.currentTime, duration);
       }
+      // Paused, or played to its end.
+      if (message.info.playerState === 2 || message.info.playerState === 0)
+        reportPosition.current?.(youtubePosition.current, duration, true);
     };
     window.addEventListener("message", onMessage);
     listen();
@@ -524,7 +528,7 @@ export const MediaPanel = forwardRef<
                 ? "The transcript is the page's own text, below."
                 : transcript.partial
                   ? `Part of this transcript could not be read: the model's answer broke off, and lines may be missing.${transcript.error ? ` Making it again failed: ${transcript.error.replace(/\.$/, "")}.` : ""}`
-                  : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
+                  : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Press a passage to play from there.`
               : transcript.status === "pending"
                 ? "Making the transcript…"
                 : transcript.status === "failed"

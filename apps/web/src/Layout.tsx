@@ -5,14 +5,19 @@
 import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { SIGNED_IN } from "./events";
 import { failureKind } from "./failures";
 import { Icon } from "./Icon";
+import { isEscape } from "./keys";
+import { giveBack, isTopLayer, useModalLayer } from "./layer";
+import { sessionEnded } from "./session-end";
 
 export function PageHeader({
   title,
@@ -71,11 +76,20 @@ export function Loading({ rows = 5, label = "Loading…" }: { rows?: number; lab
  * A failed load, in one of three ways (`failureKind`, decision 906). A fault says what went wrong
  * and, when it can be retried, offers Try again. Being offline or out of reach is no fault (#382):
  * the page says so calmly, as a status and without the frame of an error, with the same Try again
- * for when the network is back. And what is not there will not come by trying again: that one
- * leads to the Library.
+ * for when the network is back. What is not there will not come by trying again: that one leads to
+ * the Library. A session that ended offers Sign in, and a page too old for the API a reload.
  */
 export function Failure({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const kind = failureKind(message);
+  // A page whose session ended reads again by itself once its member has signed in.
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  useEffect(() => {
+    if (kind !== "signed-out") return;
+    const again = () => retry.current?.();
+    window.addEventListener(SIGNED_IN, again);
+    return () => window.removeEventListener(SIGNED_IN, again);
+  }, [kind]);
   return (
     <div className={kind === "fault" ? "failure" : "failure calm"}>
       <p role={kind === "fault" ? "alert" : "status"}>{message}</p>
@@ -83,6 +97,14 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
         <a className="button" href="/">
           Go to your Library
         </a>
+      ) : kind === "signed-out" ? (
+        <button type="button" onClick={() => void sessionEnded("member")}>
+          Sign in
+        </button>
+      ) : kind === "old" ? (
+        <button type="button" onClick={() => window.location.reload()}>
+          Reload
+        </button>
       ) : onRetry ? (
         <button type="button" onClick={onRetry}>
           Try again
@@ -90,6 +112,12 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
       ) : null}
     </div>
   );
+}
+
+/** What a form says when it did not work: an alert, or a calm line where nothing went wrong. */
+export function Said({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p role={failureKind(message) === "away" ? "status" : "alert"}>{message}</p>;
 }
 
 /** The gap between a menu and its button, and the room its offset shadow needs at the far end. */
@@ -124,6 +152,48 @@ function clearOfBars(): { top: number; bottom: number } {
     top: Math.max(edge(".topbar", "bottom") ?? 0, 0),
     bottom: Math.min(edge(".tabbar", "top") ?? window.innerHeight, window.innerHeight),
   };
+}
+
+/**
+ * The keys of an open menu: the focus goes to its first item, the arrows move along the items,
+ * and Escape closes the menu alone, not the dialog or the sheet it is in.
+ */
+export function useMenuKeys(
+  open: boolean,
+  items: RefObject<HTMLElement | null>,
+  button: RefObject<HTMLElement | null>,
+  close: () => void,
+) {
+  const closing = useRef(close);
+  closing.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const all = () => [
+      ...(items.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]") ?? []),
+    ];
+    all()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (isEscape(event)) {
+        event.stopPropagation();
+        closing.current();
+        button.current?.focus();
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const list = all();
+        const at = list.indexOf(document.activeElement as HTMLElement);
+        const next = event.key === "ArrowDown" ? at + 1 : Math.max(at, 0) - 1;
+        list[(next + list.length) % list.length]?.focus();
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, items, button]);
+}
+
+/** Whether a click in a menu is a choice, and not on a line of text between the items. */
+export function isChoice(event: ReactMouseEvent): boolean {
+  return (event.target as Element).closest("button, a[href]") !== null;
 }
 
 /**
@@ -170,37 +240,13 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    const first = root.current?.querySelector<HTMLElement>(
-      ".menu-items button:not(:disabled), .menu-items a[href]",
-    );
-    first?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const items = [
-          ...(root.current?.querySelectorAll<HTMLElement>(
-            ".menu-items button:not(:disabled), .menu-items a[href]",
-          ) ?? []),
-        ];
-        const at = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "ArrowDown" ? at + 1 : at - 1;
-        items[(next + items.length) % items.length]?.focus();
-        event.preventDefault();
-      }
-    };
     const onClick = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onClick);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClick);
-    };
+    return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
+  useMenuKeys(open, items, trigger, () => setOpen(false));
 
   return (
     <div className="menu" ref={root}>
@@ -226,6 +272,11 @@ export function Menu({
           data-side={placed?.side}
           data-scrolls={placed?.maxHeight == null ? undefined : ""}
           style={placed?.maxHeight == null ? undefined : { maxHeight: placed.maxHeight }}
+          // Before the choice's own work runs: a dialog it opens takes the button for its opener,
+          // and the keyboard keeps its place when the menu goes (#862).
+          onClickCapture={(event) => {
+            if (isChoice(event)) trigger.current?.focus();
+          }}
           onClick={() => setOpen(false)}
         >
           {children}
@@ -257,8 +308,8 @@ export function useBackdropClose(close: () => void) {
 /**
  * A modal dialog: the one focal card over a dimmed page, a bottom sheet on phones (milestone 15).
  * Focus starts on its first field, stays inside it (Tab wraps), and goes back to the opener when it
- * closes; Escape closes it, and so does a click on the dimmed page. The page behind it does not
- * scroll while it is open (`riso.css`).
+ * closes, or to the page when the opener is gone; Escape closes it, and so does a click on the
+ * dimmed page. The page behind it is out of reach while it is open, and does not scroll.
  */
 export function Dialog({
   title,
@@ -269,11 +320,14 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const backdropRef = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // Read before the page goes out of reach, which takes the focus from what opened this.
+  const [opener] = useState(() => document.activeElement);
+  useModalLayer(backdropRef);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const focusable = () => [
       ...(box.current?.querySelectorAll<HTMLElement>(
         "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]",
@@ -287,7 +341,9 @@ export function Dialog({
       box.current;
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      // A dialog over this one (the sign-in of an ended session) has the keys.
+      if (!isTopLayer(backdropRef)) return;
+      if (isEscape(e)) close.current();
       if (e.key !== "Tab") return;
       const all = focusable();
       const head = all[0];
@@ -307,9 +363,9 @@ export function Dialog({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      giveBack(opener);
     };
-  }, []);
+  }, [opener]);
   // Content that loads after the dialog opens (such as a form built from the server's answer)
   // takes focus from the dialog itself once it is there.
   useEffect(() => {
@@ -319,7 +375,7 @@ export function Dialog({
   const backdrop = useBackdropClose(onClose);
   return (
     // The dimmed page: Escape and Close are the keyboard's way.
-    <div className="dialog-backdrop" {...backdrop}>
+    <div ref={backdropRef} className="dialog-backdrop" {...backdrop}>
       <div
         ref={box}
         tabIndex={-1}

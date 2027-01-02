@@ -13,6 +13,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { addresses, LISTED, robots, sitemap } from "../addresses";
 import { controllerOf, countryOf, withController } from "../controller";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -31,7 +32,7 @@ const html = (page: string) => readFileSync(join(DIST, page), "utf8");
 const repo = (path: string) =>
   readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
 /** The address of each environment's landing page and API, as the deploy has them. */
-const DEPLOYED = (name: "site-url" | "api-url") =>
+const DEPLOYED = (name: "site-url" | "api-url" | "web-url") =>
   [...repo(".github/workflows/deploy.yml").matchAll(new RegExp(`${name}: (https://\\S+)`, "g"))]
     .map((m) => m[1] as string)
     .sort();
@@ -171,16 +172,88 @@ describe("built pages", () => {
     expect(text).not.toMatch(/Ink&amp;Wit|InkWit|Inkwit|Ink \+ Wit|Ink and Wit/);
   });
 
-  it("signs in at the members' site, and the one pink button is that", () => {
+  it("asks a newcomer in first, on the cover and at the end (#785)", () => {
     const text = html("index.html");
-    expect(text).toMatch(/href="https:\/\/members\.inkandwit\.app\/?"[^>]*>\s*Sign in/);
-    // Pink is the plain `.button`; the closing Sign in and the request slip's button are blue.
-    const buttons = [...text.matchAll(/class="(button[^"]*)"/g)].map((m) => m[1]);
-    expect(buttons.sort()).toEqual([
-      "button button-plate",
-      "button button-primary",
-      "button button-slip",
+    // Pink is the plain `.button`, and the cover has the one; the same way in at the end is blue,
+    // and asking for an invitation, the second way, is paper.
+    const buttons = [...text.matchAll(/class="(button[^"]*)"([^>]*)>\s*([^<]+?)\s*</g)].map((m) => [
+      m[1],
+      m[3],
+      m[2]?.match(/href="[^"]*(\/sign-up)"/)?.[1],
     ]);
+    expect(buttons).toEqual([
+      ["button button-primary", "Create an account", "/sign-up"],
+      ["button button-plate", "Create an account", "/sign-up"],
+      ["button button-slip", "Send the request", undefined],
+    ]);
+    // Sign in is beside each, and in the foot.
+    expect(text.match(/Already a member\? <a href="[^"]+">Sign in<\/a>/g)).toHaveLength(2);
+    expect(text.indexOf('id="ask"')).toBeLessThan(text.indexOf('id="invitation"'));
+  });
+
+  it("writes no address of the app by hand: each environment leads to its own (decision 1484)", () => {
+    for (const page of PAGES) {
+      expect(repo(`apps/site/${page}`), page).not.toMatch(/members\.(stage\.)?inkandwit\.app/);
+      // What the build put in, which is the local app here.
+      expect(html(page), page).toContain('href="http://localhost:5173');
+      expect(html(page), page).not.toMatch(/%VITE_/);
+    }
+    // The deploy gives the build the addresses it deploys and checks.
+    const step = repo(".github/workflows/deploy-environment.yml").split(
+      "- name: Build the landing page",
+    )[1];
+    expect(step).toContain("VITE_WEB_URL: ${{ inputs.web-url }}");
+    expect(step).toContain("VITE_SITE_URL: ${{ inputs.site-url }}");
+    expect(DEPLOYED("web-url")).toEqual([
+      "https://members.inkandwit.app",
+      "https://members.stage.inkandwit.app",
+    ]);
+  });
+
+  it("says what there is, each once, and links the extension to its page in the store (#786)", () => {
+    const text = html("index.html").replace(/\s+/g, " ");
+    const store = addresses({}).VITE_EXTENSION_URL;
+    expect(repo("apps/api/wrangler.jsonc")).toContain(store?.split("/").at(-1));
+    expect(text).toContain(`<a href="${store}">Get the extension</a>`);
+    expect(addresses({ VITE_EXTENSION_STORE_ID: "another" }).VITE_EXTENSION_URL).toMatch(
+      /\/another$/,
+    );
+    for (const said of [
+      /A site without a feed/g,
+      /and for podcasts/g,
+      /without a connection/g,
+      /Download everything you keep/g,
+    ])
+      expect(text.match(said), String(said)).toHaveLength(1);
+    // The iPhone app is in no store yet (#656), so nothing promises it.
+    expect(text).not.toMatch(/iPhone|App Store/);
+  });
+
+  it("has a sitemap of the pages that may be found, under the site's own address (#789)", () => {
+    const site = "http://localhost:5175";
+    expect(readFileSync(join(DIST, "sitemap.xml"), "utf8")).toBe(sitemap(site));
+    expect(readFileSync(join(DIST, "robots.txt"), "utf8")).toBe(robots(site));
+    for (const path of LISTED) expect(sitemap(site)).toContain(`<loc>${site}${path}</loc>`);
+    const listed = PAGES.filter((page) => !html(page).includes('content="noindex"')).map(
+      (page) => `/${page.replace(/(index)?\.html$/, "")}`,
+    );
+    expect(listed.sort()).toEqual([...LISTED].sort());
+  });
+
+  it("answers the commonest troubles, each with its guide (#788)", () => {
+    const text = html("support.html");
+    const answers = [...text.matchAll(/<li>\s*<strong>[\s\S]*?<\/li>/g)].map((m) => m[0]);
+    expect(answers.length).toBeGreaterThanOrEqual(6);
+    expect(answers.length).toBeLessThanOrEqual(10);
+    for (const answer of answers) {
+      const guide = answer.match(/https:\/\/docs\.inkandwit\.app\/([\w-]+)"/)?.[1];
+      expect(guide, answer).toBeTruthy();
+      expect(repo(`docs/${guide}.md`), guide).toMatch(/^# /m);
+    }
+    const chrome = text.split('id="chrome"')[1] ?? "";
+    expect(chrome).toMatch(
+      /The button shows a[\s\S]*not what you saw[\s\S]*highlights do not show/,
+    );
   });
 
   it("asks for an invitation with one plain form, posted to the API", () => {
@@ -197,8 +270,6 @@ describe("built pages", () => {
     expect(fields).toEqual(["email", "words", "website"]);
     expect(text).toMatch(/<input[^>]*name="email"[^>]*required/);
     expect(text).toMatch(/<input[^>]*name="words"[^>]*maxlength="200"/);
-    // The cover, the band and the closing lead to making an account, which comes first.
-    expect(text.match(/href="https:\/\/members\.inkandwit\.app\/sign-up"/g)).toHaveLength(3);
     expect(text).toContain('id="ask"');
     for (const page of PAGES.filter((name) => name !== "index.html"))
       expect(html(page), page).not.toMatch(/<form|<input/);
@@ -217,7 +288,7 @@ describe("built pages", () => {
       expect(html(`${name}.html`), name).toContain('<meta name="robots" content="noindex" />');
     }
     // The way back from "try again" is the slip itself.
-    expect(html("request-again.html")).toContain('href="/#ask"');
+    expect(html("request-again.html")).toContain('href="/#invitation"');
   });
 
   it("lets the form post to the API of each environment and to nowhere else", () => {
@@ -279,6 +350,15 @@ it("may be framed by nobody, and is asked for over HTTPS alone (decision 1085)",
   expect(CSP).toContain("frame-ancestors 'none'");
   expect(header("X-Content-Type-Options")).toBe("nosniff");
   expect(header("Strict-Transport-Security")).toBeTruthy();
+  // What the site never uses is refused, by names browsers know (#789).
+  expect(header("Permissions-Policy")?.split(", ").sort()).toEqual([
+    "camera=()",
+    "display-capture=()",
+    "geolocation=()",
+    "microphone=()",
+    "payment=()",
+    "usb=()",
+  ]);
 });
 
 /**
@@ -400,6 +480,54 @@ describe("accessibility", () => {
     },
   );
 
+  // David chose it on 1 January 2027 (#799, decision 1483): the cover stays loud, the rest is quiet.
+  it.each(
+    [390, 1440].flatMap((width) =>
+      (["light", "dark"] as const).map((scheme) => ({ width, scheme })),
+    ),
+  )("is quiet under its cover at $width px in $scheme", async ({ width, scheme }) => {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: scheme });
+    try {
+      await page.goto(origin);
+      await page.evaluate(() => document.fonts.ready);
+      // The wordmark prints once as the page loads. Then nothing is left to move.
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
+      const seen = await page.evaluate(() => {
+        const all = [...document.querySelectorAll("body *")];
+        const style = (e: Element) => getComputedStyle(e);
+        const pinks = new Set(["rgb(255, 127, 182)"]);
+        return {
+          moving: document.getAnimations().length,
+          tall: document.documentElement.scrollHeight,
+          shadowed: all.filter((e) => style(e).textShadow !== "none").length,
+          largest: Math.max(
+            ...[...document.querySelectorAll("main h2, main h3")].map((e) =>
+              Number.parseFloat(style(e).fontSize),
+            ),
+          ),
+          flooded: [...document.querySelectorAll("main section")]
+            .filter((e) => style(e).backgroundColor !== "rgba(0, 0, 0, 0)")
+            .map((e) => e.getAttribute("aria-labelledby")),
+          pink: [
+            ...new Set(
+              all.filter((e) => pinks.has(style(e).backgroundColor)).map((e) => e.classList[0]),
+            ),
+          ],
+        };
+      });
+      expect(seen.moving).toBe(0);
+      expect(seen.tall).toBeLessThan(8000);
+      expect(seen.shadowed).toBe(0);
+      expect(seen.largest).toBeLessThanOrEqual(width < 720 ? 36 : 64);
+      expect(seen.flooded).toEqual(["manifesto"]);
+      // The cover's button, the steps' numbers and the swatch that explains it.
+      expect(seen.pink).toEqual(["button", "step-no", "swatch"]);
+    } finally {
+      await page.close();
+    }
+  });
+
   const cases = ROUTES.flatMap((path) =>
     (["light", "dark"] as const).flatMap((scheme) =>
       [390, 1440].map((width) => ({ path, scheme, width })),
@@ -489,7 +617,7 @@ describe("the request slip in a browser", () => {
     const page = await context.newPage();
     try {
       // Where the support page and the answers lead for it.
-      await page.goto(`${originOf(site)}/#ask`);
+      await page.goto(`${originOf(site)}/#invitation`);
       // A person meets two fields. The third is not shown and is not reached by Tab.
       expect(await page.locator("#request-website").isVisible()).toBe(false);
       await page.getByLabel("Your e-mail address").fill("ada@example.test");
@@ -525,7 +653,7 @@ describe("the request slip in a browser", () => {
     answer = path;
     const page = await browser.newPage();
     try {
-      await page.goto(`${originOf(site)}/#ask`);
+      await page.goto(`${originOf(site)}/#invitation`);
       await page.getByLabel("Your e-mail address").fill("ada@example.test");
       await page.getByRole("button", { name: "Send the request" }).click();
       await page.waitForURL(originOf(site) + path);
@@ -539,7 +667,7 @@ describe("the request slip in a browser", () => {
     posts.length = 0;
     const page = await browser.newPage();
     try {
-      await page.goto(`${originOf(site)}/#ask`);
+      await page.goto(`${originOf(site)}/#invitation`);
       await page.getByRole("button", { name: "Send the request" }).click();
       await page.getByLabel("Your e-mail address").fill("not an address");
       await page.getByRole("button", { name: "Send the request" }).click();
@@ -561,7 +689,7 @@ describe("the request slip in a browser", () => {
       if (/form-action/i.test(m.text())) blocked.push(m.text());
     });
     try {
-      await page.goto(`${originOf(strict)}/#ask`);
+      await page.goto(`${originOf(strict)}/#invitation`);
       await page.getByLabel("Your e-mail address").fill("ada@example.test");
       // The click starts a navigation that the policy stops, so there is none to wait for.
       await page.getByRole("button", { name: "Send the request" }).click({ noWaitAfter: true });

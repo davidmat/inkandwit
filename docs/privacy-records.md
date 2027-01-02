@@ -145,13 +145,13 @@ A member asks in Membership and the admin answers in the portal within a month (
 
 ## To be confirmed
 
-| What | By | State on 25/12/2026 |
+| What | By | State on 01/01/2027 |
 |---|---|---|
-| The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
-| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Open: the terms give the rule without the name until then (decision 873) |
+| The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Done on 01/01/2027, after a test message to the address arrived |
+| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Done on 01/01/2027 (decision 873) |
 | Cloudflare's addendum is agreed to for this account | The owner | Covered, by the terms read on 25/12/2026: the self-serve agreement makes the addendum part of itself, so there is nothing to sign. The account was not checked |
 | Anthropic's key belongs to an account under the commercial terms | The owner | Covered, by the terms read on 25/12/2026: they cover every use of an API key, and the app calls Anthropic with one. The account was not checked |
-| Google's key belongs to a project with billing on | The owner | Open: it shows only in Google AI Studio, under the key's project |
+| Google's key belongs to a project with billing on | The owner | Done: the owner saw on 01/01/2027, in Google AI Studio, that it is on |
 | An agreement with Exa, or another provider for web search | Claude | Another provider since 25/12/2026: Ceramic, which Cloudflare lists as keeping nothing and whose terms rule out training without consent (decision 972). Its agreement is part of its terms, on the next line |
 | A data processing agreement with Ceramic, since a search can hold personal data, such as a name asked about in Chat | Claude | Nothing to sign, by the terms read again on 25/12/2026: section 9.5 makes Ceramic's agreement part of them wherever it handles personal data for a customer (decision 975) |
 | What Ceramic's agreement says of other companies it uses and of data leaving Europe | The owner | Open: its text is in Ceramic's [trust center](https://trust.ceramic.ai/), which could not be opened from a Claude session |

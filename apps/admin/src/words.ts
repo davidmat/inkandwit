@@ -20,15 +20,15 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   },
   decide: {
     name: "Quick decisions",
-    does: "Answers the small questions about every save: its type, whether it goes in the queue, its triage score, which tags and Topics fit, and whether two highlights are related. Unsure answers go on to the Links model.",
+    does: "Answers the small questions about every save: its type, its triage score for Up next, which tags and Topics fit; and whether two highlights are related. Answers it is unsure of go on to the model of Summaries or of Links.",
   },
   relate: {
-    name: "Links and concept pages",
-    does: "Explains how two highlights are linked, with quotes as evidence, and writes concept pages.",
+    name: "Links",
+    does: "Settles whether a highlight is linked to another one, to an item or to an Encyclopedia page when the quick answer is unsure, and explains the link with quotes as evidence.",
   },
   embed: {
     name: "Search by meaning",
-    does: "Turns items, highlights, notes and concept pages into vectors, for search by meaning and for finding related highlights.",
+    does: "Turns items, highlights, notes and Encyclopedia pages into vectors, for search by meaning and for finding related highlights.",
   },
   agent: {
     name: "Librarian and Publicist",
@@ -48,7 +48,7 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   },
   websearch: {
     name: "Web search",
-    does: "Searches the web on your Topics for the Librarian, which suggests what it finds as Acquisitions.",
+    does: "Searches the web for the Librarian, from ideas in a member’s items, highlights and pages, never from the name of a Topic alone. It suggests what it finds as Acquisitions, and answers from it in Chat.",
   },
   describe: {
     name: "Describing pictures",

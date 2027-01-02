@@ -5,6 +5,20 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "library-api",
   "main": "src/index.ts",
+  // Large packages that only some requests need are modules of their own, read when they are first
+  // used, or Cloudflare can refuse a deploy because the Worker starts too slowly (error 10021,
+  // decision 1603). `build` makes them, `alias` puts a stand-in for each in the main file.
+  "build": { "command": "node scripts/apart.ts", "watch_dir": "scripts" },
+  "base_dir": "dist/apart",
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["*.mjs"] }],
+  "alias": {
+    "unpdf": "./src/apart/unpdf.ts",
+    "@simplewebauthn/server": "./src/apart/webauthn.ts",
+    "openai": "./src/apart/openai.js",
+    "@anthropic-ai/sdk": "./src/apart/anthropic.js",
+    "@google/genai": "./src/apart/google.js"
+  },
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: fetches always leave through the public internet, so fetching a
   // saved page cannot reach Cloudflare-internal addresses.
@@ -206,6 +220,7 @@
       // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
       "tail_consumers": [{ "service": "library-keeper-staging" }],
       "workers_dev": false,
+      "preview_urls": false,
       "triggers": { "crons": ["*/15 * * * *"] },
       "routes": [{ "pattern": "api.stage.inkandwit.app", "custom_domain": true }],
       "vars": {
@@ -386,6 +401,7 @@
       "name": "library-api-production",
       "tail_consumers": [{ "service": "library-keeper-production" }],
       "workers_dev": false,
+      "preview_urls": false,
       "triggers": { "crons": ["*/15 * * * *"] },
       "routes": [{ "pattern": "api.inkandwit.app", "custom_domain": true }],
       "vars": {

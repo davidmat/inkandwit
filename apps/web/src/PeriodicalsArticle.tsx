@@ -9,14 +9,16 @@ import {
   shownEnclosures,
   youtubeId,
 } from "@library/reader";
+import "@library/reader/lazy";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
-import { hideRepeatedTitle } from "./ItemPage";
-import { Failure, Loading, Menu } from "./Layout";
+import { Failure, Loading, Menu, Said } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
+import { notify } from "./notify";
+import { hideRepeatedTitle, offerWayBack } from "./text-body";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -70,6 +72,15 @@ function Step({
   );
 }
 
+/** An entry became an item, from its toolbar, its row or a key. */
+export function sayEntrySaved(itemId: string) {
+  notify({
+    name: "feeds-saved",
+    text: "Saved to your library",
+    link: { label: "Open", href: `/items/${itemId}` },
+  });
+}
+
 /**
  * The open entry (decision 454): its source, title, author and date, then the content as blocks
  * drawn by the item reader's view, read-only. The toolbar saves it, marks it read or unread,
@@ -87,6 +98,8 @@ export function PeriodicalsArticle({
   actions,
   onEntry,
   onePane = false,
+  wait = 0,
+  onBack,
   navigate,
   entryError = null,
   onRetryEntry,
@@ -113,6 +126,13 @@ export function PeriodicalsArticle({
   onEntry: (entry: Entry) => void;
   /** The article is the only pane shown (a phone, an upright tablet): the page scrolls, not it. */
   onePane?: boolean;
+  /**
+   * How long the entry has to stay open before its article is asked for: along a list passed at
+   * speed, each one would make the server read a page nobody looks at (decision 1685).
+   */
+  wait?: number;
+  /** Back to the list, as it was left (one pane). */
+  onBack?: () => void;
   navigate: (href: string) => void;
 }) {
   // Where the article is its own screen and the page scrolls, the phone's bars step away.
@@ -149,6 +169,8 @@ export function PeriodicalsArticle({
     return c;
   }, []);
 
+  const waits = useRef(wait);
+  waits.current = wait;
   const setting = source?.content;
   const kind = entry?.contentKind;
   const known = entry !== null && entry.id === entryId;
@@ -165,36 +187,41 @@ export function PeriodicalsArticle({
     setExpired(false);
     setActionError(null);
     setSelected(false);
+    setFetchingPage(false);
     const failed = (error: unknown) => {
       if (!live) return;
       if (error instanceof ApiError && error.status === 410) setExpired(true);
       else setLoadError((error as Error).message);
     };
-    if (firstOrigin(setting, kind) === "page") {
-      setFetchingPage(true);
-      // The feed's version is only a stand-in while the page is read: if it fails, the page
-      // request decides what is shown (it reports its own failure, expiry included).
-      api.entryContent(entryId, "feed").then(
-        (feed) => {
-          if (!live) return;
-          keep(feed);
-          if (!pageDone) setContent(feed);
-        },
-        () => {},
-      );
-      api
-        .entryContent(entryId, "auto")
-        .then((page) => {
-          pageDone = true;
-          if (live) setContent(keep(page));
-        }, failed)
-        .finally(() => live && setFetchingPage(false));
-    } else {
-      setFetchingPage(false);
-      api.entryContent(entryId, "auto").then((c) => live && setContent(keep(c)), failed);
-    }
+    const load = () => {
+      if (firstOrigin(setting, kind) === "page") {
+        setFetchingPage(true);
+        // The feed's version is only a stand-in while the page is read: if it fails, the page
+        // request decides what is shown (it reports its own failure, expiry included).
+        api.entryContent(entryId, "feed").then(
+          (feed) => {
+            if (!live) return;
+            keep(feed);
+            if (!pageDone) setContent(feed);
+          },
+          () => {},
+        );
+        api
+          .entryContent(entryId, "auto")
+          .then((page) => {
+            pageDone = true;
+            if (live) setContent(keep(page));
+          }, failed)
+          .finally(() => live && setFetchingPage(false));
+      } else {
+        api.entryContent(entryId, "auto").then((c) => live && setContent(keep(c)), failed);
+      }
+    };
+    const timer = waits.current ? setTimeout(load, waits.current) : null;
+    if (timer === null) load();
     return () => {
       live = false;
+      if (timer !== null) clearTimeout(timer);
     };
   }, [api, entryId, known, kind, setting, sourcesKnown, attempt, keep]);
 
@@ -205,6 +232,7 @@ export function PeriodicalsArticle({
     const view = new ReaderView(
       element,
       entryText(content.blocks, content.enclosures, entry?.url ?? null),
+      { onMoved: offerWayBack },
     );
     hideRepeatedTitle(element, entry?.title ?? null);
     for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
@@ -260,6 +288,11 @@ export function PeriodicalsArticle({
     window.dispatchEvent(new Event("library:saved"));
     return saved.itemId;
   }, [api, entry, onEntry]);
+  /** Saved where it stands: what came of it is said, with the way to the item. */
+  const saveHere = useCallback(async () => {
+    const itemId = await save();
+    if (itemId) sayEntrySaved(itemId);
+  }, [save]);
   const openOriginal = useCallback(() => {
     if (entry) window.open(entry.url, "_blank", "noopener,noreferrer");
   }, [entry]);
@@ -291,7 +324,7 @@ export function PeriodicalsArticle({
 
   actions.current = {
     toggleRead,
-    save: () => void act(save),
+    save: () => void act(saveHere),
     openOriginal,
     toggleOrigin,
   };
@@ -308,7 +341,17 @@ export function PeriodicalsArticle({
   return (
     <article ref={pane} className="feed-article" aria-label="Entry">
       <nav className="reader-bar feed-bar" aria-label="Entry">
-        <a className="icon-button feed-back" href={listHref} aria-label="Back to the list">
+        <a
+          className="icon-button feed-back"
+          href={listHref}
+          aria-label="Back to the list"
+          onClick={(event) => {
+            // A click that opens a tab of its own is the browser's.
+            if (!onBack || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onBack();
+          }}
+        >
           <Icon name="back" size={18} />
         </a>
         {entry && compact ? (
@@ -318,7 +361,7 @@ export function PeriodicalsArticle({
                 Saved
               </small>
             ) : (
-              <button type="button" className="small primary" onClick={() => void act(save)}>
+              <button type="button" className="small primary" onClick={() => void act(saveHere)}>
                 Save
               </button>
             )}
@@ -331,7 +374,7 @@ export function PeriodicalsArticle({
                 Saved · <a href={saved}>Open in the library</a>
               </small>
             ) : (
-              <button type="button" className="small primary" onClick={() => void act(save)}>
+              <button type="button" className="small primary" onClick={() => void act(saveHere)}>
                 Save
               </button>
             )}
@@ -408,7 +451,7 @@ export function PeriodicalsArticle({
           </Menu>
         ) : null}
       </nav>
-      {actionError ? <p role="alert">{actionError}</p> : null}
+      <Said message={actionError} />
       {expired ? (
         // Nothing went wrong: an entry leaves after its 30 days. Said calmly, as a thing that is
         // no longer here (decision 906), not in the red of a fault.
@@ -443,7 +486,7 @@ export function PeriodicalsArticle({
               <SourceIcon url={source?.iconUrl ?? null} name={sourceName} />
               <span>{sourceName}</span>
             </p>
-            <h1>
+            <h1 tabIndex={-1}>
               <a href={entry.url} target="_blank" rel="noopener noreferrer">
                 {entry.title ?? entry.url}
               </a>

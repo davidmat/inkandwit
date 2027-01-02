@@ -144,7 +144,7 @@ describe("what runs leave in storage", () => {
  * Issue #305: a run's Pi session outlives its row in `librarian_runs`, because neither Pi Durable
  * nor PiHarness can remove a session yet (decision 735). Pi is adding it
  * (https://github.com/earendil-works/pi/issues/11026, `Harness.deleteConversations` in pull request
- * 12562). This test fails on the upgrade that brings it: make `pruneRuns` remove the sessions that
+ * 12562; not in 1.12.0). This test fails on the upgrade that brings it: make `pruneRuns` remove the sessions that
  * no run in `librarian_runs` names (`harness.sessions.list()` gives them all) with that call, then
  * delete this test.
  */

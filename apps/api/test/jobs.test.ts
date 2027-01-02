@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import type { JobRun } from "@library/schema";
+import { type JobName, type JobRun, RUN_LOST_AFTER_MS } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { actorOf } from "../src/admin-audit";
 import { runJobNow } from "../src/admin-jobs";
@@ -13,8 +13,9 @@ import {
 import {
   handleQueue,
   type JobMessage,
+  jobRuns,
   jobStates,
-  RUN_LOST_AFTER_MS,
+  runJob,
   runQueuedJob,
   runScheduledJobs,
 } from "../src/jobs";
@@ -239,6 +240,106 @@ describe("background jobs in the admin portal", () => {
     });
     // The schedule's runs never block an admin's.
     expect(await runNow("librarian", owner)).toHaveProperty("run");
+  });
+
+  /** Runs of a job that have been: one a minute, the newest a minute ago. */
+  async function past(job: string, runs: { failed?: boolean; ms?: number }[]) {
+    const at = Date.now();
+    await env.DB.batch(
+      runs.map(({ failed, ms = 1000 }, i) => {
+        const began = at - (i + 1) * 60_000;
+        return env.DB.prepare(
+          `INSERT INTO job_runs (id, job, trigger, status, error, queued_at, started_at, finished_at)
+           VALUES (?, ?, 'cron', ?, ?, ?, ?, ?)`,
+        ).bind(
+          `${job}-${String(i).padStart(3, "0")}`,
+          job,
+          failed ? "failed" : "ok",
+          failed ? "the feed host is down" : null,
+          began,
+          began,
+          began + ms,
+        );
+      }),
+    );
+  }
+
+  it("shows a failure among a job's last twenty runs, and how long each took (#764)", async () => {
+    await past("push", [
+      {},
+      { ms: 40_000 },
+      { failed: true },
+      ...Array.from({ length: 18 }, () => ({})),
+    ]);
+    await past("moves", [{ failed: true }]);
+    const state = (await jobs()).find((j) => j.job === "push");
+    expect(state?.last).toMatchObject({ id: "push-000", status: "ok" });
+    expect(state?.recent).toHaveLength(20);
+    expect(state?.recent.slice(0, 4).map((r) => [r.status, r.ms])).toEqual([
+      ["ok", 1000],
+      ["ok", 40_000],
+      ["failed", 1000],
+      ["ok", 1000],
+    ]);
+  });
+
+  it("lists one job's runs a page at a time, or its failures alone (#764)", async () => {
+    await past(
+      "push",
+      Array.from({ length: 130 }, (_, i) => ({ failed: i % 50 === 49 })),
+    );
+    await past("moves", [{ failed: true }]);
+    // A run that never ended is a failure, and one that may still be at work is not.
+    await env.DB.batch(
+      [
+        ["lost", Date.now() - RUN_LOST_AFTER_MS - 1],
+        ["live", Date.now()],
+      ].map(([id, at]) =>
+        env.DB.prepare(
+          `INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at)
+           VALUES (?1, 'push', 'cron', 'running', ?2, ?2)`,
+        ).bind(id, at),
+      ),
+    );
+    const first = await jobRuns(env.DB, "push");
+    expect(first.runs).toHaveLength(100);
+    expect(first.runs[0]).toMatchObject({ id: "live", status: "running" });
+    const second = await jobRuns(env.DB, "push", { before: first.next as string });
+    expect(second.runs).toHaveLength(32);
+    expect(second.next).toBeNull();
+    const ids = [...first.runs, ...second.runs].map((r) => r.id);
+    expect(new Set(ids).size).toBe(132);
+    expect(ids.every((id) => !id.startsWith("moves"))).toBe(true);
+
+    const failures = await jobRuns(env.DB, "push", { failed: true });
+    expect(failures.runs.map((r) => r.id)).toEqual(["lost", "push-049", "push-099"]);
+    expect(failures.runs[0]?.error).toBe("it did not finish");
+  });
+
+  it("records a step as failed when a part beside its own work failed, with what it did (#836)", async () => {
+    // Kept messages cannot be read, so nothing that failed for a passing reason is tried again.
+    const DB = new Proxy(env.DB, {
+      get(db, name) {
+        const own = Reflect.get(db, name, db);
+        if (name !== "prepare") return typeof own === "function" ? own.bind(db) : own;
+        return (sql: string) => {
+          if (sql.includes("dead_letters")) throw new Error("the kept messages are away");
+          return db.prepare(sql);
+        };
+      },
+    });
+    const only = (job: string) => (env_: Env, name: JobName, force: boolean) =>
+      name === job ? runJob(env_, name, force) : Promise.resolve({});
+    await runScheduledJobs({ ...testEnv, DB }, only("stalled"));
+    const last = (await jobs()).find((j) => j.job === "stalled")?.last;
+    expect(last).toMatchObject({
+      status: "failed",
+      error: "trying again what failed: the kept messages are away",
+      // The sweep and the part before it were done, and say so.
+      result: { requeued: expect.any(Number), retried: 0 },
+    });
+    await runScheduledJobs(testEnv, only("stalled"));
+    expect((await jobs()).find((j) => j.job === "stalled")?.last?.status).toBe("ok");
   });
 });
 

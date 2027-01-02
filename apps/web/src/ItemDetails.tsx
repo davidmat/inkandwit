@@ -9,18 +9,21 @@ export const ENRICHMENT_POLL_MS = 3000;
 /**
  * What the system and the owner add to an item: summary, key points, "why this matters to you",
  * tags and Topics; the publication and processing switches; Collections; typed links. In the
- * reader's rail they come in a quiet order: summary, then the owner's own `marks` (highlights and
+ * reader's rail they come in a quiet order: the text's contents, its summary, then the owner's own `marks` (highlights and
  * notes), Collections, Links, and the settings last (milestone 15).
  */
 export function ItemDetails({
   api,
   item,
   onItem,
+  contents,
   marks,
 }: {
   api: Api;
   item: Item;
   onItem: (item: Item) => void;
+  /** What the text holds, in order: its headings, above everything else. */
+  contents?: ReactNode;
   /** The owner's highlights and notes, shown after the summary. */
   marks?: ReactNode;
 }) {
@@ -61,6 +64,7 @@ export function ItemDetails({
 
   return (
     <section aria-label="About this item" className="item-details">
+      {contents}
       {error && <p role="alert">{error}</p>}
       {pending && <p className="muted">Summarising and organising…</p>}
       {enrichment?.summary && (
@@ -84,7 +88,14 @@ export function ItemDetails({
       {enrichment && (enrichment.topics.length > 0 || enrichment.tags.length > 0) && (
         <p className="rail-topics">
           {enrichment.topics.map((t) => (
-            <a key={t.id} href={`/topics/${encodeURIComponent(t.id)}`}>
+            <a
+              key={t.id}
+              href={
+                t.pageId
+                  ? `/encyclopedia/${encodeURIComponent(t.pageId)}`
+                  : `/topics/${encodeURIComponent(t.id)}`
+              }
+            >
               {t.name}
             </a>
           ))}

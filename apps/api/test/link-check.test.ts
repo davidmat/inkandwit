@@ -3,7 +3,7 @@
  * that names one, or a page. The links are read and nothing is kept.
  */
 import { env } from "cloudflare:test";
-import { LinkChecks, SourceDiscovery } from "@library/schema";
+import { LinkChecks, SaveResponse, SourceDiscovery } from "@library/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { switchKey } from "../src/integrations/gateway";
 import { DISCOVER_MS, useLinkWeb } from "../src/link-check";
@@ -97,6 +97,38 @@ describe("checking links before Add saves them (decision 851)", () => {
       ],
     );
     expect(asked).toEqual(["https://down.example.com/feed"]);
+  });
+
+  it("names the member's own item for a page they keep, and never another member's (#881)", async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
+    const alice = await createUser();
+    const bob = await createUser();
+    const save = async () =>
+      SaveResponse.parse(
+        await (
+          await call("/items", {
+            method: "POST",
+            cookie: alice.cookie,
+            body: JSON.stringify({ url: ARTICLE }),
+          })
+        ).json(),
+      );
+    const first = await save();
+    expect(first.keptBefore).toBeUndefined();
+    expect(await save()).toEqual({ ...first, keptBefore: true });
+    await call(`/items/${first.id}/shelf`, {
+      method: "PUT",
+      cookie: alice.cookie,
+      body: JSON.stringify({ shelf: "stacks" }),
+    });
+    expect(await check(alice.cookie, [ARTICLE, SITE])).toEqual([
+      { url: ARTICLE, source: null, kept: { id: first.id, title: null, shelf: "stacks" } },
+      { url: SITE, source: null },
+    ]);
+    expect(await check(bob.cookie, [ARTICLE])).toEqual([{ url: ARTICLE, source: null }]);
+    // One that failed is read again when it is saved again, so it is not called kept.
+    await env.DB.prepare("UPDATE items SET status = 'failed' WHERE id = ?").bind(first.id).run();
+    expect(await check(alice.cookie, [ARTICLE])).toEqual([{ url: ARTICLE, source: null }]);
   });
 
   it("reads each link with a signal that ends when its check ends, so no fetch stays open", async () => {

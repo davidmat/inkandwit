@@ -1,9 +1,18 @@
 /**
- * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, the link
- * that gets a member back into an account, the notices that an address changed, that a way to
- * sign in was added or removed, or that an account was closed, and the two notices to an address
- * that already has an account when someone invites it or asks to use it. Nothing else is ever
- * sent, and no message carries anything from a library.
+ * Account e-mail (decisions 766 and 809). Every message there is:
+ *
+ * - with a link that does something: an invite (`inviteMail`), a link to make an account
+ *   (`signUpMail`), one that confirms an address (`confirmAddressMail`) and one that gets a member
+ *   back into an account (`recoveryMail`);
+ * - a notice that an account changed: its address (`addressChangedMail`), a way to sign in
+ *   (`waysChangedMail`), an assistant that was connected (`assistantConnectedMail`) or that it was
+ *   closed (`accountClosedMail`). Each says where to get help;
+ * - a notice to an address that has an account already, when someone invites it
+ *   (`alreadyMemberMail`), asks to use it (`addressInUseMail`) or signs up with it
+ *   (`haveAccountMail`);
+ * - a notice that a data request was answered (`dataAnswerMail`).
+ *
+ * Nothing else is ever sent, and no message carries anything from a library.
  *
  * Sent through Cloudflare Email Service with the `EMAIL` binding, from `MAIL_FROM`. The service is
  * in beta and a domain can be waiting to be onboarded, so sending never throws: the caller learns
@@ -20,8 +29,10 @@ import {
 export interface Mail {
   to: string;
   subject: string;
-  /** Paragraphs of plain text. A line that is only a link is shown as a link in the HTML part. */
+  /** Paragraphs of plain text. A line that is only a link is the message's one link. */
   lines: string[];
+  /** What the link does, on its button in the HTML part: "Create your account". */
+  action?: string;
 }
 
 type Message = {
@@ -45,16 +56,43 @@ const escaped = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCod
 
 const isLink = (line: string) => /^https:\/\/\S+$|^http:\/\/localhost\S*$/.test(line);
 
-/** The HTML part: the same words, with a link where a line is one. No picture, no tracking. */
-export function htmlOf(lines: string[]): string {
-  const body = lines
-    .map((line) =>
-      isLink(line)
-        ? `<p><a href="${escaped(line)}">${escaped(line)}</a></p>`
-        : `<p>${escaped(line)}</p>`,
-    )
+/** The system's own type: a message loads nothing, a font neither. */
+const TYPE = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
+/** A grey that is read on a light ground and on a dark one: a mail program picks the ground. */
+const SMALL = "font-size:13px;line-height:1.5;color:#767676";
+
+/**
+ * The HTML part: the same words, with the link as a button that says what it does and its address
+ * under it, to be read first or copied. Styles are in the elements, since mail programs drop the
+ * rest, and no ground or text colour is set, so a dark one stays readable. No picture, nothing
+ * loaded and no tracking: a message tells nobody it was opened.
+ */
+export function htmlOf(mail: Pick<Mail, "subject" | "lines" | "action">): string {
+  const body = [...mail.lines, NO_REPLY]
+    .map((line) => {
+      if (line === NO_REPLY) return `<p style="margin:32px 0 0;${SMALL}">${escaped(line)}</p>`;
+      if (!isLink(line)) return `<p style="margin:0 0 16px">${escaped(line)}</p>`;
+      return [
+        `<p style="margin:24px 0 8px"><a href="${escaped(line)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2f5ae0;color:#ffffff;font-weight:600;text-decoration:none">${escaped(mail.action ?? "Open the link")}</a></p>`,
+        `<p style="margin:0 0 24px;${SMALL};word-break:break-all">${escaped(line)}</p>`,
+      ].join("\n");
+    })
     .join("\n");
-  return `<!doctype html>\n<html lang="en"><body>\n${body}\n</body></html>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${escaped(mail.subject)}</title>
+</head>
+<body style="margin:0;padding:24px 16px;color-scheme:light dark">
+<div style="max-width:34em;margin:0 auto;${TYPE};font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:700">Ink &#38; Wit</p>
+${body}
+</div>
+</body>
+</html>`;
 }
 
 /** The name mail comes from: staging says that it is staging. */
@@ -73,13 +111,12 @@ export async function sendMail(
   env: Pick<Env, "EMAIL" | "MAIL_FROM" | "ENVIRONMENT">,
   mail: Mail,
 ): Promise<Sent> {
-  const lines = [...mail.lines, NO_REPLY];
   const message: Message = {
     to: mail.to,
     from: { email: env.MAIL_FROM, name: senderName(env.ENVIRONMENT) },
     subject: mail.subject,
-    text: `${lines.join("\n\n")}\n`,
-    html: htmlOf(lines),
+    text: `${[...mail.lines, NO_REPLY].join("\n\n")}\n`,
+    html: htmlOf(mail),
   };
   try {
     await (mailService ? mailService(message) : env.EMAIL.send(message));
@@ -94,6 +131,15 @@ export async function sendMail(
     return { sent: false, reason: code };
   }
 }
+
+/**
+ * The page that says whom to ask, on the site of this environment (decision 1250). A member may
+ * have made the account without an invitation (decision 1254), so no message sends anybody to
+ * "the person who invited you".
+ */
+export const supportPage = (site: string) => `${site}/support`;
+
+const HELP = "Get help";
 
 const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 
@@ -126,11 +172,12 @@ export function inviteMail(to: string, link: string, expiresAt: number, from: st
     lines: [
       "You are invited to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.",
       sender(from),
-      "Membership is by invitation. This link is yours: it works once, until " +
+      "It gets you in at once. The link is yours and works once, until " +
         `${DAY.format(expiresAt)}. Open it, choose a name and create a passkey.`,
       link,
       "If you did not expect this, do nothing: no account exists until the link is used.",
     ],
+    action: "Create your account",
   };
 }
 
@@ -144,23 +191,31 @@ export function confirmAddressMail(to: string, link: string): Mail {
       link,
       "If you did not ask for this, do nothing: the account keeps its address.",
     ],
+    action: "Confirm this address",
   };
 }
 
 /** To the address an account had, when it gets another one. */
-export function addressChangedMail(to: string): Mail {
+export function addressChangedMail(to: string, site: string): Mail {
   return {
     to,
     subject: "The e-mail address of your Ink & Wit account changed",
     lines: [
       "Your Ink & Wit account now uses another e-mail address, confirmed from a link sent to it. This address is no longer used for the account.",
-      "If you did not do this, sign in with your passkey and change it back in Membership, and tell the person who invited you.",
+      "If you did not do this, sign in with your passkey and change it back in Membership, and get help here:",
+      supportPage(site),
     ],
+    action: HELP,
   };
 }
 
 /** To a member whose account was closed: by whom, until when it can be undone, and how. */
-export function accountClosedMail(to: string, by: "admin" | "member", removalAt: number): Mail {
+export function accountClosedMail(
+  to: string,
+  by: "admin" | "member",
+  removalAt: number,
+  site: string,
+): Mail {
   const day = DAY.format(removalAt);
   return {
     to,
@@ -170,11 +225,15 @@ export function accountClosedMail(to: string, by: "admin" | "member", removalAt:
         ? [
             `You deleted your Ink & Wit account. It is closed now, and everything in it is deleted for good on ${day}, ${REMOVAL_GRACE_DAYS} days after you closed it.`,
             "To keep it, sign in with your passkey before that day and choose Keep my account.",
+            "If you did not do this, get help here:",
+            supportPage(site),
           ]
         : [
             `Your Ink & Wit account was closed by the person who looks after it. Everything in it is deleted for good on ${day}.`,
-            "If that is a mistake, ask the person who invited you before that day: until then the account can be reopened with everything in it.",
+            "If that is a mistake, say so here before that day. Until then the account can be reopened with everything in it.",
+            supportPage(site),
           ],
+    action: HELP,
   };
 }
 
@@ -220,6 +279,7 @@ export function recoveryMail(to: string, link: string): Mail {
       link,
       "If you did not ask for this, do nothing: the account stays as it is, and the link stops working by itself. Do not pass it on: whoever opens it can sign in to your account.",
     ],
+    action: "Create a new passkey",
   };
 }
 
@@ -234,6 +294,7 @@ export function signUpMail(to: string, link: string): Mail {
       link,
       "If you did not ask for this, do nothing: no account exists until the link is used.",
     ],
+    action: "Create your account",
   };
 }
 
@@ -254,13 +315,32 @@ const WAYS = {
   "passkey added": "A passkey was added to your Ink & Wit account.",
   "passkey added by link":
     "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
-  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so the way you signed in before stays yours.`,
-  "passkey removed": "A passkey was removed from your Ink & Wit account.",
+  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out and every assistant disconnected. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so the way you signed in before stays yours.`,
+  "passkey removed":
+    "A passkey was removed from your Ink & Wit account. Every other device was signed out and every assistant disconnected.",
   "google added":
     "A Google account was added as a way to sign in to your Ink & Wit account. Whoever signs in to that Google account can now open your library.",
   "google removed":
-    "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more.",
+    "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more. Every other device was signed out and every assistant disconnected.",
 } as const;
+
+/**
+ * To an account's address, when an assistant was connected to it (decision 1493). The assistant's
+ * name is its own choice, so it is not in the message: a stranger could write one there.
+ */
+export function assistantConnectedMail(to: string, site: string): Mail {
+  return {
+    to,
+    subject: "An assistant was connected to your Ink & Wit account",
+    lines: [
+      "An assistant can now search and read your library, and add to it if that was allowed. It was connected by someone who was signed in to your account.",
+      "If this was you, there is nothing to do. If it was not, sign in and disconnect it under Extension and assistants in Membership, remove any way to sign in that you do not know, and get help here:",
+      supportPage(site),
+    ],
+    action: HELP,
+  };
+}
+
 /** To a member whose data request was answered. The answer is in the app only. */
 export function dataAnswerMail(to: string): Mail {
   return {
@@ -276,13 +356,15 @@ export function dataAnswerMail(to: string): Mail {
 export type WayChange = keyof typeof WAYS;
 
 /** To an account's address, whenever one of its ways to sign in is added or removed. */
-export function waysChangedMail(to: string, change: WayChange): Mail {
+export function waysChangedMail(to: string, change: WayChange, site: string): Mail {
   return {
     to,
     subject: "The ways to sign in to your Ink & Wit account changed",
     lines: [
       WAYS[change],
-      "If this was you, there is nothing to do. If it was not, sign in, remove what you do not know under Ways to sign in in Membership, and tell the person who invited you.",
+      "If this was you, there is nothing to do. If it was not, sign in, remove what you do not know under Ways to sign in in Membership, and get help here:",
+      supportPage(site),
     ],
+    action: HELP,
   };
 }

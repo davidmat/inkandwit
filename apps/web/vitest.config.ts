@@ -11,10 +11,12 @@ const BROWSER = [
   "test/drop.test.ts",
   "test/headers.test.ts",
   "test/offline.test.ts",
+  "test/reader.test.ts",
   "test/outbox.test.ts",
   "test/push.test.ts",
   "test/service-worker.test.ts",
   "test/share.test.ts",
+  "test/start.test.ts",
   "test/webmcp.test.ts",
 ];
 

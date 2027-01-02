@@ -90,6 +90,8 @@ function merge(content: Inline[]): Inline[] {
       "text" in last &&
       "text" in inline &&
       last.href === inline.href &&
+      last.to === inline.to &&
+      !inline.id &&
       (last.marks ?? []).join() === (inline.marks ?? []).join()
     )
       out[out.length - 1] = { ...last, text: last.text + inline.text };
@@ -406,7 +408,11 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     if (!html) continue;
     const document = parseDocument(strFromU8(html));
     if (!document.body) continue;
-    blocks.push(...clean(htmlToBlocks(document.body, { baseUrl: BOOK + entry.href }), imageAt));
+    // Each chapter counts its notes from one, and all stand in one text.
+    const places = `${entry.href}#`.replace(/\s/g, "_");
+    blocks.push(
+      ...clean(htmlToBlocks(document.body, { baseUrl: BOOK + entry.href, places }), imageAt),
+    );
   }
   return {
     blocks: withRoomForDrawings(blocks),

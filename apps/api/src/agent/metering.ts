@@ -12,6 +12,38 @@ import { effectiveConfig } from "../ai";
 import { Ledger } from "../ledger";
 import { agentHost, type RunKind } from "./host";
 
+/** AI Gateway as the harness's provider, and a model of it by its gateway name. */
+async function agentGateway(env: Env): Promise<{
+  provider: Provider;
+  model: (name: string) => { provider: string; id: string };
+}> {
+  const { createAI } = await import("agents/models/pi-ai");
+  // The Librarian's calls hold the most of a library, and none may leave its text in the
+  // gateway's log (criterion 15, decision 842). The adapter takes no header for a session's
+  // calls, only whether the gateway logs them at all: so it logs nothing of them. Their
+  // figures are in the app's own ledger and run scores.
+  const ai = createAI({
+    binding: env.AI,
+    id: env.AI_GATEWAY_ID,
+    collectLog: false,
+  });
+  return { provider: ai.provider, model: (name: string) => ai(name) };
+}
+
+/**
+ * Whether the harness can run a model of this name: it throws for one that is not in the catalogue
+ * it came with, and then every run would fail. Asks no model.
+ */
+export async function agentKnows(env: Env, name: string): Promise<boolean> {
+  const { model } = await agentGateway(env);
+  try {
+    model(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The model provider and the `agent` workload's model: AI Gateway through the `AI` binding,
  * naming the model the admin portal (or the Worker's configuration) sets for `agent`, read again
@@ -21,10 +53,7 @@ import { agentHost, type RunKind } from "./host";
 export function agentModels(
   env: () => Env,
 ): () => Promise<{ provider: Provider; model: ModelRef }> {
-  let gateway: Promise<{
-    provider: Provider;
-    model: (name: string) => { provider: string; id: string };
-  }> | null = null;
+  let gateway: ReturnType<typeof agentGateway> | null = null;
   return async () => {
     const test = agentHost.provider;
     if (test)
@@ -32,18 +61,7 @@ export function agentModels(
         provider: test.provider,
         model: { provider: test.model.provider, modelId: test.model.id },
       };
-    gateway ??= import("agents/models/pi-ai").then(({ createAI }) => {
-      // The Librarian's calls hold the most of a library, and none may leave its text in the
-      // gateway's log (criterion 15, decision 842). The adapter takes no header for a session's
-      // calls, only whether the gateway logs them at all: so it logs nothing of them. Their
-      // figures are in the app's own ledger and run scores.
-      const ai = createAI({
-        binding: env().AI,
-        id: env().AI_GATEWAY_ID,
-        collectLog: false,
-      });
-      return { provider: ai.provider, model: (name: string) => ai(name) };
-    });
+    gateway ??= agentGateway(env());
     const { provider, model: named } = await gateway;
     const { model: name } = chatModel(await effectiveConfig(env()), "agent");
     const model = named(name);

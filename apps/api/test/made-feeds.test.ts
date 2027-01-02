@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Actor, actorOf } from "../src/admin-audit";
 import {
   changeFeed,
+  managedFeed,
+  managedFeeds,
   previewFeed,
   removeFeed,
   repairFeed,
@@ -329,6 +331,44 @@ describe("the admin's side of the feeds", () => {
       expect(isFailed(answer)).toBe(true);
     expect(feeds.calls).toEqual([]);
     expect(await log()).toEqual([]);
+  });
+
+  it("says that the Worker is away, and that a change it did not take may not be made", async () => {
+    const broken = async (): Promise<never> => {
+      throw new Error("the feeds broke at https://quiet.example.com/writing");
+    };
+    // It reads, and breaks at the change: the record is there already, so a second one follows.
+    for (const method of ["change", "setPaused", "run", "remove"] as const) feeds[method] = broken;
+    for (const answer of [
+      await changeFeed(testEnv, actor, id, { title: "", recipe: RECIPE }),
+      await setFeedPaused(testEnv, actor, id, true),
+      await runFeed(testEnv, actor, id),
+      await removeFeed(testEnv, actor, id),
+    ])
+      expect(answer).toMatchObject({ kind: "away" });
+    const records = await log();
+    expect(records.map(([action, subject, , after]) => [action, subject, after])).toEqual(
+      [
+        ["feed.change", { recipe: RECIPE }],
+        ["feed.pause", { paused: true }],
+        ["feed.run", null],
+        ["feed.remove", null],
+      ].flatMap(([action, after]) => [
+        [action, id, after],
+        ["feed.unanswered", id, { asked: action }],
+      ]),
+    );
+    // It answers nothing at all: nothing was asked for, so nothing is recorded.
+    for (const method of ["list", "feed", "page", "preview"] as const) feeds[method] = broken;
+    for (const answer of [
+      await managedFeeds(testEnv),
+      await managedFeed(testEnv, id),
+      await previewFeed(testEnv, id, RECIPE),
+      await repairFeed(testEnv, actor, id),
+      await runFeed(testEnv, actor, id),
+    ])
+      expect(answer).toMatchObject({ kind: "away" });
+    expect(await log()).toEqual(records);
   });
 
   it("repairs with a model: the new recipe is shown with what it finds, and not saved", async () => {

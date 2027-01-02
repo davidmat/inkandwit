@@ -121,8 +121,10 @@ describe("PDF pages", () => {
     const spans = layer.element.querySelectorAll("span");
     expect([...spans].map((s) => s.textContent)).toEqual(["Alpha", "beta"]);
     expect((spans[1] as HTMLElement).style.left).toBe("21%");
-    layer.fit(800, 600);
-    expect((spans[0] as HTMLElement).style.fontSize).toBe("16px");
+    // Its size hangs on the page's width alone, so a page that is resized takes its words along.
+    expect((spans[0] as HTMLElement).style.fontSize).toMatch(
+      /^calc\(.*var\(--pdf-page-width\).*\)$/,
+    );
     const range = document.createRange();
     range.setStart(spans[0]?.firstChild as Text, 2);
     range.setEnd(spans[1]?.firstChild as Text, 2);

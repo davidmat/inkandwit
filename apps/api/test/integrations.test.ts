@@ -527,9 +527,16 @@ describe("page rendering behind the gateway", () => {
     const environment = { BROWSER: browser as never, DB: env.DB };
     await off("rendering", async () => {
       // A script shell: little, but it is what there is.
+      const unrendered = vi.fn(async () => {});
       expect(
-        await fetchPage(environment, "https://app.example.com/", async () => new Response(shell)),
+        await fetchPage(
+          environment,
+          "https://app.example.com/",
+          async () => new Response(shell),
+          unrendered,
+        ),
       ).toBe(shell);
+      expect(unrendered).toHaveBeenCalledExactlyOnceWith("off");
       // Nothing at all: the save fails, and says why.
       await expect(
         fetchPage(
@@ -611,6 +618,7 @@ describe("page rendering behind the gateway", () => {
         type: "article",
         status: "queued",
         shelf: "reading",
+        keptBefore: true,
       });
       await drainQueue(noFetch);
       expect(await library.getItem(walled)).toMatchObject({ status: "ready", error: null });

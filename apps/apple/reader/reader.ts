@@ -28,6 +28,7 @@ import {
   wordsToRead,
   youtubeId,
 } from "@library/reader";
+import "@library/reader/painted";
 import type { Block, Enclosure, Item, MediaPlace, PageRect, PdfLayout } from "@library/schema";
 import { drawPage, type PageBody, selectedPassage } from "./page";
 import { type Passage, passages } from "./spoken";

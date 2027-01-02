@@ -333,3 +333,15 @@ export function decodeBytes(bytes: Uint8Array, named: (string | null | undefined
   }
   return new TextDecoder().decode(bytes);
 }
+
+/**
+ * A page's bytes as text: the charsets named are the answer's `Content-Type`'s, then the page's
+ * own `<meta>`'s.
+ */
+export function decodePage(bytes: Uint8Array, contentType: string): string {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  return decodeBytes(bytes, [
+    /charset=["']?([\w-]+)/i.exec(contentType)?.[1],
+    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1],
+  ]);
+}

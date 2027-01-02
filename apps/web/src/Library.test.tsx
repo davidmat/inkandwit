@@ -5,16 +5,8 @@ import { Account } from "./account";
 import type { Api } from "./api";
 import { ADD, libraryChanged } from "./events";
 import { Home } from "./Home";
-import {
-  filterFrom,
-  Library,
-  libraryPlace,
-  movedNotice,
-  movesFor,
-  PAGE_SIZE,
-  POLL_MS,
-  viewFrom,
-} from "./Library";
+import { filterFrom, Library, libraryPlace, movedNotice, movesFor, viewFrom } from "./Library";
+import { PAGE_SIZE, POLL_MS } from "./library-list";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
 import { inviteToken } from "./Register";
@@ -94,9 +86,7 @@ describe("Library", () => {
         next: null,
       })),
     });
-    render(
-      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
-    );
+    render(<Library api={api} me={{ id: "u", name: "David", admin: false }} />);
     const list = await screen.findByRole("list", { name: "Saved items" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => within(row).queryByTestId("status")?.textContent ?? null)).toEqual([
@@ -135,9 +125,7 @@ describe("Library", () => {
       })),
       save,
     });
-    render(
-      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
-    );
+    render(<Library api={api} me={{ id: "u", name: "David", admin: false }} />);
     const list = await screen.findByRole("list", { name: "Saved items" });
     const [row, other] = within(list).getAllByRole("listitem") as [HTMLElement, HTMLElement];
     // The address without its scheme, www, query or closing slash; the line under it says why.
@@ -173,9 +161,7 @@ describe("Library", () => {
         next: null,
       })),
     });
-    render(
-      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
-    );
+    render(<Library api={api} me={{ id: "u", name: "David", admin: false }} />);
     const row = within(await screen.findByRole("list", { name: "Saved items" })).getByRole(
       "listitem",
     );
@@ -194,9 +180,7 @@ describe("Library", () => {
         next: null,
       })),
     });
-    render(
-      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
-    );
+    render(<Library api={api} me={{ id: "u", name: "David", admin: false }} />);
     const rows = within(await screen.findByRole("list", { name: "Saved items" })).getAllByRole(
       "listitem",
     );
@@ -211,21 +195,31 @@ describe("Library", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let status: Item["status"] = "queued";
     const listItems = vi.fn(async () => ({ items: [item({ status })], next: null }));
-    const api = fakeApi({ listItems });
-    render(
-      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
-    );
+    const getItem = vi.fn(async () => item({ status }));
+    const upNext = vi.fn(async () => ({ entries: [] }));
+    const api = fakeApi({ listItems, getItem, upNext });
+    render(<Library api={api} me={{ id: "u", name: "David", admin: false }} />);
     expect((await screen.findByTestId("status")).textContent).toBe("Saving…");
+    // A tick asks for the item that is being read, and for nothing else (#871).
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(getItem).toHaveBeenCalledTimes(1);
+    expect(listItems).toHaveBeenCalledTimes(1);
+    expect(upNext).toHaveBeenCalledTimes(1);
     status = "ready";
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS);
     });
     expect(screen.queryByTestId("status")).toBeNull();
+    // What is ranked is asked for once, now that there is something new to rank.
+    expect(upNext).toHaveBeenCalledTimes(2);
     const calls = listItems.mock.calls.length;
+    const asked = getItem.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     });
-    expect(listItems.mock.calls.length).toBe(calls); // stops polling once nothing is processing
+    // Stops polling once nothing is processing.
+    expect(listItems.mock.calls.length).toBe(calls);
+    expect(getItem.mock.calls.length).toBe(asked);
     await act(async () => {
       window.dispatchEvent(new Event("library:saved"));
     });
@@ -614,7 +608,7 @@ describe("Library views", () => {
     }
   });
 
-  it("reads its list again after a change made elsewhere, and once after its own (decision 827)", async () => {
+  it("reads its list again after a change made elsewhere, and not after its own (decision 827, #869)", async () => {
     const items = [item({ id: "1", title: "Read me", status: "ready" })];
     const listItems = vi.fn(async () => ({ items, next: null }));
     const moveToShelf = vi.fn(async (id: string, shelf: Item["shelf"]) => item({ id, shelf }));
@@ -626,18 +620,19 @@ describe("Library views", () => {
       libraryChanged();
     });
     expect(listItems).toHaveBeenCalledTimes(2);
-    // Its own move is followed by one reading of the list, not two.
+    // Its own move changes the row it is about, and reads nothing of the list.
     await act(async () => {
       fireEvent.click(within(row).getByRole("button", { name: "Mark as read: Read me" }));
     });
-    expect(listItems).toHaveBeenCalledTimes(3);
+    expect(listItems).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("list", { name: "Saved items" })).toBeNull();
   });
 
   it("marks an item Done from its row, then undoes it, and re-ranks Up next", async () => {
     let items = [item({ id: "1", title: "Read me", status: "ready" })];
     const moveToShelf = vi.fn(async (id: string, shelf: Item["shelf"]) => {
       items = shelf === "reading" ? [item({ id, title: "Read me", status: "ready" })] : [];
-      return item({ id, shelf });
+      return item({ id, shelf, title: "Read me", status: "ready" });
     });
     const upNext = vi.fn(async () => ({ entries: [] }));
     render(
@@ -809,6 +804,8 @@ describe("Library views", () => {
     expect(await within(dialog).findByRole("button", { pressed: true })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    // The keyboard goes on from the row it came from (#873).
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More for Old" }));
   });
 
   it("shows no progress or Finished? on Reference, and keeps the list in two columns (acceptance round 1)", async () => {
@@ -946,38 +943,18 @@ describe("Library errors", () => {
       if (calls > 1) throw new Error("The server did not answer.");
       return { items: [item({ id: "1", title: "Kept", status: "ready" })], next: null };
     });
-    render(<Library api={fakeApi({ listItems })} me={me} view="reading" />);
-    await screen.findByRole("link", { name: "Kept" });
-    await act(async () => {
-      window.dispatchEvent(new Event("library:saved"));
-    });
-    expect((await screen.findByRole("alert")).textContent).toBe("The server did not answer.");
-    expect(screen.getByRole("link", { name: "Kept" })).toBeTruthy();
-  });
-});
-
-describe("Library paging", () => {
-  it("shows more items on request", async () => {
-    const all = Array.from({ length: PAGE_SIZE + 3 }, (_, i) =>
-      item({ id: String(i), status: "ready", title: `Item ${i}` }),
-    );
-    const listItems = vi.fn(async ({ limit = PAGE_SIZE }: { limit?: number } = {}) => ({
-      items: all.slice(0, limit),
-      next: limit < all.length ? "cursor" : null,
-    }));
     render(
-      <Library
-        api={fakeApi({ listItems })}
-        me={{ id: "u", name: "David", admin: false }}
-        onSignOut={() => {}}
-      />,
+      <>
+        <Library api={fakeApi({ listItems })} me={me} view="reading" />
+        <Notices />
+      </>,
     );
-    expect(await screen.findAllByRole("listitem")).toHaveLength(PAGE_SIZE);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    });
-    expect(await screen.findAllByRole("listitem")).toHaveLength(PAGE_SIZE + 3);
-    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    await screen.findByRole("link", { name: "Kept" });
+    await act(async () => libraryChanged());
+    // In the notices' place, where it is seen however far the list is scrolled (#874).
+    const notice = (await screen.findByText("The server did not answer.")).closest(".notices");
+    expect(within(notice as HTMLElement).getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Kept" })).toBeTruthy();
   });
 });
 

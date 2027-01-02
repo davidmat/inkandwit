@@ -99,7 +99,7 @@ Cost: none on Cloudflare; the files are static assets.
 A service worker keeps the app's own files (the shell: HTML, scripts, styles, fonts, icons) on the device, so the app opens at once and opens without a network. It is the base for parts 3 to 6.
 
 - The service worker is the web app's own source file (`apps/web/src/sw.ts`), built by Vite, with the list of build files and their hashes written into it at build time.
-- Every build file is kept ahead of use, except files over 500 KB (PDF.js) and those only a diagram needs (Mermaid, decision 1063), which are kept at first use. The running version's files are served before the previous version's, which is kept for tabs still on it (decision 730). This also ends the failure after a deploy: an open tab has every file of its own version.
+- Every build file is kept ahead of use, except files over 500 KB (PDF.js), those only a diagram needs (Mermaid, decision 1063) and the files PDF.js asks for by name (decision 1673), which are kept at first use. The running version's files are served before the previous version's, which is kept for tabs still on it (decision 730). This also ends the failure after a deploy: an open tab has every file of its own version. A window that fell further behind, because another window let newer versions in, loads the next screen anew, and so does a screen whose file is gone (decision 1646). A new version takes the files whose names it already has from the one before: a file's name holds the hash of its content, and the libraries of others (React, Zod, KaTeX, highlight.js) are in files of their own, so a deploy that changed one screen asks a device for about an eighth of the app (decision 1647).
 - A navigation is answered with the kept `index.html`. Requests for the API and for other sites pass through untouched in this part.
 - A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, nothing is shown and it never swaps under a screen being used: the next link the owner follows in the app to another screen hands over and loads that screen from the new version (decision 602; a tab or filter on the same screen does not; Back and Forward stay within the old version). The screen is loaded as a new start, and a start that hands over shows the app once the new version has taken over, or after three seconds at most if the old version is still answering something: a hand-over is asked for only once that page has loaded and before the app runs, as a request reaching the old version as it steps aside makes Chrome hold the new one back for half a minute (decision 750).
 - There is a way back: built with `VITE_SERVICE_WORKER=off`, the service worker's file removes itself and its caches, so one deploy turns the feature off for every device.
@@ -114,24 +114,37 @@ The tool is the build's choice, recorded in `docs/decisions.md` by the pull requ
 The reason to have a service worker at all. On a device where it runs:
 
 - An API read the app makes (a `GET` that answers JSON) goes to the network first and is kept; without a network the kept answer is used. So every list and every item the owner has looked at opens offline as last seen.
-- Never kept: anything under `/auth`, `/chat`, `/search`, `/webmcp`, the sign-in tickets (`/assistant-sign-in`, `/bench-sign-in`, `/admin-sign-in`) and any answer that streams. The list is one constant in the service worker, and a new route is kept only if it is not on it.
+- A network that is there and does not answer is treated alike after four seconds (decision 1644): the kept answer is shown, the shell says "Kept copy", and the network's answer replaces the copy when it comes. Until something is answered again the next reads wait half a second. With nothing kept, and for a file, the read waits as long as it takes. A copy from before a change made here is not shown that way.
+- Never kept: anything under `/auth`, `/chat`, `/search`, `/webmcp`, the sign-in tickets (`/assistant-sign-in`, `/bench-sign-in`, `/admin-sign-in`) and any answer that streams. The list of what is kept is one constant (`KEPT` in `apps/web/src/offline-rules.ts`), and a new route is kept only once it is on it.
 - What is kept is kept under the signed-in user's id. The app tells the service worker who is signed in; an answer is never served to another user, and a different user signing in removes the first one's copies.
-- The Reading shelf is kept ahead of reading: after the app starts, it fetches the item, its content and its highlights for the newest 100 items on the Reading shelf (those not marked as read). PDF and EPUB files up to 25 MB each are kept too, up to 500 MB in all.
+- The Reading shelf is kept ahead of reading: after the app starts, it fetches the item, its content and its highlights for the newest 100 items on the Reading shelf (those not marked as read). PDF and EPUB files up to 25 MB each are kept too, up to 500 MB in all. With the first PDF come PDF.js's worker and its decoders for scans, so a scan read ahead is drawn without a connection (decision 1673). An item that is still being fetched, or could not be, is left until it can be read.
+- Once in a visit the first page of every list is read too: Reading, Reference, the Archive, All, Read, Up next, unread Feeds, the Encyclopedia and the Writing desk (decision 1645). So one start is enough for every list to open offline.
+- The pictures of an item that is read ahead are kept with it, up to 40 for each and where their site allows it, except when the browser says that its user saves data.
+- What is kept has ceilings (decision 1645), held when something new is kept. What is on the Reading shelf's newest 100 goes last:
+
+| What | Ceiling | What goes first |
+|---|---|---|
+| Answers of the API | 2,000 | Those kept the longest ago |
+| A PDF, an EPUB or a capture's picture | 25 MB each, 500 MB in all | Files of what left the Reading shelf; with none of those, the new file is not kept |
+| Pictures from other sites | 10 MB each, 1,500 and 300 MB in all | The oldest |
+
+- A thing the API says is gone (404) leaves the device with its text, files and captures.
 - Pictures the API serves (an EPUB's images, a capture's media) are read by the service worker with CORS and the session, so they are kept like files, even though the page shows them with a plain `<img>` (decision 730).
 - Images in an article stay on their own sites. They are kept when the site allows a cross-origin read, and show their caption or alternative text when missing. An image proxy would close this gap and is not in this epic.
-- Not offline: Search, Chat, the Librarian's work, video and audio. Feed entries are available when they were opened, and are not fetched ahead.
+- Not offline: Search, Chat, the Librarian's work, video and audio. A feed entry's text is available when it was opened, and is not fetched ahead; the list of unread entries is.
 - A screen with nothing kept shows the shared failure state with "You are offline, and this is not kept on this device", drawn as a quiet notice and not in the red of a fault (decision 832). The shell shows "Offline" while the network is away.
 - Kept data belongs to the signed-in user: signing out removes every kept answer and file from the device, and so does a session that ends elsewhere (the API answers 401 to a kept read made for the user still signed in on the device; decision 705). Signing out needs the network: the API is asked first, and offline the app says "Could not sign out: signing out needs the network" and changes nothing. Queued changes (part 4) are never thrown away silently: the outbox is kept under the user's id, signing out with changes still waiting asks first ("3 changes have not been sent": send them now, or discard them and sign out, or stay signed in), a session that expired leaves them to be sent after the same user signs in again, and they are discarded only when a different user signs in.
-- "This device" on Membership shows how much is kept, has "Remove offline copies", and asks the browser for persistent storage (`navigator.storage.persist()`). In a Safari tab it says that Safari deletes the copies after seven days without a visit, and that the installed app keeps them.
+- "This device" on Membership shows how much is kept, has "Remove offline copies", and has "Keep offline copies on this device", which asks the browser for persistent storage (`navigator.storage.persist()`). The app asks for it by itself only in a browser that answers without asking its user, which Firefox does not, and after an install (decision 1648). In a Safari tab it says that Safari deletes the copies after seven days without a visit, and that the installed app keeps them.
 
-Cost: none on Cloudflare beyond the reads the app makes ahead (at most 300 small API calls per start, only for items not yet kept).
+Cost: none on Cloudflare beyond the reads the app makes ahead (at most 300 small API calls at a first start, only for items not yet kept, and about a dozen in each visit for the lists).
 
 ### Changes made offline: adopt an outbox; Background Sync on top
 
 Decision 13 has said since the start that saves made offline queue and sync. The web app does not do that today.
 
-- These changes are queued when the network is away: saving a link, creating, changing and deleting a highlight or a note, reading progress, the place in a long recording or video of the text, and moving an item between shelves (Mark as read included). Everything else fails as it does today, and says the app is offline.
-- A queued change shows at once in the app, marked as waiting. A change to something still in the queue changes the queued entry.
+- These changes are queued when the network is away: saving a link, creating, changing and deleting a highlight or a note, reading progress, the place in a long recording or video of the text, moving an item between shelves (Mark as read included), and marking a feed entry read or unread (opening one does). Everything else fails as it does today, and says the app is offline.
+- A queued change shows at once in the app, marked as waiting. A change to something still in the queue changes the queued entry. Lists and counts are drawn with what waits applied (decision 1649): a row marked as read stays gone after a reload and is under Read, its shelf's count follows, and a note on a page of the Encyclopedia is on the page.
+- The shell says how many changes wait: "2 changes wait to be sent" over the account, and in the phone's bar beside "Offline". Without a network it says so at once, with one after three seconds. The sign-in card says it too, without saying whose they are.
 - The queue (the outbox) is in IndexedDB. It is sent in order when the app starts, when the network returns and when the app comes back to the front. One sender at a time, held by a Web Lock. A change is queued at once, without waiting for the lock, so a hanging send never holds it up. The older change it replaces is dropped only when no sender holds the lock, so nothing halfway out is dropped; while a sender is at work, both are sent in order instead. A change already tried is never dropped (decision 721).
 - A change made while the browser reports no network is not tried at once, so a highlight or note made and removed offline is dropped without being sent. Online, the call that queued a change gets the API's answer (the new id, or the refusal) even when another sender in the page or the service worker sent it first (decision 721).
 - Each queued change carries an `Idempotency-Key`. The API keeps the key and its answer for seven days and gives the same answer to a repeat, so a change sent twice is applied once. The rules:
@@ -168,7 +181,7 @@ The manifest's `file_handlers` names PDF and EPUB. "Open with Library" on a file
 
 The rule exists (decisions 39 and 212): at most one push a day, off by default. This gives it something behind it.
 
-- Turning on the Membership setting on a device asks for the browser's permission and stores that device's push subscription. "This device" lists the devices that receive pushes, with "Send a test" and "Remove".
+- Turning on the Membership setting on a device asks for the browser's permission and stores that device's push subscription. "This device" lists the devices that receive pushes, with "Send a test" and "Remove". An account keeps 20 at most, browsers and phones together (decision 1492): one more is refused with that sentence, and a device already kept is still brought up to date.
 - A push is sent when a user has the setting on, a card newer than the last push, 24 hours since that push, and it is not between 22:00 and 08:00 in the device's time zone. It is a new step of the cron trigger (`push` in `JOB_NAMES`), so it appears under Background jobs with "Run now".
 - The notification is the newest card's title, "and 2 more" when there are more, and opens the Bulletin.
 - The payload is in the Declarative Web Push form, so Safari shows it with no code running, and the service worker shows the same in Chrome and Firefox.
@@ -286,4 +299,4 @@ The last pull request says `Closes #131`.
 
 ## Not in this epic
 
-An image proxy for offline pictures; feed entries fetched ahead; offline Search or Chat; video and audio offline; files through the share target; uploads made offline; an install banner; e-mail; a native share extension (#58); the Chrome extension's own offline queue.
+An image proxy for offline pictures; the text of feed entries fetched ahead; offline Search or Chat; video and audio offline; files through the share target; uploads made offline; an install banner; e-mail; a native share extension (#58); the Chrome extension's own offline queue.

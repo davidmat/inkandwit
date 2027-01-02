@@ -7,6 +7,8 @@
 import type { LinkCheck } from "@library/schema";
 import { type Connector, type Discovery, recognise, type SourceIo } from "@library/sources";
 import { podcastFeed } from "./integrations/podcasts";
+import { xArticleLacksText } from "./integrations/x-api";
+import type { Library } from "./library";
 import { now } from "./util";
 
 /** A link that has not answered by then is answered as a page: Add must not wait on a slow site. */
@@ -68,6 +70,23 @@ export async function checkLinks(db: D1Database, urls: string[]): Promise<LinkCh
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
   return answers;
+}
+
+/**
+ * The member's own item for a page they keep already, or null (#881). One that a save would read
+ * again (a page that failed, an X Article without its text) is not called kept: saving it does
+ * something, so Add goes on offering that.
+ */
+export async function keptAs(
+  db: D1Database,
+  library: Library,
+  url: string,
+): Promise<LinkCheck["kept"] | null> {
+  const known = await library.savedPage(url, false);
+  if (known?.action !== "same") return null;
+  if (known.fetched && (await xArticleLacksText(db, url))) return null;
+  const { id, title, shelf } = known.item;
+  return { id, title, shelf };
 }
 
 /**

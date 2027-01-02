@@ -699,7 +699,7 @@ describe("what a check takes, keeps and tells", () => {
       cookie: feed.cookie,
       ...json({ before: asOf }),
     });
-    expect(await marked.json()).toEqual({ marked: 0 });
+    expect(await marked.json()).toEqual({ marked: 0, ids: [] });
     expect((await entries(feed.cookie)).length).toBe(2);
     const told = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM changes WHERE entity = 'entry' AND entity_id IN (SELECT id FROM entries WHERE source_id = ?)",

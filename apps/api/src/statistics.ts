@@ -76,7 +76,7 @@ const CLOSED_ADD_SQL = `INSERT INTO stat_days (day, metric, value)
 
 /**
  * The kind of a stage's failure, from the words its error was stored with. The first that fits
- * names it. What the words say is in `pipeline.ts`, `media.ts` and `documents.ts`.
+ * names it. What the words say is in `stages/` and `page-fetch.ts`, `media.ts` and `documents.ts`.
  */
 const FAILURE_WORDS: [FailureKind, string[]][] = [
   // The words of `NO_ROOM` in `storage.ts`.
@@ -528,12 +528,13 @@ export async function statistics(
   const span = Math.min(STAT_DAYS_MAX, Math.max(1, Math.trunc(Number(days)) || 1));
   const today = dayStart(at);
   const first = today - (span - 1) * DAY_MS;
+  const before = first - span * DAY_MS;
   // A failure there costs the page that one part.
   const followed = groups(db, at).catch((error) => {
     console.error("Statistics: who comes back", error);
     return null;
   });
-  const [values, rolls, month] = await db.batch<{
+  const [values, rolls, month, earlier, whole] = await db.batch<{
     day: number;
     metric?: string;
     value?: number;
@@ -541,6 +542,9 @@ export async function statistics(
     rolled_at?: number;
     spent?: number | null;
     ceiling?: string | null;
+    sum?: number;
+    days?: number;
+    members?: number | null;
   }>([
     db
       .prepare("SELECT day, metric, value FROM stat_days WHERE day >= ? AND day <= ?")
@@ -554,7 +558,20 @@ export async function statistics(
            (SELECT value FROM portal_settings WHERE key = ?2) AS ceiling`,
       )
       .bind(monthStart(at), CEILING_KEY),
+    db
+      .prepare(
+        "SELECT 0 AS day, metric, SUM(value) AS sum FROM stat_days WHERE day >= ? AND day < ? GROUP BY metric",
+      )
+      .bind(before, first),
+    db
+      .prepare(
+        `SELECT 0 AS day, COUNT(*) AS days,
+           (SELECT value FROM stat_days WHERE day = ?3 AND metric = 'members') AS members
+         FROM stat_rolls WHERE day >= ?1 AND day < ?2 AND closed = 1`,
+      )
+      .bind(before, first, first - DAY_MS),
   ]);
+  const counted = whole?.results[0];
   const spend = month?.results[0];
   const index = (day: number) => Math.round((day - first) / DAY_MS);
   const closed = new Array<boolean>(span).fill(false);
@@ -574,6 +591,15 @@ export async function statistics(
     closed,
     rolledAt,
     figures,
+    before:
+      counted?.days === span
+        ? {
+            sums: Object.fromEntries(
+              (earlier?.results ?? []).map((row) => [row.metric ?? "", row.sum ?? 0]),
+            ),
+            members: counted.members ?? 0,
+          }
+        : null,
     month: {
       spentMicroEur: Number(spend?.spent) || 0,
       ceilingMicroEur: ceilingMicroEur(spend?.ceiling ?? null),

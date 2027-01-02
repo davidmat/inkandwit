@@ -1,8 +1,9 @@
 /** Upload names and byte ranges of stored files (#264). */
 import { env } from "cloudflare:test";
-import { SaveResponse } from "@library/schema";
+import { HighlightCreated, SaveResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
+import { assetKey } from "../src/media-captures";
 import { servedRange } from "../src/ranges";
 import { SoftwareAuthenticator } from "./authenticator";
 import { call, createInvite, createUser, drainQueue, WEB_ORIGIN } from "./helpers";
@@ -46,6 +47,59 @@ describe("stored files", () => {
     );
     expect(tail.headers.get("Content-Length")).toBe("20");
     expect(new Uint8Array(await tail.arrayBuffer())).toEqual(bytes.slice(-20));
+  });
+
+  it("sends no file again to a browser that has it (#806)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const { response, bytes } = await upload(cookie, "kept.pdf");
+    const { id } = SaveResponse.parse(await response.json());
+    await drainQueue();
+    // A picture of the item's file, and one a highlight captured.
+    const picture = new Uint8Array([1, 2, 3, 4]);
+    await env.SNAPSHOTS.put(assetKey(userId, id, "cover.png"), picture, {
+      httpMetadata: { contentType: "image/png" },
+    });
+    const captured = await call(`/items/${id}/captures`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({
+        kind: "pdf_region",
+        rect: { page: 0, x: 0, y: 0, w: 1, h: 1 },
+        image: { mediaType: "image/png", data: btoa("\x89PNG\r\n\x1a\nabcd") },
+      }),
+    });
+    expect(captured.status).toBe(201);
+    const { highlight } = HighlightCreated.parse(await captured.json());
+    for (const path of [
+      `/items/${id}/file`,
+      `/items/${id}/assets/cover.png`,
+      `/highlights/${highlight.id}/media`,
+    ]) {
+      const ask = (headers: Record<string, string> = {}) => call(path, { cookie, headers });
+      const first = await ask();
+      const tag = first.headers.get("ETag") as string;
+      const whole = await first.arrayBuffer();
+      for (const kept of [tag, `W/${tag}`, `"another", ${tag}`]) {
+        const again = await ask({ "If-None-Match": kept });
+        expect(again.status, `${path} ${kept}`).toBe(304);
+        expect(again.headers.get("ETag")).toBe(tag);
+        expect(again.headers.get("Cache-Control")).toBe(first.headers.get("Cache-Control"));
+        expect((await again.arrayBuffer()).byteLength).toBe(0);
+      }
+      const other = await ask({ "If-None-Match": '"another"' });
+      expect(other.status, path).toBe(200);
+      expect((await other.arrayBuffer()).byteLength).toBe(whole.byteLength);
+    }
+    // A download that goes on gets its part, and the whole file when it began with another.
+    const file = (headers: Record<string, string>) =>
+      call(`/items/${id}/file`, { cookie, headers: { Range: "bytes=5-9", ...headers } });
+    const tag = (await file({})).headers.get("ETag") as string;
+    const part = await file({ "If-Range": tag });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("Content-Range")).toBe(`bytes 5-9/${bytes.byteLength}`);
+    const anew = await file({ "If-Range": '"another"' });
+    expect(anew.status).toBe(200);
+    expect((await anew.arrayBuffer()).byteLength).toBe(bytes.byteLength);
   });
 });
 
