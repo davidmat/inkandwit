@@ -253,6 +253,35 @@ describe("what an answer is written from", () => {
     );
   });
 
+  it("has the text around what matched and who wrote it, so that a fact needs no reading", async () => {
+    const { id: userId, cookie } = await createUser();
+    const filler = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} is about other things.`);
+    const item = await saveAndProcess(
+      cookie,
+      "https://blog.example/herons",
+      article("Birds of the canal", [
+        "The canal begins at the mill.",
+        ...filler,
+        "The heron waits by the old lock.",
+        "It was first counted there in 1931.",
+        ...filler,
+      ]),
+    );
+    await env.DB.prepare("UPDATE items SET author = 'Ada Reed' WHERE id = ?").bind(item).run();
+    const requests: string[] = [];
+    faux.setResponses(replay([{ text: "Long ago." }, { text: "No." }], requests));
+    await say(userId, cookie, "heron lock");
+    expect(requests[0]).toMatch(
+      /Birds of the canal \(by Ada Reed[^)]*\): ….*counted there in 1931/,
+    );
+    expect(requests[0]).not.toContain("begins at the mill");
+
+    // What the owner marked "do not process" is not read for it either (decision 285).
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(item).run();
+    await say(userId, cookie, "heron lock again");
+    expect(requests[1]).not.toContain("1931");
+  });
+
   it("holds a long conversation to its room, the latest exchange whole", () => {
     const message = (n: number, author: "owner" | "librarian", body: string) =>
       ({

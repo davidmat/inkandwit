@@ -4,7 +4,7 @@ import { parseFeed } from "@library/sources";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { FeedsService } from "../src";
 import { MAX_ROBOTS, ROBOTS_LIFETIME_MS, useWeb } from "../src/page";
-import { runDue } from "../src/run";
+import { RUN_LIMIT, runDue } from "../src/run";
 import {
   feedById,
   MAX_FEEDS,
@@ -399,6 +399,46 @@ describe("the scheduled run", () => {
     const row = await feedById(env.DB, id);
     expect(row).toMatchObject({ problem: "failed", failures: 1, failing_since: T0 + 3 * HOUR });
     expect(row?.next_run_at).toBe(T0 + 6 * HOUR);
+  });
+
+  it("counts a read that never came back as failed, and reads the healthy feeds first", async () => {
+    const stuck = await make("https://a.example/stuck", []);
+    await get(`/${stuck.id}.atom`);
+    let end = () => {};
+    const never = new Promise<Response>((_, fail) => {
+      end = () => fail(new Error("the run was ended"));
+    });
+    site["https://a.example/stuck"] = (() => never) as unknown as () => Response;
+    const at = T0 + 48 * HOUR;
+    vi.setSystemTime(at);
+    const run = runDue(env.DB, at);
+    // While the page is out: what the feed says if the platform ends the run now.
+    await vi.waitFor(() => expect(asked.some((a) => a.url.endsWith("/stuck"))).toBe(true));
+    const held = await feedById(env.DB, stuck.id);
+    expect(held).toMatchObject({ failures: 1, problem: "failed", failing_since: at });
+    expect(held?.next_run_at).toBeGreaterThanOrEqual(at + HOUR);
+    end();
+    await run;
+    // The failure that did come back is the same one, not a second.
+    expect(await feedById(env.DB, stuck.id)).toMatchObject({
+      failures: 1,
+      problem: "unreachable",
+    });
+
+    // Due the longest, and still behind every feed that works.
+    await env.DB.prepare("UPDATE feeds SET next_run_at = 0").run();
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at, last_read_at)
+       SELECT 'h' || i, 'https://a.example/h' || i, 'H', '{}', ?2, ?2, 1, 1, ?2 FROM n`,
+    )
+      .bind(RUN_LIMIT, Date.now())
+      .run();
+    asked = [];
+    expect((await runDue(env.DB, Date.now())).read).toBe(RUN_LIMIT + 1);
+    const pages = asked.map((a) => a.url).filter((u) => !u.endsWith("robots.txt"));
+    expect(pages).toHaveLength(RUN_LIMIT + 1);
+    expect(pages.indexOf("https://a.example/stuck")).toBe(RUN_LIMIT);
   });
 
   it("leaves paused and resting feeds alone, and drops previews nobody took", async () => {

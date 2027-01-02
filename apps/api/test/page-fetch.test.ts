@@ -249,6 +249,34 @@ describe("a link that leads to another address (#1081)", () => {
     expect(sentOn(meta("0; url=/x"), "https://e.com/x")).toBeNull();
   });
 
+  it("keeps a page behind a captcha under its own address, as YouTube's (#1273)", async () => {
+    const video = "https://www.youtube.com/watch?v=UF8uR6Z6KLc";
+    const shortened = "https://youtu.be/UF8uR6Z6KLc";
+    const check = `https://www.google.com/sorry/index?continue=${encodeURIComponent(video)}&q=EgSsRs5UGJPK49kG`;
+    const { fetchImpl } = web({
+      [video]: { to: check },
+      [shortened]: { to: video },
+      "https://evil.example.com/x": { to: check },
+      [check]: new Response("<html><body>Unusual traffic</body></html>", { status: 429 }),
+    });
+    const browser = { quickAction: async () => Response.json({ success: true, result: STORY }) };
+    const rendering = { BROWSER: browser as never, DB: env.DB };
+    // Another site's link that is sent to the captcha is never taken for the page it names.
+    for (const url of [video, shortened, "https://evil.example.com/x"])
+      expect(await fetchPage(rendering, url, fetchImpl)).toMatchObject({ address: url });
+    const { cookie } = await createUser();
+    const id = await save(cookie, shortened);
+    await drainQueue({
+      ...noFetch,
+      fetchPage: (url, unrendered) => fetchPage(rendering, url, fetchImpl, unrendered),
+    });
+    expect(await itemOf(cookie, id)).toMatchObject({ type: "video", status: "ready" });
+    const media = (await (await call(`/items/${id}/media`, { cookie })).json()) as {
+      player: unknown;
+    };
+    expect(media.player).toEqual({ kind: "youtube", videoId: "UF8uR6Z6KLc" });
+  });
+
   it("keeps the address that was saved when the other says less", () => {
     const saved = "https://a.com/old-post";
     for (const [address, kept] of [
