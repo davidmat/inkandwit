@@ -16,7 +16,7 @@ struct WelcomeView: View {
                 Text(
                     "It is empty, and yours alone. Fill it, highlight what matters as you read, and the Librarian starts your Encyclopedia from it. There are three ways in."
                 )
-                    .foregroundStyle(Ink.inkMuted)
+                .foregroundStyle(Ink.inkMuted)
             }
             way(
                 "square.and.arrow.up", String(localized: "Share from another app"),
