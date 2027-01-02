@@ -264,7 +264,7 @@ export const KEPT: Record<string, Kept> = {
 export const STORES: Record<string, Kept> = {
   "Files (R2)": {
     how: "As long as the item or the highlight; at most as long as the account",
-    what: "Saved copies, uploads, recordings, captures and a book's pictures",
+    what: "Saved copies, uploads, recordings, captures, a book's pictures and those written into a page",
   },
   "Search by meaning (Vectorize)": {
     how: "As long as what it finds",

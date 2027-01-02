@@ -166,3 +166,10 @@ go-errors-are-values-server engineering-blog https://go.dev/blog/errors-are-valu
 lwn-io-uring-server engineering-blog https://lwn.net/Articles/776703/ server
 postgres-indexes-server documentation https://www.postgresql.org/docs/current/indexes-types.html server
 stripe-idempotency-server engineering-blog https://stripe.com/blog/idempotency server
+# frames of slides, podcast players and videos of other platforms (#1101)
+akrabat-pragmatism engineering-blog https://akrabat.com/5951
+devto-speakerdeck-gatsby engineering-blog https://dev.to/bryanliu/embeded-speakerdeck-slide-in-gatsby-post-a4a
+spotify-iframe-api mixed-media https://developer.spotify.com/blog/2022-03-31-iframe-api
+ted-blog-translation mixed-media https://blog.ted.com/why-translation-matters/
+ted-blog-moneyball mixed-media https://blog.ted.com/the-moneyball-effect-how-smart-data-is-transforming-criminal-justice-healthcare-music-and-even-government-spending/
+discourse-simplecast discussion https://meta.discourse.org/t/onebox-regression-simplecast-com/187911
