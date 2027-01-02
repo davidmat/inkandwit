@@ -150,7 +150,6 @@ github-gist-latency github https://gist.github.com/GLMeece/b00c9c97a06a957af7426
 github-no-readme github https://github.com/octocat/octocat.github.io
 mathoverflow-memorable-titles discussion https://mathoverflow.net/questions/44326/most-memorable-titles
 mastodon-post-gargron discussion https://mastodon.social/@Gargron/1
-bluesky-post discussion https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l
 # pages above once more, as the app's server gets them: no script has run (#1092, decision 1879)
 brandur-idempotency-keys-server engineering-blog https://brandur.org/idempotency-keys server
 colah-lstm-server math https://colah.github.io/posts/2015-08-Understanding-LSTMs/ server
@@ -166,3 +165,7 @@ go-errors-are-values-server engineering-blog https://go.dev/blog/errors-are-valu
 lwn-io-uring-server engineering-blog https://lwn.net/Articles/776703/ server
 postgres-indexes-server documentation https://www.postgresql.org/docs/current/indexes-types.html server
 stripe-idempotency-server engineering-blog https://stripe.com/blog/idempotency server
+# frames of slides, podcast players and videos of other platforms (#1101)
+discourse-simplecast discussion https://meta.discourse.org/t/onebox-regression-simplecast-com/187911
+marginalian-kohn-ted mixed-media https://www.themarginalian.org/2014/09/01/sally-kohn-clickbait-ted/
+devto-embed-speaker-deck engineering-blog https://dev.to/fmerian/embed-speaker-deck-in-your-dev-posts-1965
