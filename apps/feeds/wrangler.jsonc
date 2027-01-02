@@ -18,7 +18,8 @@
     "redact_query_string": true,
     "issues": { "enabled": true }
   },
-  // What one run may compute: up to eighty pages are read in it, a few milliseconds each.
+  // What one run may compute: up to eighty pages are read in it, a few milliseconds each. The
+  // default is 30 seconds; a run that is ended leaves its feeds counted as failed (src/run.ts).
   "limits": { "cpu_ms": 120000 },
   // Every 15 minutes: the feeds whose page is due (src/run.ts).
   "triggers": { "crons": ["*/15 * * * *"] },
