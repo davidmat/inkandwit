@@ -16,8 +16,8 @@ import {
 import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
 import { notify } from "./notify";
-import { ONE_LINE } from "./one-line";
 import { WaitingHere } from "./OutboxNotice";
+import { ONE_LINE } from "./one-line";
 import { TermsLinks } from "./Terms";
 
 /**

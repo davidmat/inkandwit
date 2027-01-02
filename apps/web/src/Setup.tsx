@@ -164,8 +164,8 @@ export function Welcome({ api }: { api: Api }) {
     <section className="first-ways" aria-labelledby="first-ways-title">
       <h2 id="first-ways-title">Welcome to your library</h2>
       <p>
-        It is empty, and yours alone. Fill it, highlight what matters as you read, and the
-        Librarian starts your Encyclopedia from it. There are three ways in.
+        It is empty, and yours alone. Fill it, highlight what matters as you read, and the Librarian
+        starts your Encyclopedia from it. There are three ways in.
       </p>
       <ol className="ways">
         <li>
