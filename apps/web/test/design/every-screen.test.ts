@@ -1,12 +1,35 @@
 // @vitest-environment node
 /** What the design reviews measured of every screen at once, and the stylesheet they share (see `kit.ts`), kept from slipping back. */
 import type { Page } from "playwright";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hasSignedOutState, SCREENS } from "../../screens/harness.ts";
 import { stylesheet } from "../stylesheet.ts";
 import { contrast, designHarness, named, parse, THEMES, token } from "./kit.ts";
 
 const harness = designHarness(5228);
+
+// Most tests here wait for one walk over every screen, which takes longer with each screen added
+// and, on a slow runner, half as long again: 170 seconds grew past a limit of 300 and stopped a
+// deploy. So the limit is on a drawing, which takes some five seconds, and names the screen that
+// hangs; the one on a test only has to be longer than the whole walk can take.
+const DRAWING_MS = 90_000;
+vi.setConfig({ testTimeout: 20 * 60_000 });
+
+/** What `work` gives, or a failure that says which drawing did not end. */
+async function inTime<T>(what: string, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${what} was not drawn in ${DRAWING_MS / 1000} seconds`)),
+      DRAWING_MS,
+    );
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Every control on the page drawn with a dashed line, by its words or its tag (#371). */
 const dashedControls = (page: Page) =>
@@ -262,6 +285,30 @@ interface Drawn extends Seen {
   edges: { width: number; at: Awaited<ReturnType<typeof edge>> }[];
 }
 
+/** One screen at one size, read for every group below. */
+async function drawn(
+  screen: (typeof SCREENS)[number],
+  size: "desktop" | "phone",
+  state: (typeof SCREENS)[number]["states"][number],
+): Promise<[string, Drawn]> {
+  const page = await harness.open(screen, size, "light", state);
+  try {
+    const seen = await look(page, screen.name);
+    const dashed = size === "desktop" ? await dashedControls(page) : [];
+    const pink = await pinkControls(page);
+    const shell = (await page.locator(".sidebar, .topbar").count()) > 0;
+    const edges: Drawn["edges"] = [];
+    if (size === "desktop" && !hasSignedOutState(screen))
+      for (const width of [1280, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        edges.push({ width, at: await edge(page) });
+      }
+    return [screen.name, { ...seen, dashed, pink, shell, edges }];
+  } finally {
+    await page.close();
+  }
+}
+
 /**
  * Every screen of the harness, light, in its ready state (or its first), on a desktop and on a
  * phone, a few at a time. Each screen is drawn once at each size and every group below reads that
@@ -275,22 +322,7 @@ async function everyScreen(size: "desktop" | "phone"): Promise<[name: string, se
       for (let screen = queue.shift(); screen; screen = queue.shift()) {
         const state = screen.states.includes("ready") ? "ready" : screen.states[0];
         if (!state) continue;
-        const page = await harness.open(screen, size, "light", state);
-        try {
-          const seen = await look(page, screen.name);
-          const dashed = size === "desktop" ? await dashedControls(page) : [];
-          const pink = await pinkControls(page);
-          const shell = (await page.locator(".sidebar, .topbar").count()) > 0;
-          const edges: Drawn["edges"] = [];
-          if (size === "desktop" && !hasSignedOutState(screen))
-            for (const width of [1280, 1440, 1920]) {
-              await page.setViewportSize({ width, height: 900 });
-              edges.push({ width, at: await edge(page) });
-            }
-          found.push([screen.name, { ...seen, dashed, pink, shell, edges }]);
-        } finally {
-          await page.close();
-        }
+        found.push(await inTime(`${screen.name} (${size})`, drawn(screen, size, state)));
       }
     }),
   );
@@ -733,11 +765,24 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
         };
         return {
           text: Number.parseFloat(getComputedStyle(reader).fontSize),
-          headings: ["h2", "h3", "h4", "h5", "h6"].map(size),
+          headings: ["h1", "h2", "h3", "h4", "h5", "h6"].map(size),
+          title: Number.parseFloat(
+            getComputedStyle(document.querySelector(".reader-main h1") as Element).fontSize,
+          ),
         };
       });
       expect(sizes.text).toBe(19);
-      const [h2, h3, h4, h5, h6] = sizes.headings as [number, number, number, number, number];
+      const [h1, h2, h3, h4, h5, h6] = sizes.headings as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      // A text may hold headings of the first level (#961): above the second, under the page's title.
+      expect(h1).toBeGreaterThan(h2);
+      expect(h1).toBeLessThan(sizes.title);
       expect(h2).toBeGreaterThan(h3);
       expect(h3).toBeGreaterThanOrEqual(sizes.text);
       expect(h4).toBeLessThanOrEqual(h3);

@@ -1,4 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { MOVE_STUCK_MS } from "@library/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { portalStores } from "../src/admin-stores";
 import { forgetSessions, SESSION_CHECK_MS } from "../src/auth";
@@ -477,6 +478,52 @@ describe.skipIf(Boolean(env.STORE))("the mover", () => {
     // The mover asked for its first look, which tells.
     expect(await runDurableObjectAlarm(storeOf(testEnv, hal.id))).toBe(true);
     expect(await told()).toBeDefined();
+  }, 120_000);
+
+  it("has one message on its way while a step keeps failing, and is counted as stuck", async () => {
+    const ona = await member("Ona, stuck");
+    await askMove(testEnv, ona.id);
+    await drive(ona.id, (state) => state === "leaving");
+    // The flag has turned, and the Librarian that worked on the database does not answer.
+    const away = () => {
+      throw new Error("away");
+    };
+    const broken = {
+      ...testEnv,
+      LIBRARIAN: { getByName: away, idFromName: away },
+    } as unknown as typeof testEnv;
+    const mine = () => queued.filter((m) => m.stage === "move" && m.userId === ona.id).length;
+    const before = await portalStores(env.DB, ona.id);
+    for (let step = 0; step < 10; step++) {
+      // The message that waits is the one that is delivered.
+      queued.length = 0;
+      await env.DB.prepare("UPDATE store_moves SET touched_at = 0 WHERE user_id = ?")
+        .bind(ona.id)
+        .run();
+      const next = await moveStep(broken, ona.id, Date.now() + 3600_000);
+      expect(next).toMatchObject({ again: expect.any(Number) });
+      // The schedule looks meanwhile, and sends no second one.
+      await runJob(testEnv, "moves", false);
+      expect(mine()).toBe(1);
+    }
+    const later = await portalStores(env.DB, ona.id, Date.now() + MOVE_STUCK_MS + 1000);
+    expect(before.stuck).toBe(0);
+    expect(later.stuck).toBe(before.open);
+    expect(later.stuck).toBeGreaterThan(0);
+    // Its store looks less often each time: a minute, then twice as long, an hour at most.
+    const hers = storeOf(testEnv, ona.id);
+    const waits: number[] = [];
+    for (let look = 0; look < 8; look++) {
+      const at = Date.now();
+      await runInDurableObject(hers, (_, state) => state.storage.setAlarm(at));
+      await runDurableObjectAlarm(hers);
+      const next = await runInDurableObject(hers, (_, state) => state.storage.getAlarm());
+      waits.push(Math.round(((next ?? 0) - at) / 60_000));
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60]);
+    // What was away is there again: the move ends.
+    await drive(ona.id);
+    expect(await move(ona.id)).toMatchObject({ state: "done" });
   }, 120_000);
 
   // A register that was put back to a moment before the move ended (decision 1500): it says

@@ -8,11 +8,13 @@
     "staging": {
       "name": "library-web-staging",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "members.stage.inkandwit.app", "custom_domain": true }]
     },
     "production": {
       "name": "library-web-production",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "members.inkandwit.app", "custom_domain": true }]
     }
   }

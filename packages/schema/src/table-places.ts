@@ -23,7 +23,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   ...store("items", "snapshots", "contents", "renditions", "jobs"),
   ...store("highlights", "notes", "recall"),
   ...store("tags", "item_tags", "topics", "item_topics", "collections", "collection_items"),
-  ...store("links", "relation_types", "search_index"),
+  ...store("links", "relation_types", "search_index", "search_entries"),
   // Feeds.
   ...store("sources", "entries", "entry_contents", "acquisitions"),
   // The Encyclopedia, and the pages before it.
@@ -47,7 +47,12 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Accounts, and the ways into them.
   ...register("users", "credentials", "identities", "sessions", "invites", "invite_requests"),
   ...register("auth_challenges", "sign_in_flows", "email_confirmations"),
-  ...register("assistant_sign_ins", "bench_sign_ins", "extension_sign_ins"),
+  ...register(
+    "assistant_connections",
+    "assistant_sign_ins",
+    "bench_sign_ins",
+    "extension_sign_ins",
+  ),
   // The admin.
   ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests"),
   ...register("ai_settings", "ai_settings_changes", "portal_settings", "integration_state"),
@@ -68,7 +73,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Where a push goes: the step that sends them looks at every device at once.
   ...register("push_devices", "push_sends"),
   // The app's own dealings with X: what it read in a day, and X's reports of what changed.
-  ...register("x_reads", "x_compliance_jobs", "x_edits"),
+  ...register("x_reads", "x_read_posts", "x_compliance_jobs", "x_edits"),
 
   // Posts on X, kept once for every member who saved one (decision 667).
   ...shared("x_captures", "x_capture_posts", "x_capture_claims"),

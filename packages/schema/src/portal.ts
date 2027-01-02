@@ -12,15 +12,31 @@ import { z } from "zod";
 import type { FairUse, MemberLimits, SignUpSettings } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
-import type { JobRun, JobState } from "./jobs";
-import type { KeeperHealth } from "./keeper";
-import type { DataRequest } from "./library";
+import type { JobRun, JobRuns, JobState } from "./jobs";
+import type { KeeperHealth, Trouble } from "./keeper";
+import type { DataRequest, DataRequestKind } from "./library";
 import type { SharedFigures } from "./shared-work";
 
 /** The admin a portal session belongs to. */
 export interface PortalAdmin {
   id: string;
   name: string;
+}
+
+/**
+ * What waits for an admin, for the menu beside every page: counts alone. Null where a count could
+ * not be made, so that the page it is on still opens.
+ */
+export interface PortalWaiting {
+  requests: number | null;
+  reports: number | null;
+  dataRequests: number | null;
+  /** What the keeper finds wrong, and one more when work that failed waits for the admin. */
+  health: number | null;
+}
+/** Who is at the portal, as every page asks, with what waits. */
+export interface PortalVisit extends PortalAdmin {
+  waiting: PortalWaiting;
 }
 
 /** A portal session, as `signIn` starts it. The token is the cookie's value, given this once. */
@@ -40,9 +56,18 @@ export function isRefused(answer: unknown): answer is Refused {
   return typeof answer === "object" && answer !== null && (answer as Refused).refused === true;
 }
 
+/**
+ * Why a change could not be made, which decides what the portal answers with: what it names is not
+ * there (`missing`), it asks for something that cannot be (`refused`), things stand otherwise now
+ * (`taken`), or a service it needs does not answer (`away`).
+ */
+export const REFUSAL_KINDS = ["missing", "refused", "taken", "away"] as const;
+export type RefusalKind = (typeof REFUSAL_KINDS)[number];
+
 /** A change that could not be made, in words for the admin. */
 export interface Failed {
   error: string;
+  kind: RefusalKind;
 }
 
 export function isFailed(answer: unknown): answer is Failed {
@@ -118,12 +143,37 @@ export interface FairUseMember {
 }
 
 /** The most accounts one answer of the members page lists. The portal pages through the rest. */
-export const MEMBERS_PAGE = 500;
+export const MEMBERS_PAGE = 100;
 
-/** A page of the accounts, oldest first (#422). */
+/**
+ * Which accounts the members page lists (#751): every one, those in one state, those whose member
+ * has not confirmed an address, or those with no session now.
+ */
+export const MEMBER_FILTERS = [
+  "everyone",
+  "open",
+  "paused",
+  "leaving",
+  "unconfirmed",
+  "no-session",
+] as const;
+export type MemberFilter = (typeof MEMBER_FILTERS)[number];
+/** In which order: the oldest account first, by name, or the latest sign-in first. */
+export const MEMBER_SORTS = ["joined", "name", "signed-in"] as const;
+export type MemberSort = (typeof MEMBER_SORTS)[number];
+export interface MembersFind {
+  /** The beginning of a name or of an address, in any case. It is written nowhere. */
+  text?: string;
+  state?: MemberFilter;
+  sort?: MemberSort;
+}
+
+/** A page of the accounts that were asked for, oldest first unless asked otherwise (#422, #751). */
 export interface PortalMembers {
-  /** How many accounts there are, on every page together. */
+  /** How many accounts there are of those asked for, on every page together. */
   total: number;
+  /** How many accounts there are in all. */
+  everyone: number;
   /** How many accounts come before the first one listed here. */
   from: number;
   members: PortalMember[];
@@ -134,7 +184,7 @@ export const FAIR_USE_PAGE = 500;
 
 /**
  * Fair use for the admin: the settings, the month so far, and the accounts that are not leaving,
- * a page of them at a time, oldest first.
+ * a page of them at a time: those held back first, then by the share of the allowance that is used.
  */
 export interface PortalFairUse {
   settings: FairUse;
@@ -144,8 +194,10 @@ export interface PortalFairUse {
   spentEur: number;
   /** Whether that reached the ceiling, so every account is held as at its whole allowance. */
   atCeiling: boolean;
-  /** How many accounts are not leaving, on every page together. */
+  /** How many accounts are not leaving, or of them are held back when only those were asked for. */
   total: number;
+  /** For how many accounts something waits now: work that costs, or a new large file. */
+  held: number;
   /** How many accounts come before the first one listed here. */
   from: number;
   members: FairUseMember[];
@@ -192,23 +244,31 @@ export const FAILURE_KINDS = [
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 /**
- * The figures of a read of X the app made by itself, which is booked to no member and so is
- * counted as it happens (decision 843): the API writes them and the portal's page reads them.
+ * The figures of what the app read or asked by itself, or the admin had tried, which is booked to
+ * no member and so is counted as it happens (decision 843): the API writes them and the portal's
+ * page reads them.
  */
 export const STAT_UPKEEP = {
   reads: "upkeep.x.reads",
   posts: "upkeep.x.posts",
   spend: "upkeep.x.spend",
+  /** A model tried before it was set for a workload (#989), and what the trials cost. */
+  trials: "upkeep.trials.calls",
+  trialSpend: "upkeep.trials.spend",
+  /** And its own model calls: new recipes for made feeds whose page changed (#1167). */
+  recipes: "upkeep.recipe.calls",
+  recipeSpend: "upkeep.recipe.spend",
 } as const;
 
 /**
  * How far the app is from the limits of what it runs on (docs/scaling.md, decision 991): figures
  * that are measured, not counted from rows, and written as they are measured. Each is one number
- * for everyone together: the size of the database's file, the vectors in the one index, and the
+ * for everyone together: the size of the database's file and of the feeds Worker's, the vectors in the one index, and the
  * messages that wait in the queue (as last measured, and the most a measurement of the day found).
  */
 export const STAT_CAPACITY = {
   database: "capacity.database.bytes",
+  feeds: "capacity.feeds.bytes",
   vectors: "capacity.vectors",
   backlog: "capacity.queue.backlog",
   backlogPeak: "capacity.queue.peak",
@@ -360,6 +420,11 @@ export interface PortalStatistics {
   /** One value a day for every figure counted in the period. A figure never counted is absent. */
   figures: Record<string, number[]>;
   /**
+   * The period of the same length before this one (#766): each figure added up over its days, and
+   * the members there were on its last day. Null unless every one of its days was counted whole.
+   */
+  before: { sums: Record<string, number>; members: number } | null;
+  /**
    * What this calendar month has cost so far and the ceiling the admin set for a month, both in
    * millionths of a euro, for everyone together.
    */
@@ -432,6 +497,24 @@ export interface AuditEntry {
   /** The value before and after, as JSON values; null when there was none. */
   before: unknown;
   after: unknown;
+  /**
+   * The account the record is about, with its name as it is now: looked up when the log is read
+   * and never stored (decision 800). `name` is null once the account is gone; null where the
+   * record is about no account.
+   */
+  about: { id: string; name: string | null } | null;
+}
+
+/** Which records of the log are asked for (#755): each part narrows it further. */
+export interface AuditFind {
+  action?: string;
+  /** An admin's id. */
+  admin?: string;
+  /** What it was done to: an account's id, a setting, a job. */
+  subject?: string;
+  /** From this moment on, and before this one. */
+  from?: number;
+  to?: number;
 }
 
 /**
@@ -449,6 +532,37 @@ export interface AuditPage {
   entries: AuditEntry[];
   /** Pass as `before` for the next, older page; null when this is the last. */
   next: string | null;
+  /** Everyone who has a record in the log, to choose from. */
+  admins: PortalAdmin[];
+}
+
+/**
+ * One account, with all the portal knows of it (#752). What its member wrote is not here: a
+ * report and a data request are named by their id and their times.
+ */
+export interface PortalMemberDetail {
+  member: PortalMember;
+  /** How it was made: by open sign-up, or with an invitation and whose, where that is known. */
+  came: { by: "sign-up" } | { by: "invite"; from: { id: string; name: string } | null };
+  /** Its use this month, which began at `monthStart`. */
+  monthStart: number;
+  fairUse: FairUseMember;
+  /** Invitations it sent that were used or are still open. */
+  invitesHeld: number;
+  /** Where its library lives, and since when it is asked to move, while a move is under way. */
+  library: { place: "shared" | "moving" | "own"; moveAskedAt: number | null };
+  /** The pages it shares with the admin now. */
+  reports: { id: string; createdAt: number; openedAt: number | null }[];
+  /** What it asked about its data and waits for an answer. */
+  dataRequests: {
+    id: string;
+    kind: DataRequestKind;
+    createdAt: number;
+    dueAt: number;
+    overdue: boolean;
+  }[];
+  /** The latest of what admins did to it. */
+  audit: AuditEntry[];
 }
 
 /** Messages of one kind that the queue gave up on and the API keeps (decision 1082). */
@@ -614,6 +728,33 @@ export interface PortalSharedWork {
   figures: SharedFigures[];
 }
 
+/** How long a service has to fail without one good answer before the Overview names it. */
+export const FAILING_NAMED_MS = 3600_000;
+
+/** What the platform limits, where it is near (`CAPACITY_NEAR`, and `CAPACITY_DECIDE`). */
+export type NearLimit = "database" | "vectors" | "members" | "stores";
+
+/**
+ * What is wrong now, for the top of the Overview (decision 1550): what the pages of the portal say
+ * each for itself, as counts and the app's own names. A part is null when it could not be read.
+ */
+export interface PortalNow {
+  /** What the keeper finds wrong, without the work that failed, which `letters` counts. */
+  troubles: Trouble[] | null;
+  /** When the keeper looked; null when it did not answer. */
+  lookedAt: number | null;
+  /** Services that are on and have failed at every call for `FAILING_NAMED_MS`. */
+  failing: { id: Integration; since: number }[] | null;
+  /** The month's spending against the ceiling for everyone. */
+  spend: { spentEur: number; ceilingEur: number } | null;
+  /** Messages the queue gave up on that are no longer tried again. */
+  letters: number | null;
+  /** Libraries whose move into a store failed. */
+  failedMoves: number | null;
+  /** Limits that are near. For `stores`: how many are near what one holds, of how many. */
+  limits: { what: NearLimit; used: number; limit: number }[] | null;
+}
+
 /** The numbers on the portal's first page. */
 export interface PortalOverview {
   /** Accounts that are not leaving: open and paused ones. */
@@ -628,16 +769,17 @@ export interface PortalOverview {
   openInvites: number;
   /** The ceiling on members: no invite is made once members and open invites reach it. */
   memberCeiling: number;
-  /** Requests for an invitation that wait for an answer. */
-  waitingRequests: number;
+  /** Requests for an invitation that wait for an answer. Null, as the next two, when not read. */
+  waitingRequests: number | null;
   /** Pages members shared with the admin that are still shared. */
-  openReports: number;
+  openReports: number | null;
   /** What members asked about their data and nobody answered yet, and how many are past their day. */
-  dataRequests: { waiting: number; overdue: number };
+  dataRequests: { waiting: number; overdue: number } | null;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
   reembedding: boolean;
+  now: PortalNow;
   /** The latest records of the audit log. */
   latest: AuditEntry[];
 }
@@ -648,13 +790,18 @@ export interface AdminApi {
    * the ticket is not valid or its account is no longer an admin.
    */
   signIn(ticket: string, state: string): Promise<PortalSession | null>;
-  /** Who a session belongs to; null when it is unknown, over, or no longer an admin's. */
-  session(token: string): Promise<PortalAdmin | null>;
+  /**
+   * Who a session belongs to, with what waits for them; null when it is unknown, over, or no
+   * longer an admin's.
+   */
+  session(token: string): Promise<PortalVisit | null>;
   signOut(token: string): Promise<void>;
 
   overview(token: string): Promise<Answer<PortalOverview>>;
-  /** The accounts from the one at `from` on, a page of them at a time, oldest first. */
-  members(token: string, from?: number): Promise<Answer<PortalMembers>>;
+  /** The accounts from the one at `from` on, a page of them at a time, as `find` asks for them. */
+  members(token: string, from?: number, find?: MembersFind): Promise<Answer<PortalMembers>>;
+  /** One account. */
+  member(token: string, id: string): Promise<Answer<PortalMemberDetail | Failed>>;
   /**
    * Pauses, resumes, removes or restores a member's account. Removing pauses it at once and
    * deletes it after 30 days, until which restoring undoes it. Never an admin's account.
@@ -674,7 +821,8 @@ export interface AdminApi {
 
   /** Fair use: the settings, what was spent this month, and each member's allowance and level. */
   /** `from` is the number of accounts to pass over: 0, or a page's `from` plus its length. */
-  fairUse(token: string, from?: number): Promise<Answer<PortalFairUse>>;
+  /** With `held`, only the accounts something waits for now. */
+  fairUse(token: string, from?: number, held?: boolean): Promise<Answer<PortalFairUse>>;
   /** Sets the settings. The input is a `FairUse`. */
   setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>>;
   /** Sets what one member may use in a month, in euros, from 0 to 1,000. */
@@ -686,6 +834,8 @@ export interface AdminApi {
 
   /** Statistics from the daily roll-up, for the last `days` days through today (at most 90). */
   statistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
+  /** The same figures for a file, which is written into the audit log. */
+  downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
 
   /** The services of the integrations gateway: each one's switch, state and figures. */
   integrations(token: string): Promise<Answer<PortalIntegration[]>>;
@@ -709,7 +859,8 @@ export interface AdminApi {
   dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
 
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
-  feeds(token: string): Promise<Answer<ManagedFeed[]>>;
+  /** Every feed made from a page; `away` when the Worker that keeps them does not answer. */
+  feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>>;
   feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
   /** What a recipe finds on the feed's page as it is now. Changes nothing. */
   previewFeed(token: string, id: string, recipe: unknown): Promise<Answer<FeedPreview | Failed>>;
@@ -804,8 +955,14 @@ export interface AdminApi {
   /** Closes it and removes its demo account. */
   closeReview(token: string): Promise<Answer<{ ok: true } | Failed>>;
 
-  /** Every background job with its latest run. Error texts carry no address or site name. */
+  /** Every background job with its latest runs. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
+  /** One job's runs of the last fourteen days, newest first, 100 a page; or its failures alone. */
+  jobRuns(
+    token: string,
+    job: string,
+    options?: { failed?: boolean; before?: string },
+  ): Promise<Answer<JobRuns | Failed>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
 
   /** Where the libraries live and how the moves into stores go: counts, and nothing of a library. */
@@ -832,8 +989,8 @@ export interface AdminApi {
     answer: string,
   ): Promise<Answer<{ ok: true } | Failed>>;
 
-  /** The audit log, newest first, 50 records a page. */
-  audit(token: string, before?: string): Promise<Answer<AuditPage>>;
+  /** The audit log, newest first, 50 records a page, or the part of it that `find` asks for. */
+  audit(token: string, before?: string, find?: AuditFind): Promise<Answer<AuditPage>>;
   /**
    * Writes into the audit log that a library's data was read outside the portal: which store, and
    * for which of the two reasons. Nothing else is taken: no name, and no words of the admin's.
@@ -848,6 +1005,8 @@ export interface AdminApi {
 /** Whose libraries a press asks to be moved: the admin's own, or the next group of the others. */
 export const MOVES_ASKED = ["mine", "next"] as const;
 export type MovesAsked = (typeof MOVES_ASKED)[number];
+/** A move takes minutes: one that is open for longer than this has something wrong with it. */
+export const MOVE_STUCK_MS = 3600_000;
 /** How many libraries one press asks for. */
 export const MOVES_AT_ONCE = 10;
 /**
@@ -866,6 +1025,8 @@ export interface PortalStores {
   places: { shared: number; moving: number; own: number };
   /** Moves that were asked for and have not ended. */
   open: number;
+  /** Of those, the ones asked for longer ago than `MOVE_STUCK_MS`. */
+  stuck: number;
   /** Libraries that do not say they live in a store and whose last move failed, by why. */
   failed: { reason: MoveFailure; libraries: number }[];
   /** Where the admin's own library lives, said as in `places`. */
@@ -879,6 +1040,7 @@ export const ADMIN_API_METHODS = [
   "signOut",
   "overview",
   "members",
+  "member",
   "changeMember",
   "setInvites",
   "limits",
@@ -887,6 +1049,7 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "downloadStatistics",
   "health",
   "letters",
   "resendLetters",
@@ -926,6 +1089,7 @@ export const ADMIN_API_METHODS = [
   "openReview",
   "closeReview",
   "jobs",
+  "jobRuns",
   "runJob",
   "stores",
   "askMoves",

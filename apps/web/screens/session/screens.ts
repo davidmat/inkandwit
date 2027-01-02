@@ -23,6 +23,8 @@ export const sessionScreens: Screen[] = [
   // Where the link in a confirmation mail leads, on any device.
   { name: "confirm-email", path: "/confirm-email#token=demo", states: ["ready", "signed-out"] },
   { name: "sign-in", path: "/", states: ["signed-out"] },
+  // While nobody can make an account alone: how to ask for an invitation (#941).
+  { name: "sign-in-invited-only", path: "/?invited-only", states: ["signed-out"] },
   // The passkey prompt was closed without choosing one.
   {
     name: "sign-in-not-used",
@@ -66,11 +68,15 @@ export const sessionScreens: Screen[] = [
       await page.getByRole("button", { name: "Keep my account" }).waitFor();
     },
   },
+  // Opened without its link: the way back to the card.
+  { name: "register-no-link", path: "/register", states: ["signed-out"] },
   { name: "register", path: "/register#invite=demo", states: ["signed-out"] },
   // A link that names an account, as a recovery link does: a new passkey for it, and no name.
   { name: "register-account", path: "/register#invite=demo-account", states: ["signed-out"] },
   // An account without an invitation: the address is asked for, and the answer for every address.
   { name: "sign-up", path: "/sign-up", states: ["signed-out"] },
+  // The same while new accounts are closed: said before anything is typed (#785).
+  { name: "sign-up-closed", path: "/sign-up?closed", states: ["signed-out"] },
   {
     name: "sign-up-sent",
     path: "/sign-up",
@@ -117,6 +123,7 @@ export const sessionTitles: Title[] = [
   ["/confirm-email#token=demo", "Confirm your e-mail address · Ink & Wit"],
   ["/recover", "Lost your passkey? · Ink & Wit"],
   ["/sign-up", "Create an account · Ink & Wit"],
+  ["/sign-up?closed", "Create an account · Ink & Wit"],
   [
     `/sign-up?continue=${encodeURIComponent("https://api.screens.test/app-sign-in?challenge=c&state=s")}`,
     "Create an account · Ink & Wit",

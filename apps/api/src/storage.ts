@@ -12,7 +12,8 @@
  *   `keepWithRoom`), and the files of an item deleted for good are taken off (`addStored`). So
  *   the limit holds at once, and deleting makes room at once. The next measurement puts right
  *   whatever those missed: the small files nothing holds room for (a page's saved copy, a
- *   book's pictures), and a file that came or went while the files were being listed.
+ *   book's pictures), and a file that came or went while the files were being listed. It also
+ *   deletes what no item leads to any more (`orphans.ts`, decision 1516).
  * - **Four doors ask**: an upload, a file behind a link (a PDF, an EPUB, a recording), the audio a
  *   transcript is made from, and a capture's picture. Each answers with the same line, `NO_ROOM`,
  *   which names no amount: a member is shown none (decision 840).
@@ -20,6 +21,7 @@
 
 import { FILE_PREFIXES } from "./account-removal";
 import { storageLimitBytes } from "./fair-use";
+import { orphansAmong } from "./orphans";
 import { Told } from "./reasons";
 import { registerOf } from "./store/database";
 import { now } from "./util";
@@ -92,6 +94,18 @@ export async function addStored(
     .run();
 }
 
+/** Deletes one of a member's files for good and takes its size off what the account stores. */
+export async function deleteStored(
+  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  userId: string,
+  key: string,
+): Promise<void> {
+  const size = (await env.SNAPSHOTS.head(key))?.size ?? 0;
+  await env.SNAPSHOTS.delete(key);
+  // The file is gone either way: a count that could not be written waits for the measurement.
+  await addStored(env.DB, userId, -size).catch(() => {});
+}
+
 /**
  * Keeps a file that was fetched for a member, if the account has room. The size the server gave
  * is held before a byte is stored; a server that gave none is held at nothing, which still asks
@@ -132,6 +146,23 @@ export const LISTS_PER_RUN = 100;
 /** Accounts looked at in one run. */
 const ACCOUNTS_PER_RUN = 50;
 
+/** Deletes the files no item leads to. What fails waits for the next day, and is counted until then. */
+async function sweep(
+  env: Parameters<typeof orphansAmong>[0] & Pick<Env, "SNAPSHOTS">,
+  userId: string,
+  objects: R2Object[],
+  at: number,
+): Promise<Set<string>> {
+  try {
+    const orphans = await orphansAmong(env, userId, objects, at);
+    if (orphans.size) await env.SNAPSHOTS.delete([...orphans]);
+    return orphans;
+  } catch (error) {
+    console.error("An account's files without an item could not be looked for", error);
+    return new Set();
+  }
+}
+
 type Due = {
   id: string;
   scan_started_at: number | null;
@@ -153,12 +184,18 @@ type Due = {
  * run that finds the place moved leaves the account to the other.
  */
 export async function measureStorage(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "MEMBER_STORE" | "ENVIRONMENT">,
   at = now(),
   force = false,
   lists = LISTS_PER_RUN,
-): Promise<{ measured: number; unfinished: number; waiting: number; files: number }> {
-  const counts = { measured: 0, unfinished: 0, waiting: 0, files: 0 };
+): Promise<{
+  measured: number;
+  unfinished: number;
+  waiting: number;
+  files: number;
+  orphans: number;
+}> {
+  const counts = { measured: 0, unfinished: 0, waiting: 0, files: 0, orphans: 0 };
   const { results } = await env.DB.prepare(
     `SELECT u.id, s.scan_started_at, s.scan_prefix, s.scan_after, s.scan_bytes, s.scan_files
      FROM users u LEFT JOIN member_storage s ON s.user_id = u.id
@@ -207,8 +244,10 @@ export async function measureStorage(
         ...(after ? { startAfter: after } : {}),
       });
       left--;
-      for (const object of listed.objects) bytes += object.size;
-      files += listed.objects.length;
+      const orphans = await sweep(env, row.id, listed.objects, at);
+      counts.orphans += orphans.size;
+      for (const object of listed.objects) if (!orphans.has(object.key)) bytes += object.size;
+      files += listed.objects.length - orphans.size;
       counts.files += listed.objects.length;
       const last = listed.objects.at(-1);
       if (listed.truncated && last) after = last.key;

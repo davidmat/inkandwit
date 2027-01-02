@@ -5,11 +5,26 @@
  * enrichment and highlights work as for any item. Beside the blocks it returns the page layout:
  * where each run of the text model is drawn on its page.
  */
-import type { Block, PdfLayout, PdfSpan } from "@library/schema";
+import type { Block, PdfLayout, PdfLink, PdfSpan } from "@library/schema";
 import { getDocumentProxy } from "unpdf";
+import { UnreadableFile } from "./file-faults";
+import {
+  authorOf,
+  bodyType,
+  Hyphens,
+  inColumns,
+  type Line,
+  lineSize,
+  lineText,
+  type Page,
+  paragraphs,
+  type Run,
+  titleOf,
+  withoutFurniture,
+} from "./pdf-text";
 
 /** Recorded with the content as the extractor's version; bump when the output changes. */
-export const PDF_EXTRACTOR = { name: "pdf", version: "1" } as const;
+export const PDF_EXTRACTOR = { name: "pdf", version: "2" } as const;
 
 export interface PdfExtraction {
   blocks: Block[];
@@ -21,6 +36,8 @@ export interface PdfExtraction {
   pageCount: number;
   /** Whether a limit (`PDF_LIMITS`) left pages out. */
   truncated: boolean;
+  /** Pages whose words were read, from the first; fewer than `layout.pages` in a very long one. */
+  pagesRead: number;
 }
 
 interface TextItem {
@@ -29,21 +46,7 @@ interface TextItem {
   width: number;
   height: number;
   hasEOL: boolean;
-}
-
-/** A run of text on one line, in page coordinates (top-left origin, PDF points). */
-interface Run {
-  str: string;
-  x: number;
-  top: number;
-  width: number;
-  size: number;
-}
-
-interface Line {
-  runs: Run[];
-  baseline: number;
-  size: number;
+  fontName?: string;
 }
 
 /** Multiplies two PDF transformation matrices (as PDF.js's Util.transform). */
@@ -58,12 +61,6 @@ function multiply(m1: number[], m2: number[]): number[] {
     a1 * e2 + c1 * f2 + e1,
     b1 * e2 + d1 * f2 + f1,
   ];
-}
-
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] as number;
 }
 
 /** Groups a page's text items into lines, in the order PDF.js reads them. */
@@ -82,77 +79,64 @@ function pageLines(items: TextItem[], viewport: number[]): Line[] {
         top: baseline - size,
         width: item.width,
         size,
+        font: item.fontName ?? "",
       };
+      const turned = Math.abs(t[1] ?? 0) > Math.abs(t[0] ?? 0);
       const sameLine =
-        current && !endOfLine && Math.abs(current.baseline - baseline) < 0.5 * current.size;
+        current &&
+        !endOfLine &&
+        current.turned === turned &&
+        Math.abs(current.baseline - baseline) < 0.5 * Math.max(current.size, size);
       if (current && sameLine) {
         current.runs.push(run);
-        current.size = Math.max(current.size, size);
+        // A mark raised at the beginning of a line does not say where the line stands.
+        if (size > current.size) Object.assign(current, { size, baseline });
       } else {
-        current = { runs: [run], baseline, size };
+        current = { runs: [run], baseline, size, turned };
         lines.push(current);
       }
       endOfLine = false;
     }
     if (item.hasEOL) endOfLine = true;
   }
-  return lines.filter((line) => line.runs.some((run) => run.str.trim()));
+  return lines
+    .filter((line) => line.runs.some((run) => run.str.trim()))
+    .map((line) => ({ ...line, size: lineSize(line.runs) }));
 }
 
-/** A line's text, with a space where runs are apart, and where each run starts in it. */
-function lineText(line: Line): { text: string; starts: number[] } {
-  let text = "";
-  const starts: number[] = [];
-  let previous: Run | null = null;
-  for (const run of line.runs) {
-    if (previous) {
-      const gap = run.x - (previous.x + previous.width);
-      if (gap > 0.15 * run.size && !/\s$/.test(text) && !/^\s/.test(run.str)) text += " ";
-    }
-    starts.push(text.length);
-    text += run.str;
-    previous = run;
-  }
-  return { text, starts };
-}
+/** Limits on what one PDF may make the Worker hold (#251, decisions 710 and 1883). */
+export const PDF_LIMITS = {
+  /** Pages kept; the rest of the file is not shown. */
+  pages: 2_000,
+  /** Text runs read, over every page. */
+  runs: 400_000,
+  /** Bytes of text read: what an item holds. Pages after them are kept without their words. */
+  textBytes: 1_700_000,
+  /** Links kept, over every page. */
+  links: 20_000,
+} as const;
 
-interface Paragraph {
-  lines: Line[];
-  size: number;
-}
-
-/** Splits a page's lines into paragraphs at wide gaps and changes of type size. */
-function paragraphs(lines: Line[]): Paragraph[] {
-  const result: Paragraph[] = [];
-  let current: Paragraph | null = null;
-  let previous: Line | null = null;
-  for (const line of lines) {
-    const gap = previous ? line.baseline - previous.baseline : 0;
-    const sizeChanged = previous ? Math.abs(line.size - previous.size) > 0.2 * previous.size : true;
-    const wide = previous ? gap > 1.7 * previous.size || gap < 0 : true;
-    if (!current || sizeChanged || wide) {
-      current = { lines: [], size: line.size };
-      result.push(current);
-    }
-    current.lines.push(line);
-    previous = line;
-  }
-  return result;
-}
+export type PdfLimits = { [K in keyof typeof PDF_LIMITS]: number };
 
 /**
- * Extracts a PDF's text as content blocks and its page layout. A paragraph in larger type than the
- * body text, short and on at most two lines, becomes a heading. Lines are joined with a space, or
- * directly after a hyphen (which is kept, so the text model has exactly the characters drawn).
+ * Extracts a PDF's text as content blocks, and its page layout. `data` is used up: PDF.js takes
+ * the buffer itself, since a copy of a large file would not fit beside it. A file that can never
+ * be read ends in an `UnreadableFile`.
  */
 export async function extractPdf(
   data: Uint8Array,
   limits: PdfLimits = PDF_LIMITS,
 ): Promise<PdfExtraction> {
-  // PDF.js takes ownership of the buffer it is given, so it gets a copy.
-  const pdf = await getDocumentProxy(new Uint8Array(data));
+  let pdf: Pdf;
+  try {
+    pdf = await getDocumentProxy(data);
+  } catch (error) {
+    throw faultOf(error);
+  }
   try {
     return await extractFrom(pdf, limits);
+  } catch (error) {
+    throw faultOf(error);
   } finally {
     // Frees the document and its worker side, whatever happened above.
     await pdf.cleanup().catch(() => {});
@@ -160,116 +144,251 @@ export async function extractPdf(
   }
 }
 
-/** Limits on what one PDF may make the Worker hold (#251, decision 710); past them, the rest is left out. */
-export const PDF_LIMITS = {
-  pages: 2_000,
-  /** Text runs across every page read. */
-  runs: 1_000_000,
-} as const;
+type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 
-export type PdfLimits = { [K in keyof typeof PDF_LIMITS]: number };
+/** PDF.js's own errors about the file, told by name: each of its builds has classes of its own. */
+function faultOf(error: unknown): unknown {
+  const { name, message } = error as Error;
+  if (name === "PasswordException") return new UnreadableFile("password", message);
+  if (/^(?:InvalidPDF|FormatError|MissingPDF|XRef)/.test(name) || /is empty/.test(message))
+    return new UnreadableFile("damaged", message);
+  return error;
+}
 
-async function extractFrom(
-  pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
-  limits: PdfLimits,
-): Promise<PdfExtraction> {
-  const blocks: Block[] = [];
-  const layout: PdfLayout = { pages: [] };
+/** Bytes a string takes in UTF-8, near enough: what a page of it costs the database. */
+const bytesOf = (text: string) => {
+  let bytes = text.length;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 0x7ff) bytes += 2;
+    else if (code > 0x7f) bytes += 1;
+  }
+  return bytes;
+};
+
+async function extractFrom(pdf: Pdf, limits: PdfLimits): Promise<PdfExtraction> {
   let language: string | null = null;
-  const pages: { lines: Line[]; width: number; height: number; drawn: boolean }[] = [];
+  const pages: (Page & { drawn: boolean; links: PdfLink[] })[] = [];
   let runs = 0;
-  let truncated = pdf.numPages > limits.pages;
+  let bytes = 0;
+  let links = 0;
+  let pagesRead = 0;
+  let full = false;
   for (let n = 1; n <= Math.min(pdf.numPages, limits.pages); n++) {
     const page = await pdf.getPage(n);
     try {
       const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      language ??= content.lang || null;
-      const items = content.items.filter((i) => "str" in i) as TextItem[];
-      runs += items.length;
-      if (runs > limits.runs) {
-        truncated = true;
-        break;
-      }
       // A page with no area (a broken MediaBox) keeps its text, but nothing can be placed on it.
       const drawn =
         Number.isFinite(viewport.width) &&
         Number.isFinite(viewport.height) &&
         viewport.width > 0 &&
         viewport.height > 0;
-      pages.push({
-        lines: pageLines(items, viewport.transform),
+      const sheet = {
+        lines: [] as Line[],
         width: drawn ? viewport.width : 1,
         height: drawn ? viewport.height : 1,
         drawn,
-      });
+        links: [] as PdfLink[],
+      };
+      pages.push(sheet);
+      if (full) continue;
+      const content = await page.getTextContent();
+      language ??= content.lang || null;
+      const items = content.items.filter((i) => "str" in i) as TextItem[];
+      runs += items.length;
+      bytes += items.reduce((sum, item) => sum + bytesOf(item.str) + 1, 0);
+      if (runs > limits.runs || bytes > limits.textBytes) {
+        full = true;
+        continue;
+      }
+      pagesRead = n;
+      sheet.lines = pageLines(items, viewport.transform);
+      if (drawn && links < limits.links) {
+        sheet.links = await linksOf(page, viewport);
+        links += sheet.links.length;
+      }
     } finally {
       page.cleanup();
     }
   }
-  const bodySize = median(pages.flatMap((p) => p.lines.map((l) => l.size)));
 
-  let position = 0;
-  for (const page of pages) {
-    const spans: PdfSpan[] = [];
-    for (const paragraph of paragraphs(page.lines)) {
-      let text = "";
-      const runStarts: { run: Run; start: number }[] = [];
-      for (const line of paragraph.lines) {
-        if (text) text += text.endsWith("-") ? "" : " ";
-        const { text: own, starts } = lineText(line);
-        line.runs.forEach((run, i) => {
-          runStarts.push({ run, start: text.length + (starts[i] ?? 0) });
-        });
-        text += own;
-      }
-      const trimmed = text.trimEnd();
-      const lead = trimmed.length - trimmed.trimStart().length;
-      const blockText = trimmed.trimStart();
-      if (!blockText) continue;
-      const heading =
-        paragraph.size >= 1.25 * bodySize && paragraph.lines.length <= 2 && blockText.length < 150;
-      if (blocks.length) position += 1; // "\n" between blocks
-      blocks.push(
-        heading
-          ? { type: "heading", level: 2, content: [{ text: blockText }] }
-          : { type: "paragraph", content: [{ text: blockText }] },
-      );
-      for (const { run, start } of runStarts) {
-        const from = Math.max(0, start - lead);
-        const to = Math.min(blockText.length, start - lead + run.str.length);
-        if (to <= from || !run.str.trim() || !page.drawn) continue;
-        spans.push({
-          o: position + from,
-          l: to - from,
-          x: round(run.x / page.width),
-          y: round(run.top / page.height),
-          w: round(run.width / page.width),
-          h: round(run.size / page.height),
-        });
-      }
-      position += blockText.length;
-    }
-    layout.pages.push({ width: page.width, height: page.height, spans });
-  }
-
+  const body = bodyType(pages);
   const info = (await pdf.getMetadata().catch(() => null))?.info as
     | { Title?: unknown; Author?: unknown }
     | undefined;
-  const firstHeading = blocks.find((b) => b.type === "heading");
-  const title =
-    (typeof info?.Title === "string" && info.Title.trim()) ||
-    (firstHeading?.type === "heading" ? (firstHeading.content[0] as { text: string }).text : null);
-  const author = typeof info?.Author === "string" && info.Author.trim() ? info.Author.trim() : null;
+  const sheets = withoutFurniture(pages, body).map(inColumns);
+  const title = titleOf(info?.Title, sheets[0], body);
+  await markOutline(pdf, sheets);
+
+  const blocks: Block[] = [];
+  const spans: PdfSpan[][] = pages.map(() => []);
+  const hyphens = new Hyphens(sheets);
+  let position = 0;
+  for (const paragraph of paragraphs(sheets, body)) {
+    let text = "";
+    const placed: { run: Run; page: number; start: number; length: number }[] = [];
+    for (const { line, page } of paragraph.lines) {
+      const { text: own, starts } = lineText(line);
+      if (text) {
+        if (hyphens.goes(text, own)) {
+          text = text.slice(0, -1);
+          const last = placed.at(-1);
+          // The hyphen stays on the page and goes from the text.
+          if (last && last.start + last.length > text.length) {
+            const length = text.length - last.start;
+            last.run = { ...last.run, width: (last.run.width * length) / last.length };
+            last.length = length;
+          }
+        } else if (!/[\p{L}\p{N}]-$/u.test(text) && !/\s$/.test(text)) text += " ";
+      }
+      line.runs.forEach((run, i) => {
+        placed.push({
+          run,
+          page,
+          start: text.length + (starts[i] ?? 0),
+          length: run.str.length,
+        });
+      });
+      text += own;
+      // What ends the line is not drawn, and would stand before the next one's space or hyphen.
+      text = text.trimEnd();
+    }
+    const lead = text.length - text.trimStart().length;
+    const blockText = text.trimStart();
+    if (!blockText) continue;
+    if (blocks.length) position += 1; // "\n" between blocks
+    const content = [{ text: blockText }];
+    blocks.push(
+      paragraph.level
+        ? { type: "heading", level: paragraph.level as 1 | 2 | 3 | 4 | 5 | 6, content }
+        : { type: "paragraph", content },
+    );
+    for (const { run, page, start, length } of placed) {
+      const from = Math.max(0, start - lead);
+      const to = Math.min(blockText.length, start - lead + length);
+      const sheet = pages[page];
+      if (to <= from || !run.str.trim() || !sheet?.drawn) continue;
+      spans[page]?.push({
+        o: position + from,
+        l: to - from,
+        x: round(run.x / sheet.width),
+        y: round(run.top / sheet.height),
+        w: round(run.width / sheet.width),
+        h: round(run.size / sheet.height),
+      });
+    }
+    position += blockText.length;
+  }
   return {
     blocks,
-    layout,
-    title: title || null,
-    author,
+    layout: {
+      pages: pages.map(({ width, height, links }, index) => ({
+        width,
+        height,
+        spans: spans[index] ?? [],
+        ...(links.length ? { links } : {}),
+      })),
+    },
+    title,
+    author: authorOf(info?.Author),
     language,
     pageCount: pdf.numPages,
-    truncated,
+    truncated: pdf.numPages > limits.pages,
+    pagesRead,
   };
+}
+
+type PdfPage = Awaited<ReturnType<Pdf["getPage"]>>;
+
+/** The links drawn on a page to addresses on the web, each with where it stands. */
+async function linksOf(
+  page: PdfPage,
+  viewport: ReturnType<PdfPage["getViewport"]>,
+): Promise<PdfLink[]> {
+  const notes = (await page.getAnnotations().catch(() => [])) as {
+    subtype?: string;
+    url?: string;
+    rect?: number[];
+  }[];
+  return notes.flatMap(({ subtype, url, rect }) => {
+    if (subtype !== "Link" || !url || !/^https?:\/\//i.test(url) || url.length > 2_000) return [];
+    if (rect?.length !== 4) return [];
+    // The box's corners in the page's own coordinates, as a run's place is worked out.
+    const at = (x: number, y: number) => multiply(viewport.transform, [1, 0, 0, 1, x, y]).slice(4);
+    const [x1 = 0, y1 = 0] = at(rect[0] ?? 0, rect[1] ?? 0);
+    const [x2 = 0, y2 = 0] = at(rect[2] ?? 0, rect[3] ?? 0);
+    const link = {
+      href: url,
+      x: round(Math.min(x1, x2) / viewport.width),
+      y: round(Math.min(y1, y2) / viewport.height),
+      w: round(Math.abs(x2 - x1) / viewport.width),
+      h: round(Math.abs(y2 - y1) / viewport.height),
+    };
+    return Object.values(link).every((value) => typeof value === "string" || Number.isFinite(value))
+      ? [link]
+      : [];
+  });
+}
+
+/** Entries of an outline that are looked up. */
+const MAX_OUTLINE = 2_000;
+
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * Marks the lines the document's own outline (its bookmarks) names as the headings they are. An
+ * entry leads to a page; the heading is the line there that says the same.
+ */
+async function markOutline(pdf: Pdf, pages: Page[]): Promise<void> {
+  type Entry = { title: string; dest: string | unknown[] | null; items: Entry[] };
+  const outline = (await pdf.getOutline().catch(() => null)) as Entry[] | null;
+  const waiting = (outline ?? []).map((entry) => ({ entry, deep: 0 }));
+  for (let i = 0; i < waiting.length && i < MAX_OUTLINE; i++) {
+    const { entry, deep } = waiting[i] as (typeof waiting)[number];
+    for (const inner of entry.items ?? []) waiting.push({ entry: inner, deep: deep + 1 });
+    const title = letters(entry.title ?? "");
+    if (!title) continue;
+    try {
+      const dest =
+        typeof entry.dest === "string" ? await pdf.getDestination(entry.dest) : entry.dest;
+      const ref = dest?.[0];
+      const index =
+        typeof ref === "number"
+          ? ref
+          : ref
+            ? await pdf.getPageIndex(ref as Parameters<Pdf["getPageIndex"]>[0])
+            : -1;
+      const lines = pages[index]?.lines ?? [];
+      for (const [at, line] of lines.entries()) {
+        const one = letters(lineText(line).text);
+        const two = lines[at + 1];
+        // The line may have the chapter's number in front, or the entry may.
+        const says = (text: string) =>
+          text === title ||
+          (text.endsWith(title) &&
+            /^(?:chapter|section|part|appendix)?[\divxlca-z]{0,5}$/.test(
+              text.slice(0, -title.length),
+            )) ||
+          (title.endsWith(text) &&
+            text.length > 3 &&
+            /^(?:chapter)?[\d]{1,5}$/.test(title.slice(0, -text.length)));
+        const found = says(one)
+          ? [line]
+          : one.length > 3 &&
+              two &&
+              title.startsWith(one) &&
+              says(one + letters(lineText(two).text))
+            ? [line, two]
+            : [];
+        if (!found.length || found.some((it) => it.outlined !== undefined)) continue;
+        for (const it of found) it.outlined = deep;
+        break;
+      }
+    } catch {
+      // An entry that leads nowhere names no heading.
+    }
+  }
 }
 
 function round(value: number): number {

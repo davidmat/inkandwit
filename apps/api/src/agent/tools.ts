@@ -8,6 +8,7 @@
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, int, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { describedText } from "@library/reader/text";
+import { ItemType } from "@library/schema";
 import { modelsFor } from "../ai";
 import { itemEnrichment } from "../enrichment";
 import { Highlights } from "../highlights";
@@ -37,6 +38,41 @@ export interface ToolHost {
   notes: RunNotes;
 }
 
+/** How much of an item's text one read gives, and how much of it before the words asked about. */
+const TEXT_A_READ = 4000;
+const BEFORE = 800;
+const DAY_MS = 24 * 3600_000;
+
+/** A moment as the day a model reads. */
+const dayIn = (at: number): string => new Date(at).toISOString().slice(0, 10);
+
+/** A day's first moment; undefined when none was given, null when it is no day. */
+function dayOf(day: string | undefined): number | null | undefined {
+  if (day === undefined) return undefined;
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
+const datesOf = (item: { createdAt: number; publishedOn: string | null }) => ({
+  savedOn: dayIn(item.createdAt),
+  ...(item.publishedOn ? { publishedOn: item.publishedOn } : {}),
+});
+
+/**
+ * Where a passage is in a text, or null. A search result shows it with its spaces run together
+ * and cut at either end, so the first eight whole words in a row are looked for.
+ */
+export function placeOf(whole: string, passage: string): number | null {
+  const words = passage.match(/[\p{L}\p{N}]+/gu) ?? [];
+  for (const from of [1, 0]) {
+    const some = words.slice(from, from + 8);
+    if (!some.length) continue;
+    const at = whole.search(new RegExp(some.join("[^\\p{L}\\p{N}]+"), "iu"));
+    if (at >= 0) return at;
+  }
+  return null;
+}
+
 export function librarianTools(host: ToolHost): ToolRegistration[] {
   const db = () => host.env().DB;
   const actions = (conversation: unknown) =>
@@ -45,25 +81,55 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
   const SearchArgs = obj({
     query: str({ description: "Words or a question", minLength: 1, maxLength: 300 }),
     limit: opt(int({ minimum: 1, maximum: 20 })),
+    kind: opt(oneOf(["item", "highlight", "note", "page"] as const)),
+    type: opt(oneOf(ItemType.options)),
+    topic: opt(str({ description: "Only items in this Topic, by its name or id" })),
+    collection: opt(str({ description: "Only items in this Collection, by its name or id" })),
+    savedFrom: opt(str({ description: "Only what was saved on this day or later, YYYY-MM-DD" })),
+    savedUntil: opt(str({ description: "Only what was saved on this day or before, YYYY-MM-DD" })),
   });
   const searchLibrary: ToolRegistration<typeof SearchArgs> = {
     name: "search_library",
     description:
-      "Search the owner's library (items, highlights, notes, transcripts, Encyclopedia pages) by keyword and meaning.",
+      "Search the owner's library (items, highlights, notes, transcripts, Encyclopedia pages) by keyword and meaning. Each result says when its item was saved and published and on which shelf it is. The snippet is the passage that matched: give its words to read_item as `near` to read on from there. Any filter but kind leaves Encyclopedia pages out.",
     parameters: SearchArgs,
     replay: "safe",
-    async execute({ query, limit }) {
+    async execute({ query, limit, kind, type, topic, collection, savedFrom, savedUntil }) {
       const env = host.env();
+      const from = dayOf(savedFrom);
+      const until = dayOf(savedUntil);
+      if (from === null || until === null) return text("Not done: give a day as YYYY-MM-DD.", true);
+      const group = async (table: "topics" | "collections", named: string | undefined) =>
+        named === undefined
+          ? undefined
+          : await env.DB.prepare(
+              `SELECT id FROM ${table} WHERE user_id = ?1 AND deleted_at IS NULL AND (id = ?2 OR name = ?2 COLLATE NOCASE) LIMIT 1`,
+            )
+              .bind(host.userId(), named.trim())
+              .first<string>("id");
+      const [topicId, collectionId] = [
+        await group("topics", topic),
+        await group("collections", collection),
+      ];
+      if (topicId === null) return text("Not done: no such Topic (list_topics has them).", true);
+      if (collectionId === null) return text("Not done: no such Collection.", true);
       const response = await search(
         env.DB,
         env.VECTORS,
         await modelsFor(env, host.userId()),
         host.userId(),
         query,
-        {},
+        {
+          kind,
+          type,
+          topic: topicId,
+          collection: collectionId,
+          savedFrom: from,
+          savedBefore: until === undefined ? undefined : until + DAY_MS,
+        },
         limit ?? 8,
       );
-      const withheld = await doNotProcess(
+      const facts = await factsOf(
         env.DB,
         host.userId(),
         response.results.map((r) => r.itemId).filter((id): id is string => !!id),
@@ -78,21 +144,36 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
             id: r.id,
             itemId: r.itemId,
             title: r.title,
+            ...(r.itemId ? facts.get(r.itemId)?.dates : {}),
             // An item marked "do not process" sends none of its content to a model (decision 285).
-            snippet: r.itemId && withheld.has(r.itemId) ? null : r.snippet,
+            snippet: r.itemId && facts.get(r.itemId)?.withheld ? null : r.snippet,
           })),
       );
     },
   };
 
-  const ItemArgs = obj({ itemId: str() });
+  const ItemArgs = obj({
+    itemId: str(),
+    from: opt(
+      int({
+        minimum: 0,
+        description: "Where in the text to start, in characters: `textTo` of the part before",
+      }),
+    ),
+    near: opt(
+      str({
+        maxLength: 1000,
+        description: "Words of the text, as a search result's snippet has them, to read around",
+      }),
+    ),
+  });
   const readItem: ToolRegistration<typeof ItemArgs> = {
     name: "read_item",
     description:
-      "Read an item: its details, summary, key points, tags, Topics, the start of its text, and its highlights with notes.",
+      "Read an item: its details, summary, key points, tags, Topics, its highlights with notes, and a part of its text: the start, or from `from`, or around the words in `near`. `textLength` is how long the whole text is, and `more` whether any follows the part: ask again with `from` for it before you say that an item does not mention something.",
     parameters: ItemArgs,
     replay: "safe",
-    async execute({ itemId }) {
+    async execute({ itemId, from, near }) {
       const library = new Library(db(), host.userId());
       const item = await library.getItem(itemId);
       if (!item) return text("No such item.", true);
@@ -106,6 +187,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
           author: item.author,
           shelf: item.shelf,
           progress: item.progress,
+          ...datesOf(item),
           doNotProcess: true,
           note: "The owner marked this item “do not process”: its text, highlights and notes are not shown to you.",
         });
@@ -115,6 +197,10 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
         new Highlights(db(), host.userId()).list(itemId),
       ]);
       const notes = await new Highlights(db(), host.userId()).notes(itemId);
+      const whole = content ? describedText(content.blocks) : null;
+      const found = near && whole ? placeOf(whole, near) : null;
+      const start = Math.min(from ?? Math.max(0, (found ?? 0) - BEFORE), whole?.length ?? 0);
+      const end = Math.min(start + TEXT_A_READ, whole?.length ?? 0);
       return text({
         id: item.id,
         type: item.type,
@@ -123,11 +209,18 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
         author: item.author,
         shelf: item.shelf,
         progress: item.progress,
+        ...datesOf(item),
         summary: enrichment.summary,
         keyPoints: enrichment.keyPoints,
         tags: enrichment.tags.map((t) => t.name),
         topics: enrichment.topics.map((t) => ({ id: t.id, name: t.name })),
-        text: content ? describedText(content.blocks).slice(0, 4000) : null,
+        text: whole?.slice(start, end) ?? null,
+        ...(whole === null
+          ? {}
+          : { textFrom: start, textTo: end, textLength: whole.length, more: end < whole.length }),
+        ...(near && whole && found === null
+          ? { note: "Those words are not in the text as written, so this is its start." }
+          : {}),
         highlights: highlights.map((h) => ({
           id: h.id,
           quote: h.quote,
@@ -148,15 +241,19 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
     async execute() {
       const { results } = await db()
         .prepare(
-          `SELECT id, title, url, type, progress, reading_fraction, triage_score, touched_at FROM items
+          `SELECT id, title, url, type, progress, reading_fraction, triage_score, created_at, touched_at FROM items
            WHERE user_id = ? AND shelf = 'reading' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200`,
         )
         .bind(host.userId())
-        .all();
+        .all<{ created_at: number; touched_at: number } & Record<string, unknown>>();
       const next = await upNext(db(), host.userId());
       return text({
         upNext: next.map((e) => ({ id: e.item.id, title: e.item.title, reason: e.reason })),
-        reading: results,
+        reading: results.map(({ created_at, touched_at, ...item }) => ({
+          ...item,
+          savedOn: dayIn(created_at),
+          lastTouchedOn: dayIn(touched_at),
+        })),
       });
     },
   };
@@ -408,6 +505,40 @@ export async function duplicateGroups(
     if (out.length >= 20) break;
   }
   return out;
+}
+
+/** What a search says of the items it found: when and where each is kept, and which are withheld. */
+async function factsOf(
+  db: D1Database,
+  userId: string,
+  itemIds: string[],
+): Promise<Map<string, { withheld: boolean; dates: Record<string, string> }>> {
+  if (!itemIds.length) return new Map();
+  const { results } = await db
+    .prepare(
+      // From the ids to the items, in that order, as `doNotProcess` asks (issue #505).
+      "SELECT i.id, i.shelf, i.created_at, i.published_on, i.do_not_process FROM json_each(?2) j CROSS JOIN items i ON i.id = j.value WHERE i.user_id = ?1",
+    )
+    .bind(userId, JSON.stringify([...new Set(itemIds)]))
+    .all<{
+      id: string;
+      shelf: string;
+      created_at: number;
+      published_on: string | null;
+      do_not_process: number;
+    }>();
+  return new Map(
+    results.map((item) => [
+      item.id,
+      {
+        withheld: item.do_not_process === 1,
+        dates: {
+          shelf: item.shelf,
+          ...datesOf({ createdAt: item.created_at, publishedOn: item.published_on }),
+        },
+      },
+    ]),
+  );
 }
 
 /** Which of these items the owner marked "do not process". */

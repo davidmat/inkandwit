@@ -138,7 +138,11 @@ describe("the pipeline's stages (#260)", () => {
     await runStage(testEnv, { stage: "extract", userId: id, itemId }, noFetch);
     expect(queued).toContainEqual({ stage: "enrich", userId: id, itemId });
     // A video's transcript is queued the same way.
-    await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(itemId).run();
+    await env.DB.prepare(
+      "UPDATE items SET type = 'video', url = 'https://www.youtube.com/watch?v=lostHandoff' WHERE id = ?",
+    )
+      .bind(itemId)
+      .run();
     await env.DB.prepare("DELETE FROM jobs WHERE item_id = ? AND stage = 'transcribe'")
       .bind(itemId)
       .run();

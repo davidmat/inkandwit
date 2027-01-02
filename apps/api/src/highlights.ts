@@ -18,7 +18,7 @@ import type {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { pendingStatements } from "./encyclopedia/pending";
-import { indexStatements, unindexStatement } from "./search";
+import { indexStatements, unindexStatements } from "./search";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -414,7 +414,7 @@ export class Highlights {
         )
         .bind(at, at, this.userId, id),
       changeRow(this.db, this.userId, "highlight", id, {}, "delete"),
-      unindexStatement(this.db, this.userId, "highlight", id),
+      ...unindexStatements(this.db, this.userId, "highlight", id),
       ...(note ? this.noteDelete(note.id, at) : []),
       // Its links go with it (#261).
       ...links.map((link) => changeRow(this.db, this.userId, "link", link.id, {}, "delete")),
@@ -650,7 +650,7 @@ export class Highlights {
         .prepare("UPDATE notes SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, at, this.userId, id),
       changeRow(this.db, this.userId, "note", id, {}, "delete"),
-      unindexStatement(this.db, this.userId, "note", id),
+      ...unindexStatements(this.db, this.userId, "note", id),
     ];
   }
 

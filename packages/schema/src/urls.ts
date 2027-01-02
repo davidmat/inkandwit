@@ -218,7 +218,7 @@ export function itemTypeForUrl(input: string): ItemType {
 }
 
 /** Query parameters that only track where a visitor came from. */
-const TRACKING =
+export const TRACKING =
   /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|srsltid|gad_source|gad_campaignid|gbraid|wbraid|_hsenc|_hsmi|mkt_tok|yclid|twclid|ttclid|_ga|_gl|oly_enc_id|oly_anon_id|vero_id|vero_conv)$/i;
 
 /** Sites whose `si` says who shared the link; elsewhere it may be a part of the address. */
@@ -317,6 +317,7 @@ export function pageSites(input: string): string[] {
   } catch {
     return [];
   }
+  if (!isWeb(url)) return [];
   if (youtubeVideoId(url)) return ["youtu.be", ...YOUTUBE_HOSTS];
   if (xPost(url)) return [...X_HOSTS, ...X_MIRRORS];
   const name = siteName(url);

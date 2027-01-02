@@ -1,6 +1,5 @@
 /** The extract stage: an item's text is read out of its snapshot. */
 import { type Models, REPAIR_MAX_TOKENS, REPAIR_PROMPT } from "@library/ai";
-import { findMedia } from "@library/extractor/documents";
 import {
   blockedText,
   botWall,
@@ -10,16 +9,18 @@ import {
   type Repair,
 } from "@library/extractor/server";
 import { contentText } from "@library/reader/text";
-import { inlineText } from "@library/schema";
+import { type Block, inlineText } from "@library/schema";
 import { effectiveConfig } from "../ai";
 import { queueDescriptions } from "../body-pictures";
 import { saveThreadArticles } from "../captures";
 import { extractFile, titleFromName } from "../documents";
 import type { Library } from "../library";
 import { blockedMessage } from "../page-fetch";
+import { canBeHeard, pageMedia } from "../page-media";
 import { textBlocks } from "../periodicals";
 import { Missing, StageSkipped } from "../reasons";
 import { dropFetched, workedOnce } from "../shared-work";
+import { isBinary } from "../what-came";
 import { enrichWhenHeard, queueBodyWork, sendTranscribe } from "./send";
 import type { Claim, Item, StageDeps } from "./types";
 
@@ -61,7 +62,7 @@ export async function extractStage(
     const { enrich } = await library.recordContent(
       item.id,
       textContent(
-        await object.text(),
+        textOf(new Uint8Array(await object.arrayBuffer())),
         snapshot.contentType === "text/markdown",
         titleFromName(name ?? new URL(item.url).pathname, !name),
       ),
@@ -108,7 +109,8 @@ export async function extractStage(
   const blocked = blockedText(contentText(result.blocks));
   if (blocked) throw await refused(blocked);
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
-  const type = result.type ?? (item.type === "article" ? findMedia(html, address).kind : null);
+  const media = await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot, { html, address });
+  const type = result.type ?? (item.type === "article" ? (media?.kind ?? null) : null);
   const { enrich } = await library.recordContent(item.id, {
     blocks: result.blocks,
     extractor: result.extractor,
@@ -123,8 +125,11 @@ export async function extractStage(
   // Video and audio are enriched once their transcript is in the content.
   const final = type ?? item.type;
   // A thread's linked articles become items of their own (decision 14).
-  if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
-  if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
+  if (final === "tweet")
+    await saveThreadArticles(env, library, item.id, result.blocks, result.links, deps.followLink);
+  // One that plays nothing the app can hear has no transcript to wait for (decision 1894).
+  if ((final === "video" || final === "audio") && canBeHeard(item, snapshot, media, result.blocks))
+    await sendTranscribe(env, library, item.id);
   await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);
 }
@@ -139,9 +144,19 @@ async function afterExtract(env: Env, library: Library, itemId: string): Promise
   const item = await library.getItem(itemId);
   if (!item) return;
   if (item.type === "video" || item.type === "audio") {
-    if ((await library.jobStatus(itemId, "transcribe")) === null)
+    const snapshot = await library.getSnapshot(itemId);
+    const heard =
+      snapshot &&
+      canBeHeard(
+        item,
+        snapshot,
+        await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot),
+        (await library.getContent(itemId))?.blocks,
+      );
+    if (heard && (await library.jobStatus(itemId, "transcribe")) === null)
       await sendTranscribe(env, library, itemId);
     await queueBodyWork(env, library, itemId);
+    if (!heard) await enrichWhenHeard(env, library, itemId);
     return;
   }
   await queueBodyWork(env, library, itemId);
@@ -170,10 +185,38 @@ export function meteredRepair(models: Models): Repair {
 /** Most characters of a text file that become an item's text. */
 const MAX_TEXT = 1_000_000;
 
+/**
+ * A text file's words: as its mark says, else UTF-8, else the Western encoding of older files. A
+ * file named as a text that is none fails with a sentence.
+ */
+export function textOf(bytes: Uint8Array): string {
+  if (isBinary(bytes.subarray(0, 1024)))
+    throw new StageSkipped("This file is not a text, whatever its name says.");
+  const [a, b] = bytes;
+  if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (a === 0xfe && b === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+/** A paragraph whose lines are laid out in columns (a table, a drawing) keeps its spaces. */
+export function asLaidOut(block: Block): Block {
+  if (block.type !== "paragraph") return block;
+  const text = inlineText(block.content);
+  const lines = text.split("\n");
+  const columns = lines.filter((line) => /\S(?: {3,}|\t+)\S|[|+]-{2,}|-{2,}[|+]/.test(line)).length;
+  return lines.length > 1 && columns >= 2 && columns >= lines.length / 2
+    ? { type: "code", language: null, text }
+    : block;
+}
+
 /** What a text or Markdown file holds, as an item's content. No model reads it. */
 function textContent(text: string, markdown: boolean, name: string) {
   const kept = text.slice(0, MAX_TEXT).replace(/\r\n?/g, "\n");
-  const blocks = markdown ? markdownToBlocks(kept) : textBlocks(kept);
+  const blocks = markdown ? markdownToBlocks(kept) : textBlocks(kept).map(asLaidOut);
   const [first] = blocks;
   const heading = markdown && first?.type === "heading" ? inlineText(first.content).trim() : "";
   return {

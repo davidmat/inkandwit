@@ -12,7 +12,7 @@ import {
   timeAt,
 } from "@library/reader/text";
 import type { Highlight, Item, Note, Position } from "@library/schema";
-import { pageLayout } from "./documents";
+import { forgetFetchedFile, pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
 import { incomingKey, type PipelineMessage } from "./pipeline";
@@ -61,6 +61,7 @@ export async function retryIfFailed(
   if (kept.item.status !== "failed") return;
   if (!(await library.restartCapture(kept.item.id))) return;
   try {
+    await forgetFetchedFile(env, library.userId, kept.item);
     await env.INGEST.send({
       stage: "snapshot",
       userId: library.userId,

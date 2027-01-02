@@ -37,6 +37,14 @@ it("hands over the page as it is shown", async () => {
   expect(shared.html).toContain("drawn by a script");
 });
 
+it("leaves out the site's own scripts and what stands in a form (#783)", async () => {
+  const shared = await share(
+    `<title>A page</title><p>Shown</p><form><input type="hidden" value="secret1"><input type="password" value="secret2"><textarea>secret3</textarea></form><script>var account = "secret4"</script>`,
+  );
+  expect(shared.html).toContain("Shown");
+  expect(shared.html).not.toContain("secret");
+});
+
 it("hands over the address alone of a page too large for a share sheet", async () => {
   const shared = await share(`<title>Long</title><p>${"word ".repeat(1_100_000)}</p>`);
   expect(shared.url).toBe("https://app.test/article?a=1");

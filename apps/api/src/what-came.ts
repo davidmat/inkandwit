@@ -82,7 +82,7 @@ const mediaTypeOf = (response: Response) =>
   (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 
 /** Types a server gives a file it knows nothing of, or wants downloaded. */
-const SAYS_NOTHING =
+export const SAYS_NOTHING =
   /^$|octet-stream|^(application|binary)\/(x-)?(force-)?(download|binary|unknown|file)$/;
 /** A PDF's mark, with no more in front of it than a byte order mark and white space. */
 const PDF = /^(?:\u00ef\u00bb\u00bf)?\s*%PDF-/;
@@ -139,7 +139,7 @@ const unread = (what: string): Came => ({
 });
 
 /** Bytes no text has: a null (but for UTF-16's, which a mark at its start tells), or many controls. */
-function isBinary(head: Uint8Array): boolean {
+export function isBinary(head: Uint8Array): boolean {
   if ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff))
     return false;
   let controls = 0;

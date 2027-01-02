@@ -138,11 +138,11 @@ final class AddModel {
                 words.append("Subscribed to \(subscribed.map { "“\($0)”" }.joined(separator: ", ")).")
             }
             if waiting + waitingFiles == 1 {
-                words.append("Kept on this iPhone. It is saved when you are online.")
+                words.append("Kept on this \(ThisDevice.name). It is saved when you are online.")
             } else if waiting + waitingFiles > 1 {
                 let what = waitingFiles == 0 ? "links" : waiting == 0 ? "files" : "things"
                 words.append(
-                    "\(waiting + waitingFiles) \(what) are kept on this iPhone. They are saved when you are online.")
+                    "\(waiting + waitingFiles) \(what) are kept on this \(ThisDevice.name). They are saved when you are online.")
             }
             return words.joined(separator: " ")
         }

@@ -7,6 +7,7 @@
  */
 
 import {
+  ACCOUNT_NAME_MAX,
   InviteLinkRequest,
   PASSKEYS_BY_LINK,
   PASSKEYS_MAX,
@@ -30,6 +31,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { noteSeen } from "./agent/idle";
+import { endWhatWasOpened } from "./assistant-connections";
+import { extensionMay, NOT_FOR_EXTENSION } from "./extension-routes";
 import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
@@ -56,7 +59,7 @@ export function relyingParty(env: Pick<Env, "WEB_ORIGIN">) {
 }
 
 // A link that names an account needs no name: the account keeps its own (decisions 578, 813).
-const Name = z.string().trim().min(1).max(100);
+const Name = z.string().trim().min(1).max(ACCOUNT_NAME_MAX);
 const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: Name.optional() });
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;
@@ -446,7 +449,19 @@ auth.post("/register/verify", async (c) => {
          AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)`,
     ).bind(challenge.user_id, credential.id);
     try {
-      [added] = await c.env.DB.batch(existing.recovery === 1 ? [add, signOut] : [add]);
+      [added] = await c.env.DB.batch(
+        existing.recovery === 1
+          ? [
+              add,
+              signOut,
+              // And what those devices opened elsewhere, its assistants among them (decision 1493).
+              ...endWhatWasOpened(c.env.DB, challenge.user_id, at, {
+                sql: "EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)",
+                binds: [credential.id],
+              }),
+            ]
+          : [add],
+      );
     } catch (error) {
       await release();
       if (!registeredAlready(error)) throw error;
@@ -575,7 +590,7 @@ auth.post("/sign-in/verify", async (c) => {
   if (stored.paused_at !== null) {
     const kept = c.req.query("keep") === "account" && (await stay(c.env.DB, stored.user_id));
     if (!kept) {
-      const closed = await closedAccount(c.env.DB, stored.user_id);
+      const closed = await closedAccount(c.env, stored.user_id);
       return c.json({ error: closed.message }, closed.status);
     }
   }
@@ -711,6 +726,9 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     ? await sessionUser(c.env.DB, token, sessionClient(token))
     : await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ error: "sign in first" }, 401);
+  // Not 401: the extension would take that for the end of its session, and forget it.
+  if (token && sessionClient(token) === "extension" && !extensionMay(c.req.method, c.req.path))
+    return c.json({ error: NOT_FOR_EXTENSION }, 403);
   // The outbox names the account a change was made in (decision 526): a session that now belongs
   // to someone else is treated as no session, so the change waits for its own user.
   const expected = c.req.header(EXPECTED_USER);

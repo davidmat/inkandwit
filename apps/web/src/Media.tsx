@@ -1,6 +1,15 @@
-import { FRAME_REFERRER, formatTime, type LongRecording } from "@library/reader";
+import {
+  FRAME_REFERRER,
+  formatTime,
+  frameSays,
+  hearPlayer,
+  type LongRecording,
+  playFrameFrom,
+  safeMediaSrc,
+  vimeoFrame,
+} from "@library/reader";
 import type { Item, ItemMedia, MediaPlayer } from "@library/schema";
-import { youtubeVideoId } from "@library/schema/urls";
+import { platformVideo, platformVideoPage } from "@library/schema/urls";
 import {
   forwardRef,
   useCallback,
@@ -56,6 +65,51 @@ export function YouTubePlayer({
         allowFullScreen
       />
     </div>
+  );
+}
+
+/** Vimeo's embedded player, from the second the page was opened at (decision 1894). */
+function VimeoPlayer({
+  src,
+  frameRef,
+  startAt,
+}: {
+  src: string;
+  frameRef: React.RefObject<HTMLIFrameElement | null>;
+  startAt: number | null;
+}) {
+  const video = platformVideo(src);
+  if (!video) return null;
+  return (
+    <div className="video-frame">
+      <iframe
+        ref={frameRef}
+        title="Video player"
+        src={vimeoFrame(video, startAt ?? 0)}
+        allow="autoplay; encrypted-media; picture-in-picture"
+        referrerPolicy={FRAME_REFERRER}
+        allowFullScreen
+      />
+    </div>
+  );
+}
+
+/** What stands where nothing plays: a sentence, and the way to the page the item was saved from. */
+function NotPlayed({ item }: { item: Item }) {
+  const page = safeMediaSrc(item.url);
+  return (
+    <p className="media-not-played" role="status">
+      {`This ${item.type === "audio" ? "recording" : "video"} cannot be played here.`}
+      {page ? (
+        <>
+          {" "}
+          <a href={page} target="_blank" rel="noopener noreferrer">
+            {`Open it at ${new URL(page).hostname.replace(/^www\./, "")}`}
+          </a>
+          .
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -223,10 +277,16 @@ function MovesOf({
 function FilePlayer({
   player,
   mediaRef,
+  onFailed,
 }: {
   player: Extract<MediaPlayer, { kind: "audio" | "video" }>;
   mediaRef: React.RefObject<HTMLMediaElement | null>;
+  /** The file did not load at all. One that breaks off while it plays keeps its player. */
+  onFailed: () => void;
 }) {
+  const failed = (event: React.SyntheticEvent<HTMLMediaElement>) => {
+    if (event.currentTarget.readyState === 0) onFailed();
+  };
   // The API's copy needs the session cookie, which media elements send only when asked to.
   const credentials = isOwnCopy(player.src) ? "use-credentials" : undefined;
   return player.kind === "audio" ? (
@@ -237,6 +297,7 @@ function FilePlayer({
       preload="metadata"
       crossOrigin={credentials}
       src={player.src}
+      onError={failed}
       style={{ width: "100%" }}
       aria-label="Audio player"
     />
@@ -248,6 +309,7 @@ function FilePlayer({
       preload="metadata"
       crossOrigin={credentials}
       src={player.src}
+      onError={failed}
       style={{ width: "100%" }}
       aria-label="Video player"
     />
@@ -264,8 +326,8 @@ export const MediaPanel = forwardRef<
     api: Api;
     item: Item;
     onTranscript?: () => void;
-    /** Where playback is, in seconds, and how long the media is: the item's progress. */
-    onPosition?: (seconds: number, duration: number) => void;
+    /** Where playback is, in seconds, how long the media is, and whether it stopped there. */
+    onPosition?: (seconds: number, duration: number, stopped?: boolean) => void;
     /** Opens the player at this second (a video moment's link, `?t=`). */
     startAt?: number | null;
     /** Captures the moment on screen (videos only; decision 217). */
@@ -279,8 +341,8 @@ export const MediaPanel = forwardRef<
   const [error, setError] = useState<string | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const mediaRef = useRef<HTMLMediaElement | null>(null);
-  /** The last position YouTube's player reported. */
-  const youtubePosition = useRef(startAt ?? 0);
+  /** The last position a platform's player reported. */
+  const framePosition = useRef(startAt ?? 0);
   /** Whether YouTube's player has answered, and a seek asked for before it had. */
   const [capturing, setCapturing] = useState(false);
   const youtubeReady = useRef(false);
@@ -315,23 +377,27 @@ export const MediaPanel = forwardRef<
     return () => clearInterval(timer);
   }, [pending, load]);
 
-  // A YouTube video's player is known from the item's address, so it is drawn at once instead of
+  // A YouTube or Vimeo video's player is known from the item's address, so it is drawn at once instead of
   // after the media request: nothing below it moves, and a time can be played straight away.
   const fromAddress = useMemo<MediaPlayer | null>(() => {
     if (item.type !== "video") return null;
-    try {
-      const videoId = youtubeVideoId(new URL(item.url));
-      return videoId ? { kind: "youtube", videoId } : null;
-    } catch {
-      return null;
-    }
+    const video = platformVideo(item.url);
+    if (!video) return null;
+    return video.platform === "youtube"
+      ? { kind: "youtube", videoId: video.id }
+      : { kind: "vimeo", src: platformVideoPage(video) };
   }, [item.type, item.url]);
   const loadedPlayer = media?.player ?? null;
-  const player = useMemo(
-    () => (loadedPlayer?.kind === "youtube" || !loadedPlayer ? fromAddress : null) ?? loadedPlayer,
-    [fromAddress, loadedPlayer],
-  );
+  /** The address of a file that did not load: nothing of its player is drawn any more. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const player = useMemo(() => {
+    const framed = !loadedPlayer || loadedPlayer.kind === fromAddress?.kind;
+    const chosen = (framed ? fromAddress : null) ?? loadedPlayer;
+    return chosen && "src" in chosen && chosen.src === failed ? null : chosen;
+  }, [fromAddress, loadedPlayer, failed]);
   const youtubeId = player?.kind === "youtube" ? player.videoId : null;
+  const vimeoSrc = player?.kind === "vimeo" ? player.src : null;
+  const inFrame = youtubeId !== null || vimeoSrc !== null;
 
   const command = useCallback((func: string, args: unknown[]) => {
     frameRef.current?.contentWindow?.postMessage(
@@ -349,17 +415,18 @@ export const MediaPanel = forwardRef<
 
   // Report the playback position of a file from its media element.
   useEffect(() => {
-    if (!onPosition || !player || player.kind === "youtube") return;
+    if (!onPosition || !player || inFrame) return;
     const element = mediaRef.current;
     if (!element) return;
     const report = () => onPosition(element.currentTime, element.duration);
+    const stopped = () => onPosition(element.currentTime, element.duration, true);
     element.addEventListener("timeupdate", report);
-    element.addEventListener("pause", report);
+    element.addEventListener("pause", stopped);
     return () => {
       element.removeEventListener("timeupdate", report);
-      element.removeEventListener("pause", report);
+      element.removeEventListener("pause", stopped);
     };
-  }, [onPosition, player]);
+  }, [onPosition, player, inFrame]);
 
   // YouTube's player posts its state once it is told someone is listening. It takes a moment to
   // start, so it is told again until it answers; a seek asked for before then is kept and played
@@ -401,9 +468,12 @@ export const MediaPanel = forwardRef<
       if (message.event !== "infoDelivery" || !message.info) return;
       if (typeof message.info.duration === "number") duration = message.info.duration;
       if (typeof message.info.currentTime === "number") {
-        youtubePosition.current = message.info.currentTime;
+        framePosition.current = message.info.currentTime;
         reportPosition.current?.(message.info.currentTime, duration);
       }
+      // Paused, or played to its end.
+      if (message.info.playerState === 2 || message.info.playerState === 0)
+        reportPosition.current?.(framePosition.current, duration, true);
     };
     window.addEventListener("message", onMessage);
     listen();
@@ -413,10 +483,42 @@ export const MediaPanel = forwardRef<
     };
   }, [youtubeId, playFrom]);
 
+  // Vimeo's player says where it is in the same way, in words of its own (`frameSays`).
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!vimeoSrc || !frame) return;
+    const stop = hearPlayer(frame);
+    let duration = 0;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.contentWindow) return;
+      if (pendingSeek.current !== null) {
+        playFrameFrom(frame, pendingSeek.current);
+        pendingSeek.current = null;
+      }
+      const says = frameSays(event.data);
+      if (!says) return;
+      duration = says.duration ?? duration;
+      if (says.at !== null) framePosition.current = says.at;
+      if (says.at !== null || says.stopped)
+        reportPosition.current?.(framePosition.current, duration, says.stopped);
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      stop();
+      window.removeEventListener("message", onMessage);
+    };
+  }, [vimeoSrc]);
+
   const seek = useCallback(
     (seconds: number) => {
-      if (player?.kind === "youtube") {
-        youtubePosition.current = seconds;
+      const frame = frameRef.current;
+      if (player?.kind === "vimeo" && frame) {
+        framePosition.current = seconds;
+        if (frame.dataset.heard !== undefined) playFrameFrom(frame, seconds);
+        else pendingSeek.current = seconds;
+        frame.scrollIntoView?.({ block: "nearest" });
+      } else if (player?.kind === "youtube") {
+        framePosition.current = seconds;
         if (youtubeReady.current) playFrom(seconds);
         else pendingSeek.current = seconds;
         frameRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -429,21 +531,21 @@ export const MediaPanel = forwardRef<
     [player, playFrom],
   );
   // A file opened at a time starts there once its metadata is in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another player is another element
   useEffect(() => {
     const element = mediaRef.current;
-    if (!element || startAt === null || player?.kind === "youtube") return;
+    if (!element || startAt === null || inFrame) return;
     const start = () => {
       element.currentTime = startAt;
     };
     if (element.readyState >= 1) start();
     else element.addEventListener("loadedmetadata", start, { once: true });
     return () => element.removeEventListener("loadedmetadata", start);
-  }, [player, startAt]);
+  }, [player, startAt, inFrame]);
 
   const position = useCallback(
-    () =>
-      player?.kind === "youtube" ? youtubePosition.current : (mediaRef.current?.currentTime ?? 0),
-    [player],
+    () => (inFrame ? framePosition.current : (mediaRef.current?.currentTime ?? 0)),
+    [inFrame],
   );
   const fileFrame = useCallback(async () => {
     const video = mediaRef.current;
@@ -480,6 +582,11 @@ export const MediaPanel = forwardRef<
   if (!media && !player) return error ? <p role="alert">{error}</p> : null;
   const transcript = media?.transcript ?? null;
   const visual = media?.visual ?? null;
+  // Where none can be made, none is offered, and a try of before says nothing (decision 1894).
+  const offered =
+    transcript !== null &&
+    (transcript.possible !== false || ["done", "pending"].includes(transcript.status));
+  const nothingPlays = !player && media !== null && item.status === "ready";
   // The player, with the button that captures what it shows, stays in reach while the transcript
   // scrolls; what is read about the video (how its transcript was made, what it shows) follows it
   // in the page and scrolls with the text (decision 836).
@@ -489,9 +596,16 @@ export const MediaPanel = forwardRef<
         <div className="reader-media">
           {player.kind === "youtube" ? (
             <YouTubePlayer videoId={player.videoId} frameRef={frameRef} startAt={startAt} />
+          ) : player.kind === "vimeo" ? (
+            <VimeoPlayer src={player.src} frameRef={frameRef} startAt={startAt} />
           ) : (
             <>
-              <FilePlayer player={player} mediaRef={mediaRef} />
+              <FilePlayer
+                key={player.src}
+                player={player}
+                mediaRef={mediaRef}
+                onFailed={() => setFailed(player.src)}
+              />
               <PlayerControls
                 mediaRef={mediaRef}
                 about={{ title: item.title ?? item.url, artist: item.author ?? item.site ?? "" }}
@@ -517,14 +631,15 @@ export const MediaPanel = forwardRef<
         </div>
       ) : null}
       <section aria-label="Media" className="media-notes">
-        {transcript ? (
+        {nothingPlays ? <NotPlayed item={item} /> : null}
+        {transcript && offered ? (
           <p data-testid="transcript-status">
             {transcript.status === "done"
               ? transcript.source === "page"
                 ? "The transcript is the page's own text, below."
                 : transcript.partial
                   ? `Part of this transcript could not be read: the model's answer broke off, and lines may be missing.${transcript.error ? ` Making it again failed: ${transcript.error.replace(/\.$/, "")}.` : ""}`
-                  : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
+                  : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Press a passage to play from there.`
               : transcript.status === "pending"
                 ? "Making the transcript…"
                 : transcript.status === "failed"

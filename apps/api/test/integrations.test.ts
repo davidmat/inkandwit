@@ -851,7 +851,9 @@ describe("web search behind the gateway", () => {
 });
 
 describe("transcripts behind the gateway", () => {
-  const audio = new TextEncoder().encode("A sentence spoken while transcripts are off. ");
+  const audio = new TextEncoder().encode(
+    "A sentence spoken while transcripts are off. It waits with the rest of the recording until somebody turns them on again, and then all of it is written down.",
+  );
   const files = (url: string): StageDeps => ({
     ...noFetch,
     fetchFile: async (asked) => {
@@ -992,6 +994,7 @@ describe("transcripts behind the gateway", () => {
     const page = {
       get: vi.fn(async (key: string) => (key === "page" ? { text: async () => html } : null)),
       head: vi.fn(async () => null),
+      put: vi.fn(async () => null),
     };
     const fetchFile = vi.fn(async () => new Response(audio));
     const item = { id: "an-item", url: "https://pod.example/shows/an-episode" } as Item;

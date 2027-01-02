@@ -113,6 +113,13 @@ function startAtPlace(media: HTMLMediaElement): void {
  */
 export const FRAME_REFERRER = "strict-origin-when-cross-origin";
 
+/** The address of Vimeo's player for a video, from a second in it. */
+export function vimeoFrame(video: PlatformVideo, from: number, autoplay = false): string {
+  const asked = [autoplay ? "autoplay=1" : "", video.key ? `h=${video.key}` : ""].filter(Boolean);
+  const query = asked.length ? `?${asked.join("&")}` : "";
+  return `https://player.vimeo.com/video/${video.id}${query}${from >= 1 ? `#t=${Math.floor(from)}s` : ""}`;
+}
+
 /**
  * The platform's player, from its start or from a second in it. `enablejsapi` lets the
  * page pause it when something else starts.
@@ -127,7 +134,7 @@ function platformFrame(doc: Document, video: PlatformVideo, from = 0): HTMLIFram
   frame.src =
     video.platform === "youtube"
       ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&enablejsapi=1${from >= 1 ? `&start=${Math.floor(from)}` : ""}`
-      : `https://player.vimeo.com/video/${video.id}?autoplay=1${video.key ? `&h=${video.key}` : ""}${from >= 1 ? `#t=${Math.floor(from)}s` : ""}`;
+      : vimeoFrame(video, from, true);
   return frame;
 }
 
@@ -179,6 +186,9 @@ export function videoPlayer(
   player.preload = "none";
   player.setAttribute("playsinline", "");
   if (poster) player.poster = poster;
+  // Its own ratio once it is known takes this one's place.
+  if (block.width && block.height)
+    player.style.aspectRatio = `auto ${block.width} / ${block.height}`;
   if (block.loop) {
     player.loop = true;
     player.muted = true;
@@ -239,13 +249,17 @@ export function playFrom(figure: HTMLElement, seconds: number): boolean {
   const frame = box.querySelector("iframe");
   // A player that has not answered yet would lose the command, so it is loaded at the time.
   if (frame?.dataset.heard === undefined) startPlatform(box, video, seconds);
-  else
-    for (const [func, args, vimeo] of [
-      ["seekTo", [seconds, true], { method: "setCurrentTime", value: seconds }],
-      ["playVideo", [], { method: "play" }],
-    ] as const)
-      tell(frame, { youtube: { event: "command", func, args }, vimeo });
+  else playFrameFrom(frame, seconds);
   return true;
+}
+
+/** Plays a platform's player that has answered (`hearPlayer`) from a second in its video. */
+export function playFrameFrom(frame: HTMLIFrameElement, seconds: number): void {
+  for (const [func, args, vimeo] of [
+    ["seekTo", [seconds, true], { method: "setCurrentTime", value: seconds }],
+    ["playVideo", [], { method: "play" }],
+  ] as const)
+    tell(frame, { youtube: { event: "command", func, args }, vimeo });
 }
 
 /** The card of an embed: its name, where it lives, and the way there. */

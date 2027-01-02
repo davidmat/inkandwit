@@ -41,6 +41,25 @@ export const deskScreens: Screen[] = [
     },
   },
   {
+    name: "draft-menu",
+    path: "/desk/drafts/dr1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this draft" }).click();
+      await page.getByRole("button", { name: "Delete draft…" }).waitFor();
+    },
+  },
+  {
+    name: "draft-delete",
+    path: "/desk/drafts/dr1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this draft" }).click();
+      await page.getByRole("button", { name: "Delete draft…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
     name: "desk-new-draft",
     path: "/desk",
     states: ["ready"],

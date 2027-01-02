@@ -1,5 +1,5 @@
 /** Reading the citations, and what came from outside the library, out of the Librarian's answer. */
-import type { Citation, LibrarianAnswer } from "@library/schema";
+import type { Citation, LibrarianAnswer, OutsideSource } from "@library/schema";
 
 const MARK = /\[(item|highlight|page):([A-Za-z0-9-]+)\]/g;
 
@@ -17,6 +17,43 @@ export function splitOutside(text: string): { library: string; outside: string |
   if (!match) return { library: text.trim(), outside: null };
   const outside = text.slice(match.index + match[0].length).trim();
   return { library: text.slice(0, match.index).trim(), outside: outside || null };
+}
+
+/** A web page's address, as Chat may link one. */
+const WEB = /^https?:\/\//i;
+
+/**
+ * The part from outside the library with the pages it refers to, out of those its run's web
+ * searches returned (decision 1817). The model names one by its number in the results, [3], or by
+ * its address; what is named is numbered again from 1 in the order it first comes up. An address
+ * the searches did not return is no source, and a number that names nothing stays as it is.
+ */
+export function withOutsideSources(
+  text: string | null,
+  found: OutsideSource[],
+): { text: string | null; sources: OutsideSource[] } {
+  const pages = found.filter((page) => WEB.test(page.url));
+  if (!text || !pages.length) return { text, sources: [] };
+  const sources: OutsideSource[] = [];
+  const number = (page: OutsideSource): string => {
+    if (!sources.includes(page)) sources.push(page);
+    return `[${sources.indexOf(page) + 1}]`;
+  };
+  const addresses = pages
+    .toSorted((a, b) => b.url.length - a.url.length)
+    .map((page) => page.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  // An address at its full length only: the front page of a site is not each of its pages.
+  const address = `(?:${addresses.join("|")})(?![\\w/?#&=%-])`;
+  const at = (url: string) => pages.find((page) => page.url === url);
+  const numbered = text
+    // A link written out, which keeps its words: [its words](address).
+    .replace(new RegExp(`\\[([^\\]\\n]+)\\]\\((${address})\\)`, "g"), "$1 $2")
+    .replace(new RegExp(`\\[(\\d{1,3})\\](?!\\()|${address}`, "g"), (mark, digits?: string) => {
+      // A number is its place among everything the searches returned, as the model was shown it.
+      const page = digits ? found[Number(digits) - 1] : at(mark);
+      return page && pages.includes(page) ? number(page) : mark;
+    });
+  return { text: numbered, sources };
 }
 
 /**

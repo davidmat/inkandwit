@@ -6,6 +6,7 @@ import {
   publicFetch,
   readCapped,
 } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { pageKey, savedAddress, xPost } from "@library/schema/urls";
 import { IntegrationOff } from "./integrations/gateway";
 import { renderPage } from "./integrations/rendering";
@@ -163,7 +164,7 @@ export async function fetchPage(
       const asked = address;
       const answer = await publicFetch(asked, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
+          "User-Agent": USER_AGENT,
           Accept: "text/html,*/*",
         },
         timeoutMs: PAGE_TIMEOUT_MS,

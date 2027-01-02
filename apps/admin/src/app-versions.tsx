@@ -4,6 +4,8 @@
  */
 import { APP_FIGURES, type PortalAppVersions } from "@library/schema";
 import type { FC } from "hono/jsx";
+import type { Typed } from "./route";
+import { Sure } from "./sure";
 
 const DAY = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -13,7 +15,12 @@ export const versionName = (version: string) => {
   return version === APP_FIGURES.other ? "Other versions" : version;
 };
 
-export const AppVersionsPage: FC<{ app: PortalAppVersions; error?: string }> = ({ app, error }) => (
+export const AppVersionsPage: FC<{
+  app: PortalAppVersions;
+  error?: string;
+  /** What was typed and refused. */
+  typed?: Typed;
+}> = ({ app, error, typed }) => (
   <>
     <header class="head">
       <div>
@@ -67,11 +74,24 @@ export const AppVersionsPage: FC<{ app: PortalAppVersions; error?: string }> = (
           </p>
         ) : null}
         <label>
-          Version, such as 1.2, or 1.2 (34) for one build. Leave it empty to serve every version.
-          <input type="text" name="oldest" maxlength={30} value={app.oldest ?? ""} />
+          Version, such as 1.2, or 1.2 (34) for one build. None newer than the newest in use.
+          <input
+            type="text"
+            name="oldest"
+            maxlength={30}
+            required
+            value={typed?.oldest ?? app.oldest ?? ""}
+          />
         </label>
+        <Sure>Stop serving every version before it: whoever has one must update to go on</Sure>
         <button type="submit">Save</button>
       </fieldset>
     </form>
+    {app.oldest ? (
+      <form method="post" action="/iphone-app">
+        <input type="hidden" name="oldest" value="" />
+        <button type="submit">Serve every version again</button>
+      </form>
+    ) : null}
   </>
 );

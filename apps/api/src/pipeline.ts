@@ -4,7 +4,7 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { BudgetRefused } from "@library/ai";
+import { admits, type BudgetLevel, BudgetRefused } from "@library/ai";
 import { FetchError } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
@@ -13,11 +13,14 @@ import { clearPassing } from "./body-transcripts";
 import { indexNote } from "./connect";
 import { fairUseLevel } from "./fair-use";
 import { fetchFile } from "./file-fetch";
+import { keepFeedText } from "./from-feed";
+import { Highlights } from "./highlights";
 import { integrationOn } from "./integrations/gateway";
 import { xApiFor } from "./integrations/x-api";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
 import { visualPassItem } from "./media";
+import { giveUpDescription, waitsToBeWatched } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { fetchPage } from "./page-fetch";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
@@ -150,6 +153,7 @@ export async function runStage(
     await new Periodicals(env.DB, message.userId).check(
       message.sourceId,
       sourceIo(deps.fetchSource),
+      message.asked,
     );
     return;
   }
@@ -213,7 +217,7 @@ export async function runStage(
     return;
   }
   if (message.stage === "connect") {
-    await connectStage(env, library, models, item, message, claim);
+    await connectStage(env, library, models, item, message, claim, last);
     return;
   }
 
@@ -319,12 +323,15 @@ export async function handleBatch(
           `Stage ${stage} failed${final ? "" : ", to try again"}: ${(isMistake(error) && (error as Error).stack) || String(error)}`,
         );
       if (final) {
-        if (isMistake(error)) stageFault(stage);
-        await library.recordFailure(body.itemId, stage, reason, target, !lasting);
-        // Without a transcript the item is still enriched from what its page said.
-        if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
-        if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
-        if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        // Not when its item was moved to Deleted meanwhile: the stage waits, and nothing follows.
+        if (await library.recordFailure(body.itemId, stage, reason, target, !lasting)) {
+          if (isMistake(error)) stageFault(stage);
+          await insteadOfPage(env, library, body.itemId, stage);
+          // Without a transcript the item is still enriched from what its page said.
+          if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
+          if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
+          if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        }
         message.ack();
       } else {
         await library.releaseAfterError(body.itemId, stage, reason, target);
@@ -336,6 +343,24 @@ export async function handleBatch(
         });
       }
     }
+  }
+}
+
+/**
+ * What follows a page that could not be read, when the item came from Feeds: the feed's own text,
+ * where it carries the whole article (#1155). Nothing here may keep the failure from standing.
+ */
+async function insteadOfPage(
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "INGEST">,
+  library: Library,
+  itemId: string,
+  stage: Stage,
+): Promise<void> {
+  if (stage !== "snapshot" && stage !== "extract") return;
+  try {
+    await keepFeedText(env, library, itemId);
+  } catch (error) {
+    console.error("The feed's text could not be kept for a page that failed", error);
   }
 }
 
@@ -406,12 +431,15 @@ export async function stalledStages(
   // not stalled while the transcript is still queued or running (issue #260). A transcript of
   // something in a body holds it back only this long: the summary is written again with it.
   const { results } = await env.DB.prepare(
-    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
-     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
-       AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
+    // A stage whose item is in Deleted is not stalled either: no run of it does anything. Its job
+    // stays as it is, so the first sweep after the item is restored finds it (decision 1513).
+    `SELECT j.user_id, j.item_id, j.stage, j.target_id, j.attempts FROM jobs j
+     CROSS JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+     WHERE j.status IN ('queued', 'running') AND j.updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
+       AND NOT (j.stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
          AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.target_id = ''
          AND t.status IN ('queued', 'running')))
-     ORDER BY updated_at LIMIT ?`,
+     ORDER BY j.updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();
@@ -419,7 +447,8 @@ export async function stalledStages(
   let failed = 0;
   // A resting account's summaries and transcripts are waiting, not stalled (decision 840): they
   // are neither queued nor counted, and go to the back so they keep no other job out of a sweep.
-  const rests = new Map<string, boolean>();
+  // So are its captures, which wait for their description from the whole allowance on (1899).
+  const levels = new Map<string, BudgetLevel>();
   // While the admin has transcripts switched off (decision 844), a transcript that needs a model
   // waits too. It is queued again all the same, since the stage finds a platform's captions
   // without a model (and stops there when it finds none, before it reads the recording), but
@@ -428,28 +457,41 @@ export async function stalledStages(
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
-    const counted = !(stage === "transcribe" && transcriptsOff);
-    if (stage === "enrich" || stage === "transcribe") {
-      let resting = rests.get(userId);
-      if (resting === undefined) {
-        resting = (await fairUseLevel(env.DB, userId, at)) === "resting";
-        rests.set(userId, resting);
-        if (resting) await library.keepWaiting(at, at - STALLED_AFTER_MS);
+    const highlight =
+      stage === "connect" ? await new Highlights(env.DB, userId).get(job.target_id) : null;
+    const describes = highlight?.capture?.descriptionStatus === "pending";
+    // A moment of a YouTube video is described by the same service, and no other highlight is.
+    const counted = !(
+      transcriptsOff &&
+      (stage === "transcribe" || (await waitsToBeWatched(library, highlight)))
+    );
+    if (stage === "enrich" || stage === "transcribe" || describes) {
+      let level = levels.get(userId);
+      if (level === undefined) {
+        level = await fairUseLevel(env.DB, userId, at);
+        levels.set(userId, level);
+        const waiting: Stage[] = [
+          ...(admits(level, "essential") ? [] : (["enrich", "transcribe"] as const)),
+          ...(admits(level, "standard") ? [] : (["connect"] as const)),
+        ];
+        if (waiting.length) await library.keepWaiting(waiting, at, at - STALLED_AFTER_MS);
       }
-      if (resting) continue;
+      if (!admits(level, describes ? "standard" : "essential")) continue;
     }
     // Checked for an uncounted stage too. A run that finds the switch off gives its try back
     // (`releaseWaiting`), so the tries such a job holds are runs that died or failed for another
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
       // Its runs died: out of time, out of memory, or cut off.
+      if (!(await library.recordFailure(itemId, stage, OUR_FAULT, job.target_id, true))) continue;
       stageFault(stage);
-      await library.recordFailure(itemId, stage, OUR_FAULT, job.target_id, true);
+      await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)
         await giveUpTranscript(env, library, itemId, job.target_id);
       else if (stage === "transcribe") await sendEnrich(env, userId, itemId);
       else if (stage === "visual" && job.target_id) await enrichWhenHeard(env, library, itemId);
+      else if (stage === "connect") await giveUpDescription(env.DB, userId, job.target_id);
       failed++;
       continue;
     }

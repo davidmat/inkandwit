@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { instanceState, type WaitDeps, waitForRun } from "../../scripts/report.ts";
+import { instanceState, MARKED, report, type WaitDeps, waitForRun } from "../../scripts/report.ts";
 import { BENCH_AGENT, fetchBytes } from "../../src/media.ts";
+import { JUDGED } from "../../src/scoring";
 
 type Instance = ReturnType<WaitDeps["describe"]>;
 
@@ -81,5 +82,62 @@ describe("fetching a case's media", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("a run's report (#1048, #990)", () => {
+  const plan = {
+    workloads: {
+      summarise: [
+        { key: "a/in-use", baseline: true },
+        { key: "b/new (low)", baseline: false },
+      ],
+    },
+    datasets: { summarise: { version: "v7", prompt: "p1", cases: 20 } },
+    judged: true,
+    judgeModel: "c/judge",
+    judgeVersion: "j1",
+  };
+  const run = {
+    id: "0123456789ab",
+    status: "done",
+    plan: JSON.stringify(plan),
+    created_at: Date.UTC(2027, 0, 1),
+    cases_done: 40,
+    cases_total: 40,
+    spent_micro_eur: 1,
+    budget_micro_eur: 2,
+    note: null,
+  };
+  const rows = ["a/in-use", "b/new (low)"].flatMap((key) =>
+    Array.from({ length: 20 }, (_, i) => ({
+      workload: "summarise",
+      model_key: key,
+      case_id: `c${i}`,
+      status: "ok",
+      score: i < 10 ? 0.8 : 0.9,
+      checks: 0.9,
+      judged: i < 10 ? 1 : 0,
+      cost: 100,
+      latency: 1_000,
+    })),
+  );
+
+  it("prints the judged mean and the checks apart, and a line for the catalogue", () => {
+    const text = report(run, rows, [
+      { workload: "summarise", planted: 6, caught: 5, missed: '["x"]' },
+    ]);
+    expect(text).toContain("| Model | Judged | Marked | Checks |");
+    expect(text).toContain("| a/in-use (in use) | 0.800 | 10 of 20 | 0.900 |");
+    expect(text).toContain("c/judge caught 5 of 6 planted faults");
+    expect(text).toContain("no verdict on 20 of 40 answers");
+    expect(text).toContain("tied: these 20 cases show no difference");
+    expect(text).toContain(
+      'b/new (low): "summarise": {"score":0.9,"cases":20,"failed":0,"run":"01234567","date":"2027-01-01","version":"v7+p1","effort":"low"}',
+    );
+  });
+
+  it("knows the workloads a judge marks", () => {
+    expect([...MARKED].sort()).toEqual([...JUDGED].sort());
   });
 });

@@ -26,12 +26,52 @@ export function withoutLibraryWords(text: string): string {
  */
 export interface LogEvent {
   message: string;
-  "event.name": "stage.failed" | "web.error" | "app.error";
+  "event.name":
+    | "stage.failed"
+    | "run.failed"
+    | "answer.timing"
+    | "search.meaning"
+    | "web.error"
+    | "app.error"
+    | "store.failed"
+    | "store.asleep";
   [field: string]: string;
 }
 const isEvent = (value: object): value is LogEvent => "event.name" in value;
 
 export const logEvent = (event: LogEvent) => console.error(event);
+
+/** Every kind of run an agent role makes (`apps/api/src/agent/`). */
+export const RUN_KINDS = [
+  "insights",
+  "periodicals",
+  "discover",
+  "references",
+  "chat",
+  "pitches",
+  "grounding",
+  "draft",
+  "compile",
+  "upkeep",
+  "comment",
+] as const;
+
+/**
+ * Why a run ended without an answer through a fault of ours (decision 1810), in the words of the
+ * agent runtime: the model's provider failed, no model is set up under that name, or the host
+ * stopped again and again, or the run ended well and said nothing where an answer was due. A run that used up its turns, or that was stopped, is none of these.
+ */
+export const RUN_FAULTS = [
+  "model_error",
+  "no_model",
+  "interrupted",
+  "restart_limit",
+  "faulted",
+  "no_answer",
+] as const;
+export type RunFault = (typeof RUN_FAULTS)[number];
+export const isRunFault = (reason: unknown): reason is RunFault =>
+  (RUN_FAULTS as readonly unknown[]).includes(reason);
 
 /** The same error with a cleaned message. Its cause and what was hung on it are left out. */
 function cleanError(error: Error): Error {

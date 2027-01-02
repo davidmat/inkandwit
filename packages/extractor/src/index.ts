@@ -51,6 +51,7 @@ interface Candidate {
   title: string | null;
   type?: ItemType | undefined;
   author?: string | undefined;
+  links?: { url: string; text: string }[] | undefined;
   published?: string | undefined;
   extractor: ExtractorInfo;
   quality: number;
@@ -144,6 +145,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
       published: dayOf(candidate.published) ?? meta.published,
       language: meta.language,
       type: candidate.type ?? null,
+      ...(candidate.links ? { links: candidate.links } : {}),
       extractor: candidate.extractor,
       quality: candidate.quality,
       trace,
@@ -166,6 +168,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
             title: result.title ?? null,
             type: result.type,
             author: result.author,
+            links: result.links,
             published: result.published,
             extractor: info,
             quality,

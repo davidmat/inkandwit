@@ -13,13 +13,13 @@ const FIRST = article("Link rot", [
   "Other material in this article is about something else entirely, namely gardening and tomatoes.",
 ]);
 const SECOND = article("Web archives", [
-  "Archiving a snapshot of every saved page is the only reliable defence against link rot in a personal library.",
+  "Many links no longer work, and archiving a snapshot of every saved page is the only reliable defence.",
   "A second paragraph that talks about bicycles, which have nothing to do with archives.",
 ]);
 const Q1 =
   "Half of the links cited in court opinions no longer work, which is why archiving a snapshot of every saved page matters.";
 const Q2 =
-  "Archiving a snapshot of every saved page is the only reliable defence against link rot in a personal library.";
+  "Many links no longer work, and archiving a snapshot of every saved page is the only reliable defence.";
 
 let gateway: FakeGateway;
 beforeEach(() => {
@@ -110,6 +110,28 @@ describe("typed links", () => {
     expect(
       (await linksOf(cookie, highlight.id)).filter((l) => l.target.type === "highlight"),
     ).toEqual([]);
+  });
+
+  it("looks only at what the embedding model's own floor lets through (#1041)", async () => {
+    const { cookie } = await createUser();
+    // Four of ten words in common: nearer than 0.35, and not as near as search asks.
+    const near = "alpha bravo charlie delta echo foxtrot golf hotel india juliet";
+    const far = "alpha bravo charlie delta kilo lima mike november oscar papa";
+    const first = await saveAndProcess(
+      cookie,
+      "https://example.com/first",
+      article("Quebec", [near, "Romeo sierra tango uniform victor whiskey xray yankee zulu."]),
+    );
+    const second = await saveAndProcess(
+      cookie,
+      "https://example.com/second",
+      article("Zebra", [far, "Entirely different matters fill the second paragraph here."]),
+    );
+    await highlightPassage(cookie, first, near);
+    gateway.calls.length = 0;
+    await highlightPassage(cookie, second, far);
+    expect(gateway.callsFor("embed").length).toBeGreaterThan(0);
+    expect(JSON.stringify(gateway.callsFor("decide"))).not.toContain("related_0");
   });
 
   it("escalates an uncertain relation decision to the relate alias", async () => {

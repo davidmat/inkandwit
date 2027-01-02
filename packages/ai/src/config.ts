@@ -34,6 +34,10 @@ const DecisionModel = z.object({
   caseField: z.enum(["input", "state"]),
 });
 
+/** What an embedding model's own card tells it about a search, where it embeds one apart (#988). */
+export const QUERY_INSTRUCTION =
+  "Given a web search query, retrieve relevant passages that answer the query";
+
 const EmbeddingModel = z.object({
   model: z.string().min(1),
   /** Workers AI's `{ text: [] }` request, or the OpenAI-style `{ input: [], dimensions }`. */
@@ -44,6 +48,17 @@ const EmbeddingModel = z.object({
    * is set beside it from the `embed` evaluation set.
    */
   minSimilarity: z.number().min(-1).max(1).default(0.5),
+  /**
+   * What a Workers AI model that embeds a search apart from what is searched is told about it
+   * (#988); absent, a search is embedded as a text like any other. It moves the similarity of a
+   * search to a text, so it is set together with a `queryMinSimilarity` measured with it.
+   */
+  queryInstruction: z.string().min(1).max(500).optional(),
+  /**
+   * The least similarity a search's match needs where a search is embedded apart (decision 1980).
+   * Two kept texts are both documents, so what compares those still goes by `minSimilarity`.
+   */
+  queryMinSimilarity: z.number().min(-1).max(1).optional(),
 });
 
 /**
@@ -77,6 +92,13 @@ const SearchProvider = z.object({
   limit: z.number().int().min(1).max(10).default(8),
 });
 
+/** How hard a model may think, least first: Anthropic's levels (`output_config.effort`). */
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
+/** Whether a model takes a level. A field a model does not know is refused by the gateway. */
+export const takesEffort = (model: string): boolean => model.startsWith("anthropic/");
+
 /**
  * The model behind a chat alias (`repair`, `summarise`, `relate`, `agent`), and for the three
  * called through `Models.chat` a model to try when the first one fails.
@@ -84,7 +106,15 @@ const SearchProvider = z.object({
 const ChatModel = z.object({
   model: z.string().min(1),
   fallback: z.string().min(1).optional(),
+  /**
+   * How hard the model thinks (decision 1801), for the models that take a level (`takesEffort`).
+   * Absent: the model's own default, which differs from model to model.
+   */
+  effort: z.enum(EFFORTS).optional(),
+  /** The `agent` workload's level for a Chat answer, which a member waits for; else `effort`. */
+  chatEffort: z.enum(EFFORTS).optional(),
 });
+type ChatModel = z.infer<typeof ChatModel>;
 
 export const WorkloadConfig = z.object({
   /** Euros per US dollar, for the monthly budget, which is in euros (decision 32). */
@@ -136,10 +166,7 @@ export function chatRoute(workload: Workload): string {
 export type ChatWorkload = "repair" | "summarise" | "relate" | "agent" | "describe" | "recipe";
 
 /** The model a chat alias calls, and its fallback if one is set. */
-export function chatModel(
-  config: WorkloadConfig,
-  workload: ChatWorkload,
-): { model: string; fallback?: string | undefined } {
+export function chatModel(config: WorkloadConfig, workload: ChatWorkload): ChatModel {
   return config[workload] ?? { model: chatRoute(workload) };
 }
 
@@ -194,8 +221,7 @@ export function applySettings(base: WorkloadConfig, settings: WorkloadSettings):
     else if (workload === "watch") config.watch = model as WorkloadConfig["watch"];
     else if (workload === "transcribe") config.transcribe = model as WorkloadConfig["transcribe"];
     else if (workload === "websearch") config.websearch = model as WorkloadConfig["websearch"];
-    else
-      config[workload as ChatWorkload] = model as { model: string; fallback?: string | undefined };
+    else config[workload as ChatWorkload] = model as ChatModel;
   }
   return config;
 }

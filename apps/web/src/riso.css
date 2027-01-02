@@ -1,7 +1,7 @@
 /*
  * Library Riso: the web app's look (decision 194, docs/design-system.md), a file for each area
  * (#852). Their order is the cascade's: what is shared comes first, an area's own rules after it,
- * and the touch sizes last (decision 788). A rule for one area goes into that area's file; one
+ * then forced colours and paper, which change every area, and the touch sizes last (decision 788). A rule for one area goes into that area's file; one
  * selector is written once, which a test holds.
  */
 
@@ -25,4 +25,6 @@
 @import "./styles/feeds.css";
 @import "./styles/membership.css";
 @import "./styles/sign-in.css";
+@import "./styles/contrast.css";
+@import "./styles/print.css";
 @import "./styles/touch.css";

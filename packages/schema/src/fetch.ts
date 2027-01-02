@@ -142,12 +142,13 @@ export interface PublicFetchOptions {
 /**
  * Fetches a web address on a public host, following up to `MAX_REDIRECTS` redirects by hand and
  * checking every hop. Returns the final response (any status) and its address; a redirect's own
- * body is cancelled.
+ * body is cancelled. `moved` is true when every redirect on the way said that the address moved
+ * for good (301 or 308), so the final address may take the place of the one asked for.
  */
 export async function publicFetch(
   address: string | URL,
   options: PublicFetchOptions,
-): Promise<{ response: Response; url: URL }> {
+): Promise<{ response: Response; url: URL; moved: boolean }> {
   const fetchImpl = options.fetch ?? fetch;
   const idle =
     options.deadline === "idle" ? idleDeadline(options.timeoutMs, options.totalMs) : null;
@@ -158,6 +159,7 @@ export async function publicFetch(
   } catch {
     throw new FetchError("the address is not valid", "address");
   }
+  let permanent = true;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new FetchError("the address is not on the web", "address");
@@ -183,7 +185,13 @@ export async function publicFetch(
     }
     const location =
       response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-    if (!location) return { response: idle ? idle.watch(response) : response, url };
+    if (!location)
+      return {
+        response: idle ? idle.watch(response) : response,
+        url,
+        moved: hop > 0 && permanent,
+      };
+    if (response.status !== 301 && response.status !== 308) permanent = false;
     await response.body?.cancel().catch(() => {});
     try {
       url = new URL(location, url);
@@ -248,10 +256,25 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
     await response.body?.cancel().catch(() => {});
     throw tooLarge();
   }
-  if (!response.body) return new Uint8Array(0);
+  const { bytes, whole } = await readUpTo(response, () => limit);
+  if (!whole) throw tooLarge();
+  return bytes;
+}
+
+/**
+ * The start of a response's body: all of it, or its first `limit` bytes, with the rest cancelled
+ * and `whole` false. The limit is asked for once, with the first bytes that hold anything.
+ */
+export async function readUpTo(
+  response: Response,
+  limitOf: (start: Uint8Array) => number,
+): Promise<{ bytes: Uint8Array; whole: boolean }> {
+  if (!response.body) return { bytes: new Uint8Array(0), whole: true };
   const reader = response.body.getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
+  let limit: number | null = null;
+  let whole = true;
   for (;;) {
     let chunk: ReadableStreamReadResult<Uint8Array>;
     try {
@@ -268,12 +291,16 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
           );
     }
     if (chunk.done) break;
-    size += chunk.value.byteLength;
-    if (size > limit) {
+    if (!chunk.value.byteLength) continue;
+    limit ??= limitOf(chunk.value);
+    const room = limit - size;
+    parts.push(chunk.value.byteLength > room ? chunk.value.subarray(0, room) : chunk.value);
+    size += Math.min(chunk.value.byteLength, room);
+    if (chunk.value.byteLength > room) {
+      whole = false;
       await reader.cancel().catch(() => {});
-      throw tooLarge();
+      break;
     }
-    parts.push(chunk.value);
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -281,7 +308,7 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
     bytes.set(part, offset);
     offset += part.byteLength;
   }
-  return bytes;
+  return { bytes, whole };
 }
 
 /** A response's body as UTF-8 text, read up to `limit` bytes (see `readCapped`). */

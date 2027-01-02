@@ -1,4 +1,5 @@
 import { FetchError, publicFetch } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { StageSkipped } from "./reasons";
 import { unfetched } from "./what-came";
 
@@ -23,7 +24,7 @@ export async function fetchFile(
 ): Promise<Response> {
   try {
     const { response } = await publicFetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
+      headers: { "User-Agent": USER_AGENT },
       timeoutMs: limits.idleMs ?? FILE_IDLE_MS,
       deadline: "idle",
       totalMs: limits.totalMs ?? FILE_TOTAL_MS,

@@ -10,6 +10,7 @@ import {
   type Recipe,
   readRecipe,
   robotsAllow,
+  robotsFor,
   runRecipe,
   writeAtom,
   writeJsonFeed,
@@ -100,6 +101,48 @@ describe("running a recipe", () => {
     ]);
   });
 
+  it("reads a date an element only carries, and a title that is a picture (#1173)", () => {
+    const row = (title: string, date: string) => `<li class="post"><h2>${title}</h2>${date}</li>`;
+    const page = `<html><body><ul>
+      ${row('<a href="/a"><img alt="First story"></a>', '<span class="when" title="2026-12-20T10:00:00Z">3 days ago</span>')}
+      ${row('<a href="/b" aria-label="Second story"></a>', '<span class="when"><abbr title="December 18, 2026">last week</abbr></span>')}
+      ${row('<a href="/c">Third</a>', '<span class="when" data-date="1766000000">recently</span>')}
+      ${row('<a href="/d">Fourth</a>', '<meta class="when" itemprop="datePublished" content="2026-12-01">')}
+    </ul></body></html>`;
+    expect(
+      runRecipe(page, ADDRESS, { ...RECIPE, date: ".when" }).map((e) => [e.title, e.published]),
+    ).toEqual([
+      ["First story", Date.UTC(2026, 11, 20, 10)],
+      ["Second story", Date.UTC(2026, 11, 18)],
+      ["Third", 1_766_000_000_000],
+      ["Fourth", Date.UTC(2026, 11, 1)],
+    ]);
+    const outline = pageOutline(page);
+    for (const seen of ['alt="First story"', 'aria-label="Second', "title=", "data-date=", "<meta"])
+      expect(outline).toContain(seen);
+  });
+
+  it("reads an entry made of elements side by side (#1173)", () => {
+    const term = (n: number) =>
+      `<dt><a href="/${n}">arXiv:${n}</a></dt><dd><div class="t">Paper ${n}</div><i>${n} Dec 2026</i></dd>`;
+    const list = `<html><body><dl>${term(1)}${term(2)}<dt><a href="/3">arXiv:3</a></dt></dl></body></html>`;
+    for (const step of ["+", "~"])
+      expect(
+        runRecipe(list, ADDRESS, {
+          entry: "dt",
+          link: "a",
+          title: `${step} dd .t`,
+          date: `${step} dd i`,
+          summary: null,
+        }).map((e) => [e.url, e.title, e.published]),
+        step,
+      ).toEqual([
+        ["https://example.com/1", "Paper 1", Date.UTC(2026, 11, 1)],
+        ["https://example.com/2", "Paper 2", Date.UTC(2026, 11, 2)],
+      ]);
+    expect(readRecipe({ entry: "+ dt", link: "a" })).toBeNull();
+  });
+
   it("stops at its limit", () => {
     const rows = Array.from(
       { length: 200 },
@@ -114,6 +157,13 @@ describe("running a recipe", () => {
     expect(() => runRecipe(PAGE, ADDRESS, { ...RECIPE, link: "h2 >>> [" })).toThrow(
       "the recipe's selector for the link cannot be read",
     );
+  });
+
+  it("refuses a selector it cannot answer, before a feed is made with it", () => {
+    for (const entry of ["li >>> a", "li:has-text(news)", "li::before", "a || b", "li:hover"])
+      expect(readRecipe({ entry }), entry).toBeNull();
+    for (const entry of ["ul > li:has(> h2 a)", "li:not(.ad):nth-child(2n+1)", 'a[href^="/news/"]'])
+      expect(readRecipe({ entry }), entry).not.toBeNull();
   });
 
   it("reads a recipe only from data shaped like one", () => {
@@ -146,6 +196,16 @@ describe("dates on a page", () => {
     ["Dec. 2, 2026", day],
     ["December 2026", Date.UTC(2026, 11, 1)],
     ["2026-12-02T08:30:00+01:00", Date.UTC(2026, 11, 2, 7, 30)],
+    ["2. Dezember 2026", day],
+    ["2 décembre 2026", day],
+    ["2 december 2026", day],
+    ["2 de diciembre de 2026", day],
+    ["1er mars 2026", Date.UTC(2026, 2, 1)],
+    ["3. März 2026", Date.UTC(2026, 2, 3)],
+    ["2026年12月2日", day],
+    ["02.12.2026", day],
+    ["Dec 2, 2026 at 2:30 PM EST", Date.UTC(2026, 11, 2, 19, 30)],
+    ["Sold out 2026", null],
     ["02/12/2026", null],
     ["3 days ago", null],
     ["February 31, 2026", null],
@@ -261,6 +321,26 @@ describe("writing the feed", () => {
 });
 
 describe("robots.txt", () => {
+  it("is kept as the rules for this robot alone, which say the same", () => {
+    const at = (path: string) => `https://a.example${path}`;
+    const others = Array.from(
+      { length: 20_000 },
+      (_, i) => `User-agent: bot-${i}\nDisallow: /${i}\n`,
+    ).join("");
+    const all = `${others}User-agent: *\nDisallow: /a # a note\nAllow: /a/b\nDisallow: /*.php$\nDisallow: /%7Ejo\nDisallow: /a\nSitemap: https://a.example/s.xml\n`;
+    const kept = robotsFor(all, 1_000) as string;
+    expect(kept.length).toBeLessThan(100);
+    for (const path of ["/", "/a", "/a/b", "/x.php", "/x.php?a=1", "/~jo", "/7", "/b"])
+      expect(robotsAllow(kept, at(path)), path).toBe(robotsAllow(all, at(path)));
+    // A group of its own goes before the one for everybody, and keeps doing so.
+    const own = robotsFor(`${all}\nUser-agent: LibraryBot\nDisallow: /b\n`, 1_000) as string;
+    expect(robotsAllow(own, at("/a"))).toBe(true);
+    expect(robotsAllow(own, at("/b"))).toBe(false);
+    expect(robotsFor("User-agent: LibraryBot\nDisallow:\n", 1_000)).toBe("");
+    // Rules that do not fit are no rules to keep half of.
+    expect(robotsFor(all, 20)).toBeNull();
+  });
+
   const at = (path: string) => `https://example.com${path}`;
   it("follows the group that names the robot, else the one for all", () => {
     const robots =

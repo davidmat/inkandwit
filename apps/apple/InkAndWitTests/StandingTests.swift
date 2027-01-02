@@ -26,7 +26,8 @@ struct StandingTests {
         let kept = await library(server).kept
         let standing = Standing()
         standing[.reading] = [.item("a", at: "h1")]
-        standing.go(to: .periodicals, [.entry("e")])
+        standing[.periodicals] = [.entry("e")]
+        standing.tab = .periodicals
         standing.keep(librarian: "chat", in: kept)
         let next = again(kept)
         #expect(next.tab == .periodicals)
@@ -91,7 +92,8 @@ struct StandingTests {
         server.save("a")
         let library = await library(server)
         let standing = Standing()
-        standing.go(to: .search, [.item("a")])
+        standing[.search] = [.item("a")]
+        standing.tab = .search
         standing.keep(librarian: nil, in: library.kept)
         // While the app is open nothing is kept: should it end by a fault, it begins at the start.
         standing.forget(in: library.kept)
@@ -104,17 +106,59 @@ struct StandingTests {
         #expect(again(nobodys).tab == .reading, "nobody is signed in to keep it for")
     }
 
+    private func app() -> AppModel {
+        AppModel(
+            api: API(transport: DemoTransport()), store: SessionStore(service: "test"), demo: true,
+            kept: Kept.inMemory())
+    }
+
     @Test func aWayInEmptiesWhatWasOpenThere() {
-        let standing = Standing()
+        let app = app()
+        let standing = app.standing
         standing[.librarian] = [.page("p")]
         standing[.reading] = [.item("a")]
-        standing.go(to: .librarian)
+        app.go(to: .librarian, [])
         #expect(standing.tab == .librarian)
         #expect(standing[.librarian].isEmpty)
         #expect(standing[.reading] == [.item("a")])
-        standing.goHome()
+        let home = standing.home
+        app.goHome()
         #expect(standing.tab == .reading)
         #expect(standing[.reading].isEmpty)
-        #expect(standing.home == 1)
+        #expect(standing.home == home + 1)
+    }
+
+    /// An iPad keeps its tabs away while a field is searched, so the search ends before the tab changes.
+    @Test func aWayInLetsASearchOnAnIPadEndFirst() {
+        let app = app()
+        app.standing.tab = .search
+        app.isSearching = true
+        app.hasSidebar = true
+        app.go(to: .reading, [.item("a")])
+        #expect(app.standing[.reading] == [.item("a")])
+        #expect(app.standing.tab == .search)
+        #expect(app.leavesSearchFor == .reading)
+        // An iPhone goes at once.
+        app.hasSidebar = false
+        app.go(to: .reading, [.item("a")])
+        #expect(app.standing.tab == .reading)
+    }
+
+    /// Beside a list, what is opened takes the place of what was open, and the list shows which it is.
+    @Test func whatIsOpenBesideAListIsTheOneThatIsRead() {
+        let standing = Standing()
+        standing.open(.item("a"), on: .reading)
+        #expect(standing.shown(on: .reading) == "a")
+        standing.step(from: "a", to: "b")
+        #expect(standing.shown(on: .reading) == "b")
+        // The text it stepped away from is opened anew, not the one it stepped to.
+        let before = standing.opened
+        standing.open(.item("a"), on: .reading)
+        #expect(standing.shown(on: .reading) == "a")
+        #expect(standing.opened == before + 1)
+        standing[.reading].append(.page("p"))
+        standing.open(.item("c"), on: .reading)
+        #expect(standing[.reading] == [.item("c")])
+        #expect(standing.shown(on: .reference) == nil)
     }
 }

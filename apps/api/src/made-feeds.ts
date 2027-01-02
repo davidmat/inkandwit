@@ -18,11 +18,13 @@ import type {
   FeedRecipe,
   FeedsApi,
   MadeFeed,
+  OpenedPage,
   SourceDiscovery,
 } from "@library/schema";
+import { pageKey } from "@library/schema/urls";
 import { connectorFor, type Discovered, readFields } from "@library/sources";
 import { MIN_PAGE_ENTRIES, pageOutline, readRecipe, runRecipe } from "@library/sources/recipe";
-import { modelsFor } from "./ai";
+import { modelsFor, modelsForUpkeep } from "./ai";
 import { dayStart, restingNow } from "./fair-use";
 import { Periodicals } from "./periodicals";
 import { registerOf } from "./store/database";
@@ -53,6 +55,7 @@ const PROBLEMS: Record<FeedProblem, string> = {
     "No list of articles was found on this page. Try the page where the site lists its articles.",
   full: "No more feeds can be made now.",
   failed: "The feed could not be made just now. Try again later.",
+  paused: "The feed of this page is stopped, so it cannot be followed now.",
 };
 const MADE_ENOUGH = "You have made as many feeds as one day allows. Make this one tomorrow.";
 /**
@@ -118,6 +121,38 @@ export async function writeRecipe(
   return null;
 }
 
+/**
+ * The step `made-feeds` (#1167): has a model write a new recipe for one feed whose page was laid
+ * out anew, and counts the feeds that have failed for a week, which the keeper tells the admin.
+ * The feeds Worker names each broken feed once in a week and a few in a day, so this is safe to
+ * run twice. The call is the app's own upkeep, booked to no member. The recipe is saved only when
+ * it finds a piece the feed already holds: anything else may be another list of the same page,
+ * and is left to the admin.
+ */
+export async function tendFeeds(env: Env): Promise<Record<string, number>> {
+  const feeds = feedsApi(env);
+  const { failing, repair } = await feeds.ailing();
+  if (!repair) return { failing };
+  const feed = await feeds.feed(repair);
+  const opened = feed && (await feeds.page(repair));
+  if (!feed || !opened || !("page" in opened)) return { failing, unmended: 1 };
+  try {
+    const written = await writeRecipe(await modelsForUpkeep(env), opened.page, {
+      recipe: feed.recipe,
+      problem: "the page has changed since it was written",
+    });
+    const held = new Set(feed.entries.map((entry) => pageKey(entry.url)));
+    if (!written?.entries.some((entry) => held.has(pageKey(entry.url))))
+      return { failing, unmended: 1 };
+    await feeds.change(repair, { title: "", recipe: written.recipe });
+    return { failing, mended: 1 };
+  } catch (error) {
+    // At the month's ceiling the app's own work waits; the feed is named again in a week.
+    if (error instanceof BudgetRefused) return { failing, unmended: 1 };
+    throw error;
+  }
+}
+
 /** `POST /sources/make`: the source made of a page, in the shape a look for sources answers. */
 export async function makeSource(
   env: Env,
@@ -135,17 +170,23 @@ export async function makeSource(
   let made: MadeFeed;
   try {
     const feeds = feedsApi(env);
-    const opened = await feeds.open(connector.makes.page(fields));
+    const page = connector.makes.page(fields);
+    // Before the page is read: a member past the day's number has the site asked for nothing.
+    let opened: OpenedPage | null = await feeds.known(page);
+    if (!opened) {
+      if (!(await withinDailyRecipes(registerOf(env.DB), userId))) return none(MADE_ENOUGH);
+      opened = await feeds.open(page);
+    }
     if ("problem" in opened) return none(PROBLEMS[opened.problem]);
     if ("feed" in opened) made = opened.feed;
     else {
-      if (!(await withinDailyRecipes(registerOf(env.DB), userId))) return none(MADE_ENOUGH);
       const written = await writeRecipe(await modelsFor(env, userId), opened.page);
       if (!written) return none(PROBLEMS.empty);
       const answer = await feeds.make({
         pageUrl: opened.page.url,
         title: opened.page.title ?? new URL(opened.page.url).hostname,
         ...written,
+        ...(opened.repairs ? { repairs: opened.repairs } : {}),
       });
       if ("problem" in answer) return none(PROBLEMS[answer.problem]);
       made = answer;

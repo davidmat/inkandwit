@@ -6,5 +6,6 @@ export {
   type EpubImage,
   extractEpub,
 } from "./epub";
-export { type CaptionTrack, findMedia, type PageMedia } from "./media";
+export { type FileFault, UnreadableFile } from "./file-faults";
+export { type CaptionTrack, findMedia, type PageMedia, type YouTubeState } from "./media";
 export { extractPdf, PDF_EXTRACTOR, type PdfExtraction } from "./pdf";

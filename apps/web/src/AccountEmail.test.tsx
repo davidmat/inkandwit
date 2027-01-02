@@ -25,6 +25,36 @@ const press = (name: string) =>
   });
 
 describe("the e-mail address in Membership", () => {
+  it("still holds the address typed when the page comes back from Google (#948)", async () => {
+    const google = { passkeys: [], google: null, googleOffered: true, check: "google" as const };
+    const api = {
+      ...emptyApi(),
+      me: vi.fn(async () => me),
+      signInWays: vi.fn(async () => google),
+      changeEmail: vi.fn(async () => {
+        throw new ApiError(403, "Continue with Google again.");
+      }),
+      googleStart: vi.fn(async () => "https://accounts.google.test/"),
+    };
+    const navigate = vi.fn();
+    const { unmount } = render(<EmailSection api={api} navigate={navigate} />);
+    await screen.findByText(/has no e-mail address yet/);
+    type("Your e-mail address", "ada@new.example");
+    await press("Send confirmation link");
+    await press("Continue with Google");
+    expect(navigate).toHaveBeenCalledWith("https://accounts.google.test/");
+    unmount();
+    const back = render(<EmailSection api={api} />);
+    const field = () => screen.getByLabelText<HTMLInputElement>("Your e-mail address").value;
+    await screen.findByText(/has no e-mail address yet/);
+    expect(field()).toBe("ada@new.example");
+    // Once: a later visit begins empty.
+    back.unmount();
+    render(<EmailSection api={api} />);
+    await screen.findByText(/has no e-mail address yet/);
+    expect(field()).toBe("");
+  });
+
   it("shows the address and sends a confirmation link to a new one, which changes nothing yet", async () => {
     const changeEmail = vi.fn(async (email: string) => ({
       email: "ada@old.example",
@@ -211,7 +241,7 @@ describe("invitations in Membership", () => {
       myInvites: vi.fn(async () => ({ invites: [{ ...open, state: "used" as const }], left: 0 })),
     };
     const { unmount } = render(<InvitationsSection api={api} />);
-    expect(await screen.findByText("You have no invitations left.")).toBeTruthy();
+    expect(await screen.findByText("You have no invitations to give.")).toBeTruthy();
     expect(screen.getByText("Joined")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send invitation" })).toBeNull();
     unmount();

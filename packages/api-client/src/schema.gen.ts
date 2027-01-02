@@ -552,6 +552,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deleted/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes for good what waits in Deleted, a part at a time, and says how many are left */
+        post: operations["emptyDeleted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/report": {
         parameters: {
             query?: never;
@@ -861,6 +878,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/highlights/{id}/describe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes the description of a capture again, when it could not be made */
+        post: operations["describeCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/highlights/{id}": {
         parameters: {
             query?: never;
@@ -948,6 +982,23 @@ export interface paths {
         head?: never;
         /** Renames a Collection or sets its flag */
         patch: operations["updateCollection"];
+        trace?: never;
+    };
+    "/collections/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brings back a Collection that was removed, with the items it held */
+        post: operations["restoreCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/collections/{id}/items": {
@@ -1172,6 +1223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One kept version of a page: what it said, and what it changed */
+        get: operations["pageVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/{id}/revisions/{revision}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a page say again what one of its versions said, as a version of its own */
+        post: operations["restorePageVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages/{id}/opened": {
         parameters: {
             query?: never;
@@ -1337,6 +1422,40 @@ export interface paths {
         put?: never;
         /** Makes a source of a page that leads to none, to look at before subscribing */
         post: operations["makeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renames a folder of sources, or takes it apart */
+        post: operations["updateFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a source, a folder's sources or all of them now */
+        post: operations["checkSources"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1926,6 +2045,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The assistants connected to the account, newest first */
+        get: operations["assistantConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/assistants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnects one of the account's assistants: its next call is refused */
+        delete: operations["disconnectAssistant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites": {
         parameters: {
             query?: never;
@@ -2275,6 +2428,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webmcp/pages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An Encyclopedia page and what its marks point at, for the browser's agent */
+        get: operations["webmcpPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webmcp/bulletin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Bulletin's cards the browser's agent may read */
+        get: operations["webmcpBulletin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webmcp/ask": {
         parameters: {
             query?: never;
@@ -2459,6 +2646,7 @@ export interface components {
             reason: string;
             undoneAt: number | null;
             createdAt: number;
+            there?: boolean;
         };
         /** @enum {string} */
         ActivityAbout: "library" | "encyclopedia" | "periodicals" | "writing";
@@ -2495,7 +2683,7 @@ export interface components {
             kind: components["schemas"]["AiModelKind"];
             price: components["schemas"]["AiPrice"];
             scores?: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["AiScore"];
             };
             note?: string;
             /** @enum {string} */
@@ -2504,6 +2692,8 @@ export interface components {
             protocol?: "workers-ai" | "openai" | "gemini";
             dimensions?: number;
             minSimilarity?: number;
+            queryInstruction?: string;
+            queryMinSimilarity?: number;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2522,11 +2712,27 @@ export interface components {
                 tokens: number;
             };
         };
+        AiScore: {
+            score: number;
+            cases: number;
+            failed?: number;
+            run: string;
+            /** Format: date */
+            date: string;
+            version: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            older?: boolean;
+        };
         AiSetting: {
             /** @constant */
             kind: "chat";
             model: string;
             fallback?: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @enum {string} */
+            chatEffort?: "low" | "medium" | "high" | "xhigh" | "max";
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -2543,6 +2749,8 @@ export interface components {
             protocol: "workers-ai" | "openai";
             dimensions: number;
             minSimilarity: number;
+            queryInstruction?: string;
+            queryMinSimilarity?: number;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -2614,6 +2822,327 @@ export interface components {
         };
         AskLibrarian: {
             question: string;
+        };
+        AssistantAccepted: {
+            itemId: string;
+        };
+        AssistantAcquisition: {
+            id: string;
+            url: string;
+            title: string | null;
+            reason: string;
+            origin: string;
+            state: components["schemas"]["AcquisitionState"];
+            itemId: string | null;
+        };
+        AssistantAcquisitions: {
+            acquisitions: components["schemas"]["AssistantAcquisition"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantAnnotated: {
+            noteId: string;
+        };
+        AssistantAnswer: {
+            /** @description Still being written: ask again with `questionId` alone. `answer` is empty until then */
+            pending?: boolean;
+            questionId?: string;
+            answer: string;
+            /** @description What the Librarian added from outside the library, kept apart */
+            outside: string | null;
+            citations: {
+                type: string;
+                id: string;
+                itemId: string | null;
+                title: string | null;
+                /** @description The address of the item it cites */
+                url: string | null;
+            }[];
+        };
+        AssistantCard: {
+            id: string;
+            kind: string;
+            state: string;
+            body: string;
+            refs: {
+                type: string;
+                id: string;
+                label: string | null;
+            }[];
+            /** @description On an Acquisition card: the suggestion, for accept_acquisition */
+            acquisitionId: string | null;
+            /** @description ISO 8601 */
+            createdAt: string;
+        };
+        AssistantCards: {
+            cards: components["schemas"]["AssistantCard"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantCollected: {
+            collectionId: string;
+            createdCollection: boolean;
+        };
+        AssistantCollections: {
+            collections: {
+                id: string;
+                name: string;
+            }[];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantCommented: {
+            commentId: string;
+        };
+        AssistantConnections: {
+            connections: components["schemas"]["ConnectedAssistant"][];
+        };
+        AssistantConnector: {
+            kind: string;
+            label: string;
+            description: string;
+            fields: {
+                name: string;
+                label: string;
+                type: string;
+                required: boolean;
+            }[];
+        };
+        AssistantEncyclopediaIndex: {
+            kinds: {
+                key: string;
+                name: string;
+                pages: number;
+            }[];
+            topics: {
+                pageId: string;
+                title: string;
+                items: number;
+                pages: number;
+            }[];
+            recent: {
+                pageId: string;
+                kind: string;
+                title: string;
+                cause: string;
+                /** @description ISO 8601 */
+                at: string;
+            }[];
+            total: number;
+        };
+        AssistantEntries: {
+            entries: components["schemas"]["AssistantEntry"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantEntry: {
+            id: string;
+            sourceId: string;
+            url: string;
+            title: string | null;
+            author: string | null;
+            summary: string | null;
+            state: string;
+            itemId: string | null;
+            publishedAt: string | null;
+        };
+        AssistantEntrySaved: {
+            itemId: string;
+            alreadySaved: boolean;
+        };
+        AssistantHighlighted: {
+            highlightId: string;
+            noteId: string | null;
+        };
+        AssistantHighlights: {
+            highlights: {
+                id: string;
+                itemId: string;
+                itemTitle: string;
+                url: string;
+                quote: string;
+                note: string | null;
+                /** @description ISO 8601 */
+                createdAt: string;
+            }[];
+            /** @description The notes on the item itself; none when no item was named */
+            notes: {
+                id: string;
+                body: string;
+                /** @description ISO 8601 */
+                createdAt: string;
+            }[];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+            /**
+             * @description The user keeps this item from assistants
+             * @constant
+             */
+            withheld?: true;
+        };
+        AssistantItem: {
+            id: string;
+            type: string;
+            title: string | null;
+            url: string;
+            author: string | null;
+            site: string | null;
+            status: string;
+            progress: string;
+            /** @description ISO 8601 */
+            savedAt: string;
+            summary: string | null;
+            keyPoints: string[];
+            tags: string[];
+            topics: string[];
+            collections: {
+                id: string;
+                name: string;
+            }[];
+            /** @description The part of the text asked for; null while the item has no text */
+            text: string | null;
+            textLength: number;
+            /** @description Where the next part of the text starts */
+            nextOffset: number | null;
+            /**
+             * @description The user keeps this item from assistants
+             * @constant
+             */
+            withheld?: true;
+        };
+        AssistantItems: {
+            items: components["schemas"]["AssistantItemSummary"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantItemSummary: {
+            id: string;
+            title: string | null;
+            url: string;
+            type: components["schemas"]["ItemType"];
+            shelf: components["schemas"]["AssistantShelf"];
+            progress: string;
+            /** @description ISO 8601 */
+            savedAt: string;
+            summary: string | null;
+            /**
+             * @description The user keeps this item from assistants
+             * @constant
+             */
+            withheld?: true;
+        };
+        AssistantPage: {
+            id: string;
+            kind: string;
+            title: string;
+            summary: string;
+            /** @description The item a source page stands for */
+            itemId: string | null;
+            /** @description ISO 8601 */
+            updatedAt: string;
+            status: string;
+            body: string;
+            revision: number;
+            sources: components["schemas"]["AssistantPageSource"][];
+            /** @description On a Topic page: the newest items on the Topic */
+            items: components["schemas"]["AssistantItemSummary"][];
+            links: {
+                relation: string;
+                /** @enum {string} */
+                direction: "out" | "in";
+                pageId: string;
+                kind: string;
+                title: string;
+            }[];
+            comments: {
+                id: string;
+                kind: string;
+                state: string;
+                quote: string | null;
+                messages: {
+                    author: string;
+                    body: string;
+                }[];
+            }[];
+        };
+        AssistantPages: {
+            pages: components["schemas"]["AssistantPageSummary"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantPageSource: {
+            /** @enum {string} */
+            type: "item" | "highlight" | "note";
+            id: string;
+            itemId: string | null;
+            title: string | null;
+            url: string | null;
+            /** @description The highlighted passage or the note's words; null for an item */
+            quote: string | null;
+            /**
+             * @description The user keeps this item from assistants
+             * @constant
+             */
+            withheld?: true;
+        };
+        AssistantPageSummary: {
+            id: string;
+            kind: string;
+            title: string;
+            summary: string;
+            /** @description The item a source page stands for */
+            itemId: string | null;
+            /** @description ISO 8601 */
+            updatedAt: string;
+        };
+        AssistantSaved: {
+            itemId: string;
+            status: string;
+            alreadySaved: boolean;
+        };
+        AssistantSearchResult: {
+            kind: components["schemas"]["SearchKind"];
+            id: string;
+            itemId: string | null;
+            title: string | null;
+            /** @description The address of the item it is in */
+            url: string | null;
+            snippet: string;
+        };
+        AssistantSearchResults: {
+            results: components["schemas"]["AssistantSearchResult"][];
+        };
+        /** @enum {string} */
+        AssistantShelf: "reading" | "reference" | "read" | "archive";
+        AssistantSource: {
+            id: string;
+            kind: string;
+            address: string;
+            title: string | null;
+            status: string;
+            unreadCount: number;
+        };
+        AssistantSources: {
+            sources: components["schemas"]["AssistantSource"][];
+            /** @description The kinds of source there are */
+            connectors: components["schemas"]["AssistantConnector"][];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
+        };
+        AssistantSubscribed: {
+            sourceId: string;
+            alreadySubscribed: boolean;
+        };
+        AssistantTagged: {
+            summary: string;
+        };
+        AssistantTags: {
+            tags: {
+                name: string;
+                items: number;
+            }[];
+            /** @description Pass it as `cursor` for the next part; null at the end */
+            next: string | null;
         };
         Block: {
             /** @constant */
@@ -2774,6 +3303,11 @@ export interface components {
             type: "item" | "highlight" | "topic" | "acquisition" | "activity" | "entry" | "page" | "collection";
             id: string;
             label?: string | null;
+            quote?: string | null;
+            from?: {
+                itemId: string;
+                title: string;
+            };
         };
         CardsMarkedSeen: {
             seen: number;
@@ -2825,6 +3359,10 @@ export interface components {
             subject: components["schemas"]["Card"] | null;
             cards: components["schemas"]["Card"][];
             pageId: string | null;
+            failure?: string | null;
+            cut?: boolean;
+            outsideSources?: components["schemas"]["OutsideSource"][];
+            changes?: components["schemas"]["Activity"][];
             createdAt: number;
         };
         ChatSaved: {
@@ -2841,6 +3379,10 @@ export interface components {
         };
         /** @enum {string} */
         ChatStatus: "pending" | "answering" | "done" | "failed";
+        CheckSources: {
+            source?: string;
+            folder?: string;
+        };
         Citation: {
             /** @enum {string} */
             type: "item" | "highlight" | "page";
@@ -2856,6 +3398,10 @@ export interface components {
         };
         /** @enum {string} */
         CitationType: "item" | "highlight" | "note";
+        CitedPassage: {
+            quote: string;
+            verbatim: boolean;
+        };
         ClaimVerdict: {
             claim: number;
             supported: boolean;
@@ -2876,6 +3422,12 @@ export interface components {
         CollectionDetail: {
             collection: components["schemas"]["Collection"];
             items: components["schemas"]["Item"][];
+        };
+        CollectionItem: {
+            id: string;
+            collectionId: string;
+            itemId: string;
+            createdAt: number;
         };
         CollectionList: {
             collections: components["schemas"]["ListedCollection"][];
@@ -2916,8 +3468,16 @@ export interface components {
         };
         /** @enum {string} */
         CommentState: "open" | "answered" | "reopened";
+        /** @enum {string} */
+        CommentWaits: "answering" | "resting" | "again";
         ConfirmEmail: {
             token: string;
+        };
+        ConnectedAssistant: {
+            id: string;
+            name: string;
+            connectedAt: number;
+            lastUsedAt: number | null;
         };
         ConnectorInfo: {
             kind: string;
@@ -3078,10 +3638,18 @@ export interface components {
         EmailConfirmed: {
             email: string;
         };
+        EmptiedDeleted: {
+            left: number;
+        };
+        EmptyDeleted: {
+            upTo: number;
+        };
         Enclosure: {
             url: string;
             type: string | null;
             length: number | null;
+            duration?: number;
+            transcript?: string;
         };
         EncyclopediaIndex: {
             kinds: {
@@ -3123,6 +3691,7 @@ export interface components {
             expiresAt: number;
             createdAt: number;
             updatedAt: number;
+            sortAt?: number;
         };
         EntryContent: {
             entryId: string;
@@ -3150,6 +3719,7 @@ export interface components {
         EntryQuery: {
             source?: string;
             folder?: string;
+            q?: string;
             /** @default all */
             view: components["schemas"]["EntryView"];
             state?: components["schemas"]["EntryState"];
@@ -3208,6 +3778,13 @@ export interface components {
             dailySaves: number;
             dailyXPosts: number;
             storageGb: number;
+        };
+        FolderUpdate: {
+            folder: string;
+            name: string | null;
+        };
+        FolderUpdated: {
+            sources: number;
         };
         GoogleStart: {
             /** @enum {string} */
@@ -3296,10 +3873,12 @@ export interface components {
             email: string | null;
             sent: boolean;
             invitedBy: string | null;
+            invitedById: string | null;
             createdAt: number;
             expiresAt: number;
             usedAt: number | null;
             usedBy: string | null;
+            usedById: string | null;
             revoked: boolean;
         };
         InviteLink: {
@@ -3346,6 +3925,7 @@ export interface components {
             enrichment: components["schemas"]["EnrichmentStatus"];
             createdAt: number;
             updatedAt: number;
+            deletedAt?: number;
         };
         ItemCollections: {
             collectionIds: string[];
@@ -3355,6 +3935,7 @@ export interface components {
             blocks: components["schemas"]["Block"][];
             extractor: components["schemas"]["ExtractorInfo"];
             quality: number;
+            missing?: string;
         };
         ItemEnrichment: {
             itemId: string;
@@ -3380,6 +3961,7 @@ export interface components {
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
                 partial: boolean;
                 error: string | null;
+                possible?: boolean;
             };
             visual: {
                 status: components["schemas"]["MediaStageStatus"];
@@ -3421,7 +4003,7 @@ export interface components {
             doNotProcess?: boolean;
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals" | "moves";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "made-feeds" | "storage" | "statistics" | "retention" | "removals" | "moves";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -3442,6 +4024,7 @@ export interface components {
             job: components["schemas"]["JobName"];
             last: components["schemas"]["JobRun"] | null;
             active: components["schemas"]["JobRun"] | null;
+            recent: components["schemas"]["RunMark"][];
         };
         LeaveRequest: {
             name: string;
@@ -3454,6 +4037,8 @@ export interface components {
             citations: components["schemas"]["Citation"][];
             /** @default null */
             outside: string | null;
+            pending?: boolean;
+            questionId?: string;
         };
         LibrarianRest: {
             until: number;
@@ -3513,6 +4098,11 @@ export interface components {
                 };
                 self: boolean;
             } | null;
+            kept?: {
+                id: string;
+                title: string | null;
+                shelf: components["schemas"]["Shelf"];
+            };
         };
         LinkCheckRequest: {
             urls: string[];
@@ -3552,6 +4142,7 @@ export interface components {
         };
         MarkedRead: {
             marked: number;
+            ids?: string[];
         };
         MarkRead: {
             read: boolean;
@@ -3584,6 +4175,10 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "audio" | "video";
+            src: string;
+        } | {
+            /** @constant */
+            kind: "vimeo";
             src: string;
         };
         /** @enum {string} */
@@ -3700,6 +4295,10 @@ export interface components {
         };
         /** @enum {string} */
         NoteTarget: "item" | "highlight" | "page";
+        OutsideSource: {
+            title: string | null;
+            url: string;
+        };
         OwnerMemory: {
             id: string;
             kind: components["schemas"]["OwnerMemoryKind"];
@@ -3740,6 +4339,7 @@ export interface components {
             updatedAt: number;
             body: string;
             citations: components["schemas"]["PageCitation"][];
+            doubts?: components["schemas"]["PageDoubt"][] | null;
             links: components["schemas"]["PageLink"][];
             notes: components["schemas"]["Note"][];
             comments: components["schemas"]["PageComment"][];
@@ -3747,6 +4347,7 @@ export interface components {
             item: components["schemas"]["Item"] | null;
             topicItems: components["schemas"]["Item"][];
             mergedInto: string | null;
+            mergedIntoTitle?: string | null;
             generatedAt: number | null;
             createdAt: number;
         };
@@ -3765,6 +4366,7 @@ export interface components {
                 hasMedia: boolean;
                 description: string | null;
             } | null;
+            passages?: (components["schemas"]["CitedPassage"] | null)[];
         };
         PageComment: {
             id: string;
@@ -3779,11 +4381,18 @@ export interface components {
             author: "owner" | "assistant";
             origin: components["schemas"]["ActivityOrigin"] | null;
             state: components["schemas"]["CommentState"];
+            waits?: components["schemas"]["CommentWaits"] | null;
             messages: components["schemas"]["CommentMessage"][];
             moves: components["schemas"]["CommentMove"][];
             createdAt: number;
             updatedAt: number;
         };
+        PageDoubt: {
+            sentence: string;
+            why: components["schemas"]["PageDoubtWhy"];
+        };
+        /** @enum {string} */
+        PageDoubtWhy: "figure" | "name" | "wording";
         PageKind: {
             id: string;
             key: string;
@@ -3819,6 +4428,10 @@ export interface components {
         PageListQuery: {
             kind?: string;
             topic?: string;
+            /** @constant */
+            doubted?: "1";
+            topicId?: string;
+            q?: string;
             /** @default 50 */
             limit: number;
             before?: string;
@@ -3839,6 +4452,7 @@ export interface components {
             activityId: string | null;
             /** @default null */
             reason: string | null;
+            undone?: boolean;
             createdAt: number;
         };
         /** @enum {string} */
@@ -3857,11 +4471,31 @@ export interface components {
             unreadOnly: boolean;
             updatedAt: number;
         };
+        PageVersion: {
+            revision: number;
+            cause: components["schemas"]["PageRevisionCause"];
+            activityId: string | null;
+            /** @default null */
+            reason: string | null;
+            undone?: boolean;
+            createdAt: number;
+            pageId: string;
+            title: string;
+            summary: string;
+            body: string;
+            withheld: boolean;
+            citations: components["schemas"]["PageCitation"][];
+            added: string[];
+            removed: string[];
+            current: boolean;
+        };
         Passkey: {
             id: string;
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            /** @default false */
+            current: boolean;
         };
         PasskeyChallenge: {
             challengeId: string;
@@ -3881,7 +4515,15 @@ export interface components {
                 width: number;
                 height: number;
                 spans: components["schemas"]["PdfSpan"][];
+                links?: components["schemas"]["PdfLink"][];
             }[];
+        };
+        PdfLink: {
+            href: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
         };
         PdfSpan: {
             o: number;
@@ -4038,6 +4680,12 @@ export interface components {
             username: string;
             password: string;
         };
+        RunMark: {
+            at: number;
+            /** @enum {string} */
+            status: "ok" | "failed";
+            ms: number | null;
+        };
         SaveRequest: {
             /** Format: uri */
             url: string;
@@ -4073,6 +4721,7 @@ export interface components {
             title: string | null;
             snippet: string;
             pageKind?: string | null;
+            pageId?: string;
             matchedBy: ("keyword" | "meaning")[];
             score: number;
             withheld?: boolean;
@@ -4183,6 +4832,9 @@ export interface components {
         };
         /** @enum {string} */
         SourceRefType: "highlight" | "note" | "item";
+        SourcesChecked: {
+            sources: string[];
+        };
         /** @enum {string} */
         SourceStatus: "pending" | "ok" | "failing";
         SourceUpdate: {
@@ -4200,7 +4852,7 @@ export interface components {
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
         SyncGone: {
             /** @enum {string} */
-            entity: "item" | "highlight" | "note" | "source" | "entry";
+            entity: "item" | "highlight" | "note" | "collection" | "collection_item" | "source" | "entry";
             id: string;
         };
         SyncPage: {
@@ -4208,6 +4860,10 @@ export interface components {
             texts: components["schemas"]["SyncText"][];
             highlights: components["schemas"]["Highlight"][];
             notes: components["schemas"]["Note"][];
+            /** @default [] */
+            collections: components["schemas"]["Collection"][];
+            /** @default [] */
+            collectionItems: components["schemas"]["CollectionItem"][];
             sources: components["schemas"]["SyncSource"][];
             entries: components["schemas"]["Entry"][];
             gone: components["schemas"]["SyncGone"][];
@@ -4255,12 +4911,14 @@ export interface components {
             id: string;
             name: string;
             description: string;
+            pageId?: string | null;
         };
         TopicList: {
             topics: {
                 id: string;
                 name: string;
                 description: string;
+                pageId?: string | null;
                 items: number;
             }[];
         };
@@ -4284,7 +4942,11 @@ export interface components {
             text: string;
         };
         WebMcpAsk: {
-            question: string;
+            question?: string;
+            questionId?: string;
+        };
+        WebMcpCards: {
+            cursor?: string;
         };
         WebMcpComment: {
             /** @enum {string} */
@@ -4295,6 +4957,8 @@ export interface components {
         };
         WebMcpCommented: {
             commentId: string;
+            /** @default null */
+            activityId: string | null;
         };
         WebMcpHighlight: {
             quote: string;
@@ -4304,6 +4968,8 @@ export interface components {
         WebMcpHighlighted: {
             highlight: components["schemas"]["Highlight"];
             note: components["schemas"]["Note"] | null;
+            /** @default null */
+            activityId: string | null;
         };
         WebMcpNote: {
             body: string;
@@ -4311,6 +4977,8 @@ export interface components {
         };
         WebMcpNoted: {
             note: components["schemas"]["Note"];
+            /** @default null */
+            activityId: string | null;
         };
         WebMcpOrigin: {
             /** @constant */
@@ -4324,6 +4992,8 @@ export interface components {
         WebMcpSaved: {
             item: components["schemas"]["Item"];
             existing: boolean;
+            /** @default null */
+            activityId: string | null;
         };
         WebSearchTrial: {
             provider: string;
@@ -5525,6 +6195,41 @@ export interface operations {
             };
         };
     };
+    emptyDeleted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    upTo: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptiedDeleted"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getItemReport: {
         parameters: {
             query?: never;
@@ -6266,6 +6971,35 @@ export interface operations {
             };
         };
     };
+    describeCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     deleteHighlight: {
         parameters: {
             query?: never;
@@ -6543,6 +7277,37 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK. */
             200: {
@@ -6946,6 +7711,9 @@ export interface operations {
             query?: {
                 kind?: string;
                 topic?: string;
+                doubted?: "1";
+                topicId?: string;
+                q?: string;
                 limit?: number;
                 before?: string;
             };
@@ -6981,6 +7749,70 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageVersion"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restorePageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
             };
             cookie?: never;
         };
@@ -7391,6 +8223,78 @@ export interface operations {
             };
         };
     };
+    updateFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    folder: string;
+                    name: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderUpdated"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    source?: string;
+                    folder?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesChecked"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     importSources: {
         parameters: {
             query: {
@@ -7594,6 +8498,7 @@ export interface operations {
             query?: {
                 source?: string;
                 folder?: string;
+                q?: string;
                 view?: "unread" | "all" | "saved";
                 state?: "unread" | "read" | "promoted" | "saved" | "expired";
                 before?: string;
@@ -8675,6 +9580,66 @@ export interface operations {
             };
         };
     };
+    assistantConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     myInvites: {
         parameters: {
             query?: never;
@@ -9646,6 +10611,68 @@ export interface operations {
             };
         };
     };
+    webmcpPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPage"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    webmcpBulletin: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCards"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     webmcpAsk: {
         parameters: {
             query?: never;
@@ -9656,7 +10683,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    question: string;
+                    question?: string;
+                    questionId?: string;
                 };
             };
         };

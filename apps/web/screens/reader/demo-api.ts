@@ -4,6 +4,7 @@ import { type BlockTranscript, type ItemReport, REPORT_DAYS } from "@library/sch
 import type { ReaderApi } from "../../src/api/reader.ts";
 import * as F from "../fixtures.ts";
 import { data, fail, found, never, ok, state } from "../state.ts";
+import { PAPER, PAPER_FILE, PAPER_HIGHLIGHTS, PAPER_LAYOUT, PAPER_NOTES } from "./paper.ts";
 
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
 const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
@@ -17,11 +18,15 @@ const bodyTranscripts = (id: string): BlockTranscript[] =>
     : [];
 
 export const readerDemo: ReaderApi = {
-  media: (id) =>
-    data(
+  media: (id) => {
+    if (id === F.SILENT_ITEM.id) return ok(F.SILENT_MEDIA);
+    return data(
       {
         itemId: id,
-        player: { kind: "youtube", videoId: "durable-vid1" },
+        player:
+          id === "au1"
+            ? { kind: "audio", src: "https://media.example.org/quiet-half.mp3" }
+            : { kind: "youtube", videoId: "durable-vid1" },
         transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
@@ -42,15 +47,17 @@ export const readerDemo: ReaderApi = {
         visual: { status: "none", scenes: [], partial: false, error: null },
         body: [],
       },
-    ),
+    );
+  },
   requestTranscript: () => ok(undefined),
   requestBlockTranscript: (_, src) => {
     asked.add(src);
     return ok(undefined);
   },
   requestVisualPass: () => ok(undefined),
-  layout: () => ok({ pages: [] }),
-  file: () => fail(),
+  describeCapture: () => ok(undefined),
+  layout: (id) => ok(id === "p1" ? PAPER_LAYOUT : { pages: [] }),
+  file: (id) => (id === "p1" ? ok(PAPER_FILE.slice().buffer as ArrayBuffer) : fail()),
   itemReport: (id) => ok(shares.get(id) ?? null),
   reportItem: (id, note) => {
     const report: ItemReport = {
@@ -76,7 +83,20 @@ export const readerDemo: ReaderApi = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : F.ARTICLE,
+      blocks:
+        id === "v1"
+          ? F.VIDEO
+          : id === "mm1"
+            ? F.MIXED
+            : id === "mm2"
+              ? F.DRAWN
+              : id === "p1"
+                ? PAPER
+                : id === "e1"
+                  ? F.BOOK
+                  : id === "au1"
+                    ? F.EPISODE
+                    : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
@@ -87,7 +107,9 @@ export const readerDemo: ReaderApi = {
     ok(
       id === "a1" && state !== "empty"
         ? { highlights: F.HIGHLIGHTS, notes: F.NOTES }
-        : { highlights: [], notes: [] },
+        : id === "p1"
+          ? { highlights: PAPER_HIGHLIGHTS, notes: PAPER_NOTES }
+          : { highlights: [], notes: [] },
     ),
   createHighlight: (itemId, body) =>
     ok({
@@ -119,6 +141,7 @@ export const readerDemo: ReaderApi = {
         ? F.ENRICHMENT
         : { itemId: id, summary: null, keyPoints: [], whyItMatters: null, tags: [], topics: [] },
     ),
+  enrich: () => ok(undefined),
   itemLinks: (id) => ok({ links: id === "a1" ? F.LINKS : [] }),
   dismissLink: () => ok(undefined),
 };

@@ -1,15 +1,24 @@
 /** Reading a page a feed is made from: politely, from public hosts only, and up to a limit. */
 import type { FeedProblem } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
-import { decodePage, isWebPage, ROBOT, robotsAllow } from "@library/sources/recipe";
+import { USER_AGENT } from "@library/schema/robot";
+import { decodePage, isWebPage, robotsAllow, robotsFor } from "@library/sources/recipe";
+import { withoutTracking } from "./store";
 
 /** A page larger than this lists nothing a person would read. */
 export const MAX_PAGE_BYTES = 3 * 1024 * 1024;
 /** RFC 9309 asks for at least 500 KiB of a robots.txt to be read. */
 const MAX_ROBOTS_BYTES = 512 * 1024;
 const TIMEOUT_MS = 20_000;
-const ROBOTS_LIFETIME_MS = 24 * 3600_000;
-export const USER_AGENT = `Mozilla/5.0 (compatible; ${ROBOT}/1.0; feed reader)`;
+export const ROBOTS_LIFETIME_MS = 24 * 3600_000;
+/**
+ * Most characters kept of a robots.txt, once what is about other robots is left out. A site with
+ * more rules than this for everybody is taken to allow nothing.
+ */
+export const MAX_ROBOTS_KEPT = 16 * 1024;
+const NOTHING = "User-agent: *\nDisallow: /";
+/** Sites whose robots.txt is kept. The one read longest ago makes way: it is only read again. */
+export const MAX_ROBOTS = 2_000;
 
 export class PageError extends Error {
   constructor(readonly problem: FeedProblem) {
@@ -39,7 +48,7 @@ export function pageAddress(address: string): string | null {
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (url.username || url.password || url.href.length > 2_000) return null;
     url.hash = "";
-    return url.href;
+    return withoutTracking(url.href);
   } catch {
     return null;
   }
@@ -130,12 +139,20 @@ async function checkRobots(db: D1Database, address: string, at: number): Promise
       if (response.status >= 500 || response.status === 429) throw new PageError("unreachable");
       robots = "";
     }
-    await db
-      .prepare(
-        "INSERT INTO robots (origin, body, read_at) VALUES (?, ?, ?) ON CONFLICT(origin) DO UPDATE SET body = excluded.body, read_at = excluded.read_at",
-      )
-      .bind(origin, robots, at)
-      .run();
+    robots = robotsFor(robots, MAX_ROBOTS_KEPT) ?? NOTHING;
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO robots (origin, body, read_at) VALUES (?, ?, ?) ON CONFLICT(origin) DO UPDATE SET body = excluded.body, read_at = excluded.read_at",
+        )
+        .bind(origin, robots, at),
+      db
+        .prepare(
+          `DELETE FROM robots WHERE origin IN
+             (SELECT origin FROM robots WHERE origin <> ? ORDER BY read_at DESC LIMIT -1 OFFSET ?)`,
+        )
+        .bind(origin, MAX_ROBOTS - 1),
+    ]);
   }
   if (!robotsAllow(robots, address)) throw new PageError("robots");
 }

@@ -33,10 +33,11 @@ import {
   stillThere,
   withoutGone,
 } from "./gone";
+import { neededFiles } from "./needed";
 import { hashOf, rowsBetween, unpack, type Write, writeRows } from "./rows";
 import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
-import { holdsLibrary, inStore, isOwn, ownAmong, reachesStores, storeDatabase } from "./stores";
+import { holdsLibrary, inStore, isOwn, reachesStores, storeDatabase } from "./stores";
 
 export interface RestoreRequest {
   kind: "test" | "member" | "database" | "files" | "register";
@@ -56,13 +57,41 @@ export interface RestoreRequest {
   deleted?: boolean;
 }
 
-/** Of a member and never replaced: what was spent, what was asked, and what devices follow. */
-const NEVER_REPLACED = new Set(["changes", "usage", "run_scores", "data_requests"]);
+/** Of a member and never replaced, and why. What is missing of them is still put back. */
+const NEVER_REPLACED: Record<string, string> = {
+  changes: "What devices follow: it only grows",
+  usage: "What was spent stays spent",
+  run_scores: "What a run was worth, beside what it cost",
+  data_requests: "What a member asked of the owner, and the answer",
+};
+
 /**
- * Not put back for a member: links into an account, what is measured or made again, and how the
- * move of the library into its store went (the register's account of where the library is now).
+ * Of an account that is there: neither put back nor cleared (#834). What a member took away here
+ * leaves no line in the change log, so a restore cannot tell it from what was lost, and each of
+ * these opens something again. An account that was gone gets them from the backup: it has no other.
+ * A whole database gets them from the newest backup, whichever day the rest is from.
  */
-const NOT_FOR_A_MEMBER = new Set(["invites", "member_storage", "reembeds", "store_moves"]);
+const AS_THEY_ARE: Record<string, string> = {
+  credentials: "A passkey that was removed, as of a lost phone, must not open the account again",
+  identities: "The same for a Google account that was unlinked",
+  push_devices: "A device that was taken off must not hear of the library again",
+  push_sends: "When those devices were last told something",
+};
+
+/** Pages shared with the admin: a share that ended is never open again by a restore (#834). */
+const SHARES: Record<string, string> = {
+  reports: "A page is shared by its member alone, who can share it again",
+  report_marks: "Where such a share is, for a library in a store",
+};
+
+/** Not put back for a member, and why. */
+const NOT_FOR_A_MEMBER: Record<string, string> = {
+  ...SHARES,
+  invites: "Links into an account; the one it joined on comes back with an account that was gone",
+  member_storage: "Measured again",
+  reembeds: "Begun again by the restore itself",
+  store_moves: "How the library moved into its store: the register's word on where it is now",
+};
 
 /** Rows a restore may have to leave out: what was deleted for good while the backup ran. */
 const mayBeSkipped = (rows: number) => Math.max(20, rows / 1000);
@@ -132,15 +161,17 @@ export async function restore(
     const { aside: _, ...told } = done;
     return told;
   } catch (error) {
+    const reason = failure(error);
     await steps.do("failed", async () => {
       await env.KEEPER.prepare("UPDATE restores SET finished_at = ?, error = ? WHERE id = ?")
-        .bind(Date.now(), failure(error), instance)
+        .bind(Date.now(), reason, instance)
         .run();
       await forgetGone(env.KEEPER, instance);
     });
     // A test that failed leaves no copy of anybody's library behind either.
     if (kind === "test") await steps.do("empty after a failure", () => empty(env.TRIAL));
-    throw error;
+    // The run's own error is printed in a public log: it ends with the same words as the list.
+    throw new Error(reason);
   }
 }
 
@@ -175,12 +206,16 @@ async function readManifest(env: Env, id: string): Promise<Manifest> {
   return object.json<Manifest>();
 }
 
+/** A part's name where everybody can read it: the key of a store's copy holds an account's id. */
+const partOf = ({ key, last }: Chunk) =>
+  `${key.split("/").at(-2)}${key.includes("/stores/") ? " of a store" : ""}, up to row ${last}`;
+
 async function chunkLines(env: Env, chunk: Chunk): Promise<string[]> {
   const object = await env.BACKUPS.get(chunk.key);
-  if (!object) throw new Refused(`a part of the backup is missing: ${chunk.key}`);
+  if (!object) throw new Refused(`a part of the backup is missing: ${partOf(chunk)}`);
   const lines = await unpack(object.body);
   if ((await hashOf(lines)) !== chunk.hash)
-    throw new Refused(`a part of the backup was changed: ${chunk.key}`);
+    throw new Refused(`a part of the backup was changed: ${partOf(chunk)}`);
   return lines;
 }
 
@@ -324,18 +359,25 @@ async function test(env: Env, steps: Steps, manifest: Manifest): Promise<Outcome
     throw new Refused(`not the same after a restore: ${[...new Set(wrong)].join(", ")}`);
   if (short > mayBeSkipped(backedUp))
     throw new Refused(`${short} of ${backedUp} rows could not be put back`);
-  if (missing.gone)
-    throw new Refused(`${missing.gone} of ${missing.looked} saved copies are not in the backup`);
+  const gone = missing.gone + stores.files.gone;
+  const lost = missing.lost + stores.files.lost;
+  const looked = missing.looked + stores.files.looked;
+  if (gone) throw new Refused(`${gone} of ${looked} saved copies are not in the backup`);
   if (stores.wrong)
     throw new Refused(
       `${stores.wrong} of ${stores.tried} copies of a store were not the same after a restore`,
     );
   if (stores.short > mayBeSkipped(stores.rows))
     throw new Refused(`${stores.short} of ${stores.rows} rows of stores could not be put back`);
+  // Last, because the backup itself is good: it is what brings them back.
+  if (lost > MAY_BE_LOST)
+    throw new Refused(
+      `${lost} of ${looked} files are missing from the library: put them back with the restore of files`,
+    );
   return {
     rows: backedUp - short + stores.rows - stores.short,
     skipped: short + stores.short,
-    files: missing.looked,
+    files: looked,
   };
 }
 
@@ -353,10 +395,11 @@ async function testStores(
   env: Env,
   steps: Steps,
   manifest: Manifest,
-): Promise<{ tried: number; wrong: number; rows: number; short: number }> {
+): Promise<{ tried: number; wrong: number; rows: number; short: number; files: Looked }> {
   const db = env.TRIAL;
   const { schema } = manifest;
-  const done = { tried: 0, wrong: 0, rows: 0, short: 0 };
+  const files: Looked = { looked: 0, gone: 0, lost: 0 };
+  const done = { tried: 0, wrong: 0, rows: 0, short: 0, files };
   const members = await steps.do("which stores", async () => {
     const all: string[] = [];
     const prefix = `db/${manifest.id}/stores/`;
@@ -443,23 +486,59 @@ async function testStores(
     });
     done.rows += counted.rows;
     done.short += counted.short;
+    const found = await steps.do(`sample ${n} files`, () => missingFiles(env, db));
+    files.looked += found.looked;
+    files.gone += found.gone;
+    files.lost += found.lost;
   }
   return done;
 }
 
-/** Whether the saved copies some of the restored items point to are in the backup. */
-async function missingFiles(env: Env, db: D1Database): Promise<{ looked: number; gone: number }> {
+/** Files the weekly test looks for: saved pages, files that were uploaded, and captures. */
+const FILES_LOOKED_FOR = { pages: 200, uploads: 100, captures: 100 };
+
+/** Files the library may miss before the test fails: one can go in the moment it is looked for. */
+export const MAY_BE_LOST = 3;
+
+interface Looked {
+  looked: number;
+  /** In the library and not in the backup. */
+  gone: number;
+  /** Not in the library although it still has a row that needs it, whatever the backup holds. */
+  lost: number;
+}
+
+/** Whether the files some of the restored rows name are in the backup, and in the library. */
+async function missingFiles(env: Env, db: D1Database): Promise<Looked> {
+  const some = (sql: string, most: number) =>
+    `SELECT key FROM (${sql} ORDER BY RANDOM() LIMIT ${most})`;
   const { results } = await db
-    .prepare("SELECT r2_key FROM snapshots ORDER BY RANDOM() LIMIT 200")
-    .all<{ r2_key: string }>();
+    .prepare(
+      [
+        some(
+          "SELECT r2_key AS key FROM snapshots WHERE content_type LIKE 'text/html%'",
+          FILES_LOOKED_FOR.pages,
+        ),
+        some(
+          "SELECT r2_key AS key FROM snapshots WHERE content_type NOT LIKE 'text/html%'",
+          FILES_LOOKED_FOR.uploads,
+        ),
+        some(
+          "SELECT media_key AS key FROM highlights WHERE media_key IS NOT NULL AND deleted_at IS NULL",
+          FILES_LOOKED_FOR.captures,
+        ),
+      ].join(" UNION ALL "),
+    )
+    .all<{ key: string }>();
   let gone = 0;
-  for (const { r2_key: key } of results) {
-    if ((await env.BACKUPS.head(`files/${key}`)) || (await env.BACKUPS.head(`gone/${key}`)))
-      continue;
-    // A row whose file the library does not have either is no fault of the backup.
-    if (await env.FILES.head(key)) gone++;
+  const absent: string[] = [];
+  for (const { key } of results) {
+    if (!(await env.FILES.head(key))) absent.push(key);
+    else if (!(await env.BACKUPS.head(`files/${key}`)) && !(await env.BACKUPS.head(`gone/${key}`)))
+      gone++;
   }
-  return { looked: results.length, gone };
+  // What its member deleted since the backup has no row any more, and is not lost.
+  return { looked: results.length, gone, lost: (await neededFiles(env, absent)).size };
 }
 
 /** Takes every table out of the trial database. */
@@ -502,17 +581,21 @@ async function database(
     // Which migrations ran is the new database's own to say.
     if (table.name in LEFT_OUT || table.name === "d1_migrations") continue;
     const library = moved.size > 0 && inStore(table.name);
+    // What a member closed since that day stays closed: the newest backup knows it, and the
+    // change log does not.
+    const latest = newer && (table.name in AS_THEY_ARE || table.name in SHARES) ? newer : null;
     const done = await fill(
       env,
       steps,
       db,
-      manifest,
+      latest ?? manifest,
       target,
       table,
       { existing: "replace", numbered: true },
       newer || library
         ? async (lines, from) => {
             const kept = library ? notOf(moved, lines, from) : lines;
+            if (latest) return withTheirRows(db, from, kept);
             return newer ? withoutGone(env.KEEPER, instance, from, kept) : kept;
           }
         : undefined,
@@ -540,6 +623,7 @@ async function database(
         [...moved].map((id) => [id]),
       ),
     );
+  await numberEntries(steps, db);
   if (newer) await closeAccounts(env, steps, newer);
   await steps.do("set the counters", () => setSequences(db, manifest.schema));
   await steps.do("ask for the vectors", async () => {
@@ -555,6 +639,28 @@ async function database(
       ? { said: `stores that could not be asked whether a library lives in them: ${unasked}` }
       : {}),
   };
+}
+
+/**
+ * The newest backup's lines of a table whose account, and for a shared page whose item, the
+ * database has: one made since the day that came back is not there.
+ */
+async function withTheirRows(db: D1Database, from: Table, lines: string[]): Promise<string[]> {
+  let kept = lines;
+  for (const { column, table } of from.refs) {
+    const at = from.columns.findIndex((c) => c.name === column) + 1;
+    const pointsTo = (line: string) => (JSON.parse(line) as (string | null)[])[at] ?? null;
+    const { results } = await db
+      .prepare(`SELECT j.value AS id FROM json_each(?) j JOIN ${quoted(table)} t ON t.id = j.value`)
+      .bind(JSON.stringify([...new Set(kept.map(pointsTo))].filter((id) => id !== null)))
+      .all<{ id: string }>();
+    const there = new Set(results.map((row) => row.id));
+    kept = kept.filter((line) => {
+      const id = pointsTo(line);
+      return id === null || there.has(id);
+    });
+  }
+  return kept;
 }
 
 /** How often a store that does not answer is asked. */
@@ -704,7 +810,8 @@ async function register(env: Env, steps: Steps, manifest: Manifest): Promise<Out
                SELECT j.value, 'leaving', ?2, 0, ?2 FROM json_each(?1) j
                  JOIN users u ON u.id = j.value WHERE u.store = 'own'
                ON CONFLICT (user_id) DO UPDATE SET state = 'leaving', table_at = 0, row_at = 0,
-                 sums = '', tries = 0, lease_until = 0, touched_at = 0, turned_at = ?2,
+                 sums = '', tries = 0, lease_until = 0, asked_at = ?2, touched_at = 0,
+                 turned_at = ?2,
                  ended_at = NULL, reason = NULL`,
             )
             .bind(ids, Date.now()),
@@ -906,7 +1013,15 @@ async function member(
   });
 
   const tables = target.tables.filter(
-    (t) => isMembers(t) && !(t.name in LEFT_OUT) && !NOT_FOR_A_MEMBER.has(t.name),
+    (t) =>
+      isMembers(t) &&
+      !(t.name in LEFT_OUT) &&
+      !(t.name in NOT_FOR_A_MEMBER) &&
+      !(wasThere.here && t.name in AS_THEY_ARE),
+  );
+  // A share goes with the library it was of, though none comes back: it points to an item.
+  const cleared = target.tables.filter(
+    (t) => t.name in SHARES || (tables.includes(t) && !(t.name in NEVER_REPLACED)),
   );
   if (!request.deleted)
     for (let n = 1, after: string | null = ""; after !== null; n++) {
@@ -930,8 +1045,7 @@ async function member(
         .bind(id, Date.now())
         .run();
     });
-    for (const table of [...tables].reverse()) {
-      if (NEVER_REPLACED.has(table.name)) continue;
+    for (const table of [...cleared].reverse()) {
       await steps.do(`clear ${table.name}`, async () => {
         const statement = dbOf(table.name)
           .prepare(
@@ -1029,6 +1143,7 @@ async function member(
         set: { created_at: Date.now() },
       });
     });
+  await numberEntries(steps, library, id);
   await steps.do("ask for the vectors", () => askForVectors(db, id));
   return { ...total, files: await files(env, steps, id) };
 }
@@ -1055,6 +1170,46 @@ async function notIndexed(
     const row = JSON.parse(line) as string[];
     return !there.has(`${row[kind]}:${row[target]}`);
   });
+}
+
+/** Entries of the search index that one step looks at. */
+const ENTRIES_A_STEP = 5000;
+
+/**
+ * Each entry of the search index has a row in `search_entries` with its number (decision 1518),
+ * by which the API finds it. A backup holds none, since an entry that is put back may get
+ * another number: they are written again from the index, of everybody or of one member.
+ */
+async function numberEntries(steps: Steps, db: D1Database, member?: string): Promise<void> {
+  const whose = member === undefined ? "" : "AND user_id = ?2";
+  const binds = member === undefined ? [] : [member];
+  if (member !== undefined)
+    await steps.do("forget the old numbers", async () => {
+      await db.prepare("DELETE FROM search_entries WHERE user_id = ?").bind(member).run();
+    });
+  let after: number | null = 0;
+  for (let n = 1; after !== null; n++) {
+    const from: number = after;
+    after = await steps.do(`number the search entries ${n}`, async () => {
+      const last = await db
+        .prepare(
+          `SELECT MAX(r) AS r, COUNT(*) AS n FROM (SELECT rowid AS r FROM search_index
+           WHERE rowid > ?1 ${whose} ORDER BY rowid LIMIT ${ENTRIES_A_STEP})`,
+        )
+        .bind(from, ...binds)
+        .first<{ r: number | null; n: number }>();
+      if (!last?.r) return null;
+      await db
+        .prepare(
+          `INSERT OR REPLACE INTO search_entries (entry, user_id, kind, target_id, item_id)
+           SELECT rowid, user_id, kind, target_id, COALESCE(item_id, '') FROM search_index
+           WHERE rowid > ?1 ${whose} AND rowid <= ${Number(last.r)} ORDER BY rowid`,
+        )
+        .bind(from, ...binds)
+        .run();
+      return last.n < ENTRIES_A_STEP ? null : last.r;
+    });
+  }
 }
 
 /**
@@ -1102,9 +1257,6 @@ async function files(env: Env, steps: Steps, member: string | undefined): Promis
   return copied;
 }
 
-/** `captures/<member>/<item>/<highlight>` */
-const isCapture = (key: string) => key.startsWith("captures/");
-
 async function copyBack(
   env: Env,
   from: string,
@@ -1117,49 +1269,10 @@ async function copyBack(
     ...(startAfter ? { startAfter } : {}),
   });
   const keys = page.objects.map((object) => object.key.slice(from.length + 1));
-  // `<place>/<member>/<item>/...`: asked of the database, and for a member whose library is in a
-  // store of its own, of that store.
-  const memberOf = (key: string) => key.split("/")[1] as string;
-  const own = reachesStores(env)
-    ? await ownAmong(env.LIBRARY_DB, [...new Set(keys.map(memberOf))])
-    : new Set<string>();
-  const needed = new Set<string>();
-  const captured = new Set<string>();
-  const ask = async (db: D1Database, some: string[]) => {
-    const items = [...new Set(some.map((key) => key.split("/").slice(1, 3).join("/")))];
-    const { results } = await db
-      .prepare(
-        `SELECT value AS item FROM json_each(?) JOIN items
-           ON items.id = substr(value, instr(value, '/') + 1)
-          AND items.user_id = substr(value, 1, instr(value, '/') - 1)`,
-      )
-      .bind(JSON.stringify(items))
-      .all<{ item: string }>();
-    for (const row of results) needed.add(row.item);
-    // A capture's file goes the moment its highlight is deleted, while the item stays.
-    const { results: captures } = await db
-      .prepare(
-        `SELECT h.media_key AS key FROM json_each(?) j
-           CROSS JOIN highlights h ON h.id = j.value AND h.deleted_at IS NULL
-          WHERE h.media_key IS NOT NULL`,
-      )
-      .bind(JSON.stringify(some.filter(isCapture).map((key) => key.split("/").at(-1))))
-      .all<{ key: string }>();
-    for (const row of captures) captured.add(row.key);
-  };
-  await ask(
-    env.LIBRARY_DB,
-    keys.filter((key) => !own.has(memberOf(key))),
-  );
-  for (const member of own)
-    await ask(
-      storeDatabase(env, member),
-      keys.filter((key) => memberOf(key) === member),
-    );
+  const needed = await neededFiles(env, keys);
   let copied = 0;
   for (const key of keys) {
-    if (!needed.has(key.split("/").slice(1, 3).join("/"))) continue;
-    if (isCapture(key) && !captured.has(key)) continue;
+    if (!needed.has(key)) continue;
     if (await env.FILES.head(key)) continue;
     const object = await env.BACKUPS.get(`${from}/${key}`);
     if (!object) continue;

@@ -1,0 +1,39 @@
+{
+  "page": "https://kiln.example/changelog",
+  "lang": "en",
+  "kind": "releases of a program",
+  "recipe": {
+    "entry": "section.rel",
+    "link": "h2 a",
+    "title": null,
+    "date": ".rel",
+    "summary": null
+  },
+  "entries": [
+    {
+      "url": "https://kiln.example/changelog/4-2",
+      "title": "Kiln 4.2: faster cold starts",
+      "published": 1797379200000
+    },
+    {
+      "url": "https://kiln.example/changelog/4-1-3",
+      "title": "Kiln 4.1.3: a fix for Windows paths",
+      "published": 1796342400000
+    },
+    {
+      "url": "https://kiln.example/changelog/4-1",
+      "title": "Kiln 4.1: shared caches",
+      "published": 1794960000000
+    },
+    {
+      "url": "https://kiln.example/changelog/4-0-2",
+      "title": "Kiln 4.0.2: three small fixes",
+      "published": 1793318400000
+    },
+    {
+      "url": "https://kiln.example/changelog/4-0",
+      "title": "Kiln 4.0: a new scheduler",
+      "published": 1791849600000
+    }
+  ]
+}

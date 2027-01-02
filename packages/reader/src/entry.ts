@@ -3,7 +3,10 @@
  * without the players that stand there. The web app and the iPhone app show entries the same way.
  */
 import type { Block, Enclosure } from "@library/schema";
+import { enclosureKind } from "@library/schema/enclosures";
 import { youtubeVideoId } from "@library/schema/urls";
+
+export { enclosureKind };
 
 export function youtubeId(url: string): string | null {
   try {
@@ -13,19 +16,37 @@ export function youtubeId(url: string): string | null {
   }
 }
 
-/** Audio and video files get a player; anything else is a link. */
-export function enclosureKind(enclosure: Enclosure): "audio" | "video" | "file" {
-  const type = enclosure.type ?? "";
-  if (type.startsWith("audio/")) return "audio";
-  if (type.startsWith("video/")) return "video";
-  if (/\.(mp3|m4a|ogg|opus|aac|wav)(\?|$)/i.test(enclosure.url)) return "audio";
-  if (/\.(mp4|m4v|webm|mov)(\?|$)/i.test(enclosure.url)) return "video";
-  return "file";
-}
-
 /** The enclosures that get a player above the text: three at most. */
 export function playable(enclosures: Enclosure[]): Enclosure[] {
-  return enclosures.filter((e) => enclosureKind(e) !== "file").slice(0, 3);
+  return enclosures.filter((e) => /^(?:audio|video)$/.test(enclosureKind(e))).slice(0, 3);
+}
+
+/** The files to open: what has a player, and a picture, is none. */
+export function attachedFiles(enclosures: Enclosure[]): Enclosure[] {
+  return enclosures.filter((e) => enclosureKind(e) === "file");
+}
+
+/**
+ * The attached picture that leads an entry: the first, when nothing else is there to see. A
+ * magazine's picture, a comic's strip or a post's photo is often in the enclosure alone.
+ */
+export function leadPicture(
+  blocks: Block[],
+  enclosures: Enclosure[],
+  entryUrl: string | null,
+): string | null {
+  const shown = (entryUrl && youtubeId(entryUrl)) || playable(enclosures).length > 0;
+  if (shown || holdsPicture(blocks)) return null;
+  return enclosures.find((e) => enclosureKind(e) === "image")?.url ?? null;
+}
+
+function holdsPicture(blocks: Block[]): boolean {
+  return blocks.some(
+    (block) =>
+      block.type === "image" ||
+      (block.type === "quote" && holdsPicture(block.blocks)) ||
+      (block.type === "list" && block.items.some(holdsPicture)),
+  );
 }
 
 /**
@@ -57,6 +78,19 @@ export function withoutShown(
       !(block.type === "audio" || block.type === "video") ||
       !(shown.has(file(block.src)) || (video !== null && youtubeId(block.src) === video)),
   );
+}
+
+/** What an entry's text is drawn from: the picture that leads it, then its blocks. */
+export function entryText(
+  blocks: Block[],
+  enclosures: Enclosure[],
+  entryUrl: string | null,
+): Block[] {
+  const lead = leadPicture(blocks, enclosures, entryUrl);
+  return [
+    ...(lead ? [{ type: "image" as const, src: lead, alt: "" }] : []),
+    ...withoutShown(blocks, enclosures, entryUrl),
+  ];
 }
 
 export function fileName(url: string): string {

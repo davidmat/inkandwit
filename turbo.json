@@ -58,8 +58,11 @@
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
         "$TURBO_ROOT$/apps/apple/InkAndWit/AppIcon.icon/**",
+        "$TURBO_ROOT$/apps/apple/screenshots/store/**",
         "$TURBO_ROOT$/apps/site/*.html",
         "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/docs/.vitepress/*.ts",
+        "$TURBO_ROOT$/docs/.vitepress/theme/docs.css",
         "$TURBO_ROOT$/feed-corpus/**",
         "$TURBO_ROOT$/listing-corpus/**",
         "$TURBO_ROOT$/package.json",
@@ -95,6 +98,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/sources/test/fixtures/**",
+        "$TURBO_ROOT$/feed-corpus/podcast-oxide/source.xml",
         "$TURBO_ROOT$/docs/retention.md",
         "$TURBO_ROOT$/docs/security.md"
       ]
@@ -109,15 +113,28 @@
     },
     "@library/admin#test": {
       "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/wrangler.jsonc",
+        "$TURBO_ROOT$/docs/admin-portal.md"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+    },
+    "@library/site#build": {
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/wrangler.jsonc"],
+      "dependsOn": ["^build"]
     },
     "@library/site#test": {
       "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/deploy.yml",
+        "$TURBO_ROOT$/.github/workflows/deploy-environment.yml",
+        "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/api/wrangler.jsonc",
-        "$TURBO_ROOT$/apps/api/src/invite-requests.ts"
+        "$TURBO_ROOT$/apps/api/src/invite-requests.ts",
+        "$TURBO_ROOT$/packages/schema/src/robot.ts"
       ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
@@ -127,6 +144,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/apple/InkAndWit/Links.swift",
+        "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts",
         "$TURBO_ROOT$/apps/api/src/fair-use.ts",
         "$TURBO_ROOT$/apps/api/src/storage.ts",
         "$TURBO_ROOT$/apps/api/src/store/moving.ts"
@@ -138,7 +156,15 @@
     },
     "@library/scripts#typecheck": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/docs/.vitepress/decisions.ts"
+      ]
+    },
+    "@library/web#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apple/scripts/store-demo.ts"]
     },
     "@library/apple#typecheck": {
       "dependsOn": ["^build"],
@@ -159,7 +185,12 @@
     },
     "@library/bench#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/listing-corpus/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/listing-corpus/**",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/packages/ai/src/**"
+      ]
     }
   }
 }
