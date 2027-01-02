@@ -468,15 +468,15 @@ export async function finishPurges(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
   at = now(),
 ): Promise<{ purged: number; left: number }> {
+  const marked = "FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL";
+  // By lot: in any order of their own, twenty that fail each time would hold up all the others.
   const { results } = await env.DB.prepare(
-    `SELECT id, user_id, purging_at FROM items INDEXED BY items_purging
-     WHERE purging_at IS NOT NULL ORDER BY purging_at LIMIT ?`,
+    `SELECT id, user_id ${marked} AND purging_at <= ? ORDER BY random() LIMIT ?`,
   )
-    .bind(PURGES)
-    .all<{ id: string; user_id: string; purging_at: number }>();
+    .bind(at - PURGE_LEFT_AFTER_MS, PURGES)
+    .all<{ id: string; user_id: string }>();
   let purged = 0;
-  for (const { id, user_id, purging_at } of results) {
-    if (purging_at > at - PURGE_LEFT_AFTER_MS) continue;
+  for (const { id, user_id } of results) {
     try {
       // A library on its way into its store is not changed here: the mark goes with it (#560).
       if (registerOf(env.DB) === env.DB && (await storeFlag(env.DB, user_id)) !== "shared")
@@ -486,7 +486,8 @@ export async function finishPurges(
       console.error("An item could not be deleted for good yet", error);
     }
   }
-  return { purged, left: results.length - purged };
+  const left = await env.DB.prepare(`SELECT COUNT(*) AS n ${marked}`).first<number>("n");
+  return { purged, left: left ?? 0 };
 }
 
 const camel = (column: string) => column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

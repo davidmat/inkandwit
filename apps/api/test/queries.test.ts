@@ -133,7 +133,9 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "fresh",
   "search.ts: INSERT INTO search_entries (entry, user_id, kind, target_id, item_id) VALUES (1 + MAX(COAL #50c17e0a":
     "fresh",
-  "deletion.ts: SELECT id, user_id, purging_at FROM items INDEXED BY items_purging WHERE purging_at IS NOT #8c37d96c":
+  "deletion.ts: SELECT id, user_id FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL AND pu #0f80397f":
+    "everyone",
+  "deletion.ts: SELECT COUNT(*) AS n FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL #14d9d22d":
     "everyone",
   "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND caller = ? AND created_at > ?) #01269ff7":
     "ceiling",

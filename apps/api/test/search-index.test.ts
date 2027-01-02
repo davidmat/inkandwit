@@ -74,6 +74,26 @@ describe("the search index", () => {
     await db.prepare("DELETE FROM search_index WHERE user_id = ?").bind(id).run();
   });
 
+  it("leaves another thing's entry alone that was given a number twice", async () => {
+    const { id } = await createUser("Numbered twice");
+    await db.batch(indexStatements(db, id, "note", "gone", null, "", "gone"));
+    // The release before takes an entry out and leaves its number; the next one written gets it.
+    await db.prepare("DELETE FROM search_index WHERE user_id = ?").bind(id).run();
+    await db
+      .prepare(
+        `INSERT INTO search_index (rowid, title, body, user_id, kind, target_id, item_id)
+         SELECT entry, '', 'live', user_id, 'note', 'live', '' FROM search_entries WHERE user_id = ?`,
+      )
+      .bind(id)
+      .run();
+    await db.batch(unindexStatements(db, id, "note", "gone"));
+    expect(await count("search_entries", id)).toBe(0);
+    expect(
+      await db.prepare("SELECT body FROM search_index WHERE user_id = ?").bind(id).first("body"),
+    ).toBe("live");
+    await db.prepare("DELETE FROM search_index WHERE user_id = ?").bind(id).run();
+  });
+
   it("moves a highlight's entry with it, and drops a page that is not active", async () => {
     const { id } = await createUser("Moved in the index");
     const at = Date.now();

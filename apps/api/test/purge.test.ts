@@ -123,6 +123,31 @@ describe("deleting for good, when a part of it fails", () => {
     expect(await left(it)).toEqual(NOTHING);
     expect((await finishPurges(testEnv, later())).purged).toBe(0);
   });
+
+  it("is finished behind more that cannot be than one run takes", async () => {
+    const it = await deletedItem();
+    const waiting = await createUser();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET store = 'moving' WHERE id = ?").bind(waiting.id),
+      env.DB.prepare("UPDATE items SET purging_at = 2 WHERE id = ?").bind(it.item),
+      ...Array.from({ length: 25 }, (_, n) =>
+        env.DB.prepare(
+          "INSERT INTO items (id, user_id, url, status, deleted_at, purging_at, created_at, updated_at) VALUES (?, ?, ?, 'ready', 1, 1, 1, 1)",
+        ).bind(`${waiting.id}-${n}`, waiting.id, `https://example.com/${waiting.id}/${n}`),
+      ),
+    ]);
+    let purged = 0;
+    for (let run = 0; run < 30 && !purged; run++) {
+      const done = await finishPurges(testEnv, later());
+      purged = done.purged;
+      expect(done.left).toBe(26 - purged);
+    }
+    expect(await left(it)).toEqual(NOTHING);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM items WHERE user_id = ?").bind(waiting.id),
+      env.DB.prepare("UPDATE users SET store = 'shared' WHERE id = ?").bind(waiting.id),
+    ]);
+  });
 });
 
 describe("deleting for good in a member's own store", () => {
