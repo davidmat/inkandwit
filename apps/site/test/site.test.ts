@@ -435,8 +435,16 @@ describe("accessibility", () => {
     try {
       await page.goto(origin + path);
       await page.evaluate(() => document.fonts.ready);
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await page.waitForLoadState("networkidle");
+      // Every picture is asked for, those far down too, and has come or was refused. A wait for a
+      // quiet network ran out of its 30 seconds on a busy runner (#1222).
+      await page.evaluate(() =>
+        Promise.all(
+          [...document.images].map((image) => {
+            image.loading = "eager";
+            return image.decode().catch(() => {});
+          }),
+        ),
+      );
       expect(blocked).toEqual([]);
       // The faces came from this site: Spectral is drawn, not a fallback.
       expect(await page.evaluate(() => document.fonts.check("16px Spectral"))).toBe(true);
