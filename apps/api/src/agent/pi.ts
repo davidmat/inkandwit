@@ -30,6 +30,8 @@ import { isRunFault, logEvent } from "@library/schema/logs";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { type Asker, Chat } from "../chat";
+import { UNANSWERED } from "../encyclopedia/ask";
+import { Comments } from "../encyclopedia/comments";
 import { giveBackUnfinishedStyle, givePendingBack } from "../encyclopedia/pending";
 import { scoreRun } from "../encyclopedia/scores";
 import { Ledger } from "../ledger";
@@ -629,6 +631,9 @@ export class Librarian extends DurableObject<Env> {
         // A Chat answer that could not be settled keeps the run unscored, so `scoreFinished`
         // settles it again later: the error goes to the callers, who log it.
         await this.settleChat(runId, status, reason, text);
+        await this.settleComment(runId, status, reason, text).catch((error) =>
+          console.error("closing a comment a run left open failed", runId, error),
+        );
         // Giving back is best effort: a failure is logged and never keeps the run from its score.
         await this.givePendingBack(runId, status, reason).catch((error) =>
           console.error("giving back a run's material failed", runId, error),
@@ -718,6 +723,35 @@ export class Librarian extends DurableObject<Env> {
     if (row.kind === "pitches") await pitchesAgain(this.tasks, row.pending);
     // Its entries are unread again already, and have waited long enough to be read.
     if (row.kind === "periodicals") await feedsAgain(this.tasks);
+  }
+
+  /**
+   * A comment run that has ended leaves its comment answered (decision 1836): one that ran to its end,
+   * or out of its rounds of steps, without `answer_comment` would do the same again, so its last
+   * words, or that it did not manage, go into the thread. A run that broke is asked for again by
+   * the schedule (`askAgain`).
+   */
+  private async settleComment(
+    runId: string,
+    status: string,
+    reason?: string,
+    text?: string,
+  ): Promise<void> {
+    const row = this.ctx.storage.sql
+      .exec<{ kind: string; comment_id: string | null; created_at: number }>(
+        "SELECT kind, comment_id, created_at FROM librarian_runs WHERE id = ? AND scored_at IS NULL",
+        runId,
+      )
+      .toArray()[0];
+    if (row?.kind !== "comment" || !row.comment_id) return;
+    if (status !== "done" && reason !== "turn_limit") return;
+    const said = text?.trim() ?? "";
+    await new Comments(this.hostEnv().DB, this.userId()).closeUnanswered(
+      row.comment_id,
+      row.created_at,
+      // "Done." is no answer to read.
+      status === "done" && said.length >= 20 ? said.slice(0, 2000) : UNANSWERED,
+    );
   }
 
   /** Work in flight by key, so calls for one key run one after another (`serially`). */

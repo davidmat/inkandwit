@@ -464,9 +464,9 @@ export class Activities {
     statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
     const lostClaim = async (error: unknown) =>
       String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null;
-    if (removeItems.length) {
-      // Deleting an item writes outside the batch (its change rows, its pages), so here the claim
-      // goes first on its own: only the undo that wins it deletes anything. A failure after it
+    if (removeItems.length || restoreItems.length) {
+      // Deleting or restoring an item is a batch of its own (its rows, its pages), so here the claim
+      // goes first on its own: only the undo that wins it moves anything. A failure after it
       // gives the claim back, so the action can be undone again.
       const [claim, ...rest] = statements;
       if (!claim) throw new Error("no claim");
@@ -477,8 +477,9 @@ export class Activities {
         throw error;
       }
       try {
-        const { deleteItem } = await import("./encyclopedia/items");
+        const { deleteItem, restoreItem } = await import("./encyclopedia/items");
         for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
+        for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
         await this.db.batch(rest);
       } catch (error) {
         await this.db
@@ -504,10 +505,6 @@ export class Activities {
     if (ended.length) {
       const { unmark } = await import("./reports");
       for (const share of ended) await unmark(this.db, this.userId, share);
-    }
-    if (restoreItems.length) {
-      const { restoreItem } = await import("./encyclopedia/items");
-      for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
     }
     // A highlight or note moved back to its item (an undone merge) is searched under it again.
     const moved = [...touched.values()].filter(

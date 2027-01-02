@@ -72,6 +72,7 @@ export const IN_STORE = [
   "GET /page-kinds",
   "GET /pages",
   "GET /pages/:id",
+  "GET /pages/:id/revisions/:revision",
   "GET /changes",
   "GET /sync",
   "GET /sources",
@@ -106,6 +107,7 @@ export const IN_STORE = [
   "PUT /items/:id/progress",
   "POST /items/:id/opened",
   "POST /pages/:id/opened",
+  "POST /pages/:id/revisions/:revision/restore",
   "DELETE /highlights/:id",
   "POST /collections",
   "PATCH /collections/:id",
@@ -196,6 +198,8 @@ export const WITH_REGISTER: Record<string, string> = {
     "the account's own row and the tables it keeps outside the library, each read where it lives",
   "PATCH /membership": "the month's fair-use level",
   "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
+  "POST /pages/:id/revisions/:revision/restore":
+    "the ledger, when the page is embedded again with what it says now",
   "POST /items": "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /uploads":
     "room for the file and the day's saves, both held before the item is made (decisions 870 and 1007)",

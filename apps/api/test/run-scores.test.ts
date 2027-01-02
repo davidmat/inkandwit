@@ -14,13 +14,8 @@ import queuesHtml from "../../../corpus/brandur-postgres-queues/source.html?raw"
 import { migrateRuns } from "../src/agent/pi";
 import { agentRuntime } from "../src/agent/runtime";
 import { workloadConfig } from "../src/ai";
-import {
-  churn,
-  contentWords,
-  SUPPORT_THRESHOLD,
-  support,
-  written,
-} from "../src/encyclopedia/scores";
+import { contentWords, SUPPORT_THRESHOLD, support } from "../src/encyclopedia/claims";
+import { churn, written } from "../src/encyclopedia/scores";
 import { librarianRuns } from "../src/run-scores";
 import { faux, type RecordedTurn, replay } from "./agent";
 import { call, createUser, resetModels, testEnv } from "./helpers";
@@ -115,7 +110,7 @@ describe("a scored run", () => {
               kind: "concept",
               title: "Link rot",
               summary: "Links that stop working.",
-              body: "Half of the links cited in court opinions stop working within a decade [item:@item(Link rot)]. Archiving a snapshot keeps the original text available [item:@item(Link rot)]. The term was coined by Jakob Nielsen during 1998 interviews [item:@item(Link rot)].",
+              body: "Half of the links cited in court opinions stop working within a decade [item:@item(Link rot)]. Archiving a snapshot keeps the original text available [item:@item(Link rot)]. The term was coined by Jakob Nielsen during early interviews [item:@item(Link rot)].",
               reason: "A new article on it",
             },
           },

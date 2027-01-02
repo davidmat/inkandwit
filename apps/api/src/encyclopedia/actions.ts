@@ -12,16 +12,23 @@ import { changeRow } from "../changes";
 import type { ActionResult } from "../librarian";
 import { indexStatements, unindexStatement } from "../search";
 import { newId, now } from "../util";
+import { titlesAlike } from "./claims";
 import { Encyclopedia, type PageRow } from "./pages";
 import {
   type BodyProblems,
+  type CitedSource,
   checkBody,
   citationsIn,
   describeProblems,
+  doubtsIn,
+  doubtsOf,
   hasSection,
+  normalise,
+  passagesIn,
   problemCount,
   refKey,
   replaceSection,
+  sentencesOf,
 } from "./text";
 
 /** Pages saved from Chat (decision 270): the owner's question and the answer as given. */
@@ -106,7 +113,7 @@ export class EncyclopediaActions {
   async check(
     body: string,
     options: Parameters<typeof checkBody>[2] = {},
-  ): Promise<{ problems: BodyProblems; sources: Map<string, { itemId: string }> }> {
+  ): Promise<{ problems: BodyProblems; sources: Map<string, CitedSource> }> {
     const sources = await this.pages.resolve(citationsIn(body));
     return { problems: checkBody(body, sources, options), sources };
   }
@@ -119,14 +126,18 @@ export class EncyclopediaActions {
     page: Pick<PageRow, "id" | "item_id" | "kind"> &
       Partial<Pick<PageRow, "revision" | "updated_at">>,
     next: Revision,
-    sources: Map<string, { itemId: string }>,
+    sources: Map<string, CitedSource>,
     at: number,
   ): Promise<{ revision: number; statements: D1PreparedStatement[] }> {
     const last = await this.db
-      .prepare("SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ?")
-      .bind(page.id)
-      .first<{ n: number | null }>();
+      .prepare(
+        "SELECT revision AS n, doubts FROM page_revisions WHERE user_id = ? AND page_id = ? ORDER BY revision DESC LIMIT 1",
+      )
+      .bind(this.userId, page.id)
+      .first<{ n: number; doubts: string | null }>();
     const revision = (last?.n ?? 0) + 1;
+    // How often upkeep was handed a sentence that stays is carried over (decision 1832).
+    const looked = doubtsOf(last?.doubts);
     const status = next.status ?? "active";
     // A page read before this revision was written must not have changed since (issue #258): the
     // revision number is taken only while the page still has the revision and time that were read,
@@ -136,8 +147,8 @@ export class EncyclopediaActions {
     const statements: D1PreparedStatement[] = [
       this.db
         .prepare(
-          `INSERT INTO page_revisions (id, user_id, page_id, revision, title, summary, body, cause, activity_id, created_at)
-           VALUES (?, ?, ?, ${read ? "(SELECT ? FROM pages WHERE user_id = ? AND id = ? AND revision = ? AND updated_at = ?)" : "?"}, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO page_revisions (id, user_id, page_id, revision, title, summary, body, cause, activity_id, doubts, created_at)
+           VALUES (?, ?, ?, ${read ? "(SELECT ? FROM pages WHERE user_id = ? AND id = ? AND revision = ? AND updated_at = ?)" : "?"}, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           newId(),
@@ -150,6 +161,7 @@ export class EncyclopediaActions {
           next.body,
           next.cause,
           next.activityId,
+          page.kind === "source" ? null : JSON.stringify(doubtsIn(next.body, sources, looked)),
           at,
         ),
       this.db
@@ -178,13 +190,14 @@ export class EncyclopediaActions {
         updatedAt: at,
       }),
     ];
+    const passages = passagesIn(next.body, sources);
     for (const ref of citationsIn(next.body)) {
       const source = sources.get(refKey(ref));
       statements.push(
         this.db
           .prepare(
-            `INSERT INTO page_citations (id, user_id, page_id, revision, target_type, target_id, item_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO page_citations (id, user_id, page_id, revision, target_type, target_id, item_id, passages, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .bind(
             newId(),
@@ -194,6 +207,7 @@ export class EncyclopediaActions {
             ref.type,
             ref.id,
             source?.itemId ?? null,
+            ref.type === "item" ? JSON.stringify(passages.get(refKey(ref)) ?? []) : null,
             at,
           ),
       );
@@ -213,6 +227,26 @@ export class EncyclopediaActions {
         : [unindexStatement(this.db, this.userId, "page", page.id)]),
     );
     return { revision, statements };
+  }
+
+  /**
+   * Pages titled in nearly the same words, of any kind: not a source page, nor a Topic's, which
+   * goes by its Topic's name, nor an answer saved from Chat. None for the very same title and
+   * kind, which `createPage` refuses by itself.
+   */
+  async titledLike(title: string): Promise<{ id: string; kind: string; title: string }[]> {
+    const words = [...new Set(title.match(/[\p{L}\p{N}]{3,}/gu) ?? [])].slice(0, 8);
+    if (!words.length) return [];
+    const { results } = await this.db
+      .prepare(
+        `SELECT p.id, p.kind, p.title FROM search_index s JOIN pages p ON p.id = s.target_id
+         WHERE search_index MATCH ? AND s.user_id = ? AND s.kind = 'page' AND p.user_id = ?
+           AND p.kind NOT IN ('source', 'topic', '${ANSWER_KIND}') AND p.status = 'active' AND p.deleted_at IS NULL
+         ORDER BY rank LIMIT 50`,
+      )
+      .bind(`title : (${words.map((w) => `"${w}"`).join(" OR ")})`, this.userId, this.userId)
+      .all<{ id: string; kind: string; title: string }>();
+    return results.filter((p) => titlesAlike(p.title, title)).slice(0, 3);
   }
 
   private async kindExists(kind: string): Promise<boolean> {
@@ -276,7 +310,7 @@ export class EncyclopediaActions {
       style: input.kind !== ANSWER_KIND,
       heading: `${input.title}\n\n${input.summary}`,
     });
-    if (problemCount(problems)) return { error: describeProblems(problems) };
+    if (problemCount(problems)) return { error: describeProblems(problems, input.body) };
     const at = now();
     const id = newId();
     const linkStatements: D1PreparedStatement[] = [];
@@ -383,6 +417,13 @@ export class EncyclopediaActions {
         };
     }
     const body = replaceSection(page.body, input.heading, input.text, input.rename);
+    // A Topic's page is made empty, before anything is known of it. What the index, a search and
+    // the next run show of a page is its summary, so the first text brings one (#1020).
+    if (!page.body.trim() && body.trim() && !(input.summary ?? page.summary).trim())
+      return {
+        error:
+          "the page has no summary yet: give one with its first text, one line on what the subject is or claims",
+      };
     const title = input.title?.trim() || page.title;
     if (title !== page.title && (await this.titleTaken(page.kind, title, page.id)))
       return { error: `a ${page.kind} page called “${title}” exists` };
@@ -395,6 +436,108 @@ export class EncyclopediaActions {
       action: "revise_page",
       summaryLine: `Revised “${title}”${input.heading ? ` (${input.heading})` : ""}`,
     });
+  }
+
+  /**
+   * Makes a page say again what one of its versions said, because the owner asked (decision 1839):
+   * a revision of its own, so nothing of the history is lost, with an undo like any other. What
+   * that version said of something deleted since stays out. It is not held to checks made after it
+   * was written; a sentence they would doubt is marked.
+   */
+  async putBack(pageId: string, revision: number): Promise<PageActionResult | "missing"> {
+    const page = await this.pages.row(pageId);
+    const version = page && (await this.pages.version(pageId, revision));
+    if (!page || !version) return "missing";
+    if (page.status !== "active") return { error: "This page was retired." };
+    if (page.kind === "source")
+      return { error: "This page is written from its item, and follows what the item says." };
+    if (!sentencesOf(version.body).length)
+      return { error: "Everything this version said rested on things you deleted since." };
+    // A Topic's page is called as its Topic is, and no two pages of a kind have one title.
+    const title =
+      page.kind === "topic" || (await this.titleTaken(page.kind, version.title, page.id))
+        ? page.title
+        : version.title;
+    if (version.body === page.body && version.summary === page.summary && title === page.title)
+      return { error: "This is what the page says now." };
+    const sources = await this.pages.resolve(citationsIn(version.body));
+    const at = now();
+    const summary = `Put “${title}” back to version ${revision}`;
+    const { id: activityId, statements: log } = this.record(
+      {
+        action: "restore_revision",
+        targetId: page.id,
+        summary,
+        reason: "You asked for this version back.",
+        undo: [{ op: "set", table: "pages", id: page.id, values: pageState(page) }],
+      },
+      at,
+    );
+    const { statements } = await this.revisionStatements(
+      page,
+      {
+        title,
+        summary: version.summary,
+        body: version.body,
+        cause: "restore",
+        activityId,
+      },
+      sources,
+      at,
+    );
+    try {
+      await this.db.batch([...statements, ...log]);
+    } catch (error) {
+      if (pageChanged(error)) return { error: "The page was changed just now. Look at it again." };
+      throw error;
+    }
+    return { ok: true, activityId, pageId: page.id, summary };
+  }
+
+  /**
+   * A fact stands on one page (decision 1594): why a Topic's page may not say this, when a sentence
+   * new to it stands word for word on another page, or on one of the parts split off it now. Only
+   * the overview is held to it: a subject's page takes its sentences from the Topic's first, and
+   * the Topic's page loses them after.
+   */
+  private async saidElsewhere(
+    pages: Pick<PageRow, "id" | "kind">[],
+    body: string,
+    before: string,
+    parts: { title: string; body: string }[] = [],
+  ): Promise<string | null> {
+    if (!pages.some((p) => p.kind === "topic")) return null;
+    const keys = (text: string) => new Set(sentencesOf(text).map((s) => normalise(s.text)));
+    const stood = keys(before);
+    const fresh = sentencesOf(body).filter((s) => !stood.has(normalise(s.text)));
+    const cited = [
+      ...new Map(fresh.flatMap((s) => s.refs).map((r) => [refKey(r), [r.type, r.id]])).values(),
+    ];
+    const others = [...parts];
+    if (cited.length) {
+      const { results } = await this.db
+        .prepare(
+          `SELECT DISTINCT p.id, p.title, p.body FROM json_each(?1) j
+           CROSS JOIN page_citations c ON c.user_id = ?2 AND c.target_type = json_extract(j.value, '$[0]')
+             AND c.target_id = json_extract(j.value, '$[1]')
+           JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
+           WHERE p.deleted_at IS NULL AND p.status = 'active' AND p.kind NOT IN ('source', 'answer')
+           LIMIT 40`,
+        )
+        .bind(JSON.stringify(cited), this.userId)
+        .all<{ id: string; title: string; body: string }>();
+      others.push(...results.filter((r) => !pages.some((p) => p.id === r.id)));
+    }
+    // What is kept of the page is held against its new parts too, though it is not new to it.
+    for (const other of others) {
+      const said = keys(other.body);
+      const again = (parts.includes(other) ? sentencesOf(body) : fresh).find((s) =>
+        said.has(normalise(s.text)),
+      );
+      if (again)
+        return `“${again.text.slice(0, 160)}” already stands on the page “${other.title}”: a Topic page gives each subject a sentence or two of its own and leaves the rest to that page`;
+    }
+    return null;
   }
 
   /** A new revision of a page, checked and logged with an undo that puts the page back. */
@@ -420,7 +563,9 @@ export class EncyclopediaActions {
       heading: `${next.title}\n\n${next.summary}`,
       before: `${page.title}\n\n${page.summary}\n\n${page.body}`,
     });
-    if (problemCount(problems)) return { error: describeProblems(problems) };
+    if (problemCount(problems)) return { error: describeProblems(problems, next.body) };
+    const repeated = await this.saidElsewhere([page], next.body, page.body);
+    if (repeated) return { error: repeated };
     const at = now();
     const { id: activityId, statements: log } = this.record(
       {
@@ -460,7 +605,9 @@ export class EncyclopediaActions {
     if (!input.parts.length) return { error: "give at least one part" };
     const kept = await this.check(input.body, { before: page.body });
     if (problemCount(kept.problems))
-      return { error: `the page: ${describeProblems(kept.problems)}` };
+      return { error: `the page: ${describeProblems(kept.problems, input.body)}` };
+    const repeated = await this.saidElsewhere([page], input.body, page.body, input.parts);
+    if (repeated) return { error: `the page: ${repeated}` };
     // Two parts with one title would make the second fail its insert (#262).
     const titles = new Set(input.parts.map((p) => `${p.kind}\n${p.title.trim().toLowerCase()}`));
     if (titles.size < input.parts.length) return { error: "two parts have the same title" };
@@ -507,7 +654,9 @@ export class EncyclopediaActions {
         before: page.body,
       });
       if (problemCount(checked.problems))
-        return { error: `the part “${part.title}”: ${describeProblems(checked.problems)}` };
+        return {
+          error: `the part “${part.title}”: ${describeProblems(checked.problems, part.body)}`,
+        };
       statements.push(
         ...this.insertPage(id, part.kind, part.title.trim(), part.summary, at),
         ...(
@@ -577,7 +726,8 @@ export class EncyclopediaActions {
     if (from.kind === "topic")
       return { error: "a Topic page is merged by merging its Topic (merge_topics)" };
     const checked = await this.check(input.body, { before: `${from.body}\n\n${into.body}` });
-    if (problemCount(checked.problems)) return { error: describeProblems(checked.problems) };
+    if (problemCount(checked.problems))
+      return { error: describeProblems(checked.problems, input.body) };
     const at = now();
     const { results: links } = await this.db
       .prepare(

@@ -197,6 +197,7 @@ describe("what a body may say", () => {
       uncited: [],
       unknown: [],
       misquoted: [],
+      invented: [],
       notEnglish: false,
       tooLong: false,
     });

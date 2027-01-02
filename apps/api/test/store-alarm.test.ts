@@ -78,6 +78,11 @@ describe("a store's alarm", () => {
     library = await seed(alice);
     await settleBackground();
     await moveToStore(alice.id);
+    // The library's comments were answered: one that waits has a test of its own.
+    await own()
+      .prepare("UPDATE page_comments SET state = 'answered' WHERE user_id = ?")
+      .bind(alice.id)
+      .run();
     await noAlarm();
   });
   afterAll(() => useStoreBindings(null));
@@ -408,6 +413,61 @@ describe("a store's alarm", () => {
     expect(await runDurableObjectAlarm(store())).toBe(true);
     // Not settled yet: it looks again when the mark has, sooner than the schedule's step.
     expect(await alarm()).toBe(at + SETTLE_MS);
+    queued.length = 0;
+  }, 120_000);
+
+  it("asks again about a comment nobody answered, and closes it after three tries", async () => {
+    faux.setResponses(Array.from({ length: 10 }, () => fauxAssistantMessage("Done.")));
+    await account("seen_at = ?", Date.now() - 31 * DAY);
+    const db = own();
+    await db
+      .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+      .bind(Date.now(), alice.id)
+      .run();
+    const comment = await db
+      .prepare("SELECT id FROM page_comments WHERE user_id = ? LIMIT 1")
+      .bind(alice.id)
+      .first<{ id: string }>();
+    const id = comment?.id as string;
+    const waits = (set: string, ...values: unknown[]) =>
+      db
+        .prepare(`UPDATE page_comments SET state = 'open', ${set} WHERE user_id = ? AND id = ?`)
+        .bind(...values, alice.id, id)
+        .run();
+    const look = async () => {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      return alarm();
+    };
+    const state = async () =>
+      (
+        await db
+          .prepare("SELECT state FROM page_comments WHERE user_id = ? AND id = ?")
+          .bind(alice.id, id)
+          .first<{ state: string }>()
+      )?.state;
+    // The Librarian names every run it ever had: only the ones about a comment count here.
+    const asked = async () => (await runs()).filter((kind) => kind === "comment").length;
+    const before = await asked();
+    // Tried a moment ago: the store looks again an hour after that, member or no member.
+    const at = Date.now();
+    await waits("tried_at = ?, tries = 1, rested_at = NULL", at);
+    expect(await look()).toBe(at + 3600_000);
+    expect(await asked()).toBe(before);
+    // Held back by fair use since: a day.
+    await waits("rested_at = ?", at + 1);
+    expect(await look()).toBe(at + 1 + DAY);
+    // The hour is over: the Librarian is asked, and a run that ends without an answer closes it.
+    await waits("tried_at = ?, rested_at = NULL", at - 2 * 3600_000);
+    await look();
+    expect(await asked()).toBe(before + 1);
+    expect(await state()).toBe("answered");
+    // Asked three times and never answered: it is closed without a fourth.
+    await waits("tried_at = ?, tries = 3", at - 2 * 3600_000);
+    await look();
+    expect(await asked()).toBe(before + 1);
+    expect(await state()).toBe("answered");
+    await noAlarm();
     queued.length = 0;
   }, 120_000);
 
