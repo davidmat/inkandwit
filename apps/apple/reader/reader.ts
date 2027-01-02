@@ -82,6 +82,8 @@ export type Said =
   | { type: "highlight"; id: string }
   | { type: "link"; url: string }
   | { type: "cite"; source: string }
+  /** A link led to another place in the text: whether the way back is offered now. */
+  | { type: "moved"; canGoBack: boolean }
   /** A line of the item's own transcript was pressed. */
   | { type: "time"; seconds: number }
   /** A video of YouTube in the text is to be played. */
@@ -115,6 +117,8 @@ let view: ReaderView | PdfView | null = null;
 /** What is drawn now, to draw a PDF again at another width. */
 let shown: Drawn | null = null;
 let page: PageBody | null = null;
+/** Goes back to the link that was followed inside the text. */
+let wayBack: (() => void) | null = null;
 
 /**
  * Brings the place the text was opened at back into sight. Pictures above it that load later push it
@@ -235,6 +239,13 @@ function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
     pictureFrom: (src) => `/picture?src=${encodeURIComponent(src)}`,
     copy: async (code) => say({ type: "copy", text: code }),
     onHighlightClick,
+    onMoved: (back) => {
+      // The member went there: the place the text was opened at is not gone to again.
+      letGo();
+      if (!back && !wayBack) return;
+      wayBack = back;
+      say({ type: "moved", canGoBack: back !== null });
+    },
     onTimeClick: (seconds) => say({ type: "time", seconds }),
     // YouTube plays only for a page that says who it is, which one of an app's own scheme cannot:
     // Swift plays it in a page of its own. Vimeo asks for nothing and plays here.
@@ -436,6 +447,13 @@ const bridge = {
         : null);
     if (mark) openAt(() => mark.scrollIntoView({ block: "center" }));
     return Boolean(mark);
+  },
+
+  /** Back to the link inside the text that was followed last. */
+  goBack(): void {
+    const back = wayBack;
+    wayBack = null;
+    back?.();
   },
 
   /** Brings a heading of an Encyclopedia page to the top, by its place among them. */
