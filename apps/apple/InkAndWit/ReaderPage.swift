@@ -218,6 +218,8 @@ final class ReaderPage: NSObject {
         onTitle = { _ in }
         onLink = { _ in }
         onCite = { _ in }
+        // The way back in a text goes with the text.
+        onMoved(false)
         onMoved = { _ in }
         onStep = { _ in }
         onReadingOn = { _ in }
