@@ -85,6 +85,8 @@ describe("deleting for good, when a part of it fails", () => {
     // It is on its way out: Deleted does not show it, and it does not come back.
     const shown = await (await call("/items?view=deleted", { cookie: it.cookie })).json();
     expect(shown).toMatchObject({ items: [] });
+    const counts = await (await call("/shelves", { cookie: it.cookie })).json();
+    expect(counts).toMatchObject({ all: 0, deleted: 0 });
     const restored = await call(`/items/${it.item}/restore`, { method: "POST", cookie: it.cookie });
     expect(restored.status).toBe(404);
     up();
