@@ -4,6 +4,7 @@
  */
 
 import type { BenchWorkload } from "./cases";
+import type { JudgeCheck, Scored } from "./compare";
 import type { Plan } from "./plan";
 import type { Outcome } from "./scoring";
 
@@ -279,36 +280,88 @@ export async function monthSpend(
   return { spent: row?.spent ?? 0, held: row?.held ?? 0 };
 }
 
-export interface Summary {
-  workload: BenchWorkload;
-  modelKey: string;
-  cases: number;
-  ok: number;
-  failed: number;
-  unavailable: number;
-  /** Mean over scored cases (ok and failed); unavailable ones are left out. */
-  score: number | null;
-  cost: number;
-  bench: number;
-  latency: number | null;
-  input: number;
-  output: number;
-}
-
-export async function summaries(db: D1Database, runId: string): Promise<Summary[]> {
+/** Every result of a run as its comparison needs it, by workload (`compare.ts`). */
+export async function scoredRows(
+  db: D1Database,
+  runId: string,
+): Promise<Map<BenchWorkload, Scored[]>> {
   const { results } = await db
     .prepare(
-      `SELECT workload, model_key AS modelKey, COUNT(*) AS cases,
-         SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, SUM(status = 'unavailable') AS unavailable,
-         AVG(CASE WHEN status <> 'unavailable' THEN score END) AS score,
-         SUM(cost_micro_eur) AS cost, SUM(bench_micro_eur) AS bench,
-         AVG(CASE WHEN status = 'ok' THEN latency_ms END) AS latency,
-         SUM(input_tokens) AS input, SUM(output_tokens) AS output
-       FROM results WHERE run_id = ? GROUP BY workload, model_key`,
+      `SELECT workload, model_key AS modelKey, case_id AS caseId, status, score,
+         json_extract(parts, '$.checks') AS checks, verdict IS NOT NULL AS judged,
+         cost_micro_eur AS costMicroEur, latency_ms AS latencyMs
+       FROM results WHERE run_id = ?`,
     )
     .bind(runId)
-    .all<Summary>();
-  return results;
+    .all<Omit<Scored, "judged"> & { workload: BenchWorkload; judged: number }>();
+  const byWorkload = new Map<BenchWorkload, Scored[]>();
+  for (const { workload, judged, ...row } of results) {
+    const rows = byWorkload.get(workload) ?? [];
+    rows.push({ ...row, judged: judged === 1 });
+    byWorkload.set(workload, rows);
+  }
+  return byWorkload;
+}
+
+const checkKey = (model: string, version: string, workload: string) =>
+  JSON.stringify([model, version, workload]);
+
+/** What every judge tried so far caught of its planted faults (#1050). */
+export class JudgeChecks {
+  private constructor(private readonly checks: Map<string, JudgeCheck>) {}
+
+  static async read(db: D1Database): Promise<JudgeChecks> {
+    const { results } = await db
+      .prepare("SELECT judge_model, version, workload, planted, caught, missed FROM judge_checks")
+      .all<{
+        judge_model: string;
+        version: string;
+        workload: string;
+        planted: number;
+        caught: number;
+        missed: string;
+      }>();
+    return new JudgeChecks(
+      new Map(
+        results.map((r) => [
+          checkKey(r.judge_model, r.version, r.workload),
+          { planted: r.planted, caught: r.caught, missed: JSON.parse(r.missed) as string[] },
+        ]),
+      ),
+    );
+  }
+
+  /** The check of a run's judge on one workload; null when it was never made. */
+  of(plan: Plan, workload: string): JudgeCheck | null {
+    return plan.judgeModel && plan.judgeVersion
+      ? (this.checks.get(checkKey(plan.judgeModel, plan.judgeVersion, workload)) ?? null)
+      : null;
+  }
+}
+
+export async function saveJudgeCheck(
+  db: D1Database,
+  key: { model: string; version: string; workload: string },
+  check: JudgeCheck,
+  runId: string,
+  at: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO judge_checks (judge_model, version, workload, planted, caught, missed, run_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    )
+    .bind(
+      key.model,
+      key.version,
+      key.workload,
+      check.planted,
+      check.caught,
+      JSON.stringify(check.missed),
+      runId,
+      at,
+    )
+    .run();
 }
 
 export interface CaseResult {
@@ -392,36 +445,36 @@ export async function caseResults(
   return results.map(toCase);
 }
 
-/** Per workload, each finished run's candidates and their scores, newest first (History). */
-export async function history(
-  db: D1Database,
-  limit = 200,
-): Promise<
-  {
-    runId: string;
-    createdAt: number;
-    workload: BenchWorkload;
-    modelKey: string;
-    score: number | null;
-    cases: number;
-  }[]
-> {
+/** One model's results on one workload of a run, for History. */
+export interface Past {
+  runId: string;
+  createdAt: number;
+  workload: BenchWorkload;
+  modelKey: string;
+  score: number | null;
+  /** The mean of the checks alone. */
+  checks: number | null;
+  cases: number;
+  /** Answers the judge marked, and answers that need a mark and have none. */
+  marked: number;
+  unmarked: number;
+}
+
+/** Per workload, each run's candidates and their scores, newest first (History). */
+export async function history(db: D1Database, limit = 200): Promise<Past[]> {
   const { results } = await db
     .prepare(
       `SELECT results.run_id AS runId, runs.created_at AS createdAt, workload, model_key AS modelKey,
-         AVG(CASE WHEN results.status <> 'unavailable' THEN score END) AS score, COUNT(*) AS cases
+         AVG(CASE WHEN results.status <> 'unavailable' THEN score END) AS score,
+         AVG(CASE results.status WHEN 'ok' THEN COALESCE(json_extract(parts, '$.checks'), score)
+           WHEN 'failed' THEN 0 END) AS checks,
+         COUNT(*) AS cases, SUM(verdict IS NOT NULL) AS marked,
+         SUM(results.status = 'ok' AND verdict IS NULL) AS unmarked
        FROM results JOIN runs ON runs.id = results.run_id
        GROUP BY results.run_id, workload, model_key
        ORDER BY runs.created_at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<{
-      runId: string;
-      createdAt: number;
-      workload: BenchWorkload;
-      modelKey: string;
-      score: number | null;
-      cases: number;
-    }>();
+    .all<Past>();
   return results;
 }

@@ -95,6 +95,10 @@ export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
     return made(this.env.DB, row, this.env.FEEDS_ORIGIN);
   }
 
+  async size(): Promise<number> {
+    return (await this.env.DB.prepare("SELECT 1").run()).meta.size_after;
+  }
+
   ailing(): Promise<{ failing: number; repair: string | null }> {
     return ailing(this.env.DB, Date.now());
   }

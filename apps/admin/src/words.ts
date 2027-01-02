@@ -2,6 +2,7 @@
  * The portal's names for workloads and background jobs, in the product's words.
  */
 import type {
+  AiEffort,
   AiWorkload,
   FailureKind,
   Integration,
@@ -11,6 +12,15 @@ import type {
   OutsideStore,
   StatStage,
 } from "@library/schema";
+
+/** How hard a model thinks, in words (decision 1801). */
+export const EFFORT_WORDS: Record<AiEffort, string> = {
+  low: "A little",
+  medium: "Some",
+  high: "Hard",
+  xhigh: "Harder",
+  max: "As hard as it can",
+};
 
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
@@ -144,7 +154,7 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist, key points and what reading it gives, and takes away those of items with too little text. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,
@@ -197,6 +207,7 @@ export const JOBS: Record<
       unfinished: ["account still being measured", "accounts still being measured"],
       waiting: ["account waiting for the next run", "accounts waiting for the next run"],
       files: ["file counted", "files counted"],
+      orphans: ["file without an item deleted", "files without an item deleted"],
     },
   },
   statistics: {
@@ -219,6 +230,8 @@ export const JOBS: Record<
       ],
       history: ["old record deleted", "old records deleted"],
       erased: ["deleted thing erased", "deleted things erased"],
+      purged: ["permanent deletion finished", "permanent deletions finished"],
+      left: ["permanent deletion not finished yet", "permanent deletions not finished yet"],
       files: ["file deleted", "files deleted"],
       posts: ["kept X post deleted", "kept X posts deleted"],
     },

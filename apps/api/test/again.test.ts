@@ -196,6 +196,55 @@ describe("a message the queue gave up on", () => {
     expect(outcomes).toEqual(["retry"]);
   });
 
+  it("is kept when the queue does not take it, for each change of a note (#824)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const item = await save(cookie);
+    queued.length = 0;
+    const refusing = {
+      ...testEnv,
+      INGEST: { send: () => Promise.reject(new Error("the queue is away")) } as unknown as Queue,
+    };
+    const kept = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT message, again_at FROM dead_letters WHERE user_id = ? ORDER BY created_at",
+        )
+          .bind(userId)
+          .all<{ message: string; again_at: number | null }>()
+      ).results;
+    const made = await call(
+      "/notes",
+      {
+        method: "POST",
+        cookie,
+        body: JSON.stringify({
+          targetType: "item",
+          targetId: item,
+          body: "A thought to find again.",
+        }),
+      },
+      refusing,
+    );
+    expect(made.status).toBe(201);
+    const { id: noteId } = (await made.json()) as { id: string };
+    expect(await kept()).toHaveLength(1);
+    const path = `/notes/${noteId}`;
+    const body = JSON.stringify({ body: "Another thought." });
+    expect((await call(path, { method: "PATCH", cookie, body }, refusing)).ok).toBe(true);
+    expect(await kept()).toHaveLength(2);
+    expect((await call(path, { method: "DELETE", cookie }, refusing)).ok).toBe(true);
+    const all = await kept();
+    expect(all.map((row) => JSON.parse(row.message))).toEqual(
+      Array(3).fill({ stage: "index", userId, noteId }),
+    );
+    expect(all.every((row) => row.again_at !== null)).toBe(true);
+
+    await tryAgain(testEnv, inHours(1));
+    expect(queued).toEqual(Array(3).fill({ stage: "index", userId, noteId, again: 1 }));
+    expect(await kept()).toEqual([]);
+    queued.length = 0;
+  });
+
   it("has two tries when it is sent again, and is then kept for the next time", async () => {
     const { id: userId } = await createUser();
     const { handleBatch } = await import("../src/pipeline");

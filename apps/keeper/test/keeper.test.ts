@@ -157,6 +157,17 @@ async function everythingOf(member: string, from = db): Promise<Record<string, u
   return all;
 }
 
+/** Entries of the search index that the API finds: by their number, each under its own name. */
+const numbered = (member: string, from = db) =>
+  from
+    .prepare(
+      `SELECT COUNT(*) AS n FROM search_entries e JOIN search_index s ON s.rowid = e.entry
+         AND s.user_id = e.user_id AND s.kind = e.kind AND s.target_id = e.target_id
+         AND s.item_id = e.item_id WHERE e.user_id = ?`,
+    )
+    .bind(member)
+    .first("n");
+
 async function forget(member: Member, account = true): Promise<void> {
   const { tables } = await readSchema(db);
   if (account)
@@ -512,6 +523,7 @@ describe("one member", () => {
     expect(now.snapshots).toHaveLength(1);
     expect(now.items?.[0]).toContain("Newer");
     expect(now.search_index).toHaveLength(1);
+    expect(await numbered(ann.id)).toBe(1);
   });
 
   it("gets the library of that day in place of a damaged one, which is kept", async () => {
@@ -914,6 +926,7 @@ describe("what was deleted for good since", () => {
     expect(now.items).toHaveLength(2);
     expect(now.highlights).toHaveLength(1);
     expect(now.search_index).toHaveLength(2);
+    expect(await numbered(ann.id)).toBe(2);
     expect(JSON.stringify({ ...now, changes: [] })).not.toContain(own.item);
     expect(JSON.stringify(now)).toContain(waits.item);
     // Its ids are not kept with the keeper either.
@@ -1103,6 +1116,7 @@ describe("a library in a store of its own", () => {
     const done = await put({ kind: "member", member: ann.id, backup: manifest.id });
     expect(done).toMatchObject({ error: null, skipped: 0 });
     expect(await everythingOf(ann.id, stores)).toEqual(before);
+    expect(await numbered(ann.id, stores)).toBe(1);
     // Nothing of the library went to the database, and nobody else was touched.
     expect(await inDatabase(ann.id)).toEqual([]);
     expect(await everythingOf(ben.id, stores)).toEqual(benBefore);
@@ -1225,6 +1239,7 @@ describe("a library in a store of its own", () => {
     // His is in the database, whole, as that day.
     expect(await storeOf(ben.id)).toBe("shared");
     expect(await everythingOf(ben.id, env.TRIAL)).toEqual(await everythingOf(ben.id));
+    expect(await numbered(ben.id, env.TRIAL)).toBe(1);
     await empty(env.TRIAL);
 
     // A store that cannot be asked is not a reason to stop: the newest backup answers for it.

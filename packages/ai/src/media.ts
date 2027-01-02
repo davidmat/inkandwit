@@ -11,7 +11,9 @@ import type { Priority } from "./workloads.ts";
 export const WATCH_TRANSCRIPT_GENERATOR = "watch-transcript@1";
 export const VISUAL_GENERATOR = "watch-visual@1";
 
-export const TRANSCRIPT_PROMPT = `Transcribe everything that is said in this video, word for word, in the language it is spoken in. Do not summarise, translate or leave anything out.
+/** Tokens the transcript of a video may take. */
+export const TRANSCRIPT_TOKENS = 60_000;
+const TRANSCRIPT_PROMPT = `Transcribe everything that is said in this video, word for word, in the language it is spoken in. Do not summarise, translate or leave anything out.
 
 Answer with JSON only:
 {"language": "<BCP 47 code of the spoken language>", "segments": [{"start": <seconds>, "end": <seconds>, "text": "<what is said>"}]}
@@ -167,7 +169,7 @@ export async function watchTranscript(
     await models.watch(videoUrl, TRANSCRIPT_PROMPT, priority, {
       json: true,
       low: true,
-      maxTokens: 60_000,
+      maxTokens: TRANSCRIPT_TOKENS,
     }),
     "segments",
   );

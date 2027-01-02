@@ -10,6 +10,7 @@ import {
   SearchResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Deletion } from "../src/deletion";
 import { call, createUser, resetModels, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 
@@ -119,6 +120,28 @@ describe("deleting an item", () => {
     expect(state.get(`highlight:${kept.highlight.id}`)).toMatchObject({ quote: QUOTE });
     expect(state.has(`highlight:${earlier.highlight.id}`)).toBe(false);
     expect((await call(`/items/${id}/restore`, { method: "POST", cookie })).status).toBe(409);
+  });
+
+  it("restores an item with many highlights in few statements, each in the change log", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/many-highlights", PAGE);
+    await env.DB.prepare(
+      `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+       SELECT ?2 || '-' || key, ?1, ?2, 'It’s "passage" ' || key, '', '', 1, 1
+       FROM json_each(?3)`,
+    )
+      .bind(id, itemId, JSON.stringify(Array.from({ length: 1_200 }, () => 0)))
+      .run();
+    await remove(cookie, itemId);
+    const restoration = await new Deletion(env.DB, id).restoration(itemId);
+    if (typeof restoration === "string") throw new Error(restoration);
+    expect(restoration.statements.length).toBeLessThan(20);
+    expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    const state = await replay(cookie);
+    const back = [...state].filter(([key]) => key.startsWith(`highlight:${itemId}-`));
+    expect(back).toHaveLength(1_200);
+    expect(state.get(`highlight:${itemId}-7`)).toMatchObject({ quote: 'It’s "passage" 7', itemId });
+    expect(state.get(`item:${itemId}`)).toMatchObject({ title: "Tide pools" });
   });
 
   it("deletes permanently only from Deleted, removing rows, stored files and vectors", async () => {

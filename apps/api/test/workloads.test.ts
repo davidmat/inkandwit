@@ -1,7 +1,9 @@
 import { env } from "cloudflare:test";
-import { NO_TEXT_KEPT, WORKLOADS } from "@library/ai";
+import { CLOUDFLARE_AI_GATEWAY_MODELS } from "@earendil-works/pi-ai/providers/cloudflare-ai-gateway.models";
+import { EFFORTS, NO_TEXT_KEPT, PROMPTS, takesEffort, WORKLOADS } from "@library/ai";
+import { AI_EFFORTS, aiTakesEffort } from "@library/schema";
 import { beforeAll, describe, expect, it } from "vitest";
-import { catalogue } from "../src/admin";
+import { catalogue, measuredToday } from "../src/admin";
 import { agentKnows } from "../src/agent/metering";
 import { workloadConfig } from "../src/ai";
 
@@ -19,6 +21,51 @@ const MODEL_ID =
 beforeAll(() => agentKnows(env, "none"), 90_000);
 
 describe("workload aliases", () => {
+  it("the portal and the models know the same levels of thinking (decision 1801)", () => {
+    expect(AI_EFFORTS).toEqual(EFFORTS);
+    for (const model of catalogue.map((m) => m.model))
+      expect(aiTakesEffort(model), model).toBe(takesEffort(model));
+  });
+
+  it("the catalogue's prices are the ones pi-ai knows, for the models both name (#990)", () => {
+    const known = new Map(
+      Object.values(CLOUDFLARE_AI_GATEWAY_MODELS).map((m) => [m.id.replaceAll(".", "-"), m.cost]),
+    );
+    let compared = 0;
+    for (const { model, kind, price } of catalogue) {
+      const cost =
+        kind === "chat" ? known.get(model.split("/").at(-1)?.replaceAll(".", "-") ?? "") : null;
+      if (!cost || model.startsWith("@cf/")) continue;
+      compared++;
+      const { tiers = [], ...rates } = cost;
+      const { above, ...own } = price;
+      expect(own, model).toEqual(rates);
+      const [tier] = tiers;
+      expect(above, model).toEqual(
+        tier && {
+          tokens: tier.inputTokensAbove,
+          input: tier.input,
+          output: tier.output,
+          cacheRead: tier.cacheRead,
+          cacheWrite: tier.cacheWrite,
+        },
+      );
+    }
+    expect(compared).toBeGreaterThanOrEqual(4);
+  });
+
+  it("a score of the catalogue says when the app asks something else today (#990)", () => {
+    expect(measuredToday("summarise", `set+${PROMPTS.summarise}`)).toBe(true);
+    expect(measuredToday("summarise", `set+${PROMPTS.summarise}/a judge`)).toBe(true);
+    expect(measuredToday("summarise", "set+older")).toBe(false);
+    expect(measuredToday("summarise", "unrecorded")).toBe(false);
+    for (const { model, scores = {} } of catalogue)
+      for (const [workload, score] of Object.entries(scores))
+        expect(score.older === true, `${model}, ${workload}`).toBe(
+          !measuredToday(workload as "summarise", score.version),
+        );
+  });
+
   it("no model identifier appears in application code", () => {
     const sources: Record<string, string> = {
       ...import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }),
@@ -97,7 +144,11 @@ describe("workload aliases", () => {
       }
     expect(files(/\bcreateAI\(\{/)).toEqual(["src/agent/metering.ts"]);
     expect(sources["../src/agent/metering.ts"]).toMatch(
-      /createAI\(\{\s*binding: env\.AI,\s*id: env\.AI_GATEWAY_ID,\s*collectLog: false,\s*\}\)/,
+      /createAI\(\{\s*binding: env\.AI,\s*id: env\.AI_GATEWAY_ID,\s*collectLog: false,/,
+    );
+    // And it gives a fault that passes one more try, and a silent provider up (decision 1802).
+    expect(sources["../src/agent/metering.ts"]).toMatch(
+      /retries: \{ maxAttempts: 2, [^}]*\},\s*requestTimeoutMs: 120_000,/,
     );
     expect(NO_TEXT_KEPT).toEqual({ "cf-aig-collect-log-payload": "false" });
   });

@@ -348,12 +348,7 @@ export class Collections {
   async remove(id: string): Promise<boolean> {
     if (!(await this.get(id))) return false;
     const at = now();
-    const { results } = await this.db
-      .prepare(
-        "SELECT id FROM collection_items WHERE user_id = ? AND collection_id = ? AND deleted_at IS NULL",
-      )
-      .bind(this.userId, id)
-      .all<{ id: string }>();
+    const members = "user_id = ? AND collection_id = ? AND deleted_at IS NULL";
     await this.db.batch([
       this.db
         .prepare(
@@ -361,14 +356,17 @@ export class Collections {
         )
         .bind(at, at, this.userId, id),
       changeRow(this.db, this.userId, "collection", id, {}, "delete"),
-      ...results.flatMap((row) => [
-        this.db
-          .prepare(
-            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
-          )
-          .bind(at, at, this.userId, row.id),
-        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete"),
-      ]),
+      // As many statements whatever its size (#827). The change rows first: they select the rows
+      // before these are marked.
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'collection_item', id, 'delete', '{}', ? FROM collection_items WHERE ${members}`,
+        )
+        .bind(at, this.userId, id),
+      this.db
+        .prepare(`UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE ${members}`)
+        .bind(at, at, this.userId, id),
     ]);
     return true;
   }

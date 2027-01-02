@@ -313,13 +313,15 @@ export async function handleBatch(
         continue;
       }
       if (final) {
-        if (isMistake(error)) stageFault(stage);
-        await library.recordFailure(body.itemId, stage, reason, target, !lasting);
-        await insteadOfPage(env, library, body.itemId, stage);
-        // Without a transcript the item is still enriched from what its page said.
-        if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
-        if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
-        if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        // Not when its item was moved to Deleted meanwhile: the stage waits, and nothing follows.
+        if (await library.recordFailure(body.itemId, stage, reason, target, !lasting)) {
+          if (isMistake(error)) stageFault(stage);
+          await insteadOfPage(env, library, body.itemId, stage);
+          // Without a transcript the item is still enriched from what its page said.
+          if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
+          if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
+          if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
+        }
         message.ack();
       } else {
         await library.releaseAfterError(body.itemId, stage, reason, target);
@@ -419,12 +421,15 @@ export async function stalledStages(
   // not stalled while the transcript is still queued or running (issue #260). A transcript of
   // something in a body holds it back only this long: the summary is written again with it.
   const { results } = await env.DB.prepare(
-    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
-     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
-       AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
+    // A stage whose item is in Deleted is not stalled either: no run of it does anything. Its job
+    // stays as it is, so the first sweep after the item is restored finds it (decision 1513).
+    `SELECT j.user_id, j.item_id, j.stage, j.target_id, j.attempts FROM jobs j
+     CROSS JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+     WHERE j.status IN ('queued', 'running') AND j.updated_at < ? AND ${accountOpenIn(env.DB, "j.user_id")}
+       AND NOT (j.stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
          AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.target_id = ''
          AND t.status IN ('queued', 'running')))
-     ORDER BY updated_at LIMIT ?`,
+     ORDER BY j.updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();
@@ -456,14 +461,9 @@ export async function stalledStages(
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
       // Its runs died: out of time, out of memory, or cut off.
+      const reason = `it did not finish in ${job.attempts} attempts`;
+      if (!(await library.recordFailure(itemId, stage, reason, job.target_id, true))) continue;
       stageFault(stage);
-      await library.recordFailure(
-        itemId,
-        stage,
-        `it did not finish in ${job.attempts} attempts`,
-        job.target_id,
-        true,
-      );
       await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)

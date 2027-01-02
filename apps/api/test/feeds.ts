@@ -74,6 +74,9 @@ export class StandInFeeds implements FeedsApi {
     this.kept.set(id, feed);
     return made(feed);
   }
+  async size(): Promise<number> {
+    return 40_960;
+  }
   async list(): Promise<ManagedFeed[]> {
     return [...this.kept.values()].map(({ recipe: _r, entries: _e, ...feed }) => feed);
   }

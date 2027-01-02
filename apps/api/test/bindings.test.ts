@@ -83,6 +83,14 @@ describe("bindings", () => {
       "0084_source_pages_in_search.sql",
       "0085_passages.sql",
       "0086_collections_set_at.sql",
+      "0087_feed_readings_and_sites.sql",
+      "0088_chat_answers.sql",
+      "0089_pages_checked.sql",
+      "0090_set_by.sql",
+      "0091_items_purging.sql",
+      "0092_foreign_key_indexes.sql",
+      "0093_search_entries.sql",
+      "0094_usage_model.sql",
     ]);
   });
 

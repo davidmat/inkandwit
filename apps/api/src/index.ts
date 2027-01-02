@@ -13,7 +13,6 @@ import {
   CardsSeen,
   CHANGE_AGE,
   CHAT_MOST,
-  type ChatMessage,
   type ChatSaved,
   ChatSend,
   type ChatSent,
@@ -48,6 +47,7 @@ import {
   type HighlightCreated,
   InterestCorrection,
   type InterestProfile,
+  type Item,
   ItemCollections,
   type ItemHighlights,
   type ItemList,
@@ -68,6 +68,7 @@ import {
   type Page,
   type PageKindList,
   PageListQuery,
+  type PageVersion,
   type PitchList,
   PlaceUpdate,
   ProgressUpdate,
@@ -105,7 +106,8 @@ import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
-import { keepDeadLetters } from "./again";
+import { keepDeadLetters, sendOrKeep } from "./again";
+import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
@@ -130,6 +132,7 @@ import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
+import { chatStream } from "./chat-stream";
 import { Collections } from "./collections";
 import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
@@ -140,10 +143,12 @@ import {
   titleFromName,
   uploadMediaType,
 } from "./documents";
+import { EncyclopediaActions } from "./encyclopedia/actions";
 import { saveAnswerPage } from "./encyclopedia/answers";
 import { askAboutComment } from "./encyclopedia/ask";
 import { Comments } from "./encyclopedia/comments";
 import { syncTopicPages } from "./encyclopedia/compile";
+import { embedPage } from "./encyclopedia/embed";
 import { deleteItem, restoreItem } from "./encyclopedia/items";
 import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
@@ -212,7 +217,7 @@ import {
   signInWays,
   wayCheck,
 } from "./sign-in-ways";
-import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
 import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
@@ -340,10 +345,6 @@ for (const path of RETIRED_PATHS)
       410,
     ),
   );
-
-/** How long one Chat stream stays open, and how often it looks for more of the answer. */
-const STREAM_FOR_MS = 5 * 60_000;
-const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
@@ -596,7 +597,11 @@ api.put("/items/:id/shelf", async (c) => {
       resurfaceRelated(c.env.DB, c.var.userId, item.id, "finished").catch(() => []),
     );
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
-  if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
+  if (
+    item.shelf === "reading" &&
+    visualPassAutomatic(item) &&
+    (item.enrichment === "done" || (item.enrichment === "skipped" && !item.doNotProcess))
+  )
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
   // What plays in its body gets its transcripts too, and its figures their descriptions, once
   // extraction is past.
@@ -617,7 +622,8 @@ api.get("/items/:id", async (c) => {
 /**
  * Deletes an item (decision 197). Without `permanently`, the item moves to Deleted with its
  * highlights, notes and links, and can be restored. `?permanently=true` deletes an item already in
- * Deleted for good, its stored files and search entries included.
+ * Deleted for good, its stored files and search entries included. What could not all go at once is
+ * finished by the schedule, and answered the same: it cannot come back (decision 1516).
  */
 api.delete("/items/:id", async (c) => {
   const deletion = new Deletion(c.env.DB, c.var.userId);
@@ -782,7 +788,7 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
-  if (item.enrichment === "done" || item.enrichment === "failed")
+  if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
   return c.body(null, 202);
@@ -987,7 +993,11 @@ api.delete("/highlights/:id", async (c) => {
   const removed = await highlights.remove(c.req.param("id"));
   // A deleted highlight is never restored, so a capture's media goes with it, and so do its
   // vectors and its note's (#261).
-  if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // A file that does not go now goes with the highlight's row, thirty days from here (retention).
+  if (removed && media)
+    await deleteStored({ DB: c.env.DB, SNAPSHOTS: c.env.SNAPSHOTS }, c.var.userId, media.key).catch(
+      (error) => console.error("deleting a capture's picture failed", error),
+    );
   // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
   if (removed)
     await deleteVectors(c.env.VECTORS, [
@@ -1160,7 +1170,10 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
 api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).update(
+  const library = new Library(c.env.DB, c.var.userId);
+  const marked =
+    body.data.doNotProcess === false && (await library.getItem(c.req.param("id")))?.doNotProcess;
+  const item = await library.update(
     c.req.param("id"),
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
@@ -1171,8 +1184,33 @@ api.patch("/items/:id", async (c) => {
     await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
       console.error("passages not removed", item.id, error),
     );
-  return item ? c.json(item) : c.json({ error: "not found" }, 404);
+  if (!item) return c.json({ error: "not found" }, 404);
+  // No longer "do not process": it is summarised now (decision 1842). Only when this request took
+  // the mark off: an item with too little text stays without, and is not read at each repeat.
+  if (marked && (await waitsForSummary(library, item))) {
+    await enrichNow(c.env, library, item.id);
+    return c.json((await library.getItem(item.id)) ?? item);
+  }
+  return c.json(item);
 });
+
+/** Whether an item that may be read by a model has no summary and none on its way. */
+async function waitsForSummary(library: Library, item: Item): Promise<boolean> {
+  if (item.doNotProcess || item.status !== "ready") return false;
+  if (item.enrichment === "skipped") return true;
+  if (item.enrichment !== "pending") return false;
+  const job = await library.jobStatus(item.id, "enrich");
+  return job !== "queued" && job !== "running";
+}
+
+async function enrichNow(env: Env, library: Library, itemId: string): Promise<void> {
+  await env.DB.batch(library.enrichAgain(itemId));
+  await env.INGEST.send({
+    stage: "enrich",
+    userId: library.userId,
+    itemId,
+  } satisfies PipelineMessage);
+}
 
 /** Summary, key points, "why this matters to you", tags and Topics of an item. */
 api.get("/items/:id/enrichment", async (c) => {
@@ -1189,16 +1227,7 @@ api.post("/items/:id/enrich", async (c) => {
   if (!item) return c.json({ error: "not found" }, 404);
   if (item.doNotProcess) return c.json({ error: "the item is marked do not process" }, 409);
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
-  const at = Date.now();
-  await c.env.DB.batch([
-    ...library.itemUpdate(item.id, { enrichment: "pending" }, at),
-    library.jobRow(item.id, "enrich", "queued", at),
-  ]);
-  await c.env.INGEST.send({
-    stage: "enrich",
-    userId: c.var.userId,
-    itemId: item.id,
-  } satisfies PipelineMessage);
+  await enrichNow(c.env, library, item.id);
   return c.body(null, 202);
 });
 
@@ -1269,6 +1298,32 @@ api.get("/pages", async (c) => {
 
 api.get("/pages/:id", async (c) => {
   const page = await new Encyclopedia(c.env.DB, c.var.userId).get(c.req.param("id"));
+  return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
+});
+
+/** One kept version of a page: what it said, and what it changed. */
+api.get("/pages/:id/revisions/:revision", async (c) => {
+  const version = await new Encyclopedia(c.env.DB, c.var.userId).version(
+    c.req.param("id"),
+    Number(c.req.param("revision")),
+  );
+  return version ? c.json(version satisfies PageVersion) : c.json({ error: "not found" }, 404);
+});
+
+/** The owner puts a page back to what a version of it said. */
+api.post("/pages/:id/revisions/:revision/restore", async (c) => {
+  const id = c.req.param("id");
+  const result = await new EncyclopediaActions(c.env.DB, c.var.userId, null, {
+    role: "owner",
+    origin: null,
+  }).putBack(id, Number(c.req.param("revision")));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if ("error" in result) return c.json({ error: result.error }, 409);
+  // The page is changed by now; only meaning-based search would miss this.
+  await embedPage(c.env, c.var.userId, id).catch((error) =>
+    console.error("embedding a page put back failed", id, error),
+  );
+  const page = await new Encyclopedia(c.env.DB, c.var.userId).get(id);
   return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
 });
 
@@ -1664,7 +1719,10 @@ api.post("/cards/:id/dismiss", async (c) => {
 });
 
 /** Chat: the last 7 days of the one conversation with the Librarian. */
-api.get("/chat", async (c) => c.json(await new Chat(c.env.DB, c.var.userId).list()));
+api.get("/chat", async (c) => {
+  await expireAnswers(c.env, c.var.userId);
+  return c.json(await new Chat(c.env.DB, c.var.userId).list());
+});
 
 /**
  * The owner says something to the Librarian, optionally about a card (Discuss). The answer is
@@ -1685,7 +1743,7 @@ api.post("/chat", async (c) => {
     await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);
-  const sent = await chat.send("owner", body.data.body, { cardId: body.data.cardId ?? null });
+  const sent = await chat.send(body.data.body, { cardId: body.data.cardId ?? null });
   try {
     await agentRuntime(c.env).run(
       c.var.userId,
@@ -1700,82 +1758,12 @@ api.post("/chat", async (c) => {
   return c.json({ message: sent.message, answer } satisfies ChatSent, 202);
 });
 
-/**
- * An answer as it is written: server-sent events, each the whole message as it stands, until it
- * is done or failed (decision 268). A reader that goes away loses nothing: the answer is stored.
- */
+/** An answer as it is written, as server-sent events (`chat-stream.ts`). */
 api.get("/chat/:id/stream", async (c) => {
-  const chat = new Chat(c.env.DB, c.var.userId);
   const id = c.req.param("id");
-  if (!(await chat.message(id))) return c.json({ error: "not found" }, 404);
-  const encoder = new TextEncoder();
-  // The loop stops as soon as the reader goes away (the stream is cancelled or the request is
-  // aborted), instead of polling D1 until the deadline (issue #259).
-  let stopped = false;
-  let cancelled = false;
-  let wake: (() => void) | null = null;
-  const stop = () => {
-    stopped = true;
-    wake?.();
-  };
-  c.req.raw.signal.addEventListener("abort", stop, { once: true });
-  const pause = () =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, STREAM_POLL_MS);
-      wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let seen: string | null = null;
-      let last: ChatMessage | null = null;
-      const deadline = Date.now() + STREAM_FOR_MS;
-      const send = (text: string) => {
-        if (!stopped) controller.enqueue(encoder.encode(text));
-      };
-      const sendMessage = (message: ChatMessage) =>
-        send(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
-      try {
-        while (!stopped) {
-          // One query a poll; the whole message (several queries) only when more than its text
-          // changed. Text written word by word is sent from the poll's own answer (decision 324).
-          const version = await chat.version(id);
-          if (version === null) break;
-          if (version.key !== seen || !last) {
-            seen = version.key;
-            last = await chat.message(id);
-            if (!last) break;
-            sendMessage(last);
-            if (last.status === "done" || last.status === "failed") break;
-          } else if (version.body !== last.body) {
-            const grown: ChatMessage = { ...(last as ChatMessage), body: version.body };
-            last = grown;
-            sendMessage(grown);
-          }
-          if (Date.now() > deadline) break;
-          await pause();
-        }
-        send("event: end\ndata: {}\n\n");
-      } catch (error) {
-        // A failed read ends the stream; the page reconnects or reads the message itself.
-        if (!stopped) console.warn("chat stream ended early", id, error);
-      } finally {
-        stopped = true;
-        c.req.raw.signal.removeEventListener("abort", stop);
-        // A cancelled stream is closed already; one whose request was aborted is closed here.
-        if (!cancelled) controller.close();
-      }
-    },
-    cancel() {
-      cancelled = true;
-      stop();
-    },
-  });
-  return new Response(stream, {
-    headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
-  });
+  await expireAnswers(c.env, c.var.userId, id);
+  const answer = await chatStream(c.env, c.var.userId, id, c.req.raw.signal);
+  return answer ?? c.json({ error: "not found" }, 404);
 });
 
 /** Saves an answer as an answer page; what came from outside the library is left out. */
@@ -2226,9 +2214,7 @@ async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promi
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */
 async function indexNoteLater(env: Env, userId: string, noteId: string): Promise<void> {
-  await env.INGEST.send({ stage: "index", userId, noteId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await sendOrKeep(env, { stage: "index", userId, noteId });
 }
 
 export default {

@@ -82,23 +82,27 @@
       // Chat workloads, called by model name through the gateway (decision 179).
       "repair": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "summarise": {
         "model": "anthropic/claude-sonnet-5.5",
+        "effort": "high",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "relate": {
         "model": "anthropic/claude-sonnet-5.5",
+        "effort": "high",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
-      "agent": { "model": "anthropic/claude-sonnet-5.5" },
+      "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
       // Describes captured images, PDF regions and video frames (decision 280), and figures in a
       // body (decision 1064): reads images.
-      "describe": { "model": "anthropic/claude-haiku-5.5" },
+      "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
       // Writes the recipe of a feed made from a page that has none (decision 1013).
       "recipe": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "prices": {
@@ -261,23 +265,27 @@
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {
@@ -447,23 +455,27 @@
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {

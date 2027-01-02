@@ -12,11 +12,12 @@ import type {
   KeptRestore,
   Trouble,
 } from "@library/schema";
+import { isRunFault, type RunFault } from "@library/schema/logs";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
 import { Drawn, When } from "./layout";
 import { Sure } from "./sure";
-import { JOBS } from "./words";
+import { JOBS, RUNS } from "./words";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -30,6 +31,7 @@ export const TROUBLES: Record<Trouble["what"], string> = {
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
     "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors.",
+  runs: "At least five runs of the Librarian or the Publicist failed in the last 24 hours through a fault of ours: see “run” in the errors.",
   "made-feeds":
     "A feed made from a page has failed for a week: see Feeds. Correct its recipe, pause it or delete it.",
   stores:
@@ -66,6 +68,27 @@ const Outcome: FC<{ run: { finishedAt: number | null; error: string | null } }> 
   ) : (
     <span class="chip ok">Good</span>
   );
+
+/** Why a run failed, by the agent runtime's own name for it (`RUN_FAULTS`). */
+const RUN_FAULT_WORDS: Record<RunFault, string> = {
+  model_error: "The model gave an error",
+  no_model: "No such model is set up",
+  interrupted: "Stopped halfway, again and again",
+  restart_limit: "Stopped halfway, again and again",
+  faulted: "Broke off",
+  no_answer: "Ended without an answer",
+};
+
+/** Where a fault was met, in words when it is a run of an agent role. */
+export function placeInWords(place: string): string {
+  const run = place.match(/^run ([a-z]+)$/)?.[1];
+  return run && RUNS[run] ? `${place}: ${RUNS[run]}` : place;
+}
+
+const kindInWords = ({ worker, place, kind }: KeeperHealth["faults"][number]): string => {
+  if (worker === "iphone") return APP_KINDS[kind] ?? kind;
+  return place.startsWith("run ") && isRunFault(kind) ? RUN_FAULT_WORDS[kind] : kind;
+};
 
 /** The queue's messages by what they were to do, as `again.ts` keeps them. */
 const LETTERS: Record<string, string> = {
@@ -305,10 +328,10 @@ const Known: FC<{
               <tr>
                 <td class="shared-page">
                   {fault.worker}
-                  <div class="muted">{fault.place}</div>
+                  <div class="muted">{placeInWords(fault.place)}</div>
                 </td>
                 <td class="shared-page">
-                  {fault.worker === "iphone" ? (APP_KINDS[fault.kind] ?? fault.kind) : fault.kind}
+                  {kindInWords(fault)}
                   <div class="muted">{fault.frame}</div>
                 </td>
                 <td class="num">{WHOLE.format(fault.today)}</td>

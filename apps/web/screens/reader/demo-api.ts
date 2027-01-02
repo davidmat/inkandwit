@@ -138,6 +138,7 @@ export const readerDemo: ReaderApi = {
         ? F.ENRICHMENT
         : { itemId: id, summary: null, keyPoints: [], whyItMatters: null, tags: [], topics: [] },
     ),
+  enrich: () => ok(undefined),
   itemLinks: (id) => ok({ links: id === "a1" ? F.LINKS : [] }),
   dismissLink: () => ok(undefined),
 };

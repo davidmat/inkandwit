@@ -44,6 +44,8 @@ export class FakeGateway {
     topics: ["Personal Knowledge Management"],
   };
   conceptTitle: string | null = "Saving Things";
+  /** The recall question asked of each passage, by its number (decision 1822). */
+  recall: (passage: number) => string = (passage) => `What is idea ${passage} for?`;
   /** Words the embedding treats as the same, to stand in for meaning across languages. */
   synonyms: Record<string, string> = {};
 
@@ -119,7 +121,7 @@ export class FakeGateway {
    */
   summaries(): Call[] {
     return this.callsFor("summarise").filter(
-      (c) => !JSON.stringify(c.body).includes("Key points:"),
+      (c) => !/Key points:|one short question/.test(JSON.stringify(c.body)),
     );
   }
 
@@ -162,6 +164,11 @@ export class FakeGateway {
         reply[name as string] = { answer, confidence: 0.9 };
       }
       content = JSON.stringify(reply);
+    } else if (system.includes("one short question")) {
+      const passages = [...user.matchAll(/^Passage (\d+), from/gm)].map(([, n]) => Number(n));
+      content = JSON.stringify({
+        questions: passages.map((passage) => ({ passage, question: this.recall(passage) })),
+      });
     } else if (workload === "summarise") {
       content = `\`\`\`json\n${JSON.stringify(this.renditions)}\n\`\`\``;
     } else if (system.includes("explain links")) {
@@ -276,6 +283,12 @@ export class FakeVectors {
 
   async describe() {
     return { vectorCount: this.vectors.size, dimensions: 0 };
+  }
+
+  async getByIds(ids: string[]) {
+    return [...this.vectors.entries()]
+      .filter(([key]) => ids.includes(key.split("|")[1] as string))
+      .map(([, v]) => v);
   }
 
   async deleteByIds(ids: string[]) {

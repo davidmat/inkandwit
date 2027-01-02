@@ -60,7 +60,6 @@ const TOOLS: Record<string, Record<string, Reach>> = {
     move_to_deleted: "instructed",
     remember_instruction: "instructed",
   },
-  recall: { post_recall: "adds" },
   owner: { remember_about_owner: "instructed", complete_task: "instructed", compile_now: "starts" },
   publicist: {
     search_library: "reads",
@@ -69,6 +68,7 @@ const TOOLS: Record<string, Record<string, Reach>> = {
     write_draft: "changes",
   },
   grounding: { read_item: "reads", record_grounding: "changes" },
+  today: {},
 };
 
 let installed: Record<string, { name: string; replay?: string; mode?: string }[]>;

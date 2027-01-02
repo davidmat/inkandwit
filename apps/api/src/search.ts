@@ -10,13 +10,23 @@ import { logEvent } from "@library/schema/logs";
 import { plainWords } from "./encyclopedia/text";
 import { nearestPassages, passageTexts } from "./passages";
 import { reembedding } from "./reembed";
+import { entriesWhere, unindexSql } from "./search-entries";
 import { looseQuery, stem, tellingWords, wordsOf } from "./search-words";
 import { queryVectors, type VectorKind } from "./vectors";
 
 /** Index bodies longer than this are cut: the full-text index does not need whole books. */
-const MAX_BODY = 200_000;
+export const MAX_BODY = 200_000;
 /** Ranks from each list are fused with this constant (the usual value for reciprocal rank fusion). */
 const RRF_K = 60;
+
+const ONE = "user_id = ?1 AND kind = ?2 AND target_id = ?3";
+
+/**
+ * A new entry's number: above every number in use in either table, so that it never meets an
+ * entry of a release that did not write `search_entries`.
+ */
+const NEXT = `1 + MAX(COALESCE((SELECT MAX(entry) FROM search_entries), 0),
+  COALESCE((SELECT rowid FROM search_index ORDER BY rowid DESC LIMIT 1), 0))`;
 
 /** Statements that (re)index one thing for keyword search. */
 export function indexStatements(
@@ -29,24 +39,29 @@ export function indexStatements(
   body: string,
 ): D1PreparedStatement[] {
   return [
-    unindexStatement(db, userId, kind, targetId),
+    ...unindexStatements(db, userId, kind, targetId),
     db
       .prepare(
-        "INSERT INTO search_index (title, body, user_id, kind, target_id, item_id) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         VALUES (${NEXT}, ?1, ?2, ?3, ?4)`,
       )
-      .bind(title, body.slice(0, MAX_BODY), userId, kind, targetId, itemId ?? ""),
+      .bind(userId, kind, targetId, itemId ?? ""),
+    db
+      .prepare(
+        `INSERT INTO search_index (rowid, title, body, user_id, kind, target_id, item_id)
+         SELECT entry, ?4, ?5, user_id, kind, target_id, item_id FROM search_entries WHERE ${ONE}`,
+      )
+      .bind(userId, kind, targetId, title, body.slice(0, MAX_BODY)),
   ];
 }
 
-export function unindexStatement(
+export function unindexStatements(
   db: D1Database,
   userId: string,
   kind: SearchKind,
   targetId: string,
-): D1PreparedStatement {
-  return db
-    .prepare("DELETE FROM search_index WHERE user_id = ? AND kind = ? AND target_id = ?")
-    .bind(userId, kind, targetId);
+): D1PreparedStatement[] {
+  return unindexSql(ONE).map((sql) => db.prepare(sql).bind(userId, kind, targetId));
 }
 
 /**
@@ -59,13 +74,21 @@ export function reindexPageStatements(
   pageId: string,
 ): D1PreparedStatement[] {
   return [
-    unindexStatement(db, userId, "page", pageId),
+    ...unindexStatements(db, userId, "page", pageId),
     db
       .prepare(
-        `INSERT INTO search_index (title, body, user_id, kind, target_id, item_id)
-         SELECT title, summary || char(10) || body, user_id, 'page', id, COALESCE(item_id, '') FROM pages
+        `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         SELECT ${NEXT}, user_id, 'page', id, COALESCE(item_id, '') FROM pages
          WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND status = 'active'
            AND kind <> 'source'`,
+      )
+      .bind(userId, pageId),
+    db
+      .prepare(
+        `INSERT INTO search_index (rowid, title, body, user_id, kind, target_id, item_id)
+         SELECT e.entry, p.title, p.summary || char(10) || p.body, e.user_id, e.kind, e.target_id, e.item_id
+         FROM search_entries e JOIN pages p ON p.id = e.target_id
+         WHERE e.user_id = ? AND e.kind = 'page' AND e.target_id = ?`,
       )
       .bind(userId, pageId),
   ];
@@ -79,10 +102,22 @@ export function appendToItemIndex(
   extra: string,
 ): D1PreparedStatement {
   return db
-    .prepare(
-      "UPDATE search_index SET body = body || ? WHERE user_id = ? AND kind = 'item' AND target_id = ?",
-    )
-    .bind(`\n\n${extra}`, userId, itemId);
+    .prepare(`UPDATE search_index SET body = body || ?4 WHERE ${entriesWhere(ONE)}`)
+    .bind(userId, "item", itemId, `\n\n${extra}`);
+}
+
+/** The statements that put a highlight or a note under the item it belongs to now. */
+export function moveInIndexStatements(
+  db: D1Database,
+  userId: string,
+  kind: "highlight" | "note",
+  targetId: string,
+): D1PreparedStatement[] {
+  const item = `COALESCE((SELECT item_id FROM ${kind}s WHERE user_id = ?1 AND id = ?3), '')`;
+  return [
+    db.prepare(`UPDATE search_index SET item_id = ${item} WHERE ${entriesWhere(ONE)}`),
+    db.prepare(`UPDATE search_entries SET item_id = ${item} WHERE ${ONE}`),
+  ].map((statement) => statement.bind(userId, kind, targetId));
 }
 
 /**
@@ -113,6 +148,9 @@ export interface SearchFilters {
   topic?: string | undefined;
   collection?: string | undefined;
   kind?: SearchKind | undefined;
+  /** Only what belongs to an item saved from this moment on, or before this one. */
+  savedFrom?: number | undefined;
+  savedBefore?: number | undefined;
   /**
    * Leaves out results from items marked "do not process" before the limit is counted (decision
    * 734). Only the ranked candidates are looked at, so a library where many marked items rank
@@ -229,11 +267,11 @@ async function meaningHits(
   q: string,
   filters: SearchFilters,
 ): Promise<Hit[] | null> {
-  const narrowed = filters.type || filters.topic || filters.collection || filters.kind;
+  const narrowed = filters.kind || itemConditions(filters).sql;
   const find = async (): Promise<Hit[] | null> => {
     // While the library is re-embedded with a new model, old and new vectors cannot be compared.
     if (await reembedding(db, userId)) return null;
-    const [vector] = await models.embed([q], "standard");
+    const [vector] = await models.embed([q], "standard", "query");
     if (!vector) return null;
     const [things, passages] = await Promise.all([
       queryVectors(vectors, userId, vector, narrowed ? MOST_VECTORS : 50),
@@ -373,8 +411,9 @@ export async function keywordHits(
 function allowed(userId: string, filters: SearchFilters): { sql: string; values: unknown[] } {
   const kind = filters.kind ? { sql: "AND kind = ?", values: [filters.kind] } : NOTHING;
   const narrow = itemConditions(filters);
-  // Narrowed to a type, a Topic or a Collection: only what belongs to such an item (#1039). Each
-  // match asks for its own item, so a narrow search reads no more of the library than a wide one.
+  // Narrowed to a type, a Topic, a Collection or the days it was saved on: only what belongs to
+  // such an item (#1039). Each match asks for its own item, so a narrow search reads no more of the
+  // library than a wide one.
   if (narrow.sql)
     return {
       sql: `${kind.sql} AND kind <> 'page' AND EXISTS (
@@ -417,6 +456,14 @@ function itemConditions(filters: SearchFilters): { sql: string; values: unknown[
       "AND EXISTS (SELECT 1 FROM collection_items c WHERE c.user_id = i.user_id AND c.item_id = i.id AND c.collection_id = ? AND c.deleted_at IS NULL)",
     );
     values.push(filters.collection);
+  }
+  if (filters.savedFrom !== undefined) {
+    conditions.push("AND i.created_at >= ?");
+    values.push(filters.savedFrom);
+  }
+  if (filters.savedBefore !== undefined) {
+    conditions.push("AND i.created_at < ?");
+    values.push(filters.savedBefore);
   }
   return { sql: conditions.join(" "), values };
 }

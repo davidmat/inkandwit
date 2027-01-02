@@ -16,6 +16,7 @@ export const LEFT_OUT: Record<string, string> = {
   bench_sign_ins: "The admin's way into the test bench, for hours at most",
   admin_sign_ins: "The admin's way into the portal, for minutes",
   email_confirmations: "A link that confirms an address, for a day; asked for again",
+  search_entries: "Where each entry of the search index is, which a restore numbers again",
   idempotency_keys: "Answers kept so that a repeated change is made once",
   dead_letters: "Work to be tried again, for days; what it is about is in the backup",
   x_capture_claims: "A read of X under way, for a minute",

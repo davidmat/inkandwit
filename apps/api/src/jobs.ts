@@ -24,6 +24,7 @@ import { modelsFor } from "./ai";
 import { measureCapacity } from "./capacity";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
+import { finishPurges } from "./deletion";
 import { rewriteOldSummaries } from "./enrichment";
 import { forgetRoundTrips } from "./google-sign-in";
 import { xApiFor } from "./integrations/x-api";
@@ -228,7 +229,8 @@ async function runShared(
     case "retention":
       // Deletes what is past its period (milestone 20, docs/retention.md). "Run now" deletes
       // nothing sooner: the time is each row's own.
-      return runRetention(env, at);
+      // First what deleting for good began and did not end (decision 1516).
+      return { ...(await finishPurges(env, at)), ...(await runRetention(env, at)) };
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an

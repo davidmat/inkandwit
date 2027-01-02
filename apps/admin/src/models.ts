@@ -3,22 +3,51 @@
  * service is asked to store. The pages run no script, so what a page with script would work out
  * in the browser is worked out here.
  */
-import type { AiCatalogueModel, AiModelKind, AiSetting, AiWorkload } from "@library/schema";
+import {
+  AI_EFFORTS,
+  type AiCatalogueModel,
+  type AiModelKind,
+  type AiScore,
+  type AiSetting,
+  type AiWorkload,
+  aiTakesEffort,
+} from "@library/schema";
+
+/** Scores closer than this are not a difference a bench run can show (docs/test-bench.md). */
+export const NOISE = 0.03;
 
 /**
- * A workload's models, best first: by the workload's measured score, then the unscored ones by
- * price (decision 400).
+ * A workload's models, best first (decision 400): those whose scores are too close to tell apart
+ * come cheapest first, and the unscored ones last, by price.
  */
 export function rankedModels(
   catalogue: AiCatalogueModel[],
   kind: AiModelKind,
   workload: AiWorkload,
 ): AiCatalogueModel[] {
-  const score = (m: AiCatalogueModel) => m.scores?.[workload] ?? -1;
+  const score = (m: AiCatalogueModel) => m.scores?.[workload]?.score ?? -1;
   const cost = (m: AiCatalogueModel) => m.price.input + m.price.output;
-  return catalogue
+  const left = catalogue
     .filter((m) => m.kind === kind)
     .sort((a, b) => score(b) - score(a) || cost(a) - cost(b));
+  const ranked: AiCatalogueModel[] = [];
+  while (left[0]) {
+    const top = score(left[0]);
+    const tied = left.filter((m) => top - score(m) < NOISE).length;
+    ranked.push(...left.splice(0, tied).sort((a, b) => cost(a) - cost(b)));
+  }
+  return ranked;
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** A score with what it rests on: how many cases, when, and whether the app still asks the same. */
+function scoreWords(score: AiScore, workload: AiWorkload): string {
+  const cases = `${score.cases} ${workload === "agent" ? "questions without tools" : "cases"}`;
+  return [
+    `${score.score.toFixed(2)} on ${cases}, ${DAY.format(Date.parse(score.date))}`,
+    ...(score.older ? ["measured on an older prompt"] : []),
+  ].join(", ");
 }
 
 const dollars = (n: number) => `$${n < 1 ? Number(n.toPrecision(2)) : Number(n.toFixed(2))}`;
@@ -27,7 +56,7 @@ const dollars = (n: number) => `$${n < 1 ? Number(n.toPrecision(2)) : Number(n.t
 export function modelOption(m: AiCatalogueModel, workload: AiWorkload): string {
   const score = m.scores?.[workload];
   const parts = [`${m.label} (${m.provider})`];
-  parts.push(score === undefined ? "not scored" : `scored ${score.toFixed(2)}`);
+  parts.push(score === undefined ? "not scored" : scoreWords(score, workload));
   if (m.kind === "search") parts.push(`${dollars(m.price.input / 1000)} per 1,000 searches`);
   else if (m.kind === "speech") parts.push(`${dollars((m.price.input * 3600) / 1e6)} per hour`);
   else if (m.price.output > 0)
@@ -54,8 +83,8 @@ export function fromCatalogue(
   const price = entry.price;
   switch (current.kind) {
     case "chat": {
-      // The fallback is chosen with the model, so the one in use is not carried over.
-      const { fallback: _fallback, ...rest } = current;
+      // What is chosen with the model is not carried over from the one in use.
+      const { fallback: _fallback, effort: _effort, chatEffort: _chat, ...rest } = current;
       return { ...rest, model: entry.model, price };
     }
     case "decision":
@@ -65,15 +94,19 @@ export function fromCatalogue(
         caseField: entry.caseField ?? current.caseField,
         price,
       };
-    case "embedding":
+    case "embedding": {
+      // What a search is told goes with the model and the floor measured with it (#988).
+      const { queryInstruction: _instruction, ...rest } = current;
       return {
-        ...current,
+        ...rest,
+        ...(entry.queryInstruction ? { queryInstruction: entry.queryInstruction } : {}),
         model: entry.model,
         protocol: entry.protocol === "openai" ? "openai" : "workers-ai",
         dimensions: entry.dimensions ?? embedDimensions,
         minSimilarity: entry.minSimilarity ?? current.minSimilarity,
         price,
       };
+    }
     case "video":
       return { ...current, model: entry.model, price };
     case "speech":
@@ -119,7 +152,7 @@ export function settingFromForm(
     };
     switch (current.kind) {
       case "chat": {
-        const { fallback: _fallback, ...rest } = current;
+        const { fallback: _fallback, effort: _effort, chatEffort: _chat, ...rest } = current;
         setting = { ...rest, model, price };
         break;
       }
@@ -131,9 +164,10 @@ export function settingFromForm(
           caseField: text(form, "caseField") === "state" ? "state" : "input",
         };
         break;
-      case "embedding":
+      case "embedding": {
+        const { queryInstruction: _instruction, ...rest } = current;
         setting = {
-          ...current,
+          ...rest,
           model,
           price,
           protocol: text(form, "protocol") === "openai" ? "openai" : "workers-ai",
@@ -141,6 +175,7 @@ export function settingFromForm(
           minSimilarity: number(form, "minSimilarity", current.minSimilarity),
         };
         break;
+      }
       case "speech":
         setting = {
           ...current,
@@ -163,5 +198,16 @@ export function settingFromForm(
   }
   const fallback = text(form, "fallback");
   if (setting.kind === "chat" && fallback) setting = { ...setting, fallback };
+  // A level says nothing to a model that takes none, so none is stored with one (decision 1801).
+  if (setting.kind === "chat" && aiTakesEffort(setting.model)) {
+    const level = (name: string) => AI_EFFORTS.find((effort) => effort === text(form, name));
+    const effort = level("effort");
+    const chatEffort = level("chatEffort");
+    setting = {
+      ...setting,
+      ...(effort ? { effort } : {}),
+      ...(chatEffort && chatEffort !== effort ? { chatEffort } : {}),
+    };
+  }
   return setting;
 }

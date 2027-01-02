@@ -36,6 +36,8 @@ export interface BenchSource {
   score: number;
   cases: number;
   datasetVersion: string;
+  /** The comparison with the model in use, in words (#1051). */
+  comparison?: string;
 }
 
 export interface BenchApi {
