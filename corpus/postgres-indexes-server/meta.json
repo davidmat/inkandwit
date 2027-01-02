@@ -1,0 +1,13 @@
+{
+  "url": "https://www.postgresql.org/docs/current/indexes-types.html",
+  "capturedAt": "2027-01-01T18:07:12Z",
+  "captureMethod": "server",
+  "category": "documentation",
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0)\", the site's own HTML",
+  "expect": {
+    "title": "11.2. Index Types",
+    "author": null,
+    "published": "2026-11-19",
+    "language": "en"
+  }
+}

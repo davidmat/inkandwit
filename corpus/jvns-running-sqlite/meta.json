@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:51:55Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Learning a few things about running SQLite",
+    "author": "Julia Evans",
+    "published": "2026-07-17",
+    "language": "en"
+  }
 }

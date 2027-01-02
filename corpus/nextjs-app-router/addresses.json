@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://nextjs.org/_next/image?url=https%3A%2F%2Fh8DxKfmAPhn8O0p3.public.blob.vercel-storage.com%2Fdocs%2Flight%2Fpage-special-file.png&w=3840&q=75",
+    "https://nextjs.org/_next/image?url=https%3A%2F%2Fh8DxKfmAPhn8O0p3.public.blob.vercel-storage.com%2Fdocs%2Flight%2Flayout-special-file.png&w=3840&q=75",
+    "https://nextjs.org/_next/image?url=https%3A%2F%2Fh8DxKfmAPhn8O0p3.public.blob.vercel-storage.com%2Fdocs%2Flight%2Fblog-nested-route.png&w=3840&q=75",
+    "https://nextjs.org/_next/image?url=https%3A%2F%2Fh8DxKfmAPhn8O0p3.public.blob.vercel-storage.com%2Fdocs%2Flight%2Fblog-post-nested-route.png&w=3840&q=75",
+    "https://nextjs.org/_next/image?url=https%3A%2F%2Fh8DxKfmAPhn8O0p3.public.blob.vercel-storage.com%2Fdocs%2Flight%2Fnested-layouts.png&w=3840&q=75"
+  ],
+  "links": {
+    "page file": "https://nextjs.org/docs/app/api-reference/file-conventions/page",
+    "Dynamic segments": "https://nextjs.org/docs/app/api-reference/file-conventions/dynamic-routes",
+    "searchParams": "https://nextjs.org/docs/app/api-reference/file-conventions/page#searchparams-optional",
+    "dynamically rendered": "https://nextjs.org/docs/app/api-reference/functions/use-search-params#dynamic-rendering",
+    "useRouter hook": "https://nextjs.org/docs/app/api-reference/functions/use-router"
+  }
+}

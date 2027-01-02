@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:51:41Z",
   "captureMethod": "client",
   "category": "non-english",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Waarschuwing voor Nederlandse bedrijven: 'Versleutelde bestanden zijn straks te kraken'",
+    "author": "NOS Nieuws",
+    "published": "2026-12-03",
+    "language": "nl"
+  }
 }

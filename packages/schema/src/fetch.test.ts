@@ -197,6 +197,15 @@ describe("readCapped (#248)", () => {
     expect(pulled()).toBeLessThan(10);
   });
 
+  it("says that the server was lost when the connection is cut on the way", async () => {
+    const cut = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.error(new TypeError("Network connection lost.")),
+    });
+    await expect(readCapped(new Response(cut), 100)).rejects.toMatchObject({
+      failure: "unreachable",
+    });
+  });
+
   it("refuses a declared length over the limit without reading", async () => {
     const { response, pulled } = chunked(1000, 1000);
     const declared = new Response(response.body, { headers: { "Content-Length": "1000000" } });

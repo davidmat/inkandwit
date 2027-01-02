@@ -190,7 +190,7 @@ describe("a saved thread's linked articles", () => {
       .bind(userId)
       .all<{ id: string; url: string }>();
     expect(results.map((r) => r.url)).toEqual([
-      "https://www.example.com/essay/?utm_source=feed",
+      "https://www.example.com/essay/",
       THREAD[0]?.url,
       "https://example.net/engines",
     ]);

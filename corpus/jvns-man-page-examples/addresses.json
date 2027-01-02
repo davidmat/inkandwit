@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "musings about man pages": "https://jvns.ca/blog/2026/02/18/man-pages/",
+    "dig man page (now with examples)": "https://bind9.readthedocs.io/en/stable/manpages.html#dig-dns-lookup-utility",
+    "tcpdump man page examples": "https://www.tcpdump.org/manpages/tcpdump.1.html#lbAF",
+    "very basic markdown-to-roff script": "https://gist.github.com/jvns/a31036bf70f0675811b1b2a86b122aeb",
+    "mandoc": "https://mandoc.bsd.lv/"
+  }
+}

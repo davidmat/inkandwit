@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://fastapi.tiangolo.com/img/index/index-01-swagger-ui-simple.png",
+    "https://fastapi.tiangolo.com/img/index/index-02-redoc-simple.png"
+  ],
+  "links": {
+    "Develop with AI": "https://fastapi.tiangolo.com/ai-development/",
+    "http://127.0.0.1:8000": "http://127.0.0.1:8000/",
+    "Swagger UI": "https://github.com/swagger-api/swagger-ui",
+    "ReDoc": "https://github.com/Redocly/redoc",
+    "VS Code Extension": "https://fastapi.tiangolo.com/editor-support/"
+  }
+}

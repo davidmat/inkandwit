@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "rich feature enhancements": "https://vite.dev/guide/features",
+    "Learn Vite through interactive tutorials on Scrimba": "https://scrimba.com/intro-to-vite-c03p6pbbdq?via=vite",
+    "vanilla-ts": "https://vite.new/vanilla-ts",
+    "solid-ts": "https://vite.new/solid-ts",
+    "its config file (i.e. vite.config.js)": "https://vite.dev/config/#configuring-vite"
+  }
+}

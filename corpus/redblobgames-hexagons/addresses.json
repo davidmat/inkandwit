@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "collecting hex grid resources": "http://www-cs-students.stanford.edu/~amitp/gameprog.html#hex",
+    "implementation guide": "https://www.redblobgames.com/grids/hexagons/implementation.html#codegen",
+    "outside-in": "https://x.com/BEBischof/status/969813312341917697",
+    "nice explanation of how to combine small hexagons into a grid of large hexagons": "https://observablehq.com/@sanderevers/hexagon-tiling-of-an-hexagonal-grid",
+    "Convert cube hex coordinates to pixel coordinates": "https://stackoverflow.com/questions/2459402/hexagonal-grid-coordinates-to-pixel-coordinates"
+  }
+}

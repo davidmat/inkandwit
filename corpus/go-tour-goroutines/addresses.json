@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "issue 28782": "https://go.dev/issue/28782",
+    "Tour of Go": "https://go.dev/tour/",
+    "this one": "https://go.dev/pkg/strings/#example-Map",
+    "net/http/pprof": "https://go.dev/pkg/net/http/pprof/",
+    "Go wiki": "https://go.dev/wiki/LoopvarExperiment"
+  }
+}

@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:22Z",
   "captureMethod": "client",
   "category": "paper",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Attention Is All You Need",
+    "author": "Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin",
+    "published": "2017-06-12",
+    "language": "en"
+  }
 }

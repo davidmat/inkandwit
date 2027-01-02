@@ -6,13 +6,17 @@ import { mathFromMarkdown } from "mdast-util-math";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
 
-/** Parses Markdown (GFM with `$` math) into canonical blocks. Used for expected corpus output and model repair. */
-export function markdownToBlocks(markdown: string): Block[] {
+/**
+ * Parses Markdown (GFM with `$` math) into canonical blocks. Used for expected corpus output and
+ * model repair. Addresses are read against `baseUrl` when it is given.
+ */
+export function markdownToBlocks(markdown: string, baseUrl?: string): Block[] {
   const tree = fromMarkdown(markdown, {
     extensions: [gfm(), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   });
   resolveReferences(tree);
+  if (baseUrl) resolveAddresses(tree, baseUrl);
   return tree.children.flatMap(toBlocks);
 }
 
@@ -40,6 +44,17 @@ function resolveReferences(tree: Nodes): void {
     for (const child of children) rewrite(child);
   };
   rewrite(tree);
+}
+
+/** Makes every link's and picture's address absolute. */
+function resolveAddresses(node: Nodes, baseUrl: string): void {
+  if (node.type === "link" || node.type === "image")
+    try {
+      node.url = new URL(node.url, baseUrl).href;
+    } catch {
+      // No address: it stays as it was written, and the reader shows no link for it.
+    }
+  if ("children" in node) for (const child of node.children) resolveAddresses(child, baseUrl);
 }
 
 function toBlocks(node: RootContent): Block[] {

@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "pytest 9.0.0": "https://pypi.org/project/pytest/9.0.0/",
+    "release notes": "https://docs.pytest.org/en/stable/changelog.html#pytest-9-0-0-2025-11-05",
+    "pytest-subtests": "https://pypi.org/project/pytest-subtests/",
+    "tests/test_docs.py": "https://github.com/simonw/datasette/blob/1.0a23/tests/test_docs.py",
+    "Documentation unit tests": "https://simonwillison.net/2018/Jul/28/documentation-unit-tests/"
+  }
+}

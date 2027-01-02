@@ -8,7 +8,7 @@ import {
   xCapture,
 } from "../integrations/x-api";
 import { xReader } from "../integrations/x-booking";
-import { StageSkipped } from "../media";
+import { StageSkipped, TryLater } from "../reasons";
 
 /** What an X post X does not show says, in the item's failure (#278). */
 export const X_POST_UNAVAILABLE =
@@ -46,6 +46,6 @@ export async function xPostCapture(
     console.warn("X gave no post for a save; it is tried again", error);
     const kept = held ? await anyCopy(env.DB, url) : null;
     if (kept) return kept;
-    throw new Error(full ? X_TOMORROW : X_NO_ANSWER);
+    throw new TryLater(full ? X_TOMORROW : X_NO_ANSWER);
   }
 }

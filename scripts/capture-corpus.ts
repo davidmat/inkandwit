@@ -4,13 +4,15 @@
  * lazy content renders, and its rendered DOM is serialised with open shadow roots as declarative
  * templates, as the extension saves pages (decisions 94 and 115). Pages that fail to load or show
  * a block page are skipped and reported. expected.md is still written by hand afterwards.
+ * A line that ends in `server` is fetched as the app fetches a saved link: the site's own HTML,
+ * before any script has run (decision 1879).
  *
  *   node scripts/capture-corpus.ts [slug ...]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
-import { allowNavigation, checkAddress, checkSlug } from "./capture-rules.ts";
+import { allowNavigation, checkAddress, checkSlug, fetchPublic } from "./capture-rules.ts";
 
 const CORPUS = new URL("../corpus/", import.meta.url).pathname;
 const BLOCKED =
@@ -20,7 +22,11 @@ export interface CaptureEntry {
   slug: string;
   category: string;
   url: string;
+  method: "client" | "server";
 }
+
+/** What the app calls itself when it reads a saved link (`apps/api/src/page-fetch.ts`). */
+const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0)";
 
 export function parseCaptureList(text: string): CaptureEntry[] {
   return text
@@ -28,9 +34,10 @@ export function parseCaptureList(text: string): CaptureEntry[] {
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => {
-      const [slug, category, url] = line.split(/\s+/);
-      if (!slug || !category || !url) throw new Error(`bad capture line: ${line}`);
-      return { slug: checkSlug(slug), category, url: checkAddress(url).href };
+      const [slug, category, url, method = "client"] = line.split(/\s+/);
+      if (!slug || !category || !url || (method !== "client" && method !== "server"))
+        throw new Error(`bad capture line: ${line}`);
+      return { slug: checkSlug(slug), category, url: checkAddress(url).href, method };
     });
 }
 
@@ -63,6 +70,31 @@ async function serialise(page: Page): Promise<string> {
       .join("");
     return `<!DOCTYPE html>\n<html${attributes}>${html.getHTML({ serializableShadowRoots: true, shadowRoots: roots })}</html>`;
   });
+}
+
+/** The page as its site sends it, with no browser. */
+async function fetchPage(url: string): Promise<string> {
+  const response = await fetchPublic(url, {
+    headers: { "User-Agent": USER_AGENT, Accept: "text/html,*/*" },
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const html = await response.text();
+  const title = /<title[^>]*>([^<]*)/i.exec(html)?.[1] ?? "";
+  if (BLOCKED.test(title)) throw new Error(`block page: ${title}`);
+  return html;
+}
+
+/** The page as a browser has it once its scripts have run. */
+async function renderPage(page: Page, url: string): Promise<string> {
+  const response = await page.goto(url, { waitUntil: "load", timeout: 45_000 });
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+  if (!response || response.status() >= 400)
+    throw new Error(`HTTP ${response?.status() ?? "no response"}`);
+  if (BLOCKED.test(await page.title())) throw new Error(`block page: ${await page.title()}`);
+  await scrollThrough(page);
+  await page.waitForTimeout(500);
+  return serialise(page);
 }
 
 async function scrollThrough(page: Page) {
@@ -100,24 +132,20 @@ async function main() {
   for (const entry of entries) {
     const page = await context.newPage();
     try {
-      const response = await page.goto(entry.url, { waitUntil: "load", timeout: 45_000 });
-      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-      if (!response || response.status() >= 400)
-        throw new Error(`HTTP ${response?.status() ?? "no response"}`);
-      if (BLOCKED.test(await page.title())) throw new Error(`block page: ${await page.title()}`);
-      await scrollThrough(page);
-      await page.waitForTimeout(500);
-      const html = await serialise(page);
+      const html =
+        entry.method === "server" ? await fetchPage(entry.url) : await renderPage(page, entry.url);
       const dir = join(CORPUS, entry.slug);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "source.html"), scrub(html));
       const meta = {
         url: entry.url,
         capturedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-        captureMethod: "client",
+        captureMethod: entry.method,
         category: entry.category,
         capturedWith:
-          "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+          entry.method === "server"
+            ? `fetch (Node, GitHub Actions) as "${USER_AGENT}", the site's own HTML`
+            : "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
       };
       writeFileSync(join(dir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
       console.log(`captured ${entry.slug} (${Math.round(html.length / 1024)} KB)`);

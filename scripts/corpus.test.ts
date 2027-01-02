@@ -11,11 +11,19 @@ describe("corpus", () => {
     expect(pages.length).toBeGreaterThanOrEqual(150);
   });
 
+  it("holds pages as a site's own server sends them (decision 1879)", () => {
+    const methods = pages.map(
+      (slug) =>
+        JSON.parse(readFileSync(join(corpus, slug, "meta.json"), "utf8")).captureMethod as string,
+    );
+    expect(methods.filter((method) => method === "server").length).toBeGreaterThanOrEqual(10);
+  });
+
   describe.each(pages)("%s", (slug) => {
     const dir = join(corpus, slug);
 
     it("has the required files", () => {
-      for (const file of ["source.html", "meta.json", "expected.md"]) {
+      for (const file of ["source.html", "meta.json", "expected.md", "addresses.json"]) {
         expect(existsSync(join(dir, file)), file).toBe(true);
         expect(statSync(join(dir, file)).size, file).toBeGreaterThan(0);
       }
@@ -27,6 +35,16 @@ describe("corpus", () => {
       expect(Number.isNaN(Date.parse(meta.capturedAt))).toBe(false);
       expect(["client", "server"]).toContain(meta.captureMethod);
       expect(typeof meta.category).toBe("string");
+    });
+
+    it("says what the page says of itself, and where its pictures and links lead (decision 1878)", () => {
+      const { expect: page } = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+      expect(Object.keys(page)).toEqual(["title", "author", "published", "language"]);
+      expect(page.title).toMatch(/^\S(?:.*\S)?$/);
+      if (page.published !== null) expect(page.published).toMatch(/^\d{4}-\d\d-\d\d$/);
+      const { pictures, links } = JSON.parse(readFileSync(join(dir, "addresses.json"), "utf8"));
+      for (const address of [...pictures, ...Object.values(links)])
+        expect(new URL(address as string).protocol).toMatch(/^(?:https?|mailto):$/);
     });
 
     it("lists its media, if it has any, as the Media measure reads them (decision 1045)", () => {

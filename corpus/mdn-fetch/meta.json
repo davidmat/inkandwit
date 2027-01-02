@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:52:00Z",
   "captureMethod": "client",
   "category": "documentation",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Using the Fetch API",
+    "author": null,
+    "published": "2025-08-20",
+    "language": "en-US"
+  }
 }

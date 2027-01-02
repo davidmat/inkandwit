@@ -5,6 +5,7 @@
  */
 
 import { admits, type BudgetLevel, BudgetRefused } from "@library/ai";
+import { FetchError } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
@@ -18,12 +19,12 @@ import { integrationOn } from "./integrations/gateway";
 import { xApiFor } from "./integrations/x-api";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
-import { StageSkipped, visualPassItem } from "./media";
+import { visualPassItem } from "./media";
 import { giveUpDescription, waitsToBeWatched } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { fetchPage } from "./page-fetch";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
-import { isMistake, stageFault } from "./reasons";
+import { isMistake, OUR_FAULT, reasonOf, StageSkipped, stageFault, TryLater } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { mediaStage, pictureStage } from "./stages/body";
 import { connectStage } from "./stages/connect";
@@ -38,7 +39,7 @@ import { registerOf } from "./store/database";
 import { type MoveMessage, moveStep } from "./store/moves";
 import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
-import { TryLater } from "./what-came";
+import { unfetched } from "./what-came";
 
 // What stood here before the stages had files of their own (#1075), for those who import it here.
 export { fetchFile } from "./file-fetch";
@@ -47,8 +48,8 @@ export {
   blockedMessage,
   fetchPage,
   MIN_FETCHED_TEXT,
+  type Page,
   type Unrendered,
-  visibleTextLength,
 } from "./page-fetch";
 export { meteredRepair, repairText } from "./stages/extract";
 export { queueBodyWork, queueVisualPass, sendTranscribe } from "./stages/send";
@@ -269,7 +270,9 @@ export async function handleBatch(
       }
       await runStage(env, message.body, deps, message.attempts >= triesOf(message.body));
       message.ack();
-    } catch (error) {
+    } catch (thrown) {
+      // A body that stopped while it was read fails as the fetch that began it would have.
+      const error = thrown instanceof FetchError ? unfetched("", thrown) : thrown;
       if (error instanceof StageBusy) {
         // Another delivery holds the stage. Look again once its lease has run out: retrying
         // sooner would use up the queue's retries while a consumer that died still holds it,
@@ -280,7 +283,6 @@ export async function handleBatch(
       // A library with no room for a file will have none on the next try either (decision 870).
       const lasting = error instanceof StageSkipped || error instanceof NoRoom;
       const final = lasting || message.attempts >= triesOf(message.body);
-      const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (
         body.stage === "index" ||
@@ -297,6 +299,7 @@ export async function handleBatch(
       }
       const library = new Library(env.DB, messageUser(body));
       const { stage, target } = jobOf(body);
+      const reason = reasonOf(error, stage);
       if (error instanceof BudgetRefused) {
         // The account came to rest while the stage ran (a transcript's model call, or the
         // allowance reached between the look and the call), or the admin has the service the
@@ -314,6 +317,11 @@ export async function handleBatch(
         message.ack();
         continue;
       }
+      // What was not written for the member is for the log alone (decision 1872).
+      if (reason !== (error as Error)?.message)
+        console.error(
+          `Stage ${stage} failed${final ? "" : ", to try again"}: ${(isMistake(error) && (error as Error).stack) || String(error)}`,
+        );
       if (final) {
         // Not when its item was moved to Deleted meanwhile: the stage waits, and nothing follows.
         if (await library.recordFailure(body.itemId, stage, reason, target, !lasting)) {
@@ -475,8 +483,7 @@ export async function stalledStages(
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
       // Its runs died: out of time, out of memory, or cut off.
-      const reason = `it did not finish in ${job.attempts} attempts`;
-      if (!(await library.recordFailure(itemId, stage, reason, job.target_id, true))) continue;
+      if (!(await library.recordFailure(itemId, stage, OUR_FAULT, job.target_id, true))) continue;
       stageFault(stage);
       await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.

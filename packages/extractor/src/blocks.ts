@@ -429,7 +429,7 @@ class InlineBuilder {
     if (latex) this.parts.push({ math: latex });
   }
 
-  /** Collapses whitespace as a browser renders it, except inside code marks. */
+  /** Collapses whitespace as a browser renders it, in inline code as well. */
   finish(): Inline[] {
     const result: Inline[] = [];
     let previousEndsWithSpace = true;

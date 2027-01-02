@@ -6,7 +6,14 @@
  */
 
 /** Why a fetch was refused or failed. */
-export type FetchFailure = "address" | "host" | "redirects" | "timeout" | "unreachable" | "size";
+export type FetchFailure =
+  | "address"
+  | "host"
+  | "redirects"
+  | "timeout"
+  | "unreachable"
+  | "size"
+  | "slow";
 
 export class FetchError extends Error {
   constructor(
@@ -120,9 +127,12 @@ export interface PublicFetchOptions {
   timeoutMs: number;
   /**
    * "idle" is for large files from slow servers: the wait is counted afresh for the answer to each
-   * hop and for every part of the body, so a long download that keeps coming is never cut off.
+   * hop and for every part of the body, so a long download that keeps coming is cut off only by
+   * `totalMs`.
    */
   deadline?: "total" | "idle";
+  /** With "idle", the longest the whole may take however steadily it comes: past it, the body fails with "slow". */
+  totalMs?: number;
   /** Asked before each hop's request, the first one too: what it throws ends the fetch as it is. */
   before?: (url: URL) => Promise<void>;
   /** Tests answer with their own fetch. */
@@ -140,7 +150,8 @@ export async function publicFetch(
   options: PublicFetchOptions,
 ): Promise<{ response: Response; url: URL; moved: boolean }> {
   const fetchImpl = options.fetch ?? fetch;
-  const idle = options.deadline === "idle" ? idleDeadline(options.timeoutMs) : null;
+  const idle =
+    options.deadline === "idle" ? idleDeadline(options.timeoutMs, options.totalMs) : null;
   const signal = idle?.signal ?? AbortSignal.timeout(options.timeoutMs);
   let url: URL;
   try {
@@ -191,9 +202,10 @@ export async function publicFetch(
   throw new FetchError("the address redirects too often", "redirects");
 }
 
-/** An abort signal that fires when `arm` is not called again within `ms`. */
-function idleDeadline(ms: number) {
+/** An abort signal that fires when `arm` is not called again within `ms`, or once `totalMs` are over. */
+function idleDeadline(ms: number, totalMs = Number.POSITIVE_INFINITY) {
   const controller = new AbortController();
+  const end = Date.now() + totalMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     clearTimeout(timer);
@@ -215,6 +227,8 @@ function idleDeadline(ms: number) {
       const body = response.body.pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, out) {
+            // Looked at as it comes: the error is then this one, and not what an abort becomes.
+            if (Date.now() > end) throw new FetchError("the file came too slowly", "slow");
             arm();
             out.enqueue(chunk);
           },
@@ -266,9 +280,15 @@ export async function readUpTo(
     try {
       chunk = await reader.read();
     } catch (error) {
+      if (error instanceof FetchError) throw error;
       throw (error as Error)?.name === "TimeoutError"
         ? new FetchError("the server took too long to answer", "timeout")
-        : error;
+        : // The connection was cut before the body was whole.
+          new FetchError(
+            "the server could not be reached",
+            "unreachable",
+            String((error as Error)?.message ?? error).slice(0, 120),
+          );
     }
     if (chunk.done) break;
     if (!chunk.value.byteLength) continue;
@@ -335,13 +355,16 @@ export function decodeBytes(bytes: Uint8Array, named: (string | null | undefined
 }
 
 /**
- * A page's bytes as text: the charsets named are the answer's `Content-Type`'s, then the page's
- * own `<meta>`'s.
+ * A page's bytes as text, in the character set it is written in: what its bytes show, then what
+ * the answer's `Content-Type` says, then the page's own `<meta>` or XML declaration.
  */
-export function decodePage(bytes: Uint8Array, contentType: string): string {
-  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
-  return decodeBytes(bytes, [
-    /charset=["']?([\w-]+)/i.exec(contentType)?.[1],
+export function decodePage(bytes: Uint8Array | ArrayBuffer, contentType: string | null): string {
+  const read = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  // A browser looks for the page's own word in its first kilobyte; a few more cost nothing.
+  const head = new TextDecoder("latin1").decode(read.subarray(0, 4096));
+  return decodeBytes(read, [
+    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1],
     /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1],
+    /^\s*<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1],
   ]);
 }

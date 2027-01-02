@@ -4,19 +4,24 @@ import {
   itemTypeForUrl,
   MAX_PDF_BYTES,
   MAX_UPLOAD_BYTES,
+  savedAddress,
   youtubeVideoId,
 } from "@library/schema";
 import { fileItemType, fileSnapshotKey, hashObject } from "../documents";
 import { fetchFile } from "../file-fetch";
 import { podcastCapture } from "../integrations/podcasts";
 import { xPostCapture } from "../integrations/x-capture";
+import { LibrarianActions } from "../librarian";
 import type { Library } from "../library";
-import { StageSkipped, storeMedia } from "../media";
+import { storeMedia } from "../media";
+import { movedTo, type Page, type Unrendered } from "../page-fetch";
 import type { PipelineMessage } from "../pipeline";
+import { Missing, StageSkipped } from "../reasons";
 import { fetchedOnce } from "../shared-work";
 import { keepWithRoom } from "../storage";
 import { now, sha256Hex } from "../util";
 import {
+  browserMessage,
   FILE_MEDIA_TYPES,
   FILE_TYPES,
   fileFailure,
@@ -48,8 +53,10 @@ export async function snapshotStage(
 ): Promise<void> {
   if (claim === "claimed" && (await snapshotFile(env, library, item, deps))) {
     // An uploaded or fetched file: stored as it is (snapshotFile recorded it).
-  } else if (claim === "claimed") await snapshotPage(env, library, item, deps, last);
-  else if ((await library.jobStatus(item.id, "extract")) !== "queued") {
+  } else if (claim === "claimed") {
+    // A link to a page the library has: there is nothing more to read.
+    if ((await snapshotPage(env, library, item, deps, last)) === "merged") return;
+  } else if ((await library.jobStatus(item.id, "extract")) !== "queued") {
     return; // a duplicate delivery after extraction was already queued and taken
   }
   // Sent again by a duplicate delivery in case the first one stopped before sending it.
@@ -72,16 +79,18 @@ async function snapshotFile(
   deps: StageDeps,
   /** What the address is known to answer with; else what its ending says. */
   expected?: ItemType,
+  /** The address of the file, when a page at the item's own sends the reader on to it. */
+  address = item.url,
 ): Promise<boolean> {
   const key = fileSnapshotKey(library.userId, item.id);
   let captureMethod: "client" | "server" = "client";
   if (item.url.startsWith("upload:")) {
-    if (!(await env.SNAPSHOTS.head(key))) throw new Error("the uploaded file is missing from R2");
+    if (!(await env.SNAPSHOTS.head(key))) throw new Missing("the uploaded file is missing from R2");
   } else {
     const fromUrl = expected ?? itemTypeForUrl(item.url);
-    if (!FILE_TYPES.has(fromUrl) || youtubeVideoId(new URL(item.url))) return false;
+    if (expected ? !FILE_TYPES.has(fromUrl) : !isFileAddress(item.url)) return false;
     if (!(await env.SNAPSHOTS.head(key))) {
-      const answer = await (deps.fetchFile ?? fetchFile)(item.url);
+      const answer = await (deps.fetchFile ?? fetchFile)(address);
       // A page the client sent stands in for a file our server is not given.
       const sent = () => env.SNAPSHOTS.head(incomingKey(library.userId, item.id));
       if (!answer.ok) {
@@ -90,7 +99,7 @@ async function snapshotFile(
         throw fileFailure(item.url, answer);
       }
       const { head, response: whole } = await withHead(answer);
-      const came = whatCame(whole, head, item.url);
+      const came = whatCame(whole, head, address);
       if (came.kind !== "file") {
         await whole.body?.cancel().catch(() => {});
         if (came.kind === "other" && !(await sent())) throw new StageSkipped(came.says);
@@ -112,7 +121,7 @@ async function snapshotFile(
     captureMethod = "server";
   }
   const head = await env.SNAPSHOTS.head(key);
-  if (!head) throw new Error("the file was not stored");
+  if (!head) throw new Missing("the file was not stored");
   let contentType = head.httpMetadata?.contentType ?? "application/octet-stream";
   if (!fileItemType(contentType)) contentType = FILE_MEDIA_TYPES[item.type] ?? contentType;
   await library.recordSnapshot(item.id, {
@@ -126,6 +135,11 @@ async function snapshotFile(
   return true;
 }
 
+/** Whether an address is a file's, as far as its ending says. A video on YouTube is a page. */
+function isFileAddress(address: string): boolean {
+  return FILE_TYPES.has(itemTypeForUrl(address)) && !youtubeVideoId(new URL(address));
+}
+
 /** Whether an item has a file's type, by its address or by what was there before. */
 function answersAsFile(item: { url: string; type: string }): boolean {
   if (item.type === "pdf" || item.type === "epub") return true;
@@ -136,8 +150,41 @@ function answersAsFile(item: { url: string; type: string }): boolean {
 }
 
 /**
+ * What a new link that led to a page the library already has becomes: part of that page's item, as
+ * if the page's own address had been saved (decision 1871). Activity says so, and can undo it. False
+ * when the page is no item yet, or the two could not be merged.
+ */
+async function mergedInto(
+  env: Env,
+  library: Library,
+  item: { id: string; url: string },
+  address: string,
+): Promise<boolean> {
+  // An item that was read before has words and highlights of its own: it stays.
+  if (await library.getSnapshot(item.id)) return false;
+  const known = await library.savedPage(address, false, item.id);
+  if (!known || known.item.status === "failed") return false;
+  // Said on the item before it goes, so that an undo brings back one that can be tried again.
+  await library.endCapture(item.id, "This link leads to a page that is in your library already.");
+  let done = false;
+  try {
+    const merged = await new LibrarianActions(env.DB, library.userId).mergeItems(
+      item.id,
+      known.item.id,
+      `The link ${item.url} leads to this page, which was saved before`,
+    );
+    done = !("error" in merged);
+  } finally {
+    // Not merged, or the merge broke off: the stage has its job again, to go on or to be tried again.
+    if (!done) await library.goOnWithCapture(item.id);
+  }
+  return done;
+}
+
+/**
  * Stores an item's page as its snapshot: the one the client sent, or the one our server reads. An
- * address that answers with a file or a text is stored as that.
+ * address that answers with a file or a text is stored as that. What is read is kept with the
+ * address it was read at, and the item moves to it (decision 1871).
  */
 async function snapshotPage(
   env: Env,
@@ -145,7 +192,7 @@ async function snapshotPage(
   item: { id: string; url: string; type: string },
   deps: StageDeps,
   last: boolean,
-): Promise<void> {
+): Promise<"kept" | "merged"> {
   const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
   // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
   // its page plays nothing a save can find (decision 852).
@@ -158,59 +205,82 @@ async function snapshotPage(
   // A link to an X post is read through the X API, once for every member (decision 667).
   let media = "text/html";
   let name: string | null = null;
-  let page: string;
+  const at = (html: string, address = item.url): Page => ({ html, address });
+  const xPage = async (address: string) => {
+    const held = last && (await library.getSnapshot(item.id)) !== null;
+    const html = await xPostCapture(env, deps.xApi ?? null, address, library.userId, held);
+    return html === null ? null : at(html, address);
+  };
+  const read = async (address: string, unrendered?: Unrendered) => {
+    const page = await deps.fetchPage(address, unrendered);
+    return typeof page === "string" ? at(page, address) : page;
+  };
+  let page: Page;
   try {
     page =
-      episode ??
+      (episode === null ? null : at(episode)) ??
       (incoming
-        ? await incoming.text()
-        : ((await xPostCapture(
-            env,
-            deps.xApi ?? null,
-            item.url,
-            library.userId,
-            last && (await library.getSnapshot(item.id)) !== null,
-          )) ??
+        ? at(await incoming.text(), incoming.customMetadata?.address)
+        : ((await xPage(item.url)) ??
           // A public page is read once a day for everybody (decision 999).
-          (await fetchedOnce(
-            env,
-            item.url,
-            (address, unrendered) => deps.fetchPage(address, unrendered),
-            async (why) => {
-              // Tried again once the switch is on.
-              if (why === "off") await library.markUnrendered(item.id, now());
-              // A browser that failed for a moment may show the page in another (#1079).
-              if (why === "failed" && !last)
-                throw new TryLater("Browser Rendering did not answer, and the page needs one");
-            },
-          ))));
+          (await fetchedOnce(env, item.url, read, async (why) => {
+            // Tried again once the switch is on.
+            if (why === "off") await library.markUnrendered(item.id, now());
+            // A browser that failed for a moment may show the page in another (#1079).
+            if (why === "failed" && !last) throw new TryLater(browserMessage(item.url));
+          }))));
   } catch (error) {
     if (!(error instanceof NotAPage)) throw error;
     // The address is not a page after all (decision 1612).
-    if (error.came.kind === "file") {
-      if (await snapshotFile(env, library, item, deps, error.came.type)) return;
+    const { came } = error;
+    if (came.kind === "file") {
+      if (await snapshotFile(env, library, item, deps, came.type, came.address)) return "kept";
       throw new TryLater(`${item.url} answered with a file once, and then with a page`);
     }
-    page = error.came.text;
-    name = error.came.name;
-    media = error.came.markdown ? "text/markdown" : "text/plain";
+    if (came.kind === "post") {
+      const post = savedAddress(came.address);
+      page = (await xPage(post)) ?? (await read(post));
+    } else {
+      page = at(came.text, came.address);
+      name = came.name;
+      media = came.markdown ? "text/markdown" : "text/plain";
+    }
   }
-  const bytes = new TextEncoder().encode(page);
+  const { address } = page;
+  const moved = movedTo(item.url, address);
+  if (moved && (await mergedInto(env, library, item, moved))) return "merged";
+  const bytes = new TextEncoder().encode(page.html);
   const hash = await sha256Hex(bytes);
   const key = snapshotKey(library.userId, item.id, hash);
   await env.SNAPSHOTS.put(key, bytes, {
     httpMetadata: { contentType: `${media}; charset=utf-8` },
-    customMetadata: { url: item.url, captureMethod, ...(name ? { name } : {}) },
+    // `url` is the address that was asked, `address` the one that answered.
+    customMetadata: {
+      url: item.url,
+      ...(address === item.url ? {} : { address }),
+      captureMethod,
+      ...(name ? { name } : {}),
+    },
   });
   await library.recordSnapshot(item.id, {
     key,
     captureMethod,
-    origin: captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
+    // Both addresses have to be ones a stranger would be given the same page at.
+    origin:
+      captureOrigin({ url: address, by: captureMethod, directory: episode !== null }) === "private"
+        ? "private"
+        : captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
     contentHash: hash,
     contentType: media,
     size: bytes.byteLength,
     // A page or a text, whatever its address ends in: the reader decides by the type.
     ...(answersAsFile(item) ? { type: "article" as const } : {}),
+    // A short link is judged by where it led: to a video, a post, a repository.
+    ...(item.type === "article" && moved && !isFileAddress(moved)
+      ? { type: itemTypeForUrl(moved) }
+      : {}),
+    movedTo: moved,
   });
   if (incoming) await env.SNAPSHOTS.delete(incomingKey(library.userId, item.id));
+  return "kept";
 }

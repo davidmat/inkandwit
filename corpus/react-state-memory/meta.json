@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:48:33Z",
   "captureMethod": "client",
   "category": "documentation",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "State: A Component's Memory",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

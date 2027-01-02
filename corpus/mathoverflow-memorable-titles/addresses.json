@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Nineteen dubious ways to compute the exponential of a matrix": "https://doi.org/10.1137/1020098",
+    "\"My Graph\"": "http://plms.oxfordjournals.org/content/s3-46/1/117.abstract",
+    "Everybody knows what a Hopf algebra is": "http://www.ams.org/mathscinet/search/publdoc.html?arg3=&co4=AND&co5=AND&co6=AND&co7=AND&dr=all&pg4=AUCN&pg5=TI&pg6=PC&pg7=ALLF&pg8=ET&r=1&review_format=html&s4=bergman&s5=everybody%20knows&s6=&s7=&s8=All&vfpref=html&yearRangeFirst=&yearRangeSecond=&yrop=eq",
+    "https://arxiv.org/abs/1008.4258": "https://arxiv.org/abs/1008.4258",
+    "A link to a later version with a different title.": "http://www.wisdom.weizmann.ac.il/%7Edinuri/mypapers/vc.pdf"
+  }
+}

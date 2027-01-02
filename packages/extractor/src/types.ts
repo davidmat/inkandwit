@@ -21,6 +21,8 @@ export interface StageOutcome {
   extractor?: ExtractorInfo;
   outcome: "skipped" | "no-match" | "thin" | "accepted" | "failed";
   quality?: number;
+  /** Set when the text came from the page's data (JSON-LD) and not from its HTML (decision 1877). */
+  source?: "data";
   error?: string;
 }
 
