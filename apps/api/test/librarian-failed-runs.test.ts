@@ -175,28 +175,29 @@ describe("a run that fails", () => {
 });
 
 describe("what a run is told", () => {
-  it("is read once for a request", async () => {
+  it("is read once for a run, before its first request", async () => {
     const { id } = await createUser();
     await entryOf(id);
     const requests: string[] = [];
+    const { read, end } = readCounting(/FROM memberships WHERE|FROM interests WHERE/);
+    const reads: number[] = [];
     const turn =
       (reply: ReturnType<typeof fauxAssistantMessage>) => (context: Parameters<typeof seen>[0]) => {
         requests.push(seen(context));
+        reads.push(read.length);
         return reply;
       };
     faux.setResponses([
       turn(fauxAssistantMessage([fauxToolCall("list_topics", {})], { stopReason: "toolUse" })),
       turn(fauxAssistantMessage("Nothing.")),
     ]);
-    const { read, end } = readCounting(/FROM memberships WHERE|FROM interests WHERE/);
     try {
       await runtime.run(id, { kind: "periodicals" }, "p:1");
-      const before = read.length;
       await settleAll(id);
       expect(requests).toHaveLength(2);
-      // Two reads for each of the two requests: the member's words and the strongest interests.
-      expect(read.length - before).toBeLessThanOrEqual(4);
-      expect(read.length - before).toBeGreaterThan(0);
+      // The first request was told the member's words and interests, and the second read neither.
+      expect(reads[0]).toBeGreaterThan(0);
+      expect(reads[1]).toBe(reads[0]);
     } finally {
       end();
     }
