@@ -133,9 +133,9 @@ describe("who answers for the data (decision 967)", () => {
     expect(all).not.toContain("<!-- controller");
 
     // A country alone names nobody, and a name alone says no place.
-    const country = said({ VITE_CONTROLLER_COUNTRY: "Belgium" });
-    expect(country).toContain("Run by one person in Belgium.");
-    expect(country).toContain("One person, in Belgium, and not a company.");
+    const country = said({ VITE_CONTROLLER_COUNTRY: "the Netherlands" });
+    expect(country).toContain("Run by one person in the Netherlands.");
+    expect(country).toContain("One person, in the Netherlands, and not a company.");
     expect(said(named)).toContain(
       "One person: Ada &lt;A.&gt; Byron &amp; Lovelace, a private person and not a company.",
     );
