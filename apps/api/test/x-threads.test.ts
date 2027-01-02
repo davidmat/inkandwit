@@ -741,18 +741,6 @@ describe("a post deleted on X (#1137)", () => {
 });
 
 describe("the check for deleted posts after a restore (#1149)", () => {
-  /**
-   * The step looks into fifty items a run, in no set order, and the test files share one database:
-   * the posts other tests saved are set aside, or this test's own may wait for a later run.
-   */
-  async function alone(itemId: string) {
-    await env.DB.prepare(
-      "UPDATE contents SET extractor_name = 'set-aside' WHERE extractor_name = 'site-x' AND item_id <> ?",
-    )
-      .bind(itemId)
-      .run();
-  }
-
   /** X's compliance API, and what was sent to it. */
   function check() {
     let sent = "";
@@ -783,9 +771,11 @@ describe("the check for deleted posts after a restore (#1149)", () => {
     const saved = await saveLink(ada.cookie, posts[0]);
     await drainQueue(x.deps);
     // As the keeper leaves it: the items are there, and what it does not back up is empty.
+    // Of this thread alone: a check looks into fifty items at most, in no set order, and the items
+    // other tests left in this database are more.
     for (const table of ["x_capture_posts", "x_captures"])
-      await env.DB.prepare(`DELETE FROM ${table}`).run();
-    await alone(saved.id);
+      for (const { id } of posts)
+        await env.DB.prepare(`DELETE FROM ${table} WHERE post_id = ?`).bind(id).run();
     const sent = await check()(Date.now());
     for (const post of posts) expect(sent).toContain(post.id);
     // So a removal reaches it again.
@@ -811,7 +801,6 @@ describe("the check for deleted posts after a restore (#1149)", () => {
       .bind(backup?.blocks, backup?.extractor_name, saved.id)
       .run();
     expect((await item(saved.id)).text).toContain("Gone since the backup.");
-    await alone(saved.id);
     await check()(Date.now());
     expect((await item(saved.id)).blocks).toEqual(REMOVED_BLOCKS);
   });
