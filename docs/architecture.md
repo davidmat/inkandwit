@@ -183,7 +183,7 @@ Cloudflare reads a Worker's main file whole before it takes a version, and refus
 - `apps/api/scripts/apart.ts` builds each as one file, before every deploy and every `pnpm dev` (`build` in `wrangler.jsonc`).
 - `apps/api/src/apart/` has a stand-in for each, which takes its place in the bundle (`alias` there). The code imports the package by its own name, and the tests use the package itself.
 - A stand-in can only give functions that answer with a promise, or stand where the importing file is itself imported dynamically, as the providers' packages are. `cssomnom`, which linkedom uses, is neither.
-- `pnpm build` fails when the main file is over its limit (`scripts/main-file.ts`).
+- `pnpm build` fails when the main file is over its limit (`scripts/main-file.ts`), and when a package kept apart does not answer from the bundle: `scripts/try-apart.ts` makes a small Worker with the same settings (`test/apart/worker.ts`) and uses each package once, with a stand-in where the models are. A new one needs a use there.
 
 To measure the start: `pnpm exec wrangler check startup --args="--env staging"` in `apps/api`. Every deploy prints what Cloudflare measured, as "Worker Startup Time".
 
