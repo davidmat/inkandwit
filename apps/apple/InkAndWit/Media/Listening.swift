@@ -4,12 +4,6 @@ import SwiftUI
 struct Listening {
     var item: Item
     var sound: any Sound
-
-    /// Whether the system has a bar for it: before iOS 26.1 that bar cannot be taken away again, so
-    /// there a recording ends with its page.
-    static var isOffered: Bool {
-        if #available(iOS 26.1, *) { true } else { false }
-    }
 }
 
 extension View {
@@ -21,12 +15,8 @@ private struct WithListeningBar: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: app.listening != nil) {
-                if let listening = app.listening { ListeningBar(listening: listening) }
-            }
-        } else {
-            content
+        content.tabViewBottomAccessory(isEnabled: app.listening != nil) {
+            if let listening = app.listening { ListeningBar(listening: listening) }
         }
     }
 }
@@ -54,9 +44,9 @@ private struct ListeningBar: View {
             }
             .accessibilityHint("Opens its page")
             sign(
-                sound.isPlaying ? "Pause" : "Play",
+                sound.isPlaying ? String(localized: "Pause") : String(localized: "Play"),
                 sound.isPlaying ? "pause.fill" : "play.fill", action: sound.toggle)
-            sign("Stop listening", "xmark") { app.endListening() }
+            sign(String(localized: "Stop listening"), "xmark") { app.endListening() }
         }
         .buttonStyle(.plain)
         .padding(.leading, Theme.margin)

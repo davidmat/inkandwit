@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# The newest Xcode of the image that is no candidate: its default is older than its newest simulators
+# (decision 1142).
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 concurrency:
   group: testflight
   cancel-in-progress: false
@@ -23,7 +28,8 @@ jobs:
   upload:
     name: Upload the ${{ inputs.app }} app
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    # Apple takes only what is built with the SDK of iOS 27 from April 2027 (decision 1142).
+    runs-on: xcode-27
     timeout-minutes: 45
     # Apple's key signs both apps, and belongs to the environment that only main can use (decision 1534).
     environment: production

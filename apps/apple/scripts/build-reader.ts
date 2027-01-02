@@ -37,7 +37,7 @@ await build({
   // Mermaid is large and few texts hold a diagram: it is loaded when one does.
   splitting: true,
   chunkNames: "chunk-[hash]",
-  target: "safari26",
+  target: "safari27",
   logLevel: "warning",
 });
 await build({
@@ -48,7 +48,7 @@ await build({
   assetNames: "[name]-[hash]",
   // WebKit reads woff2; the older formats the packages also name are left out.
   loader: { ".woff2": "file", ".woff": "empty", ".ttf": "empty" },
-  target: "safari26",
+  target: "safari27",
   logLevel: "warning",
 });
 const css = `${OUT}/reader.css`;
@@ -63,7 +63,7 @@ await build({
   minify: true,
   format: "iife",
   globalName: "ExtensionPreprocessingJS",
-  target: "safari26",
+  target: "safari27",
   logLevel: "warning",
 });
 await cp(at("../InkAndWitShare/Page.js"), `${OUT}/keep.js`);

@@ -54,7 +54,8 @@ struct HoloCard: View {
 extension MembershipCard {
     /// The card before it is anybody's, for the page where one signs in. Members count from 1.
     static let blank = MembershipCard(
-        name: "Your name", memberSince: Date.now.timeIntervalSince1970 * 1000, memberNumber: 0,
+        name: String(localized: "Your name"), memberSince: Date.now.timeIntervalSince1970 * 1000,
+        memberNumber: 0,
         items: 0, highlights: 0, pages: 0)
     var isBlank: Bool { memberNumber == 0 }
 }
@@ -176,11 +177,14 @@ private struct CardInLight: View {
             }
             .frame(width: room.size.width, height: room.size.height)
             .rotation3DEffect(
-                .degrees(pose.angle + (isBack ? 180 : 0)), axis: (0, 1, 0), perspective: 0.35)
+                .degrees(pose.angle + (isBack ? 180 : 0)), axis: (0, 1, 0), perspective: 0.35
+            )
             .rotation3DEffect(
-                .degrees(pose.isFlat ? 0 : pose.x * 14), axis: (0, 1, 0), perspective: 0.35)
+                .degrees(pose.isFlat ? 0 : pose.x * 14), axis: (0, 1, 0), perspective: 0.35
+            )
             .rotation3DEffect(
-                .degrees(pose.isFlat ? 0 : pose.y * -11), axis: (1, 0, 0), perspective: 0.35)
+                .degrees(pose.isFlat ? 0 : pose.y * -11), axis: (1, 0, 0), perspective: 0.35
+            )
             // Lifted off the table while it turns.
             .scaleEffect(1 + abs(sin(pose.angle * .pi / 180)) * 0.07)
         }
@@ -228,14 +232,19 @@ private struct CardFront: View {
     private var since: Date { Date(timeIntervalSince1970: card.memberSince / 1000) }
 
     static func words(of card: MembershipCard) -> String {
-        if card.isBlank { return "Membership card of Ink & Wit, with room for your name." }
+        if card.isBlank { return String(localized: "Membership card of Ink & Wit, with room for your name.") }
         let since = Date(timeIntervalSince1970: card.memberSince / 1000)
-        return """
-            Membership card of \(card.name). \
-            Member since \(since.formatted(.dateTime.month(.wide).year())), \
-            number \(card.memberNumber). \(card.items) items, \(card.highlights) highlights, \
-            \(card.pages) Encyclopedia pages.
-            """
+        let number = card.memberNumber.formatted(.number.grouping(.never))
+        return [
+            String(localized: "Membership card of \(card.name)."),
+            String(
+                localized: "Member since \(since.formatted(.dateTime.month(.wide).year())), number \(number)."
+            ),
+            String(
+                localized:
+                    "Items: \(card.items). Highlights: \(card.highlights). Encyclopedia pages: \(card.pages)."
+            ),
+        ].joined(separator: " ")
     }
 
     var body: some View {
@@ -266,7 +275,7 @@ private struct CardFront: View {
                 Image("Wordmark").resizable().scaledToFit().frame(height: 5 * u)
                     .environment(\.colorScheme, .dark)
                 Spacer(minLength: 0)
-                small("Membership card")
+                small(String(localized: "Membership card"))
             }
             Spacer(minLength: 0)
             Text(card.name)
@@ -294,15 +303,17 @@ private struct CardFront: View {
     private var counts: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6 * u) {
-                fact(since.formatted(.dateTime.month(.abbreviated).year()), "Member since", 3.8)
-                fact(String(format: "%05d", card.memberNumber), "No.", 3.8)
+                fact(
+                    since.formatted(.dateTime.month(.abbreviated).year()), String(localized: "Member since"),
+                    3.8)
+                fact(String(format: "%05d", card.memberNumber), String(localized: "No."), 3.8)
             }
             .padding(.top, 1.4 * u)
             Rectangle().fill(Ink.onPlate).frame(height: 1).padding(.vertical, 2.2 * u)
             HStack(spacing: 4.5 * u) {
-                fact(card.items.formatted(), "Items", 6.4)
-                fact(card.highlights.formatted(), "Highlights", 6.4)
-                fact(card.pages.formatted(), "Pages", 6.4)
+                fact(card.items.formatted(), String(localized: "Items"), 6.4)
+                fact(card.highlights.formatted(), String(localized: "Highlights"), 6.4)
+                fact(card.pages.formatted(), String(localized: "Pages"), 6.4)
             }
         }
     }
@@ -316,7 +327,7 @@ private struct CardFront: View {
     }
 
     private func small(_ words: String) -> some View {
-        Text(words.uppercased()).font(.printed(.bold, max(8.5, 2.1 * u))).tracking(0.28 * u)
+        Text(words.uppercased(with: .current)).font(.printed(.bold, max(8.5, 2.1 * u))).tracking(0.28 * u)
             .lineLimit(1)
             .fixedSize()
             // The plate's own blue around small words, where the foil under them is brightest.
@@ -331,11 +342,13 @@ private struct CardBack: View {
     let u: Double
 
     static let terms = [
-        "Borrowing privileges: unlimited.", "Late fees: none, ever.",
-        "Admits the bearer to every shelf, the Encyclopedia and the Librarian’s desk.",
-        "Understanding is not transferable.",
+        String(localized: "Borrowing privileges: unlimited."), String(localized: "Late fees: none, ever."),
+        String(localized: "Admits the bearer to every shelf, the Encyclopedia and the Librarian’s desk."),
+        String(localized: "Understanding is not transferable."),
     ]
-    static var words: String { "Back of your membership card. " + terms.joined(separator: " ") }
+    static var words: String {
+        ([String(localized: "Back of your membership card.")] + terms).joined(separator: " ")
+    }
 
     var body: some View {
         let digits = Codabar.digits(of: card)
@@ -404,7 +417,8 @@ private struct CardBack: View {
 
     private var sticker: some View {
         let shape = RoundedRectangle(cornerRadius: 2 * u)
-        return shape
+        return
+            shape
             .fill(
                 LinearGradient(
                     colors: CardInk.foil + CardInk.foil.dropFirst(),

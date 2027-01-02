@@ -48,8 +48,8 @@ struct SourcesSheet: View {
                             }
                         } else {
                             NothingHere(
-                                title: "Not subscribed any more", symbol: "newspaper",
-                                words: "This source is no longer among yours.")
+                                title: String(localized: "Not subscribed any more"), symbol: "newspaper",
+                                words: String(localized: "This source is no longer among yours."))
                         }
                     case .imported(let report): ImportReport(report: report)
                     }
@@ -87,7 +87,7 @@ struct SourcesSheet: View {
                         .rowAction()
                     }
                 } else {
-                    Section { pick(.all, "All sources", systemImage: "newspaper") }
+                    Section { pick(.all, String(localized: "All sources"), systemImage: "newspaper") }
                 }
                 ForEach(model.folders, id: \.self) { folder in
                     Section {
@@ -103,8 +103,8 @@ struct SourcesSheet: View {
                         isImporting ? "Adding them…" : "Add a list from another reader",
                         systemImage: "square.and.arrow.down"
                     ) { isChoosing = true }
-                        .rowAction()
-                        .disabled(isImporting)
+                    .rowAction()
+                    .disabled(isImporting)
                 } footer: {
                     Text("Most readers can export what you follow as an OPML file.").groupWords()
                 }
@@ -117,7 +117,7 @@ struct SourcesSheet: View {
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: Self.lists) { chosen in
             switch chosen {
             case .success(let file): add(file)
-            case .failure: failure = "This file could not be read."
+            case .failure: failure = String(localized: "This file could not be read.")
             }
         }
     }
@@ -239,9 +239,9 @@ struct ImportReport: View {
                         Text("Their entries appear as each is read for the first time.").groupWords()
                     }
                 }
-                group("Not added", of("refused"))
-                group("Already subscribed", of("subscribed"))
-                group("Added", added)
+                group(String(localized: "Not added"), of("refused"))
+                group(String(localized: "Already subscribed"), of("subscribed"))
+                group(String(localized: "Added"), added)
             }
             .raisedRows()
         }
@@ -341,7 +341,7 @@ struct SubscribeView: View {
         .toolbar {
             if hasFollowed {
                 ToolbarItem(placement: .confirmationAction) {
-                    SaveButton(words: "Done", save: done)
+                    SaveButton(words: String(localized: "Done"), save: done)
                 }
             }
         }
@@ -355,7 +355,7 @@ struct SubscribeView: View {
     }
 
     private func choices(_ found: SourceDiscovery) -> some View {
-        Section(named: isMade ? "Made from this page" : "Found there") {
+        Section(named: isMade ? String(localized: "Made from this page") : String(localized: "Found there")) {
             ForEach(found.sources, id: \.settings) { row($0) }
         }
     }
@@ -369,19 +369,21 @@ struct SubscribeView: View {
                     .rowAction()
                     .disabled(doing != nil)
             } else if let made = connector?.makes, !isMade {
-                Button(doing == .making ? "Making it…" : "Make a \(made) from this page") { make() }
+                Button(doing == .making ? "Making it…" : "Make a \(heard(made)) from this page") { make() }
                     .rowAction()
                     .disabled(doing != nil)
             }
         } header: {
             GroupName(
-                isMade ? "No feed could be made of this page" : "Nothing to subscribe to was found there")
+                isMade
+                    ? String(localized: "No feed could be made of this page")
+                    : String(localized: "Nothing to subscribe to was found there"))
         } footer: {
             if let problem = found.problem {
                 Text(pageWords(problem)).groupWords()
             } else if let made = connector?.makes, !isMade {
                 Text(
-                    "A \(made) can be made of a page that lists articles, such as a blog's front page. Everyone who asks for this page gets the same one, and the admin sees the page's address, not who asked."
+                    "A \(heard(made)) can be made of a page that lists articles, such as a blog's front page. Everyone who asks for this page gets the same one, and the admin sees the page's address, not who asked."
                 )
                 .groupWords()
             }
@@ -450,7 +452,7 @@ struct SubscribeView: View {
         work(.subscribing) {
             let (connector, settings) = try await asked(url)
             try await app.library.subscribe(connector.kind, settings)
-            app.notice = Notice(words: "Subscribed to \(addressInWords(url)).")
+            app.notice = Notice(words: String(localized: "Subscribed to \(addressInWords(url))."))
             done()
         }
     }
@@ -465,7 +467,7 @@ struct SubscribeView: View {
                 found?.sources[at].sourceId = made.id
             }
             guard found?.sources.contains(where: { $0.sourceId == nil }) != true else { return }
-            app.notice = Notice(words: "Subscribed to \(source.title ?? address(source)).")
+            app.notice = Notice(words: String(localized: "Subscribed to \(source.title ?? address(source))."))
             done()
         }
     }

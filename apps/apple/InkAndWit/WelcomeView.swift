@@ -12,16 +12,21 @@ struct WelcomeView: View {
                     .font(.display(28, .extraBold, relativeTo: .title))
                     .foregroundStyle(Ink.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("It is empty, and yours alone. There are three ways to fill it.")
-                    .foregroundStyle(Ink.inkMuted)
+                // What comes of filling it, which is why a member came (decision 1960).
+                Text(
+                    "It is empty, and yours alone. Fill it, highlight what matters as you read, and the Librarian starts your Encyclopedia from it. There are three ways in."
+                )
+                .foregroundStyle(Ink.inkMuted)
             }
             way(
-                "square.and.arrow.up", "Share from another app",
-                "In Safari or any other app, press Share and choose Ink & Wit.")
-            way("plus", "Add it here", "Paste a link, or choose a PDF or an EPUB.")
+                "square.and.arrow.up", String(localized: "Share from another app"),
+                String(localized: "In Safari or any other app, press Share and choose Ink & Wit."))
             way(
-                "newspaper", "Follow a feed",
-                "Subscribe in Feeds, and keep what you like of each new piece.")
+                "plus", String(localized: "Add it here"),
+                String(localized: "Paste a link, or choose a PDF or an EPUB."))
+            way(
+                "newspaper", String(localized: "Follow a feed"),
+                String(localized: "Subscribe in Feeds, and keep what you like of each new piece."))
             Button {
                 app.isAdding = true
             } label: {

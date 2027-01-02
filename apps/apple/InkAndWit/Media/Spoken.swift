@@ -78,7 +78,8 @@ final class Spoken: Sound {
 
     var left: String? {
         let minutes = Int(((length - at) / speed / 60).rounded(.up))
-        return minutes > 1 ? "About \(minutes) minutes left" : "About a minute left"
+        return minutes > 1
+            ? String(localized: "About \(minutes) minutes left") : String(localized: "About a minute left")
     }
 
     var picture: UIImage? {

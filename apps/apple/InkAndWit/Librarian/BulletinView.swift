@@ -82,10 +82,15 @@ private struct Board: View {
     @ViewBuilder private var state: some View {
         if model.cards?.isEmpty == true {
             NothingHere(
-                title: isHistory ? "No earlier cards" : "Nothing on the board", symbol: "rectangle.stack",
+                title: isHistory
+                    ? String(localized: "No earlier cards") : String(localized: "Nothing on the board"),
+                symbol: "rectangle.stack",
                 words: isHistory
-                    ? "No cards have left the board yet."
-                    : "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days."
+                    ? String(localized: "No cards have left the board yet.")
+                    : String(
+                        localized:
+                            "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days."
+                    )
             )
             // The links under the board stay in reach.
             .allowsHitTesting(false)
@@ -146,7 +151,9 @@ struct CardView: View {
                 .lineLimit(isFolded ? 2 : nil)
                 .fixedSize(horizontal: false, vertical: true)
             if !card.lines.isEmpty, !isFolded { lines }
-            if card.kind == .recall, let answer = card.answer, !isHidden, !isFolded { quote(answer, marked: true) }
+            if card.kind == .recall, let answer = card.answer, !isHidden, !isFolded {
+                quote(answer, marked: true)
+            }
             if !isHidden, !isFolded {
                 ForEach(sides) { side($0) }
                 ForEach(quotes) { quote($0.label ?? "", marked: false) }
@@ -220,7 +227,7 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(card.lines, id: \.activityId) { line in
                 Beside(alignment: .firstTextBaseline) {
-                    Text(line.summary)
+                    Text(heard(line.summary))
                         .strikethrough(line.undone)
                         .foregroundStyle(line.undone ? Ink.inkMuted : Ink.ink)
                     Spacer(minLength: 0)
@@ -230,7 +237,7 @@ struct CardView: View {
                         let undo = card.actions.first(where: { $0.key == "undo:\(line.activityId)" })
                     {
                         Button("Undo") { act(undo) }.frame(minWidth: 44, minHeight: 44)
-                            .accessibilityLabel("Undo: \(line.summary)")
+                            .accessibilityLabel("Undo: \(heard(line.summary))")
                     }
                 }
             }
@@ -251,7 +258,7 @@ struct CardView: View {
             quote(ref.quote ?? "", marked: false)
             if let from = ref.from {
                 NavigationLink(value: LibraryPlace.item(from.itemId)) {
-                    SourceLabel(title: from.title, kind: "Item", symbol: "doc.text")
+                    SourceLabel(title: from.title, kind: String(localized: "Item"), symbol: "doc.text")
                 }
             } else if ref.type != "highlight", ref.label != nil {
                 link(ref)
@@ -294,7 +301,8 @@ struct CardView: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: 4) {
             if isHidden {
-                Button("Show the answer") { withAnimation(.snappy) { isRevealed = true } }.buttonStyle(FilledButton())
+                Button("Show the answer") { withAnimation(.snappy) { isRevealed = true } }.buttonStyle(
+                    FilledButton())
             } else {
                 // Beside each other where there is room for their words.
                 ViewThatFits(in: .horizontal) {
@@ -334,9 +342,9 @@ struct CardView: View {
         return ForEach(own, id: \.key) { action in
             // A filled button decides something; Noted only says the card was read.
             if action == own.first, action.key != "noted" {
-                Button(action.label) { act(action) }.buttonStyle(FilledButton())
+                Button(heard(action.label)) { act(action) }.buttonStyle(FilledButton())
             } else {
-                Button(action.label) { act(action) }.buttonStyle(PaleButton())
+                Button(heard(action.label)) { act(action) }.buttonStyle(PaleButton())
             }
         }
     }
@@ -432,22 +440,22 @@ extension Card {
 
     /// How a card that left the board ended.
     var outcome: (words: String, isYes: Bool)? {
-        if state == .dismissed { return ("Dismissed", false) }
-        if state == .faded { return ("Faded", false) }
+        if state == .dismissed { return (String(localized: "Dismissed"), false) }
+        if state == .faded { return (String(localized: "Faded"), false) }
         guard state == .acted else { return nil }
         switch actedWith ?? "" {
-        case "accept": return ("Accepted", true)
-        case "decline": return ("Declined", false)
-        case "read": return ("Back to Reading", true)
-        case "subscribe": return ("Subscribed", true)
-        case "add": return ("Added to the Collection", true)
-        case "keep": return ("Kept", true)
-        case "noted": return ("Noted", false)
-        case "not_useful": return ("Not useful", false)
-        case "remembered": return ("Remembered", true)
-        case "forgot": return ("Forgotten", false)
-        case let key where key.hasPrefix("undo:"): return ("Undone", false)
-        default: return ("Done", false)
+        case "accept": return (String(localized: "Accepted"), true)
+        case "decline": return (String(localized: "Declined"), false)
+        case "read": return (String(localized: "Back to Reading"), true)
+        case "subscribe": return (String(localized: "Subscribed"), true)
+        case "add": return (String(localized: "Added to the Collection"), true)
+        case "keep": return (String(localized: "Kept"), true)
+        case "noted": return (String(localized: "Noted"), false)
+        case "not_useful": return (String(localized: "Not useful"), false)
+        case "remembered": return (String(localized: "Remembered"), true)
+        case "forgot": return (String(localized: "Forgotten"), false)
+        case let key where key.hasPrefix("undo:"): return (String(localized: "Undone"), false)
+        default: return (String(localized: "Done (ended)", defaultValue: "Done"), false)
         }
     }
 }
@@ -460,9 +468,9 @@ extension CardKind {
 extension AcquisitionOrigin {
     var words: String {
         switch self {
-        case .periodicals: "From Feeds"
-        case .reference: "Cited in a highlight"
-        case .webSearch: "Found on the web"
+        case .periodicals: String(localized: "From Feeds")
+        case .reference: String(localized: "Cited in a highlight")
+        case .webSearch: String(localized: "Found on the web")
         default: ""
         }
     }

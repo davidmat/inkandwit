@@ -10,7 +10,8 @@ struct PageScreen: View {
 
 private struct PageReader: View {
     enum Sheet: Identifiable, Hashable {
-        case source(String), details, comments
+        case source(String)
+        case details, comments
         case comment(Passage?)
         var id: Self { self }
     }
@@ -67,7 +68,7 @@ private struct PageReader: View {
             .sensoryFeedback(.success, trigger: model.waiting.count) { before, now in now < before }
             .onChange(of: model.waiting.count) { before, now in
                 guard now < before else { return }
-                let words: String = "The Librarian answered your comment."
+                let words: String = String(localized: "The Librarian answered your comment.")
                 AccessibilityNotification.Announcement(words).post()
             }
             .onDisappear { page.quiet() }
@@ -108,18 +109,26 @@ private struct PageReader: View {
 
     /// Its details stand beside their button where there is room, and the rest is a sheet.
     private var sheets: Binding<Sheet?> {
-        Binding { hasRoom && sheet == .details ? nil : sheet } set: { sheet = $0 }
+        Binding {
+            hasRoom && sheet == .details ? nil : sheet
+        } set: {
+            sheet = $0
+        }
     }
 
     private var beside: Binding<Bool> {
-        Binding { hasRoom && sheet == .details } set: { if !$0, sheet == .details { sheet = nil } }
+        Binding {
+            hasRoom && sheet == .details
+        } set: {
+            if !$0, sheet == .details { sheet = nil }
+        }
     }
 
     private var keys: [Key: Keys.Act] {
         guard let found = model.page else { return [:] }
         var keys = page.keys(finds: true)
         let isOpen = sheet == .details
-        keys[.details] = .init(words: isOpen ? "Hide Details" : nil, closes: isOpen) {
+        keys[.details] = .init(words: isOpen ? String(localized: "Hide Details") : nil, closes: isOpen) {
             sheet = sheet == .details ? nil : .details
         }
         if !found.headings.isEmpty {
@@ -131,7 +140,7 @@ private struct PageReader: View {
         }
         if found.mergedInto == nil { keys[.comment] = .init { page.view.onComment() } }
         keys[.comments] = .init(isOn: !found.comments.isEmpty) { sheet = .comments }
-        keys[.original] = .init(words: "Open on the Web") { openOnTheWeb() }
+        keys[.original] = .init(words: String(localized: "Open on the Web")) { openOnTheWeb() }
         return keys
     }
 
@@ -178,7 +187,7 @@ private struct PageReader: View {
                             Text("\(count)")
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(count) \(count == 1 ? "comment" : "comments")")
+                        .accessibilityLabel(count == 1 ? "1 comment" : "\(count) comments")
                         .accessibilityValue(isWaiting ? "Waiting for the Librarian" : "")
                     }
                     .barSign()
@@ -243,7 +252,8 @@ private struct PageReader: View {
             head: PageHead(
                 title: found.title, byline: found.byline, highlights: [], offset: nil,
                 note: found.standing
-                    ?? (found.body.isEmpty ? "The Librarian has not written this page yet." : nil),
+                    ?? (found.body.isEmpty
+                        ? String(localized: "The Librarian has not written this page yet.") : nil),
                 lede: found.summary.isEmpty ? nil : found.summary))
     }
 }
@@ -320,11 +330,12 @@ private struct SourceSheet: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        PageSheet(title: "Source \(source.number)") {
+        PageSheet(title: String(localized: "Source \(source.number)")) {
             if let citation = source.citation {
                 if let said = citation.said { QuoteView(words: said, isMarked: true) }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(citation.title ?? "Untitled").font(.rowTitle).foregroundStyle(Ink.ink)
+                    Text(citation.title ?? String(localized: "Untitled")).font(.rowTitle).foregroundStyle(
+                        Ink.ink)
                     Text(citation.standing).font(.meta).foregroundStyle(Ink.inkMuted)
                 }
                 if let place = citation.place(in: app.library.kept) {
@@ -348,20 +359,22 @@ private struct PageDetails: View {
     @State private var isAdding = false
 
     var body: some View {
-        PageSheet(title: "Details") {
+        PageSheet(title: String(localized: "Details")) {
             if let page = model.page {
                 if let item = page.item {
-                    Section(named: "The item") { row(item) }
+                    Section(named: String(localized: "The item")) { row(item) }
                 }
-                if !page.related.isEmpty { Section(named: "Related") { related(page) } }
+                if !page.related.isEmpty { Section(named: String(localized: "Related")) { related(page) } }
                 Section {
                     notes(page)
                 } header: {
-                    GroupName("Your notes")
+                    GroupName(String(localized: "Your notes"))
                 } footer: {
                     Text("Yours alone: the Librarian never reads or changes them.").groupWords()
                 }
-                if !page.sourceGroups.isEmpty { Section(named: "Sources") { sources(page) } }
+                if !page.sourceGroups.isEmpty {
+                    Section(named: String(localized: "Sources")) { sources(page) }
+                }
                 if !page.revisions.isEmpty {
                     Section {
                         NavigationLink {
@@ -372,7 +385,9 @@ private struct PageDetails: View {
                     }
                 }
                 if !page.topicItems.isEmpty {
-                    Section(named: "In this Topic") { ForEach(page.topicItems) { row($0) } }
+                    Section(named: String(localized: "In this Topic")) {
+                        ForEach(page.topicItems) { row($0) }
+                    }
                 }
             }
         }
@@ -430,17 +445,24 @@ private struct PageDetails: View {
                     }
                 }
                 if !group.passages.isEmpty {
-                    DisclosureGroup("\(group.passages.count) \(group.passages.count == 1 ? "passage" : "passages")") {
+                    DisclosureGroup(passages(group)) {
                         ForEach(group.passages) { source in
                             Lead(place: source.citation?.place(in: app.library.kept), go: go) {
-                                Text("\(source.number). \(source.citation?.said ?? "A captured picture")")
-                                    .font(.quote).lines(4)
+                                Text(
+                                    "\(source.number). \(source.citation?.said ?? String(localized: "A captured picture"))"
+                                )
+                                .font(.quote).lines(4)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private func passages(_ group: SourceGroup) -> String {
+        let count = group.passages.count
+        return count == 1 ? String(localized: "1 passage") : String(localized: "\(count) passages")
     }
 
     private func numbers(_ group: SourceGroup) -> String {
@@ -502,18 +524,18 @@ private struct CommentChoice: Hashable {
 
     /// What its field asks for.
     var asks: String {
-        if kind == .question { return "What do you want to know?" }
-        if mark == .key { return "What makes it a key point?" }
-        if mark == .doubt { return "What makes you doubt it?" }
-        return "What should the Librarian know or change?"
+        if kind == .question { return String(localized: "What do you want to know?") }
+        if mark == .key { return String(localized: "What makes it a key point?") }
+        if mark == .doubt { return String(localized: "What makes you doubt it?") }
+        return String(localized: "What should the Librarian know or change?")
     }
 
     static let all = [
-        CommentChoice(kind: .correction, words: "Correction"),
-        CommentChoice(kind: .suggestion, words: "Suggestion"),
-        CommentChoice(kind: .question, words: "Question"),
-        CommentChoice(kind: .mark, mark: .key, words: "Mark as key"),
-        CommentChoice(kind: .mark, mark: .doubt, words: "Mark as doubtful"),
+        CommentChoice(kind: .correction, words: String(localized: "Correction")),
+        CommentChoice(kind: .suggestion, words: String(localized: "Suggestion")),
+        CommentChoice(kind: .question, words: String(localized: "Question")),
+        CommentChoice(kind: .mark, mark: .key, words: String(localized: "Mark as key")),
+        CommentChoice(kind: .mark, mark: .doubt, words: String(localized: "Mark as doubtful")),
     ]
 }
 
@@ -531,7 +553,7 @@ private struct CommentForm: View {
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        PageSheet(title: "Comment", isUnsaved: !trimmed.isEmpty) {
+        PageSheet(title: String(localized: "Comment"), isUnsaved: !trimmed.isEmpty) {
             if let passage, !isWhole {
                 Section {
                     QuoteView(words: passage.quote, isMarked: true)
@@ -557,7 +579,9 @@ private struct CommentForm: View {
         }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                SaveButton(words: "Send to the Librarian", symbol: "arrow.up", isSaving: isSending) {
+                SaveButton(
+                    words: String(localized: "Send to the Librarian"), symbol: "arrow.up", isSaving: isSending
+                ) {
                     send()
                 }
                 .disabled(isSending || trimmed.isEmpty)
@@ -591,7 +615,7 @@ private struct CommentsSheet: View {
     let go: (LibraryPlace) -> Void
 
     var body: some View {
-        PageSheet(title: "Comments") {
+        PageSheet(title: String(localized: "Comments")) {
             ForEach(model.page?.comments ?? []) { CommentThread(model: model, comment: $0, go: go) }
         }
     }
@@ -659,8 +683,9 @@ private struct CommentThread: View {
             CommentChoice.all.first { $0.kind == comment.kind && $0.mark == comment.mark }?.words
             ?? kindWords(comment.kind.rawValue)
         return [
-            kind, comment.author == "assistant" ? "from an outside assistant" : nil,
-            comment.state == .answered ? "answered" : "waiting for the Librarian",
+            kind, comment.author == "assistant" ? String(localized: "from an outside assistant") : nil,
+            comment.state == .answered
+                ? String(localized: "answered") : String(localized: "waiting for the Librarian"),
         ]
         .compactMap { $0 }.joined(separator: " · ")
     }
@@ -668,15 +693,18 @@ private struct CommentThread: View {
     private func author(_ message: CommentMessage) -> String {
         let name =
             message.author == "librarian"
-            ? "Librarian" : message.author == "owner" ? "You" : "Assistant"
-        return [name, message.revision.map { "revision \($0)" }, age(of: message.createdAt)]
-            .compactMap { $0 }.joined(separator: " · ")
+            ? String(localized: "Librarian")
+            : message.author == "owner" ? String(localized: "You") : String(localized: "Assistant")
+        return [
+            name, message.revision.map { String(localized: "revision \($0)") }, age(of: message.createdAt),
+        ]
+        .compactMap { $0 }.joined(separator: " · ")
     }
 
     private func move(_ move: CommentMove) -> some View {
         Beside(alignment: .firstTextBaseline) {
             Lead(place: move.shelf == nil ? nil : .item(move.itemId), go: go) {
-                Text("\(move.undone ? "Undone: " : "")\(words(move.action)): \(move.title)")
+                Text(said(move))
                     .foregroundStyle(move.undone ? Ink.inkMuted : Ink.ink)
             }
             // What was archived or marked as read and has been deleted since is not put back here.
@@ -690,11 +718,16 @@ private struct CommentThread: View {
         .buttonStyle(.borderless)
     }
 
+    private func said(_ move: CommentMove) -> String {
+        let words = "\(words(move.action)): \(move.title)"
+        return move.undone ? String(localized: "Undone: \(words)") : words
+    }
+
     private func words(_ action: String) -> String {
         switch action {
-        case "archive_item": "Archived"
-        case "mark_done": "Marked as read"
-        case "move_to_deleted": "Moved to Deleted"
+        case "archive_item": String(localized: "Archived")
+        case "mark_done": String(localized: "Marked as read")
+        case "move_to_deleted": String(localized: "Moved to Deleted")
         default: kindWords(action)
         }
     }
@@ -721,7 +754,7 @@ private struct NoteForm: View {
     @State private var error: String?
 
     var body: some View {
-        PageSheet(title: "Your note", isUnsaved: words != note?.body ?? "") {
+        PageSheet(title: String(localized: "Your note"), isUnsaved: words != note?.body ?? "") {
             TextField("Your note", text: $words, axis: .vertical)
                 .lineLimit(4...12)
             if let error { Text(error).font(.meta).foregroundStyle(Ink.danger) }
@@ -734,7 +767,8 @@ private struct NoteForm: View {
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                SaveButton(isSaving: isSaving) { save(trimmed) }.disabled(trimmed == note?.body || trimmed.isEmpty)
+                SaveButton(isSaving: isSaving) { save(trimmed) }.disabled(
+                    trimmed == note?.body || trimmed.isEmpty)
             }
         }
         .disabled(isSaving)

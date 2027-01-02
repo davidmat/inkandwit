@@ -66,7 +66,7 @@ struct NextGlance: View {
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 6) {
-            GlanceHead(words: "Up next", symbol: "book")
+            GlanceHead(words: String(localized: "Up next"), symbol: "book")
             if let text = glance?.next.first {
                 Text(text.title).font(.rowTitle).foregroundStyle(Ink.ink)
                     .lineLimit(4).minimumScaleFactor(0.8).layoutPriority(1)
@@ -86,8 +86,8 @@ struct NextGlance: View {
     private var medium: some View {
         VStack(alignment: .leading, spacing: 8) {
             GlanceHead(
-                words: "Up next", symbol: "book",
-                count: glance.map { "\(Glance.short($0.unread)) unread" })
+                words: String(localized: "Up next"), symbol: "book",
+                count: glance.map { String(localized: "\(Glance.short($0.unread)) unread") })
             if let glance, !glance.next.isEmpty {
                 // As many as fit whole: fewer in large text.
                 ViewThatFits(in: .vertical) {
@@ -133,15 +133,19 @@ struct BulletinGlance: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GlanceHead(
-                words: "Bulletin", symbol: "sparkles",
-                count: glance.flatMap { $0.fresh > 0 ? "\(Glance.short($0.fresh)) new" : nil })
+                words: String(localized: "Bulletin"), symbol: "sparkles",
+                count: glance.flatMap {
+                    $0.fresh > 0 ? String(localized: "\(Glance.short($0.fresh)) new") : nil
+                })
             if let card = glance?.card {
                 Text(card)
                     .font(.system(family == .systemMedium ? .title3 : .subheadline, design: .serif))
                     .foregroundStyle(Ink.ink)
                     .lineLimit(family == .systemMedium ? 4 : 6).minimumScaleFactor(0.8)
             } else {
-                Nothing(symbol: "sparkles", words: glance == nil ? Nothing.words(nil) : "No cards on the board.")
+                Nothing(
+                    symbol: "sparkles",
+                    words: glance == nil ? Nothing.words(nil) : String(localized: "No cards on the board."))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -207,7 +211,9 @@ private struct Nothing: View {
     let words: String
 
     static func words(_ glance: Glance?) -> String {
-        glance == nil ? "Open the app to see your library here." : "Nothing waits to be read."
+        glance == nil
+            ? String(localized: "Open the app to see your library here.")
+            : String(localized: "Nothing waits to be read.")
     }
 
     var body: some View {

@@ -139,7 +139,9 @@ private struct Bars: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { now in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: { now in
                 height = now
                 if isShown { app.bars[id] = now }
             }
@@ -196,7 +198,8 @@ struct NoticeBar: View {
             if let notice = app.notice {
                 bar(notice)
                     .transition(
-                        isStill ? AnyTransition.opacity : .move(edge: .bottom).combined(with: .opacity))
+                        isStill ? AnyTransition.opacity : .move(edge: .bottom).combined(with: .opacity)
+                    )
                     .onChange(of: notice.id, initial: true) {
                         AccessibilityNotification.Announcement(notice.words).post()
                     }
@@ -262,7 +265,7 @@ struct NoticeBar: View {
 
 /// Saves or sends what a sheet or a page holds: the one filled sign at the end of its bar.
 struct SaveButton: View {
-    var words = "Save"
+    var words = String(localized: "Save")
     var symbol = "checkmark"
     var isSaving = false
     let save: () -> Void

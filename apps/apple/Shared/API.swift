@@ -75,15 +75,19 @@ struct Failure: LocalizedError, Equatable {
     var isOffline: Bool { status == nil }
 
     static let unreachable = Failure(
-        words: "Ink & Wit could not be reached. Check your connection.")
-    static let otherFile = Failure(words: "Only PDF and EPUB files can be saved.", status: 415)
+        words: String(localized: "Ink & Wit could not be reached. Check your connection."))
+    static let otherFile = Failure(
+        words: String(localized: "Only PDF and EPUB files can be saved."), status: 415)
     /// This version of the app is older than the oldest one the API still serves (decision 1391).
     static let tooOld = Failure(
-        words: "This version of Ink & Wit is too old. Update the app to go on.", status: 426)
+        words: String(localized: "This version of Ink & Wit is too old. Update the app to go on."),
+        status: 426)
     var isTooOld: Bool { status == Self.tooOld.status }
 
     static func unanswered(_ status: Int) -> Failure {
-        status == tooOld.status ? tooOld : Failure(words: "Ink & Wit could not answer just now.", status: status)
+        status == tooOld.status
+            ? tooOld
+            : Failure(words: String(localized: "Ink & Wit could not answer just now."), status: status)
     }
 }
 
@@ -138,10 +142,11 @@ final class API {
     func upload(_ file: URL, as kind: UploadKind) async throws -> SaveResponse {
         let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0 else {
-            throw Failure(words: "This file could not be read.", status: 0)
+            throw Failure(words: String(localized: "This file could not be read."), status: 0)
         }
         guard size <= Self.maxUpload else {
-            throw Failure(words: "This file is too large. A file can be up to 95 MB.", status: 413)
+            throw Failure(
+                words: String(localized: "This file is too large. A file can be up to 95 MB."), status: 413)
         }
         let data = try await data(
             "POST", ["uploads"], query: ["name": String(file.lastPathComponent.prefix(300))],
@@ -445,7 +450,7 @@ final class API {
             return .tooOld
         }
         let said = try? JSONDecoder().decode(ApiError.self, from: data)
-        return said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
+        return said.map { Failure(words: heard($0.error), status: status) } ?? .unanswered(status)
     }
 
     /// Each part of the path is one part, whatever an id holds.
@@ -488,7 +493,10 @@ nonisolated enum UploadKind: String, CaseIterable, Sendable {
     var type: UTType { self == .pdf ? .pdf : .epub }
 
     init?(_ file: URL) {
-        guard let kind = Self.allCases.first(where: { $0.type.preferredFilenameExtension == file.pathExtension.lowercased() })
+        guard
+            let kind = Self.allCases.first(where: {
+                $0.type.preferredFilenameExtension == file.pathExtension.lowercased()
+            })
         else { return nil }
         self = kind
     }

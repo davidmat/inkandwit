@@ -41,7 +41,7 @@ While the member reads on, the bar at the bottom steps aside; scrolling up bring
 
 What is no article is played and drawn in the app too (decisions 1112 and 1113):
 
-- **A video or a recording** has its player above its transcript and opens where it was left on any device. A line of the transcript plays from there. A recording has back 15 seconds, on 30 and its speed, and goes on with the phone locked, with the system's own controls. It also goes on when its page is left, in a bar over the tab bar that pauses it, leads back to it and ends it (decision 1331, from iOS 26.1), and the transcript marks the line that is said. A video of YouTube within a text, or in an entry, plays in the same place above the text, with a way to close it; other videos and recordings of a text play where they stand. What starts pauses what was playing. A video file goes on in Picture in Picture when the app is left while it plays, the panel of a recording has the system's AirPlay button, and the Lock Screen shows the first picture of the text (decision 1434).
+- **A video or a recording** has its player above its transcript and opens where it was left on any device. A line of the transcript plays from there. A recording has back 15 seconds, on 30 and its speed, and goes on with the phone locked, with the system's own controls. It also goes on when its page is left, in a bar over the tab bar that pauses it, leads back to it and ends it (decision 1331), and the transcript marks the line that is said. A video of YouTube within a text, or in an entry, plays in the same place above the text, with a way to close it; other videos and recordings of a text play where they stand. What starts pauses what was playing. A video file goes on in Picture in Picture when the app is left while it plays, the panel of a recording has the system's AirPlay button, and the Lock Screen shows the first picture of the text (decision 1434).
 - **Listen**, in More, reads any other text aloud with the phone's own voice for its language, from the paragraph at the top of the screen (decision 1433). It has a paragraph back and on, and its speed; it goes on with the phone locked and after its page is left, as a recording does, and marks the paragraph it reads (not on the pages of a PDF). Its place is the place of reading, so the text opens where the voice stopped. Code, a table and a formula are passed with one word, and a figure is read by its caption and description. When the phone has no voice for the language, the app says so.
 - **Keep on this iPhone**, in a recording's row menu and in More, downloads it to be heard without a connection, and **Remove from this iPhone** lets it go (decision 1435). Its row shows how far it is. The download goes on when the app is left, can be stopped, and waits while Low Data Mode is on. Recordings take 2 GB at most, and none is deleted to make room.
 - **A PDF** shows its original pages, with the words over them to select and the highlights where the web app has them. It opens on the page it was left at, and the bar says which page is on the screen. Enlarged, what is in sight is drawn again at that size, so small print is sharp. Pressing twice fits the column under the finger to the screen, and twice again shows the whole page (decision 1421). More switches between the pages and the text alone; a PDF whose pages cannot be drawn shows its text and says so.
@@ -96,6 +96,15 @@ Every other address opens in the browser, and so does a link the app itself open
 An item or a page that is open is offered to the member's other devices (Handoff): on a Mac without the app it opens in the browser, and what is open in Safari there is offered to the phone. Only its title and address go from one device to the other, between devices of the same Apple account.
 
 iOS learns the addresses from a file of the web app, `/.well-known/apple-app-site-association`, which the deploy writes with the owner's team (`apps/web/app-links.ts`). The list there and the one in `InkAndWit/Links.swift` are held to each other by a test. The App ID needs the capability Associated Domains. Until the owner turned that on and set the repository variable `APP_LINKS` to `on`, both the file and the app's request for it are left out, and links open in the browser (decision 1140, [Operations](operations.md#testflight)).
+
+## The app's words
+
+Every word a member reads can be translated (issue #1229). In a view a literal is enough: `Text("Saved")`. Where the words are a `String`, write `String(localized: "Saved")`, also for a literal beside a `??`.
+
+- Write whole sentences, one for each case: `count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")`, and never an "s" or a half sentence put in. Another language joins and counts in its own way.
+- One English word that means two things gets a name of its own: `String(localized: "Archive (place)", defaultValue: "Archive")`.
+- What the API says in English (a failure, a line of Changes, a card's button) goes through `heard()` (`Shared/Heard.swift`).
+- No code compares a sentence. The UI tests start the app in English.
 
 ## Notifications
 
@@ -262,7 +271,7 @@ The tool ignores a key it does not know without an error, so a setting that seem
 
 ## Building and testing
 
-The workflow **iPhone app** builds the app and runs its tests in a simulator on GitHub's Mac runner, on every pull request that touches it (decision 1101). It signs nothing and publishes nothing; the workflow **TestFlight** does, by hand ([Operations](operations.md#testflight), decision 1118). A test that failed is run once more in an app started anew, because a hosted Mac now and then stops answering for a minute; what fails twice fails the check. A failure is written as an annotation on the pull request.
+The workflow **iPhone app** builds the app and runs its tests in a simulator on GitHub's Mac runner with Xcode 27 (`xcode-27`), on every pull request that touches it (decisions 1101 and 1142). The app needs iOS 27. It signs nothing and publishes nothing; the workflow **TestFlight** does, by hand ([Operations](operations.md#testflight), decision 1118). A test that failed is run once more in an app started anew, because a hosted Mac now and then stops answering for a minute; what fails twice fails the check. A failure is written as an annotation on the pull request.
 
 The tests and the pictures use the demo library, which is made from the web app's own screen fixtures (`scripts/demo.ts`) and is only in the staging build. To see the screens a change draws, add the label `pictures` to the pull request: the workflow commits them to `apps/apple/screenshots/`. GitHub starts no checks for a push a workflow makes, so that commit has none until you pull it and push the next one, or `main` merged in (decision 1602).
 
@@ -274,7 +283,7 @@ Two of the tests look at the app as not everybody has it (`AccessTests`, decisio
 
 The same label draws the App Store's pictures, in `apps/apple/screenshots/store/`, in the three sizes Apple asks for (`medium`, 1206 by 2622 pixels, `large`, 1320 by 2868, and `ipad`, 2064 by 2752). They show a library of made-up works (`scripts/store-demo.ts`, `-demo YES -store YES`), because Apple asks for the rights to everything in a picture: never put a real title, person or publication there.
 
-On a Mac with Xcode 26 or later:
+On a Mac with Xcode 27 or later:
 
 - `pnpm --filter @library/apple build` makes the reader's page, the shared page's script and the demo library. Run it before opening `apps/apple/InkAndWit.xcodeproj`, and after changing `reader/`, `share/` or `packages/reader`.
 - `pnpm --filter @library/apple test:ios` builds and tests the app in a simulator.

@@ -11,7 +11,9 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
         var minutes: Int?
 
         /// "8 min · example.com"
-        var line: String { [minutes.map { "\($0) min" }, site].compactMap { $0 }.joined(separator: " · ") }
+        var line: String {
+            [minutes.map { String(localized: "\($0) min") }, site].compactMap { $0 }.joined(separator: " · ")
+        }
     }
 
     /// Up next, or the newest of Reading where nothing was picked: three at most.

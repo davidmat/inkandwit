@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// "4 items", as a Collection says what it holds.
-private func holds(_ count: Int) -> String { count == 1 ? "1 item" : "\(count) items" }
+private func holds(_ count: Int) -> String { itemsWords(count) }
 
 private func line(_ count: Int, _ isKept: Bool) -> String {
-    [holds(count), isKept ? "Not for publication" : nil].compactMap { $0 }.joined(separator: " · ")
+    [holds(count), isKept ? String(localized: "Not for publication") : nil].compactMap { $0 }.joined(
+        separator: " · ")
 }
 
 /// What the member is asked about a Collection, in the list of them and on its own page.
@@ -76,7 +77,7 @@ private struct CollectionQuestions: ViewModifier {
 }
 
 /// Said once a Collection is gone.
-private let removedWords = "Collection removed. Its items are still in the library."
+private let removedWords = String(localized: "Collection removed. Its items are still in the library.")
 
 struct CollectionsScreen: View {
     @Environment(AppModel.self) private var app
@@ -122,14 +123,17 @@ private struct CollectionsPage: View {
             .overlay {
                 if collections.isEmpty {
                     NothingHere(
-                        title: "No Collections yet", symbol: "square.stack",
+                        title: String(localized: "No Collections yet"), symbol: "square.stack",
                         words:
-                            "Collections are groupings you make, like playlists, and an item can be in as many as you like."
+                            String(
+                                localized:
+                                    "Collections are groupings you make, like playlists, and an item can be in as many as you like."
+                            )
                     )
                 }
             }
         }
-        .placeTitle("Collections")
+        .placeTitle(String(localized: "Collections"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Collection", systemImage: "plus") {
@@ -155,7 +159,8 @@ private struct CollectionsPage: View {
                         try app.library.remove(collection)
                         app.notice = Notice(words: removedWords)
                     }
-                }))
+                })
+        )
         .onChange(of: app.changes) { model.read() }
         .task { await model.load() }
     }
@@ -217,8 +222,10 @@ private struct CollectionPage: View {
             .overlay {
                 if model.items.isEmpty {
                     NothingHere(
-                        title: "Nothing in it yet", symbol: "square.stack",
-                        words: "Hold an item in a list, or open its More menu, and choose Collections.")
+                        title: String(localized: "Nothing in it yet"), symbol: "square.stack",
+                        words: String(
+                            localized:
+                                "Hold an item in a list, or open its More menu, and choose Collections."))
                 }
             }
         }
@@ -239,7 +246,8 @@ private struct CollectionPage: View {
                         app.notice = Notice(words: removedWords)
                         dismiss()
                     }
-                }))
+                })
+        )
         .sheet(item: $filed) {
             CollectionsSheet(item: $0.id, library: app.library)
         }
@@ -258,7 +266,9 @@ private struct CollectionPage: View {
     private func takeOut(_ item: Item) {
         act {
             let undo = try model.takeOut(item)
-            app.notice = Notice(words: "Taken out of the Collection.", act: "Take Out", undo: undo)
+            app.notice = Notice(
+                words: String(localized: "Taken out of the Collection."), act: String(localized: "Take Out"),
+                undo: undo)
         }
     }
 
@@ -300,14 +310,15 @@ struct CollectionsSheet: View {
                 .overlay {
                     if all.isEmpty, name.isEmpty {
                         NothingHere(
-                            title: "No Collections yet", symbol: "square.stack",
-                            words: "Name one above to put this in it.")
+                            title: String(localized: "No Collections yet"), symbol: "square.stack",
+                            words: String(localized: "Name one above to put this in it."))
                     }
                 }
             }
             .searchable(
                 text: $words, placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Find or name a Collection")
+                prompt: "Find or name a Collection"
+            )
             .navigationTitle("Collections")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
