@@ -115,20 +115,8 @@ describe("the source pages that wait", () => {
       ).bind(first),
     ]);
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
-    // The test files share the database, and a batch is a hundred: the pages of other tests that
-    // wait too are set aside, or these two may not be in it.
-    const others = (from: number, to: number) =>
-      env.DB.prepare(
-        "UPDATE pages SET revision = ? WHERE kind = 'source' AND revision = ? AND user_id <> ?",
-      )
-        .bind(to, from, userId)
-        .run();
-    await others(0, -1);
-    try {
-      await backfillSourcePages(env.DB);
-    } finally {
-      await others(-1, 0);
-    }
+    // The test files share one database: what others left waiting would fill a run's hundred.
+    await backfillSourcePages(env.DB, 1_000);
     expect(said).toHaveBeenCalled();
     said.mockRestore();
     expect(await bodyOf(first)).toBe("");
