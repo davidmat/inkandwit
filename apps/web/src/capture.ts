@@ -1,10 +1,19 @@
 /**
- * Saving from the Add dialog and from drag and drop (decision 209): one or more links, and PDF or
+ * Saving from the Add dialog and from drag and drop (decision 209): one or more links, and PDF,
  * EPUB files. Dropping on a Collection also adds what was saved to it. Every save goes through
  * the API, which decides the shelf, unless the owner chose one in Add; Add can also subscribe to a
  * feed instead of saving the link (decision 851).
  */
-import { type LinkCheck, MAX_UPLOAD_BYTES, type SaveResponse, type Shelf } from "@library/schema";
+import {
+  type LinkCheck,
+  MAX_PDF_BYTES,
+  MAX_TEXT_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES,
+  type SaveResponse,
+  type Shelf,
+  UPLOAD_TEXT_TYPES,
+  UPLOAD_TYPES,
+} from "@library/schema";
 import { itemTypeForUrl } from "@library/schema/urls";
 import type { Api } from "./api";
 import { isWaiting } from "./outbox";
@@ -142,30 +151,52 @@ export function sharedText(search: URLSearchParams): string {
   return [search.get("title") ?? "", text].filter((part) => part.trim()).join("\n");
 }
 
-/** Files the API takes: PDF and EPUB. */
-export function isDocument(file: File): boolean {
-  return (
-    file.type === "application/pdf" ||
-    file.type === "application/epub+zip" ||
-    /\.(pdf|epub)$/i.test(file.name)
-  );
+const TYPE_OF: Record<string, string> = {
+  pdf: "application/pdf",
+  epub: "application/epub+zip",
+  ...UPLOAD_TEXT_TYPES,
+};
+
+/** What a file picker offers: the endings, and the types of what has a type of its own. */
+export const ACCEPTED_FILES = [
+  ...Object.keys(TYPE_OF).map((ending) => `.${ending}`),
+  ...Object.keys(UPLOAD_TYPES),
+].join(",");
+
+/**
+ * The type a file is sent as, or null when the API does not take it: a PDF, an EPUB, or a Markdown
+ * or plain text file (decision 1885). Browsers give Markdown no type or several, so the name says it.
+ */
+export function uploadTypeOf(file: Pick<File, "name" | "type">): string | null {
+  if (Object.hasOwn(UPLOAD_TYPES, file.type)) return file.type;
+  const ending = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
+  return Object.hasOwn(TYPE_OF, ending) ? (TYPE_OF[ending] ?? null) : null;
 }
 
 /** Why a file is not sent, or null when it can be: known before anything of it is (#885). */
 export function refusedFile(file: File): "kind" | "size" | null {
-  if (!isDocument(file)) return "kind";
-  return file.size > MAX_UPLOAD_BYTES ? "size" : null;
+  const type = uploadTypeOf(file);
+  if (!type) return "kind";
+  const most =
+    type === TYPE_OF.pdf
+      ? MAX_PDF_BYTES
+      : type === TYPE_OF.epub
+        ? MAX_UPLOAD_BYTES
+        : MAX_TEXT_UPLOAD_BYTES;
+  return file.size > most ? "size" : null;
 }
 
-const MOST_MB = MAX_UPLOAD_BYTES / (1024 * 1024);
+const mb = (bytes: number) => `${bytes / (1024 * 1024)} MB`;
+const MOST = `a PDF can be at most ${mb(MAX_PDF_BYTES)}, an EPUB ${mb(MAX_UPLOAD_BYTES)} and a text ${mb(MAX_TEXT_UPLOAD_BYTES)}`;
 
 /** What is said of files that are not sent, each by its name; "" when there are none. */
 export function refusedLine(wrong: string[], large: string[]): string {
   const parts: string[] = [];
   if (wrong.length)
-    parts.push(`Only PDF and EPUB files can be saved; skipped ${wrong.join(", ")}.`);
-  if (large.length)
-    parts.push(`Too large, a file can be at most ${MOST_MB} MB; skipped ${large.join(", ")}.`);
+    parts.push(
+      `Only PDF, EPUB, Markdown and text files can be saved; skipped ${wrong.join(", ")}.`,
+    );
+  if (large.length) parts.push(`Too large: ${MOST}. Skipped ${large.join(", ")}.`);
   return parts.join(" ");
 }
 
@@ -187,7 +218,7 @@ export interface SaveOutcome {
   /** How many of them went to Reference (repos and tools) rather than Reading. */
   reference: number;
   failed: { what: string; error: string }[];
-  /** Files that are not PDF or EPUB, and so were not sent. */
+  /** Files of another kind than the API takes, which were not sent. */
   skipped: string[];
   /** Files larger than the API takes, which were not sent either. */
   tooLarge: string[];
@@ -362,5 +393,5 @@ export function describe(outcome: SaveOutcome): string {
     );
   const refused = refusedLine(outcome.skipped, outcome.tooLarge);
   if (refused) parts.push(refused);
-  return parts.join(" ") || "Nothing to save: paste links, or choose PDF or EPUB files.";
+  return parts.join(" ") || "Nothing to save: paste links, or choose PDF, EPUB or text files.";
 }

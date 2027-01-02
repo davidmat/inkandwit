@@ -468,6 +468,11 @@ html:has(.reader-bar) {
   min-width: 0;
 }
 
+/* What a text lacks of its file, above it (decision 1884). */
+.text-missing {
+  margin: 0 0 20px;
+}
+
 .reader-main .item-header {
   margin-bottom: 28px;
 }

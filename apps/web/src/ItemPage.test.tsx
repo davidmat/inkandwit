@@ -209,6 +209,15 @@ describe("item page", () => {
     expect(api.opened).toHaveBeenCalledWith("item1");
   });
 
+  it("says what the text lacks of its file, and nothing where it lacks nothing (#1112)", async () => {
+    const missing = "The pages of this PDF are pictures: it has no text to search or highlight.";
+    await open(fakeApi({ getContent: vi.fn(async () => ({ ...CONTENT, missing })) }));
+    expect(document.querySelector(".text-missing")?.textContent).toBe(missing);
+    cleanup();
+    await open(fakeApi());
+    expect(document.querySelector(".text-missing")).toBeNull();
+  });
+
   it("shows an item opened while still processing once it is ready, without a reload", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1388,7 +1397,7 @@ describe("reader states (milestone 15)", () => {
         api={fakeApi({
           getItem: vi.fn(async () => ({ ...ITEM, type: "pdf" as const })),
           layout: vi.fn(() => new Promise<never>(() => {})),
-          file: vi.fn(() => new Promise<never>(() => {})),
+          openFile: vi.fn(() => new Promise<never>(() => {})),
         })}
         itemId="item1"
       />,

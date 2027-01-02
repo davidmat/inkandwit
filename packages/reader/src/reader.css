@@ -564,6 +564,26 @@
   white-space: pre;
 }
 
+/* A link of the file's own, over its words: the page's picture already shows it as one. */
+.pdf-link {
+  border-radius: 2px;
+  position: absolute;
+}
+
+.pdf-link:hover {
+  background: rgba(0, 96, 223, 0.12);
+}
+
+/* The words of a page that is far from the screen, for the browser's search alone. */
+.pdf-words {
+  color: transparent;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  user-select: none;
+}
+
 .pdf-text-layer span::selection {
   background: rgba(0, 96, 223, 0.3);
 }

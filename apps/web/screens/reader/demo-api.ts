@@ -58,6 +58,14 @@ export const readerDemo: ReaderApi = {
   describeCapture: () => ok(undefined),
   layout: (id) => ok(id === "p1" ? PAPER_LAYOUT : { pages: [] }),
   file: (id) => (id === "p1" ? ok(PAPER_FILE.slice().buffer as ArrayBuffer) : fail()),
+  openFile: async (id) => {
+    const bytes = new Uint8Array(await readerDemo.file(id));
+    return {
+      size: bytes.length,
+      stream: new Blob([bytes]).stream(),
+      part: async (begin, end) => bytes.slice(begin, end),
+    };
+  },
   itemReport: (id) => {
     const report = shares.get(id) ?? null;
     return ok({
@@ -105,6 +113,7 @@ export const readerDemo: ReaderApi = {
                     : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
+      ...(id === "e1" ? { missing: F.BOOK_MISSING } : {}),
     }),
   saveProgress: async (id) => found(id),
   savePlace: () => ok(undefined),
