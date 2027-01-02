@@ -232,7 +232,7 @@ export async function enrichItem(
         renditions,
         decision,
         topics: [...chosen.values(), ...(born ? [born] : [])],
-        topicsKnown: born && attempt < WRITE_TRIES ? known.length : null,
+        topicsKnown: born && attempt < WRITE_TRIES ? known.map((t) => t.id) : null,
         extra,
       });
       break;
@@ -306,7 +306,7 @@ async function onlyWide(
   return of.every((t) => t.items > (row?.n ?? 0) * WIDE_SHARE);
 }
 
-/** Whether a batch failed because the library's Topics are others than it was made for. */
+/** Whether a batch failed because the library has a Topic it was not made for. */
 const topicsChanged = (error: unknown): boolean =>
   /NOT NULL constraint failed: items\.url/.test(String(error));
 
@@ -326,8 +326,8 @@ async function writeEnrichment(
     renditions: Renditions | null;
     decision: EnrichmentDecision;
     topics: TopicProposal[];
-    /** How many Topics the library had when a new one was compared with them, if one is made. */
-    topicsKnown: number | null;
+    /** The ids of the Topics a new one was compared with, if one is made. */
+    topicsKnown: string[] | null;
     extra: () => D1PreparedStatement[];
   },
 ): Promise<void> {
@@ -337,14 +337,16 @@ async function writeEnrichment(
   const at = now();
   const statements: D1PreparedStatement[] = [];
   if (result.topicsKnown !== null)
-    // Breaks the batch when a Topic came or went since (`topicsChanged`).
+    // Breaks the batch when there is a Topic the new one was not compared with (`topicsChanged`):
+    // `url` may not be null, as in `Library.fromStored`. "thirty links" in filing.test.ts tries it.
     statements.push(
       db
         .prepare(
           `UPDATE items SET url = NULL WHERE user_id = ?1 AND id = ?2
-             AND (SELECT COUNT(*) FROM topics WHERE user_id = ?1 AND deleted_at IS NULL) <> ?3`,
+             AND EXISTS (SELECT 1 FROM topics WHERE user_id = ?1 AND deleted_at IS NULL
+               AND id NOT IN (SELECT value FROM json_each(?3)))`,
         )
-        .bind(userId, itemId, result.topicsKnown),
+        .bind(userId, itemId, JSON.stringify(result.topicsKnown)),
     );
   if (renditions) {
     statements.push(
