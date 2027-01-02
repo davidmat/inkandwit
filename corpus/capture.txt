@@ -168,9 +168,8 @@ stripe-idempotency-server engineering-blog https://stripe.com/blog/idempotency s
 # frames of slides, podcast players and videos of other platforms (#1101)
 discourse-simplecast discussion https://meta.discourse.org/t/onebox-regression-simplecast-com/187911
 marginalian-kohn-ted mixed-media https://www.themarginalian.org/2014/09/01/sally-kohn-clickbait-ted/
-marginalian-ferguson-ted mixed-media https://www.themarginalian.org/2012/08/14/kirby-ferguson-ted/
-gds-readable-talks long-form https://gds.blog.gov.uk/2016/05/10/doing-the-hard-work-to-make-talks-readable/
-timmastny-embed-slides engineering-blog https://timmastny.rbind.io/blog/embed-slides-knitr-blogdown/
-aaronparecki-slides engineering-blog https://aaronparecki.com/2022/01/14/16/slides
-wordpress-speaker-deck-embed documentation https://wordpress.org/documentation/article/speaker-deck-embed/
-dnsimple-slide-decks engineering-blog https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/
+perl-balhatchet-talks engineering-blog https://blogs.perl.org/users/alex_balhatchet/2013/08/
+eclipse-short-talk-slides engineering-blog https://blogs.eclipse.org/post/wayne-beaton/short-talk-slides
+css-tricks-slides engineering-blog https://css-tricks.com/?p=19432
+devto-embed-speaker-deck engineering-blog https://dev.to/fmerian/embed-speaker-deck-in-your-dev-posts-1965
+elegantthemes-speaker-deck documentation https://www.elegantthemes.com/blog/wordpress/speaker-deck-embed-block
