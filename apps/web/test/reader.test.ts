@@ -6,8 +6,8 @@
 import { contentText } from "@library/reader";
 import type { Block } from "@library/schema";
 import type { Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { helveticaWidth } from "../../../packages/extractor/test/make-pdf.ts";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { helveticaWidth, makePdf } from "../../../packages/extractor/test/make-pdf.ts";
 import { PAPER_FILE } from "../screens/reader/paper.ts";
 import { type BuiltApp, openControlled, startBuiltApp } from "./built-app";
 
@@ -106,11 +106,15 @@ async function expectDrawn(page: Page) {
 }
 
 let app: BuiltApp;
-const options: { pdf: Uint8Array } = { pdf: PAPER_FILE };
+const options: { pdf: Uint8Array; heldAfter?: number } = { pdf: PAPER_FILE };
 
 beforeAll(async () => {
   app = await startBuiltApp({ main: {} }, options);
 }, 180_000);
+
+afterEach(() => {
+  delete options.heldAfter;
+});
 
 afterAll(async () => {
   await app?.close();
@@ -119,7 +123,93 @@ afterAll(async () => {
 const scanned = (_method: string, path: string) =>
   path === "/items/p1/layout" ? { status: 200, body: SCAN_LAYOUT } : undefined;
 
+/** A report of 500 pages of 50 lines, over two megabytes, and where its words are. */
+function longReport() {
+  let offset = 0;
+  const line = (page: number, n: number) =>
+    `Page ${page + 1}, line ${n + 1}: what was counted in the year before, and by whom it was done.`;
+  const pages = Array.from({ length: 500 }, (_, page) => ({
+    texts: Array.from({ length: 50 }, (_, n) => ({
+      text: line(page, n),
+      x: 60,
+      y: 80 + n * 13,
+      size: 10,
+    })),
+  }));
+  const layout = {
+    pages: pages.map(({ texts }) => ({
+      width: 612,
+      height: 792,
+      spans: texts.map(({ text, x, y, size }) => {
+        const o = offset;
+        offset += text.length + 1;
+        return {
+          o,
+          l: text.length,
+          x: x / 612,
+          y: (y - size * 0.8) / 792,
+          w: helveticaWidth(text, size) / 612,
+          h: size / 792,
+        };
+      }),
+    })),
+  };
+  const blocks = pages.flatMap(({ texts }) =>
+    texts.map(({ text }) => ({ type: "paragraph", content: [{ text }] })),
+  );
+  return { file: makePdf(pages), layout, blocks };
+}
+
 describe("a PDF in the built app", () => {
+  it("shows its first page, and its last, before the file has come in (#1116)", async () => {
+    const { file, layout, blocks } = longReport();
+    options.pdf = file;
+    options.heldAfter = 100_000;
+    app.answer = (_method, path) =>
+      path === "/items/p1/layout"
+        ? { status: 200, body: layout }
+        : path === "/items/p1/content"
+          ? {
+              status: 200,
+              body: {
+                itemId: "p1",
+                blocks,
+                extractor: { name: "pdf", version: "1" },
+                quality: 0.9,
+                missing: "Page 501 of this PDF was left out: it is too long.",
+              },
+            }
+          : undefined;
+    const context = await app.browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    let read = 0;
+    page.on("response", (r) => {
+      if (r.status() === 206) read += Number(r.headers()["content-length"]);
+    });
+    await page.goto(`${app.origin}/items/p1`);
+    const inked = (index: number) =>
+      page.evaluate((n) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          `.pdf-page[data-page="${n}"] canvas[width]`,
+        );
+        if (!canvas?.width) return false;
+        const { data } = canvas
+          .getContext("2d")
+          ?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] };
+        return data.some((value, at) => at % 4 === 0 && value < 100 && (data[at + 3] ?? 0) > 200);
+      }, index);
+    await expect.poll(() => inked(0), { timeout: 30_000 }).toBe(true);
+    expect(read).toBeLessThan(file.length / 2);
+    await page.getByText("Page 501 of this PDF was left out").waitFor();
+    const laid = () => page.locator(".pdf-text-layer").count();
+    expect(await laid()).toBeLessThan(6);
+    await page.evaluate(() => document.querySelector('[data-page="499"]')?.scrollIntoView());
+    await expect.poll(() => inked(499), { timeout: 30_000 }).toBe(true);
+    await page.getByText("Page 500, line 1:").first().waitFor();
+    await expect.poll(laid).toBeLessThan(6);
+    await context.close();
+  });
+
   it("draws a fax-coded scan, a JPEG 2000 picture and a Japanese file's characters (#894)", async () => {
     options.pdf = scannedPdf();
     app.answer = scanned;

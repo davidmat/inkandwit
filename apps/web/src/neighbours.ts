@@ -5,11 +5,12 @@
  * asks.
  */
 import { WORDS_A_MINUTE, wordsToRead } from "@library/reader";
-import type { Item } from "@library/schema";
+import type { Item, ItemOrder } from "@library/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { filterFrom, libraryPlace, viewFrom } from "./Library";
-import { PAGE_SIZE } from "./library-list";
+import { cursorAfter, PAGE_SIZE, sorter } from "./library-list";
+import { inOrderOf, orderOf } from "./list-order";
 
 export interface Neighbours {
   next: Item | null;
@@ -23,18 +24,24 @@ export function listAt(place: string): Query | null {
   const { pathname, search } = new URL(place, "https://library.invalid");
   if (pathname !== "/") return null;
   const view = viewFrom(search);
-  return view === "all" ? filterFrom(search) : { shelf: view };
+  return {
+    ...(view === "all" ? filterFrom(search) : { shelf: view }),
+    ...inOrderOf(orderOf(view)),
+  };
 }
 
-/** Whether `a` stands above `b` in a list: the newest save first, as the API has it. */
-const above = (a: Item, b: Item) =>
-  a.createdAt > b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
+/** Whether `a` stands above `b` in a list of that order. */
+const aboveIn = (order: ItemOrder) => {
+  const compare = sorter(order);
+  return (a: Item, b: Item) => compare(a, b) < 0;
+};
 
 /**
  * The ready items on either side of this one. Found by its place and not by its row, which is gone
  * from Unread once it is marked as read.
  */
 export async function neighboursOf(api: Api, item: Item, query: Query): Promise<Neighbours> {
+  const above = aboveIn(query.order ?? "newest");
   const { items, next } = await api.listItems({ limit: PAGE_SIZE, ...query });
   const ready = items.filter((other) => other.status === "ready" && other.id !== item.id);
   const last = items.at(-1);
@@ -44,7 +51,7 @@ export async function neighboursOf(api: Api, item: Item, query: Query): Promise<
   if (!after && next) {
     const rest = await api.listItems({
       limit: 10,
-      before: `${item.createdAt}.${item.id}`,
+      before: cursorAfter(item),
       ...query,
     });
     after = rest.items.find((other) => other.status === "ready") ?? null;

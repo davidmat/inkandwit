@@ -1,3 +1,4 @@
+import type { OutsideSource } from "@library/schema";
 import { Fragment, type ReactNode } from "react";
 
 /**
@@ -11,13 +12,16 @@ export function ChatText({
   text,
   className,
   places = false,
+  sources,
 }: {
   text: string;
   className?: string;
   /** The Librarian's own words: where they send the reader to Activity, the word leads there. */
   places?: boolean;
+  /** The web pages the text names by number, the first as [1]: each number leads to its page. */
+  sources?: OutsideSource[] | undefined;
 }) {
-  const say = (line: string) => inline(line, places);
+  const say = (line: string) => inline(line, places, sources);
   const out: ReactNode[] = [];
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const bullet = /^\s*[-*•]\s+/;
@@ -163,7 +167,7 @@ const isRule = (line: string | undefined, columns: number) => {
  * The address a link may lead to, or null: `https:` or `http:`, and no name before an `@`, which
  * makes one site read as another.
  */
-function safeAddress(address: string): string | null {
+export function safeAddress(address: string): string | null {
   if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return null;
   const url = new URL(address);
   return url.username || url.password ? null : url.href;
@@ -181,6 +185,7 @@ const TOKEN = new RegExp(
     "`[^`]+`",
     // [words](address), the address with one pair of brackets in it at most, and a title.
     String.raw`\[[^\]\n]+\]\([^\s()]+(?:\([^\s()]*\)[^\s()]*)?(?:\s+"[^"]*")?\)`,
+    String.raw`\[\d{1,3}\]`,
     String.raw`https?:\/\/[^\s<>"]+`,
     String.raw`\*\*[^*]+\*\*`,
     String.raw`\*[^*\s][^*]*\*`,
@@ -202,8 +207,8 @@ function bareAddress(token: string): string {
   }
 }
 
-/** `**bold**`, `*em*` or `_em_`, `` `code` `` and links inside a line. */
-export function inline(text: string, places = false): ReactNode[] {
+/** `**bold**`, `*em*` or `_em_`, `` `code` ``, links and the numbers of sources inside a line. */
+export function inline(text: string, places = false, sources: OutsideSource[] = []): ReactNode[] {
   const out: ReactNode[] = [];
   const words = (from: number, to?: number) => {
     const said = text.slice(from, to);
@@ -219,6 +224,27 @@ export function inline(text: string, places = false): ReactNode[] {
   for (const match of text.matchAll(TOKEN)) {
     let token = match[0];
     const key = `${match.index}`;
+    const number = /^\[(\d+)\]$/.exec(token)?.[1];
+    if (number) {
+      const source = sources[Number(number) - 1];
+      const href = source && safeAddress(source.url);
+      // A number that names no page stays the characters it is.
+      if (!href) continue;
+      words(last, match.index);
+      out.push(
+        <a
+          key={key}
+          href={href}
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label={`Web page ${number}: ${source.title ?? source.url}`}
+        >
+          {token}
+        </a>,
+      );
+      last = match.index + token.length;
+      continue;
+    }
     const worded = WORDED.exec(token);
     if (/^https?:/i.test(token)) token = bareAddress(token);
     const href = safeAddress(worded ? (worded[2] as string) : token);
@@ -231,9 +257,9 @@ export function inline(text: string, places = false): ReactNode[] {
     words(last, match.index);
     if (href) link(key, href, worded ? (worded[1] as string) : token);
     else if (token.startsWith("**"))
-      out.push(<strong key={key}>{inline(token.slice(2, -2), places)}</strong>);
+      out.push(<strong key={key}>{inline(token.slice(2, -2), places, sources)}</strong>);
     else if (token.startsWith("`")) out.push(<code key={key}>{token.slice(1, -1)}</code>);
-    else out.push(<em key={key}>{inline(token.slice(1, -1), places)}</em>);
+    else out.push(<em key={key}>{inline(token.slice(1, -1), places, sources)}</em>);
     last = match.index + token.length;
   }
   words(last);

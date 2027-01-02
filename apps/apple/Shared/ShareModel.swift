@@ -117,7 +117,7 @@ final class ShareModel {
         switch shared {
         case .page(let url, let html): saved = try await api.savePage(url, html: html)
         case .file(let file, let kind): saved = try await api.upload(file, as: kind)
-        case .otherFile: throw Failure.otherFile
+        case .otherFile: throw Failure.otherShared
         case .nothing:
             throw Failure(
                 words: String(localized: "There is nothing in this that Ink & Wit can save."), status: 0)

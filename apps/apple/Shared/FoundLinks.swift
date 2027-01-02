@@ -46,7 +46,11 @@ func itemType(ofLink link: String) -> ItemType {
         let host = parts.host?.lowercased().replacing(/^www\./, with: "")
     else { return .article }
     let path = parts.path
-    if let file = UploadKind(URL(filePath: path)) { return file == .pdf ? .pdf : .epub }
+    switch UploadKind(URL(filePath: path)) {
+    case .pdf: return .pdf
+    case .epub: return .epub
+    default: break
+    }
     if ["youtube.com", "m.youtube.com", "youtu.be"].contains(host), path.count > 1 { return .video }
     if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host), path.contains("/status") {
         return .tweet

@@ -5,6 +5,8 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AnnouncementSeen,
+  type AnnouncementState,
   AppFaults,
   AskDataRequest,
   CardAct,
@@ -29,6 +31,7 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  captureOrigin,
   type DataRequestList,
   type DownloadRefusal,
   type DraftList,
@@ -112,6 +115,7 @@ import { keepDeadLetters, sendOrKeep } from "./again";
 import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
+import { announcementFor, putAway } from "./announcements";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { servedVersion, versionsInUse } from "./app-versions";
 import { assistantConnections, disconnectAssistant } from "./assistant-connections";
@@ -573,7 +577,21 @@ api.post("/uploads", async (c) => {
   }
   const type = text ? "article" : contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library
-    .createItem(uploadUrl(name), { id, type, title: titleFromName(name, false) })
+    .createItem(uploadUrl(name), {
+      id,
+      type,
+      title: titleFromName(name, false),
+      // With the item, so the same file sent again is known before the queue came to this one.
+      extra: () =>
+        library.snapshotRow(id, {
+          key,
+          captureMethod: "client",
+          origin: captureOrigin({ url: uploadUrl(name), by: "client" }),
+          contentHash: hash,
+          contentType,
+          size: length,
+        }),
+    })
     .catch(async (error) => {
       await giveBack();
       throw error;
@@ -597,13 +615,13 @@ api.post("/uploads", async (c) => {
 });
 
 /**
- * The Library, newest save first: one shelf (`shelf`), every shelf with Read included (the All
+ * The Library, newest save first unless `order=oldest`: one shelf (`shelf`), every shelf with Read included (the All
  * view, without `shelf`), or Deleted (`view=deleted`).
  */
 api.get("/items", async (c) => {
   const query = ItemQuery.safeParse(c.req.query());
   if (!query.success) return c.json({ error: "invalid request", issues: query.error.issues }, 400);
-  const { limit = 100, before, shelf, type, collection, view } = query.data;
+  const { limit = 100, before, shelf, type, collection, order, view } = query.data;
   try {
     if (view === "deleted")
       return c.json(
@@ -613,6 +631,7 @@ api.get("/items", async (c) => {
       shelf,
       type,
       collection,
+      order,
     });
     return c.json(list);
   } catch (error) {
@@ -715,8 +734,8 @@ api.post("/deleted/empty", async (c) => {
 
 /** Whether the item is shared with the admin (Report a problem, decision 763). */
 api.get("/items/:id/report", async (c) => {
-  const report = await itemReport(c.env.DB, c.var.userId, c.req.param("id"));
-  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+  const state = await itemReport(c.env.DB, c.var.userId, c.req.param("id"));
+  return state === "missing" ? c.json({ error: "not found" }, 404) : c.json(state);
 });
 
 /**
@@ -727,13 +746,17 @@ api.post("/items/:id/report", async (c) => {
   const body = ReportProblem.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const report = await reportItem(c.env.DB, c.var.userId, c.req.param("id"), body.data.note);
-  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+  return report === "missing"
+    ? c.json({ error: "not found" }, 404)
+    : c.json({ report, answered: null });
 });
 
 /** Stops sharing the item with the admin. */
 api.delete("/items/:id/report", async (c) => {
   const ended = await endItemReport(c.env.DB, c.var.userId, c.req.param("id"));
-  return ended === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report: null });
+  return ended === "missing"
+    ? c.json({ error: "not found" }, 404)
+    : c.json({ report: null, answered: null });
 });
 
 api.get("/items/:id/content", async (c) => {
@@ -1982,6 +2005,22 @@ api.get("/membership/export/archive", async (c) => {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
+});
+
+// A message from the admin to every member (#760), until the member puts it away.
+api.get("/announcement", async (c) =>
+  c.json({
+    announcement: await announcementFor(c.env.DB, c.var.userId),
+  } satisfies AnnouncementState),
+);
+
+api.put("/announcement/seen", async (c) => {
+  const body = AnnouncementSeen.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  await putAway(c.env.DB, c.var.userId, body.data.id);
+  return c.json({
+    announcement: await announcementFor(c.env.DB, c.var.userId),
+  } satisfies AnnouncementState);
 });
 
 // What a member asks about their data (milestone 20, decision 966), answered in the portal.

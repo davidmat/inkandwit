@@ -3,7 +3,13 @@
  * failed says so where it is looked for (#918, #919), one press is one request (#920), any card can
  * be discussed (#921), an answer's end is announced (#922) and the field keeps its words (#923).
  */
-import { type Card, CHAT_MOST, type ChatMessage, UNDO_REFUSED } from "@library/schema";
+import {
+  type Activity,
+  type Card,
+  CHAT_MOST,
+  type ChatMessage,
+  UNDO_REFUSED,
+} from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Account } from "./account";
@@ -174,7 +180,11 @@ describe("what failed in Chat (#918, #919)", () => {
       <ChatPage
         api={withChat([
           message({ author: "assistant", authorName: "Claude" }),
-          answer({ status: "failed", body: "The Librarian could not answer: no model." }),
+          answer({
+            status: "failed",
+            body: "The Librarian could not answer: no model.",
+            failure: "The Librarian could not answer: no model.",
+          }),
           answer({ id: "m5", replyTo: "gone", status: "failed" }),
         ])}
       />,
@@ -240,6 +250,113 @@ describe("a card's buttons (#920)", () => {
     expect((screen.getByRole("button", { name: "Keep" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
+  });
+});
+
+describe("what an answer says about itself (#919, #925)", () => {
+  const change = (over: Partial<Activity> = {}): Activity => ({
+    id: "ac1",
+    role: "librarian",
+    action: "archive_item",
+    targetType: "item",
+    targetId: "i1",
+    summary: "Archived “Old news”",
+    reason: "“Archive it”",
+    origin: { via: "chat", messageId: "m1" },
+    undoneAt: null,
+    createdAt: AT,
+    there: true,
+    ...over,
+  });
+  const show = (answers: ChatMessage[], over: Partial<Api> = {}) =>
+    render(
+      <>
+        <ChatPage api={withChat([message(), ...answers], over)} />
+        <Notices />
+      </>,
+    );
+
+  it("says why an answer stopped, once, beside what was written of it", async () => {
+    const why = "The Librarian took 12 rounds without an answer.";
+    show([
+      answer({ status: "failed", body: "Add jitter and", failure: why }),
+      answer({ id: "m3", status: "failed", body: why, failure: why }),
+    ]);
+    expect(
+      await screen.findByText(`The Librarian stopped before the end of this answer. ${why}`),
+    ).toBeTruthy();
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
+  it("says the reason alone for an answer that failed before reasons had a field", async () => {
+    const why = "The Librarian could not answer: no model.";
+    show([answer({ status: "failed", body: why, failure: null })]);
+    expect(await screen.findAllByText(why)).toHaveLength(1);
+    expect(screen.queryByText(/stopped before the end/)).toBeNull();
+  });
+
+  it("asks for the rest of the newest answer that stopped at its length", async () => {
+    const sendChat = vi.fn(async () => ({
+      message: message({ id: "m8", body: "Go on" }),
+      answer: answer({ id: "m9", replyTo: "m8", body: "And so on." }),
+    }));
+    show([answer({ body: "One", cut: true }), answer({ id: "m3", body: "Two", cut: true })], {
+      sendChat,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for the rest" }));
+    expect(await screen.findByText("And so on.")).toBeTruthy();
+    expect(sendChat).toHaveBeenCalledWith(
+      "Go on with your answer from where it stopped.",
+      undefined,
+    );
+    // No older answer can go on.
+    expect(screen.queryByRole("button", { name: "Ask for the rest" })).toBeNull();
+    expect(screen.getAllByText(/This answer reached its length limit/)).toHaveLength(2);
+  });
+
+  it("leads each number of the outside part to its page, and lists the pages", async () => {
+    show([
+      answer({
+        body: "Here.",
+        outside: "So it is called [1], not that [2], nor [3].",
+        outsideSources: [
+          { title: "Event Sourcing", url: "https://example.com/es" },
+          { title: "A trap", url: "javascript:alert(1)" },
+        ],
+      }),
+    ]);
+    const number = await screen.findByRole("link", { name: "Web page 1: Event Sourcing" });
+    expect(number.getAttribute("href")).toBe("https://example.com/es");
+    const outside = within(screen.getByRole("complementary"));
+    expect(outside.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "[1]",
+      "Event Sourcing",
+    ]);
+    expect(outside.getByText("· example.com")).toBeTruthy();
+    expect(outside.getByText(/not that \[2\], nor \[3\]/)).toBeTruthy();
+  });
+
+  it("lists what the Librarian changed, each with Undo, and five until asked for more", async () => {
+    const changes = [1, 2, 3, 4, 5, 6].map((n) =>
+      change({ id: `ac${n}`, summary: `Archived “News ${n}”` }),
+    );
+    const undo = vi.fn(async (id: string) => {
+      if (id === "ac2") throw new ApiError(409, UNDO_REFUSED.gone);
+      return change({ id, summary: "Archived “News 1”", undoneAt: AT });
+    });
+    show([answer({ body: "Done.", changes })], { undo });
+    const list = within(await screen.findByRole("list", { name: "What the Librarian changed" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(5);
+    expect(list.getByRole("link", { name: "Archived “News 1”" }).getAttribute("href")).toBe(
+      "/items/i1",
+    );
+    fireEvent.click(list.getByRole("button", { name: "Undo: Archived “News 1”" }));
+    expect(await list.findByText("Undone")).toBeTruthy();
+    fireEvent.click(list.getByRole("button", { name: "Undo: Archived “News 2”" }));
+    expect(await list.findByText("Cannot be undone")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 6 changes" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(6);
+    expect(list.getByText("Undone")).toBeTruthy();
   });
 });
 

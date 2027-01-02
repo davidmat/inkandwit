@@ -22,7 +22,7 @@ import { type MembershipApi, membershipApi } from "./api/membership";
 import { readable } from "./api/readable";
 import { type ReaderApi, readerApi } from "./api/reader";
 import { type SessionApi, sessionApi } from "./api/session";
-import { shelfAt, shelfPage } from "./first-reads";
+import { openingPage, shelfAt } from "./first-reads";
 import type { OutboxControl } from "./outbox-api";
 
 export { OFFLINE_CHANGE } from "./api/core";
@@ -81,7 +81,7 @@ export function createApi(
       const shelf = shelfAt(path, search);
       if (shelf) {
         calls.push(
-          core.client.GET("/items", { params: { query: shelfPage(shelf) }, ...ahead }),
+          core.client.GET("/items", { params: { query: openingPage(shelf) }, ...ahead }),
           core.client.GET("/shelves", ahead),
         );
         if (shelf === "reading") calls.push(core.client.GET("/up-next", ahead));

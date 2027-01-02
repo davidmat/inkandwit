@@ -382,13 +382,49 @@ export const ItemReport = z.object({
 });
 export type ItemReport = z.infer<typeof ItemReport>;
 
-/** Answer of the report routes: the item's share while it is open, or null. */
-export const ItemReportState = z.object({ report: ItemReport.nullable() });
+/** What an admin can answer to a page that was shared, each with the words its member reads (#758). */
+export const REPORT_ANSWERS = ["looked", "fixed", "site", "working"] as const;
+export const ReportAnswer = z.enum(REPORT_ANSWERS);
+export type ReportAnswer = z.infer<typeof ReportAnswer>;
+export const REPORT_ANSWER_WORDS: Record<ReportAnswer, string> = {
+  looked: "The admin looked at this page.",
+  fixed: "The admin fixed the problem. Save the page again to read it anew.",
+  site: "The problem is the site’s own, and the app cannot do anything about it.",
+  working: "The admin found the problem and is working on it.",
+};
+/** How many days a member can read an answer where they reported the page. */
+export const REPORT_ANSWER_DAYS = 30;
+/** The most an admin writes with an answer. */
+export const REPORT_ANSWER_MAX = 500;
+
+/** The admin's answer to the item's last share, which the answer ended. */
+export const ItemReportAnswer = z.object({
+  answer: ReportAnswer,
+  /** The admin's own words with it; null when there are none. */
+  words: z.string().nullable(),
+  answeredAt: z.number(),
+});
+export type ItemReportAnswer = z.infer<typeof ItemReportAnswer>;
+
+/**
+ * Answer of the report routes: the item's share while it is open, or null; and then the admin's
+ * answer to the last one, for as long as it is kept.
+ */
+export const ItemReportState = z.object({
+  report: ItemReport.nullable(),
+  answered: ItemReportAnswer.nullable().default(null),
+});
 export type ItemReportState = z.infer<typeof ItemReportState>;
+
+/** Which way round a list of items is: by when each was saved. */
+export const ItemOrder = z.enum(["newest", "oldest"]);
+export type ItemOrder = z.infer<typeof ItemOrder>;
 
 /**
  * Query of `GET /items`: a shelf, Deleted, or every shelf (All) without either; `type` narrows
- * any of them to one kind of item, `collection` to the items in one Collection.
+ * any of them to one kind of item, `collection` to the items in one Collection. `order` is newest
+ * save first unless it says otherwise, and a cursor goes on in the order it was given in. Deleted
+ * has an order of its own, newest deletion first.
  */
 export const ItemQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
@@ -396,6 +432,7 @@ export const ItemQuery = z.object({
   shelf: Shelf.optional(),
   type: ItemType.optional(),
   collection: z.string().optional(),
+  order: ItemOrder.optional(),
   view: z.literal("deleted").optional(),
 });
 export type ItemQuery = z.infer<typeof ItemQuery>;
@@ -925,3 +962,22 @@ export type ConnectedAssistant = z.infer<typeof ConnectedAssistant>;
 /** Body of `GET /membership/assistants`: the connected assistants, newest first. */
 export const AssistantConnections = z.object({ connections: z.array(ConnectedAssistant) });
 export type AssistantConnections = z.infer<typeof AssistantConnections>;
+
+/** How long a message from the admin to every member is shown to one who did not put it away. */
+export const ANNOUNCEMENT_DAYS = 90;
+export const ANNOUNCEMENT_TITLE_MAX = 80;
+export const ANNOUNCEMENT_WORDS_MAX = 1000;
+/** A message from the admin to every member, shown in the app (#760). Plain text. */
+export const Announcement = z.object({
+  id: z.string(),
+  title: z.string(),
+  words: z.string(),
+  createdAt: z.number(),
+});
+export type Announcement = z.infer<typeof Announcement>;
+/** The message the member has not put away yet, the oldest first; null when there is none. */
+export const AnnouncementState = z.object({ announcement: Announcement.nullable() });
+export type AnnouncementState = z.infer<typeof AnnouncementState>;
+/** Body of `PUT /announcement/seen`: the message that is put away. */
+export const AnnouncementSeen = z.object({ id: z.string().min(1).max(100) });
+export type AnnouncementSeen = z.infer<typeof AnnouncementSeen>;

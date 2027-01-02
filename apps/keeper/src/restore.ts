@@ -10,7 +10,6 @@
  * - `register`: nothing is put back. After the database went back to an earlier moment by
  *   Cloudflare's own means, it makes the register say again which libraries live in stores.
  */
-import { LEAVING } from "@library/schema/table-places";
 import {
   backUpRows,
   type Chunk,
@@ -581,7 +580,6 @@ async function database(
   for (const table of target.tables) {
     // Which migrations ran is the new database's own to say.
     if (table.name in LEFT_OUT || table.name === "d1_migrations") continue;
-    if (LEAVING.includes(table.name)) continue;
     const library = moved.size > 0 && inStore(table.name);
     // What a member closed since that day stays closed: the newest backup knows it, and the
     // change log does not.
@@ -1018,7 +1016,6 @@ async function member(
     (t) =>
       isMembers(t) &&
       !(t.name in LEFT_OUT) &&
-      !LEAVING.includes(t.name) &&
       !(t.name in NOT_FOR_A_MEMBER) &&
       !(wasThere.here && t.name in AS_THEY_ARE),
   );

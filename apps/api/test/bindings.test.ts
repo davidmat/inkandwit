@@ -95,6 +95,10 @@ describe("bindings", () => {
       "0096_x_reading.sql",
       "0097_unused_tables_empty.sql",
       "0098_search_entries_again.sql",
+      "0099_invites_listed.sql",
+      "0100_report_answers.sql",
+      "0101_announcements.sql",
+      "0102_unused_tables_drop.sql",
     ]);
   });
 

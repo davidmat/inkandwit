@@ -182,6 +182,8 @@ final class PadTests: XCTestCase {
         XCTAssert(
             app.cells.element(boundBy: 1).wait(for: \.isSelected, toEqual: true, timeout: 15),
             "j did not go to the next text")
+        // A key pressed while a text is still coming in can be lost in a test (#1191).
+        sleep(2)
         app.typeKey(.upArrow, modifierFlags: [.command, .option])
         XCTAssert(app.cells.element(boundBy: 0).wait(for: \.isSelected, toEqual: true, timeout: 15))
         // The text it went back to is still coming in.
@@ -196,6 +198,8 @@ final class PadTests: XCTestCase {
         XCTAssertEqual(app.cells.count, count - 1)
         app.typeKey("z", modifierFlags: [])
         XCTAssert(undo.waitForNonExistence(timeout: 15), "z undoes nothing")
+        // The notice goes first, and the row comes back after it.
+        XCTAssert(app.cells.element(boundBy: count - 1).waitForExistence(timeout: 15))
         XCTAssertEqual(app.cells.count, count)
     }
 

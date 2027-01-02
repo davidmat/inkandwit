@@ -23,7 +23,7 @@ struct WelcomeView: View {
                 String(localized: "In Safari or any other app, press Share and choose Ink & Wit."))
             way(
                 "plus", String(localized: "Add it here"),
-                String(localized: "Paste a link, or choose a PDF or an EPUB."))
+                String(localized: "Paste a link, or choose a PDF, an EPUB or a text."))
             way(
                 "newspaper", String(localized: "Follow a feed"),
                 String(localized: "Subscribe in Feeds, and keep what you like of each new piece."))

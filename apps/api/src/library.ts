@@ -10,6 +10,7 @@ import {
   type ExtractorInfo,
   type Item,
   type ItemContent,
+  type ItemOrder,
   type ItemStatus,
   type ItemType,
   type ItemUpdate,
@@ -203,7 +204,7 @@ export class Library {
   ) {}
 
   /**
-   * Newest save first, on one shelf or on all of them (the All view, Read included). `before` is
+   * Newest save first, or oldest (`order`), on one shelf or on all of them (the All view, Read included). `before` is
    * the `next` cursor of the previous page.
    */
   async listItems(
@@ -219,10 +220,14 @@ export class Library {
       since?: number | undefined;
       /** Leaves out items marked "do not process" (decision 734). */
       skipWithheld?: boolean | undefined;
+      /** Oldest is newest turned round, ties too, so both are read along the same index. */
+      order?: ItemOrder | undefined;
     } = {},
   ): Promise<{ items: Item[]; next: string | null }> {
-    const { shelf, type, collection, tag, topic, since, skipWithheld } = filter;
-    const [beforeAt, beforeId] = parseCursor(before);
+    const { shelf, type, collection, tag, topic, since, skipWithheld, order } = filter;
+    const oldest = order === "oldest";
+    // Without a cursor the list starts at its own end of time.
+    const [beforeAt, beforeId] = before || !oldest ? parseCursor(before) : [-1, ""];
     const { results } = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NULL
@@ -231,7 +236,11 @@ export class Library {
          ${tag ? "AND id IN (SELECT item_id FROM item_tags WHERE user_id = ? AND tag_id = ? AND deleted_at IS NULL)" : ""}
          ${topic ? "AND id IN (SELECT item_id FROM item_topics WHERE user_id = ? AND topic_id = ? AND deleted_at IS NULL)" : ""}
          ${since === undefined ? "" : "AND created_at >= ?"} ${skipWithheld ? "AND do_not_process = 0" : ""}
-         AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
+         ${
+           oldest
+             ? "AND (created_at > ? OR (created_at = ? AND id < ?)) ORDER BY created_at, id DESC"
+             : "AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id"
+         } LIMIT ?`,
       )
       .bind(
         this.userId,
@@ -678,23 +687,14 @@ export class Library {
     return !row || row.private ? "private" : row.origin;
   }
 
-  /** Records the stored snapshot, moves the item on to extraction and queues that job. */
-  async recordSnapshot(
+  /** The row of a file or page that is stored, and its line in the change log. */
+  snapshotRow(
     itemId: string,
-    {
-      type,
-      movedTo,
-      ...snapshot
-    }: Omit<SnapshotRecord, "id"> & {
-      /** Set when what came is not what the address said: an article is open until the content settles it. */
-      type?: ItemType;
-      /** The address the item is kept under from now on (decision 1871). */
-      movedTo?: string | null;
-    },
-  ): Promise<void> {
-    const at = now();
+    snapshot: Omit<SnapshotRecord, "id">,
+    at = now(),
+  ): D1PreparedStatement[] {
     const id = newId();
-    await this.db.batch([
+    return [
       this.db
         .prepare(
           "INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, origin, content_hash, content_type, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -721,6 +721,29 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
+    ];
+  }
+
+  /** Records the stored snapshot, moves the item on to extraction and queues that job. */
+  async recordSnapshot(
+    itemId: string,
+    {
+      type,
+      movedTo,
+      recorded,
+      ...snapshot
+    }: Omit<SnapshotRecord, "id"> & {
+      /** Set when what came is not what the address said: an article is open until the content settles it. */
+      type?: ItemType;
+      /** The address the item is kept under from now on (decision 1871). */
+      movedTo?: string | null;
+      /** The row is there already: an upload's is written with its item (`snapshotRow`). */
+      recorded?: boolean;
+    },
+  ): Promise<void> {
+    const at = now();
+    await this.db.batch([
+      ...(recorded ? [] : this.snapshotRow(itemId, snapshot, at)),
       ...this.itemUpdate(
         itemId,
         {

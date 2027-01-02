@@ -143,7 +143,7 @@ Notifications are offered in the account sheet only while the API can send them.
 
 - **From Safari** it saves the page as Safari shows it, so a page behind a sign-in is saved as the member sees it. `share/page.ts` runs in the page and hands it over; it uses what the Chrome extension uses (`@library/extractor/serialise`). A very large page is saved by its address.
 - **From another app** it saves the link, and every link when several are shared or a text is nothing but links (20 at most). Of a text that says something it saves the first link alone. It says how many were saved.
-- **PDFs and EPUBs** are uploaded, up to 95 MB each, a PDF up to 80 MB (the API refuses a larger one in a sentence). Another file is refused in a sentence. Add in the app takes the same two from Files.
+- **PDFs and EPUBs** are uploaded, up to 95 MB each, a PDF up to 80 MB (the API refuses a larger one in a sentence). Another file is refused in a sentence. Add in the app takes the same two from Files, and Markdown and plain text files up to 10 MB; the share sheet does not take those, because the system hands it a text as words (decision 1888).
 - **Without a connection** a link waits on the phone, with its page (by its address alone once 100 MB wait), and is saved when the app next opens or is next brought in step by itself (`Shared/Waiting.swift`). It is saved only for the member who shared it, and signing out deletes it, which the app asks about first. When a sign-in ends by itself, the link waits for the same member to sign in again and goes when another does. A file waits as a copy in the same place, up to 400 MB of files in all (decision 1444); one there is no room for is said not to be saved.
 - **Signed out**, it says so and keeps nothing.
 

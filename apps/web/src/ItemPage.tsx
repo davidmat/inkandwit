@@ -1,4 +1,4 @@
-import { spoken } from "@library/i18n";
+import { heard, spoken } from "@library/i18n";
 import {
   contentText,
   isLong,
@@ -22,6 +22,7 @@ import {
   withPlace,
 } from "@library/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
 import { Contents } from "./Contents";
@@ -39,7 +40,7 @@ import { type Passage, standsAt, useLinkedPassage, videoInText } from "./linked-
 import { type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { useNeighbours } from "./neighbours";
 import { notify } from "./notify";
-import { pdfRenderer } from "./PdfView";
+import { type PdfOpener, pagesOf, pdfRenderer } from "./PdfView";
 import { stepBack } from "./place";
 import { ReaderMenu } from "./ReaderMenu";
 import {
@@ -51,7 +52,7 @@ import {
 } from "./ReaderPanels";
 import { detailsAsSheet } from "./Reading";
 import { ReadingPosition } from "./ReadingPosition";
-import { ReportDialog, SharedLine, useItemReport } from "./ReportProblem";
+import { AnsweredLine, ReportDialog, SharedLine, useItemReport } from "./ReportProblem";
 import { useReaderKeys } from "./reader-keys";
 import { leftAt, POSITION_SAVE_MS, usePlayedPlace, useReadingPlace } from "./reading-place";
 import { useSelectionToHighlight } from "./selection";
@@ -90,7 +91,7 @@ export function ItemPage({
 }: {
   api: Api;
   itemId: string;
-  renderPdf?: (data: ArrayBuffer) => Promise<PageRenderer>;
+  renderPdf?: PdfOpener;
   /** Opens a video or audio item's player at this second (`?t=`, a video moment's link). */
   startAt?: number | null;
   /** The highlight or the note the link names (`#highlight-<id>`, `#note-<id>`). */
@@ -126,8 +127,9 @@ export function ItemPage({
   // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
   // and a PDF's bar 50 past it on any phone.
   const phone = useMedia("(max-width: 800px)");
-  // In other languages their words are longer, and the same happens on every phone.
-  const tight = useMedia(spoken() === "en" ? "(max-width: 389px)" : "(max-width: 520px)");
+  // Other languages have longer words, and there it happens on every phone. An `em` here is the
+  // browser's own (389 px at the usual text size), so larger text folds the bar too (decision 1653).
+  const tight = useMedia(spoken() === "en" ? "(max-width: 24.3125em)" : "(max-width: 32.5em)");
   const { detailsOpen, setDetailsOpen, showDetails, detailsButton, railRef } = useDetails();
   const articleRef = useRef<HTMLDivElement>(null);
   const loaded = item !== null;
@@ -182,13 +184,7 @@ export function ItemPage({
     (e: unknown) => notify({ name: "reader-failed", text: (e as Error).message, stays: true }),
     [],
   );
-  const {
-    report,
-    reporting,
-    setReporting,
-    onShared,
-    stop: stopSharing,
-  } = useItemReport(api, itemId, fail);
+  const sharing = useItemReport(api, itemId, fail);
   /** Bumped by Try again when the item could not be loaded at all. */
   const [attempt, setAttempt] = useState(0);
 
@@ -311,9 +307,8 @@ export function ItemPage({
     let cancelled = false;
     let renderer: PageRenderer | null = null;
     if (isPdf) {
-      Promise.all([api.layout(itemId), api.file(itemId)])
-        .then(async ([layout, data]) => {
-          const render = await renderPdf(data);
+      pagesOf(api, itemId, renderPdf)
+        .then(([layout, render]) => {
           if (cancelled) {
             render.destroy?.();
             return;
@@ -378,6 +373,7 @@ export function ItemPage({
     passage,
     ready: viewReady,
     viewRef,
+    text: () => contentText(drawn?.blocks ?? []),
     highlights,
     notes,
     openAt,
@@ -789,10 +785,10 @@ export function ItemPage({
             region={
               canCapture && phone ? { on: capturingRegion, toggle: toggleRegionCapture } : null
             }
-            shared={report !== null}
+            shared={sharing.report !== null}
             onMove={(to) => void moveTo(to)}
-            onReport={() => setReporting(true)}
-            onStopSharing={() => void stopSharing()}
+            onReport={() => sharing.setReporting(true)}
+            onStopSharing={() => void sharing.stop()}
             onDelete={() => void removeItem()}
             onFail={fail}
           />
@@ -806,13 +802,13 @@ export function ItemPage({
         </span>
       ) : null}
       {deleted ? (
-        <p className="undo-notice" role="status">
+        <Status className="undo-notice">
           <span>Deleted “{item.title ?? item.url}”.</span>
           <button type="button" onClick={() => void undoDelete()}>
             Undo
           </button>
           <a href="/deleted">Deleted items</a>
-        </p>
+        </Status>
       ) : (
         <div className={item.status === "ready" ? "reader-layout" : undefined}>
           <div className="reader-main">
@@ -843,7 +839,10 @@ export function ItemPage({
                   <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                 )}
               </p>
-              {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}
+              {sharing.report ? (
+                <SharedLine report={sharing.report} onStop={() => void sharing.stop()} />
+              ) : null}
+              {sharing.answered ? <AnsweredLine answered={sharing.answered} /> : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
               <MediaPanel
@@ -861,9 +860,9 @@ export function ItemPage({
                 item={item}
                 retrying={retrying}
                 keptAs={keptAs?.for === itemId ? keptAs.id : null}
-                shared={report !== null}
+                shared={sharing.report !== null}
                 onRetry={() => void retry()}
-                onReport={() => setReporting(true)}
+                onReport={() => sharing.setReporting(true)}
                 onDelete={() => void removeItem()}
               />
             ) : error ? (
@@ -879,12 +878,11 @@ export function ItemPage({
                 }}
               />
             ) : item.status !== "ready" ? (
-              <p className="muted" role="status">
-                Still processing…
-              </p>
+              <Status className="muted">Still processing…</Status>
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
+            {drawn?.missing ? <p className="meta text-missing">{heard(drawn.missing)}</p> : null}
             <div ref={articleRef} lang={language} data-testid="reader" />
             <RecordingMoves
               recordings={recordings}
@@ -970,11 +968,11 @@ export function ItemPage({
       )}
 
       {capturingRegion && (
-        <p role="status" className="floating region-help">
+        <Status className="floating region-help">
           {phone
             ? "Drag a rectangle on a page, or press two of its corners."
             : "Drag a rectangle on a page, or press two of its corners. With the keyboard, the arrows move a frame, Shift and the arrows size it, and Enter captures it. Esc cancels."}
-        </p>
+        </Status>
       )}
 
       {activeHighlight && (
@@ -992,12 +990,12 @@ export function ItemPage({
           onClose={() => setActive(null)}
         />
       )}
-      {reporting ? (
+      {sharing.reporting ? (
         <ReportDialog
           api={api}
           itemId={itemId}
-          onShared={onShared}
-          onClose={() => setReporting(false)}
+          onShared={sharing.onShared}
+          onClose={() => sharing.setReporting(false)}
         />
       ) : null}
     </article>

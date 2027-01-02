@@ -75,9 +75,14 @@ function read(html: string): Piece[] {
 const html = (piece: Piece): string =>
   isElement(piece) ? piece.open + piece.inside.map(html).join("") + piece.close : piece;
 
-/** An element whose words are not ours to change: a key, an address, a word in another language. */
+/**
+ * An element whose words are not ours to change: a key, an address, a word in another language,
+ * and what the page itself says no language changes (`translate="no"`: a name, a fact of a deploy).
+ */
 const isKept = ({ tag, open }: Element): boolean =>
-  tag === "code" || tag === "kbd" || (INLINE.has(tag) && /\s(?:href="mailto:|lang=)/.test(open));
+  tag === "code" ||
+  tag === "kbd" ||
+  (INLINE.has(tag) && /\s(?:href="mailto:|lang=|translate="no")/.test(open));
 
 const isInline = (piece: Piece): boolean =>
   isElement(piece)

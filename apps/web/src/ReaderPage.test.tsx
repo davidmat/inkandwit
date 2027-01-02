@@ -10,7 +10,8 @@ import type { Api } from "./api";
 import { CHANGED } from "./events";
 import { withSource } from "./ItemMarks";
 import { ItemPage } from "./ItemPage";
-import { type Passage, passageIn } from "./linked-passage";
+import { type Passage, passageIn, wordsHash } from "./linked-passage";
+import { keepOrder } from "./list-order";
 import { Notices } from "./Notices";
 import { listAt, neighboursOf } from "./neighbours";
 import { clearNotices } from "./notify";
@@ -249,6 +250,29 @@ describe("a link to a passage (#887)", () => {
     );
   });
 
+  it("opens at words nobody marked, and points them out (#1025)", async () => {
+    expect(passageIn(wordsHash("50% of it, or more"))).toEqual({
+      type: "words",
+      id: "50% of it, or more",
+    });
+    // The router may have read the address already.
+    expect(passageIn("words-50% of it")).toEqual({ type: "words", id: "50% of it" });
+    const page = await open(api({}, { ...ITEM, readingOffset: 60 }), {
+      passage: { type: "words", id: "language has" },
+    });
+    await waitFor(() => expect(scrolled).toContain("language has"));
+    expect(page.container.querySelector("mark.linked-words")?.textContent).toBe("language has");
+    expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull();
+  });
+
+  it("says when the words are in the text no more, and opens where it was left", async () => {
+    await open(api({}, { ...ITEM, readingOffset: 50 }), {
+      passage: { type: "words", id: "words of an older text" },
+    });
+    await screen.findByText("That passage is no longer in the text.");
+    expect(scrolled).toEqual(["Every language has a way."]);
+  });
+
   it("says when it is gone, and opens where the text was left", async () => {
     await open(api({}, { ...ITEM, readingOffset: 50 }), {
       passage: { type: "highlight", id: "gone" },
@@ -279,6 +303,18 @@ describe("the next text (#888)", () => {
     expect(await near(row("gone", 5))).toEqual(["b", "c"]);
     expect(await near(row("a", 9))).toEqual([null, "b"]);
     expect(await near(row("c", 3))).toEqual(["b", null]);
+  });
+
+  it("follows a list that is read oldest first (#877)", async () => {
+    keepOrder("reading", "oldest");
+    const query = listAt("/");
+    expect(query).toEqual({ shelf: "reading", order: "oldest" });
+    expect(listAt("/?shelf=done")).toEqual({ shelf: "done" });
+    keepOrder("reading", "newest");
+    const list = [row("c", 3), row("b", 7), row("a", 9)];
+    const library = api({ listItems: vi.fn(async () => ({ items: list, next: null })) });
+    const found = await neighboursOf(library, row("b", 7), query ?? {});
+    expect([found.previous?.id, found.next?.id]).toEqual(["c", "a"]);
   });
 
   it("is asked for past the first page, where this one is further down", async () => {

@@ -77,6 +77,9 @@ struct Failure: LocalizedError, Equatable {
     static let unreachable = Failure(
         words: String(localized: "Ink & Wit could not be reached. Check your connection."))
     static let otherFile = Failure(
+        words: String(localized: "Only PDF, EPUB, Markdown and text files can be saved."), status: 415)
+    /// The share sheet takes no texts: the system hands them over as words, in which it looks for links.
+    static let otherShared = Failure(
         words: String(localized: "Only PDF and EPUB files can be saved."), status: 415)
     /// This version of the app is older than the oldest one the API still serves (decision 1391).
     static let tooOld = Failure(
@@ -137,16 +140,15 @@ final class API {
     }
 
     /// The largest file the API takes (`MAX_UPLOAD_BYTES` in packages/schema).
-    static let maxUpload = 95 * 1024 * 1024
+    nonisolated static let maxUpload = 95 * 1024 * 1024
 
     func upload(_ file: URL, as kind: UploadKind) async throws -> SaveResponse {
         let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0 else {
             throw Failure(words: String(localized: "This file could not be read."), status: 0)
         }
-        guard size <= Self.maxUpload else {
-            throw Failure(
-                words: String(localized: "This file is too large. A file can be up to 95 MB."), status: 413)
+        guard size <= kind.most else {
+            throw Failure(words: kind.tooLarge, status: 413)
         }
         let data = try await data(
             "POST", ["uploads"], query: ["name": String(file.lastPathComponent.prefix(300))],
@@ -485,19 +487,57 @@ nonisolated struct NewComment: Encodable, Sendable {
     var passage: Passage?
 }
 
-/// The kinds of file a library takes, by media type (`UPLOAD_TYPES` in packages/schema).
+/// The kinds of file a library takes, by media type (`UPLOAD_TYPES` and `UPLOAD_TEXT_TYPES` in
+/// packages/schema).
 nonisolated enum UploadKind: String, CaseIterable, Sendable {
     case pdf = "application/pdf"
     case epub = "application/epub+zip"
+    case markdown = "text/markdown"
+    case text = "text/plain"
 
-    var type: UTType { self == .pdf ? .pdf : .epub }
+    /// What the share sheet takes as a file. A text another app shares comes as words.
+    static let documents: [UploadKind] = [.pdf, .epub]
+
+    var type: UTType {
+        switch self {
+        case .pdf: .pdf
+        case .epub: .epub
+        case .markdown: UTType(filenameExtension: "md") ?? .plainText
+        case .text: .plainText
+        }
+    }
+
+    var endings: [String] {
+        switch self {
+        case .pdf: ["pdf"]
+        case .epub: ["epub"]
+        case .markdown: ["md", "markdown"]
+        case .text: ["txt"]
+        }
+    }
+
+    /// The largest file of its kind that the API takes, in bytes.
+    var most: Int {
+        switch self {
+        case .pdf: 80 * 1024 * 1024
+        case .epub: API.maxUpload
+        case .markdown, .text: 10 * 1024 * 1024
+        }
+    }
+
+    var tooLarge: String {
+        let megabytes = most / 1024 / 1024
+        return switch self {
+        case .pdf: String(localized: "This file is too large. A PDF can be up to \(megabytes) MB.")
+        case .epub: String(localized: "This file is too large. An EPUB can be up to \(megabytes) MB.")
+        case .markdown, .text:
+            String(localized: "This file is too large. A text can be up to \(megabytes) MB.")
+        }
+    }
 
     init?(_ file: URL) {
-        guard
-            let kind = Self.allCases.first(where: {
-                $0.type.preferredFilenameExtension == file.pathExtension.lowercased()
-            })
-        else { return nil }
+        let ending = file.pathExtension.lowercased()
+        guard let kind = Self.allCases.first(where: { $0.endings.contains(ending) }) else { return nil }
         self = kind
     }
 }

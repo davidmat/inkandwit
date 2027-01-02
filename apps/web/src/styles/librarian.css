@@ -246,6 +246,7 @@
   align-content: start;
   display: grid;
   gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0 0 20px;
   padding: 0;
@@ -376,7 +377,8 @@
 }
 
 /* An answer that did not come, or stopped on the way: what happened, and the question once more. */
-.chat-failed {
+.chat-failed,
+.chat-cut {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -387,6 +389,27 @@
 .chat-failed p {
   color: var(--danger);
   margin: 0;
+}
+
+/* One that stopped at its length is no failure: it says so quietly. */
+.chat-cut p {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  margin: 0;
+}
+
+/* What the Librarian changed while it answered: the rows of Activity, under a rule of their own. */
+.chat-changes {
+  border-top: 1px solid var(--hairline);
+  margin-top: 10px;
+}
+
+.chat-changes .activity-rows {
+  margin-top: 0;
+}
+
+.chat-changes .activity-rows > li:last-child {
+  border-bottom: 0;
 }
 
 .chat-count {

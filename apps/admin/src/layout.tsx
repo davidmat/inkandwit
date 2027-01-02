@@ -15,6 +15,7 @@ export type Section =
   | "members"
   | "invites"
   | "requests"
+  | "messages"
   | "reports"
   | "data-requests"
   | "fair-use"

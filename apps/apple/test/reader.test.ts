@@ -291,6 +291,17 @@ const draw = (over: Partial<Drawn>) =>
   );
 const about = { type: "article" as const, url: "https://example.com/a", places: [] };
 
+it("says what a text lacks of its file, in the API's words (decision 1884)", async () => {
+  const missing = "One chapter of this book could not be read and was left out.";
+  const content = JSON.stringify({ blocks: drawn.blocks, missing });
+  await page.evaluate(
+    ([content, head]) =>
+      (window as unknown as Bridge).inkAndWit.open(content as string, head as string, "null"),
+    [content, JSON.stringify({ title: "A book", byline: "", highlights: [], offset: null })],
+  );
+  expect(await page.locator("#head .note").allTextContents()).toEqual([missing]);
+});
+
 it("draws a PDF's pages with its words over them, and captures a region of one", async () => {
   const demo = JSON.parse((await file("Demo/demo.json")).toString());
   const { blocks } = demo.answers["/items/p1/content"];

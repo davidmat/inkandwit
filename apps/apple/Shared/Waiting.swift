@@ -11,7 +11,7 @@ struct Waiting {
         var member: String
         /// The shelf the member picked for it.
         var shelf: String?
-        /// A PDF or an EPUB, by its name in the folder that stands beside this.
+        /// A PDF, an EPUB or a text, by its name in the folder that stands beside this.
         var file: String?
     }
 

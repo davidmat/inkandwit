@@ -28,6 +28,7 @@ export const libraryScreens: Screen[] = [
     states: ["ready", "empty", "nothing-to-read", "loading", "error", "offline"],
   },
   { name: "library-reference", path: "/reference", states: ["ready"] },
+  { name: "library-read", path: "/?shelf=done", states: ["ready"] },
   { name: "library-stacks", path: "/?shelf=stacks", states: ["ready"] },
   { name: "library-all", path: "/?shelf=all", states: ["ready"] },
   {
@@ -69,11 +70,32 @@ export const libraryScreens: Screen[] = [
     },
   },
   {
+    // What can be done with the list as a whole (#877).
+    name: "library-list-options",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "List options" }).click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    name: "library-oldest",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "List options" }).click();
+      await page.getByRole("button", { name: "Oldest first" }).click();
+      await page.locator(".list-order").waitFor();
+    },
+  },
+  {
     // Several rows selected, for one move of them all (#872).
     name: "library-selecting",
     path: "/",
     states: ["ready"],
     act: async (page) => {
+      await page.getByRole("button", { name: "List options" }).click();
       await page.getByRole("button", { name: "Select", exact: true }).click();
       const boxes = page.getByRole("checkbox");
       await boxes.nth(0).click();
@@ -122,6 +144,7 @@ export const libraryScreens: Screen[] = [
 export const libraryTitles: Title[] = [
   ["/", "Reading · Ink & Wit"],
   ["/reference", "Reference · Ink & Wit"],
+  ["/?shelf=done", "Read · Reading · Ink & Wit"],
   ["/?shelf=stacks", "Archive · Reading · Ink & Wit"],
   ["/?shelf=all", "All · Reading · Ink & Wit"],
   ["/collections", "Collections · Ink & Wit"],

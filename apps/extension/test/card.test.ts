@@ -197,9 +197,9 @@ describe("the save card (#774, #778, #779)", () => {
     const started = Date.now();
     const saving = clickSave(session, page);
     await ui(page).locator(".working").waitFor();
-    // Long before the library answers: 300 ms on a computer that runs nothing else, and a busy
-    // runner once took 1,063.
-    expect(Date.now() - started).toBeLessThan(session.api.saveMs / 2);
+    // It waits for no answer: the save's comes after five seconds. That is 300 ms on a computer that
+    // runs nothing else, and a busy runner once took over a second (#1222).
+    expect(Date.now() - started).toBeLessThan(3000);
     expect(await ui(page).locator(".working").textContent()).toBe("Saving…");
     expect(await button(page)).toMatchObject({ badge: "…", color: BLUE });
     await saving;

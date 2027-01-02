@@ -1,5 +1,6 @@
 import { heard } from "@library/i18n";
 import type { Item } from "@library/schema";
+import { Status } from "./announce";
 import { EXTENSION_GUIDE } from "./Setup";
 import { NO_HOVER, useMedia } from "./use-media";
 
@@ -68,11 +69,11 @@ export function ItemFailed({
         </button>
       </p>
       {keptAs ? (
-        <p role="status">
+        <Status>
           This address is kept as another item, so nothing was read again here.{" "}
           <a href={`/items/${encodeURIComponent(keptAs)}`}>Open that item</a>, and delete this one
           if it is no longer needed.
-        </p>
+        </Status>
       ) : null}
     </div>
   );

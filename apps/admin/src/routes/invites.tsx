@@ -1,10 +1,25 @@
-import { type CreatedInvite, isFailed } from "@library/schema";
+import {
+  type CreatedInvite,
+  INVITE_FILTERS,
+  type InvitedAddress,
+  type InviteFilter,
+  isFailed,
+} from "@library/schema";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
 import { doneAt } from "../done";
 import { InvitesPage } from "../invites";
-import { amount, need, page, type RefusedStatus, statusOf, type Typed, typedIn } from "../route";
+import {
+  amount,
+  need,
+  page,
+  type RefusedStatus,
+  start,
+  statusOf,
+  type Typed,
+  typedIn,
+} from "../route";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -12,7 +27,10 @@ export const routes = new Hono<PortalEnv>();
 async function invitesPage(
   c: Context<PortalEnv>,
   extra: {
+    state?: InviteFilter;
+    from?: number;
     created?: CreatedInvite;
+    invited?: InvitedAddress[];
     error?: string;
     limitsError?: string;
     /** What was typed into the form that was refused. */
@@ -20,23 +38,36 @@ async function invitesPage(
     status?: RefusedStatus;
   } = {},
 ) {
-  const { invites } = need(await library(c.env).invites(c.var.token));
+  const { status, state = "every", from = 0, ...shown } = extra;
+  const list = need(await library(c.env).invites(c.var.token, from, state));
   const limits = need(await library(c.env).limits(c.var.token));
-  const { status, ...shown } = extra;
   return page(
     c,
     "Invites",
     "invites",
-    <InvitesPage invites={invites} limits={limits} at={Date.now()} {...shown} />,
+    <InvitesPage list={list} state={state} limits={limits} at={Date.now()} {...shown} />,
     status ? { status } : {},
   );
 }
 
-routes.get("/invites", (c) => invitesPage(c));
+routes.get("/invites", (c) =>
+  invitesPage(c, {
+    state: INVITE_FILTERS.find((known) => known === c.req.query("state")) ?? "every",
+    from: start(c.req.query("from")),
+  }),
+);
+
+/** The addresses of a list as it was typed or pasted, also as `Ada <ada@example.org>`. */
+const addressesIn = (typed: string) =>
+  typed
+    .split(/[\n,;]+/)
+    .map((part) => (/<([^<>]*)>\s*$/.exec(part)?.[1] ?? part).trim())
+    .filter(Boolean);
 
 routes.post("/invites", async (c) => {
   const form = await typedIn(c);
-  const [email, note] = [form.email?.trim(), form.note?.trim()];
+  const [email, ...more] = addressesIn(form.email ?? "");
+  const note = form.note?.trim();
   // The portal invites by address: a link with no address is not made here.
   if (!email)
     return invitesPage(c, {
@@ -44,6 +75,24 @@ routes.post("/invites", async (c) => {
       typed: form,
       status: 400,
     });
+  if (more.length) {
+    const made = need(
+      await library(c.env).createInvites(c.var.token, {
+        addresses: [email, ...more],
+        ...(note ? { note } : {}),
+      }),
+    );
+    if (isFailed(made))
+      return invitesPage(c, { error: made.error, typed: form, status: statusOf(made) });
+    // What another try can still invite stays in the form, to be corrected and sent.
+    const left = made.invited.filter(({ outcome }) => outcome === "wrong" || outcome === "full");
+    return invitesPage(c, {
+      invited: made.invited,
+      ...(left.length
+        ? { typed: { email: left.map(({ address }) => address).join("\n"), note: note ?? "" } }
+        : {}),
+    });
+  }
   const created = need(
     await library(c.env).createInvite(c.var.token, { email, ...(note ? { note } : {}) }),
   );
@@ -71,6 +120,13 @@ routes.post("/invites/limits", async (c) => {
   if (isFailed(set))
     return invitesPage(c, { limitsError: set.error, typed: form, status: statusOf(set) });
   return c.redirect(doneAt("/invites", "limits-saved", { at: "limits" }), 303);
+});
+
+routes.post("/invites/:id/resend", async (c) => {
+  const id = c.req.param("id");
+  const sent = need(await library(c.env).resendInvite(c.var.token, id));
+  if (isFailed(sent)) return invitesPage(c, { error: sent.error, status: statusOf(sent) });
+  return c.redirect(doneAt("/invites", "invite-sent-again", { at: `invite-${id}` }), 303);
 });
 
 routes.post("/invites/:id/revoke", async (c) => {

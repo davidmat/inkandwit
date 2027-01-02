@@ -1,6 +1,16 @@
 /** Invites: inviting by address, the limits, and every invite that was made. */
-import { type CreatedInvite, INVITE_DAYS, type Invite, type MemberLimits } from "@library/schema";
+import {
+  type CreatedInvite,
+  INVITE_DAYS,
+  INVITES_AT_ONCE,
+  type Invite,
+  type InvitedAddress,
+  type InviteFilter,
+  type MemberLimits,
+  type PortalInvites,
+} from "@library/schema";
 import type { Child, FC } from "hono/jsx";
+import { InvitedList } from "./invited";
 import { When } from "./layout";
 import { MemberLink } from "./member-link";
 import type { Typed } from "./route";
@@ -52,16 +62,62 @@ function inviteFor(invite: Invite): Child {
   );
 }
 
+const STATES: Record<InviteFilter, string> = {
+  every: "Every invite",
+  open: "Open",
+  used: "Used",
+  expired: "Expired",
+  withdrawn: "Withdrawn",
+};
+
+/** The address of a part of the list. */
+export function invitesHref(state: InviteFilter, from = 0): string {
+  const query = new URLSearchParams({
+    ...(state === "every" ? {} : { state }),
+    ...(from ? { from: String(from) } : {}),
+  }).toString();
+  return query ? `/invites?${query}` : "/invites";
+}
+
+const COUNT = new Intl.NumberFormat("en-GB");
+
+/** How many invites the list holds, and which of them are here. */
+function counted({ invites, total, from }: PortalInvites, state: InviteFilter): string {
+  if (!total) return state === "every" ? "No invites yet." : "No invite is in this state.";
+  const all = `${COUNT.format(total)} ${total === 1 ? "invite" : "invites"}`;
+  if (!invites.length) return `No invite from here on: there are ${COUNT.format(total)}.`;
+  if (invites.length === total) return `${all}.`;
+  return `${all}, ${COUNT.format(from + 1)} to ${COUNT.format(from + invites.length)} here.`;
+}
+
+const RowAction: FC<{ invite: Invite; action: "resend" | "revoke" }> = ({ invite, action }) => {
+  const whose = invite.email ?? invite.note;
+  return (
+    <form method="post" action={`/invites/${encodeURIComponent(invite.id)}/${action}`}>
+      <button
+        type="submit"
+        class={action === "revoke" ? "danger" : undefined}
+        aria-label={`${action === "revoke" ? "Withdraw" : "Send again"}: the invite${whose ? ` for ${whose}` : ""}`}
+      >
+        {action === "revoke" ? "Withdraw" : "Send again"}
+      </button>
+    </form>
+  );
+};
+
 export const InvitesPage: FC<{
-  invites: Invite[];
+  list: PortalInvites;
+  state: InviteFilter;
   limits: MemberLimits;
   at: number;
   created?: CreatedInvite;
+  /** What became of several addresses that were invited together. */
+  invited?: InvitedAddress[];
   error?: string;
   limitsError?: string;
   /** What was typed into the form that was refused. */
   typed?: Typed;
-}> = ({ invites, limits, at, created, error, limitsError, typed }) => (
+}> = ({ list, state, limits, at, created, invited, error, limitsError, typed }) => (
   <>
     <header class="head">
       <div>
@@ -93,6 +149,7 @@ export const InvitesPage: FC<{
         <span class="link-once">{created.link}</span>
       </div>
     ) : null}
+    {invited ? <InvitedList invited={invited} /> : null}
     {error ? (
       <p class="error" role="alert">
         {error}
@@ -103,15 +160,10 @@ export const InvitesPage: FC<{
         <legend>New invite</legend>
         <div class="row">
           <label>
-            E-mail address
-            <input
-              type="email"
-              name="email"
-              maxlength={254}
-              autocomplete="off"
-              value={typed?.email ?? ""}
-              required
-            />
+            E-mail addresses, one on each line, {INVITES_AT_ONCE} at most
+            <textarea name="email" rows={3} maxlength={20_000} autocomplete="off" required>
+              {typed?.email ?? ""}
+            </textarea>
           </label>
           <label>
             Note to yourself (not sent)
@@ -124,7 +176,7 @@ export const InvitesPage: FC<{
             />
           </label>
           <button class="primary" type="submit">
-            Send invite
+            Send invites
           </button>
         </div>
       </fieldset>
@@ -169,8 +221,26 @@ export const InvitesPage: FC<{
         </div>
       </fieldset>
     </form>
+    <search aria-label="Narrow the list of invites">
+      <form method="get" action="/invites" id="list">
+        <div class="row">
+          <label>
+            Show
+            <select name="state">
+              {Object.entries(STATES).map(([value, words]) => (
+                <option value={value} selected={state === value}>
+                  {words}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit">Show</button>
+        </div>
+      </form>
+    </search>
+    <p class="muted">{counted(list, state)}</p>
     <section class="table-wrap" aria-label="Invites" tabindex={0}>
-      <table>
+      <table class="stacked">
         <thead>
           <tr>
             <th scope="col">For</th>
@@ -178,39 +248,33 @@ export const InvitesPage: FC<{
             <th scope="col">Made</th>
             <th scope="col">State</th>
             <th scope="col">
-              <span class="muted">Withdraw</span>
+              <span class="muted">Change</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {invites.map((invite) => {
+          {list.invites.map((invite) => {
             const open = invite.usedAt === null && !invite.revoked && invite.expiresAt > at;
-            const whose = invite.email ?? invite.note;
             return (
               <tr id={`invite-${invite.id}`}>
                 <td>{inviteFor(invite)}</td>
-                <td>
+                <td data-label="Sent by">
                   <Named
                     id={invite.invitedById}
                     name={invite.invitedBy}
                     unknown="A removed account"
                   />
                 </td>
-                <td>
+                <td data-label="Made">
                   <When at={invite.createdAt} />
                 </td>
-                <td>{inviteState(invite, at)}</td>
-                <td>
+                <td data-label="State">{inviteState(invite, at)}</td>
+                <td class="actions-cell">
                   {open ? (
-                    <form method="post" action={`/invites/${encodeURIComponent(invite.id)}/revoke`}>
-                      <button
-                        type="submit"
-                        class="danger"
-                        aria-label={`Withdraw the invite${whose ? ` for ${whose}` : ""}`}
-                      >
-                        Withdraw
-                      </button>
-                    </form>
+                    <div class="actions">
+                      {invite.email ? <RowAction invite={invite} action="resend" /> : null}
+                      <RowAction invite={invite} action="revoke" />
+                    </div>
                   ) : null}
                 </td>
               </tr>
@@ -219,6 +283,13 @@ export const InvitesPage: FC<{
         </tbody>
       </table>
     </section>
-    {invites.length === 0 ? <p class="muted">No invites yet.</p> : null}
+    {list.total > list.invites.length ? (
+      <p class="pager row">
+        {list.from ? <a href={invitesHref(state)}>The newest invites</a> : null}
+        {list.invites.length && list.from + list.invites.length < list.total ? (
+          <a href={invitesHref(state, list.from + list.invites.length)}>The next invites</a>
+        ) : null}
+      </p>
+    ) : null}
   </>
 );

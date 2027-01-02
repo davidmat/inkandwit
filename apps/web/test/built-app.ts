@@ -129,7 +129,8 @@ export function headersOf(dir: string, path = "/"): Record<string, string> {
  */
 export async function startBuiltApp(
   variants: Record<string, Record<string, string>>,
-  options: { pdf?: Uint8Array; fullChromium?: boolean } = {},
+  /** `heldAfter`: of the PDF asked for whole, so many bytes come and the rest never does. */
+  options: { pdf?: Uint8Array; heldAfter?: number; fullChromium?: boolean } = {},
 ): Promise<BuiltApp> {
   // The fixtures' stand-in API reads the screen's state from localStorage when it loads.
   (globalThis as unknown as { localStorage: unknown }).localStorage ??= {
@@ -192,7 +193,8 @@ export async function startBuiltApp(
     const headers = {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
-      "access-control-allow-headers": "content-type, idempotency-key, library-user, change-age",
+      "access-control-allow-headers":
+        "content-type, idempotency-key, library-user, change-age, range",
       "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE",
       "content-type": "application/json",
       "access-control-expose-headers": "retry-after",
@@ -253,9 +255,23 @@ export async function startBuiltApp(
     if (url.pathname === "/me")
       return send(200, { id: user, name: user === "u1" ? "Dana" : "Robin", admin: true });
     if (/^\/items\/[^/]+\/file$/.test(url.pathname) && options.pdf) {
-      return void response
-        .writeHead(200, { ...headers, "content-type": "application/pdf" })
-        .end(Buffer.from(options.pdf));
+      const file = Buffer.from(options.pdf);
+      const type = { ...headers, "content-type": "application/pdf" };
+      const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? "") ?? [];
+      if (from && to) {
+        const part = file.subarray(Number(from), Number(to) + 1);
+        return void response
+          .writeHead(206, {
+            ...type,
+            "content-length": part.length,
+            "content-range": `bytes ${from}-${Number(from) + part.length - 1}/${file.length}`,
+          })
+          .end(part);
+      }
+      response.writeHead(200, { ...type, "content-length": file.length });
+      // The rest of a file that is held never comes.
+      if (options.heldAfter) return void response.write(file.subarray(0, options.heldAfter));
+      return void response.end(file);
     }
     // Anyone but the first user has an empty library: nothing of the fixtures is theirs.
     if (user !== "u1") {

@@ -259,8 +259,27 @@
   min-width: 0;
 }
 
-.list-select {
+/* As tall with Done in it as with the menu, so the tabs keep their place. */
+.list-options {
+  align-items: center;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-height: 40px;
+  min-width: 40px;
+}
+
+/* Reference draws no title on a phone: the menu keeps its side without one. */
+.page-actions:has(> .list-options) {
+  margin-left: auto;
+}
+
+.list-options .quiet-action {
   margin: 0;
+}
+
+.list-order {
+  margin: 0 0 4px;
 }
 
 /* A press beside the words of a row that is being chosen ticks its box. */
@@ -313,6 +332,11 @@
 @media (max-width: 800px) {
   .view-head {
     margin-bottom: 16px;
+  }
+
+  /* Four tabs with counts of three figures, and the menu beside them. */
+  .view-head > .view-tabs a {
+    padding-inline: 7px;
   }
 
   .selection-bar {

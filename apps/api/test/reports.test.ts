@@ -7,15 +7,23 @@
  */
 
 import { env, runInDurableObject } from "cloudflare:test";
-import { type ActivityList, type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from "@library/schema";
+import {
+  type ActivityList,
+  type ItemReport,
+  type ItemReportState,
+  REPORT_DAYS,
+  REPORT_NOTE_MAX,
+} from "@library/schema";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/admin-audit";
 import { runJob } from "../src/jobs";
 import { TryLater } from "../src/reasons";
 import {
+  answerReport,
   endExpiredReports,
   listReports,
   openReports,
+  REPORT_ANSWER_MS,
   REPORT_MS,
   readReport,
   readReportCopy,
@@ -64,6 +72,11 @@ const shared = async (response: Response) =>
 
 const current = async (member: Member, item: string) =>
   shared(await call(`/items/${item}/report`, { cookie: member.cookie }));
+
+const state = async (member: Member, item: string) =>
+  (await (
+    await call(`/items/${item}/report`, { cookie: member.cookie })
+  ).json()) as ItemReportState;
 
 const stop = (member: Member, item: string) =>
   call(`/items/${item}/report`, { method: "DELETE", cookie: member.cookie });
@@ -198,7 +211,7 @@ describe("a share ends", () => {
 
     const stopped = await stop(alice, item);
     expect(stopped.status).toBe(200);
-    expect(await stopped.json()).toEqual({ report: null });
+    expect(await stopped.json()).toEqual({ report: null, answered: null });
     expect(await current(alice, item)).toBeNull();
     expect(await listed(alice)).toEqual([]);
     const gone = { error: "This page is not shared, or no longer.", kind: "missing" };
@@ -354,6 +367,77 @@ describe("a share ends", () => {
       error: "This page is not shared, or no longer.",
       kind: "missing",
     });
+  });
+
+  it("with the admin's answer, which its member reads on the page for thirty days (#758)", async () => {
+    const alice = await createUser("Alice");
+    const item = await savedPage(alice);
+    const made = (await shared(await report(alice, item, { note: "Her words" }))) as ItemReport;
+    const admin = adminActor();
+    const count = await openReports(testEnv);
+    for (const input of [{}, { answer: "nonsense" }, { answer: "fixed", words: "x".repeat(501) }])
+      expect(await answerReport(testEnv, admin, made.id, input)).toMatchObject({ kind: "refused" });
+    expect(await answerReport(testEnv, admin, "no-such", { answer: "looked" })).toMatchObject({
+      kind: "missing",
+    });
+    const given = { answer: "fixed", words: " The table is whole again. " };
+    expect(await answerReport(testEnv, admin, made.id, given)).toEqual({ ok: true });
+
+    // The page is closed to the admin, and nobody counts it as waiting.
+    const gone = { error: "This page is not shared, or no longer.", kind: "missing" };
+    expect(await listed(alice)).toEqual([]);
+    expect(await openReports(testEnv)).toBe(count - 1);
+    expect(await readReport(testEnv, admin, made.id)).toEqual(gone);
+    expect(await readReportCopy(testEnv, admin, made.id)).toEqual(gone);
+    expect(await answerReport(testEnv, admin, made.id, given)).toEqual(gone);
+    // One record, of the share's id alone; and the member's note is gone.
+    const { results } = await env.DB.prepare(
+      "SELECT action, subject, before, after FROM admin_audit WHERE admin_id = ?",
+    )
+      .bind(admin.id)
+      .all();
+    expect(results).toEqual([
+      { action: "report.done", subject: made.id, before: null, after: null },
+    ]);
+    expect((await rows(alice))[0]?.note).toBe("");
+
+    const read = await state(alice, item);
+    expect(read).toEqual({
+      report: null,
+      answered: {
+        answer: "fixed",
+        words: "The table is whole again.",
+        answeredAt: expect.any(Number),
+      },
+    });
+    // Undo in the activity log comes too late to change it, and the schedule leaves it.
+    const [line] = await ownLines(alice);
+    await call(`/activity/${line?.id}/undo`, { method: "POST", cookie: alice.cookie });
+    await endExpiredReports(env.DB);
+    expect(await state(alice, item)).toEqual(read);
+
+    // A new share takes its place, and when that is stopped nothing old comes back.
+    await report(alice, item);
+    expect(await state(alice, item)).toMatchObject({ report: { note: "" }, answered: null });
+    await stop(alice, item);
+    expect(await state(alice, item)).toEqual({ report: null, answered: null });
+  });
+
+  it("and the answer's row goes thirty days after it", async () => {
+    const alice = await createUser("Alice");
+    const item = await savedPage(alice);
+    const made = (await shared(await report(alice, item))) as ItemReport;
+    const then = Date.now() - REPORT_ANSWER_MS;
+    await answerReport(testEnv, adminActor(), made.id, { answer: "site" }, then + 60_000);
+    expect((await state(alice, item)).answered).toMatchObject({ answer: "site", words: null });
+    await endExpiredReports(env.DB);
+    expect(await rows(alice)).toHaveLength(1);
+    await env.DB.prepare("UPDATE reports SET answered_at = ? WHERE id = ?")
+      .bind(then, made.id)
+      .run();
+    expect((await state(alice, item)).answered).toBeNull();
+    await endExpiredReports(env.DB);
+    expect(await rows(alice)).toEqual([]);
   });
 
   it("is hidden while its member's account is on its way out", async () => {
@@ -601,6 +685,34 @@ describe("a share of a page in a member's own store", () => {
       const { memberEnv } = store as unknown as { memberEnv(member: string): Env };
       await memberUpkeep(memberEnv.call(store, cy.id), cy.id, third.until);
     });
+    expect(await inStore(cy)).toEqual([]);
+  });
+
+  it("is answered in its store, which keeps the answer and then lets go of it (#758)", async () => {
+    const cy = await createUser("Cy");
+    const item = await savedPage(cy);
+    await moveToStore(cy.id);
+    const made = (await shared(await report(cy, item, { note: "Cy's words" }))) as ItemReport;
+    const admin = adminActor();
+    const at = Date.now();
+    const given = { answer: "working", words: "Soon." };
+    expect(await answerReport(testEnv, admin, made.id, given, at)).toEqual({ ok: true });
+    expect(await marks(cy)).toEqual([]);
+    expect(await listed(cy)).toEqual([]);
+    expect(await audited(made.id)).toEqual(["report.done"]);
+    expect(await inStore(cy)).toMatchObject([{ id: made.id, note: "", ended_at: at }]);
+    expect(await state(cy, item)).toEqual({
+      report: null,
+      answered: { answer: "working", words: "Soon.", answeredAt: at },
+    });
+    const upkeep = (when: number) =>
+      runInDurableObject(storeOf(testEnv, cy.id), async (store) => {
+        const { memberEnv } = store as unknown as { memberEnv(member: string): Env };
+        return memberUpkeep(memberEnv.call(store, cy.id), cy.id, when);
+      });
+    await upkeep(at + REPORT_ANSWER_MS - 1);
+    expect(await inStore(cy)).toHaveLength(1);
+    await upkeep(at + REPORT_ANSWER_MS);
     expect(await inStore(cy)).toEqual([]);
   });
 

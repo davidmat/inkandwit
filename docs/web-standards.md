@@ -175,7 +175,7 @@ A shared link is saved by the server's own fetch, so it has the limits of decisi
 
 ### File handling: adopt for PDF and EPUB
 
-The manifest's `file_handlers` names PDF and EPUB. "Open with Library" on a file hands it to the app, which uploads it like a dropped file. Desktop Chrome and Edge, installed app only. It reuses `saveAll`.
+The manifest's `file_handlers` names PDF and EPUB, and not the text files Add takes, which belong to an editor (decision 1888). "Open with Library" on a file hands it to the app, which uploads it like a dropped file. Desktop Chrome and Edge, installed app only. It reuses `saveAll`.
 
 ### Push notifications for the Bulletin: adopt
 

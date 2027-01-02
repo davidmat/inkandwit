@@ -43,14 +43,14 @@ final class ShareController: UIViewController {
         if let page = all(.propertyList).first, let shared = await page.page() { return [shared] }
         var files: [Shared] = []
         for thing in things {
-            for kind in UploadKind.allCases
+            for kind in UploadKind.documents
             where thing.hasItemConformingToTypeIdentifier(kind.type.identifier) {
                 files.append(await thing.file(kind).map { .file($0, kind) } ?? .nothing)
                 break
             }
         }
         let others = all(.fileURL).count { thing in
-            !UploadKind.allCases.contains { thing.hasItemConformingToTypeIdentifier($0.type.identifier) }
+            !UploadKind.documents.contains { thing.hasItemConformingToTypeIdentifier($0.type.identifier) }
         }
         if !files.isEmpty { return files + Array(repeating: .otherFile, count: others) }
         var links: [String] = []
