@@ -681,9 +681,19 @@ function plain(text: string): string {
 const isOpen = (message: ChatMessage) =>
   message.status === "pending" || message.status === "answering";
 
+/**
+ * How the sentences begin that stood in place of an answer before its reason had a field of its own
+ * (`failure`, #995). An answer that failed before then is still in Chat's history.
+ */
+const WHY_NONE = /^(The Librarian (could not|took \d+ rounds|is resting)|The model returned an)/;
+
+/** Why an answer failed, where it says so. */
+const whyFailed = (message: ChatMessage) =>
+  message.failure ?? (WHY_NONE.test(message.body) ? message.body : null);
+
 /** Whether anything of the answer was written: where nothing was, its text is the reason why. */
 const wasWritten = (message: ChatMessage) =>
-  message.body !== "" && !(message.status === "failed" && message.body === message.failure);
+  message.body !== "" && !(message.status === "failed" && message.body === whyFailed(message));
 
 /** What asking for the rest of an answer that stopped at its length sends. */
 const THE_REST = "Go on with your answer from where it stopped.";
@@ -823,7 +833,7 @@ function Message({
         <div className="chat-failed">
           <p>
             {written ? "The Librarian stopped before the end of this answer. " : null}
-            {message.failure ?? (written ? null : "The Librarian could not answer.")}
+            {whyFailed(message) ?? (written ? null : "The Librarian could not answer.")}
           </p>
           {onAskAgain ? (
             <button type="button" className="small" onClick={onAskAgain}>

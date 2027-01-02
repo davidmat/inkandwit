@@ -288,6 +288,13 @@ describe("what an answer says about itself (#919, #925)", () => {
     expect(screen.getAllByText(why)).toHaveLength(1);
   });
 
+  it("says the reason alone for an answer that failed before reasons had a field", async () => {
+    const why = "The Librarian could not answer: no model.";
+    show([answer({ status: "failed", body: why, failure: null })]);
+    expect(await screen.findAllByText(why)).toHaveLength(1);
+    expect(screen.queryByText(/stopped before the end/)).toBeNull();
+  });
+
   it("asks for the rest of the newest answer that stopped at its length", async () => {
     const sendChat = vi.fn(async () => ({
       message: message({ id: "m8", body: "Go on" }),
