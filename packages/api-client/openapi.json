@@ -8827,6 +8827,7 @@
             "type": "boolean"
           },
           "current": {
+            "default": false,
             "type": "boolean"
           }
         },

@@ -4467,6 +4467,7 @@ export interface components {
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            /** @default false */
             current: boolean;
         };
         PasskeyChallenge: {

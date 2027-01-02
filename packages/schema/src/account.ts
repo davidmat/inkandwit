@@ -210,7 +210,7 @@ export const Passkey = z.object({
   /** Whether its maker says it is kept in a passkey manager and so reaches other devices. */
   synced: z.boolean(),
   /** Whether the session that asks began with it, so its member can tell it from the others. */
-  current: z.boolean(),
+  current: z.boolean().default(false),
 });
 export type Passkey = z.infer<typeof Passkey>;
 
