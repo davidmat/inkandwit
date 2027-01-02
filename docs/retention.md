@@ -131,7 +131,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | Place | What it is | How long it is kept |
 |---|---|---|
 | Files (R2) | Saved copies, uploads, recordings, captures and a book's pictures | As long as the item or the highlight; at most as long as the account |
-| Search by meaning (Vectorize) | Numbers made from the text of items, highlights, notes and pages | As long as what it finds |
+| Search by meaning (Vectorize) | Numbers made from the text of items and their passages, highlights, notes and pages | As long as what it finds |
 | The Librarian's own memory (Durable Object) | What the Librarian needs to go on where it stopped | Notes on a run 90 days; its conversations as long as the account |
 | A member's own store (Durable Object, in the European Union) | The library of a member whose library has moved there. Nobody's has yet: it holds no row of a library | As long as the account |
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |

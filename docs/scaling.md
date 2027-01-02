@@ -22,7 +22,7 @@ Production on 20/12/2026: one member, thirteen days of real use.
 | D1 file | 11.8 MB, about 245 KB an item |
 | Of which canonical blocks | 0.94 MB, about 20 KB an item |
 | `changes` rows | 3,264, or 68 an item |
-| Vectors | 94, about 2 an item |
+| Vectors | 94, about 2 an item (before passages, decision 1855) |
 | Spend, 8 to 20/12 (13 days) | 21.95 euros, 1.69 a day |
 | Of which the `agent` workload | 19.39 euros (88%) |
 | Summaries, relations, decisions, embeddings together | 1.15 euros, about 2 cents an item |
@@ -40,7 +40,7 @@ Together these eight runs cost 62% of what they would have been booked at. A run
 
 Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a feed reading 0.05.
 
-The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 7 vectors an item (2, and 5 passages of a text of 3,000 tokens since decision 1855), and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
 
 ### What the tables weigh
 
@@ -151,7 +151,7 @@ The statistics step now counts a day from that day's rows, and what there is at 
 | feed schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
 | Librarian schedule | 100 members a tick, one after another | 400 members for hourly readings, 9,600 for daily runs |
 | One queue for everything | A backlog of feed checks delays saves | One member's import of 300 pages |
-| Vectorize, one index | 20 million vectors, 50,000 namespaces | 10,000 typical members; 50,000 of any kind |
+| Vectorize, one index | 20 million vectors, 50,000 namespaces, two a member | About 2,900 typical members; 25,000 of any kind |
 | Browser Run | 200 browsers at once, 3 new a second | About 500,000 members |
 | Model providers | Requests and tokens a minute, on the owner's keys | Around 100 members whose runs start together |
 | The ceiling on spend | 150 euros a month for everyone | 15 members at a full allowance of 10 euros (as few as 8 at the bound of 20) |
@@ -171,6 +171,19 @@ The allowance of 10 euros (decision 840) holds this, in steps and not as one cap
 | 1,000 | 10,000 | 100 |
 | 100,000 | 1,000,000 | 10,000 |
 | 1,000,000 | 10,000,000 | 100,000 |
+
+### What the vectors cost
+
+Vectorize charges by the month for what is stored and, each month, for what is stored and asked together: (vectors asked + vectors stored) × 1,024 × 0.01 dollars a million, and vectors stored × 1,024 × 0.05 dollars per 100 million (its prices on 01/01/2027). The Workers plan includes the first 50 million dimensions asked, about 48,000 vectors over every member together, and 10 million stored.
+
+| Library | Vectors | A month, past the free part |
+|---|---|---|
+| The whole of production on 01/01/2027, before passages | 148 | nothing: free |
+| Passages of 1,000 items of 3,000 tokens | 5,000 | 0.05 dollars |
+| Passages of 10,000 items of 3,000 tokens | 50,000 | 0.54 dollars |
+| 1,000 typical members, 7 vectors an item | 7 million | 75 dollars |
+
+Making them costs once about 0.36 dollars for 10,000 items. A passage of 300 tokens would double the monthly cost and one of 1,000 would take two fifths off it; 600 was chosen (decision 1855).
 
 ### What an idle day costs now
 
@@ -213,7 +226,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 
 ## Stage 1,000: a service
 
-**The stage the single database cannot reach: its replacement is built on the way here.** Even at 40 KB an item, 1,000 typical members are 40 GB of a possible 10, and the wall is at about 250. Vectors (2 million of 20 million) and throughput are still comfortable.
+**The stage the single database cannot reach: its replacement is built on the way here.** Even at 40 KB an item, 1,000 typical members are 40 GB of a possible 10, and the wall is at about 250. Vectors (7 million of 20 million) and throughput are still comfortable.
 
 What has to be decided before this stage, in stage 100, is where a library lives. Three ways:
 
@@ -230,7 +243,7 @@ Also in this stage:
 - **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save. What may be shared is decided (decision 999) and it is built ahead of the stores ([#554](https://github.com/davidmat/inkandwit/issues/554)).
 - **A price, or a sponsor.** At 10,000 euros a month the allowance is no longer pocket money.
 - **Running it as a service.** Somebody is called when it breaks: alerts with an owner, a status page, restore of one member rehearsed, load tests in CI from the rig, the pre-release dependencies (Pi Durable, PiHarness, Email Service) on released versions. Milestones 20 and 21 cover most of this and should be done before this stage, not during it.
-- **Vectors:** choose the index by a hash of the member now, with one index, so that adding indexes later is configuration.
+- **Vectors:** choose the index by a hash of the member now, with one index, so that adding indexes later is configuration. With passages one index is full at about 2,900 typical members, so the second comes in this stage.
 
 ## Stage 100,000: a product
 
@@ -238,7 +251,7 @@ Also in this stage:
 
 - **Schedules belong to the member.** Each object sets its own alarm for its next review, upkeep or reading; no tick walks 100,000 rows. The cron keeps only what is truly global.
 - **Backups in several runs.** The keeper copies every store each night in one run, which may take 25,000 steps: about ten thousand stores ([Backups and restores](backups.md#libraries-in-stores-of-their-own), decision 1156). Before that many, the night's stores are dealt over several runs, or each store is copied on the days it changed and its last copy kept longer.
-- **Vectors:** about ten indexes chosen by hash, or none: 2,000 vectors of a typical library can be searched inside the member's object in a few milliseconds, which removes a service and a limit. To be measured against full libraries before choosing.
+- **Vectors:** about thirty-five indexes chosen by hash, or none: 7,000 vectors of a typical library can be searched inside the member's object in a few milliseconds, which removes a service and a limit. To be measured against full libraries before choosing.
 - **Place and law.** Objects are created near their member, and a jurisdiction (the EU's) becomes a property of an account. Milestone 20's GDPR work has to assume this.
 - **Statistics and the ledger** stop being counted from library tables: objects report counts as they happen (the pattern `AS_IT_HAPPENS` already has), into Analytics Engine or a pipeline.
 - **Contracts in place of defaults.** An enterprise agreement with Cloudflare (limits, support), committed rates with model providers, and the small workloads (`decide`, `embed`, `repair`) on models that cost nearly nothing. A million euros a month at today's cost per member means the target of 3 euros has become 1.

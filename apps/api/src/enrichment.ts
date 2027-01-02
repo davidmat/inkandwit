@@ -28,6 +28,7 @@ import { writeSourcePage } from "./encyclopedia/sources";
 import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
+import { passagesOfEnriched } from "./passages";
 import { appendToItemIndex, indexStatements } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
@@ -165,11 +166,13 @@ export async function enrichItem(
         topics: [...chosen.values()],
         extra,
       });
-      return;
+      break;
     } catch (error) {
       if (attempt >= 3 || !nameTaken(error)) throw error;
     }
   }
+  // Last: the item is enriched without them, and they are the one part that can take a while.
+  await passagesOfEnriched(db, vectors, models, userId, itemId, input.text);
 }
 
 /** Whether a batch failed because a tag or Topic of the same name was created meanwhile. */

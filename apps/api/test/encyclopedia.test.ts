@@ -147,6 +147,21 @@ describe("source pages", () => {
     expect(page.revisions[0]).toMatchObject({ cause: "source", reason: null });
   });
 
+  it("have no search entry: their item has one, before and after Deleted (decision 1854)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saved(cookie, "one-entry");
+    const entries = async () =>
+      (
+        await env.DB.prepare("SELECT kind, target_id FROM search_index WHERE user_id = ?")
+          .bind(userId)
+          .all()
+      ).results;
+    expect(await entries()).toEqual([{ kind: "item", target_id: itemId }]);
+    await call(`/items/${itemId}`, { method: "DELETE", cookie });
+    await call(`/items/${itemId}/restore`, { method: "POST", cookie });
+    expect(await entries()).toEqual([{ kind: "item", target_id: itemId }]);
+  });
+
   it("weigh evidence: highlights and notes above Done, Reference, then unread and the Archive", () => {
     const at = (shelf: "reading" | "reference" | "done" | "stacks", progress = "unread") =>
       evidenceWeight("item", { shelf, progress });
