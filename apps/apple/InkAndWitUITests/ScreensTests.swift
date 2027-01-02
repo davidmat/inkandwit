@@ -14,8 +14,7 @@ final class ScreensTests: XCTestCase {
         app.wakesInTheMorning()
         app.launchArguments =
             [
-                "-AppleLanguages", "(en)", "-demo", "YES", "-night", dark ? "YES" : "NO", "-still",
-                still ? "YES" : "NO",
+                "-demo", "YES", "-night", dark ? "YES" : "NO", "-still", still ? "YES" : "NO",
             ] + arguments
         app.launch()
         return app
@@ -1277,16 +1276,14 @@ final class ScreensTests: XCTestCase {
         XCTAssert(start.waitForExistence(timeout: 60))
         start.tap()
         let title = "Title of a new draft"
-        let field =
-            app.textViews[title].waitForExistence(timeout: 5)
+        let field = app.textViews[title].waitForExistence(timeout: 5)
             ? app.textViews[title] : app.textFields[title]
         XCTAssert(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("On keeping a log")
         picture("new-draft", dark: false)
         app.buttons["Start the draft"].tap()
-        let editor =
-            app.textViews["Draft"].waitForExistence(timeout: 10)
+        let editor = app.textViews["Draft"].waitForExistence(timeout: 10)
             ? app.textViews["Draft"] : app.textFields["Draft"]
         XCTAssert(editor.waitForExistence(timeout: 15))
         editor.tap()
@@ -1385,8 +1382,7 @@ final class ScreensTests: XCTestCase {
         field.typeText(" https://github.com/acme/tool https://example.com/trees")
         XCTAssert(text(app, "Repository").waitForExistence(timeout: 15))
         app.swipeUp()
-        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'"))
-            .firstMatch
+        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'")).firstMatch
         XCTAssert(article.waitForExistence(timeout: 15))
         sleep(1)
         picture("add-links", dark: false)

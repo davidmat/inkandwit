@@ -170,7 +170,7 @@ import {
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
-import { xArticleLacksText } from "./integrations/x-api";
+import { xHasMore } from "./integrations/x-api";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
@@ -180,11 +180,12 @@ import { Library, uploadUrl } from "./library";
 import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
 import { knowLanguage } from "./mail-language";
-import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
-import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
+import { fileKey, forgetCopy, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
+import { ASSET_PATH, assetKey, CaptureError, createCapture, describeAgain } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { canBeHeard, pageMedia } from "./page-media";
 import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
@@ -415,13 +416,13 @@ api.post("/items", async (c) => {
   // tried again, and any other item the owner already keeps is answered as it is.
   const html = body.data.html;
   const known = await library.savedPage(body.data.url, html !== undefined);
-  // A link to an X Article that X gave only the title of is read again when it is saved again,
-  // into the same item (decision 670): X may have the text by now.
+  // A link to an X post that X may have more of than what is kept is read again when it is saved
+  // again, into the same item (decisions 670, 1900 and 1908).
   if (
     known?.action === "same" &&
     html === undefined &&
     known.fetched &&
-    (await xArticleLacksText(c.env.DB, body.data.url))
+    (await xHasMore(c.env.DB, c.var.userId, known.item.id, body.data.url))
   )
     known.action = "recapture";
   if (known?.action === "same")
@@ -846,6 +847,22 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
+  const snapshot = await library.getSnapshot(item.id);
+  const heard =
+    snapshot &&
+    canBeHeard(
+      item,
+      snapshot,
+      await pageMedia(c.env.SNAPSHOTS, c.var.userId, item, snapshot),
+      (await library.getContent(item.id))?.blocks,
+    );
+  if (!heard) return c.json({ error: "no transcript of this can be made" }, 409);
+  // A copy no transcript came of may be the reason: the recording is fetched again. Of two who ask
+  // at once one takes the job first, so a run the other started never loses the copy it made.
+  if (status === "failed") {
+    if (!(await library.takeFailed(item.id, "transcribe"))) return c.body(null, 202);
+    await forgetCopy(c.env, c.var.userId, item.id);
+  }
   if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
@@ -1042,6 +1059,18 @@ function imageResponse(object: R2ObjectBody | R2Object, contentType: string): Re
     },
   });
 }
+
+/** Asks again for a capture's description that could not be made (decision 1899). */
+api.post("/highlights/:id/describe", async (c) => {
+  const highlight = await new Highlights(c.env.DB, c.var.userId).get(c.req.param("id"));
+  if (!highlight) return c.json({ error: "not found" }, 404);
+  const library = new Library(c.env.DB, c.var.userId);
+  if ((await library.getItem(highlight.itemId))?.doNotProcess)
+    return c.json({ error: "the item is marked do not process" }, 409);
+  if (!(await describeAgain(c.env, library, highlight)))
+    return c.json({ error: "there is no description to make again" }, 409);
+  return c.body(null, 202);
+});
 
 api.delete("/highlights/:id", async (c) => {
   const highlights = new Highlights(c.env.DB, c.var.userId);

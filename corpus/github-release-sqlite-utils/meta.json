@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T15:34:34Z",
   "captureMethod": "client",
   "category": "github",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "sqlite-utils 3.35",
+    "author": "simonw",
+    "published": "2023-08-18",
+    "language": "en"
+  }
 }

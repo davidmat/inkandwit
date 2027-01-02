@@ -8,14 +8,9 @@ extension ItemType {
     /// Several of them, which is what a list narrowed to one kind holds.
     var plural: String {
         switch self {
-        case .video: String(localized: "Videos")
-        case .audio: String(localized: "Audio")
-        case .tweet: String(localized: "Threads")
-        case .pdf: String(localized: "PDFs")
-        case .epub: String(localized: "EPUBs")
-        case .repo: String(localized: "Repositories")
-        case .tool: String(localized: "Tools")
-        default: String(localized: "Articles")
+        case .audio: "Audio"
+        case .repo: "Repositories"
+        default: words + "s"
         }
     }
 
@@ -53,8 +48,7 @@ nonisolated struct SearchAsk: Codable, Hashable, Sendable {
 
     /// Whether there is something to find: words, or a list of items to look through without any.
     var isAsked: Bool {
-        !typed.isEmpty
-            || ((kind == nil || kind == .item) && (type != nil || topic != nil || collection != nil))
+        !typed.isEmpty || ((kind == nil || kind == .item) && (type != nil || topic != nil || collection != nil))
     }
 
     /// The same search with nothing left out.
@@ -81,7 +75,7 @@ enum SearchToken: Hashable, Identifiable {
 
     var words: String {
         switch self {
-        case .notes: String(localized: "Notes")
+        case .notes: "Notes"
         case .type(let type): type.plural
         case .topic(let place), .collection(let place): place.name
         }
@@ -91,8 +85,8 @@ enum SearchToken: Hashable, Identifiable {
     var sort: String? {
         switch self {
         case .notes, .type: nil
-        case .topic: String(localized: "Topic")
-        case .collection: String(localized: "Collection")
+        case .topic: "Topic"
+        case .collection: "Collection"
         }
     }
 
@@ -153,10 +147,10 @@ extension SearchKind {
 
     var plural: String {
         switch self {
-        case .item: String(localized: "Items")
-        case .highlight: String(localized: "Highlights")
-        case .note: String(localized: "Notes")
-        default: String(localized: "Pages")
+        case .item: "Items"
+        case .highlight: "Highlights"
+        case .note: "Notes"
+        default: "Pages"
         }
     }
 }

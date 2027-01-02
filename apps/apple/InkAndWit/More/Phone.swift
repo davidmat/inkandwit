@@ -13,7 +13,7 @@ struct PhoneScreen: View {
             Group {
                 if let room { kept(room) }
                 KeptRecordings()
-                Section(named: String(localized: "Read ahead")) {
+                Section(named: "Read ahead") {
                     Text(
                         "The newest \(Kept.textsAhead) texts in Reading and the newest \(Kept.textsAhead) unread entries of Feeds are read before you open them, so they are there without a connection. In Low Data Mode nothing is read ahead."
                     )
@@ -40,14 +40,14 @@ struct PhoneScreen: View {
 
     @ViewBuilder private func kept(_ room: KeptRoom) -> some View {
         Section {
-            row(String(localized: "Texts in the Library"), room.texts)
-            row(String(localized: "Entries of Feeds"), room.entries)
-            row(String(localized: "Encyclopedia pages"), room.pages)
-            row(String(localized: "PDFs"), room.files)
-            row(String(localized: "Pictures"), room.pictures)
+            row("Texts in the Library", room.texts)
+            row("Entries of Feeds", room.entries)
+            row("Encyclopedia pages", room.pages)
+            row("PDFs", room.files)
+            row("Pictures", room.pictures)
             LabeledContent("Together", value: Self.size(room.bytes)).fontWeight(.semibold)
         } header: {
-            GroupName(String(localized: "Kept to read without a connection"))
+            GroupName("Kept to read without a connection")
         }
         Section {
             Button("Remove kept files", role: .destructive) { isAsking = true }
@@ -71,7 +71,7 @@ struct PhoneScreen: View {
 
     private func row(_ name: String, _ part: KeptRoom.Part) -> some View {
         LabeledContent {
-            Text(part.count == 0 ? String(localized: "None") : Self.size(part.bytes))
+            Text(part.count == 0 ? "None" : Self.size(part.bytes))
         } label: {
             Text(name)
             if part.count > 0 { Text("\(part.count)") }
@@ -86,7 +86,7 @@ struct PhoneScreen: View {
         Task {
             do {
                 try await app.library.letGoOfWhatIsKept()
-                app.notice = Notice(words: String(localized: "Removed."))
+                app.notice = Notice(words: "Removed.")
             } catch {
                 app.say(error)
             }

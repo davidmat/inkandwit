@@ -29,8 +29,7 @@ final class AccessTests: XCTestCase {
     private func open(_ arguments: [String], waitingFor words: String?) -> XCUIApplication {
         let app = XCUIApplication()
         app.wakesInTheMorning()
-        app.launchArguments =
-            ["-AppleLanguages", "(en)", "-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
+        app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         // In large text the words may be further down than a list has drawn, so it is only given time.
         guard let words else {
@@ -98,9 +97,7 @@ final class AccessTests: XCTestCase {
         // The button in the system's search field.
         if element.label == "Clear text" { return true }
         // A line of code in an answer is read as it is written.
-        if issue.auditType == .sufficientElementDescription, element.label == "undo(change.before)" {
-            return true
-        }
+        if issue.auditType == .sufficientElementDescription, element.label == "undo(change.before)" { return true }
         // A title in the demo library ends in the word "button".
         return issue.auditType == .trait && element.label.contains("undo button")
     }
@@ -143,8 +140,7 @@ final class AccessTests: XCTestCase {
             // stands beside a column or behind a sheet. The same screens in the same inks are judged for
             // both on an iPhone (decision 1575).
             let kinds: XCUIAccessibilityAuditType =
-                isPad
-                ? .all.subtracting([.textClipped, .dynamicType, .contrast]) : .all.subtracting(.textClipped)
+                isPad ? .all.subtracting([.textClipped, .dynamicType, .contrast]) : .all.subtracting(.textClipped)
             // Not for cut-off text: it makes the text larger and calls what then leaves the screen cut
             // off, in a page that scrolls. The pictures in large text are for that.
             try app.performAccessibilityAudit(for: kinds) { issue in

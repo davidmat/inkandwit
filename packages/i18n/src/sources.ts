@@ -2,7 +2,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readAppTexts, shapeOf } from "./apple.ts";
 import { type Apart, type Compiled, compile } from "./compile.ts";
 import { pageMessages } from "./page.ts";
 
@@ -129,45 +128,10 @@ export const manifestMessages = (manifest: string): string[] =>
     ([, text]) => text as string,
   );
 
-/** The page the iPhone app's reader draws a text in: its own files and the web app's reader. */
-export function isReader(path: string): boolean {
-  const from = relative(ROOT, path).split(sep).join("/");
-  // What a voice says of a figure stays in the language the voice reads in.
-  if (from.startsWith("apps/apple/reader/")) return !from.endsWith("/spoken.ts");
-  return from.startsWith("packages/reader/") && isSource(path);
-}
-
-export function findReader(root = ROOT): Found {
-  const found: Found = new Map();
-  for (const dir of ["apps/apple/reader", "packages/reader/src"])
-    for (const path of files(join(root, dir)))
-      if (path.endsWith(".ts") && isReader(join(ROOT, relative(root, path))))
-        addCompiled(found, root, path);
-  return found;
-}
-
-/** What the iPhone app says, as its list has it (`apps/apple/words.json`, decision 1924). */
-export function findApp(root = ROOT): Found {
-  const found: Found = new Map();
-  for (const { text, at } of readAppTexts(root)) add(found, text, at, text);
-  for (const [text, places] of findReader(root)) if (!found.has(text)) found.set(text, places);
-  addHeard(found);
-  return found;
-}
-
-/** What the apps besides the iPhone's say, by its shape. */
-export function findOthers(root = ROOT): Map<string, string> {
-  const shapes = new Map<string, string>();
-  for (const found of [findMessages(root), findExtension(root)])
-    for (const text of found.keys())
-      if (!/<\d|@[a-z]+$/.test(text) && !shapes.has(shapeOf(text))) shapes.set(shapeOf(text), text);
-  return shapes;
-}
-
 /** Everything the apps say. */
 export function findAll(root = ROOT): Found {
   const all: Found = new Map();
-  for (const find of [findMessages, findMail, findSite, findExtension, findApp])
-    for (const [text, places] of find(root)) if (!all.has(text)) all.set(text, places);
+  for (const found of [findMessages(root), findMail(root), findSite(root), findExtension(root)])
+    for (const [text, places] of found) if (!all.has(text)) all.set(text, places);
   return all;
 }

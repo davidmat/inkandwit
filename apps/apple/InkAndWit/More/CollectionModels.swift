@@ -57,8 +57,7 @@ final class CollectionsModel {
 /// One Collection and what it holds.
 @Observable
 final class CollectionModel {
-    static let gone = Failure(
-        words: String(localized: "This Collection is not in your library any more."), status: 404)
+    static let gone = Failure(words: "This Collection is not in your library any more.", status: 404)
 
     let id: String
     private let library: Library

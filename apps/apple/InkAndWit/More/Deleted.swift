@@ -109,17 +109,14 @@ private struct DeletedPage: View {
             .overlay {
                 if items.isEmpty {
                     NothingHere(
-                        title: String(localized: "Nothing deleted"), symbol: "trash",
+                        title: "Nothing deleted", symbol: "trash",
                         words:
-                            String(
-                                localized:
-                                    "Deleted items are out of the library, out of search and out of the Librarian's reach until you restore them or delete them permanently."
-                            )
+                            "Deleted items are out of the library, out of search and out of the Librarian's reach until you restore them or delete them permanently."
                     )
                 }
             }
         }
-        .placeTitle(String(localized: "Deleted"))
+        .placeTitle("Deleted")
         .toolbar {
             if let items = model.items, !items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -145,8 +142,7 @@ private struct DeletedPage: View {
 
     private var question: String {
         asked.count == 1
-            ? String(localized: "Delete “\(asked[0].name)” permanently?")
-            : String(localized: "Delete all \(asked.count) permanently?")
+            ? "Delete “\(asked[0].name)” permanently?" : "Delete all \(asked.count) permanently?"
     }
 
     private func ask(_ items: [Item]) {
@@ -157,7 +153,7 @@ private struct DeletedPage: View {
     private func restore(_ item: Item) {
         do {
             try model.restore(item)
-            app.notice = Notice(words: String(localized: "Restored “\(item.name)” to \(item.shelf.place)."))
+            app.notice = Notice(words: "Restored “\(item.name)” to \(item.shelf.place).")
         } catch {
             app.say(error)
         }

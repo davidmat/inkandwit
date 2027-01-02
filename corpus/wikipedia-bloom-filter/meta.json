@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:49:51Z",
   "captureMethod": "client",
   "category": "math",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Bloom filter",
+    "author": "Wikipedia",
+    "published": "2004-04-17",
+    "language": "en"
+  }
 }

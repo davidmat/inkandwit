@@ -3,7 +3,7 @@
  * search results carry tracking parameters as a rule, and a save recognises its page the same way
  * (`Library.savedPage`). Every place that suggests something asks this one function (issue #1005).
  */
-import { hostsOf, pageKey } from "@library/schema";
+import { pageKey, pageSites } from "@library/schema";
 
 /**
  * `kept`: in the library. `declined`: suggested before and declined, which is remembered (decision
@@ -18,7 +18,7 @@ export async function knownPages(
   userId: string,
   urls: readonly string[],
 ): Promise<Map<string, Known>> {
-  const hosts = [...new Set(urls.flatMap(hostsOf))];
+  const hosts = [...new Set(urls.flatMap(pageSites))];
   const known = new Map<string, Known>();
   if (!hosts.length) return known;
   // An item has its site; a suggestion has its address alone, which its index finds by how it

@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://fly.io/blog/all-in-on-sqlite-litestream/assets/litestream-cover.webp"
+  ],
+  "links": {
+    "Fly.io": "https://fly.io/",
+    "great columnar databases": "https://www.vertica.com/secrets-behind-verticas-performance/",
+    "SQLite": "https://www.sqlite.org/",
+    "catch writes and redirect them to the leader": "https://fly.io/blog/globally-distributed-postgres/",
+    "full-text search": "https://www.sqlite.org/fts5.html"
+  }
+}

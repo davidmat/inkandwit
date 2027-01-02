@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Binary_search_tree.svg/960px-Binary_search_tree.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Insertar.svg/1920px-Insertar.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/ABBHOJA3.svg/1280px-ABBHOJA3.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/ABBHOJA5.svg/1280px-ABBHOJA5.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/ABBHOJA4.svg/1280px-ABBHOJA4.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/ABBEJEM.svg/960px-ABBEJEM.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "inglés": "https://es.wikipedia.org/wiki/Idioma_ingl%C3%A9s",
+    "maude": "https://es.wikipedia.org/wiki/Maude_(lenguaje_de_programaci%C3%B3n)",
+    "Python": "https://es.wikipedia.org/wiki/Python",
+    "Maude": "https://es.wikipedia.org/wiki/Maude_(lenguaje_de_programaci%C3%B3n)",
+    "árbol biselado": "https://es.wikipedia.org/wiki/%C3%81rbol_biselado"
+  }
+}

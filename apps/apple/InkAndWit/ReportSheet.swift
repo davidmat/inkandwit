@@ -31,7 +31,7 @@ struct ReportSheet: View {
                         .lineLimit(3...10)
                         .onChange(of: note) { note = Sharing.fitting(note) }
                     } header: {
-                        GroupName(String(localized: "What is wrong?"))
+                        GroupName("What is wrong?")
                     } footer: {
                         if let error { Text(error).foregroundStyle(Ink.danger) }
                     }
@@ -57,10 +57,7 @@ struct ReportSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    SaveButton(
-                        words: String(localized: "Share with the admin"), symbol: "arrow.up",
-                        isSaving: isSending
-                    ) {
+                    SaveButton(words: "Share with the admin", symbol: "arrow.up", isSaving: isSending) {
                         send()
                     }
                     .disabled(isSending)
@@ -78,7 +75,7 @@ struct ReportSheet: View {
             defer { isSending = false }
             do {
                 try await sharing.share(note)
-                app.notice = Notice(words: String(localized: "Shared with the admin for 30 days.")) {
+                app.notice = Notice(words: "Shared with the admin for 30 days.") {
                     Task { await sharing.stop(saying: app) }
                 }
                 dismiss()
@@ -92,7 +89,7 @@ extension Sharing {
     func stop(saying app: AppModel) async {
         do {
             try await stop()
-            app.notice = Notice(words: String(localized: "No longer shared with the admin."))
+            app.notice = Notice(words: "No longer shared with the admin.")
         } catch { app.say(error) }
     }
 }
@@ -109,8 +106,8 @@ struct SharedRows: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Shared until \(until)")
             Text(
-                report.openedAt.map { String(localized: "The admin first opened it \(age(of: $0)).") }
-                    ?? String(localized: "The admin has not opened it yet.")
+                report.openedAt.map { "The admin first opened it \(age(of: $0))." }
+                    ?? "The admin has not opened it yet."
             )
             .font(.meta).foregroundStyle(Ink.inkMuted)
         }

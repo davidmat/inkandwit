@@ -1,0 +1,15 @@
+{
+  "pictures": [
+    "https://github.blog/wp-content/uploads/2023/07/merge-ort-1.png",
+    "https://github.blog/wp-content/uploads/2023/07/merge-ort-2.png",
+    "https://github.blog/wp-content/uploads/2023/07/merge-ort-3.png",
+    "https://github.blog/wp-content/uploads/2023/07/merge-ort-4.png"
+  ],
+  "links": {
+    "learned some new tricks": "https://github.blog/2021-08-16-highlights-from-git-2-33/#merge-ort-a-new-merge-strategy",
+    "Git’s default merge strategy": "https://git-scm.com/docs/merge-strategies#Documentation/merge-strategies.txt-recursive",
+    "details on the mailing list": "https://lore.kernel.org/git/4a0f088f3669a95c7f75e885d06c0a3bdaf31f42.1628055482.git.gitgitgadget@gmail.com/",
+    "Scientist": "https://github.blog/2016-02-03-scientist/",
+    "brought merge-ort to rebases": "https://github.blog/changelog/2023-06-28-rebase-commits-now-created-using-the-merge-ort-strategy/"
+  }
+}

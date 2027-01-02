@@ -6,6 +6,3 @@ export const REPAIR_PROMPT = [
   "links, cookie banners and footers. Do not summarise, translate or add anything.",
   "Reply with the Markdown only.",
 ].join(" ");
-
-/** Characters of a page sent to repair at most: enough for a long article without its scripts. */
-export const REPAIR_INPUT_LIMIT = 120_000;

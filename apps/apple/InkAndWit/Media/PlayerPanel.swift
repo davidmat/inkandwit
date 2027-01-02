@@ -148,16 +148,14 @@ private struct RecordingControls: View {
                 SpeedMenu(speed: player.speed, choose: player.play(at:))
                     .frame(width: 64, alignment: .leading)
                 Spacer()
-                PanelButton(String(localized: "Back 15 seconds"), "gobackward.15", size: 24) {
-                    player.skip(-15)
-                }
+                PanelButton("Back 15 seconds", "gobackward.15", size: 24) { player.skip(-15) }
                 Spacer()
                 PanelButton(
-                    player.isPlaying ? String(localized: "Pause") : String(localized: "Play"),
+                    player.isPlaying ? "Pause" : "Play",
                     player.isPlaying ? "pause.circle.fill" : "play.circle.fill", size: 48
                 ) { player.toggle() }
                 Spacer()
-                PanelButton(String(localized: "On 30 seconds"), "goforward.30", size: 24) { player.skip(30) }
+                PanelButton("On 30 seconds", "goforward.30", size: 24) { player.skip(30) }
                 Spacer()
                 RouteButton().frame(width: 64, height: 48, alignment: .trailing)
             }
@@ -189,15 +187,14 @@ struct SpokenPanel: View {
                 SpeedMenu(speed: spoken.speed, choose: spoken.play(at:))
                     .frame(width: 64, alignment: .leading)
                 Spacer()
-                PanelButton(
-                    String(localized: "Back a paragraph"), "backward.end", size: 24, action: spoken.back)
+                PanelButton("Back a paragraph", "backward.end", size: 24, action: spoken.back)
                 Spacer()
                 PanelButton(
-                    spoken.isPlaying ? String(localized: "Pause") : String(localized: "Play"),
+                    spoken.isPlaying ? "Pause" : "Play",
                     spoken.isPlaying ? "pause.circle.fill" : "play.circle.fill", size: 48,
                     action: spoken.toggle)
                 Spacer()
-                PanelButton(String(localized: "On a paragraph"), "forward.end", size: 24, action: spoken.on)
+                PanelButton("On a paragraph", "forward.end", size: 24, action: spoken.on)
                 Spacer()
                 RouteButton().frame(width: 64, height: 48, alignment: .trailing)
             }

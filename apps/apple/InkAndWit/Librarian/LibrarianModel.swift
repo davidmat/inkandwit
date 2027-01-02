@@ -8,13 +8,7 @@ final class LibrarianModel {
     enum Place: String, CaseIterable, Identifiable {
         case bulletin, chat, encyclopedia
         var id: Self { self }
-        var words: String {
-            switch self {
-            case .bulletin: String(localized: "Bulletin")
-            case .chat: String(localized: "Chat")
-            case .encyclopedia: String(localized: "Encyclopedia")
-            }
-        }
+        var words: String { rawValue.capitalized }
     }
 
     var place = Place.bulletin
@@ -279,7 +273,7 @@ final class ChatModel {
     }
 
     private static let tooLong = Failure(
-        words: String(localized: "A message can be up to \(longest) characters."), status: 0)
+        words: "A message can be up to \(longest) characters.", status: 0)
 
     /// The question of an answer that failed, asked once more.
     func askAgain(_ answer: ChatMessage) async {

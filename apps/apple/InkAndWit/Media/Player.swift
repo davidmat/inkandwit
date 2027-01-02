@@ -113,7 +113,7 @@ final class Player: Sound {
         guard let file, let item = file.currentItem else { return }
         guard item.status == .readyToPlay else {
             isPlaying = false
-            failure = String(localized: "This cannot be played now. It may need a connection.")
+            failure = "This cannot be played now. It may need a connection."
             return
         }
         if item.duration.isNumeric { length = item.duration.seconds }
@@ -219,7 +219,7 @@ final class Player: Sound {
         return picture.map { NewCapture.Picture(mediaType: "image/jpeg", data: $0.base64EncodedString()) }
     }
 
-    var left: String? { length > 0 ? String(localized: "\(clock(length - at)) left") : nil }
+    var left: String? { length > 0 ? "\(clock(length - at)) left" : nil }
 
     var isRecording: Bool { if case .audio = what { true } else { false } }
 
@@ -240,7 +240,7 @@ final class Player: Sound {
     private func look() {
         guard let file, let item = file.currentItem else { return }
         if item.status == .failed {
-            failure = String(localized: "This cannot be played now. It may need a connection.")
+            failure = "This cannot be played now. It may need a connection."
         }
         if item.duration.isNumeric { length = item.duration.seconds }
         let now = file.currentTime().seconds
@@ -287,8 +287,8 @@ final class Player: Sound {
 
     private func takeControls() {
         guard isRecording else { return }
-        lockScreen.take(.seconds(back: 15, on: 30), isPlaying: { [weak self] in self?.isPlaying == true }) {
-            [weak self] move in
+        lockScreen.take(.seconds(back: 15, on: 30), isPlaying: { [weak self] in self?.isPlaying == true })
+        { [weak self] move in
             guard let self else { return }
             switch move {
             case .play: play()

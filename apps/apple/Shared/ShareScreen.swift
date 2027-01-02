@@ -21,9 +21,7 @@ struct ShareScreen: View {
             } description: {
                 if model.state == .waiting {
                     Text(
-                        model.waits > 1
-                            ? "\(model.waits) things are on this \(ThisDevice.name), and are saved to your library when you next open Ink & Wit."
-                            : "It is on this \(ThisDevice.name), and is saved to your library when you next open Ink & Wit."
+                        "\(model.waits > 1 ? "\(model.waits) things are" : "It is") on this \(ThisDevice.name), and \(model.waits > 1 ? "are" : "is") saved to your library when you next open Ink & Wit."
                     )
                 } else if let trouble = model.trouble {
                     Text(trouble).foregroundStyle(Ink.danger)
@@ -70,15 +68,12 @@ struct ShareScreen: View {
     private var ways: some View {
         VStack(spacing: 10) {
             if let shelf = model.otherShelf {
-                way(
-                    String(localized: "Move to \(shelf.place)"),
-                    shelf == .reference ? "books.vertical" : "book"
-                ) {
+                way("Move to \(shelf.place)", shelf == .reference ? "books.vertical" : "book") {
                     Task { await model.move(to: shelf) }
                 }
             }
-            way(String(localized: "Add to a Collection"), "folder") { path = [.collections] }
-            if model.canNote { way(String(localized: "Add a note"), "square.and.pencil") { path = [.note] } }
+            way("Add to a Collection", "folder") { path = [.collections] }
+            if model.canNote { way("Add a note", "square.and.pencil") { path = [.note] } }
         }
         .disabled(model.isFiling)
         .padding(.top, 16)
@@ -102,11 +97,9 @@ struct ShareScreen: View {
 
     private var words: String {
         switch model.state {
-        case .saving:
-            model.count > 1
-                ? String(localized: "Saving \(model.count) things…") : String(localized: "Saving…")
+        case .saving: model.count > 1 ? "Saving \(model.count) things…" : "Saving…"
         case .saved(let words), .refused(let words): words
-        case .waiting: String(localized: "No connection.")
+        case .waiting: "No connection."
         }
     }
 }

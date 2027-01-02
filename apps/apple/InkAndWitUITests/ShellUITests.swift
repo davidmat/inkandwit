@@ -9,8 +9,7 @@ final class ShellUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.wakesInTheMorning()
-        app.launchArguments =
-            ["-AppleLanguages", "(en)", "-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
+        app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         return app
     }

@@ -110,9 +110,7 @@ struct SourceGroup: Identifiable {
     var id: String
     var sources: [PageSource]
 
-    var title: String {
-        sources.lazy.compactMap { $0.citation?.title }.first ?? String(localized: "No longer in the library")
-    }
+    var title: String { sources.lazy.compactMap { $0.citation?.title }.first ?? "No longer in the library" }
     var passages: [PageSource] { sources.filter { $0.citation.map { $0.type != .item } ?? false } }
 }
 
@@ -185,21 +183,18 @@ extension Page {
 
     /// The line under its title.
     var byline: String {
-        "\(kindWords(kind)) · \(String(localized: "revision \(revision)")) · \(age(of: updatedAt))"
+        "\(kindWords(kind)) · revision \(revision) · \(age(of: updatedAt))"
     }
 
     /// What is to be known before it is read.
     var standing: String? {
         if status == .retired {
             return mergedInto == nil
-                ? String(localized: "This page is retired: nothing in the library supports it any more.")
-                : String(localized: "This page is retired: it was merged into another page.")
+                ? "This page is retired: nothing in the library supports it any more."
+                : "This page is retired: it was merged into another page."
         }
         return unreadOnly
-            ? String(
-                localized:
-                    "Everything this page cites is still unread or in the Archive: it is a first sketch.")
-            : nil
+            ? "Everything this page cites is still unread or in the Archive: it is a first sketch." : nil
     }
 }
 
@@ -208,19 +203,17 @@ extension PageLink {
     var words: String {
         let isOut = direction == "out"
         switch relation.key {
-        case "supports": return isOut ? String(localized: "Supports") : String(localized: "Supported by")
-        case "contradicts":
-            return isOut ? String(localized: "Contradicts") : String(localized: "Contradicted by")
-        case "extends": return isOut ? String(localized: "Extends") : String(localized: "Extended by")
-        case "example_of": return isOut ? String(localized: "Example of") : String(localized: "Examples")
-        case "implements":
-            return isOut ? String(localized: "Implements") : String(localized: "Implemented by")
-        case "part_of": return isOut ? String(localized: "Part of") : String(localized: "Parts")
-        case "made_by": return isOut ? String(localized: "Made by") : String(localized: "Makes")
-        case "links_to": return isOut ? String(localized: "Links to") : String(localized: "Linked from")
+        case "supports": return isOut ? "Supports" : "Supported by"
+        case "contradicts": return isOut ? "Contradicts" : "Contradicted by"
+        case "extends": return isOut ? "Extends" : "Extended by"
+        case "example_of": return isOut ? "Example of" : "Examples"
+        case "implements": return isOut ? "Implements" : "Implemented by"
+        case "part_of": return isOut ? "Part of" : "Parts"
+        case "made_by": return isOut ? "Made by" : "Makes"
+        case "links_to": return isOut ? "Links to" : "Linked from"
         default:
-            let name = heard(relation.name).firstLarge
-            return isOut ? name : String(localized: "\(name) this page")
+            let name = relation.name.prefix(1).uppercased() + relation.name.dropFirst()
+            return isOut ? name : "\(name) this page"
         }
     }
 }

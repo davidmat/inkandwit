@@ -82,9 +82,7 @@ final class Recordings {
                 try made.write(to: folder.appending(path: "owner"), atomically: true, encoding: .utf8)
                 owner = made
             }
-        } catch {
-            throw Failure(words: String(localized: "This \(ThisDevice.name) has no room for it."), status: 0)
-        }
+        } catch { throw Failure(words: "This \(ThisDevice.name) has no room for it.", status: 0) }
         var folder = folder
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -162,7 +160,7 @@ final class Recordings {
 
     private func fail(_ item: String) {
         remove(item)
-        say(String(localized: "A recording could not be kept on this \(ThisDevice.name). Try again."))
+        say("A recording could not be kept on this \(ThisDevice.name). Try again.")
     }
 
     private func isKept(_ item: String) -> Bool {
@@ -170,9 +168,7 @@ final class Recordings {
     }
 
     private static let full = Failure(
-        words: String(
-            localized: "Recordings take 2 GB of this \(ThisDevice.name) at most. Remove one to keep another."),
-        status: 0)
+        words: "Recordings take 2 GB of this \(ThisDevice.name) at most. Remove one to keep another.", status: 0)
 
     // MARK: Names
 
@@ -261,8 +257,7 @@ extension Library {
     func keepRecording(_ item: Item) async throws {
         let player = try await api.media(item.id).player
         guard player?.kind == "audio", let address = player?.src.flatMap({ URL(string: $0) }) else {
-            throw Failure(
-                words: String(localized: "This recording plays only where it came from."), status: 0)
+            throw Failure(words: "This recording plays only where it came from.", status: 0)
         }
         // It may have left the library meanwhile, or the member.
         guard kept.item(item.id) != nil else { return }

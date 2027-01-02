@@ -15,10 +15,7 @@ struct KeepButton: View {
                     app.library.recordings.remove(item.id)
                 }
             case .kept:
-                Button(
-                    "Remove from this \(ThisDevice.name)",
-                    systemImage: ThisDevice.isPad ? "minus.circle" : "iphone.slash"
-                ) {
+                Button("Remove from this \(ThisDevice.name)", systemImage: ThisDevice.isPad ? "minus.circle" : "iphone.slash") {
                     app.library.recordings.remove(item.id)
                 }
             }
@@ -27,7 +24,7 @@ struct KeepButton: View {
 
     private func keep() {
         if app.library.isSparing {
-            app.notice = Notice(words: String(localized: "It is kept once Low Data Mode is off."))
+            app.notice = Notice(words: "It is kept once Low Data Mode is off.")
         }
         Task {
             do { try await app.library.keepRecording(item) } catch { app.say(error) }
@@ -43,8 +40,8 @@ extension Item {
         let words: String? =
             switch recordings.states[id] {
             case nil: nil
-            case .coming: String(localized: "Stop the Download")
-            case .kept: String(localized: "Remove from This \(ThisDevice.name)")
+            case .coming: "Stop the Download"
+            case .kept: "Remove from This \(ThisDevice.name)"
             }
         return Keys.Act(words: words) {
             if words != nil { return recordings.remove(id) }
@@ -64,20 +61,14 @@ struct KeptSign: View {
             case .coming(let part):
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.circle")
-                    Text(
-                        part.map { $0.formatted(.percent.precision(.fractionLength(0))) }
-                            ?? String(localized: "Waiting")
-                    )
-                    .monospacedDigit()
+                    Text(part.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "Waiting")
+                        .monospacedDigit()
                 }
                 .font(.meta)
                 .foregroundStyle(Ink.inkMuted)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
-                    part.map {
-                        String(
-                            localized: "Downloading, \($0.formatted(.percent.precision(.fractionLength(0))))")
-                    } ?? String(localized: "Waiting to download"))
+                    part.map { "Downloading, \(Int($0 * 100)) percent" } ?? "Waiting to download")
             case .kept:
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.meta)
@@ -134,7 +125,7 @@ struct KeptRecordings: View {
                         Text("Without a connection you cannot play them until you keep them again.")
                     }
             } header: {
-                GroupName(String(localized: "Recordings you kept"))
+                GroupName("Recordings you kept")
             } footer: {
                 Text("\(Self.size(app.library.recordings.size)) of \(Self.size(Recordings.room)) at most.")
                     .groupWords()

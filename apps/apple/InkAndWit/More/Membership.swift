@@ -9,11 +9,11 @@ enum MembershipPart: String, CaseIterable, Identifiable {
 
     var words: String {
         switch self {
-        case .librarian: String(localized: "The Librarian")
-        case .about: String(localized: "About you")
-        case .publicist: String(localized: "The Publicist")
-        case .notifications: String(localized: "Notifications")
-        case .ai: String(localized: "AI and your library")
+        case .librarian: "The Librarian"
+        case .about: "About you"
+        case .publicist: "The Publicist"
+        case .notifications: "Notifications"
+        case .ai: "AI and your library"
         }
     }
 
@@ -75,9 +75,9 @@ final class MembershipModel {
 struct MembershipScreen: View {
     /// By their names in the web app.
     private static let onTheWeb = [
-        ("account", String(localized: "Your e-mail address and ways to sign in")),
-        ("data", String(localized: "Your data")),
-        ("connections", String(localized: "Extension and assistants")),
+        ("account", "Your e-mail address and ways to sign in"),
+        ("data", "Your data"),
+        ("connections", "Extension and assistants"),
     ]
 
     var body: some View {
@@ -93,21 +93,21 @@ struct MembershipScreen: View {
                     WebRow(words, Self.address(id))
                 }
             } header: {
-                GroupName(String(localized: "In the web app"))
+                GroupName("In the web app")
             } footer: {
                 Text("These open in your browser, where you may be asked to sign in.").groupWords()
             }
             .raisedRows()
             Section {
-                WebRow(String(localized: "Delete your account"), Self.address("account"))
+                WebRow("Delete your account", Self.address("account"))
             } footer: {
                 Text(
                     "You do this in the web app. Your account closes at once, and everything in it is deleted 30 days later."
                 )
-                .groupWords()
+                    .groupWords()
             }
             .raisedRows()
-            Section(named: String(localized: "About Ink & Wit")) {
+            Section(named: "About Ink & Wit") {
                 ForEach(SitePage.allCases) { WebRow($0) }
             }
             .raisedRows()
@@ -220,7 +220,7 @@ final class SettingsModel {
             if form == sent { show(found) } else { saved = sent }
             return true
         } catch let failure as Failure {
-            refusal = String(localized: "Not saved: \(failure.words)")
+            refusal = "Not saved: \(failure.words)"
         } catch {}
         return false
     }
@@ -271,9 +271,7 @@ private struct SettingsPage: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     SaveButton(isSaving: model.isSaving) {
-                        Task {
-                            if await model.save() { app.notice = Notice(words: String(localized: "Saved.")) }
-                        }
+                        Task { if await model.save() { app.notice = Notice(words: "Saved.") } }
                     }
                     .disabled(model.isSaving)
                 }
@@ -303,14 +301,11 @@ private struct SettingsPage: View {
             Text("The Librarian reads these on every run, and follows a change from its next one.")
                 .groupWords()
         }
+        LineRows(name: "Interests", asked: "Add an interest", text: $model.form.interests)
         LineRows(
-            name: String(localized: "Interests"), asked: String(localized: "Add an interest"),
-            text: $model.form.interests)
-        LineRows(
-            name: String(localized: "Never suggest"),
-            asked: String(localized: "Add a subject, a site or an author"),
+            name: "Never suggest", asked: "Add a subject, a site or an author",
             text: $model.form.exclusions)
-        field(String(localized: "Notes to the Librarian"), $model.form.notes)
+        field("Notes to the Librarian", $model.form.notes)
     }
 
     @ViewBuilder private var publicist: some View {
@@ -322,7 +317,7 @@ private struct SettingsPage: View {
                     .disabled(model.form.formats == [format])
             }
         } header: {
-            GroupName(String(localized: "What it may pitch"))
+            GroupName("What it may pitch")
         }
         Section {
             Stepper(
@@ -333,7 +328,7 @@ private struct SettingsPage: View {
             )
             .groupWords()
         }
-        field(String(localized: "Notes to the Publicist"), $model.form.publicistNotes)
+        field("Notes to the Publicist", $model.form.publicistNotes)
     }
 
     private func allows(_ format: PitchFormat) -> Binding<Bool> {
@@ -489,7 +484,7 @@ private struct AboutPage: View {
                 }
                 .raisedRows()
                 Section {
-                    WebRow(String(localized: "Your interest profile"), MembershipScreen.address("about-you"))
+                    WebRow("Your interest profile", MembershipScreen.address("about-you"))
                 }
                 .raisedRows()
             }
@@ -571,14 +566,7 @@ private struct AboutPage: View {
 
 extension OwnerMemoryKind {
     static let all: [OwnerMemoryKind] = [.fact, .event, .task]
-    var words: String {
-        switch self {
-        case .fact: String(localized: "Fact")
-        case .event: String(localized: "Event")
-        case .task: String(localized: "Task")
-        default: rawValue.capitalized
-        }
-    }
+    var words: String { rawValue.capitalized }
 }
 
 extension OwnerMemory {
@@ -595,17 +583,15 @@ extension OwnerMemory {
     func meta(today: String = Date.now.formatted(.iso8601.year().month().day())) -> String {
         let state: String? =
             switch self.state {
-            case .done: String(localized: "Done (ended)", defaultValue: "Done")
-            case .superseded: String(localized: "Replaced")
+            case .done: "Done"
+            case .superseded: "Replaced"
             default: nil
             }
         var when = onDate.map(Self.words)
         if kind == .task, let day = onDate, let words = when {
-            when =
-                self.state == .current && day < today
-                ? String(localized: "Overdue since \(words)") : String(localized: "Due \(words)")
+            when = self.state == .current && day < today ? "Overdue since \(words)" : "Due \(words)"
         }
-        return [kind.words, state, when, quote.map { String(localized: "You said “\($0)”") }]
+        return [kind.words, state, when, quote.map { "You said “\($0)”" }]
             .compactMap { $0 }.joined(separator: " · ")
     }
 

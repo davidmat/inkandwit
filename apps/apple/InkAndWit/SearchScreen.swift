@@ -18,10 +18,7 @@ struct SearchScreen: View {
             let found = model.shown(app.library)
             List {
                 if model.ask.isNarrowed {
-                    NarrowedRow(
-                        words: String(
-                            localized: "Filtered by: \(model.ask.narrowedTo.joined(separator: ", "))")
-                    ) {
+                    NarrowedRow(words: "Filtered by: \(model.ask.narrowedTo.joined(separator: ", "))") {
                         model.ask = model.ask.wide
                     }
                 }
@@ -52,7 +49,7 @@ struct SearchScreen: View {
             .navigationTitle("Search")
             .tabTitle()
             // In a narrow window of an iPad the bar leaves the title out.
-            .heading(String(localized: "Search"), isShown: !hasRoom)
+            .heading("Search", isShown: !hasRoom)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
@@ -122,10 +119,8 @@ struct SearchScreen: View {
             }
             .pickerStyle(.menu)
             Toggle("Only notes", systemImage: "note.text", isOn: $model.ask.isOfNotes)
-            places(String(localized: "Topic"), String(localized: "Any Topic"), model.topics, $model.ask.topic)
-            places(
-                String(localized: "Collection"), String(localized: "Any Collection"), model.collections,
-                $model.ask.collection)
+            places("Topic", model.topics, $model.ask.topic)
+            places("Collection", model.collections, $model.ask.collection)
         } label: {
             Label("Filter", systemImage: "line.3.horizontal.decrease")
         }
@@ -133,11 +128,11 @@ struct SearchScreen: View {
     }
 
     @ViewBuilder private func places(
-        _ name: String, _ any: String, _ places: [SearchPlace], _ chosen: Binding<SearchPlace?>
+        _ name: String, _ places: [SearchPlace], _ chosen: Binding<SearchPlace?>
     ) -> some View {
         if !places.isEmpty {
             Picker(name, selection: chosen) {
-                Text(any).tag(SearchPlace?.none)
+                Text("Any \(name)").tag(SearchPlace?.none)
                 ForEach(places, id: \.self) { Text($0.name).tag(Optional($0)) }
             }
             .pickerStyle(.menu)
@@ -208,10 +203,7 @@ struct SearchScreen: View {
     // MARK: What was found
 
     private static let local =
-        String(
-            localized:
-                "Without a connection, only titles, highlights, notes and the texts on this \(ThisDevice.name) are searched."
-        )
+        "Without a connection, only titles, highlights, notes and the texts on this \(ThisDevice.name) are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure = model.failure {
@@ -219,13 +211,12 @@ struct SearchScreen: View {
         } else if !model.ask.isAsked {
             if model.ask.isNarrowed {
                 NothingHere(
-                    title: narrowedTitle,
-                    symbol: "magnifyingglass", words: String(localized: "Type the words to look for."))
+                    title: "Search \(model.ask.kind?.plural.lowercased() ?? "your library")",
+                    symbol: "magnifyingglass", words: "Type the words to look for.")
             } else if model.recent.isEmpty {
                 NothingHere(
-                    title: String(localized: "Search your library"), symbol: "magnifyingglass",
-                    words: String(
-                        localized: "Items, your highlights and notes, and the pages of the Encyclopedia."))
+                    title: "Search your library", symbol: "magnifyingglass",
+                    words: "Items, your highlights and notes, and the pages of the Encyclopedia.")
             }
         } else if model.results == nil {
             ProgressView("Searching…")
@@ -233,27 +224,13 @@ struct SearchScreen: View {
             switch model.reach {
             case .needsConnection:
                 NothingHere(
-                    title: String(localized: "No connection"), symbol: "wifi.slash",
-                    words: String(localized: "A Topic can be searched only with a connection."))
-            case .phone:
-                NothingHere(
-                    title: String(localized: "Nothing found"), symbol: "magnifyingglass", words: Self.local)
+                    title: "No connection", symbol: "wifi.slash",
+                    words: "A Topic can be searched only with a connection.")
+            case .phone: NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
             case .everything where model.ask.typed.isEmpty:
-                NothingHere(
-                    title: String(localized: "Nothing found"), symbol: "magnifyingglass",
-                    words: String(localized: "No item is in all of these."))
+                NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: "No item is in all of these.")
             case .everything: ContentUnavailableView.search(text: model.ask.typed)
             }
-        }
-    }
-
-    private var narrowedTitle: String {
-        switch model.ask.kind {
-        case .item: String(localized: "Search items")
-        case .highlight: String(localized: "Search highlights")
-        case .note: String(localized: "Search notes")
-        case nil: String(localized: "Search your library")
-        default: String(localized: "Search pages")
         }
     }
 
@@ -278,10 +255,10 @@ struct SearchScreen: View {
 
     private func kind(_ result: SearchResult) -> String {
         switch result.kind {
-        case .highlight: String(localized: "Highlight")
-        case .note: String(localized: "Your note")
-        case .page: result.pageKind.map(kindWords) ?? String(localized: "Page")
-        default: String(localized: "Item")
+        case .highlight: "Highlight"
+        case .note: "Your note"
+        case .page: result.pageKind.map(kindWords) ?? "Page"
+        default: "Item"
         }
     }
 

@@ -127,7 +127,7 @@ struct SaveLinkIntent: AppIntent {
         await model.save(link)
         switch model.state {
         case .saved(let words): return .result(dialog: "\(words)")
-        case .waiting: return .result(dialog: "Kept on this \(ThisDevice.name). It is saved when you open Ink & Wit.")
+        case .waiting: return .result(dialog: "Kept on this phone. It is saved when you open Ink & Wit.")
         case .refused(let words): throw Refusal(words: words)
         case .saving: throw Refusal(words: Failure.unreachable.words)
         }

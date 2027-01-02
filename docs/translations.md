@@ -1,6 +1,6 @@
 # Translations
 
-Ink & Wit is written in English and shown in 25 more languages: the web app, the site, the e-mails, the Chrome extension and the iPhone app. This page says how that works and holds the rules for whoever translates, a person or a model (decisions 1915 to 1924, issue [#1229](https://github.com/davidmat/inkandwit/issues/1229)).
+Ink & Wit is written in English and shown in 25 more languages: the web app, the site, the e-mails and the Chrome extension. The iPhone app follows. This page says how that works and holds the rules for whoever translates, a person or a model (decisions 1915 to 1922, issue [#1229](https://github.com/davidmat/inkandwit/issues/1229)).
 
 ## How it works
 
@@ -19,7 +19,6 @@ Beside the web app, with the same catalogues:
 - **The site** (`apps/site/languages.ts`): its built English pages are made again under `/<language>/`, and each lists the languages at its foot. The words of an element are one message, with the elements inside it as tags (`packages/i18n/src/page.ts`). The legal pages are in English alone.
 - **The e-mails** (`apps/api/src/mail-language.ts`): written in English in `mail.ts` and looked up line by line as they are sent, in the language of the request that sends them. After a change to a message or its translation, run `node src/cli.ts mail`, which writes the API's file of words; a test fails until it is done. A line without a translation goes out in English.
 - **The extension** (`apps/extension/build.ts`, `src/words.ts`): its build writes Chrome's `_locales`, and Chrome picks the browser's language.
-- **The iPhone app** (`packages/i18n/src/apple.ts`, decisions 1923 and 1924): the system looks its sentences up, in the language iOS is in or the one chosen for the app in iOS Settings. `apps/apple/words.json` lists its texts as Xcode finds them, and the label `words` on a pull request makes that list again on a Mac. From it and the translations the app's build writes Apple's string catalogues (`*.xcstrings`, not in the repository), with one for what the API says (`Heard`). How its source is written is in [the iPhone app](apple-app.md#the-app-s-words).
 
 Not translated: what the Librarian and the Publicist write, the admin portal, the docs, the terms and the privacy policy, and what a connected assistant reads.
 

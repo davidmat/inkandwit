@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://static.simonwillison.net/static/2025/llm-tools.gif",
+    "https://static.simonwillison.net/static/2025/datasette-tool.jpg"
+  ],
+  "links": {
+    "LLM 0.26": "https://llm.datasette.io/en/stable/changelog.html#v0-26",
+    "llm-tools-simpleeval": "https://github.com/simonw/llm-tools-simpleeval",
+    "I added to sqlite-utils": "https://sqlite-utils.datasette.io/en/stable/cli.html#defining-custom-sql-functions",
+    "a simple implementation of that": "https://til.simonwillison.net/llms/python-react-pattern",
+    "voiced by Scarlett Johansson": "https://en.m.wikipedia.org/wiki/Her_(2013_film)"
+  }
+}

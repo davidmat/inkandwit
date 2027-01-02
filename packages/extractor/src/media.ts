@@ -5,6 +5,7 @@
  */
 import { youtubeVideoId } from "@library/schema/urls";
 import { ownMedia, parseDocument } from "./dom";
+import { fileAddress } from "./embedded";
 
 export interface CaptionTrack {
   url: string;
@@ -26,6 +27,16 @@ export interface PageMedia {
   /** A video file the page plays directly (not an embedded platform player). */
   video: string | null;
   captions: CaptionTrack[];
+  /** What YouTube's page says of its video; null on any other page. */
+  youtube: YouTubeState | null;
+}
+
+/** What a YouTube page said of its video when it was saved. */
+export interface YouTubeState {
+  /** How long the video is, when the page says it. */
+  seconds: number | null;
+  /** Why nobody can watch the whole of it now: it is on air or has yet to begin, private, or gone. */
+  away: "live" | "private" | "gone" | null;
 }
 
 function absolute(src: string | null | undefined, base: string): string | null {
@@ -39,24 +50,67 @@ function absolute(src: string | null | undefined, base: string): string | null {
 }
 
 /**
- * YouTube's caption tracks from the player data embedded in a watch page. Only used when the data
- * names the video in the URL: after in-app navigation it still describes the first video
- * (decision 117).
+ * YouTube's player data, embedded in a watch page. Only used when it names the video in the URL:
+ * after in-app navigation it still describes the first video (decision 117).
  */
-function youtubeCaptions(html: string, url: string): CaptionTrack[] {
-  const videoId = youtubeVideoId(new URL(url));
-  if (!videoId) return [];
+function playerData(html: string, videoId: string): PlayerData | null {
   // The page may name the variable before it is set (a script that reads it): each place it is
   // given an object is tried until one is this video's (#296).
+  let refusal: PlayerData | null = null;
   for (const match of html.matchAll(/ytInitialPlayerResponse["'\]]*\s*[=:]\s*\{/g)) {
-    const tracks = playerTracks(html, match.index + match[0].length - 1, videoId);
-    if (tracks) return tracks;
+    const data = objectAt(html, match.index + match[0].length - 1);
+    if (data?.videoDetails?.videoId === videoId) return data;
+    // A video that is private or gone has no details at all.
+    if (data && !data.videoDetails) refusal ??= data;
   }
-  return [];
+  return refusal;
 }
 
-/** The caption tracks of the player object at `brace`, or null when it is not this video's. */
-function playerTracks(html: string, brace: number, videoId: string): CaptionTrack[] | null {
+interface PlayerData {
+  playabilityStatus?: { status?: string; reason?: string; messages?: unknown };
+  videoDetails?: {
+    videoId?: string;
+    lengthSeconds?: string;
+    isLive?: boolean;
+    isUpcoming?: boolean;
+    isPrivate?: boolean;
+  };
+  captions?: {
+    playerCaptionsTracklistRenderer?: {
+      captionTracks?: { baseUrl?: string; languageCode?: string; kind?: string }[];
+    };
+  };
+}
+
+/** Seconds of a length such as `PT1H2M3S`. */
+function isoSeconds(value: string | null | undefined): number | null {
+  const match = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?$/.exec(value ?? "");
+  if (!match) return null;
+  const [days, hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
+  return (((days ?? 0) * 24 + (hours ?? 0)) * 60 + (minutes ?? 0)) * 60 + (seconds ?? 0) || null;
+}
+
+function youtubeState(data: PlayerData | null, document: Document): YouTubeState {
+  const details = data?.videoDetails;
+  const status = data?.playabilityStatus;
+  const said = `${status?.reason ?? ""} ${JSON.stringify(status?.messages ?? "")}`;
+  const seconds =
+    Number(details?.lengthSeconds) ||
+    isoSeconds(document.querySelector('meta[itemprop="duration"]')?.getAttribute("content"));
+  const away =
+    details?.isLive || details?.isUpcoming || status?.status === "LIVE_STREAM_OFFLINE"
+      ? "live"
+      : details?.isPrivate || (!details && /\bprivate\b/i.test(said))
+        ? "private"
+        : // YouTube asks a data centre to sign in for videos anybody can watch, so that says nothing.
+          !details && status?.status === "ERROR"
+          ? "gone"
+          : null;
+  return { seconds: seconds || null, away };
+}
+
+/** The object at `brace`, or null when it is none. */
+function objectAt(html: string, brace: number): PlayerData | null {
   // The object ends where its braces balance (strings may hold braces, so they are skipped).
   let depth = 0;
   let end = -1;
@@ -76,21 +130,15 @@ function playerTracks(html: string, brace: number, videoId: string): CaptionTrac
     }
   }
   if (end < 0) return null;
-  let data: {
-    videoDetails?: { videoId?: string };
-    captions?: {
-      playerCaptionsTracklistRenderer?: {
-        captionTracks?: { baseUrl?: string; languageCode?: string; kind?: string }[];
-      };
-    };
-  };
   try {
-    data = JSON.parse(html.slice(brace, end));
+    return JSON.parse(html.slice(brace, end)) as PlayerData;
   } catch {
     return null;
   }
-  if (data.videoDetails?.videoId !== videoId) return null;
-  const tracks = data.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+}
+
+function playerTracks(data: PlayerData | null): CaptionTrack[] {
+  const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
   return tracks.flatMap((t) => {
     const base = absolute(t.baseUrl, "https://www.youtube.com/");
     if (!base) return [];
@@ -114,8 +162,7 @@ export function findMedia(html: string, url: string): PageMedia {
     document
       .querySelector(`meta[property="${property}"], meta[name="${property}"]`)
       ?.getAttribute("content");
-  const sourceOf = (el: Element | null) =>
-    absolute(el?.getAttribute("src") ?? el?.querySelector("source[src]")?.getAttribute("src"), url);
+  const sourceOf = (el: Element | null) => absolute(el && fileAddress(el), url);
   // A player card whose stream is audio says the page is an episode: podcast apps' episode
   // pages (Overcast) carry one and no `og:audio` (#451).
   const streamType = (meta("twitter:player:stream:content_type") ?? "").toLowerCase();
@@ -130,7 +177,9 @@ export function findMedia(html: string, url: string): PageMedia {
     sourceOf(document.querySelector("audio")) ??
     absolute(ownAudio?.contentUrl, url);
   const videoElement = document.querySelector("video");
-  const video = youtubeVideoId(new URL(url)) ? null : sourceOf(videoElement);
+  const videoId = youtubeVideoId(new URL(url));
+  const player = videoId ? playerData(html, videoId) : null;
+  const video = videoId ? null : sourceOf(videoElement);
   const captions: CaptionTrack[] = [];
   for (const track of Array.from(document.querySelectorAll("video track, audio track"))) {
     const kind = (track.getAttribute("kind") ?? "subtitles").toLowerCase();
@@ -143,7 +192,7 @@ export function findMedia(html: string, url: string): PageMedia {
         format: "vtt",
       });
   }
-  captions.push(...youtubeCaptions(html, url));
+  captions.push(...playerTracks(player));
   captions.sort((a, b) => Number(a.automatic) - Number(b.automatic));
   const ogType = (meta("og:type") ?? "").toLowerCase();
   const kind =
@@ -154,5 +203,5 @@ export function findMedia(html: string, url: string): PageMedia {
         : own.some((media) => media.type === "audio")
           ? "audio"
           : null;
-  return { kind, audio, video: video?.startsWith("blob:") ? null : video, captions };
+  return { kind, audio, video, captions, youtube: videoId ? youtubeState(player, document) : null };
 }

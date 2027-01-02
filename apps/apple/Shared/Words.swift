@@ -4,14 +4,14 @@ import Foundation
 extension ItemType {
     var words: String {
         switch self {
-        case .video: String(localized: "Video")
-        case .audio: String(localized: "Audio")
-        case .tweet: String(localized: "Thread")
+        case .video: "Video"
+        case .audio: "Audio"
+        case .tweet: "Thread"
         case .pdf: "PDF"
         case .epub: "EPUB"
-        case .repo: String(localized: "Repository")
-        case .tool: String(localized: "Tool")
-        default: String(localized: "Article")
+        case .repo: "Repository"
+        case .tool: "Tool"
+        default: "Article"
         }
     }
 }
@@ -22,12 +22,11 @@ struct Move: Hashable, Identifiable {
     var symbol: String
     var id: Shelf { shelf }
 
-    static let done = Move(shelf: .done, words: String(localized: "Mark as read"), symbol: "checkmark")
-    static let unread = Move(shelf: .reading, words: String(localized: "Mark as unread"), symbol: "circle")
-    static let archive = Move(shelf: .stacks, words: String(localized: "Archive"), symbol: "archivebox")
-    static let keep = Move(
-        shelf: .reference, words: String(localized: "Keep as reference"), symbol: "books.vertical")
-    static let back = Move(shelf: .reading, words: String(localized: "Move to Reading"), symbol: "book")
+    static let done = Move(shelf: .done, words: "Mark as read", symbol: "checkmark")
+    static let unread = Move(shelf: .reading, words: "Mark as unread", symbol: "circle")
+    static let archive = Move(shelf: .stacks, words: "Archive", symbol: "archivebox")
+    static let keep = Move(shelf: .reference, words: "Keep as reference", symbol: "books.vertical")
+    static let back = Move(shelf: .reading, words: "Move to Reading", symbol: "book")
 }
 
 /// The shelf an item is on, as the member reads it: what is on the shelf `done` is read (decision
@@ -35,16 +34,16 @@ struct Move: Hashable, Identifiable {
 extension Shelf {
     var words: String {
         switch self {
-        case .reading: String(localized: "Unread")
-        case .reference: String(localized: "Reference")
-        case .done: String(localized: "Read")
-        case .stacks: String(localized: "Archive (place)", defaultValue: "Archive")
+        case .reading: "Unread"
+        case .reference: "Reference"
+        case .done: "Read"
+        case .stacks: "Archive"
         default: rawValue.capitalized
         }
     }
 
     /// Where a thing went: the place is Reading, and Unread is one of its views.
-    var place: String { self == .reading ? String(localized: "Reading") : words }
+    var place: String { self == .reading ? "Reading" : words }
 
     /// Where an item can go from here, its primary move first.
     var moves: [Move] {
@@ -63,12 +62,10 @@ extension Item {
     var isProcessing: Bool { status == .queued || status == .extracting }
 
     /// Its title; before the page gave one, what its address says.
-    nonisolated var name: String {
-        title ?? (isUpload ? String(localized: "Uploaded file") : addressInWords(url))
-    }
+    nonisolated var name: String { title ?? (isUpload ? "Uploaded file" : addressInWords(url)) }
 
     nonisolated var place: String {
-        if isUpload { return String(localized: "Uploaded file") }
+        if isUpload { return "Uploaded file" }
         return site ?? URL(string: url)?.host().map(bareHost) ?? url
     }
 
@@ -81,25 +78,17 @@ extension Item {
 
     /// The line under the title: where it is from, what it is, its shelf and its age.
     func meta(showsShelf: Bool, now: Date = .now) -> String {
-        if status == .failed {
-            return isUpload
-                ? String(localized: "Couldn't read this file") : String(localized: "Couldn't read this page")
-        }
+        if status == .failed { return "Couldn't read this \(isUpload ? "file" : "page")" }
         var parts = [place]
         if type != .article { parts.append(type.words) }
         if showsShelf { parts.append(shelf.words) }
-        parts.append(isProcessing ? String(localized: "Saving…") : age(of: createdAt, now: now))
+        parts.append(isProcessing ? "Saving…" : age(of: createdAt, now: now))
         return parts.joined(separator: " · ")
     }
 
     /// Why it could not be read, in the API's sentence (decisions 906 and 1167).
     var whyFailed: String {
-        [
-            isUpload
-                ? String(localized: "Couldn't read this file.")
-                : String(localized: "Couldn't read this page."),
-            error.map(pageWords),
-        ].compactMap { $0 }
+        ["Couldn't read this \(isUpload ? "file" : "page").", error.map(pageWords)].compactMap { $0 }
             .joined(separator: " ")
     }
 
@@ -124,21 +113,13 @@ extension String {
 
 /// Why a page or a feed was not read, without the number a site answered with, which says nothing to a reader.
 nonisolated func pageWords(_ reason: String) -> String {
-    guard let found = reason.firstMatch(of: /^[Tt]he (page|feed) answered (\d{3})\b/) else {
-        return heard(reason)
-    }
-    let isPage = found.output.1 == "page"
+    guard let found = reason.firstMatch(of: /^[Tt]he (page|feed) answered (\d{3})\b/) else { return reason }
+    let thing = found.output.1
     switch Int(found.output.2) ?? 0 {
-    case 401, 402, 403, 407, 429, 451: return String(localized: "The site did not let the library read it.")
-    case 404, 410:
-        return isPage
-            ? String(localized: "The page is no longer there.")
-            : String(localized: "The feed is no longer there.")
-    case 500...: return String(localized: "The site had a fault of its own.")
-    default:
-        return isPage
-            ? String(localized: "The site did not give the page.")
-            : String(localized: "The site did not give the feed.")
+    case 401, 402, 403, 407, 429, 451: return "The site did not let the library read it."
+    case 404, 410: return "The \(thing) is no longer there."
+    case 500...: return "The site had a fault of its own."
+    default: return "The site did not give the \(thing)."
     }
 }
 
@@ -149,7 +130,7 @@ nonisolated func addressInWords(_ address: String) -> String {
     if ["x.com", "twitter.com", "mobile.twitter.com"].contains(host),
         let post = parts.path.firstMatch(of: /^\/(\w+)\/status\/\d+/), post.output.1 != "i"
     {
-        return String(localized: "Post by @\(post.output.1)")
+        return "Post by @\(post.output.1)"
     }
     return host + (parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path)
 }
@@ -158,19 +139,15 @@ nonisolated func bareHost(_ host: String) -> String {
     host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }
 
-func itemsWords(_ count: Int) -> String {
-    count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
-}
-
 /// "just now", "12 min ago", "3 h ago", "2 d ago", then the day (decision 831).
 /// Its spaces do not break, so that it moves to the next line whole.
 func age(of milliseconds: Double, now: Date = .now) -> String {
     let date = Date(timeIntervalSince1970: milliseconds / 1000)
     let minutes = Int(now.timeIntervalSince(date) / 60)
-    if minutes < 1 { return String(localized: "just now") }
-    if minutes < 60 { return String(localized: "\(minutes)\u{A0}min\u{A0}ago") }
-    if minutes < 24 * 60 { return String(localized: "\(minutes / 60)\u{A0}h\u{A0}ago") }
-    if minutes < 7 * 24 * 60 { return String(localized: "\(minutes / (24 * 60))\u{A0}d\u{A0}ago") }
+    if minutes < 1 { return "just now" }
+    if minutes < 60 { return "\(minutes)\u{A0}min\u{A0}ago" }
+    if minutes < 24 * 60 { return "\(minutes / 60)\u{A0}h\u{A0}ago" }
+    if minutes < 7 * 24 * 60 { return "\(minutes / (24 * 60))\u{A0}d\u{A0}ago" }
     let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
     let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
     return date.formatted(sameYear ? day : day.year())
@@ -199,7 +176,7 @@ extension SyncSource {
     var trouble: String? {
         guard status == .failing else { return nil }
         guard let error, !error.hasPrefix("the source could not be read") else {
-            return String(localized: "It could not be read the last time.")
+            return "It could not be read the last time."
         }
         return pageWords(error)
     }

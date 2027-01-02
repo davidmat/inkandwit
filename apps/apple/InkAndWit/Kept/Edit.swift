@@ -160,29 +160,26 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         func start(_ words: String) -> String { words.count > 80 ? "\(words.prefix(80))…" : words }
         return switch self {
         case .addNote(_, _, _, let body), .editNote(_, _, let body):
-            String(localized: "Could not save your note “\(start(body))”.")
+            "Could not save your note “\(start(body))”."
         case .highlight(_, _, let selection):
-            String(localized: "Could not save your highlight “\(start(selection.quote))”.")
-        case .capture: String(localized: "Could not save your capture.")
-        case .removeHighlight: String(localized: "Could not remove a highlight.")
-        case .removeNote: String(localized: "Could not remove a note.")
-        case .delete: String(localized: "Could not delete an item.")
-        case .restore: String(localized: "Could not bring back an item.")
-        case .move: String(localized: "Could not move an item.")
-        case .hold(_, let held, _): String(localized: "Could not change “\(held.words)” of an item.")
-        case .opened, .place, .playing, .heard: String(localized: "Could not save where you were.")
-        case .readEntry, .readEntries, .readThese: String(localized: "Could not save what you read.")
-        case .saveEntry(_, let title): String(localized: "Could not save “\(start(title))” to your library.")
-        case .draft(_, let title, _, _, _): String(localized: "Could not save your draft “\(start(title))”.")
-        case .makeCollection(_, let name): String(localized: "Could not make the Collection “\(name)”.")
-        case .renameCollection(_, let name, let from):
-            String(localized: "Could not rename “\(from)” to “\(name)”.")
-        case .keepCollection(_, let name, _): String(localized: "Could not change the Collection “\(name)”.")
-        case .removeCollection(_, let name): String(localized: "Could not remove the Collection “\(name)”.")
+            "Could not save your highlight “\(start(selection.quote))”."
+        case .capture: "Could not save your capture."
+        case .removeHighlight: "Could not remove a highlight."
+        case .removeNote: "Could not remove a note."
+        case .delete: "Could not delete an item."
+        case .restore: "Could not bring back an item."
+        case .move: "Could not move an item."
+        case .hold(_, let held, _): "Could not change “\(held.words)” of an item."
+        case .opened, .place, .playing, .heard: "Could not save where you were."
+        case .readEntry, .readEntries, .readThese: "Could not save what you read."
+        case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
+        case .draft(_, let title, _, _, _): "Could not save your draft “\(start(title))”."
+        case .makeCollection(_, let name): "Could not make the Collection “\(name)”."
+        case .renameCollection(_, let name, let from): "Could not rename “\(from)” to “\(name)”."
+        case .keepCollection(_, let name, _): "Could not change the Collection “\(name)”."
+        case .removeCollection(_, let name): "Could not remove the Collection “\(name)”."
         case .file(_, _, let name, let isIn):
-            isIn
-                ? String(localized: "Could not put an item in “\(name)”.")
-                : String(localized: "Could not take an item out of “\(name)”.")
+            isIn ? "Could not put an item in “\(name)”." : "Could not take an item out of “\(name)”."
         }
     }
 
@@ -200,17 +197,10 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     var goneWords: String {
         switch self {
         case .renameCollection(_, let name, let from):
-            String(
-                localized:
-                    "The Collection “\(from)” was removed elsewhere, so it could not be renamed to “\(name)”."
-            )
+            "The Collection “\(from)” was removed elsewhere, so it could not be renamed to “\(name)”."
         case .file(_, _, let name, _):
-            String(
-                localized:
-                    "The Collection “\(name)” was removed elsewhere. What you put in it is still in the library."
-            )
-        case .keepCollection(_, let name, _):
-            String(localized: "The Collection “\(name)” was removed elsewhere.")
+            "The Collection “\(name)” was removed elsewhere. What you put in it is still in the library."
+        case .keepCollection(_, let name, _): "The Collection “\(name)” was removed elsewhere."
         default: refusal
         }
     }
@@ -227,20 +217,17 @@ nonisolated enum Held: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var words: String {
         switch self {
-        case .publication: String(localized: "Not for publication")
-        case .processing: String(localized: "Do not process")
+        case .publication: "Not for publication"
+        case .processing: "Do not process"
         }
     }
 
     /// What it does, which the words alone do not say.
     var meaning: String {
         switch self {
-        case .publication: String(localized: "The Publicist never uses it in a pitch or a draft.")
+        case .publication: "The Publicist never uses it in a pitch or a draft."
         case .processing:
-            String(
-                localized:
-                    "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too."
-            )
+            "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too."
         }
     }
 
@@ -290,7 +277,7 @@ nonisolated enum Settled {
 
 extension Failure {
     /// A name is one Collection's alone, in whatever letter case.
-    static let nameTaken = Failure(words: String(localized: "Another Collection has that name."), status: 422)
+    static let nameTaken = Failure(words: "Another Collection has that name.", status: 422)
 }
 
 extension API {

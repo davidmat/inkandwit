@@ -45,7 +45,7 @@ struct PictureScreen: View {
         }
     }
 
-    private var name: String { picture.alt.isEmpty ? String(localized: "Picture") : picture.alt }
+    private var name: String { picture.alt.isEmpty ? "Picture" : picture.alt }
 
     private func load() async {
         isMissing = false

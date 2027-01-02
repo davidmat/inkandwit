@@ -5,9 +5,9 @@ extension PitchFormat {
 
     var words: String {
         switch self {
-        case .x: String(localized: "X post or thread")
-        case .linkedin: String(localized: "LinkedIn post")
-        case .article: String(localized: "Long-form article")
+        case .x: "X post or thread"
+        case .linkedin: "LinkedIn post"
+        case .article: "Long-form article"
         default: rawValue.capitalized
         }
     }
@@ -98,20 +98,16 @@ enum DraftText {
 
     /// What is wrong with a text for its format.
     static func problem(_ format: PitchFormat, _ body: String) -> String? {
-        if body.utf16.count > limit {
-            return String(localized: "This is longer than a draft can be, so the end is not saved yet.")
-        }
+        if body.utf16.count > limit { return "This is longer than a draft can be, so the end is not saved yet." }
         switch format {
         case .x:
             let thread = posts(body)
-            if thread.count > threadLimit {
-                return String(localized: "An X thread has at most \(threadLimit) posts.")
-            }
+            if thread.count > threadLimit { return "An X thread has at most \(threadLimit) posts." }
             return thread.firstIndex { length($0) > postLimit }.map {
-                String(localized: "Post \($0 + 1) is longer than \(postLimit) characters.")
+                "Post \($0 + 1) is longer than \(postLimit) characters."
             }
         case .linkedin where length(body) > linkedInLimit:
-            return String(localized: "A LinkedIn post is at most \(linkedInLimit) characters.")
+            return "A LinkedIn post is at most \(linkedInLimit) characters."
         default: return nil
         }
     }
@@ -138,7 +134,7 @@ enum DraftText {
         }
         let text = withoutMarks(numbered).trimmed
         let head = text.prefixMatch(of: /#\s/) == nil ? "# \(title)\n\n" : ""
-        let end = sources.isEmpty ? "" : String(localized: "\n\nSources\n") + sources.joined(separator: "\n")
+        let end = sources.isEmpty ? "" : "\n\nSources\n" + sources.joined(separator: "\n")
         return head + text + end
     }
 }

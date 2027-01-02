@@ -1,19 +1,13 @@
 /**
  * Builds the app's web parts. What the reader draws with goes into `InkAndWit/Reader` (not in
- * the repository): the page, its script and styles, and the fonts. Also the app's words in every
- * language, the script Safari runs in a shared page, and the demo library the app's tests and
- * pictures are drawn with, from the web app's own fixtures, which only the staging build carries.
+ * the repository): the page, its script and styles, and the fonts. Also the script Safari runs in
+ * a shared page, and the demo library the app's tests and pictures
+ * are drawn with, from the web app's own fixtures, which only the staging build carries.
  *
  *   node scripts/build-reader.ts
  */
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  bothWays,
-  readerWords,
-  writeAppCatalogues,
-  writeReaderLanguages,
-} from "@library/i18n/apple-build";
 import { build } from "esbuild";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -45,7 +39,6 @@ await build({
   chunkNames: "chunk-[hash]",
   target: "safari26",
   logLevel: "warning",
-  plugins: [readerWords()],
 });
 await build({
   entryPoints: { reader: at("../reader/reader.css") },
@@ -59,12 +52,8 @@ await build({
   logLevel: "warning",
 });
 const css = `${OUT}/reader.css`;
-await writeFile(css, (await colours()) + (await bothWays(await readFile(css, "utf8"))));
-await writeReaderLanguages(`${OUT}/words.js`);
+await writeFile(css, (await colours()) + (await readFile(css, "utf8")));
 await cp(at("../reader/index.html"), `${OUT}/index.html`);
-
-// The app's words in every language, which Xcode compiles (docs/translations.md).
-writeAppCatalogues();
 
 // What Safari runs in a page that is shared (share/page.ts), and the app in a page it keeps.
 await build({

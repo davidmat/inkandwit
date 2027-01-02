@@ -72,12 +72,11 @@ final class ShareModel {
 
     func save(_ things: [Shared]) async {
         guard api.token != nil else {
-            state = .refused(String(localized: "Open Ink & Wit and sign in first, then try again."))
+            state = .refused("Open Ink & Wit and sign in first, then try again.")
             return
         }
         guard isAllowed else {
-            state = .refused(
-                String(localized: "Open Ink & Wit and allow it to use AI first, then try again."))
+            state = .refused("Open Ink & Wit and allow it to use AI first, then try again.")
             return
         }
         count = things.count
@@ -94,10 +93,9 @@ final class ShareModel {
                     waits += 1
                     isTooOld = isTooOld || failure.isTooOld
                 } else if failure.isTooOld {
-                    failures.append(String(localized: "Update Ink & Wit in the App Store, then try again."))
+                    failures.append("Update Ink & Wit in the App Store, then try again.")
                 } else if failure.status == 401 {
-                    failures.append(
-                        String(localized: "Your sign-in ended. Open Ink & Wit and sign in, then try again."))
+                    failures.append("Your sign-in ended. Open Ink & Wit and sign in, then try again.")
                 } else {
                     failures.append(failure.words)
                     note(failure, of: shared)
@@ -116,8 +114,7 @@ final class ShareModel {
         case .file(let file, let kind): saved = try await api.upload(file, as: kind)
         case .otherFile: throw Failure.otherFile
         case .nothing:
-            throw Failure(
-                words: String(localized: "There is nothing in this that Ink & Wit can save."), status: 0)
+            throw Failure(words: "There is nothing in this that Ink & Wit can save.", status: 0)
         }
         return Saved(id: saved.id, shelf: saved.shelf ?? .reading)
     }
@@ -134,17 +131,9 @@ final class ShareModel {
     private func conclude(_ failures: [String], isTooOld: Bool, isLink: Bool) {
         var words = items.isEmpty ? [] : [savedWords(items.map(\.shelf))]
         if isTooOld {
-            let device = ThisDevice.name
-            let waits =
-                count > 1
-                ? String(localized: "Ink & Wit needs an update. The rest waits on this \(device) until then.")
-                : isLink
-                    ? String(
-                        localized: "Ink & Wit needs an update. The link waits on this \(device) until then.")
-                    : String(
-                        localized: "Ink & Wit needs an update. The file waits on this \(device) until then.")
-            if !failures.isEmpty { words.append(String(localized: "\(failures.count) could not be saved.")) }
-            words.append(waits)
+            let what = count > 1 ? "The rest" : isLink ? "The link" : "The file"
+            if !failures.isEmpty { words.append("\(failures.count) could not be saved.") }
+            words.append("Ink & Wit needs an update. \(what) waits on this \(ThisDevice.name) until then.")
             state = .refused(words.joined(separator: " "))
             return
         }
@@ -154,20 +143,13 @@ final class ShareModel {
         }
         if waits > 0 {
             words.append(
-                waits == 1
-                    ? String(
-                        localized: "1 of them waits on this \(ThisDevice.name) until you next open Ink & Wit."
-                    )
-                    : String(
-                        localized:
-                            "\(waits) of them wait on this \(ThisDevice.name) until you next open Ink & Wit.")
-            )
+                "\(waits) of them \(waits == 1 ? "waits" : "wait") on this \(ThisDevice.name) until you next open Ink & Wit.")
         }
         guard let first = failures.first else {
             state = .saved(words.joined(separator: " "))
             return
         }
-        if failures.count < count { words.append(String(localized: "\(failures.count) could not be saved.")) }
+        if failures.count < count { words.append("\(failures.count) could not be saved.") }
         state = .refused((words + [first]).joined(separator: " "))
     }
 
@@ -208,13 +190,13 @@ final class ShareModel {
     }
 
     func move(to shelf: Shelf) async {
-        await file(String(localized: "Moved to \(shelf.place).")) { [api, items] in
+        await file("Moved to \(shelf.place).") { [api, items] in
             for item in items { try await api.put(item.id, on: shelf) }
         }
     }
 
     func add(to collection: ListedCollection) async {
-        await file(String(localized: "Added to “\(collection.name)”.")) { [api, items] in
+        await file("Added to “\(collection.name)”.") { [api, items] in
             for item in items {
                 try await api.run(
                     "POST", ["collections", collection.id, "items"], body: ["itemId": item.id])
@@ -225,7 +207,7 @@ final class ShareModel {
     func note(_ words: String) async {
         let words = words.trimmed
         guard !words.isEmpty, let item = items.first else { return }
-        await file(String(localized: "Your note was added.")) { [api] in
+        await file("Your note was added.") { [api] in
             try await api.run(
                 "POST", ["notes"], body: ["targetType": "item", "targetId": item.id, "body": words])
         }
@@ -263,9 +245,9 @@ final class ShareModel {
         static let demo: ShareModel? = {
             let state: State
             switch UserDefaults.standard.string(forKey: "share") {
-            case "saved": state = .saved(String(localized: "Saved to Reading."))
+            case "saved": state = .saved("Saved to Reading.")
             case "waiting": state = .waiting
-            case "refused": state = .refused(String(localized: "Only PDF and EPUB files can be saved."))
+            case "refused": state = .refused("Only PDF and EPUB files can be saved.")
             default: return nil
             }
             return ShareModel(

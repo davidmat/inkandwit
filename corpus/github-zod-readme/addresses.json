@@ -1,0 +1,11 @@
+{
+  "pictures": [
+    "https://github.com/colinhacks/zod/raw/main/logo.svg"
+  ],
+  "links": {
+    "@colinhacks": "https://x.com/colinhacks",
+    "refinements": "https://zod.dev/api#refinements",
+    "transforms": "https://zod.dev/api#transforms",
+    "discriminated union": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions"
+  }
+}

@@ -106,7 +106,7 @@ describe("how hard the Librarian thinks (#984)", () => {
     answer();
     await say(userId, cookie, "Anything new?");
     const base = workloadConfig(env).agent;
-    expect(levels).toEqual([base?.effort]);
+    expect(levels).toEqual([base?.chatEffort ?? base?.effort]);
 
     const set = (model: string) =>
       env.DB.prepare(

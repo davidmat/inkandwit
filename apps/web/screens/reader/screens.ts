@@ -93,6 +93,15 @@ export const readerScreens: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  {
+    // An episode whose file does not load says so, with the way to its page (#1131).
+    name: "reader-not-played",
+    path: "/items/mm3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".media-not-played").waitFor();
+    },
+  },
   // An article that holds a video file, a YouTube video, a silent clip, two recordings (the long
   // one with the app's moves) and an embed.
   // One of them has a transcript, one is having it made, and one offers to get it.
@@ -252,6 +261,7 @@ export const readerScreens: Screen[] = [
 export const readerTitles: Title[] = [
   ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
   ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
+  ["/items/mm3", "The last shop that prints on a riso · Library · Ink & Wit"],
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
   ["/items/p1", "Attention is all you need · Library · Ink & Wit"],

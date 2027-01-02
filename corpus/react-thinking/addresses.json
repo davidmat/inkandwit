@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://react.dev/images/docs/s_thinking-in-react_ui.png",
+    "https://react.dev/images/docs/s_thinking-in-react_ui_outline.png"
+  ],
+  "links": {
+    "separation of concerns": "https://en.wikipedia.org/wiki/Separation_of_concerns",
+    "props.": "https://react.dev/learn/passing-props-to-a-component",
+    "Quick Start": "https://react.dev/learn",
+    "State is like a component’s memory.": "https://react.dev/learn/state-a-components-memory",
+    "Adding Interactivity": "https://react.dev/learn/adding-interactivity"
+  }
+}

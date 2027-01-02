@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T15:34:32Z",
   "captureMethod": "client",
   "category": "github",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Doesn't return error message",
+    "author": "kelvin-zhao",
+    "published": "2024-01-17",
+    "language": "en"
+  }
 }

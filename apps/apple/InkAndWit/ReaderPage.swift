@@ -522,9 +522,7 @@ final class ReaderPage: NSObject {
 
     /// A picture of the text, by the address the text has for it, to be shown by itself.
     func picture(at src: String) async -> UIImage? {
-        let data =
-            src.hasPrefix("data:")
-            ? URL(string: src).flatMap { try? Data(contentsOf: $0) } : await picture(src)
+        let data = src.hasPrefix("data:") ? URL(string: src).flatMap { try? Data(contentsOf: $0) } : await picture(src)
         guard let data else { return nil }
         return await UIImage.looked(at: data)
     }
@@ -714,24 +712,16 @@ final class SelectableWebView: WKWebView {
         switch offer {
         case .nothing: return nil
         case .comment:
-            let comment = UIAction(
-                title: String(localized: "Comment (action)", defaultValue: "Comment"),
-                image: UIImage(systemName: "text.bubble")
-            ) {
+            let comment = UIAction(title: "Comment", image: UIImage(systemName: "text.bubble")) {
                 [weak self] _ in self?.onComment()
             }
             return UIMenu(options: .displayInline, children: [comment])
         case .highlight: break
         }
-        let highlight = UIAction(
-            title: String(localized: "Highlight (action)", defaultValue: "Highlight"),
-            image: UIImage(systemName: "highlighter")
-        ) {
+        let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
             [weak self] _ in self?.onHighlight(false)
         }
-        let note = UIAction(
-            title: String(localized: "Add note"), image: UIImage(systemName: "square.and.pencil")
-        ) {
+        let note = UIAction(title: "Add note", image: UIImage(systemName: "square.and.pencil")) {
             [weak self] _ in self?.onHighlight(true)
         }
         return UIMenu(options: .displayInline, children: [highlight, note])
@@ -796,19 +786,16 @@ extension ReaderPage: WKUIDelegate {
         guard let url = element.linkURL, ["http", "https"].contains(url.scheme) else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             UIMenu(children: [
-                UIAction(title: String(localized: "Open"), image: UIImage(systemName: "safari")) { _ in
+                UIAction(title: "Open", image: UIImage(systemName: "safari")) { _ in
                     self?.onLink(url)
                 },
                 UIAction(
-                    title: String(localized: "Save to your library"), image: UIImage(systemName: "plus")
+                    title: "Save to your library", image: UIImage(systemName: "plus")
                 ) { _ in self?.onSave(url) },
-                UIAction(title: String(localized: "Copy link"), image: UIImage(systemName: "doc.on.doc")) {
-                    _ in
+                UIAction(title: "Copy link", image: UIImage(systemName: "doc.on.doc")) { _ in
                     UIPasteboard.general.url = url
                 },
-                UIAction(
-                    title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")
-                ) { _ in
+                UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { _ in
                     self?.share(url)
                 },
             ])

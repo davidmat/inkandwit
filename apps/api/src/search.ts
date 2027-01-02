@@ -316,7 +316,7 @@ async function meaningHits(
     ].sort((a, b) => b.score - a.score);
     for (const hit of near) {
       const key = `${hit.kind}:${hit.id}`;
-      if (hit.score < models.minSimilarity || found.has(key)) continue;
+      if (hit.score < models.queryMinSimilarity || found.has(key)) continue;
       if (!filters.kind || hit.kind === filters.kind) found.set(key, hit);
     }
     return [...found.values()];

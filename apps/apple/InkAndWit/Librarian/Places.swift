@@ -80,12 +80,12 @@ extension CardRef {
 
     var kind: String {
         switch type {
-        case "item": String(localized: "Item")
-        case "page": String(localized: "Page")
-        case "topic": String(localized: "Topic")
-        case "collection": String(localized: "Collection")
-        case "entry": String(localized: "Feeds")
-        case "activity": String(localized: "Change")
+        case "item": "Item"
+        case "page": "Page"
+        case "topic": "Topic"
+        case "collection": "Collection"
+        case "entry": "Feeds"
+        case "activity": "Change"
         default: ""
         }
     }
@@ -106,5 +106,5 @@ extension CardRef {
 /// A kind of page as a word, where the catalogue's name for it is not at hand.
 func kindWords(_ key: String) -> String {
     let words = key.replacingOccurrences(of: "_", with: " ")
-    return heard(words.firstLarge)
+    return words.prefix(1).uppercased() + words.dropFirst()
 }

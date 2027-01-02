@@ -3,7 +3,8 @@ import { isDrawingBlock } from "./drawing";
 
 /**
  * Corpus scoring from docs/test-corpus.md. Compares extractor output with the expected blocks.
- * Images are not scored, but their captions are: expected.md files hold text content only.
+ * expected.md files hold text content only, a picture's caption included; what a page says of
+ * itself and its pictures' and links' addresses are compared apart (`scoreDetails`).
  */
 
 export const TARGETS = {
@@ -212,8 +213,7 @@ export function sameLanguage(
   expected: string | null | undefined,
   actual: string | null | undefined,
 ) {
-  if (!expected) return true;
-  if (!actual) return false;
+  if (!expected || !actual) return !expected && !actual;
   const a = ALIASES[expected] ?? expected;
   const b = ALIASES[actual] ?? actual;
   return a === b;
@@ -323,6 +323,110 @@ export function mediaPasses(expected: MediaItem[], output: MediaItem[]): boolean
     expected.length === output.length &&
     expected.every((item, i) => key(item) === key(output[i] as MediaItem))
   );
+}
+
+/** What a careful reader says of a page, in its `meta.json` (decision 1878). */
+export interface Expected {
+  title: string;
+  author: string | null;
+  /** The day it was published, or last changed where the page names no other (YYYY-MM-DD). */
+  published: string | null;
+  language: string | null;
+}
+
+/** The addresses of a page's pictures, in order, and of a few of its links, by their words. */
+export interface Addresses {
+  pictures: string[];
+  links: Record<string, string>;
+}
+
+/** What `scoreDetails` looks at. */
+export const DETAILS = [
+  "title",
+  "author",
+  "published",
+  "language",
+  "pictures",
+  "links",
+  "repeats",
+] as const;
+export type Detail = (typeof DETAILS)[number];
+
+/** Shorter text may stand on a page twice by chance: a label, a heading, a line of a table. */
+const MIN_REPEAT = 40;
+
+function allBlocks(blocks: Block[]): Block[] {
+  return blocks.flatMap((block) => [
+    block,
+    ...(block.type === "quote" ? allBlocks(block.blocks) : []),
+    ...(block.type === "list" ? block.items.flatMap(allBlocks) : []),
+  ]);
+}
+
+/** The addresses of the pictures in a page's blocks; a drawing has none. */
+export function picturesIn(blocks: Block[]): string[] {
+  return allBlocks(blocks).flatMap((block) =>
+    block.type === "image" && !block.src.startsWith("data:") ? [block.src] : [],
+  );
+}
+
+/** Every link in a page's blocks: its words and where it leads. */
+export function linksIn(blocks: Block[]): { text: string; href: string }[] {
+  const inlines = allBlocks(blocks).flatMap((block) => {
+    if (block.type === "paragraph" || block.type === "heading") return [block.content];
+    if (block.type === "table") return block.rows.flatMap((row) => row.cells.map((c) => c.content));
+    return [];
+  });
+  return inlines.flatMap((content) => {
+    const links: { text: string; href: string }[] = [];
+    let open = false;
+    for (const part of content) {
+      const href = "text" in part ? part.href : undefined;
+      const last = links.at(-1);
+      if (href && "text" in part) {
+        if (open && last?.href === href) last.text += part.text;
+        else links.push({ text: part.text, href });
+      }
+      open = href !== undefined;
+    }
+    return links;
+  });
+}
+
+/** The details an extraction gets wrong, each with what it says instead. */
+export function scoreDetails(
+  expected: { page: Expected; addresses: Addresses; blocks: Block[] },
+  output: { [name in keyof Expected]: string | null } & { blocks: Block[] },
+): Partial<Record<Detail, string>> {
+  const wrong: Partial<Record<Detail, string>> = {};
+  for (const name of ["title", "author", "published", "language"] as const)
+    if (expected.page[name] !== output[name]) wrong[name] = String(output[name]);
+
+  const pictures = picturesIn(output.blocks);
+  if (pictures.join("\n") !== expected.addresses.pictures.join("\n")) {
+    const { pictures: wanted } = expected.addresses;
+    const missing = wanted.filter((src) => !pictures.includes(src));
+    const extra = pictures.filter((src) => !wanted.includes(src));
+    wrong.pictures = `missing ${JSON.stringify(missing)}, extra ${JSON.stringify(extra)}`;
+  }
+  const links = linksIn(output.blocks);
+  const lost = Object.entries(expected.addresses.links).filter(
+    ([text, href]) => !links.some((l) => normalise(l.text) === normalise(text) && l.href === href),
+  );
+  if (lost.length) wrong.links = JSON.stringify(Object.fromEntries(lost));
+
+  const counts = (blocks: Block[]) => {
+    const times = new Map<string, number>();
+    for (const { norm } of units(blocks))
+      if (norm.length >= MIN_REPEAT) times.set(norm, (times.get(norm) ?? 0) + 1);
+    return times;
+  };
+  const wanted = counts(expected.blocks);
+  const repeats = [...counts(output.blocks)].filter(
+    ([text, times]) => times > Math.max(1, wanted.get(text) ?? 0),
+  );
+  if (repeats.length) wrong.repeats = repeats.map(([text]) => text.slice(0, 80)).join(" / ");
+  return wrong;
 }
 
 export function passes(score: PageScore): boolean {

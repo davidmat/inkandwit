@@ -60,7 +60,7 @@ final class Browser: NSObject {
         defer { isKeeping = false }
         do {
             guard let html = try await page() else {
-                failure = String(localized: "This page is too large to keep.")
+                failure = "This page is too large to keep."
                 return false
             }
             _ = try await api.save(item.url, html: html)
@@ -68,7 +68,7 @@ final class Browser: NSObject {
         } catch let failure as Failure {
             self.failure = failure.words
         } catch {
-            failure = String(localized: "This page could not be read. Reload it and try again.")
+            failure = "This page could not be read. Reload it and try again."
         }
         return false
     }
@@ -130,7 +130,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         guard (error as NSError).code != NSURLErrorCancelled, (error as NSError).code != 102 else {
             return
         }
-        failure = String(localized: "This page did not open. Check your connection, or open it in Safari.")
+        failure = "This page did not open. Check your connection, or open it in Safari."
     }
 
     /// What asks for a window of its own opens in this one.
@@ -193,10 +193,7 @@ struct BrowserSheet: View {
         VStack(spacing: 10) {
             Text(
                 browser.failure
-                    ?? String(
-                        localized:
-                            "Sign in or pass the check if the page asks for it. When you see the text, keep it."
-                    )
+                    ?? "Sign in or pass the check if the page asks for it. When you see the text, keep it."
             )
             .font(.meta)
             .foregroundStyle(browser.failure == nil ? Ink.inkMuted : Ink.danger)
@@ -227,7 +224,7 @@ struct BrowserSheet: View {
     private func keep() {
         Task {
             guard await browser.keep(item, with: app.api) else { return }
-            app.notice = Notice(words: String(localized: "Kept. It is being read now."))
+            app.notice = Notice(words: "Kept. It is being read now.")
             dismiss()
             kept()
         }

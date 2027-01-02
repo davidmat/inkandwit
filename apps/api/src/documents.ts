@@ -25,8 +25,8 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import type { Library, SnapshotRecord } from "./library";
-import { StageSkipped } from "./media";
 import { assetKey } from "./media-captures";
+import { Missing, StageSkipped } from "./reasons";
 import { deleteStored } from "./storage";
 import { fitBlocks } from "./stored-content";
 import { now, sha256Hex } from "./util";
@@ -114,7 +114,7 @@ export async function forgetFetchedFile(
 /** SHA-256 of a stored object, read as a stream so large files never sit in memory. */
 export async function hashObject(bucket: R2Bucket, key: string): Promise<string> {
   const object = await bucket.get(key);
-  if (!object) throw new Error(`${key} is missing from R2`);
+  if (!object) throw new Missing(`${key} is missing from R2`);
   return hashStream(object.body);
 }
 
@@ -170,7 +170,7 @@ export async function extractFile(
   const type = fileItemType(snapshot.contentType);
   if (!type) return null;
   const object = await env.SNAPSHOTS.get(snapshot.key);
-  if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
+  if (!object) throw new Missing(`snapshot ${snapshot.key} is missing from R2`);
   // The name its server gave it, or its address.
   const title = object.customMetadata?.name
     ? titleFromName(object.customMetadata.name, false)

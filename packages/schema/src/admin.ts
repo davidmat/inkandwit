@@ -77,6 +77,8 @@ export const AiSetting = z.discriminatedUnion("kind", [
     dimensions: z.number().int().positive(),
     minSimilarity: z.number().min(-1).max(1),
     queryInstruction: z.string().min(1).max(500).optional(),
+    /** A search's own floor, where a search is embedded apart (decision 1980). */
+    queryMinSimilarity: z.number().min(-1).max(1).optional(),
     price: AiPrice,
   }),
   z.object({
@@ -116,6 +118,8 @@ export const AiScore = z
      * run from before prompts had a fingerprint.
      */
     version: z.string().min(1),
+    /** The level of thinking it was measured at, for a model that takes one (decision 1981). */
+    effort: z.enum(AI_EFFORTS).optional(),
     /** Set by the API: the app asks something else today than this score was measured with. */
     older: z.boolean().optional(),
   })
@@ -140,6 +144,7 @@ export const AiCatalogueModel = z.object({
   dimensions: z.number().int().positive().optional(),
   minSimilarity: z.number().optional(),
   queryInstruction: z.string().min(1).max(500).optional(),
+  queryMinSimilarity: z.number().min(-1).max(1).optional(),
   chunkBytes: z.number().int().positive().optional(),
   limit: z.number().int().min(1).max(10).optional(),
 });

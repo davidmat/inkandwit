@@ -27,27 +27,16 @@ struct Waiting {
         var words: String? {
             var words: [String] = []
             if saved > 0 {
-                // Each a sentence of its own: another language joins and counts in its own way.
-                let said =
-                    switch (links, files) {
-                    case (1, 0): String(localized: "Saved a link you shared offline.")
-                    case (_, 0): String(localized: "Saved \(links) links you shared offline.")
-                    case (0, 1): String(localized: "Saved a file you shared offline.")
-                    case (0, _): String(localized: "Saved \(files) files you shared offline.")
-                    case (1, 1): String(localized: "Saved a link and a file you shared offline.")
-                    case (1, _): String(localized: "Saved a link and \(files) files you shared offline.")
-                    case (_, 1): String(localized: "Saved \(links) links and a file you shared offline.")
-                    default: String(localized: "Saved \(links) links and \(files) files you shared offline.")
-                    }
-                words.append(said)
+                let things = [
+                    links == 0 ? nil : links == 1 ? "a link" : "\(links) links",
+                    files == 0 ? nil : files == 1 ? "a file" : "\(files) files",
+                ]
+                words.append("Saved \(things.compactMap { $0 }.joined(separator: " and ")) you shared offline.")
             }
             // By its address, so the member can still find it.
             if let first = refused.first {
-                let name = String(first.prefix(80))
-                words.append(
-                    refused.count == 1
-                        ? String(localized: "Could not save \(name).")
-                        : String(localized: "Could not save \(name) and \(refused.count - 1) more."))
+                let others = refused.count == 1 ? "" : " and \(refused.count - 1) more"
+                words.append("Could not save \(first.prefix(80))\(others).")
             }
             return words.isEmpty ? nil : words.joined(separator: " ")
         }

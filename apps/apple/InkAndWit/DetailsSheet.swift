@@ -35,28 +35,28 @@ struct DetailsSheet: View {
             List {
                 Group {
                     if let report = sharing.report {
-                        Section(named: String(localized: "With the admin")) {
+                        Section(named: "With the admin") {
                             SharedRows(sharing: sharing, report: report)
                         }
                     }
                     if let summary = enrichment?.summary {
-                        Section(named: String(localized: "Summary")) { Text(summary).font(.prose) }
+                        Section(named: "Summary") { Text(summary).font(.prose) }
                     }
                     if let points = enrichment?.keyPoints, !points.isEmpty {
-                        Section(named: String(localized: "Key points")) {
+                        Section(named: "Key points") {
                             ForEach(points, id: \.self) { Text($0).font(.prose) }
                         }
                     }
                     if let why = enrichment?.whyItMatters {
-                        Section(named: String(localized: "Why it matters to you")) { Text(why).font(.prose) }
+                        Section(named: "Why it matters to you") { Text(why).font(.prose) }
                     }
                     topics
-                    Section(named: String(localized: "Highlights and notes")) { marks }
+                    Section(named: "Highlights and notes") { marks }
                     if !details.links.isEmpty {
-                        Section(named: String(localized: "Links")) { ForEach(details.links) { link($0) } }
+                        Section(named: "Links") { ForEach(details.links) { link($0) } }
                     }
                     if let item = model.item {
-                        Section(named: String(localized: "About")) { About(item: item) }
+                        Section(named: "About") { About(item: item) }
                         ForEach(Held.allCases) { held in
                             Section {
                                 Toggle(held.words, isOn: holding(item, from: held))
@@ -102,7 +102,7 @@ struct DetailsSheet: View {
     @ViewBuilder private var topics: some View {
         let (topics, tags) = (enrichment?.topics ?? [], enrichment?.tags ?? [])
         if !topics.isEmpty || !tags.isEmpty {
-            Section(named: topics.isEmpty ? String(localized: "Tags") : String(localized: "Topics")) {
+            Section(named: topics.isEmpty ? "Tags" : "Topics") {
                 ForEach(topics) { topic in
                     Button {
                         open(topic)
@@ -140,7 +140,7 @@ struct DetailsSheet: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(link.words(from: model.id)).font(.meta).foregroundStyle(Ink.inkMuted)
-                Text(other.title ?? String(localized: "Untitled")).font(.rowTitle).foregroundStyle(Ink.ink)
+                Text(other.title ?? "Untitled").font(.rowTitle).foregroundStyle(Ink.ink)
                 Text(link.explanation).font(.label)
                 ForEach(link.passages, id: \.self) { passage in
                     Text("“\(passage)”").font(.quote).foregroundStyle(Ink.inkMuted).lines(4)
@@ -175,7 +175,7 @@ struct DetailsSheet: View {
             defer { dismissing.remove(link.id) }
             do {
                 try await details.dismiss(link)
-                app.notice = Notice(words: String(localized: "Link dismissed.")) { [app, details] in
+                app.notice = Notice(words: "Link dismissed.") { [app, details] in
                     Task {
                         do { try await details.bringBack(link, at: place) } catch { app.say(error) }
                     }
@@ -257,9 +257,7 @@ private struct About: View {
     let item: Item
 
     var body: some View {
-        if let author = item.author {
-            LabeledContent(String(localized: "By (author)", defaultValue: "By"), value: author)
-        }
+        if let author = item.author { LabeledContent("By", value: author) }
         LabeledContent("From", value: item.place)
         if let day = item.published { LabeledContent("Published", value: day) }
         LabeledContent("Saved", value: age(of: item.createdAt))

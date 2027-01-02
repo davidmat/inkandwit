@@ -19,13 +19,12 @@ enum ReadingFace: String, CaseIterable, Identifiable {
 enum ReadingLines: String, CaseIterable, Identifiable {
     case close, usual, wide
     var id: Self { self }
-    static let title = String(localized: "Lines (spacing)", defaultValue: "Lines")
 
     var words: String {
         switch self {
-        case .close: String(localized: "Close (lines)", defaultValue: "Close")
-        case .usual: String(localized: "Usual")
-        case .wide: String(localized: "Wide (lines)", defaultValue: "Wide")
+        case .close: "Close"
+        case .usual: "Usual"
+        case .wide: "Wide"
         }
     }
 
@@ -88,8 +87,8 @@ struct LookButton: View {
                         ForEach(ReadingFace.allCases) { Text($0.words).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    LabeledContent(ReadingLines.title) {
-                        Picker(ReadingLines.title, selection: $lines) {
+                    LabeledContent("Lines") {
+                        Picker("Lines", selection: $lines) {
                             ForEach(ReadingLines.allCases) { Text($0.words).tag($0) }
                         }
                         .pickerStyle(.segmented)

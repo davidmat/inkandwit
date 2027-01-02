@@ -22,8 +22,7 @@ final class StoreTests: XCTestCase {
             let opens = name == "page"
             let app = XCUIApplication()
             app.wakesInTheMorning()
-            app.launchArguments =
-                ["-AppleLanguages", "(en)", "-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
+            app.launchArguments = ["-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
             // Opened by a press, its row has the frame a keyboard moves, and a simulator has a keyboard.
             if isPad, name == "feeds" { app.launchArguments += ["-entry", "en1"] }
             // The sheet does not fill an iPad, and lies over a text there.

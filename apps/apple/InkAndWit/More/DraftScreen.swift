@@ -87,7 +87,7 @@ final class DraftModel {
         } catch {}
         follow()
         if draft == nil, failure == nil {
-            failure = Failure(words: String(localized: "This draft is not here any more."), status: 404)
+            failure = Failure(words: "This draft is not here any more.", status: 404)
         }
     }
 
@@ -257,7 +257,7 @@ private struct DraftPage: View {
     }
 
     private var sources: some View {
-        Section(named: String(localized: "Sources")) {
+        Section(named: "Sources") {
             if model.citations.isEmpty {
                 Text("This draft cites nothing from your library.").foregroundStyle(Ink.inkMuted)
             }
@@ -293,7 +293,7 @@ private struct DraftPage: View {
     }
 
     private func published(_ draft: Draft) -> some View {
-        Section(named: String(localized: "Published")) {
+        Section(named: "Published") {
             if let at = draft.publishedAt {
                 Text("Published \(age(of: at))").foregroundStyle(Ink.ink)
                 if let words = draft.publishedUrl, let url = webAddress(words) {
@@ -319,7 +319,7 @@ private struct DraftPage: View {
     private func copy() {
         save()
         UIPasteboard.general.string = model.leaving
-        app.notice = Notice(words: String(localized: "Copied. Paste it where you publish."))
+        app.notice = Notice(words: "Copied. Paste it where you publish.")
     }
 
     private func publish(at address: String?) {
@@ -330,9 +330,8 @@ private struct DraftPage: View {
                 try await model.publish(at: address)
                 app.notice = Notice(
                     words: address == nil
-                        ? String(localized: "Marked not published.")
-                        : String(
-                            localized: "Marked published. The Publicist will not pitch this topic again."))
+                        ? "Marked not published."
+                        : "Marked published. The Publicist will not pitch this topic again.")
             } catch {
                 app.say(error)
             }

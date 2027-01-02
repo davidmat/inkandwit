@@ -15,7 +15,7 @@ import { type Cost, report } from "./measure";
  */
 const GROWS: [words: string, why: string][] = [
   [
-    "SELECT id, url, status FROM items WHERE user_id = ? AND site = ?",
+    "SELECT id, url, status FROM items WHERE user_id = ? AND site IN (",
     "every item of the page's site is compared on each save (#349)",
   ],
   [

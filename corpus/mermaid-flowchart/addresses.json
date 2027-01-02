@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "workaround": "https://github.com/mermaid-js/mermaid/issues/1444#issuecomment-639528897",
+    "add custom icons": "https://mermaid.js.org/config/plugins.html#icons",
+    "this jsfiddle": "https://jsfiddle.net/yk4h7qou/2/",
+    "d3-shape": "https://github.com/d3/d3-shape/",
+    "\"Registering icon packs\" instructions": "https://mermaid.js.org/config/plugins.html#icons"
+  }
+}

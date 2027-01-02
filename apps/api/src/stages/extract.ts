@@ -1,6 +1,5 @@
 /** The extract stage: an item's text is read out of its snapshot. */
 import { type Models, REPAIR_MAX_TOKENS, REPAIR_PROMPT } from "@library/ai";
-import { findMedia } from "@library/extractor/documents";
 import {
   blockedText,
   botWall,
@@ -16,9 +15,10 @@ import { queueDescriptions } from "../body-pictures";
 import { saveThreadArticles } from "../captures";
 import { extractFile, titleFromName } from "../documents";
 import type { Library } from "../library";
-import { StageSkipped } from "../media";
 import { blockedMessage } from "../page-fetch";
+import { canBeHeard, pageMedia } from "../page-media";
 import { textBlocks } from "../periodicals";
+import { Missing, StageSkipped } from "../reasons";
 import { dropFetched, workedOnce } from "../shared-work";
 import { isBinary } from "../what-came";
 import { enrichWhenHeard, queueBodyWork, sendTranscribe } from "./send";
@@ -44,7 +44,7 @@ export async function extractStage(
     return;
   }
   const snapshot = await library.getSnapshot(item.id);
-  if (!snapshot) throw new Error("no snapshot to extract from");
+  if (!snapshot) throw new Missing("no snapshot to extract from");
   const file = await extractFile(env, library, item.id, item.url, snapshot);
   if (file) {
     if (file.type === "audio" || file.type === "video") await sendTranscribe(env, library, item.id);
@@ -55,7 +55,7 @@ export async function extractStage(
     return;
   }
   const object = await env.SNAPSHOTS.get(snapshot.key);
-  if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
+  if (!object) throw new Missing(`snapshot ${snapshot.key} is missing from R2`);
   if (/^text\/(plain|markdown)$/.test(snapshot.contentType)) {
     // The name its server gave it is decoded already; its address is not.
     const name = object.customMetadata?.name;
@@ -71,6 +71,10 @@ export async function extractStage(
     if (enrich) await enrichWhenHeard(env, library, item.id);
     return;
   }
+  // The address the page was read at, which its links and pictures are relative to, and the one
+  // that was asked for it.
+  const address = object.customMetadata?.address ?? item.url;
+  const asked = object.customMetadata?.url ?? item.url;
   // Repair is a model call: it goes through the metered workload unless a test injects one, and
   // never runs for an item marked "do not process" (decision 33).
   // A resting account's page is extracted without it: reading goes on, at no cost.
@@ -78,8 +82,8 @@ export async function extractStage(
   const html = await object.text();
   // A page our server was refused is nobody's page: the next to ask reads the address again.
   const refused = async (by: string) => {
-    if (snapshot.captureMethod === "server") await dropFetched(env, item.url);
-    return new StageSkipped(blockedMessage(item.url, by, snapshot.captureMethod));
+    if (snapshot.captureMethod === "server") await dropFetched(env, asked);
+    return new StageSkipped(blockedMessage(address, by, snapshot.captureMethod));
   };
   // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
   const wall = botWall(html);
@@ -91,21 +95,22 @@ export async function extractStage(
     "extract",
     { origin: await library.origin(item.id), url: item.url },
     [
-      // The address as this member wrote it: the page's links are read against it.
-      item.url,
+      // The page's links are read against it.
+      address,
       snapshot.contentHash,
       EXTRACTOR_VERSION,
       env.COMMIT,
       repair ? ((await effectiveConfig(env)).repair?.model ?? "repaired") : "",
     ],
-    () => extract({ html, url: item.url, repair }),
+    () => extract({ html, url: address, repair }),
     (done) => blockedText(contentText(done.blocks)) === null,
   );
   // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
   const blocked = blockedText(contentText(result.blocks));
   if (blocked) throw await refused(blocked);
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
-  const type = result.type ?? (item.type === "article" ? findMedia(html, item.url).kind : null);
+  const media = await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot, { html, address });
+  const type = result.type ?? (item.type === "article" ? (media?.kind ?? null) : null);
   const { enrich } = await library.recordContent(item.id, {
     blocks: result.blocks,
     extractor: result.extractor,
@@ -120,8 +125,11 @@ export async function extractStage(
   // Video and audio are enriched once their transcript is in the content.
   const final = type ?? item.type;
   // A thread's linked articles become items of their own (decision 14).
-  if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
-  if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
+  if (final === "tweet")
+    await saveThreadArticles(env, library, item.id, result.blocks, result.links, deps.followLink);
+  // One that plays nothing the app can hear has no transcript to wait for (decision 1894).
+  if ((final === "video" || final === "audio") && canBeHeard(item, snapshot, media, result.blocks))
+    await sendTranscribe(env, library, item.id);
   await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);
 }
@@ -136,9 +144,19 @@ async function afterExtract(env: Env, library: Library, itemId: string): Promise
   const item = await library.getItem(itemId);
   if (!item) return;
   if (item.type === "video" || item.type === "audio") {
-    if ((await library.jobStatus(itemId, "transcribe")) === null)
+    const snapshot = await library.getSnapshot(itemId);
+    const heard =
+      snapshot &&
+      canBeHeard(
+        item,
+        snapshot,
+        await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot),
+        (await library.getContent(itemId))?.blocks,
+      );
+    if (heard && (await library.jobStatus(itemId, "transcribe")) === null)
       await sendTranscribe(env, library, itemId);
     await queueBodyWork(env, library, itemId);
+    if (!heard) await enrichWhenHeard(env, library, itemId);
     return;
   }
   await queueBodyWork(env, library, itemId);
@@ -159,7 +177,7 @@ export function meteredRepair(models: Models): Repair {
           { role: "user", content: `URL: ${url}\n\n${html}` },
         ],
         "essential",
-        { maxTokens: REPAIR_MAX_TOKENS },
+        { maxTokens: REPAIR_MAX_TOKENS, whole: true },
       ),
     );
 }

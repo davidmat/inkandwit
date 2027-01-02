@@ -4,7 +4,8 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { BudgetRefused } from "@library/ai";
+import { admits, type BudgetLevel, BudgetRefused } from "@library/ai";
+import { FetchError } from "@library/schema/fetch";
 import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
@@ -13,15 +14,17 @@ import { indexNote } from "./connect";
 import { fairUseLevel } from "./fair-use";
 import { fetchFile } from "./file-fetch";
 import { keepFeedText } from "./from-feed";
+import { Highlights } from "./highlights";
 import { integrationOn } from "./integrations/gateway";
 import { xApiFor } from "./integrations/x-api";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
-import { StageSkipped, visualPassItem } from "./media";
+import { visualPassItem } from "./media";
+import { giveUpDescription, waitsToBeWatched } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { fetchPage } from "./page-fetch";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
-import { isMistake, stageFault } from "./reasons";
+import { isMistake, OUR_FAULT, reasonOf, StageSkipped, stageFault, TryLater } from "./reasons";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { mediaStage, pictureStage } from "./stages/body";
 import { connectStage } from "./stages/connect";
@@ -36,7 +39,7 @@ import { registerOf } from "./store/database";
 import { type MoveMessage, moveStep } from "./store/moves";
 import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
-import { TryLater } from "./what-came";
+import { unfetched } from "./what-came";
 
 // What stood here before the stages had files of their own (#1075), for those who import it here.
 export { fetchFile } from "./file-fetch";
@@ -45,8 +48,8 @@ export {
   blockedMessage,
   fetchPage,
   MIN_FETCHED_TEXT,
+  type Page,
   type Unrendered,
-  visibleTextLength,
 } from "./page-fetch";
 export { meteredRepair, repairText } from "./stages/extract";
 export { queueBodyWork, queueVisualPass, sendTranscribe } from "./stages/send";
@@ -214,7 +217,7 @@ export async function runStage(
     return;
   }
   if (message.stage === "connect") {
-    await connectStage(env, library, models, item, message, claim);
+    await connectStage(env, library, models, item, message, claim, last);
     return;
   }
 
@@ -267,7 +270,9 @@ export async function handleBatch(
       }
       await runStage(env, message.body, deps, message.attempts >= triesOf(message.body));
       message.ack();
-    } catch (error) {
+    } catch (thrown) {
+      // A body that stopped while it was read fails as the fetch that began it would have.
+      const error = thrown instanceof FetchError ? unfetched("", thrown) : thrown;
       if (error instanceof StageBusy) {
         // Another delivery holds the stage. Look again once its lease has run out: retrying
         // sooner would use up the queue's retries while a consumer that died still holds it,
@@ -278,7 +283,6 @@ export async function handleBatch(
       // A library with no room for a file will have none on the next try either (decision 870).
       const lasting = error instanceof StageSkipped || error instanceof NoRoom;
       const final = lasting || message.attempts >= triesOf(message.body);
-      const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (
         body.stage === "index" ||
@@ -295,6 +299,7 @@ export async function handleBatch(
       }
       const library = new Library(env.DB, messageUser(body));
       const { stage, target } = jobOf(body);
+      const reason = reasonOf(error, stage);
       if (error instanceof BudgetRefused) {
         // The account came to rest while the stage ran (a transcript's model call, or the
         // allowance reached between the look and the call), or the admin has the service the
@@ -312,6 +317,11 @@ export async function handleBatch(
         message.ack();
         continue;
       }
+      // What was not written for the member is for the log alone (decision 1872).
+      if (reason !== (error as Error)?.message)
+        console.error(
+          `Stage ${stage} failed${final ? "" : ", to try again"}: ${(isMistake(error) && (error as Error).stack) || String(error)}`,
+        );
       if (final) {
         // Not when its item was moved to Deleted meanwhile: the stage waits, and nothing follows.
         if (await library.recordFailure(body.itemId, stage, reason, target, !lasting)) {
@@ -437,7 +447,8 @@ export async function stalledStages(
   let failed = 0;
   // A resting account's summaries and transcripts are waiting, not stalled (decision 840): they
   // are neither queued nor counted, and go to the back so they keep no other job out of a sweep.
-  const rests = new Map<string, boolean>();
+  // So are its captures, which wait for their description from the whole allowance on (1899).
+  const levels = new Map<string, BudgetLevel>();
   // While the admin has transcripts switched off (decision 844), a transcript that needs a model
   // waits too. It is queued again all the same, since the stage finds a platform's captions
   // without a model (and stops there when it finds none, before it reads the recording), but
@@ -446,23 +457,33 @@ export async function stalledStages(
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
-    const counted = !(stage === "transcribe" && transcriptsOff);
-    if (stage === "enrich" || stage === "transcribe") {
-      let resting = rests.get(userId);
-      if (resting === undefined) {
-        resting = (await fairUseLevel(env.DB, userId, at)) === "resting";
-        rests.set(userId, resting);
-        if (resting) await library.keepWaiting(at, at - STALLED_AFTER_MS);
+    const highlight =
+      stage === "connect" ? await new Highlights(env.DB, userId).get(job.target_id) : null;
+    const describes = highlight?.capture?.descriptionStatus === "pending";
+    // A moment of a YouTube video is described by the same service, and no other highlight is.
+    const counted = !(
+      transcriptsOff &&
+      (stage === "transcribe" || (await waitsToBeWatched(library, highlight)))
+    );
+    if (stage === "enrich" || stage === "transcribe" || describes) {
+      let level = levels.get(userId);
+      if (level === undefined) {
+        level = await fairUseLevel(env.DB, userId, at);
+        levels.set(userId, level);
+        const waiting: Stage[] = [
+          ...(admits(level, "essential") ? [] : (["enrich", "transcribe"] as const)),
+          ...(admits(level, "standard") ? [] : (["connect"] as const)),
+        ];
+        if (waiting.length) await library.keepWaiting(waiting, at, at - STALLED_AFTER_MS);
       }
-      if (resting) continue;
+      if (!admits(level, describes ? "standard" : "essential")) continue;
     }
     // Checked for an uncounted stage too. A run that finds the switch off gives its try back
     // (`releaseWaiting`), so the tries such a job holds are runs that died or failed for another
     // reason, and it is given up like any other.
     if (job.attempts >= MAX_ATTEMPTS) {
       // Its runs died: out of time, out of memory, or cut off.
-      const reason = `it did not finish in ${job.attempts} attempts`;
-      if (!(await library.recordFailure(itemId, stage, reason, job.target_id, true))) continue;
+      if (!(await library.recordFailure(itemId, stage, OUR_FAULT, job.target_id, true))) continue;
       stageFault(stage);
       await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.
@@ -470,6 +491,7 @@ export async function stalledStages(
         await giveUpTranscript(env, library, itemId, job.target_id);
       else if (stage === "transcribe") await sendEnrich(env, userId, itemId);
       else if (stage === "visual" && job.target_id) await enrichWhenHeard(env, library, itemId);
+      else if (stage === "connect") await giveUpDescription(env.DB, userId, job.target_id);
       failed++;
       continue;
     }

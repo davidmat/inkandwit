@@ -273,18 +273,10 @@ final class Library {
     private func sayWhatWasLost() {
         if kept.isSomethingLost, !isLossSaid {
             isLossSaid = true
-            say(
-                String(
-                    localized:
-                        "The library on this \(ThisDevice.name) was damaged and is read again. Something you did without a connection may be lost."
-                ))
+            say("The library on this \(ThisDevice.name) was damaged and is read again. Something you did without a connection may be lost.")
         } else if kept.isHomeless, !isHomelessSaid {
             isHomelessSaid = true
-            say(
-                String(
-                    localized:
-                        "This \(ThisDevice.name) could not open the library it keeps. It may be full. What you do now stays only once it is sent."
-                ))
+            say("This \(ThisDevice.name) could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
         }
     }
 
@@ -298,11 +290,7 @@ final class Library {
                 guard mine == turn else { return }
                 try kept.settle(next, answer)
                 if case .apart(let draft, _) = answer {
-                    say(
-                        String(
-                            localized:
-                                "“\(draft.title.prefix(60))” was changed elsewhere. What you wrote here is a draft of its own."
-                        ))
+                    say("“\(draft.title.prefix(60))” was changed elsewhere. What you wrote here is a draft of its own.")
                 }
             } catch let failure as Failure {
                 guard mine == turn else { return }
@@ -737,7 +725,7 @@ extension URLError {
 
 extension Failure {
     static let phoneFull = Failure(
-        words: String(localized: "This \(ThisDevice.name) could not keep that. It may be full."), status: 0)
+        words: "This \(ThisDevice.name) could not keep that. It may be full.", status: 0)
 
     /// It may go well in a while, with nothing changed here.
     var canPass: Bool {

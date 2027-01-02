@@ -47,8 +47,7 @@ final class DetailsModel {
         enrichment = await library.enrichment(id)
         // A Topic that is newer than the index has its page in the next one.
         if enrichment?.topics.contains(where: { page(of: $0) == nil }) == true {
-            index =
-                (try? await library.read("encyclopedia") { try await library.api.encyclopedia() }) ?? index
+            index = (try? await library.read("encyclopedia") { try await library.api.encyclopedia() }) ?? index
         }
         await read
     }
@@ -95,11 +94,7 @@ extension ItemLink {
 
     /// How, as it is read from the item.
     func words(from item: String) -> String {
-        switch relation.key {
-        case "links_to":
-            source.itemId == item ? String(localized: "links to") : String(localized: "linked from")
-        default: heard(relation.name)
-        }
+        source.itemId != item && relation.key == "links_to" ? "linked from" : relation.name
     }
 
     /// The passages that show it.

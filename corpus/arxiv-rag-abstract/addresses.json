@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Patrick Lewis": "https://arxiv.org/search/cs?searchtype=author&query=Lewis,+P",
+    "Heinrich Küttler": "https://arxiv.org/search/cs?searchtype=author&query=K%C3%BCttler,+H",
+    "Mike Lewis": "https://arxiv.org/search/cs?searchtype=author&query=Lewis,+M",
+    "Tim Rocktäschel": "https://arxiv.org/search/cs?searchtype=author&query=Rockt%C3%A4schel,+T",
+    "Sebastian Riedel": "https://arxiv.org/search/cs?searchtype=author&query=Riedel,+S"
+  }
+}

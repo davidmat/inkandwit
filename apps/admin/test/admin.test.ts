@@ -1806,7 +1806,7 @@ describe("the pages", () => {
     ).toEqual(["anthropic/haiku", "anthropic/sonnet", "mistral/small"]);
     expect(summarise).toContain('<option value="anthropic/sonnet" selected');
     expect(summarise).toContain(
-      "Haiku (Anthropic) · 0.95 on 24 cases, 9 December · $1 in, $5 out per M tokens",
+      "Haiku (Anthropic) · 0.95 on 24 cases, 9 December, thinking: a little · $1 in, $5 out per M tokens",
     );
     expect(summarise).toContain("Now: Sonnet · the default");
     expect(summarise).not.toContain("Reset to the default");

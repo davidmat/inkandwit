@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en-US">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="profile" href="https://gmpg.org/xfn/11">
+    <link rel="pingback" href="https://betterexplained.com/xmlrpc.php">
+
+    
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,400,700&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,400,700&display=swap"
+    media="print" onload="this.media='all'" />
+<noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,400,700&display=swap" />
+</noscript>
+
+<link rel="preload" href="/fonts/charter/webfonts/charter_regular-webfont.woff" as="font"
+    type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/charter/webfonts/charter_bold-webfont.woff" as="font"
+    type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/charter/webfonts/charter_italic-webfont.woff" as="font"
+    type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/charter/webfonts/charter_bold_italic-webfont.woff" as="font"
+    type="font/woff" crossorigin>
+
+
+
+
+<link rel="stylesheet" type="text/css" href="/wp-content/cache/wpfc-minified/30eyfhcn/60ylu.css" media="all"/>
+
+<script>
+MathJax = {
+    tex: {
+        inlineMath: [
+            ['$$$', '$$$'],
+            ['$', '$'],
+            ['\\(', '\\)']
+        ],
+        processEscapes: true
+    },
+    svg: {
+        fontCache: 'global',
+        scale: 0.95
+    }
+};
+</script>
+
+<script type="text/javascript" id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
+</script>
+<style>
+/* recaptcha policy on: https://betterexplained.com/privacy/ */
+.grecaptcha-badge {
+    display: none !important;
+}
+</style>    <title>Intuitive Understanding Of Euler&#8217;s Formula &#8211; BetterExplained</title>
+<meta name="generator" content="Astro v7.4.2" />
+<meta name='robots' content='max-image-preview:large' />
+<meta name="description" content="Euler's identity seems baffling: It emerges from a more general formula: Yowza -- we're relating an imaginary exponent to sine and cosine! And somehow…" />
+
+
+<script data-cfasync="false" data-pagespeed-no-defer>
+	var gtm4wp_datalayer_name = "dataLayer";
+	var dataLayer = dataLayer || [];
+	(function(){dataLayer.push(arguments);})('set', 'developer_id.dNGJiYT', true);
+</script>
+<link rel="alternate" type="application/rss+xml" title="BetterExplained &raquo; Feed" href="" />
+<link rel="alternate" type="application/rss+xml" title="BetterExplained &raquo; Comments Feed" href="" />
+<link rel="alternate" type="application/rss+xml" title="BetterExplained &raquo; Intuitive Understanding Of Euler&#8217;s Formula Comments Feed" href="https://betterexplained.com/articles/intuitive-understanding-of-eulers-formula/feed/" />
+<style id='classic-theme-styles-inline-css' type='text/css'>
+/*! This file is auto-generated */
+.wp-block-button__link{color:#fff;background-color:#32373c;border-radius:9999px;box-shadow:none;text-decoration:none;padding:calc(.667em + 2px) calc(1.333em + 2px);font-size:1.125em}.wp-block-file__button{background:#32373c;color:#fff;text-decoration:none}
+</style>
+<style id='global-styles-inline-css' type='text/css'>
+:root{--wp--preset--aspect-ratio--square: 1;--wp--preset--aspect-ratio--4-3: 4/3;--wp--preset--aspect-ratio--3-4: 3/4;--wp--preset--aspect-ratio--3-2: 3/2;--wp--preset--aspect-ratio--2-3: 2/3;--wp--preset--aspect-ratio--16-9: 16/9;--wp--preset--aspect-ratio--9-16: 9/16;--wp--preset--color--black: #000000;--wp--preset--color--cyan-bluish-gray: #abb8c3;--wp--preset--color--white: #ffffff;--wp--preset--color--pale-pink: #f78da7;--wp--preset--color--vivid-red: #cf2e2e;--wp--preset--color--luminous-vivid-orange: #ff6900;--wp--preset--color--luminous-vivid-amber: #fcb900;--wp--preset--color--light-green-cyan: #7bdcb5;--wp--preset--color--vivid-green-cyan: #00d084;--wp--preset--color--pale-cyan-blue: #8ed1fc;--wp--preset--color--vivid-cyan-blue: #0693e3;--wp--preset--color--vivid-purple: #9b51e0;--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple: linear-gradient(135deg,rgba(6,147,227,1) 0%,rgb(155,81,224) 100%);--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan: linear-gradient(135deg,rgb(122,220,180) 0%,rgb(0,208,130) 100%);--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange: linear-gradient(135deg,rgba(252,185,0,1) 0%,rgba(255,105,0,1) 100%);--wp--preset--gradient--luminous-vivid-orange-to-vivid-red: linear-gradient(135deg,rgba(255,105,0,1) 0%,rgb(207,46,46) 100%);--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray: linear-gradient(135deg,rgb(238,238,238) 0%,rgb(169,184,195) 100%);--wp--preset--gradient--cool-to-warm-spectrum: linear-gradient(135deg,rgb(74,234,220) 0%,rgb(151,120,209) 20%,rgb(207,42,186) 40%,rgb(238,44,130) 60%,rgb(251,105,98) 80%,rgb(254,248,76) 100%);--wp--preset--gradient--blush-light-purple: linear-gradient(135deg,rgb(255,206,236) 0%,rgb(152,150,240) 100%);--wp--preset--gradient--blush-bordeaux: linear-gradient(135deg,rgb(254,205,165) 0%,rgb(254,45,45) 50%,rgb(107,0,62) 100%);--wp--preset--gradient--luminous-dusk: linear-gradient(135deg,rgb(255,203,112) 0%,rgb(199,81,192) 50%,rgb(65,88,208) 100%);--wp--preset--gradient--pale-ocean: linear-gradient(135deg,rgb(255,245,203) 0%,rgb(182,227,212) 50%,rgb(51,167,181) 100%);--wp--preset--gradient--electric-grass: linear-gradient(135deg,rgb(202,248,128) 0%,rgb(113,206,126) 100%);--wp--preset--gradient--midnight: linear-gradient(135deg,rgb(2,3,129) 0%,rgb(40,116,252) 100%);--wp--preset--font-size--small: 13px;--wp--preset--font-size--medium: 20px;--wp--preset--font-size--large: 36px;--wp--preset--font-size--x-large: 42px;--wp--preset--spacing--20: 0.44rem;--wp--preset--spacing--30: 0.67rem;--wp--preset--spacing--40: 1rem;--wp--preset--spacing--50: 1.5rem;--wp--preset--spacing--60: 2.25rem;--wp--preset--spacing--70: 3.38rem;--wp--preset--spacing--80: 5.06rem;--wp--preset--shadow--natural: 6px 6px 9px rgba(0, 0, 0, 0.2);--wp--preset--shadow--deep: 12px 12px 50px rgba(0, 0, 0, 0.4);--wp--preset--shadow--sharp: 6px 6px 0px rgba(0, 0, 0, 0.2);--wp--preset--shadow--outlined: 6px 6px 0px -3px rgba(255, 255, 255, 1), 6px 6px rgba(0, 0, 0, 1);--wp--preset--shadow--crisp: 6px 6px 0px rgba(0, 0, 0, 1);}:where(.is-layout-flex){gap: 0.5em;}:where(.is-layout-grid){gap: 0.5em;}body .is-layout-flex{display: flex;}.is-layout-flex{flex-wrap: wrap;align-items: center;}.is-layout-flex > :is(*, div){margin: 0;}body .is-layout-grid{display: grid;}.is-layout-grid > :is(*, div){margin: 0;}:where(.wp-block-columns.is-layout-flex){gap: 2em;}:where(.wp-block-columns.is-layout-grid){gap: 2em;}:where(.wp-block-post-template.is-layout-flex){gap: 1.25em;}:where(.wp-block-post-template.is-layout-grid){gap: 1.25em;}.has-black-color{color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-color{color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-color{color: var(--wp--preset--color--white) !important;}.has-pale-pink-color{color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-color{color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-color{color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-color{color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-color{color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-color{color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-color{color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-color{color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-color{color: var(--wp--preset--color--vivid-purple) !important;}.has-black-background-color{background-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-background-color{background-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-background-color{background-color: var(--wp--preset--color--white) !important;}.has-pale-pink-background-color{background-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-background-color{background-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-background-color{background-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-background-color{background-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-background-color{background-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-background-color{background-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-background-color{background-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-background-color{background-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-background-color{background-color: var(--wp--preset--color--vivid-purple) !important;}.has-black-border-color{border-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-border-color{border-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-border-color{border-color: var(--wp--preset--color--white) !important;}.has-pale-pink-border-color{border-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-border-color{border-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-border-color{border-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-border-color{border-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-border-color{border-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-border-color{border-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-border-color{border-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-border-color{border-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-border-color{border-color: var(--wp--preset--color--vivid-purple) !important;}.has-vivid-cyan-blue-to-vivid-purple-gradient-background{background: var(--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple) !important;}.has-light-green-cyan-to-vivid-green-cyan-gradient-background{background: var(--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan) !important;}.has-luminous-vivid-amber-to-luminous-vivid-orange-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange) !important;}.has-luminous-vivid-orange-to-vivid-red-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-orange-to-vivid-red) !important;}.has-very-light-gray-to-cyan-bluish-gray-gradient-background{background: var(--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray) !important;}.has-cool-to-warm-spectrum-gradient-background{background: var(--wp--preset--gradient--cool-to-warm-spectrum) !important;}.has-blush-light-purple-gradient-background{background: var(--wp--preset--gradient--blush-light-purple) !important;}.has-blush-bordeaux-gradient-background{background: var(--wp--preset--gradient--blush-bordeaux) !important;}.has-luminous-dusk-gradient-background{background: var(--wp--preset--gradient--luminous-dusk) !important;}.has-pale-ocean-gradient-background{background: var(--wp--preset--gradient--pale-ocean) !important;}.has-electric-grass-gradient-background{background: var(--wp--preset--gradient--electric-grass) !important;}.has-midnight-gradient-background{background: var(--wp--preset--gradient--midnight) !important;}.has-small-font-size{font-size: var(--wp--preset--font-size--small) !important;}.has-medium-font-size{font-size: var(--wp--preset--font-size--medium) !important;}.has-large-font-size{font-size: var(--wp--preset--font-size--large) !important;}.has-x-large-font-size{font-size: var(--wp--preset--font-size--x-large) !important;}
+:where(.wp-block-post-template.is-layout-flex){gap: 1.25em;}:where(.wp-block-post-template.is-layout-grid){gap: 1.25em;}
+:where(.wp-block-columns.is-layout-flex){gap: 2em;}:where(.wp-block-columns.is-layout-grid){gap: 2em;}
+:root :where(.wp-block-pullquote){font-size: 1.5em;line-height: 1.6;}
+</style>
+<link rel="https://api.w.org/" href="https://betterexplained.com/wp-json/" /><link rel="alternate" title="JSON" type="application/json" href="https://betterexplained.com/wp-json/wp/v2/posts/686" /><link rel="canonical" href="https://betterexplained.com/articles/intuitive-understanding-of-eulers-formula/" />
+<style type="text/css">div#toc_container ul li {font-size: 90%;}</style><script>document.createElement( "picture" );if(!window.HTMLPictureElement && document.addEventListener) {window.addEventListener("DOMContentLoaded", function() {var s = document.createElement("script");s.src = "https://betterexplained.com/wp-content/plugins/webp-express/js/picturefill.min.js";document.body.appendChild(s);});}</script>
+
+
+<script data-cfasync="false" data-pagespeed-no-defer>
+	var dataLayer_content = {};
+</script>
+<script data-cfasync="false" data-pagespeed-no-defer>
+(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'//www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-82FL');
+</script>
+</head>
+<body class="post-template-default single single-post postid-686 single-format-standard">
+    <nav class="container max-w-full pt-6 mx-auto bg-bex-tan noprint">
+        <div class="flex flex-wrap items-center justify-between max-w-5xl px-4 mx-auto">
+            <div class="relative w-auto w-1/2 lg:w-1/3">
+                <a href="/" class="inline-block text-gray-600 hover:text-gray-600">
+                    <img height="48" width="236" class="md:h-12 xw-full md:object-cover"
+                        src="https://betterexplained.com/wp-content/uploads/2016/03/bex.logo_.new_.png"
+                        alt="BetterExplained">
+                    <div class="absolute inset-y-0 left-0 hidden w-24 text-xs italic tracking-tight md:block ml-60">
+                        Learn Right, <br> Not Rote</div>
+                </a>
+            </div>
+            <div class="block w-1/2 pl-4 navbar-menu md:w-1/3">
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 flex items-center pl-1">
+                        
+                        <svg class="w-4 h-4 text-gray-400 stroke-current stroke-2" xmlns="http://www.w3.org/2000/svg"
+                            fill="none" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                    </div>
+                    <form role="search" class="searchform" method="get" action="/search/">
+                        <input value="" name="s"
+                            class="block w-full px-4 py-1 pl-6 text-sm text-gray-700 placeholder-gray-400 rounded-lg shadow-2xl"
+                            type="search" placeholder="Search...">
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="pb-0 border-b-4 border-yellow-300 shadow-md bg-bex-tan">
+            <div class="container max-w-5xl px-4 py-3 mx-auto">
+                <nav class="flex flex-wrap items-center justify-between">
+                    <div class="block md:hidden">
+                        <button class="flex items-center px-4 py-2 text-gray-500 navbar-burger">
+                            <svg class="w-3 h-3 fill-current" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                                <title>Menu</title>
+                                <path d="M0 3h20v2H0V3zm0 6h20v2H0V9zm0 6h20v2H0v-2z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <div
+                        class="hidden w-full text-gray-700 navbar-menu md:flex md:flex-grow md:items-center md:w-auto text-md">
+                        <div class="md:mr-auto">
+                            
+                            <a class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/archives/">Articles</a>
+                            <a class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/cheatsheet/">Cheatsheet</a>
+                            <a class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/topics/">Colorized Topics</a>
+                            <a class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0" href="/calculus/">
+                                Calculus</a>
+                        </div>
+                        <div class="md:text-right"><a
+                                class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/feedback/">Feedback</a><a
+                                class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/contact/">Contact</a><a
+                                class="block mt-4 mr-4 text-gray-700 md:inline-block md:mt-0 lg:mr-8"
+                                href="/about/">About</a><a class="block mt-4 text-gray-700 md:inline-block md:mt-0"
+                                href="/newsletter/">Newsletter</a></div>
+                    </div>
+                </nav>
+            </div>
+            <script>
+            /**
+             * Dropdown menu
+             */
+            document.addEventListener('DOMContentLoaded', function() {
+                const menus = document.querySelectorAll('.navbar-burger');
+                const dropdowns = document.querySelectorAll('.navbar-menu');
+
+                if (menus.length && dropdowns.length) {
+                    for (var i = 0; i < menus.length; i++) {
+                        menus[i].addEventListener('click', function() {
+                            for (var j = 0; j < dropdowns.length; j++) {
+                                dropdowns[j].classList.toggle('hidden');
+                            }
+                        });
+                    }
+                }
+            });
+            </script>
+        </div>
+    </nav>
+    <main id="content" class="max-w-5xl px-4 m-auto">
+
+<div id="content-wrapper" class="flex justify-between pt-4">
+    <div id="central" class="w-full max-w-2xl">
+
+<article id="post-686" class="post-686 post type-post status-publish format-standard has-post-thumbnail hentry category-calculus category-math category-popular tag-eulers-formula tag-eulers-identity">
+    <header class="prose entry-header">
+        <h1 class="entry-title">Intuitive Understanding Of Euler&#8217;s Formula</h1>    </header>
+    <div class="prose entry-content overflow-clip">
+        <p>Euler's identity seems baffling:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/2acd58c7dcd28737fd97b42365ffb335.png' width='69' height='17' alt='\displaystyle{e^{i\pi} = -1}' class='tex'></p>
+<p>It emerges from a more general formula:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/2fd89c7b7e57630dc0d9029015d17d45.png' width='171' height='21' alt='\displaystyle{ e^{ix} = \cos(x) + i \sin(x)}' class='tex'></p>
+<p>Yowza -- we're relating an <em>imaginary exponent</em> to sine and cosine! And somehow plugging in pi gives -1? Could this ever be intuitive?</p>
+<p>Not according to 1800s mathematician Benjamin Peirce:</p>
+<blockquote>
+<p>It is absolutely paradoxical; we cannot understand it, and we don't know what it means, but we have proved it, and therefore we know it must be the truth.</p>
+</blockquote>
+<p>Argh, this attitude makes my blood boil! Formulas are not magical spells to be memorized: we must, must, <strong>must</strong> find an insight. Here's mine:</p>
+<p><strong>Euler's formula describes two equivalent ways to move in a circle.</strong></p>
+<p>That's it? This stunning equation is about spinning around? Yes -- and we can understand it by building on a few analogies:</p>
+<ul>
+<li>Starting at the number 1, see multiplication as a <a href="/articles/rethinking-arithmetic-a-visual-guide/">transformation</a> that changes the number: $1 \cdot e^{i \pi}$</li>
+<li>Regular <a href="/articles/an-intuitive-guide-to-exponential-functions-e/">exponential growth</a> continuously <em>increases</em> 1 by some rate for some time period; <a href="/articles/a-visual-intuitive-guide-to-imaginary-numbers/">imaginary</a> exponential growth continuously <em>rotates</em> 1 for some time period</li>
+<li>Growing for "pi" units of time means going pi <a href="/articles/intuitive-guide-to-angles-degrees-and-radians/">radians</a> around a circle</li>
+<li>Therefore, $e^{i \pi}$ means starting at 1 and rotating pi (halfway around a circle) to get to -1</li>
+</ul>
+<p>That's the high-level view, let's dive into the details. By the way, if someone tries to impress you with $e^{i \pi} = -1$, ask them about <em>i</em> to the <i>i</i>-th power. If they can't think it through, Euler's formula is still a magic spell to them.</p>
+<p><strong>Update:</strong> While writing, I thought a video might help explain the ideas more clearly:</p>
+<div class="bex-yt" role="button" tabindex="0" aria-label="Play video: YouTube video: Intuitive Understanding Of Euler's Formula" data-title="YouTube video: Intuitive Understanding Of Euler's Formula" data-allow="" data-src="https://www.youtube-nocookie.com/embed/qpOj98VNJi4" style="width:640px;max-width:100%;aspect-ratio:640/360"><img src="https://i.ytimg.com/vi/qpOj98VNJi4/hqdefault.jpg" alt="" loading="lazy" width="640" height="360"></div>
+<h2>Understanding cos(x) + i * sin(x)</h2>
+<p>The equals sign is overloaded. Sometimes we mean "set one thing to another" (like x = 3) and others we mean "these two things describe the same concept" (like $\sqrt{-1} = i$).</p>
+<p>Euler's formula is the latter: it gives two formulas which explain how to move in a circle. If we examine circular motion using trig, and travel x radians:</p>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/euler/circle_traverse.png.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/euler/circle_traverse.png" alt="imaginary numbers traversing a circle" class="webpexpress-processed"></picture></p>
+<ul>
+<li>cos(x) is the x-coordinate (horizontal distance)</li>
+<li>sin(x) is the y-coordinate (vertical distance)</li>
+</ul>
+<p>The statement</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/a013ee5eebae51d59c248434c7aa0116.png' width='125' height='18' alt='\displaystyle{\cos(x) + i \sin(x)}' class='tex'></p>
+<p>is a clever way to smush the x and y coordinates into a single number. The analogy "complex numbers are 2-dimensional" helps us interpret a single complex number as a position on a circle.</p>
+<p>When we set x to $\pi$, we're traveling $\pi$ units along the outside of the unit circle. Because the total circumference is $2\pi$, plain old $\pi$ is halfway around, putting us at -1.</p>
+<p>Neato: The right side of Euler's formula ($\cos(x) + i \sin(x)$) describes circular motion with imaginary numbers. Now let's figure out how the <em>e</em> side of the equation accomplishes it.</p>
+<h2>What is Imaginary Growth?</h2>
+<p>Combining x- and y- coordinates into a complex number is tricky, but manageable. But what does an imaginary <em>exponent</em> mean?</p>
+<p>Let's step back a bit. When I see $3^4$, I think of it like this:</p>
+<ul>
+<li>3 is the <em>end result</em> of growing instantly (using e) at a rate of ln(3). In other words: $3 = e^{\ln(3)}$</li>
+<li>$3^4$ is the same as growing to 3, but then growing for 4x as long. So $3^4 = e^{\ln(3) \cdot 4} = 81$</li>
+</ul>
+<p>Instead of seeing numbers on their own, you can think of them as something e had to "grow to". Real numbers, like 3, give an interest rate of ln(3) = 1.1, and that's what e "collects" as it's going along, growing continuously.</p>
+<p>Regular growth is simple: it keeps "pushing" a number in the same, real direction it was going. 3 × 3 pushes in the original direction, making it 3 times larger (9).</p>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/euler/imaginary_growth.png.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/euler/imaginary_growth.png" alt="imaginary growth" class="webpexpress-processed"></picture></p>
+<p>Imaginary growth is different: the "interest" we earn is in a different direction! It's like a jet engine that was strapped on sideways -- instead of going forward, we start pushing at 90 degrees.</p>
+<p>The neat thing about a constant orthogonal (perpendicular) push is that it doesn't speed you up or slow you down -- it rotates you! Taking any number and multiplying by <em>i</em> will not change its magnitude, just the direction it points.</p>
+<p>Intuitively, here's how I see <strong>continuous imaginary growth rate</strong>: "When I grow, don't push me forward or back in the direction I'm already going. Rotate me instead."</p>
+<h2>But Shouldn't We Spin Faster and Faster?</h2>
+<p>I wondered that too. Regular growth compounds in our original direction, so we go 1, 2, 4, 8, 16, multiplying 2x each time and staying in the real numbers. We can consider this $e^{\ln(2)x}$, which means grow instantly at a rate of ln(2) for "x" seconds.</p>
+<p>And hey -- if our growth rate was twice as fast, 2ln(2) vs ln(2), it would look the same as growing for twice as long (2x vs x). The magic of e lets us swap rate and time; 2 seconds at ln(2) is the same growth as 1 second at 2ln(2).</p>
+<p>Now, imagine we have some purely imaginary growth rate (Ri) that rotates us until we reach i, or 90 degrees upward. What happens if we double that rate to 2Ri, will we spin off the circle?</p>
+<p>Nope! Having a rate of 2Ri means we just spin twice as fast, or alternatively, spin at a rate of R for twice as long, but we're staying on the circle. Rotating twice as long means we're now facing 180 degrees.</p>
+<p>Once we realize that some exponential growth rate can take us from 1 to i, increasing that rate just spins us more. We'll never escape the circle.</p>
+<p>However, if our growth rate is complex (a+bi vs Ri) then the real part (a) will grow us like normal, while the imaginary part (bi) rotates us. But let's not get fancy: Euler's formula, $e^{ix}$, is about the <em>purely imaginary</em> growth that keeps us on the circle (more later).</p>
+<h2>A Quick Sanity Check</h2>
+<p>While writing, I had to clarify a few questions for myself:</p>
+<p><strong>Why use $e^x$, aren't we rotating the number 1?</strong></p>
+<p><em>e</em> represents the process of starting at 1 and growing continuously at 100% interest for 1 unit of time.</p>
+<p>When we write <em>e</em> we're capturing that entire process in a single number -- e represents all the whole rigmarole of continuous growth. So really, $e^x$ is saying "start at 1 and grow continuously at 100% for x seconds", and starts from 1 like we want.</p>
+<p><strong>But what does i as an exponent do?</strong></p>
+<p>For a regular exponent like $3^4$ we ask:</p>
+<ul>
+<li>What is the implicit growth rate? We're growing from 1 to 3 (the base of the exponent).</li>
+<li>How do we <strong>change</strong> that growth rate? We scale it by 4x (the power of the exponent).</li>
+</ul>
+<p>We can convert our growth into "e" format: our instantaneous rate is ln(3), and we increase it to ln(3) * 4&#46; Again, the power of the exponent (4) just scaled our growth rate.</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/d59ce80107c165669d029d5832047403.png' width='175' height='22' alt='\displaystyle{3^4 = e^{\ln(3) \cdot 4} = (e^{\ln(3)})^4}' class='tex'></p>
+<p>When the top exponent is i (as in $3^i$), we just multiply our implicit growth rate by i. So instead of growing at plain old ln(3), we're growing at ln(3) * i.</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/96718d451fc895d5fd4ec06bd32c1914.png' width='168' height='22' alt='\displaystyle{3^i = e^{\ln(3) \cdot i} = (e^{\ln(3)})^i}' class='tex'></p>
+<p>The top part of the exponent <em>modifies</em> the implicit growth rate of the bottom part.</p>
+<h2>The Nitty Gritty Details</h2>
+<p>Let's take a closer look. Remember this definition of <em>e</em>:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/6d8f5c3f3e82bebc3c7cabdd1f754eb9.png' width='252' height='45' alt='\displaystyle{e = e^{100\%} = \lim_{n\to\infty} \left( 1 + \frac{100\%}{n} \right)^n}' class='tex'></p>
+<p>That $\frac{100\%}{n}$ represents the portion interest we earned in each microscopic period. We assumed the interest rate was 100% in the real dimension -- but what if it were 100% in the imaginary direction?</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/4dcb16d8ee877de1e4a3addf6a7fb513.png' width='247' height='45' alt='\displaystyle{e^{100\% \cdot i} = \lim_{n\to\infty} \left( 1 + \frac{100\%\cdot i}{n} \right)^n}' class='tex'></p>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/euler/imaginary_interest.png.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/euler/imaginary_interest.png" alt="cumulative imaginary interest" class="webpexpress-processed"></picture></p>
+<p>Now, our newly formed interest adds to us in the 90-degree direction. Surprisingly, this does not change our length -- this is a tricky concept, because it appears to make a triangle where the hypotenuse must be larger. We're dealing with a limit, and the extra distance is within the error margin we specify. This is something I want to tackle another day, but take my word: continuous perpendicular growth will rotate you. This is the heart of sine and cosine, where your change is perpendicular to your current position, and you move in a circle.</p>
+<p>We apply <em>i</em> units of growth in infinitely small increments, each pushing us at a 90-degree angle. There is no "faster and faster" rotation - instead, we crawl along the perimeter a distance of |i| = 1 (magnitude of i).</p>
+<p>And hey -- the distance crawled around a circle is an angle in radians! We've found another way to describe circular motion!</p>
+<p><strong>To get circular motion:</strong> Change continuously by rotating at 90-degree angle (aka imaginary growth rate).</p>
+<p>So, Euler's formula is saying "exponential, imaginary growth traces out a circle". And this path is the same as moving in a circle using sine and cosine in the imaginary plane.</p>
+<p>In this case, the word "exponential" is confusing because we travel around the circle at a constant rate. In most discussions, exponential growth is assumed to have a cumulative, compounding effect.</p>
+<h2>Some Examples</h2>
+<p>You don't really believe me, do you? Here's a few examples, and how to think about them intuitively.</p>
+<p><strong>Example: $e^i$</strong></p>
+<p>Where's the x? Ah, it's just 1&#46; Intuitively, without breaking out a calculator, we know that this means "travel 1 radian along the unit circle". In my head, I see "e" <em>trying</em> to grow 1 at 100% all in the same direction, but i keeps moving the ball and forces "1" to grow along the edge of a circle:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/4a318109513e9c72f9ca35d23ea4f053.png' width='307' height='21' alt='\displaystyle{e^i = \cos(1) + i \cdot \sin(1) = .5403 + .8415i}' class='tex'></p>
+<p>Not the prettiest number, but there it is. Remember to put your calculator in radian mode when punching this in.</p>
+<p><strong>Example: $3^i$</strong></p>
+<p>This is tricky -- it's not in our standard format. But remember, <img src='/wp-content/plugins/wp-latexrender/pictures/c088b0aa18cca5739cf517b549fbb15a.png' width='74' height='17' alt='\displaystyle{3^i = 1 \cdot 3^i}' class='tex'></p>
+<p>We want an initial growth of 3x at the end of the period, or an instantaneous rate of ln(3). But, the <em>i</em> comes along and changes that rate of ln(3) to "i * ln(3)":</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/0babf08ce7b7ce3757baf483f33e88e2.png' width='168' height='22' alt='\displaystyle{3^i = (e^{\ln(3)})^i = e^{\ln(3)\cdot i}}' class='tex'></p>
+<p>We <em>thought</em> we were going to transform at a regular rate of ln(3), a little faster than 100% continuous growth since e is about 2.718. But oh no, <em>i</em> spun us around: now we're transforming at an imaginary rate which means we're just rotating about. If <em>i</em> was a regular number like 4, it would have made us grow 4x faster. Now we're growing at a speed of ln(3), but sideways.</p>
+<p>We should expect a complex number on the unit circle -- there's nothing in the growth rate to increase our size. Solving the equation:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/206ad9accfcec3d0a57dacf47855d8af.png' width='438' height='22' alt='\displaystyle{3^i = e^{\ln(3) \cdot i} = \cos(\ln(3)) + i \cdot \sin(\ln(3)) = .4548 + .8906i}' class='tex'></p>
+<p>So, rather than ending up "1" unit around the circle (like $e^i$) we end up ln(3) units around.</p>
+<p><strong>Example: $i^i$</strong></p>
+<p>A few months ago, this would have had me tears. Not today! Let's break down the transformations:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/a48a992232a8911b7cce8cf3c7b0381d.png' width='69' height='17' alt='\displaystyle{i^i = 1 \cdot i^i}' class='tex'></p>
+<p>We start with 1 and want to change it. Like solving $3^i$, what's the instantaneous growth rate represented by <em>i</em> as a base?</p>
+<p>Hrm. Normally we'd do ln(x) to get the growth rate needed to reach x at the end of 1 unit of time. But for an imaginary rate? We need to noodle this over.</p>
+<p>In order to start with 1 and grow to <em>i</em> we need to start rotating at the outset. How fast? Well, we need to get 90 degrees (pi/2 radians) in 1 unit of time. So our rate is $i \frac{\pi}{2}$. Remember our rate must be imaginary since we're rotating, not growing! Plain old $\frac{\pi}{2}$ is about 1.57 and results in regular growth.</p>
+<p>This should make sense: to turn 1.0 to <em>i</em> at the end of 1 unit, we should rotate $\frac{\pi}{2}$ radians (90 degrees) in that amount of time. So, to get "i" we can use $e^{i \frac{\pi}{2}}$.</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/1eaa177a737ea966a723552d8aa73a94.png' width='53' height='18' alt='\displaystyle{i = e^{i \frac{\pi}{2}}}' class='tex'></p>
+<p>Phew. That describes i as the base. How about the exponent?</p>
+<p>Well, the <em>other</em> i tells us to change our rate -- yes, that rate we spent so long figuring out! So rather than rotating at a speed of $i \frac{\pi}{2}$, which is what a base of <em>i</em> means, we transform the rate to:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/337b4a4acc58dc5f3db90b14ac789602.png' width='166' height='33' alt='\displaystyle{\frac{\pi}{2}i \cdot i = \frac{\pi}{2} \cdot -1 = -\frac{\pi}{2}}' class='tex'></p>
+<p>The i's cancel and make the growth rate real again! We rotated our rate and pushed ourselves into the negative numbers. And a negative growth rate means we're shrinking -- we should expect $i^i$ to make things smaller. And it does:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/ae77d7310bad7af54c5996ca77234c74.png' width='106' height='18' alt='\displaystyle{i^i = e^{- \frac{\pi}{2}} \sim .2}' class='tex'></p>
+<p>Tada! (Search "i^i" on Google to use its calculator)</p>
+<p>Take a breather: You can intuitively figure out how imaginary bases and imaginary exponents should behave. Whoa.</p>
+<p>And as a bonus, you figured out ln(i) -- to make $e^x$ become i, make e rotate $\frac{\pi}{2}$ radians.</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/ecba84581a86447fd8afe974b5b0082d.png' width='92' height='33' alt='\displaystyle{\ln(i) = i \cdot \frac{\pi}{2}}' class='tex'></p>
+<p><strong>Example: (i^i)^i</strong></p>
+<p>A double imaginary exponent? If you insist. First off, we know what our growth rate will be inside the parenthesis:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/75dec4aa2a2bdd2a18b963ec3198d2f4.png' width='135' height='22' alt='\displaystyle{i^i = (e^{\frac{\pi}{2}i})^i = e^{-\frac{\pi}{2}}}' class='tex'></p>
+<p>We get a negative (shrinking) growth rate of -pi/2&#46; And now we modify that rate <em>again</em> by <em>i</em>:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/4fff11fd7fb2df19043fec759bda0f5c.png' width='166' height='22' alt='\displaystyle{(i^i)^i = (e^{-\frac{\pi}{2}})^i = e^{-\frac{\pi}{2}i}}' class='tex'></p>
+<p>And now we have a negative rotation! We're going around the circle a rate of $-\frac{\pi}{2}$ per unit time. How long do we go for? Well, there's an implicit "1" unit of time at the very top of this exponent chain; the implied default is to go for 1 time unit (just like $e = e^1$). 1 time unit gives us a rotation of $-\frac{\pi}{2}$ radians (-90 degrees) or -i!</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/c864006c97d5ba579b712416b0c5abf9.png' width='74' height='21' alt='\displaystyle{(i^i)^i = -i}' class='tex'></p>
+<p>And, just for kicks, if we squared that crazy result:</p>
+<p><img src='/wp-content/plugins/wp-latexrender/pictures/881c41a6765c5f40b6a2c8f75982c4c9.png' width='99' height='21' alt='\displaystyle{((i^i)^i)^2 = -1}' class='tex'></p>
+<p>It's "just" twice the rotation: 2 is a regular number so doubles our rotation rate to a full -180 degrees in a unit of time. Or, you can look at it as applying -90 degree rotation twice in a row.</p>
+<p>At first blush, these are really strange exponents. But with our analogies we can take them in stride.</p>
+<h2>Complex Growth</h2>
+<p>We can have real and imaginary growth at the same time: the real portion scales us up, and the imaginary part rotates us around:</p>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/euler/complex_growth.png.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/euler/complex_growth.png" alt="real and imaginary growth" class="webpexpress-processed"></picture></p>
+<p>A complex growth rate like (a + bi) is a mix of real and imaginary growth. The real part a, means "grow at 100% for <em>a</em> seconds" and the imaginary part b means "rotate for <em>b</em> seconds". Remember, rotations don't get the benefit of compounding since you keep 'pushing' in a different direction -- rotation adds up linearly.</p>
+<p>With this in mind, we can represent any point on any sized circle using (a+bi)! The radius is $e^a$ and the angle is determined by $e^{bi}$. It's like putting the number in the expand-o-tron for two cycles: once to grow it to the right size (a seconds), another time to rotate it to the right angle (b seconds). Or, you could rotate it first and then grow!</p>
+<p>Let's say we want to know the growth amount to get to 6 + 8i. This is really asking for the natural log of an imaginary number: how do we grow e to get (6 + 8i)?</p>
+<ul>
+<li>Radius: How big of a circle do we need? Well, the magnitude is $\sqrt{6^2 + 8^2} = \sqrt{100} = 10$. Which means we need to grow for ln(10) = 2.3 seconds to reach that amount.</li>
+<li>Amount to rotate: What's the angle of that point? We can use arctan to figure it out: atan(8/6) = 53 degrees = .93 radian.</li>
+<li>Combine the result: ln(6+8i) = 2.3 + .93i</li>
+</ul>
+<p>That is, we can reach the random point (6 + 8i) if we use $e^{2.3 + .93i}$.</p>
+<h2>Why Is This Useful?</h2>
+<p>Euler's formula gives us another way to describe motion in a circle. But we could already do that with sine and cosine -- what's so special?</p>
+<p>It's all about perspective. Sine and cosine describe motion in terms of a <em>grid</em>, plotting out horizontal and vertical coordinates.</p>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/euler/equal_paths.png.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/euler/equal_paths.png" alt="euler's formula two paths" class="webpexpress-processed"></picture></p>
+<p>Euler's formula uses polar coordinates -- what's your angle and distance? Again, it's two ways to describe motion:</p>
+<ul>
+<li>Grid system: Go 3 units east and 4 units north</li>
+<li>Polar coordinates: Go 5 units at an angle of 53.13 degrees</li>
+</ul>
+<p>Depending on the problem, polar or rectangular coordinates are more useful. Euler's formula lets us convert between the two to use the best tool for the job. Also, because $e^{ix}$ can be converted to sine and cosine, we can rewrite formulas in trig as variations on e, which comes in very handy (no need to memorize sin(a+b), you can derive it -- more another day). And it's beautiful that every number, real or complex, is a variation of e.</p>
+<p>But utility, schmutility: the most important result is the realization that baffling equations can become intuitive with the right analogies. Don't let beautiful equations like Euler's formula remain a magic spell -- <a href="/articles/developing-your-intuition-for-math/">build on the analogies</a> you know to see the insights inside the equation.</p>
+<p>Happy math.</p>
+<h2>Appendix</h2>
+<p>The screencast was fun, and feedback is definitely welcome. I think it helps the ideas pop, and walking through the article helped me find gaps in my intuition.</p>
+<p>References:</p>
+<ul>
+<li>Brian Slesinsky has a neat <a href="http://slesinsky.org/brian/misc/eulers_identity.html">presentation on Euler's formula</a></li>
+<li>Visual Complex Analysis has a great discussion on Euler's formula -- see p. 10 in the <a href="https://books.google.com/books?id=ogz5FjmiqlQC&amp;%23038;dq=visual+complex+analysis&amp;%23038;printsec=frontcover&amp;%23038;source=bn&amp;%23038;hl=en&amp;%23038;ei=4zBCTN3hIIfUtQPS4IHLDA&amp;%23038;sa=X&amp;%23038;oi=book_result&amp;%23038;ct=result&amp;%23038;resnum=6&amp;%23038;ved=0CDwQ6AEwBQ%23v=onepage&amp;%23038;q&amp;%23038;f=false">Google Book Preview</a></li>
+<li>I did a talk on <a href="/articles/math-and-analogies/">Math and Analogies</a> which explains Euler's Identity more visually:</li>
+</ul>
+<p><picture><source srcset="/wp-content/webp-express/webp-images/uploads/math-analogies/math-analogies-jpg.022.jpeg.webp" type="image/webp"><img decoding="async" src="/wp-content/uploads/math-analogies/math-analogies-jpg.022.jpeg" alt="Intuitive Understanding Of Euler's Formula" class="webpexpress-processed"></picture></p>
+<h2>Other Posts In This Series</h2><ol class="egs-posts">
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/a-visual-intuitive-guide-to-imaginary-numbers/" title="A Visual, Intuitive Guide to Imaginary Numbers">A Visual, Intuitive Guide to Imaginary Numbers</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-arithmetic-with-complex-numbers/" title="Intuitive Arithmetic With Complex Numbers">Intuitive Arithmetic With Complex Numbers</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/understanding-why-complex-multiplication-works/" title="Understanding Why Complex Multiplication Works">Understanding Why Complex Multiplication Works</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-guide-to-angles-degrees-and-radians/" title="Intuitive Guide to Angles, Degrees and Radians">Intuitive Guide to Angles, Degrees and Radians</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-understanding-of-eulers-formula/" title="Intuitive Understanding Of Euler&#039;s Formula">Intuitive Understanding Of Euler&#039;s Formula</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/an-interactive-guide-to-the-fourier-transform/" title="An Interactive Guide To The Fourier Transform">An Interactive Guide To The Fourier Transform</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-convolution/" title="Intuitive Guide to Convolution">Intuitive Guide to Convolution</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-understanding-of-sine-waves/" title="Intuitive Understanding of Sine Waves">Intuitive Understanding of Sine Waves</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/linear-algebra-guide/" title="An Intuitive Guide to Linear Algebra">An Intuitive Guide to Linear Algebra</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/matrix-multiplication/" title="A Programmer&#039;s Intuition for Matrix Multiplication">A Programmer&#039;s Intuition for Matrix Multiplication</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/imaginary-multiplication-exponents/" title="Imaginary Multiplication vs. Imaginary Exponents">Imaginary Multiplication vs. Imaginary Exponents</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/hyperbolic-functions/" title="Intuitive Guide to Hyperbolic Functions">Intuitive Guide to Hyperbolic Functions</a></li>
+</ol>
+    </div>
+    <div class="py-8">
+        <span class="prose">
+            <h3>Topic Reference</h3>
+        </span>
+        <div id="topic-list" class="grid grid-cols-2 gap-6 pt-4 px-2">
+    <style>
+    #topic-list img {
+        padding-top: 0px;
+        padding-bottom: 0px;
+    }
+    </style>
+    <div
+        class="relative flex flex-col border-t-2 border-bex-gold rounded-t-sm overflow-hidden justify-start w-full h-full pb-4 shadow-md rounded-lg text-center">
+        <a class="mb-8" href="/topics/eulers-formula">
+            <div class="px-6 text-center">
+                <h3 class="text-lg my-3 font-heading font-bold">
+                    Euler's Formula                </h3>
+            </div>
+            <img class="h-32 object-contain mb-0 mx-auto px-4 py-0" src="/ColorizedMath/img/Eulers_Formula.png"></img>
+        </a>
+    </div>
+    <div
+        class="relative flex flex-col border-t-2 border-bex-gold rounded-t-sm overflow-hidden justify-start w-full h-full pb-4 shadow-md rounded-lg text-center">
+        <a class="mb-8" href="/topics/eulers-identity">
+            <div class="px-6 text-center">
+                <h3 class="text-lg my-3 font-heading font-bold">
+                    Euler's Identity                </h3>
+            </div>
+            <img class="h-32 object-contain mb-0 mx-auto px-4 py-0" src="/ColorizedMath/img/Eulers_Identity.png"></img>
+        </a>
+    </div>
+    </div>    </div>
+    <ul class="mb-4 ml-1 noprint">
+        <li class="inline-block"><a class="bg-gray-100 inline-block px-2 py-1 mr-2 rounded rounded-xl text-gray-600 text-sm" href="/articles/category/math/calculus/">Calculus</a></li><li class="inline-block"><a class="bg-gray-100 inline-block px-2 py-1 mr-2 rounded rounded-xl text-gray-600 text-sm" href="/articles/category/math/">Math</a></li><li class="inline-block"><a class="bg-gray-100 inline-block px-2 py-1 mr-2 rounded rounded-xl text-gray-600 text-sm" href="/articles/category/popular/">Popular</a></li>    </ul>
+    <div class="py-8">
+        <div id="email-box" class="bg-gray-100 p-4 rounded-lg shadow-md text-center noprint">
+    <h2 class="font-semibold text-xl">Join 450k Monthly Readers</h2>
+
+    <div class="font-light text-sm px-10 pt-2">
+        Enjoy the article? There's plenty more to help you build a lasting, intuitive understanding of math. Join
+        the newsletter for bonus content and the latest updates.
+    </div>
+    <div class="email-octopus-form-wrapper">
+        <script type="text/bex-lazy" data-src="https://eomail6.com/form/5347088f-bc25-11ec-9258-0241b9615763.js" data-form="5347088f-bc25-11ec-9258-0241b9615763"></script>
+    </div>
+</div>    </div>
+    <div class="py-8">
+        
+<div class="noprint">
+    <style>
+    .share-buttons li {
+        padding: 4px 8px;
+    }
+
+    ul.share-buttons a {
+        color: #fff;
+        border-radius: 2px;
+    }
+
+    ul.share-buttons {
+        list-style: none;
+        padding: 0;
+        text-align: center;
+    }
+
+    ul.share-buttons li {
+        display: inline-block;
+        border-radius: 8px;
+    }
+
+    ul.share-buttons .sr-only {
+        position: absolute;
+        clip: rect(1px 1px 1px 1px);
+        clip: rect(1px, 1px, 1px, 1px);
+        padding: 0;
+        border: 0;
+        height: 1px;
+        width: 1px;
+        overflow: hidden;
+    }
+    </style>
+    <ul class="share-buttons hidden gap-4 md:grid grid-cols-6 share-buttons text-sm">
+        <li>
+            Share with
+        </li>
+        <li style="
+    background: #3B5998;
+"><a href="https://www.facebook.com/sharer/sharer.php?u=http%3A%2F%2Fbetterexplained.com&amp;quote=" target="_blank"
+                title="Share on Facebook"
+                onclick="window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(document.URL) + '&amp;quote=' + encodeURIComponent(document.URL)); return false;"
+                style="
+    color: #fff;
+">Facebook</a></li>
+        <li style="
+    background: #1DA1F2;
+"><a href="https://twitter.com/intent/tweet?source=http%3A%2F%2Fbetterexplained.com&amp;text=:%20http%3A%2F%2Fbetterexplained.com&amp;via=betterexplained"
+                target="_blank" title="Tweet"
+                onclick="window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(document.title.replace('BetterExplained', '@BetterExplained')) + ':%20'  + encodeURIComponent(document.URL)); return false;">Twitter</a>
+        </li>
+        <li style="
+    background: #0077B5;
+"><a href="http://www.linkedin.com/shareArticle?mini=true&amp;url=http%3A%2F%2Fbetterexplained.com&amp;title=&amp;summary=&amp;source=http%3A%2F%2Fbetterexplained.com"
+                target="_blank" title="Share on LinkedIn"
+                onclick="window.open('http://www.linkedin.com/shareArticle?mini=true&amp;url=' + encodeURIComponent(document.URL) + '&amp;title=' +  encodeURIComponent(document.title)); return false;">LinkedIn</a>
+        </li>
+        <li style="
+    background: #D14836;
+"><a href="/cdn-cgi/l/email-protection#80" target="_blank" title="Send email" onclick="window.open('mailto:?subject=' + encodeURIComponent(document.title) + '&amp;body=' +  encodeURIComponent(document.URL)); return false;">Email</a>
+        </li>
+        <li style="
+    background: #333;
+"><a href="./print/" target="_blank" title="Print">Print</a></li>
+    </ul>
+</div>    </div>
+    </article>
+        <div class="bex-comments" data-thread="intuitive-understanding-of-eulers-formula" data-json="https://bex-comments.instacalc.workers.dev/comments" data-api="https://bex-comments.instacalc.workers.dev/api"></div>
+            </div>
+    <div id="sidebar" class="hidden mt-8 md:block w-60 noprint">
+
+<aside id="secondary" class="hidden md:block noprint" role="complementary">
+<style>
+.series .egs-posts-item {
+    padding-bottom: 0.5rem;
+}
+</style>
+<div class="px-2 pb-8 series">
+    <div class="pb-4 font-semibold uppercase">In this series</div>
+    <div class="grid grid-cols-1 gap-2 text-sm text-gray-400">
+        <ol class="egs-posts">
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/a-visual-intuitive-guide-to-imaginary-numbers/" title="A Visual, Intuitive Guide to Imaginary Numbers">A Visual, Intuitive Guide to Imaginary Numbers</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-arithmetic-with-complex-numbers/" title="Intuitive Arithmetic With Complex Numbers">Intuitive Arithmetic With Complex Numbers</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/understanding-why-complex-multiplication-works/" title="Understanding Why Complex Multiplication Works">Understanding Why Complex Multiplication Works</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-guide-to-angles-degrees-and-radians/" title="Intuitive Guide to Angles, Degrees and Radians">Intuitive Guide to Angles, Degrees and Radians</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-understanding-of-eulers-formula/" title="Intuitive Understanding Of Euler&#039;s Formula">Intuitive Understanding Of Euler&#039;s Formula</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/an-interactive-guide-to-the-fourier-transform/" title="An Interactive Guide To The Fourier Transform">An Interactive Guide To The Fourier Transform</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-convolution/" title="Intuitive Guide to Convolution">Intuitive Guide to Convolution</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/intuitive-understanding-of-sine-waves/" title="Intuitive Understanding of Sine Waves">Intuitive Understanding of Sine Waves</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/linear-algebra-guide/" title="An Intuitive Guide to Linear Algebra">An Intuitive Guide to Linear Algebra</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/matrix-multiplication/" title="A Programmer&#039;s Intuition for Matrix Multiplication">A Programmer&#039;s Intuition for Matrix Multiplication</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/imaginary-multiplication-exponents/" title="Imaginary Multiplication vs. Imaginary Exponents">Imaginary Multiplication vs. Imaginary Exponents</a></li>
+<li class="egs-posts-item"><a  class="egs-posts-item-title" href="/articles/hyperbolic-functions/" title="Intuitive Guide to Hyperbolic Functions">Intuitive Guide to Hyperbolic Functions</a></li>
+</ol>
+    </div>
+</div>
+
+<div class="p-4 rounded-lg shadow">
+    <img height="64" width="208" class="h-16 opacity-90" src="/wp-content/uploads/icons/aha-now-i-get-it.png"
+        alt="Aha! Now I get it" title="Aha! Now I get it" />
+    <div class="text-sm text-gray-500 text-sans">
+        Better Explained helps 450k monthly readers
+        with
+        clear, insightful math lessons. Go beyond details and grasp the concept (<a href="/about" aria-label="more about About Better Explained">more</a>).
+    </div>
+</div>
+
+<div class="p-4 rounded-lg shadow mt-4">
+    <a href="https://instacalc.com" target="_blank">
+        <img height="" width="" class="pb-4" src="/examples/images/ic.demo.png" alt="InstaCalc Example"
+            title="InstaCalc Example" />
+    </a>
+    <div class="text-sm text-gray-500 text-sans">
+        Try <a href="https://instacalc.com" class="font-semibold" target="_blank">InstaCalc</a>, the easy yet powerful
+        natural-language calculator (also from Kalid)
+        <br />
+    </div>
+</div>
+
+
+</aside>    </div>
+</div>
+
+</main>
+<footer class="max-w-full bg-bex-darkred h-32 text-sm py-10 noprint">
+    <div class="max-w-5xl text-center mx-auto text-red-100">
+        <div class="pb-2">
+            “If you can't explain it simply, you don't understand it well enough.” —Einstein
+            (<a href="/philosophy/" class="text-red-100" aria-label="more about Site Philosophy">more...</a>)
+        </div>
+        <a href="/privacy/" class="text-red-100">Privacy</a>
+        &middot; <a href="/about/" class="text-red-100">CC-BY-NC-SA</a>
+        &middot; <a href="/feed/" class="text-red-100">RSS</a>
+        &middot; <a href="https://youtube.com/user/betterexplained" class="text-red-100">YouTube</a>
+        &middot; <a href="https://twitter.com/betterexplained" class="text-red-100">Twitter</a>
+    </div>
+</footer>
+
+
+
+
+
+
+				<noscript><iframe title="Google Tag Manager" src="https://www.googletagmanager.com/ns.html?id=GTM-82FL" height="0" width="0" style="display:none;visibility:hidden" aria-hidden="true"></iframe></noscript>
+
+<link rel="stylesheet" href="/assets/comments/bex-comments.css">
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="/assets/comments/bex-comments.js" defer></script>
+<script>(function(){var s=[].slice.call(document.querySelectorAll('script[type="text/bex-lazy"]'));if(!s.length)return;function go(el){if(el.__d)return;el.__d=1;var n=document.createElement("script");n.async=true;n.src=el.getAttribute("data-src");var f=el.getAttribute("data-form");if(f)n.setAttribute("data-form",f);el.parentNode.insertBefore(n,el)}if(!("IntersectionObserver" in window)){s.forEach(go);return}var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);go(e.target.__s)}})},{rootMargin:"600px"});s.forEach(function(el){var w=el.parentNode;w.__s=el;io.observe(w)})})();</script>
+<style>.bex-yt{position:relative;display:block;background:#000;cursor:pointer;overflow:hidden;margin:0 auto}.bex-yt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}.bex-yt:before{content:"";position:absolute;left:50%;top:50%;width:68px;height:48px;margin:-24px 0 0 -34px;background:#f00;border-radius:12px;z-index:1;opacity:.92}.bex-yt:after{content:"";position:absolute;left:50%;top:50%;margin:-11px 0 0 -7px;border-left:18px solid #fff;border-top:11px solid transparent;border-bottom:11px solid transparent;z-index:2}.bex-yt:hover:before,.bex-yt:focus:before{opacity:1}.bex-yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.bex-yt.on:before,.bex-yt.on:after,.bex-yt.on img{display:none}</style>
+<script>(function(){function play(d){if(d.classList.contains("on"))return;var f=document.createElement("iframe"),u=d.getAttribute("data-src");f.src=u+(u.indexOf("?")<0?"?":"&")+"autoplay=1";f.title=d.getAttribute("data-title")||"YouTube video";f.setAttribute("allow",d.getAttribute("data-allow")||"autoplay; encrypted-media; picture-in-picture");f.setAttribute("allowfullscreen","");f.setAttribute("frameborder","0");d.classList.add("on");d.appendChild(f);d.removeAttribute("role");d.removeAttribute("tabindex")}document.addEventListener("click",function(e){var d=e.target.closest&&e.target.closest(".bex-yt");if(d)play(d)});document.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("bex-yt")){e.preventDefault();play(e.target)}})})();</script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"88fc360534264b01987d22294726e723","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

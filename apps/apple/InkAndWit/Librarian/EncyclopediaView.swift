@@ -90,7 +90,7 @@ struct EncyclopediaView: View {
             Text(model.name(of: kind)).font(.heading).foregroundStyle(Ink.ink)
                 .accessibilityAddTraits(.isHeader)
             if let count = model.found?.count {
-                Text(pagesWords(count)).font(.meta)
+                Text("\(count) \(count == 1 ? "page" : "pages")").font(.meta)
                     .foregroundStyle(Ink.inkMuted)
             }
             Spacer(minLength: 0)
@@ -103,7 +103,7 @@ struct EncyclopediaView: View {
     /// A question for Chat about what no page is named after. Words half typed there are kept.
     private func ask() {
         if librarian.chat.draft.trimmed.isEmpty {
-            librarian.chat.draft = String(localized: "What does my library say about \(model.words.trimmed)?")
+            librarian.chat.draft = "What does my library say about \(model.words.trimmed)?"
         }
         librarian.place = .chat
     }
@@ -121,23 +121,24 @@ struct EncyclopediaView: View {
 
     @ViewBuilder private func home(_ index: EncyclopediaIndex) -> some View {
         if !index.recent.isEmpty {
-            heading(String(localized: "Recent changes"), isFirst: true)
+            heading("Recent changes", isFirst: true)
             ForEach(index.recent.prefix(Self.changed), id: \.page.id) { changed in
                 PageRow(page: changed.page, said: said(changed))
             }
         }
         if !index.topics.isEmpty {
-            heading(String(localized: "Topics"))
+            heading("Topics")
             ForEach(index.topics, id: \.page.id) { topic in
+                let pages = topic.pages.count
                 PageRow(
                     page: topic.page,
                     said:
-                        "\(itemsWords(topic.items)) · \(pagesWords(topic.pages.count))"
+                        "\(topic.items) \(topic.items == 1 ? "item" : "items") · \(pages) \(pages == 1 ? "page" : "pages")"
                 )
             }
         }
         if index.recent.count > Self.changed {
-            heading(String(localized: "Earlier changes"))
+            heading("Earlier changes")
             ForEach(index.recent.dropFirst(Self.changed), id: \.page.id) { changed in
                 PageRow(page: changed.page, said: said(changed), isShort: true)
             }
@@ -163,7 +164,7 @@ struct EncyclopediaView: View {
                     page: page,
                     said: [
                         model.kind == nil ? model.name(of: page.kind) : nil,
-                        page.unreadOnly ? String(localized: "Rests on unread sources") : nil,
+                        page.unreadOnly ? "Rests on unread sources" : nil,
                     ].compactMap { $0 }.joined(separator: " · "))
             }
             if found.isEmpty {
@@ -198,12 +199,9 @@ struct EncyclopediaView: View {
         if let index = model.index {
             if index.total == 0 {
                 NothingHere(
-                    title: String(localized: "Nothing written yet"), symbol: "text.book.closed",
+                    title: "Nothing written yet", symbol: "text.book.closed",
                     words:
-                        String(
-                            localized:
-                                "The Librarian writes here what your library knows, every sentence with its source. It grows as you save, highlight and finish what you read."
-                        )
+                        "The Librarian writes here what your library knows, every sentence with its source. It grows as you save, highlight and finish what you read."
                 )
             }
         } else if let failure = model.failure {
@@ -212,10 +210,6 @@ struct EncyclopediaView: View {
             ProgressView("Loading…")
         }
     }
-}
-
-private func pagesWords(_ count: Int) -> String {
-    count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")
 }
 
 struct PageRow: View {
@@ -245,17 +239,17 @@ extension PageRevisionCause {
     /// What a revision was, in plain words.
     var words: String {
         switch self {
-        case .migration: String(localized: "carried over")
-        case .source: String(localized: "written from the item")
-        case .compile: String(localized: "new material added")
-        case .upkeep: String(localized: "tidied up")
-        case .comment: String(localized: "revised after your comment")
-        case .chat: String(localized: "revised from Chat")
-        case .deletion: String(localized: "a source was deleted")
-        case .restore: String(localized: "put back as it was")
-        case .split: String(localized: "after a split")
-        case .merge: String(localized: "after a merge")
-        default: String(localized: "revised")
+        case .migration: "carried over"
+        case .source: "written from the item"
+        case .compile: "new material added"
+        case .upkeep: "tidied up"
+        case .comment: "revised after your comment"
+        case .chat: "revised from Chat"
+        case .deletion: "a source was deleted"
+        case .restore: "put back as it was"
+        case .split: "after a split"
+        case .merge: "after a merge"
+        default: "revised"
         }
     }
 }

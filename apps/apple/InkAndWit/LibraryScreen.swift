@@ -6,7 +6,7 @@ enum LibraryView: String, CaseIterable, Identifiable {
     case reading, done, stacks, all, reference
 
     var id: Self { self }
-    var words: String { self == .all ? String(localized: "All") : shelf?.words ?? "" }
+    var words: String { self == .all ? "All" : shelf?.words ?? "" }
     var shelf: Shelf? {
         switch self {
         case .reading: .reading
@@ -20,24 +20,21 @@ enum LibraryView: String, CaseIterable, Identifiable {
     /// What an empty shelf says, on a device where nothing is dropped (decision 911).
     var empty: String {
         switch self {
-        case .reading: String(localized: "What you mean to read, watch or listen to lands here.")
-        case .done: String(localized: "What you mark as read is kept here.")
-        case .stacks:
-            String(
-                localized:
-                    "What you archive, or leave untouched for 30 days, is kept here and stays searchable.")
-        case .reference: String(localized: "Repos, tools and pages you use rather than read go here.")
-        case .all: String(localized: "Everything you save is listed here.")
+        case .reading: "What you mean to read, watch or listen to lands here."
+        case .done: "What you mark as read is kept here."
+        case .stacks: "What you archive, or leave untouched for 30 days, is kept here and stays searchable."
+        case .reference: "Repos, tools and pages you use rather than read go here."
+        case .all: "Everything you save is listed here."
         }
     }
 
     var emptyTitle: String {
         switch self {
-        case .reading: String(localized: "Nothing to read")
-        case .done: String(localized: "Nothing read yet")
-        case .stacks: String(localized: "Nothing archived")
-        case .reference: String(localized: "Nothing kept as reference")
-        case .all: String(localized: "Nothing saved yet")
+        case .reading: "Nothing to read"
+        case .done: "Nothing read yet"
+        case .stacks: "Nothing archived"
+        case .reference: "Nothing kept as reference"
+        case .all: "Nothing saved yet"
         }
     }
 
@@ -95,11 +92,8 @@ final class ShelfModel {
 
     /// What the list says of itself when it is not as it was.
     var arrangement: String {
-        [
-            type.map { String(localized: "Filtered by: \($0.plural)") },
-            isOldestFirst ? String(localized: "Oldest first") : nil,
-        ]
-        .compactMap { $0 }.joined(separator: " · ")
+        [type.map { "Filtered by: \($0.plural)" }, isOldestFirst ? "Oldest first" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     func more(_ kept: Kept) { read(kept, items.count + Self.page) }
@@ -141,7 +135,7 @@ struct LibraryScreen: View {
         @Bindable var standing = app.standing
         Group {
             if ThisDevice.isPad {
-                Columns(tab: tab, nothing: (String(localized: "Choose something to read"), "book")) {
+                Columns(tab: tab, nothing: ("Choose something to read", "book")) {
                     shelf
                 } place: {
                     opened($0)
@@ -197,12 +191,10 @@ struct LibraryScreen: View {
     private var keys: [Key: Keys.Act] {
         var keys: [Key: Keys.Act] = [
             .refresh: .init { Task { await app.library.refresh() } },
-            .select: .init(
-                words: picked == nil ? nil : String(localized: "Stop Selecting"), isOn: !model.items.isEmpty
-            ) {
+            .select: .init(words: picked == nil ? nil : "Stop Selecting", isOn: !model.items.isEmpty) {
                 picked = picked == nil ? [] : nil
             },
-            .order: .init(words: model.isOldestFirst ? String(localized: "Newest First") : nil) {
+            .order: .init(words: model.isOldestFirst ? "Newest First" : nil) {
                 model.arrange(
                     type: model.type, oldestFirst: !model.isOldestFirst, app.library.kept)
             },
@@ -227,11 +219,9 @@ struct LibraryScreen: View {
     }
 
     private var title: String {
-        guard let picked else {
-            return shelves[0] == .reference ? String(localized: "Reference") : String(localized: "Reading")
-        }
+        guard let picked else { return shelves[0] == .reference ? "Reference" : "Reading" }
         let count = model.items.count(where: { picked.contains($0.id) })
-        return count == 0 ? String(localized: "Select items") : String(localized: "\(count) selected")
+        return count == 0 ? "Select items" : "\(count) selected"
     }
 
     private struct Asked: Hashable {
@@ -275,17 +265,13 @@ private struct ListOptions: View {
     }
 
     private var order: Binding<Bool> {
-        Binding {
-            model.isOldestFirst
-        } set: {
+        Binding { model.isOldestFirst } set: {
             model.arrange(type: model.type, oldestFirst: $0, app.library.kept)
         }
     }
 
     private var type: Binding<ItemType?> {
-        Binding {
-            model.type
-        } set: {
+        Binding { model.type } set: {
             model.arrange(type: $0, oldestFirst: model.isOldestFirst, app.library.kept)
         }
     }
@@ -392,11 +378,7 @@ struct ShelfList: View {
     private var selection: Binding<Set<String>>? {
         guard picked != nil else {
             guard opensBeside != nil else { return nil }
-            return app.beside(tab, hasRoom: hasRoom) {
-                .item($0)
-            } several: {
-                picked = $0
-            }
+            return app.beside(tab, hasRoom: hasRoom) { .item($0) } several: { picked = $0 }
         }
         return Binding(get: { picked ?? [] }, set: { if picked != nil { picked = $0 } })
     }
@@ -472,9 +454,8 @@ struct ShelfList: View {
                 WelcomeView()
             } else if app.library.isWhole, model.type != nil {
                 NothingHere(
-                    title: String(localized: "Nothing of this kind"),
-                    symbol: model.type?.symbol ?? model.view.symbol,
-                    words: String(localized: "Clear the filter to see everything in this view."))
+                    title: "Nothing of this kind", symbol: model.type?.symbol ?? model.view.symbol,
+                    words: "Clear the filter to see everything in this view.")
             } else if app.library.isWhole {
                 ContentUnavailableView {
                     Label(model.view.emptyTitle, systemImage: model.view.symbol)
@@ -596,7 +577,7 @@ struct UpNextStrip: View {
     private func card(_ entry: UpNextEntry) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.item.name).font(.rowTitle).foregroundStyle(Ink.ink).lines(3)
-            Text(heard(entry.reason)).font(.meta).foregroundStyle(Ink.inkMuted).lines(3)
+            Text(entry.reason).font(.meta).foregroundStyle(Ink.inkMuted).lines(3)
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.leading)

@@ -55,19 +55,11 @@ struct UpdateView: View {
     }
 
     private var words: String {
-        let start = String(localized: "This version is too old to reach your library.\nThe new one is free.")
+        let start = "This version is too old to reach your library.\nThe new one is free."
         let count = app.library.unsent
         guard app.isSignedIn, count > 0 else { return start }
-        let waits =
-            count == 1
-            ? String(
-                localized:
-                    "1 change you made waits on this \(ThisDevice.name), and will be sent after the update.")
-            : String(
-                localized:
-                    "\(count) changes you made wait on this \(ThisDevice.name), and will be sent after the update."
-            )
-        return "\(start) \(waits)"
+        let what = count == 1 ? "1 change you made waits" : "\(count) changes you made wait"
+        return "\(start) \(what) on this \(ThisDevice.name), and will be sent after the update."
     }
 }
 

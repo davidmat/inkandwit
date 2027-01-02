@@ -27,10 +27,14 @@ const offered = (over: object = {}) => ({
   googleStart: vi.fn(async () => AT_GOOGLE),
   ...over,
 });
-const press = (name: string) =>
-  act(async () => {
-    fireEvent.click(screen.getByRole("button", { name }));
+/** Presses a button once it can be: one that keeps its room for an answer is there before it. */
+const press = async (name: string) => {
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name });
+  await waitFor(() => expect(button().disabled).toBe(false));
+  await act(async () => {
+    fireEvent.click(button());
   });
+};
 
 describe("what a round trip left in the address", () => {
   it("is read as one of the app's own words, with a day only when it is one", () => {

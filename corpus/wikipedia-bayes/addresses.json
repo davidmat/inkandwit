@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Bayes_theorem_visual_proof.svg/500px-Bayes_theorem_visual_proof.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Bayes_theorem_assassin.svg/500px-Bayes_theorem_assassin.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Bayes_continuous_diagram.svg/500px-Bayes_continuous_diagram.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "probability theory": "https://en.wikipedia.org/wiki/Probability_theory",
+    "Pierre-Simon Laplace": "https://en.wikipedia.org/wiki/Pierre-Simon_Laplace",
+    "marginal probabilities": "https://en.wikipedia.org/wiki/Marginal_probability",
+    "proportional": "https://en.wikipedia.org/wiki/Proportionality_(mathematics)",
+    "Three Prisoners problem": "https://en.wikipedia.org/wiki/Three_Prisoners_problem"
+  }
+}

@@ -5,19 +5,17 @@ extension SourceContent {
 
     var words: String {
         switch self {
-        case .feed: String(localized: "What the feed sends")
-        case .page: String(localized: "The full page")
-        default: String(localized: "Automatic")
+        case .feed: "What the feed sends"
+        case .page: "The full page"
+        default: "Automatic"
         }
     }
 
     var meaning: String {
         switch self {
-        case .feed: String(localized: "Always what the feed sends.")
-        case .page: String(localized: "Always the page, as Ink & Wit reads it.")
-        default:
-            String(
-                localized: "Whole posts open as the feed sends them; openings and links open as their page.")
+        case .feed: "Always what the feed sends."
+        case .page: "Always the page, as Ink & Wit reads it."
+        default: "Whole posts open as the feed sends them; openings and links open as their page."
         }
     }
 }
@@ -81,7 +79,7 @@ struct SourceSettings: View {
                         .submitLabel(.done)
                         .accessibilityLabel("Name")
                 } header: {
-                    GroupName(String(localized: "Name"))
+                    GroupName("Name")
                 } footer: {
                     if let error {
                         Text(error).foregroundStyle(Ink.danger)
@@ -153,9 +151,7 @@ struct SourceSettings: View {
             if let trouble = source.trouble {
                 Text(trouble).foregroundStyle(Ink.danger)
             }
-            LabeledContent(
-                "Last checked",
-                value: source.lastCheckedAt.map { age(of: $0) } ?? String(localized: "Not yet"))
+            LabeledContent("Last checked", value: source.lastCheckedAt.map { age(of: $0) } ?? "Not yet")
             Button(isChecking ? "Checking…" : "Check now", action: check)
                 .rowAction()
                 .disabled(isChecking)
