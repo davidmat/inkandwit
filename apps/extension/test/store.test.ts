@@ -2,7 +2,7 @@
  * The Chrome Web Store build (decision 500): what the store is sent differs from the unpacked
  * build only in its manifest, and neither names a site (decision 507).
  */
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,6 +10,25 @@ import { buildExtension, sitesNamed, storeVersion } from "../build.ts";
 
 const manifestOf = async (dir: string) =>
   JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
+
+/**
+ * The store's summary by language. It is the manifest's description, or, where the build keeps
+ * the manifest's words as Chrome's messages, the message of that name in each language's file.
+ */
+async function summariesOf(dir: string): Promise<Record<string, string>> {
+  const description = (await manifestOf(dir)).description as string;
+  const name = /^__MSG_(\w+)__$/.exec(description)?.[1];
+  if (!name) return { en: description };
+  const locales = await readdir(join(dir, "_locales"));
+  const summaries: Record<string, string> = {};
+  for (const locale of locales) {
+    const messages = JSON.parse(
+      await readFile(join(dir, "_locales", locale, "messages.json"), "utf8"),
+    ) as Record<string, { message: string } | undefined>;
+    summaries[locale] = messages[name]?.message ?? "";
+  }
+  return summaries;
+}
 
 const options = {
   apiUrl: "https://api.inkandwit.app",
@@ -33,16 +52,19 @@ describe("the store build", () => {
   });
 
   it("says in the store's summary what it does and what it can see, in the room the store gives (decision 1961)", async () => {
-    const manifest = await manifestOf(
+    const summaries = await summariesOf(
       await buildExtension({
         ...options,
         outdir: await mkdtemp(join(tmpdir(), "library-store-")),
         storeBuild: 1,
       }),
     );
-    const summary = manifest.description as string;
-    // The store cuts a summary at 132 characters.
-    expect(summary.length).toBeLessThanOrEqual(132);
+    const summary = summaries.en as string;
+    // The store takes a summary of 132 characters at most, in every language it is sent in.
+    for (const [locale, words] of Object.entries(summaries)) {
+      expect(words, locale).not.toBe("");
+      expect(words.length, locale).toBeLessThanOrEqual(132);
+    }
     // What it does for the library, and what it can see. It is no read-later app's button
     // (decision 1955), so it does not call itself one.
     expect(summary).toMatch(/^Save any page to your Ink & Wit library/);
