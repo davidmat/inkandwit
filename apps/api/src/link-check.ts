@@ -7,7 +7,7 @@
 import type { LinkCheck } from "@library/schema";
 import { type Connector, type Discovery, recognise, type SourceIo } from "@library/sources";
 import { podcastFeed } from "./integrations/podcasts";
-import { xArticleLacksText } from "./integrations/x-api";
+import { xHasMore } from "./integrations/x-api";
 import type { Library } from "./library";
 import { now } from "./util";
 
@@ -74,7 +74,7 @@ export async function checkLinks(db: D1Database, urls: string[]): Promise<LinkCh
 
 /**
  * The member's own item for a page they keep already, or null (#881). One that a save would read
- * again (a page that failed, an X Article without its text) is not called kept: saving it does
+ * again (a page that failed, an X thread that is not whole) is not called kept: saving it does
  * something, so Add goes on offering that.
  */
 export async function keptAs(
@@ -84,7 +84,7 @@ export async function keptAs(
 ): Promise<LinkCheck["kept"] | null> {
   const known = await library.savedPage(url, false);
   if (known?.action !== "same") return null;
-  if (known.fetched && (await xArticleLacksText(db, url))) return null;
+  if (known.fetched && (await xHasMore(db, library.userId, known.item.id, url))) return null;
   const { id, title, shelf } = known.item;
   return { id, title, shelf };
 }
