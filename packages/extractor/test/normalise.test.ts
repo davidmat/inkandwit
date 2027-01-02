@@ -140,6 +140,20 @@ describe("page clean-up", () => {
     expect(document.body.textContent?.trim()).toBe("Text");
   });
 
+  it("removes what a platform sets into a text: adverts, a site's icon, a quoted member's face", () => {
+    const document = prepared(
+      `<p>Text</p><div class="js-billboard"><h3>Take our survey</h3></div>
+       <aside class="onebox"><header><img class="site-icon" src="/i.png"></header><img class="thumbnail" src="/t.png"></aside>
+       <aside class="quote"><div class="title"><img class="avatar" src="/a.png">Ann:</div><blockquote><img src="/q.png"></blockquote></aside>
+       <div class="c-embed"><img src="/cover.jpg"><img class="c-embed__favicon" src="/f.png"></div>`,
+    );
+    expect(document.body.textContent).not.toContain("survey");
+    expect(document.querySelector(".quote .title")?.textContent).toBe("Ann:");
+    expect(
+      Array.from(document.querySelectorAll("img")).map((img) => img.getAttribute("src")),
+    ).toEqual(["/t.png", "/q.png", "/cover.jpg"]);
+  });
+
   it("drops a rendered preview set beside an example's code", () => {
     const document = prepared(
       `<figure><div class="not-prose"><p>198 others</p></div><div><pre><code>&lt;div&gt;</code></pre></div></figure>`,

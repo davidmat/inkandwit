@@ -128,7 +128,7 @@ What the admin sets:
 | The ceiling for everyone | 150 euros a month | Once all members together have spent it, every account behaves as at 100% of its allowance until the month turns |
 | Saves a day | 300 | The new items a member's saves make in a day (UTC), through every door: the app, the extension, an upload, an entry, an accepted suggestion, a connected assistant, and the articles a saved thread links to. A save counts when it is made: deleting the item afterwards gives none back. A save of something the member already keeps makes no item, so it is answered with that item on any day and never refused |
 | X posts a day | 200 | Posts read from X for a member in a day (UTC). Each post counts once in a day, however often X returns it. Past the number, a save of an X link says that it is tried again within a day, and is (decision 1907). A read holds its posts before X is asked, so saves made at once cannot pass the number between them; one long thread can, by what it returns above its hold |
-| What a member may keep in files | 10 GB | The files the library keeps for one member: saved copies of pages, uploads, recordings, captures and a book's pictures. One number for every member, from 0 to 10,000 GB. At it a new file finds no room ([below](#room-for-files)) |
+| What a member may keep in files | 10 GB | The files the library keeps for one member: saved copies of pages, uploads, recordings, captures, a book's pictures and those written into a page. One number for every member, from 0 to 10,000 GB. At it a new file finds no room ([below](#room-for-files)) |
 
 What happens as a member's spend in the month grows:
 
@@ -312,7 +312,7 @@ An answered request is deleted a year after its answer, and every request goes w
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old, or its answer is ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
-2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
+2. the account's files: snapshots, renditions, the pictures of an EPUB and those written into a page, media, captures, and uploads still waiting;
 3. its vectors in the search index and its rows in every table that belongs to a member, 62 of them, the Google account that opened it among them;
 4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
