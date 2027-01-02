@@ -50,10 +50,15 @@ const EmbeddingModel = z.object({
   minSimilarity: z.number().min(-1).max(1).default(0.5),
   /**
    * What a Workers AI model that embeds a search apart from what is searched is told about it
-   * (#988); absent, a search is embedded as a text like any other. It moves every similarity, so
-   * it is set together with a `minSimilarity` measured with it.
+   * (#988); absent, a search is embedded as a text like any other. It moves the similarity of a
+   * search to a text, so it is set together with a `queryMinSimilarity` measured with it.
    */
   queryInstruction: z.string().min(1).max(500).optional(),
+  /**
+   * The least similarity a search's match needs where a search is embedded apart (decision 1980).
+   * Two kept texts are both documents, so what compares those still goes by `minSimilarity`.
+   */
+  queryMinSimilarity: z.number().min(-1).max(1).optional(),
 });
 
 /**

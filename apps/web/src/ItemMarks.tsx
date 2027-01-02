@@ -2,10 +2,11 @@
 import { formatTime } from "@library/reader/text";
 import type { Highlight, Item, Note } from "@library/schema";
 import { useState } from "react";
+import { useAction } from "./action";
 import type { Api } from "./api";
 import { copyText } from "./clipboard";
+import { marked } from "./events";
 import { Menu } from "./Layout";
-import { videoInText } from "./linked-passage";
 import { NoteEditor } from "./NoteEditor";
 
 const CAPTURE_LABEL: Record<Highlight["kind"], string> = {
@@ -70,6 +71,26 @@ export function PlayButton({
   );
 }
 
+/** Asks for a description that could not be made once more (decision 1899); the page then follows. */
+function DescribeAgain({ api, highlight: h }: { api: Api; highlight: Highlight }) {
+  const { run, busy } = useAction({ name: "reader-failed" });
+  return (
+    <button
+      type="button"
+      className="small"
+      disabled={busy}
+      onClick={() =>
+        void run(async () => {
+          await api.describeCapture(h.id);
+          marked(h.itemId);
+        })
+      }
+    >
+      Describe again
+    </button>
+  );
+}
+
 /** What a capture shows: its image, its description, and the text that goes with it. */
 export function CaptureView({
   api,
@@ -98,11 +119,14 @@ export function CaptureView({
           (c.descriptionStatus === "pending"
             ? "Describing…"
             : c.descriptionStatus === "skipped"
-              ? item?.doNotProcess || !videoInText(h)
+              ? item?.doNotProcess || h.kind !== "video_moment"
                 ? "Not described: this item is never sent to a model."
                 : "Not described: the app cannot see this video."
               : "No description could be made.")}
       </p>
+      {c.descriptionStatus === "failed" && !item?.doNotProcess ? (
+        <DescribeAgain api={api} highlight={h} />
+      ) : null}
       {h.quote ? (
         <blockquote style={{ whiteSpace: "pre-wrap", margin: 0 }}>{h.quote}</blockquote>
       ) : null}

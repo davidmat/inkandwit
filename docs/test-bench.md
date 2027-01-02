@@ -81,7 +81,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | Workload | Score |
 |---|---|
 | `decide` | Share of questions answered right. The run also shows, for each kind of question, how often the model was sure enough for the app to take its answer, and how often it was right then |
-| `embed` | Reciprocal rank of the first relevant passage, and for a query nothing answers whether every passage stays under the model's `minSimilarity`; the run also suggests the similarity cut-off: the one that keeps the right passages of 95% of the queries |
+| `embed` | Reciprocal rank of the first relevant passage, and for a query nothing answers whether every passage stays under the floor a search has (`queryMinSimilarity` for a model told that a text is a search, else `minSimilarity`); the run also suggests the similarity cut-off: the one that keeps the right passages of 95% of the queries |
 | `relate` | Classification right (a half), evidence quotes found in the passages (three eighths), one sentence that calls neither text by a letter (an eighth); a pair may have more than one right answer, and one that should not be linked is right or wrong. Through the cascade, the link the app would make: right 1, a link of the wrong kind between related passages 0.5, else 0 |
 | `repair` | Share of anchor lines found: every heading, the first paragraph and the first line of every code block |
 | `watch` | Share of the talk's phrases in the transcript, times how far into the talk the transcript goes where its length is known. A reply that broke off counts half where it is not |
@@ -198,6 +198,65 @@ What they showed:
 - The judge varies a little between runs: Sonnet 5.5 scored 0.953 and 0.967 in the first run (a bug ran it twice there, fixed since) and 0.963 in the second, and Mistral 0.887 and 0.858. Read differences under about 0.03 as noise.
 - On watch, most failures are replies that are not valid JSON on long talks, the same failure production has (issue [#114](https://github.com/davidmat/inkandwit/issues/114)). Gemini 3.1 Flash-Lite fails almost every case that way. The 77-minute lecture failed on both other models with "upstream provider unavailable" after about ten minutes.
 - One `watch` case listed phrases no model heard ("Sweden", "bubbles"); the talk says "Swedish" and "bubble", and the dataset now uses those. The watch scores above were measured before that correction, on the older dataset version. Both transcripts of that talk contain the corrected phrases, so on the current dataset Gemini 3 Flash would score 0.775 and Gemini 3.7 Flash 0.850. Flash-Lite failed that case and stays at 0.050.
+
+### Models and levels of thinking (02/01/2027)
+
+Run `cd92abec` on staging (1,321 cases, €5.18 of €15, judged by `google/gemini-3.7-flash`, which caught 6 of 6 planted faults for each of the three workloads it marks). It compares Claude Sonnet 5.5, Claude Sonnet 5.6 and Claude Haiku 5.5 at several levels, and an embedding model told that a text is a search. Time is the median of a case. A model without a level ran at its own, which is high for Sonnet 5.5.
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| summarise | anthropic/claude-sonnet-5.5 (in use) | 0.967 | 0 of 28 | €0.0161 | 4.2 s |
+| summarise | anthropic/claude-sonnet-5.5 (low) | 0.961 | 0 of 28 | €0.0160 | 4.0 s |
+| summarise | anthropic/claude-sonnet-5.5 (medium) | 0.956 | 0 of 28 | €0.0159 | 4.0 s |
+| summarise | anthropic/claude-sonnet-5.6 (low) | 0.973 | 0 of 28 | €0.0156 | 4.1 s |
+| summarise | anthropic/claude-sonnet-5.6 (medium) | 0.965 | 0 of 28 | €0.0161 | 4.3 s |
+| summarise | anthropic/claude-haiku-5.5 (medium) | 0.930 | 0 of 28 | €0.0009 | 2.7 s |
+| summarise | anthropic/claude-haiku-5.5 (high) | 0.943 | 0 of 28 | €0.0011 | 6.2 s |
+| relate, through the cascade | anthropic/claude-sonnet-5.5 (in use) | 0.964 | 0 of 28 | €0.0039 | 3.4 s |
+| relate, through the cascade | anthropic/claude-sonnet-5.5 (low) | 0.964 | 0 of 28 | €0.0038 | 3.1 s |
+| relate, through the cascade | anthropic/claude-sonnet-5.5 (medium) | 0.964 | 0 of 28 | €0.0041 | 3.2 s |
+| relate, through the cascade | anthropic/claude-sonnet-5.6 (low) | 0.982 | 0 of 28 | €0.0035 | 2.7 s |
+| relate, through the cascade | anthropic/claude-sonnet-5.6 (medium) | 0.982 | 0 of 28 | €0.0037 | 2.8 s |
+| relate, through the cascade | anthropic/claude-haiku-5.5 (medium) | 0.964 | 0 of 28 | €0.0004 | 2.7 s |
+| relate, through the cascade | anthropic/claude-haiku-5.5 (high) | 0.929 | 0 of 28 | €0.0004 | 2.9 s |
+| relate, alone | anthropic/claude-sonnet-5.5 (in use) | 0.946 | 1 of 28 | €0.0035 | 2.3 s |
+| relate, alone | anthropic/claude-sonnet-5.5 (low) | 0.946 | 0 of 28 | €0.0034 | 2.5 s |
+| relate, alone | anthropic/claude-sonnet-5.5 (medium) | 0.982 | 0 of 28 | €0.0035 | 2.3 s |
+| relate, alone | anthropic/claude-sonnet-5.6 (low) | 0.982 | 0 of 28 | €0.0037 | 2.5 s |
+| relate, alone | anthropic/claude-sonnet-5.6 (medium) | 0.982 | 0 of 28 | €0.0040 | 2.7 s |
+| relate, alone | anthropic/claude-haiku-5.5 (medium) | 0.929 | 0 of 28 | €0.0003 | 2.6 s |
+| relate, alone | anthropic/claude-haiku-5.5 (high) | 0.929 | 0 of 28 | €0.0003 | 2.9 s |
+| agent | anthropic/claude-sonnet-5.5 (in use) | 0.945 | 0 of 20 | €0.0041 | 2.1 s |
+| agent | anthropic/claude-sonnet-5.5 (low) | 0.934 | 0 of 20 | €0.0041 | 2.0 s |
+| agent | anthropic/claude-sonnet-5.5 (medium) | 0.944 | 0 of 20 | €0.0040 | 2.0 s |
+| agent | anthropic/claude-sonnet-5.6 (low) | 0.930 | 0 of 20 | €0.0037 | 1.5 s |
+| agent | anthropic/claude-sonnet-5.6 (medium) | 0.934 | 0 of 20 | €0.0038 | 1.5 s |
+| agent | anthropic/claude-haiku-5.5 (low) | 0.941 | 0 of 20 | €0.0002 | 0.9 s |
+| agent | anthropic/claude-haiku-5.5 (medium) | 0.940 | 0 of 20 | €0.0002 | 1.2 s |
+| describe | anthropic/claude-haiku-5.5 (medium, in use) | 0.469 | 0 of 20 | €0.0002 | 2.0 s |
+| describe | anthropic/claude-haiku-5.5 (low) | 0.546 | 0 of 20 | €0.0001 | 1.4 s |
+| describe | anthropic/claude-sonnet-5.6 (low) | 0.615 | 0 of 20 | €0.0024 | 1.7 s |
+| recipe | anthropic/claude-haiku-5.5 (medium, in use) | 0.933 | 1 of 50 | €0.0006 | 1.7 s |
+| recipe | anthropic/claude-haiku-5.5 (low) | 0.951 | 0 of 50 | €0.0006 | 1.3 s |
+| repair | @cf/thinkingmachines/inkling-2-small (in use) | 0.961 | 0 of 24 | €0.0108 | 7.5 s |
+| repair | anthropic/claude-haiku-5.5 (low) | 0.953 | 0 of 24 | €0.0038 | 7.1 s |
+| repair | anthropic/claude-haiku-5.5 (medium) | 0.951 | 0 of 24 | €0.0039 | 8.6 s |
+| decide | @cf/cloudflare/clef (in use) | 0.964 | 0 of 31 | €0.0002 | 0.2 s |
+| decide | @cf/cloudflare/clef-flash | 0.862 | 0 of 31 | under €0.0001 | 0.3 s |
+| decide | google/gemini-decision-1 | 0.926 | 0 of 31 | €0.0001 | 0.2 s |
+| embed | @cf/qwen/qwen3-embedding-0.6b (in use) | 0.911 | 0 of 67 | under €0.0001 | 0.2 s |
+| embed | @cf/qwen/qwen3-embedding-0.6b (as query) | 0.985 | 0 of 67 | under €0.0001 | 0.2 s |
+| embed | @cf/baai/bge-m3 | 0.957 | 0 of 67 | under €0.0001 | 0.1 s |
+
+What they showed (the interval in brackets holds the mean difference 19 times in 20):
+
+- **A level of thinking hardly changes what Sonnet costs or scores.** The text it is given is most of the cost. No two levels of one Sonnet differ by more than the noise on any workload.
+- **Sonnet still writes better summaries than Haiku.** Against Sonnet 5.5, Haiku is 0.024 [0.005, 0.044] lower at high and 0.037 [0.017, 0.056] lower at medium. Sonnet 5.6 at low and Sonnet 5.5 are tied.
+- **On relations Haiku is as good as Sonnet once the decision model has gone first**, as it does in the app, at a tenth of the cost. Alone it is 0.018 lower, which the 28 cases cannot tell from nothing.
+- **Telling the embedding model that a text is a search helps**: 0.074 [0.024, 0.138] higher. It lowers the similarities, and the cut-off that keeps the right passages of 95 in 100 queries is 0.38. No passage reached 0.31 for a question that nothing answers. It is tied with BGE-M3.
+- **`describe` was measured for the first time**, with all 20 figures fetched. Haiku at low is 0.077 [0.021, 0.135] better than at medium, and Sonnet 5.6 is 0.069 [0.002, 0.142] better again at twenty times the cost. The scores are low because the answer key is the caption, which the model is not shown ([#1055](https://github.com/davidmat/inkandwit/issues/1055)), so they rank models and say little of how good a description is.
+- **`agent` is tied for every model**, on questions over a shelf in the prompt and without the Librarian's tools. That is no reason to change its model ([#1056](https://github.com/davidmat/inkandwit/issues/1056)).
+- No OpenAI model answered on staging ([#579](https://github.com/davidmat/inkandwit/issues/579)), so `text-embedding-3-small` keeps its older score.
 
 ### One call or two for a summary (25/12/2026)
 

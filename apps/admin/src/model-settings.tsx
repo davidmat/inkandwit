@@ -132,7 +132,7 @@ const EffortFields: FC<{ current: AiSetting; workload: string }> = ({ current, w
       <Field
         name="effort"
         label="How hard it thinks (Anthropic's models)"
-        none="As the model does by itself"
+        none="As set by default, else as the model does by itself"
         value={current.effort}
       />
       {workload === "agent" ? (

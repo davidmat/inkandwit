@@ -58,7 +58,7 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 |---|---|---|
 | X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
 | Apple | Podcast directory | The number of an episode or a show a member saved or followed a link to, on Apple Podcasts or Overcast |
-| Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
+| Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. The page of an item that is itself such a video opens with the player in place. Inside a page, before play is pressed, only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
 | Sites members save from and follow | (fetching) | A request from Cloudflare for a page, a feed or a figure to describe; from the member's own browser for a video or picture shown from the site |

@@ -10,6 +10,7 @@
 import {
   renderXCapture,
   type XMedia,
+  type XPostAlone,
   type XPostData,
   type XRun,
   xSize,
@@ -23,13 +24,14 @@ import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 const API = "https://api.x.com/2";
 
 const TWEET_FIELDS =
-  "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id";
+  "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id,public_metrics";
 const EXPANSIONS =
-  "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
+  "author_id,attachments.media_keys,attachments.poll_ids,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
 const MEDIA_FIELDS = "url,preview_image_url,alt_text,type,variants,duration_ms,width,height";
 const USER_FIELDS = "name,username";
+const POLL_FIELDS = "options,voting_status";
 
-/** Most posts a thread search reads (two pages of 100): a cap on one save's cost. */
+/** Most posts a thread keeps, and about what its search reads: a cap on one save's cost. */
 export const MAX_THREAD_POSTS = 200;
 
 interface UrlEntity {
@@ -59,7 +61,8 @@ export interface ApiPost {
   entities?: Entities;
   note_tweet?: { text: string; entities?: Entities };
   referenced_tweets?: { type: "replied_to" | "quoted" | "retweeted"; id: string }[];
-  attachments?: { media_keys?: string[] };
+  attachments?: { media_keys?: string[]; poll_ids?: string[] };
+  public_metrics?: { reply_count?: number };
   article?: {
     title?: string;
     plain_text?: string;
@@ -84,6 +87,12 @@ interface ApiMedia {
   height?: number;
   /** A video's files: MP4s with their bit rate, and an HLS playlist without one. */
   variants?: { bit_rate?: number; content_type?: string; url?: string }[];
+}
+
+interface ApiPoll {
+  id: string;
+  options?: { position?: number; label: string; votes?: number }[];
+  voting_status?: string;
 }
 
 /** 720p on X: enough for a column of text, and light on a phone (decision 1044). */
@@ -124,7 +133,12 @@ interface ApiUser {
 export interface ApiAnswer {
   // biome-ignore lint/suspicious/noExplicitAny: compliance answers share the envelope
   data?: ApiPost | ApiPost[] | any;
-  includes?: { users?: ApiUser[]; media?: ApiMedia[]; tweets?: ApiPost[] };
+  includes?: {
+    users?: ApiUser[];
+    media?: ApiMedia[];
+    tweets?: ApiPost[];
+    polls?: ApiPoll[];
+  };
   errors?: { title?: string; type?: string; detail?: string; resource_id?: string }[];
   meta?: { next_token?: string; result_count?: number };
 }
@@ -209,18 +223,26 @@ function unavailable(answer: ApiAnswer, id: string): boolean {
 export class XReadInProgress extends Error {}
 
 /**
+ * The member, or the deployment, has read its posts for the day (decision 1907): the save is
+ * tried again through the day that follows, and then reads the thread whole.
+ */
+export class XDayFull extends Error {}
+
+/**
  * Posts the deployment may read from X in a UTC day, all members together, unless the Worker
  * variable `X_DAILY_POST_LIMIT` says otherwise: about $10 at $0.005 a post (decision 667). Past
- * it, a save falls back to the page.
+ * it, a save waits for the next day; at 0, X is read as a page.
  */
 export const DEFAULT_DAILY_POST_LIMIT = 2000;
 
 /** A thin client: one bearer token, and the fetch to send it with (tests answer it). */
 export class XApi {
-  /** Posts X has returned to this client so far: what it is billed for. */
-  postsRead = 0;
-  /** Requests this client has sent to X's API so far, however they were answered. */
-  requests = 0;
+  private total = { posts: 0, requests: 0 };
+  /**
+   * The posts X returned to this client. X bills a post once in a UTC day however often it is
+   * returned (decision 1907), and in a thread each reply brings the post it answers along.
+   */
+  readonly returned = new Set<string>();
 
   constructor(
     private readonly token: string,
@@ -230,6 +252,26 @@ export class XApi {
     readonly dailyPostLimit = DEFAULT_DAILY_POST_LIMIT,
     private readonly observe?: XObserver,
   ) {}
+
+  /** Posts X has returned to this client and its reads so far, each counted once in a read. */
+  get postsRead(): number {
+    return this.total.posts;
+  }
+
+  /** Requests this client has sent to X's API so far, however they were answered. */
+  get requests(): number {
+    return this.total.requests;
+  }
+
+  /**
+   * This client for one read, with the posts of that read alone in `returned`: reads made side by
+   * side each know their own. What it counts is counted here too.
+   */
+  forOneRead(): XApi {
+    const one = new XApi(this.token, this.fetchImpl, this.dailyPostLimit, this.observe);
+    one.total = this.total;
+    return one;
+  }
 
   /**
    * The headers for a compliance job's file. X answers the job with addresses on its own API now,
@@ -248,7 +290,7 @@ export class XApi {
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
     const url = new URL(`${API}${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    this.requests++;
+    this.total.requests++;
     const response = await reach(
       this.fetchImpl,
       url.toString(),
@@ -262,9 +304,14 @@ export class XApi {
         response.status,
       );
     if (path.startsWith("/tweets")) {
-      const data = body.data;
-      this.postsRead +=
-        (Array.isArray(data) ? data.length : data ? 1 : 0) + (body.includes?.tweets?.length ?? 0);
+      const data = body.data as ApiPost | ApiPost[] | undefined;
+      const before = this.returned.size;
+      for (const { id } of [
+        ...(Array.isArray(data) ? data : data ? [data] : []),
+        ...(body.includes?.tweets ?? []),
+      ])
+        this.returned.add(id);
+      this.total.posts += this.returned.size - before;
     }
     return body;
   }
@@ -298,6 +345,7 @@ export class XApi {
       expansions: EXPANSIONS,
       "media.fields": MEDIA_FIELDS,
       "user.fields": USER_FIELDS,
+      "poll.fields": POLL_FIELDS,
     });
   }
 
@@ -318,22 +366,24 @@ export class XApi {
   /**
    * The author's replies to themselves in a conversation, newest first (full-archive search).
    * `to:` keeps out the author's answers to other people, which are not the thread and would use
-   * up the cap on a busy conversation; the conversation's first post is looked up apart.
+   * up the cap on a busy conversation; the conversation's first post is looked up apart. `from`
+   * and `to` are times (`to` itself left out).
    */
   conversation(
     conversationId: string,
     handle: string,
-    since: string,
-    next?: string,
+    { from, to, next }: { from: number; to?: number; next?: string | undefined },
   ): Promise<ApiAnswer> {
     return this.get("/tweets/search/all", {
       query: `conversation_id:${conversationId} from:${handle} to:${handle}`,
-      start_time: since,
+      start_time: new Date(from).toISOString(),
+      ...(to ? { end_time: new Date(to).toISOString() } : {}),
       max_results: "100",
       "tweet.fields": TWEET_FIELDS,
       expansions: EXPANSIONS,
       "media.fields": MEDIA_FIELDS,
       "user.fields": USER_FIELDS,
+      "poll.fields": POLL_FIELDS,
       ...(next ? { next_token: next } : {}),
     });
   }
@@ -357,6 +407,38 @@ export function textRuns(
   dropped: (entity: UrlEntity) => boolean,
 ): XRun[][] {
   return paragraphs(linkRuns(text, entities, dropped));
+}
+
+/**
+ * The links of a long post. Its `text` is cut short by X, so the offsets of that text's entities
+ * mean nothing in the whole one (decision 1902). Where X sends none for the whole text, the same
+ * links are found there by their short address.
+ */
+function noteEntities(note: NonNullable<ApiPost["note_tweet"]>, short: Entities | undefined) {
+  if (note.entities?.urls?.length) return note.entities;
+  const urls: UrlEntity[] = [];
+  for (const entity of short?.urls ?? []) {
+    const at = entity.url ? note.text.indexOf(entity.url) : -1;
+    if (at < 0 || !entity.url) continue;
+    // Offsets count characters, as X's do.
+    const start = Array.from(note.text.slice(0, at)).length;
+    urls.push({ ...entity, start, end: start + Array.from(entity.url).length });
+  }
+  return { urls };
+}
+
+/** Whether only links that are dropped, and blanks, follow a link in the text. */
+function lastInText(
+  text: string,
+  entity: UrlEntity,
+  entities: Entities | undefined,
+  dropped: (entity: UrlEntity) => boolean,
+): boolean {
+  const chars = Array.from(text);
+  for (const other of entities?.urls ?? [])
+    if (other.start >= entity.end && dropped(other))
+      chars.fill(" ", other.start, Math.min(other.end, chars.length));
+  return !chars.slice(entity.end).join("").trim();
 }
 
 /** A text as runs, its links placed where their offsets say. */
@@ -532,11 +614,15 @@ export class Mapper {
   private users = new Map<string, ApiUser>();
   private media = new Map<string, ApiMedia>();
   private posts = new Map<string, ApiPost>();
+  private polls = new Map<string, ApiPoll>();
 
   add(answer: ApiAnswer): void {
     for (const user of answer.includes?.users ?? []) this.users.set(user.id, user);
     for (const item of answer.includes?.media ?? []) this.media.set(item.media_key, item);
-    for (const post of answer.includes?.tweets ?? []) this.posts.set(post.id, post);
+    for (const poll of answer.includes?.polls ?? []) this.polls.set(poll.id, poll);
+    // What an answer brings along never takes the place of what a request of its own gave.
+    for (const post of answer.includes?.tweets ?? [])
+      this.posts.set(post.id, { ...post, ...this.posts.get(post.id) });
     const data = answer.data;
     for (const post of Array.isArray(data) ? data : data ? [data] : []) {
       const known = this.posts.get(post.id);
@@ -558,20 +644,36 @@ export class Mapper {
     return (post.entities?.urls ?? []).some((u) => /\/i\/article\//.test(u.expanded_url ?? ""));
   }
 
-  map(post: ApiPost, withQuoted = true): XPostData {
+  /** A post as the extension sends it; `alone` is one shown inside another. */
+  map(post: ApiPost, alone = false): XPostData {
     const author = this.user(post.author_id);
     const handle = author?.username ?? "i";
     const quotedId = post.referenced_tweets?.find((r) => r.type === "quoted")?.id;
+    const quotedPost = quotedId && !alone ? this.posts.get(quotedId) : undefined;
     const mediaKeys = new Set(post.attachments?.media_keys ?? []);
-    const dropped = (entity: UrlEntity) => {
+    const standsFor = (entity: UrlEntity) => {
       const href = entity.expanded_url ?? "";
       if (entity.media_key || /\/(photo|video)\/\d+$/.test(href)) return true;
-      if (quotedId && href.includes(`/status/${quotedId}`)) return true;
+      // The link to a quoted post that is not shown is all there is of it (decision 1902).
+      if (quotedPost && href.includes(`/status/${quotedId}`)) return true;
       return /\/i\/article\//.test(href);
     };
     const note = post.note_tweet;
-    const entities = note?.entities ?? post.entities;
-    const text = textRuns(note?.text ?? post.text, entities, dropped);
+    const whole = note?.text ?? post.text;
+    const entities = note ? noteEntities(note, post.entities) : post.entities;
+    // A card where X draws one: for a link it has the page's title of, at the end of the text. The
+    // link is then shown once, by that title; any other stays in the text, where it was written.
+    const link = (entities?.urls ?? []).find(
+      (u) =>
+        u.title &&
+        !standsFor(u) &&
+        !X_HOST.test(u.unwound_url ?? u.expanded_url ?? "https://x.com/") &&
+        lastInText(whole, u, entities, standsFor),
+    );
+    const card = link
+      ? { url: (link.unwound_url ?? link.expanded_url) as string, title: link.title ?? null }
+      : null;
+    const text = textRuns(whole, entities, (entity) => entity === link || standsFor(entity));
     const media: XMedia[] = [];
     for (const key of mediaKeys) {
       const item = this.media.get(key);
@@ -587,13 +689,9 @@ export class Mapper {
           ...(item.type === "photo" ? {} : { asked: 1 as const }),
         });
     }
-    const link = (entities?.urls ?? []).find((u) => {
-      const href = u.unwound_url ?? u.expanded_url ?? "";
-      return href && !dropped(u) && !X_HOST.test(href);
-    });
-    const card = link
-      ? { url: (link.unwound_url ?? link.expanded_url) as string, title: link.title ?? null }
-      : null;
+    const poll = (post.attachments?.poll_ids ?? [])
+      .map((id) => this.polls.get(id))
+      .find((found) => found?.options?.length);
     const article = hasArticleText(post.article)
       ? {
           title: post.article?.title ?? null,
@@ -605,10 +703,17 @@ export class Mapper {
           ),
           layout: ARTICLE_LAYOUT,
         }
-      : post.article?.title
-        ? { title: post.article.title, cover: null, html: "" }
+      : Mapper.isArticle(post)
+        ? {
+            title:
+              post.article?.title ??
+              post.entities?.urls?.find((u) => /\/i\/article\//.test(u.expanded_url ?? ""))
+                ?.title ??
+              null,
+            cover: null,
+            html: "",
+          }
         : null;
-    const quotedPost = quotedId ? this.posts.get(quotedId) : undefined;
     const base = {
       id: post.id,
       url: `https://x.com/${handle}/status/${post.id}`,
@@ -619,12 +724,31 @@ export class Mapper {
       media,
       card,
       article,
+      ...(poll
+        ? {
+            poll: {
+              options: [...(poll.options ?? [])]
+                .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+                .map(({ label, votes }) => ({ label, votes: votes ?? 0 })),
+              open: poll.voting_status === "open",
+            },
+          }
+        : {}),
     };
-    if (!withQuoted) return { ...base, quoted: null };
-    const quoted = quotedPost
-      ? (({ quoted: _, ...rest }) => rest)(this.map(quotedPost, false))
-      : null;
-    return { ...base, quoted };
+    return { ...base, quoted: quotedPost ? this.alone(quotedPost) : null };
+  }
+
+  /** A post shown inside another: what it quotes itself stays a link. */
+  private alone(post: ApiPost): XPostAlone {
+    const { quoted: _, ...rest } = this.map(post, true);
+    return rest;
+  }
+
+  /** The post of somebody else that `post` answers, when X gave it. */
+  answeredBy(post: ApiPost): XPostAlone | null {
+    const id = post.referenced_tweets?.find((r) => r.type === "replied_to")?.id;
+    const answered = id ? this.posts.get(id) : undefined;
+    return answered && answered.author_id !== post.author_id ? this.alone(answered) : null;
   }
 
   private coverOf(ref: MediaRef | undefined): string | null {
@@ -679,12 +803,28 @@ export class Mapper {
 /**
  * The thread a post belongs to: the unbroken chain of replies by its author to their own posts
  * that runs through it (decision 116), oldest first. `posts` are the author's posts in the
- * conversation.
+ * conversation. `gone` says whether X has no such post any more: what answered one of the author's
+ * own posts that was deleted follows the post before it, as it did when the author wrote it
+ * (decision 1906).
  */
-export function threadOf(focal: ApiPost, posts: ApiPost[]): ApiPost[] {
+export function threadOf(
+  focal: ApiPost,
+  posts: ApiPost[],
+  gone: (id: string) => boolean = () => false,
+): ApiPost[] {
   const byId = new Map(posts.map((p) => [p.id, p]));
   byId.set(focal.id, focal);
-  const parent = (p: ApiPost) => p.referenced_tweets?.find((r) => r.type === "replied_to")?.id;
+  const inOrder = [...byId.values()].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+  const parents = new Map<string, string | undefined>();
+  for (const p of inOrder) {
+    const up = p.referenced_tweets?.find((r) => r.type === "replied_to")?.id;
+    const bridged =
+      up && !byId.has(up) && p.author_id && p.in_reply_to_user_id === p.author_id && gone(up)
+        ? inOrder.findLast((earlier) => BigInt(earlier.id) < BigInt(up))?.id
+        : undefined;
+    parents.set(p.id, bridged ?? up);
+  }
+  const parent = (p: ApiPost) => parents.get(p.id);
   // Back to the head: the first post whose parent is not one of the author's.
   let head = focal;
   const seen = new Set<string>([focal.id]);
@@ -753,18 +893,96 @@ async function newestVersion(
   return mapper.post(newest) ?? asked;
 }
 
+/** Most windows of time a long thread's start is looked for in. */
+const WINDOWS = 12;
+
+/** What a search of an author's replies to themselves found. */
+interface Found {
+  posts: ApiPost[];
+  /** Posts were left unread. */
+  cut: boolean;
+  /** Read from the first post on, so what was left unread is after what was read. */
+  fromStart: boolean;
+}
+
 /**
- * Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. `complete`
- * is false when the search reached its cap with more to read: such a thread is not kept for
- * others, since its first posts may be missing. `versions` names every version of the thread's
- * posts X told of, since an edit gives a post another id. With `newest`, the thread is read at
- * the newest version of the post.
+ * The author's own posts in a conversation. The search gives the newest first, a hundred at a
+ * time. A longer thread is read on towards its start when the saved post is among those; when
+ * it is older, as the thread's first post is, they say nothing of what follows it, so the thread
+ * is read from its first post on, in windows of time (decision 1903).
+ */
+async function ownPosts(
+  api: XApi,
+  mapper: Mapper,
+  focal: ApiPost,
+  conversation: string,
+  handle: string,
+): Promise<Found> {
+  const found = new Map<string, ApiPost>();
+  const search = async (window: { from: number; to?: number; next?: string | undefined }) => {
+    const answer = await api.conversation(conversation, handle, window);
+    mapper.add(answer);
+    const data = answer.data as ApiPost | ApiPost[] | undefined;
+    for (const post of Array.isArray(data) ? data : data ? [data] : []) found.set(post.id, post);
+    return answer.meta?.next_token;
+  };
+  const start = snowflakeTime(conversation).getTime() - 60_000;
+  let next = await search({ from: start });
+  const times = [...found.keys()].map((id) => snowflakeTime(id).getTime());
+  const oldest = Math.min(...times);
+  const older = found.size > 0 && snowflakeTime(focal.id).getTime() < oldest;
+  if (!next || !older) {
+    while (next && found.size < MAX_THREAD_POSTS) next = await search({ from: start, next });
+    return { posts: [...found.values()], cut: Boolean(next), fromStart: false };
+  }
+  // As long as the newest hundred took, to begin with: an author keeps about one pace.
+  let width = Math.max(Math.max(...times) - oldest, 60_000);
+  const end = oldest + 1_000;
+  let from = start;
+  for (let asked = 0; asked < WINDOWS && from < end; asked++) {
+    // What the windows before this one hold is the thread's start, without a gap.
+    const read = [...found.keys()].filter((id) => snowflakeTime(id).getTime() < from).length;
+    if (read >= MAX_THREAD_POSTS) break;
+    const before = found.size;
+    const to = Math.min(from + width, end);
+    next = undefined;
+    do next = await search({ from, to, next });
+    while (next && found.size - before < MAX_THREAD_POSTS);
+    // Too many for one window, whose first posts are then not read: a shorter one.
+    if (next) width /= 8;
+    else {
+      from = to;
+      if (found.size - before < 25) width *= 4;
+    }
+  }
+  return { posts: [...found.values()], cut: from < end, fromStart: true };
+}
+
+/** A thread as it was read. */
+export interface ReadThread {
+  /** The posts, ready for `renderXCapture`. */
+  thread: XPostData[];
+  /** Every version of the thread's posts X told of, since an edit gives a post another id. */
+  versions: string[];
+  /**
+   * Fit to be kept for others: the whole thread, or a long one from its first post up to the cap.
+   * False when the search failed, when posts before these are missing, or when X gave an Article
+   * without its text.
+   */
+  complete: boolean;
+}
+
+/**
+ * Reads a post's whole thread through the API. With `newest`, the thread is read at the newest
+ * version of the post. A failure that passes (X limiting or down) is thrown whichever request it
+ * meets, so that the save is tried again and no part of a thread passes for the whole of it: a
+ * post X returned already is not billed again that day (decision 1900).
  */
 export async function readThread(
   api: XApi,
   saved: string,
   { newest = false }: { newest?: boolean } = {},
-): Promise<{ thread: XPostData[]; versions: string[]; complete: boolean } | null> {
+): Promise<ReadThread | null> {
   const mapper = new Mapper();
   const answer = await api.lookup(saved);
   mapper.add(answer);
@@ -775,42 +993,59 @@ export async function readThread(
     if (unavailable(answer, saved)) throw new XPostUnavailable(`X does not show post ${saved}`);
     return null;
   }
-  const id = focal.id;
+  if (focal.note_tweet)
+    // X does not document what the links of a long post come in: key names only.
+    console.info("X API gave a long post", {
+      fields: Object.keys(focal.note_tweet),
+      entityKinds: Object.keys(focal.note_tweet.entities ?? {}),
+      linkKeys: Object.keys(focal.note_tweet.entities?.urls?.[0] ?? {}),
+    });
+  const conversation = focal.conversation_id;
   let complete = true;
   let thread = [focal];
+  let before = false;
+  let after: XPostData["missing"];
   const author = mapper.user(focal.author_id);
   const repliesToOthers =
     focal.in_reply_to_user_id && focal.in_reply_to_user_id !== focal.author_id;
-  if (author && focal.conversation_id && !repliesToOthers) {
-    const own: ApiPost[] = [];
-    let next: string | undefined;
+  // A conversation's first post nobody answered has no thread to look for.
+  const unanswered = conversation === focal.id && focal.public_metrics?.reply_count === 0;
+  if (author && conversation && !repliesToOthers && !unanswered) {
+    let found: Found = { posts: [], cut: false, fromStart: false };
     try {
       // The conversation's first post, when it is not the saved one: the head of the thread. Only
       // read here, where a thread can follow: every read is billed.
-      if (focal.conversation_id !== id && !mapper.post(focal.conversation_id))
-        mapper.add(await api.lookup(focal.conversation_id));
-      const since = new Date(snowflakeTime(focal.conversation_id).getTime() - 60_000).toISOString();
-      do {
-        const page = await api.conversation(focal.conversation_id, author.username, since, next);
-        mapper.add(page);
-        const data = page.data;
-        own.push(...(Array.isArray(data) ? data : data ? [data] : []));
-        next = page.meta?.next_token;
-      } while (next && own.length < MAX_THREAD_POSTS);
+      if (conversation !== focal.id && !mapper.post(conversation))
+        mapper.add(await api.lookup(conversation));
+      found = await ownPosts(api, mapper, focal, conversation, author.username);
     } catch (error) {
-      // The post itself is already read (and paid for): the save keeps what there is, and
-      // nothing is kept for others, so a later save reads the thread again.
-      console.error("X API thread search failed; keeping the post alone", error);
+      if (transientXError(error)) throw error;
+      // X will not answer this on another try either: the save keeps the post and says that there
+      // may be more, and a later save of its link reads it again.
+      console.error("X API refused the thread search; keeping the post alone", error);
       complete = false;
+      after = "unknown";
     }
-    if (next) complete = false;
-    const root = mapper.post(focal.conversation_id);
+    const own = found.posts;
+    const root = mapper.post(conversation);
     if (root && root.author_id === focal.author_id && !own.some((p) => p.id === root.id))
       own.push(root);
     thread = threadOf(
       focal,
       own.map((p) => mapper.post(p.id) ?? p),
+      // Only a search that read everything can say that a post is not there.
+      (id) => complete && !found.cut && !mapper.post(id),
     );
+    if (found.fromStart) {
+      const kept = Math.max(MAX_THREAD_POSTS, thread.findIndex((p) => p.id === focal.id) + 1);
+      if (found.cut || thread.length > kept) after = "after";
+      thread = thread.slice(0, kept);
+    }
+    const head = thread[0];
+    // A head that answers somebody else is a thread's first post; one that answers its author is not.
+    const toOthers = head?.in_reply_to_user_id && head.in_reply_to_user_id !== head.author_id;
+    before = found.cut && head?.id !== conversation && !toOthers;
+    if (before) complete = false;
   }
   // Articles: their text comes from a request of its own.
   for (const post of thread) {
@@ -827,6 +1062,7 @@ export async function readThread(
       if (!hasArticleText(mapper.post(post.id)?.article))
         mapper.add(await api.article(post.id, false));
     } catch (error) {
+      if (transientXError(error)) throw error;
       console.error("X API Article read failed; keeping the post without its text", error);
     }
     // X sometimes gives an Article's title without its text (#346): the save keeps what there is,
@@ -845,19 +1081,26 @@ export async function readThread(
       });
     }
   }
+  const posts = thread.map((post) => mapper.map(mapper.post(post.id) ?? post));
+  const [first, last] = [posts[0], posts.at(-1)];
+  const answered = mapper.answeredBy(thread[0] ?? focal);
+  if (first && answered) first.answers = answered;
+  if (last && after) last.missing = after;
+  if (first && before) first.missing = "before";
   return {
-    thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)),
+    thread: posts,
     versions: thread.flatMap((post) => mapper.post(post.id)?.edit_history_tweet_ids ?? []),
     complete,
   };
 }
 
-/** Every post ID a capture holds, quoted posts included, for the compliance check. */
+/** Every post ID a capture holds, quoted and answered posts included, for the compliance check. */
 export function captureIds(thread: XPostData[]): string[] {
   const ids = new Set<string>();
   for (const post of thread) {
     ids.add(post.id);
     if (post.quoted?.id) ids.add(post.quoted.id);
+    if (post.answers?.id) ids.add(post.answers.id);
   }
   return [...ids];
 }
@@ -880,10 +1123,11 @@ export const ARTICLE_LAYOUT = 4;
 export interface XReader {
   /**
    * Holds `posts` for a read that is about to be made, so reads at once cannot pass a day's
-   * number between them, and gives back how to settle the hold with the posts X returned (none
-   * gives it back). Null when no read may be made for this reader now.
+   * number between them, and gives back how to settle the hold with the posts X bills (none
+   * gives it back). "full" when this reader's day is used up, and null when no read may be made
+   * for this reader at all for now.
    */
-  hold(posts: number): Promise<((read: number) => Promise<void>) | null>;
+  hold(posts: number): Promise<((read: number) => Promise<void>) | "full" | null>;
 }
 
 export interface XCaptureOptions {
@@ -897,73 +1141,127 @@ export interface XCaptureOptions {
    * version, and the new copy takes the old one's place, if it is whole.
    */
   again?: boolean;
+  /**
+   * Posts X reported as deleted (`x-compliance.ts`): a copy that still holds one is not kept, and
+   * their ids leave the capture with them.
+   */
+  without?: ReadonlySet<string>;
 }
 
 /**
  * The capture document for an X address, from the shared cache or the API; null when the address
- * is not a post, no token is set, the admin has switched X off, the member or the deployment has
- * read its posts for the day, or X has nothing to give (the caller then fetches the page).
+ * is not a post, no token is set, the admin has switched X off, the member's account rests, or X
+ * has nothing to give (the caller then fetches the page). Throws `XDayFull` when the member or
+ * the deployment has read its posts for the day. A whole copy that is out of date is read again,
+ * and is what the save is given when that brings nothing newer, unless X says the post is gone.
  */
 export async function xCapture(
   library: D1Database,
   api: XApi | null,
   url: string,
-  { now = Date.now(), waitMs = WAIT_MS, reader, again = false }: XCaptureOptions = {},
+  options: XCaptureOptions = {},
 ): Promise<string | null> {
+  const { now = Date.now(), again = false } = options;
   // A save hands in its member's library, which may be a store of the member's own: the kept
   // posts, the claims and the day's count are beside the register, never in a store.
   const db = registerOf(library);
   const target = xPost(new URL(url));
   // X is not asked for an id no post can have: it would answer that the request is wrong.
   if (!target || !api || !POST_ID.test(target.id)) return null;
-  const cached = again ? null : await keptThread(db, target.id);
+  const cached = again ? null : await keptThread(db, target.id, now);
   if (cached) return renderXCapture(cached, url);
-  // Switched off in the portal (decision 844): nothing is read from X, and the caller reads the
-  // address as a page. What is already kept is still used, above.
-  if (!(await integrationOn(db, "x"))) return null;
+  const old = again ? null : (await wholeCopy(db, target.id))?.thread;
+  try {
+    const read = await readOnce(db, api, target.id, url, options);
+    if (read) return read;
+  } catch (error) {
+    // A post X no longer shows is given to nobody, though its copy waits for the next check.
+    if (!old || error instanceof XPostUnavailable) throw error;
+    console.warn("X gave no newer copy of a kept post; the kept one is used", error);
+  }
+  return old ? renderXCapture(old, url) : null;
+}
+
+/** Reads a post from X, or takes the copy that another save makes of it meanwhile. */
+async function readOnce(
+  db: D1Database,
+  api: XApi,
+  postId: string,
+  url: string,
+  { now = Date.now(), waitMs = WAIT_MS, reader, again = false, without }: XCaptureOptions,
+): Promise<string | null> {
+  // Switched off in the portal (decision 844), or by a limit of no posts at all: nothing is read
+  // from X, and the caller reads the address as a page. What is already kept is still used.
+  if (api.dailyPostLimit <= 0 || !(await integrationOn(db, "x"))) return null;
   // Two saves of the same post close together (two members, or a retried queue message) must not
   // both pay for it: the first claims the post, the second waits for its capture (decision 667).
   // Each claim carries its own token, so a save only ever releases the claim it holds.
   const token = crypto.randomUUID();
-  if (!(await claim(db, target.id, token))) {
+  if (!(await claim(db, postId, token))) {
     // A save reading this post now would keep the copy this read is to replace: tried again.
-    if (again) throw new XReadInProgress(`A save is reading X post ${target.id}`);
-    const waited = await waitForCapture(db, target.id, token, waitMs);
+    if (again) throw new XReadInProgress(`A save is reading X post ${postId}`);
+    const waited = await waitForCapture(db, postId, token, waitMs, now);
     if (waited) return renderXCapture(waited, url);
   }
   try {
     // Another save may have kept it between the first look and the claim.
-    const kept = again ? null : await keptThread(db, target.id);
+    const kept = again ? null : await keptThread(db, postId, now);
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
     const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
-    // The reader's own day first, held in the same way: past it, a member's saves read the page
-    // like anyone's would.
+    // The reader's own day first, held in the same way.
     const settle = reader ? await reader.hold(reserved) : undefined;
     if (settle === null) return null;
+    if (settle === "full") throw new XDayFull("The member's posts from X for the day are read");
     if (!(await reserve(db, api, now, reserved))) {
       await afterRead("giving the reader's hold back", () => settle?.(0));
-      console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
-      return null;
+      console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached`);
+      throw new XDayFull("The deployment's posts from X for the day are read");
     }
-    const before = api.postsRead;
+    const one = api.forOneRead();
     try {
-      return await readAndKeep(db, api, target.id, url, now, again);
+      return await readAndKeep(db, one, postId, url, now, again, without);
     } finally {
-      const read = api.postsRead - before;
+      // X bills what it returned, also when the read then failed: booked either way, but for what
+      // it returned before today (decision 1907).
+      let read = one.returned.size;
+      await afterRead("telling the day's posts apart", async () => {
+        read = await newToday(db, now, one.returned);
+      });
       // Each by itself: the day's count failing must not keep the reader's posts from being
       // booked, and neither may replace what the read answered.
       await afterRead("settling the day's count", () => spend(db, now, read - reserved));
-      // X bills what it returned, also when the read then failed: booked either way.
       await afterRead("booking the reader's posts", () => settle?.(read));
     }
   } finally {
     await db
       .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
-      .bind(target.id, token)
+      .bind(postId, token)
       .run();
   }
+}
+
+/**
+ * How many of these posts X had not returned yet today (UTC): what it bills. Notes them, and
+ * forgets the days before.
+ */
+async function newToday(
+  db: D1Database,
+  now: number,
+  returned: ReadonlySet<string>,
+): Promise<number> {
+  if (!returned.size) return 0;
+  const [, noted] = await db.batch([
+    db.prepare("DELETE FROM x_read_posts WHERE day < ?").bind(today(now)),
+    db
+      .prepare(
+        `INSERT INTO x_read_posts (day, post_id) SELECT ?, value FROM json_each(?) WHERE true
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(today(now), JSON.stringify([...returned])),
+  ]);
+  return noted?.meta.changes ?? returned.size;
 }
 
 /**
@@ -1017,29 +1315,63 @@ async function spend(db: D1Database, now: number, posts: number): Promise<void> 
  * does not name the post is none of it: before decision 1610 a short read could take a whole
  * copy's place and leave the index as it was.
  */
-async function wholeCopy(db: D1Database, postId: string): Promise<XPostData[] | null> {
+async function wholeCopy(
+  db: D1Database,
+  postId: string,
+): Promise<{ thread: XPostData[]; readAt: number; shortAt: number | null } | null> {
   const row = await db
     .prepare(
-      `SELECT c.thread, c.post_ids FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+      `SELECT c.thread, c.post_ids, c.fetched_at, c.read_short_at FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
        WHERE p.post_id = ? AND c.removed_at IS NULL`,
     )
     .bind(postId)
-    .first<CaptureRow & { post_ids: string }>();
+    .first<CaptureRow & { post_ids: string; fetched_at: number; read_short_at: number | null }>();
   if (!row || !(JSON.parse(row.post_ids) as string[]).includes(postId)) return null;
-  return JSON.parse(row.thread) as XPostData[];
+  return {
+    thread: JSON.parse(row.thread) as XPostData[],
+    readAt: row.fetched_at,
+    shortAt: row.read_short_at,
+  };
 }
 
 /** The kept thread holding a post, if it is whole and holds all that is asked of X today. */
-async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
-  const thread = await wholeCopy(db, postId);
-  if (!thread) return null;
+async function keptThread(
+  db: D1Database,
+  postId: string,
+  now: number,
+): Promise<XPostData[] | null> {
+  const copy = await wholeCopy(db, postId);
+  if (!copy) return null;
+  const { thread } = copy;
   // A capture kept before #346 with an Article X gave no text for, or with an Article read in an
   // older layout, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
   if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
   // So is one whose video was kept before X was asked for its file (decision 1058).
   if (videoNotAsked(thread)) return null;
+  // And one its author may have gone on with since.
+  if (mayHaveGrown(copy, now)) return null;
   return thread;
+}
+
+/** A thread is taken to be finished when nothing was added for this long. */
+const GROWS_FOR_MS = 7 * 86_400_000;
+/** And is read again at most this often. */
+const GROWN_LOOK_MS = 86_400_000;
+
+/**
+ * Whether a thread is to be read again for what its author added (decision 1908): its copy was
+ * made less than a week after its newest post, and X was last asked a day ago or more. So a thread
+ * that was whole a week after its last post is never read for this again, however old the copy.
+ * One that was cut at the cap has its first posts, which is all it is kept for.
+ */
+function mayHaveGrown(
+  { thread, readAt, shortAt }: { thread: XPostData[]; readAt: number; shortAt: number | null },
+  now: number,
+): boolean {
+  if (thread.some((post) => post.missing)) return false;
+  const newest = Math.max(...thread.map((post) => snowflakeTime(post.id).getTime()));
+  return readAt - newest < GROWS_FOR_MS && now - Math.max(readAt, shortAt ?? 0) >= GROWN_LOOK_MS;
 }
 
 /** Whether a kept thread holds a video, its own or a quoted post's, read before files were asked for. */
@@ -1049,34 +1381,78 @@ function videoNotAsked(thread: XPostData[]): boolean {
   return thread.some((post) => unasked(post) || (post.quoted ? unasked(post.quoted) : false));
 }
 
-/**
- * Whether the last read of this X address left an Article with only its title (decision 670).
- * A link to it saved again is then read again into the item the owner has (decision 752), since
- * X may have the text by now.
- */
-export async function xArticleLacksText(library: D1Database, url: string): Promise<boolean> {
-  // Asked by a save's route, which may be answered in its member's own store.
-  const db = registerOf(library);
-  let target: ReturnType<typeof xPost>;
+/** The post an address is of, or null. */
+export function postOf(url: string): string | null {
   try {
-    target = xPost(new URL(url));
+    return xPost(new URL(url))?.id ?? null;
   } catch {
-    return false;
+    return null;
   }
-  if (!target) return false;
+}
+
+/** A copy that is kept and is not whole: what the last read of this very post brought. */
+async function shortCopy(db: D1Database, postId: string): Promise<XPostData[] | null> {
   const row = await db
     .prepare("SELECT thread FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
-    .bind(target.id)
+    .bind(postId)
     .first<CaptureRow>();
-  if (!row) return false;
-  // An Article kept in an older layout (`ARTICLE_LAYOUT`) counts too, and so does a video kept
-  // before its file was asked for (decision 1058): a read brings what the kept copy lacks.
-  const thread = JSON.parse(row.thread) as XPostData[];
-  return (
-    thread.some(
-      (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
-    ) || videoNotAsked(thread)
-  );
+  return row ? (JSON.parse(row.thread) as XPostData[]) : null;
+}
+
+/**
+ * Whether X may have more of this address than what is kept, so that a link to it saved again is
+ * read again into the item its member has (decisions 670, 752 and 1900): a thread whose search X
+ * refused, an Article X gave without its text, a copy in an older layout, or a thread that may
+ * have grown. One whose first posts are past the cap is not read again: it would end the same.
+ */
+export async function xCopyFallsShort(
+  library: D1Database,
+  url: string,
+  now = Date.now(),
+): Promise<boolean> {
+  // Asked by a save's route, which may be answered in its member's own store.
+  const db = registerOf(library);
+  const post = postOf(url);
+  if (!post) return false;
+  if (await wholeCopy(db, post)) return (await keptThread(db, post, now)) === null;
+  const short = await shortCopy(db, post);
+  return short !== null && !short.some(({ missing }) => missing === "before");
+}
+
+/** Any copy that is kept of an address, whole or not, as its capture document. */
+export async function anyCopy(library: D1Database, url: string): Promise<string | null> {
+  const db = registerOf(library);
+  const post = postOf(url);
+  if (!post) return null;
+  const thread = (await wholeCopy(db, post))?.thread ?? (await shortCopy(db, post));
+  return thread?.length ? renderXCapture(thread, url) : null;
+}
+
+/** The step that writes an emptied item's content, and marks a snapshot that was overwritten. */
+export const REMOVER = "x-compliance";
+
+/**
+ * Whether saving a kept link again reads X again (decisions 1900 and 1908): the kept copy is not
+ * whole or may have grown, or the item was emptied for a post that went and what X still has of
+ * the thread is kept by now. The item is the member's own: whoever asks found it in their library.
+ * It is here and not in `x-compliance.ts` because what checks a link must not import that step: the
+ * circle it closes leaves constants undefined.
+ */
+export async function xHasMore(
+  library: D1Database,
+  userId: string,
+  itemId: string,
+  url: string,
+): Promise<boolean> {
+  if (!postOf(url)) return false;
+  if (await xCopyFallsShort(library, url)) return true;
+  const emptied = await library
+    .prepare(
+      "SELECT 1 AS found FROM contents WHERE user_id = ? AND item_id = ? AND extractor_name = ?",
+    )
+    .bind(userId, itemId, REMOVER)
+    .first<{ found: number }>();
+  return emptied !== null && (await anyCopy(library, url)) !== null;
 }
 
 /** A claim older than this is taken over: the save holding it has died. */
@@ -1109,11 +1485,12 @@ async function waitForCapture(
   postId: string,
   token: string,
   waitMs: number,
+  now: number,
 ): Promise<XPostData[] | null> {
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
-    const cached = await keptThread(db, postId);
+    const cached = await keptThread(db, postId, now);
     if (cached) return cached;
     if (await claim(db, postId, token)) return null;
   }
@@ -1127,8 +1504,9 @@ async function readAndKeep(
   url: string,
   now: number,
   again = false,
+  without: ReadonlySet<string> = new Set(),
 ): Promise<string | null> {
-  let read: Awaited<ReturnType<typeof readThread>>;
+  let read: ReadThread | null;
   try {
     read = await readThread(api, postId, { newest: again });
   } catch (error) {
@@ -1140,16 +1518,27 @@ async function readAndKeep(
   }
   const thread = read?.thread;
   if (!thread?.length) return null;
-  // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
-  // check covers it) but not offered to later saves, which read it again (decision 667).
-  const reusable = read?.complete === true;
+  // A thread without its first posts, or an Article X has no text for yet, is recorded (so the
+  // compliance check covers it) but not offered to later saves, which read it again (decision
+  // 667). So is one in which X still shows a post it reported as deleted.
+  const reusable = read?.complete === true && !captureIds(thread).some((id) => without.has(id));
   // A read that is not whole never takes the place of a whole copy (decision 1610): a thread search
   // that fails for a moment would otherwise cost every member the thread they saved. The save is
   // given the copy that is kept, out of date as it is.
   if (!reusable) {
     if (again) return null;
     const whole = await wholeCopy(db, postId);
-    if (whole) return renderXCapture(whole, url);
+    if (whole) {
+      // X was asked and gave less: not asked again for a while.
+      await db
+        .prepare(
+          `UPDATE x_captures SET read_short_at = ?
+           WHERE post_id = (SELECT capture_id FROM x_capture_posts WHERE post_id = ?)`,
+        )
+        .bind(now, postId)
+        .run();
+      return renderXCapture(whole.thread, url);
+    }
   }
   // The copy this one replaces may name posts that this one does not: a post's older versions,
   // each with an id of its own, and posts that are gone from the thread. Their ids stay with the
@@ -1159,15 +1548,11 @@ async function readAndKeep(
     .prepare("SELECT post_ids, all_ids FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
     .bind(postId)
     .first<{ post_ids: string; all_ids: string }>();
-  const earlier = before ? (JSON.parse(before.post_ids) as string[]) : [];
+  const stays = (ids: string | undefined) =>
+    (JSON.parse(ids ?? "[]") as string[]).filter((id) => !without.has(id));
+  const earlier = stays(before?.post_ids);
   const threadIds = [...new Set([...earlier, postId, ...thread.map((p) => p.id)])];
-  const allIds = [
-    ...new Set([
-      ...(before ? (JSON.parse(before.all_ids) as string[]) : []),
-      postId,
-      ...captureIds(thread),
-    ]),
-  ];
+  const allIds = [...new Set([...stays(before?.all_ids), postId, ...captureIds(thread)])];
   // Only what this copy holds is found in it: the post it was read for, the thread's posts, and
   // older versions of them.
   const versions = new Set(read?.versions);
@@ -1181,7 +1566,7 @@ async function readAndKeep(
          VALUES (?, ?, ?, ?, ?, NULL, NULL)
          ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
            all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL,
-           read_short_at = NULL`,
+           read_short_at = NULL, reread = NULL`,
       )
       .bind(postId, JSON.stringify(thread), JSON.stringify(threadIds), JSON.stringify(allIds), now),
     db.prepare("DELETE FROM x_capture_posts WHERE capture_id = ?").bind(postId),

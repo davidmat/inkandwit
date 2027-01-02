@@ -164,7 +164,13 @@ async function snapshotPage(
       episode ??
       (incoming
         ? await incoming.text()
-        : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
+        : ((await xPostCapture(
+            env,
+            deps.xApi ?? null,
+            item.url,
+            library.userId,
+            last && (await library.getSnapshot(item.id)) !== null,
+          )) ??
           // A public page is read once a day for everybody (decision 999).
           (await fetchedOnce(
             env,

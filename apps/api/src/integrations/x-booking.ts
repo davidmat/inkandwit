@@ -38,13 +38,14 @@ export function xReader(env: Rates, userId: string): XReader {
   return {
     async hold(posts) {
       const held = await holdXPosts(env.DB, userId, posts);
-      if (!held) return null;
+      if (held === null || held === "full") return held;
+      const hold = held.id;
       return async (read) => {
         const ledger = new Ledger(env.DB, userId);
         const cost = costOf(env, read);
         // D1 tries no write again by itself, and settling is safe to do twice (`settleX`): one
         // more try before the read's posts are left held and their cost booked nowhere.
-        await ledger.settleX(held, read, cost).catch(() => ledger.settleX(held, read, cost));
+        await ledger.settleX(hold, read, cost).catch(() => ledger.settleX(hold, read, cost));
       };
     },
   };

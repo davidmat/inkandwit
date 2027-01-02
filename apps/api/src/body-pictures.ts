@@ -8,7 +8,6 @@ import { inlinesText } from "@library/reader/text";
 import type { ImageBlock, Item } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { drawingMarkup, isFigure, picturesOf } from "./body-media";
-import { REFUSED } from "./body-transcripts";
 import { fairUseLevel } from "./fair-use";
 import type { Library } from "./library";
 import { StageSkipped } from "./media";
@@ -21,6 +20,7 @@ import {
   isVisionType,
 } from "./media-captures";
 import type { PipelineMessage } from "./pipeline";
+import { REFUSED } from "./recording";
 import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 

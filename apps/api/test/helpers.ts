@@ -122,6 +122,9 @@ export const noFetch: StageDeps = {
   fetchFile: async (url) => {
     throw new Error(`unexpected fetch of a file at ${url}`);
   },
+  followLink: async (url) => {
+    throw new Error(`unexpected look at where ${url} leads`);
+  },
   runner: () => (model, body, workload) => gateway.runner(model, body, workload),
 };
 

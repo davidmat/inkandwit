@@ -4,6 +4,7 @@ import type {
   BlockTranscript,
   Highlight,
   ItemEnrichment,
+  ItemMedia,
   ItemReport,
   Link,
   Note,
@@ -32,6 +33,17 @@ export const MIXED_ITEM = item({
   createdAt: NOW - 3 * HOUR,
 });
 
+/** An episode whose file does not load: its address answers nothing here. */
+export const SILENT_ITEM = item({
+  id: "mm3",
+  type: "audio",
+  title: "The last shop that prints on a riso",
+  author: "Shop Talk",
+  site: "pod.example.org",
+  url: "https://pod.example.org/riso-shop",
+  createdAt: NOW - 5 * HOUR,
+});
+
 /** An episode, left where its transcript is being read; in no list, only by address. */
 export const AUDIO_ITEM = item({
   id: "au1",
@@ -55,6 +67,21 @@ export const DRAWN_ITEM = item({
   url: "https://print.example.org/pipeline",
   createdAt: NOW - 4 * HOUR,
 });
+
+/** Nothing of it plays, and no transcript can be made of it. */
+export const SILENT_MEDIA: ItemMedia = {
+  itemId: SILENT_ITEM.id,
+  player: { kind: "audio", src: "https://media.example.org/gone.mp3" },
+  transcript: {
+    status: "failed",
+    source: null,
+    partial: false,
+    error: "its site does not give the file to the app",
+    possible: true,
+  },
+  visual: { status: "none", scenes: [], partial: false, error: null },
+  body: [],
+};
 
 /** An article whose summary could not be made (#1034); in no list, only by address. */
 export const UNSUMMARISED_ITEM = item({

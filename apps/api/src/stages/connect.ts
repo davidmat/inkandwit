@@ -17,11 +17,12 @@ export async function connectStage(
   item: Item,
   message: Extract<PipelineMessage, { stage: "connect" }>,
   claim: Claim,
+  last: boolean,
 ): Promise<void> {
   if (claim === "claimed") {
     // A capture is described first, so its description is embedded and linked with it.
     const highlight = await new Highlights(env.DB, library.userId).get(message.highlightId);
-    if (highlight?.capture) await describeCapture(env, library, models, highlight);
+    if (highlight?.capture) await describeCapture(env, library, models, highlight, last);
     await connectHighlight(env.DB, env.VECTORS, library, models, item.id, message.highlightId);
     await notifyReferences(env, library.userId, message.highlightId);
   }
