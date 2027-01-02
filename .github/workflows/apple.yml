@@ -11,8 +11,13 @@ name: iPhone app
 # A pull request that changes none of the app's own files (a fixture, the API's contract or the reader
 # of the web app) is tried on one Mac and not on all (decision 1601). Start this workflow by hand on
 # its branch to run every part.
+# With a test named, one Mac runs that test alone: for a fault that only a simulator of the image shows.
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: One test to run alone, as InkAndWitUITests/ScreensTests/testScreensByDay
+        type: string
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths:
@@ -95,7 +100,8 @@ jobs:
     needs: made-of
     # The label draws the pictures again, and a start by hand runs every part, whatever passed before.
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.label.name == 'pictures' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.test) ||
+      github.event.label.name == 'pictures' ||
       (needs.made-of.outputs.own == 'true' && needs.made-of.outputs.passed != 'true')
     runs-on: xcode-27
     timeout-minutes: 50
@@ -234,6 +240,20 @@ jobs:
       matrix:
         include:
           - *reading
+    steps: *steps
+
+  one:
+    name: Build and test in a simulator (one test)
+    if: inputs.test
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      matrix:
+        include:
+          - part: one test
+            only: --once "-only-testing:$TEST"
+    env:
+      TEST: ${{ inputs.test }}
     steps: *steps
 
   note-reading:

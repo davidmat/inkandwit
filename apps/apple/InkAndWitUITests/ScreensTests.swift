@@ -60,10 +60,21 @@ final class ScreensTests: XCTestCase {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         picture("reading", dark: dark)
+        let pieces = {
+            let all = app.segmentedControls.allElementsBoundByIndex
+            return all.map { one in
+                "\(one.frame) \(one.isHittable) " + one.buttons.allElementsBoundByIndex
+                    .map { "\($0.label) \($0.frame) \($0.isHittable)" }.joined(separator: ", ")
+            }.joined(separator: "; ")
+        }
+        print("SWITCH before: \(pieces())")
         app.collectionViews.firstMatch.swipeUp(velocity: .slow)
-        XCTAssert(app.segmentedControls.firstMatch.isHittable, "the switch scrolled away")
         sleep(1)
         picture("reading-scrolled", dark: dark)
+        print("SWITCH after: \(pieces())")
+        XCTAssert(
+            app.segmentedControls.firstMatch.isHittable,
+            "the switch scrolled away: \(app.debugDescription.prefix(9000))")
         app.collectionViews.firstMatch.swipeDown(velocity: .slow)
 
         app.buttons["Add"].tap()
