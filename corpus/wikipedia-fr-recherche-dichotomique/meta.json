@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:54:01Z",
   "captureMethod": "client",
   "category": "non-english",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Recherche dichotomique",
+    "author": "Wikipedia",
+    "published": "2002-01-16",
+    "language": "fr"
+  }
 }

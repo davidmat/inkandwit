@@ -1082,6 +1082,39 @@ mark {
   padding-block: 4px;
 }
 
+/* The cover is a printed sheet: it keeps its sides in Arabic and Hebrew, and its lines their own. */
+[dir="rtl"] .cover .sheet {
+  direction: ltr;
+}
+
+[dir="rtl"] .cover .sheet :is(p, a) {
+  unicode-bidi: plaintext;
+}
+
+[dir="rtl"] [lang="la"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* The languages: a quiet paragraph of names, each with room for a finger. */
+.languages {
+  color: var(--ink-muted);
+  grid-column: 1 / -1;
+}
+
+.colophon .languages ul {
+  font-size: 13px;
+  font-weight: 500;
+  gap: 2px 18px;
+}
+
+.languages [aria-current] {
+  color: var(--ink);
+  display: inline-block;
+  font-weight: 700;
+  padding-block: 4px;
+}
+
 .colophon-note {
   color: var(--ink-muted);
   font-size: 13px;

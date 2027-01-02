@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://go.dev/blog/slices-intro/slice-array.png",
+    "https://go.dev/blog/slices-intro/slice-struct.png",
+    "https://go.dev/blog/slices-intro/slice-1.png",
+    "https://go.dev/blog/slices-intro/slice-2.png",
+    "https://go.dev/blog/slices-intro/slice-3.png"
+  ],
+  "links": {
+    "arrays": "https://go.dev/doc/effective_go.html#arrays",
+    "language specification": "https://go.dev/doc/go_spec.html",
+    "associated": "https://go.dev/doc/go_spec.html#Length_and_capacity",
+    "helper": "https://go.dev/doc/go_spec.html#Making_slices_maps_and_channels",
+    "functions": "https://go.dev/doc/go_spec.html#Appending_and_copying_slices"
+  }
+}

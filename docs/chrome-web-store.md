@@ -46,7 +46,7 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Category:** Productivity, Tools
 
-**Language:** English
+**Language:** English. The extension itself is also in the 25 other languages (decision 1922), and the store takes its name and summary in each from the package; the description below is in English alone.
 
 **Description:**
 

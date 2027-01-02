@@ -10,11 +10,15 @@ import type { ExtractInput, Extraction } from "./types";
 
 export declare function extract(input: ExtractInput): Promise<Extraction>;
 /** The page as the repair stage sends it to the model (used by the model test bench). */
-export declare function repairInput(html: string, limit?: number): string;
+export declare function repairInput(html: string): string;
+/** Characters of a page the repair model is given at most; a longer page is not repaired. */
+export declare const REPAIR_INPUT_LIMIT: number;
 /** The bot-protection vendor whose wall (captcha, interstitial) this page is, or null. */
 export declare function botWall(html: string): string | null;
 /** The same for the text an extractor found on a page. */
 export declare function blockedText(text: string): string | null;
+/** The text a page shows, read in one pass over it whatever it holds. */
+export declare function visibleText(html: string): string;
 /** Whether a page says little enough to be a site's refusal and not an article. */
 export declare function isShortPage(html: string): boolean;
 export declare const DEFUDDLE_VERSION: string;
@@ -38,8 +42,8 @@ export declare function blocksToMarkdown(
   blocks: Block[],
   options?: { links?: boolean; media?: boolean },
 ): string;
-/** Markdown as canonical blocks. */
-export declare function markdownToBlocks(markdown: string): Block[];
+/** Markdown as canonical blocks; its addresses are read against `baseUrl` when it is given. */
+export declare function markdownToBlocks(markdown: string, baseUrl?: string): Block[];
 export declare const EXTRACTOR_VERSION: string;
 
 /** A run of an X post's text; `href` when it is a link (decision 116). */
@@ -93,6 +97,8 @@ export interface XPostData {
 export type XPostAlone = Omit<XPostData, "quoted" | "answers" | "missing">;
 /** The capture document for an X thread: readable HTML with the posts as JSON. */
 export declare function renderXCapture(thread: XPostData[], url: string): string;
+/** A post's title: who, where, and how it begins. */
+export declare function postTitle(name: string, place: string, text: string): string;
 /** A picture's or a video's size as attributes of its element. */
 export declare function xSize(of: { width?: number; height?: number }): string;
 /** A video's file as the element the extractor turns into a `video` block. */

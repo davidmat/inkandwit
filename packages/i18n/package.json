@@ -1,0 +1,40 @@
+{
+  "name": "@library/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The apps in other languages: the build step that finds their English, the translations, and what draws them.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./say": "./src/say.ts",
+    "./page": "./src/page.ts",
+    "./sources": "./src/sources.ts",
+    "./logical": "./src/logical.ts",
+    "./start": "./src/start.ts",
+    "./languages": "./src/languages.ts",
+    "./compile": "./src/compile.ts",
+    "./catalogue": "./src/catalogue.ts",
+    "./vite": "./src/vite.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "messages": "node src/cli.ts"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

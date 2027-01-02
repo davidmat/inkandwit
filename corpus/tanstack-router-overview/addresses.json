@@ -1,0 +1,9 @@
+{
+  "pictures": [],
+  "links": {
+    "TRPC": "https://trpc.io/",
+    "Remix": "https://remix.run/",
+    "Chicane": "https://swan-io.github.io/chicane/",
+    "Next.js": "https://nextjs.org/"
+  }
+}

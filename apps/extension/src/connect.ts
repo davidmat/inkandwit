@@ -6,13 +6,20 @@
  * names the account and offers to save the page that waited for the connection (#780), and to
  * disconnect, which ends the session on the API too (#240).
  */
+import { pageIn } from "@library/i18n/page";
 import { EXTENSION_CONNECTED_MESSAGE, EXTENSION_SIGN_IN_MESSAGE } from "@library/schema/urls";
 import { API_URL } from "./config";
 import { NO_ANSWER } from "./failures";
 import type { Connection, ConnectRequest, Reply } from "./messages";
 import { unbroken } from "./name";
+import { inItsLanguage, spoken, translationOf } from "./words";
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// The page's own words, before anything in it is looked up.
+inItsLanguage(document.documentElement);
+for (const part of spoken() === "en" ? [] : [document.head, element("page")])
+  part.innerHTML = pageIn(part.innerHTML, translationOf);
 const title = element("title");
 const status = element("status");
 const button = element<HTMLButtonElement>("connect");

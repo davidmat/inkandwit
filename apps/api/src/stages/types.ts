@@ -5,11 +5,14 @@ import type { Repair } from "@library/extractor/server";
 import type { FollowLink } from "../captures";
 import type { XApi } from "../integrations/x-api";
 import type { Library } from "../library";
-import type { Unrendered } from "../page-fetch";
+import type { Page, Unrendered } from "../page-fetch";
 
 export interface StageDeps {
-  /** Fetches a page from the internet (only when the client sent no content). */
-  fetchPage: (url: string, unrendered?: Unrendered) => Promise<string>;
+  /**
+   * Fetches a page from the internet (only when the client sent no content). Text alone stands
+   * for a page read at the address itself.
+   */
+  fetchPage: (url: string, unrendered?: Unrendered) => Promise<Page | string>;
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
@@ -23,6 +26,8 @@ export interface StageDeps {
   followLink?: FollowLink;
   /** Asks Apple's podcast directory (decision 852); tests answer it with saved replies. */
   fetchDirectory?: (input: string, init?: RequestInit) => Promise<Response>;
+  /** Asks a post's own service for it (decision 1639); tests answer it. */
+  fetchPosts?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 /** The item a stage works on. */

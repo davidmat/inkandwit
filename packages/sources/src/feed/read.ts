@@ -1,5 +1,5 @@
 /** Fetching a feed or a page that may name one, and decoding what came back. */
-import { decodeBytes, FetchError, publicFetch, readUpTo } from "@library/schema/fetch";
+import { decodePage, FetchError, publicFetch, readUpTo } from "@library/schema/fetch";
 import { USER_AGENT } from "@library/schema/robot";
 import type { SourceIo } from "../connector";
 import { SourceError } from "../connector";
@@ -147,12 +147,7 @@ function upToLastEntry(bytes: Uint8Array): Uint8Array {
   return bytes;
 }
 
-/** A feed's text, in the charset its bytes, the server or its XML declaration tell. */
+/** A feed's text, or that of the page that may name one, in the charset it is written in. */
 export function decodeFeed(bytes: ArrayBuffer | Uint8Array, contentType: string | null): string {
-  const read = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  const head = new TextDecoder("latin1").decode(read.subarray(0, 200));
-  return decodeBytes(read, [
-    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1],
-    /<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1],
-  ]);
+  return decodePage(bytes, contentType);
 }

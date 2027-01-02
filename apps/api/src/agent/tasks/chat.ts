@@ -4,10 +4,12 @@
  */
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { LibrarianAnswer } from "@library/schema";
+import { describedText } from "@library/reader/text";
+import type { LibrarianAnswer, SearchResult } from "@library/schema";
 import { modelsFor } from "../../ai";
 import { type Asker, Chat, history, partialText } from "../../chat";
 import { restingNow } from "../../fair-use";
+import { Library } from "../../library";
 import { search, TYPING_PATIENCE } from "../../search";
 import { OUTSIDE_MARK } from "../answer";
 import { expireAnswers } from "../answering";
@@ -16,6 +18,7 @@ import { material, oneLine } from "../prompts";
 import { shownAddresses } from "../run-notes";
 import type { RunReceipt } from "../runtime";
 import { Timing } from "../timing";
+import { placeOf } from "../tools";
 
 /**
  * How often an answer being generated is stored in its Chat message, at most. Whoever follows it
@@ -24,6 +27,11 @@ import { Timing } from "../timing";
 export const PARTIAL_WRITE_MS = 2000;
 /** What the library is searched for before the model is asked: so many hits of the question. */
 const HITS_IN_PROMPT = 5;
+/** The first of those, when they are items or pages, come with more of their text (decision 1819). */
+const READ_IN_PROMPT = 3;
+/** How much of it, in characters, and how many of them stand before the words that matched. */
+const TEXT_IN_PROMPT = 1_800;
+const TEXT_BEFORE = 500;
 /** How long an outside assistant waits for an answer before it is given a handle to it. */
 const ASK_WAIT_MS = 40_000;
 
@@ -160,20 +168,68 @@ async function hitsFor(host: TaskHost, question: string): Promise<string> {
       { skipWithheld: true, patience: TYPING_PATIENCE },
       HITS_IN_PROMPT,
     );
-    const lines = results
-      // The owner's notes on pages are theirs alone and never reach a model (decision 213).
-      .filter((r) => !(r.kind === "note" && !r.itemId))
-      .map((r) => {
-        const named = r.kind === "item" ? "" : `[${r.kind}:${r.id}] `;
-        const item = r.itemId ? `[item:${r.itemId}] ` : "";
-        return `- ${named}${item}${oneLine(r.title ?? "", 200)}: ${oneLine(r.snippet, 400)}`;
-      });
+    // The owner's notes on pages are theirs alone and never reach a model (decision 213).
+    const shown = results.filter((r) => !(r.kind === "note" && !r.itemId));
+    const read = await wordsAround(
+      env.DB,
+      userId,
+      shown.filter((r) => r.kind === "item" || r.kind === "page").slice(0, READ_IN_PROMPT),
+    );
+    const lines = shown.map((r) => {
+      const named = r.kind === "item" ? "" : `[${r.kind}:${r.id}] `;
+      const item = r.itemId ? `[item:${r.itemId}] ` : "";
+      const more = read.get(`${r.kind}:${r.id}`);
+      const about = more?.about ? ` (${oneLine(more.about, 200)})` : "";
+      return `- ${named}${item}${oneLine(r.title ?? "", 200)}${about}: ${more?.text || oneLine(r.snippet, 400)}`;
+    });
     if (!lines.length) return "";
-    return `What a search of the library for these words finds first, each with the passage that matched:\n${material(lines.join("\n"), "the library")}\n\n`;
+    return `What a search of the library for these words finds first, each with the passage that matched; "…" marks where a text goes on:\n${material(lines.join("\n"), "the library")}\n\n`;
   } catch (error) {
     console.warn("the search before an answer failed", error);
     return "";
   }
+}
+
+/**
+ * The text around what matched, and who wrote an item and when: what the model otherwise spends a
+ * turn on reading, some three seconds of the owner's wait (decision 1819).
+ */
+async function wordsAround(
+  db: D1Database,
+  userId: string,
+  results: SearchResult[],
+): Promise<Map<string, { text: string; about: string }>> {
+  const library = new Library(db, userId);
+  const found = await Promise.all(
+    results.map(async (r) => {
+      let whole = "";
+      let about = "";
+      if (r.kind === "page")
+        whole =
+          (await db
+            .prepare("SELECT body FROM pages WHERE user_id = ? AND id = ? AND deleted_at IS NULL")
+            .bind(userId, r.id)
+            .first<string>("body")) ?? "";
+      else {
+        const [item, content] = await Promise.all([
+          library.getItem(r.id),
+          library.getContent(r.id),
+        ]);
+        if (!item || item.doNotProcess) return [];
+        whole = content ? describedText(content.blocks) : "";
+        about = [item.author && `by ${item.author}`, item.site, item.publishedOn]
+          .filter(Boolean)
+          .join(", ");
+      }
+      // A snippet that is the item's summary is nowhere in its text: the start is shown then.
+      const from = Math.max(0, (placeOf(whole, r.snippet) ?? 0) - TEXT_BEFORE);
+      const to = from + TEXT_IN_PROMPT;
+      const words = whole.slice(from, to).replace(/\s+/g, " ").trim();
+      const text = words && `${from > 0 ? "…" : ""}${words}${to < whole.length ? "…" : ""}`;
+      return [[`${r.kind}:${r.id}`, { text, about }]] as const;
+    }),
+  );
+  return new Map(found.flat());
 }
 
 /**

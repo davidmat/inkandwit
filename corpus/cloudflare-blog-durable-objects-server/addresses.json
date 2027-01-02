@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW46E9XMNFCBP83GVJ5D41X2.png&w=1430&h=804&f=webp&fit=cover&position=center"
+  ],
+  "links": {
+    "launched Cloudflare Workers® in 2017": "https://blog.cloudflare.com/introducing-cloudflare-workers/",
+    "without the lengthy cold starts": "https://blog.cloudflare.com/eliminating-cold-starts-with-cloudflare-workers/",
+    "your language of choice": "https://blog.cloudflare.com/cloudflare-workers-announces-broad-language-support/",
+    "databases that operate entirely at the edge": "https://www.cloudflare.com/developer-platform/products/d1/",
+    "Request a beta invite »": "http://www.cloudflare.com/cloudflare-workers-durable-objects-beta"
+  }
+}

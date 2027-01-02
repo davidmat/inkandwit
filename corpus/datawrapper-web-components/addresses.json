@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://datawrapper.de/cdn-cgi/image/quality=85,width=1920,f=auto,fit=cover/https://kirby.datawrapper.de/media/pages/blog/web-component-embedding/d272ea611c-1740123181/script-embed.png"
+  ],
+  "links": {
+    "Web Components": "https://developer.mozilla.org/en-US/docs/Web/Web_Components",
+    "Shadow DOM": "https://developer.mozilla.org/en-US/docs/Web/Web_Components/Using_shadow_DOM",
+    "iframe version": "https://www.vis4.net/dw-embed-test/iframe.html",
+    "render flags": "https://developer.datawrapper.de/docs/render-flags",
+    "explained in our Academy here": "https://academy.datawrapper.de/article/305-how-to-add-tabs-and-drop-downs#1-1"
+  }
+}

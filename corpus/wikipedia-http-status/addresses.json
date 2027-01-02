@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Wikimedia_error_404.png/500px-Wikimedia_error_404.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "7231": "https://www.rfc-editor.org/rfc/rfc7231",
+    "HTTP response status codes": "https://en.wikipedia.org/wiki/HTTP#response-status-code",
+    "cURL": "https://en.wikipedia.org/wiki/CURL",
+    "TLS/1.3": "https://en.wikipedia.org/wiki/Transport_Layer_Security",
+    "Elastic Load Balancing": "https://en.wikipedia.org/wiki/Elastic_Load_Balancing"
+  }
+}

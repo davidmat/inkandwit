@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://camo.githubusercontent.com/b46d56393c0e4c7df2831208a8272621178b9798084cd7cbba5aac5f5ef6436e/68747470733a2f2f7265706f6c6f67792e6f72672f62616467652f74696e792d7265706f732f726970677265702e737667",
+    "https://camo.githubusercontent.com/3a6ad99ebc3deeb40cc91f846d3a25b47637908bead856aac07291582b871782/68747470733a2f2f6275726e7473757368692e6e65742f73747566662f72697067726570312e706e67"
+  ],
+  "links": {
+    "every release": "https://github.com/BurntSushi/ripgrep/releases",
+    "git grep": "https://www.kernel.org/pub/software/scm/git/docs/git-grep.html",
+    "GNU grep": "https://www.gnu.org/software/grep/",
+    "crossbeam": "https://docs.rs/crossbeam",
+    "ripgrep release": "https://github.com/BurntSushi/ripgrep/releases"
+  }
+}

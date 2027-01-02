@@ -184,6 +184,18 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/icons.ts", "$TURBO_ROOT$/scripts/mark.ts"]
     },
+    "@library/i18n#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/src/mail.ts",
+        "$TURBO_ROOT$/apps/api/src/mail-words.gen.ts",
+        "$TURBO_ROOT$/apps/site/*.html",
+        "$TURBO_ROOT$/apps/site/controller.ts",
+        "$TURBO_ROOT$/apps/extension/src/**",
+        "$TURBO_ROOT$/apps/extension/manifest.json"
+      ]
+    },
     "@library/mcp#test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**"]

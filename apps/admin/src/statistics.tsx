@@ -577,6 +577,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     rendering: "–",
     transcripts: sound ? `${duration(sound * 1000)} of sound` : "–",
     podcasts: "–",
+    posts: "–",
   };
   const spent: Record<Integration, number | null> = {
     x: total(stats, "spend.x") + total(stats, UPKEEP.spend),
@@ -584,15 +585,27 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     // Billed to the Cloudflare account by browser time: nothing is booked for it here.
     rendering: null,
     transcripts: total(stats, "spend.transcribe") + total(stats, "spend.watch"),
-    // Apple's directory is free to ask.
+    // Apple's directory, Bluesky and the Mastodon servers are free to ask.
     podcasts: null,
+    posts: null,
   };
   // A member's use of a day cannot be added over days: the same member is in each.
   const active = ended(stats, of(stats, "members.active"));
   const mean = active.length ? sum(active) / active.length : null;
   const activeBefore = before((name) => name === "members.active");
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
-  const versions = family(stats, APP_FIGURES.prefix).sort().reverse();
+  // Not `family`: a version's own name has dots. Newest first, 1.10 before 1.9, and what is no
+  // version of its own after them.
+  const unversioned = [APP_FIGURES.other, APP_FIGURES.unnamed].map(
+    (n) => `${APP_FIGURES.prefix}${n}`,
+  );
+  const versions = Object.keys(stats.figures)
+    .filter((name) => name.startsWith(APP_FIGURES.prefix))
+    .sort(
+      (a, b) =>
+        unversioned.indexOf(a) - unversioned.indexOf(b) ||
+        b.localeCompare(a, "en", { numeric: true }),
+    );
   const limits = limitsOf(stats);
   const items = latest(stats, "items");
   const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");

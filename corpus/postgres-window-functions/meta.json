@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:49:21Z",
   "captureMethod": "client",
   "category": "documentation",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "3.5. Window Functions",
+    "author": null,
+    "published": "2026-11-19",
+    "language": "en"
+  }
 }

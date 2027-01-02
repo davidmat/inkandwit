@@ -1,4 +1,5 @@
 /** The dialogs of Feeds' sources: one source's settings, ending a subscription, and an import. */
+import { heard } from "@library/i18n";
 import type { ImportedSource, Source, SourceContent } from "@library/schema";
 import { type FormEvent, useState } from "react";
 import { Dialog, Said } from "./Layout";
@@ -213,7 +214,7 @@ export function ImportReport({
                   <span className="grow">{s.title ?? s.address}</span>
                   <small className={s.outcome === "refused" ? "refused" : undefined}>
                     {OUTCOME[s.outcome]}
-                    {s.reason ? `: ${s.reason}` : ""}
+                    {s.reason ? `: ${heard(s.reason)}` : ""}
                   </small>
                 </li>
               ))}

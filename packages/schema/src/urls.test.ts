@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  blueskyPost,
   captureOrigin,
   itemTypeForUrl,
   mayBeShared,
   pageKey,
+  pageSites,
   platformVideo,
   platformVideoPage,
   platformVideoStart,
+  savedAddress,
+  serverPost,
   sharedAddress,
+  surelyServerPost,
   withoutFragment,
   xPost,
   youtubePlaylistPage,
@@ -51,6 +56,63 @@ describe("URL rules (#250)", () => {
     expect(pageKey("http://notes.example:80/a")).toBe("notes.example/a");
     expect(pageKey("https://notes.example:8443/a")).toBe("notes.example:8443/a");
     expect(pageKey("https://www.youtube.com/watch?v=dQw4w9WgXcQ#/a")).toBe("youtube:dQw4w9WgXcQ");
+  });
+
+  it("gives a page one key without what its link was counted by, and on its site for phones", () => {
+    for (const same of [
+      "https://example.com/a?srsltid=AfmBOo",
+      "https://example.com/a?gad_source=1&gbraid=x&_gl=1*abc",
+      "https://m.example.com/a/?mkt_tok=1",
+      "https://mobile.example.com/a?_hsenc=p2&_hsmi=3",
+    ])
+      expect(pageKey(same), same).toBe("example.com/a");
+    expect(pageKey("https://en.m.wikipedia.org/wiki/Foo")).toBe("en.wikipedia.org/wiki/Foo");
+    // A site whose own name is a letter.
+    expect(pageKey("https://m.com/a")).toBe("m.com/a");
+    expect(pageKey("https://m.co.uk/a")).toBe("m.co.uk/a");
+    expect(pageKey("https://m.example.co.uk/a")).toBe("example.co.uk/a");
+    // What is shared is what one address gave: a site for phones may give another page.
+    expect(sharedAddress("https://m.example.com/a")).toBe("m.example.com/a");
+    for (const other of ["https://m.example.com/a", "https://en.m.wikipedia.org/wiki/Foo"])
+      expect(pageSites(other)).toContain(new URL(other).hostname);
+    expect(pageSites("https://en.wikipedia.org/wiki/Foo")).toContain("en.m.wikipedia.org");
+  });
+
+  it("keeps an address without what its link was counted by, and as it was written otherwise", () => {
+    for (const [given, kept] of [
+      ["https://example.com/a?utm_source=x", "https://example.com/a"],
+      [
+        "https://example.com/a?b=%20c&mc_eid=9&d=e+f&b=2#part",
+        "https://example.com/a?b=%20c&d=e+f&b=2#part",
+      ],
+      ["https://Example.com", "https://Example.com"],
+      ["https://open.spotify.com/episode/a?si=9", "https://open.spotify.com/episode/a"],
+      ["https://example.com/p?si=2&q=1", "https://example.com/p?si=2&q=1"],
+      ["https://example.com/a?", "https://example.com/a?"],
+      ["upload:a?utm_source=x.pdf", "upload:a?utm_source=x.pdf"],
+      ["not an address", "not an address"],
+    ] as const)
+      expect(savedAddress(given), given).toBe(kept);
+  });
+
+  it("knows a post on X by each of its addresses (#1085)", () => {
+    const id = "1900000000000000001";
+    for (const [address, kept] of [
+      [`https://x.com/i/web/status/${id}`, `https://x.com/i/status/${id}`],
+      [`https://x.com/adalovelace/article/${id}`, `https://x.com/adalovelace/status/${id}`],
+      [`https://fxtwitter.com/adalovelace/status/${id}`, `https://x.com/adalovelace/status/${id}`],
+      [`https://nitter.net/adalovelace/status/${id}#m`, `https://x.com/adalovelace/status/${id}#m`],
+      [`https://xcancel.com/adalovelace/status/${id}`, `https://x.com/adalovelace/status/${id}`],
+    ] as const) {
+      expect(itemTypeForUrl(address), address).toBe("tweet");
+      expect(pageKey(address), address).toBe(`x:${id}`);
+      expect(savedAddress(address), address).toBe(kept);
+    }
+    // The number of an Article by itself is no post's.
+    expect(xPost(new URL(`https://x.com/i/article/${id}`))).toBeNull();
+    expect(xPost(new URL("https://nitter.net/adalovelace"))).toBeNull();
+    for (const site of ["x.com", "twitter.com"])
+      expect(pageSites(`https://x.com/i/web/status/${id}`)).toContain(site);
   });
 
   it("lets WebMCP save web pages only", () => {
@@ -241,5 +303,39 @@ describe("where content came from (decision 999)", () => {
     expect(mayBeShared("fetched")).toBe(true);
     expect(mayBeShared("public-id")).toBe(true);
     expect(mayBeShared("private")).toBe(false);
+  });
+});
+
+describe("posts of other services (issue #1123)", () => {
+  const at = (path: string, host = "bsky.app") => new URL(`https://${host}${path}`);
+
+  it("knows a Bluesky post by its author and key", () => {
+    expect(blueskyPost(at("/profile/ada.example/post/3l6oveex3ii2l"))).toEqual({
+      author: "ada.example",
+      key: "3l6oveex3ii2l",
+    });
+    expect(blueskyPost(at("/profile/did:plc:z72i7/post/3l6/"))?.author).toBe("did:plc:z72i7");
+    for (const path of [
+      "/profile/ada.example",
+      "/profile/a/post/b/liked-by",
+      "/profile/a%2Fb/post/c",
+    ])
+      expect(blueskyPost(at(path)), path).toBeNull();
+    expect(blueskyPost(at("/profile/a/post/b", "bsky.app.example"))).toBeNull();
+  });
+
+  it("knows the address the open servers share, whatever the host", () => {
+    expect(serverPost(at("/@ada/123", "social.example"))).toBe("123");
+    expect(serverPost(at("/@ada@other.example/123/", "social.example"))).toBe("123");
+    for (const path of [
+      "/@ada",
+      "/@ada/a-story-123",
+      "/@ada/123/embed",
+      "/@ada/post/1",
+      "/ada/123",
+    ])
+      expect(serverPost(at(path, "social.example")), path).toBeNull();
+    expect(surelyServerPost(at("/@ada/113320000000000001", "social.example"))).toBe(true);
+    expect(surelyServerPost(at("/@ada/2024", "social.example"))).toBe(false);
   });
 });

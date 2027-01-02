@@ -26,7 +26,7 @@ A recipe is data: a CSS selector for each part of an entry (`FeedRecipe` in `pac
 
 `runRecipe` in `packages/sources/src/recipe/` runs it on a page. A page must give at least two entries, and the first fifty are taken.
 
-- **Selectors** are plain CSS, run by the app's own engine (`select.ts`, decision 1626); one it does not know is refused. A part may be the entry's own element, and one that begins with `+` or `~` looks in the elements after the entry, for lists made of pairs: with `dt` as the entry, `+ dd a` is the link in its description.
+- **Selectors** are plain CSS, run by the app's own engine in time that grows with the page (`select.ts`, decision 1626); one it does not know is refused. A part may be the entry's own element, and one that begins with `+` or `~` looks in the elements after the entry, for lists made of pairs: with `dt` as the entry, `+ dd a` is the link in its description.
 - **A title** is an element's words, or else the `alt`, `aria-label` or `title` of what is in it, for cards that are a picture.
 - **A date** comes from `<time datetime>`, from the words shown, or from an attribute of the element. Month names are read in nine languages, and dates as Chinese, Japanese and Korean write them. One that can be read two ways (`03/04/2026`) or that moves ("2 days ago") is no date. An entry without one gets the moment it was first seen. It never changes afterwards.
 - **An entry is known by its address**, without the fragment and what only says where a link was clicked (`utm_source`, `ref`), and keeps the address it was first seen under (decision 1627).
@@ -42,7 +42,7 @@ The `recipe` workload writes one from the page's outline: its elements with thei
 
 ### The schedule
 
-A Cron Trigger every 15 minutes reads the feeds that are due: sixty a run at most, and after them twenty of those that failed the last time.
+A Cron Trigger every 15 minutes reads the feeds that are due: sixty a run at most, and after them twenty of those that failed the last time, so broken feeds never keep others waiting.
 
 | When | The page is read next |
 |---|---|

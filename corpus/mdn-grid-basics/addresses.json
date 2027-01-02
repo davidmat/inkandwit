@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1-grid-inspector.png",
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1_grid_track.png",
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1_diagram_numbered_grid_lines.png",
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1_grid_cell.png",
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1_grid_area.png",
+    "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts/1_nested_grids_in_flow.png"
+  ],
+  "links": {
+    "CSS grid layout": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout",
+    "grid-template-columns": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/grid-template-columns",
+    "grid-auto-rows": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/grid-auto-rows",
+    "grid-column-start": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/grid-column-start",
+    "grid-row": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/grid-row"
+  }
+}

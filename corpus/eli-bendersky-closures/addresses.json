@@ -1,0 +1,9 @@
+{
+  "pictures": [],
+  "links": {
+    "1.22 release": "https://go.dev/blog/loopvar-preview",
+    "CommonMistakes": "https://github.com/golang/go/wiki/CommonMistakes",
+    "Go spec": "https://golang.org/ref/spec#For_statements",
+    "part 1": "https://eli.thegreenplace.net/2019/go-compiler-internals-adding-a-new-statement-to-go-part-1/"
+  }
+}

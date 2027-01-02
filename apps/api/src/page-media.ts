@@ -23,26 +23,28 @@ interface Kept {
 }
 
 /**
- * What the page of an item plays; null for an item that is no page. `html` saves reading it: the
+ * What the page of an item plays; null for an item that is no page. `page` saves reading it: the
  * extract stage has it for every page, and only what a video or a recording plays is kept then.
+ * Its files are read against the address the page was read at (decision 1871).
  */
 export async function pageMedia(
   bucket: R2Bucket,
   userId: string,
   item: Pick<Item, "id" | "url" | "type">,
   snapshot: SnapshotRecord,
-  html?: string,
+  page?: { html: string; address: string },
 ): Promise<PageMedia | null> {
   if (!snapshot.contentType.startsWith("text/html")) return null;
   const key = playsKey(userId, item.id);
-  const given = html !== undefined;
-  if (html === undefined) {
+  const given = page !== undefined;
+  if (!page) {
     const kept = await (await bucket.get(key))?.json<Kept>();
     if (kept && kept.snapshot === snapshot.id && kept.by === FOUND_BY) return kept.media;
-    html = await (await bucket.get(snapshot.key))?.text();
-    if (html === undefined) return null;
+    const object = await bucket.get(snapshot.key);
+    if (!object) return null;
+    page = { html: await object.text(), address: object.customMetadata?.address ?? item.url };
   }
-  const media = findMedia(html, item.url);
+  const media = findMedia(page.html, page.address);
   if (given && !media.kind && item.type !== "video" && item.type !== "audio") return media;
   await bucket.put(
     key,

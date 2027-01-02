@@ -64,6 +64,7 @@ One-off changes, written as numbered steps with the owner's steps marked. A fini
 |---|---|
 | [Product spec](product-spec.md) | What the product does, its vocabulary, and what is in and out of scope. Start here for any question about behaviour or naming |
 | [Brand guide](brand.md) | The Ink & Wit identity: name, voice, vocabulary, wordmark, colour, type, Riso print rules and imagery |
+| [Translations](translations.md) | The 25 languages besides English: how they work, and the rules and terms for a translator |
 | [Design system](design-system.md) | The Riso design system that code follows |
 | [Design review](design-review.md) | Milestone 15's review of every screen and flow and the redesign, and milestone 18's review of what milestone 17 added |
 

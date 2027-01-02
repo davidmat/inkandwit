@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:31Z",
   "captureMethod": "client",
   "category": "discussion",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "My YC app: Dropbox - Throw away your USB drive",
+    "author": "dhouston",
+    "published": "2007-04-04",
+    "language": "en"
+  }
 }

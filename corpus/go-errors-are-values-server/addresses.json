@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Scanner": "https://go.dev/pkg/bufio/#Scanner",
+    "Scan": "https://go.dev/pkg/bufio/#Scanner.Scan",
+    "archive/zip": "https://go.dev/pkg/archive/zip/",
+    "net/http": "https://go.dev/pkg/net/http/",
+    "io.Writer": "https://go.dev/pkg/io/#Writer"
+  }
+}

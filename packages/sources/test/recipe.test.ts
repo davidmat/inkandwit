@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { feedConnector } from "../src/feed/connector";
 import { parseFeed } from "../src/feed/parse";
 import {
+  decodePage,
   MAX_PAGE_ENTRIES,
   pageDate,
   pageOutline,
@@ -33,6 +35,37 @@ const RECIPE: Recipe = {
   date: "time, .when",
   summary: "p",
 };
+
+describe("a page that says its charset only in itself (#1080)", () => {
+  // Written as windows-1252, where a dash is 0x96.
+  const bytes = (text: string) =>
+    Uint8Array.from(text.replace("–", "\u0096"), (c) => c.charCodeAt(0));
+
+  it("gives the town's news its accents, in its name, its entries and the model's outline", () => {
+    const town = `<!doctype html><html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><title>Actualités – Mairie</title></head><body><ul>
+<li class="n"><a href="/a">Réunion du conseil à 18 h</a> <span class="d">3 January 2026</span></li>
+<li class="n"><a href="/b">Fête de l'été: programme</a> <span class="d">2 January 2026</span></li></ul></body></html>`;
+    const page = decodePage(bytes(town), "text/html");
+    expect(pageTitle(page)).toBe("Actualités – Mairie");
+    const recipe = { entry: "li.n", link: "a", title: null, date: ".d", summary: null };
+    expect(runRecipe(page, "https://mairie.example/", recipe).map((e) => e.title)).toEqual([
+      "Réunion du conseil à 18 h",
+      "Fête de l'été: programme",
+    ]);
+    expect(pageOutline(page)).toContain("Réunion du conseil à 18 h");
+  });
+
+  it("names the page in Add's check as it names itself", async () => {
+    const cafe = `<!doctype html><html><head><meta charset="iso-8859-1"><title>Café Müller</title><link rel="alternate" type="application/rss+xml" href="/feed"></head></html>`;
+    const io = {
+      now: 0,
+      fetch: async () => new Response(bytes(cafe), { headers: { "Content-Type": "text/html" } }),
+    };
+    expect(JSON.stringify(await feedConnector.recognise?.("https://cafe.example/", io))).toContain(
+      "Café Müller",
+    );
+  });
+});
 
 describe("running a recipe", () => {
   it("reads title, absolute link, date and summary, each address once", () => {
@@ -124,6 +157,25 @@ describe("running a recipe", () => {
     expect(() => runRecipe(PAGE, ADDRESS, { ...RECIPE, link: "h2 >>> [" })).toThrow(
       "the recipe's selector for the link cannot be read",
     );
+  });
+
+  it("takes time by the page's length, whatever the selector and however deep the page", {
+    timeout: 60_000,
+  }, () => {
+    const deep = (n: number, inside: string) =>
+      `<html><body>${"<div>".repeat(n)}${inside}${"</div>".repeat(n)}</body></html>`;
+    const list = '<li class="p"><a href="/1">One</a></li><li class="p"><a href="/2">Two</a></li>';
+    const chain = `section ${"div ".repeat(11)}li.p`;
+    const began = performance.now();
+    expect(
+      runRecipe(deep(30, list), ADDRESS, { ...RECIPE, entry: chain, link: "a", date: null }),
+    ).toEqual([]);
+    runRecipe(deep(8_000, "<h3><a href='/1'>One</a></h3>"), ADDRESS, {
+      ...RECIPE,
+      entry: "div:has(h3 a)",
+    });
+    // A few milliseconds, where trying every way to fit the chain would take half an hour.
+    expect(performance.now() - began).toBeLessThan(20_000);
   });
 
   it("refuses a selector it cannot answer, before a feed is made with it", () => {

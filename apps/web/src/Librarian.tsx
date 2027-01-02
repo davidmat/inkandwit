@@ -4,6 +4,7 @@
  * same record on the board and in the answer, so acting on it in one place shows in the other.
  */
 
+import { heard } from "@library/i18n";
 import {
   type Activity,
   type ActivityAbout,
@@ -318,21 +319,21 @@ export function CardView({
           {hostOf(acquisition.url)}
         </p>
       ) : null}
-      <p className="prose">{shown.body}</p>
+      <p className="prose">{heard(shown.body)}</p>
       {shown.lines.length ? (
         <ul className="card-lines" aria-label="Changes">
           {shown.lines.map((line) => {
             const undo = lineActions.get(line.activityId);
             return (
               <li key={line.activityId} className={line.undone ? "undone" : undefined}>
-                <span>{line.summary}</span>
+                <span>{heard(line.summary)}</span>
                 {line.undone ? (
                   <small>Undone</small>
                 ) : undo && onBoard ? (
                   <button
                     type="button"
                     className="small"
-                    aria-label={`Undo: ${line.summary}`}
+                    aria-label={`Undo: ${heard(line.summary)}`}
                     aria-busy={busy === undo.key || undefined}
                     disabled={busy !== null}
                     onClick={() => void act(undo.key)}
@@ -380,7 +381,7 @@ export function CardView({
                 disabled={busy !== null}
                 onClick={() => void act(a.key)}
               >
-                {a.label}
+                {heard(a.label)}
               </button>
             ))}
           {compact && informs ? null : (
@@ -1203,7 +1204,7 @@ function ActivityRow({
           {/* Under its day's heading a change says its time of day (decision 824). */}
           <Time at={activity.createdAt} say="time" />
           {" · "}
-          {actorOf(activity)}: {activity.reason}
+          {actorOf(activity)}: {heard(activity.reason)}
         </small>
       </div>
       {activity.undoneAt ? (
@@ -1216,7 +1217,7 @@ function ActivityRow({
           className="small"
           disabled={busy}
           aria-busy={busy || undefined}
-          aria-label={`Undo: ${activity.summary}${folded ? `, ${timeOfDay(activity.createdAt)}` : ""}`}
+          aria-label={`Undo: ${heard(activity.summary)}${folded ? `, ${timeOfDay(activity.createdAt)}` : ""}`}
           onClick={async () => {
             setBusy(true);
             await onUndo(activity.id);
@@ -1245,7 +1246,11 @@ function ActivitySummary({ activity, summary }: { activity: Activity; summary: s
   const place = activity.there ? OPENED_AT[activity.targetType] : undefined;
   return (
     <div className="activity-summary">
-      {place ? <a href={`${place}${encodeURIComponent(activity.targetId)}`}>{summary}</a> : summary}
+      {place ? (
+        <a href={`${place}${encodeURIComponent(activity.targetId)}`}>{heard(summary)}</a>
+      ) : (
+        heard(summary)
+      )}
     </div>
   );
 }
@@ -1279,7 +1284,7 @@ function ActivityFold({
         </small>
         <details>
           <summary>Show each of the {changes.length}</summary>
-          <ul className="activity-rows" aria-label={`Each: ${group.summary}`}>
+          <ul className="activity-rows" aria-label={`Each: ${heard(group.summary)}`}>
             {changes.map((change) => (
               <ActivityRow key={change.id} activity={change} onUndo={onUndo} final={final} folded />
             ))}

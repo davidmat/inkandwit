@@ -424,7 +424,7 @@ For schedules that set `timezone` to a time zone that observes daylight saving t
 
 Cron syntax has five fields separated by a space, and each field represents a unit of time.
 
-```
+```text
 ┌───────────── minute (0 - 59)
 │ ┌───────────── hour (0 - 23)
 │ │ ┌───────────── day of the month (1 - 31)
@@ -1291,7 +1291,7 @@ For more information, see Evaluate expressions in workflows and actions.
 
 This example uses `if` to control when the `production-deploy` job can run. It will only run if the repository is named `octo-repo-prod` and is within the `octo-org` organization. Otherwise, the job will be marked as *skipped*.
 
-```
+```yaml
 name: example-workflow
 on: [push]
 jobs:
@@ -2779,7 +2779,7 @@ The default shell for `run` steps inside a container is `sh` instead of `bash`. 
 
 ### Example: Running a job within a container
 
-```
+```yaml
 name: CI
 on:
   push:

@@ -523,7 +523,7 @@ describe("Up next", () => {
       env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`)
         .bind(userId)
         .first<{ n: number }>();
-    expect(await count("bulletin_entries")).toEqual({ n: 0 });
+    expect(await count("cards")).toEqual({ n: 0 });
     expect(await count("activities")).toEqual({ n: 0 });
   });
 });

@@ -1,0 +1,15 @@
+{
+  "pictures": [
+    "https://brandur.org/assets/images/idempotency-keys/rocketrides-ios-ride@2x.png",
+    "https://brandur.org/assets/images/idempotency-keys/api-request.svg",
+    "https://brandur.org/assets/images/idempotency-keys/api-request.svg",
+    "https://brandur.org/assets/images/idempotency-keys/atomic-phases.svg"
+  ],
+  "links": {
+    "in more detail a few weeks ago": "https://brandur.org/http-transactions",
+    "Rocket Rides repository": "https://github.com/stripe/stripe-connect-rocketrides",
+    "directed acyclic graph (DAG)": "https://en.wikipedia.org/wiki/Directed_acyclic_graph",
+    "this article": "https://brandur.org/job-drain",
+    "a reaper implementation": "https://github.com/brandur/rocket-rides-atomic/blob/master/reaper.rb"
+  }
+}

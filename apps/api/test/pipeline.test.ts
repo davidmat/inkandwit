@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { visibleText } from "@library/extractor/server";
 import { MAX_UPLOAD_BYTES } from "@library/schema";
 import { describe, expect, it, vi } from "vitest";
 import { gatewayRunner, modelsFor, workloadConfig } from "../src/ai";
@@ -16,7 +17,6 @@ import {
   recoverStalledJobs,
   repairText,
   STALLED_AFTER_MS,
-  visibleTextLength,
 } from "../src/pipeline";
 import recorded from "./fixtures/repair-response.json";
 import { ARTICLE, call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
@@ -29,7 +29,7 @@ const shell = `<html><body><div id="root"></div><script>${"x".repeat(5000)}</scr
 describe("server fetch", () => {
   it("uses the plain response when it has content", async () => {
     const browser = { quickAction: vi.fn() };
-    const html = await fetchPage(
+    const { html } = await fetchPage(
       { BROWSER: browser as never, DB: env.DB },
       "https://example.com/",
       async () => new Response(longPage),
@@ -42,12 +42,12 @@ describe("server fetch", () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
-    const html = await fetchPage(
+    const { html } = await fetchPage(
       { BROWSER: browser as never, DB: env.DB },
       "https://app.example.com/",
       async () => new Response(shell),
     );
-    expect(visibleTextLength(shell)).toBe(0);
+    expect(visibleText(shell)).toBe("");
     expect(html).toBe(longPage);
     expect(browser.quickAction).toHaveBeenCalledWith(
       "content",
@@ -59,7 +59,7 @@ describe("server fetch", () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
-    const html = await fetchPage(
+    const { html } = await fetchPage(
       { BROWSER: browser as never, DB: env.DB },
       "https://example.com/",
       async () => new Response("no", { status: 403 }),
@@ -195,7 +195,7 @@ describe("server fetch behind a bot wall", () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
-    const html = await fetchPage(
+    const { html } = await fetchPage(
       { BROWSER: browser as never, DB: env.DB },
       "https://www.example-news.com/a.html",
       async () => new Response(wall, { status: 403 }),
@@ -238,16 +238,15 @@ describe("server fetch behind a bot wall", () => {
 
   it("tries again when the site asks to be asked less", async () => {
     await expect(refusedFetch(429, refusal)).rejects.not.toBeInstanceOf(StageSkipped);
-    await expect(refusedFetch(429, refusal)).rejects.toThrow(/could not fetch/);
+    await expect(refusedFetch(429, refusal)).rejects.toThrow(/having trouble, or is too busy/);
   });
 
   it("keeps a whole page whatever status the site gives it", async () => {
-    expect(
-      await refusedFetch(
-        403,
-        longPage.replace("</article>", `${"<p>More of it. </p>".repeat(60)}</article>`),
-      ),
-    ).toContain("More of it");
+    const { html } = await refusedFetch(
+      403,
+      longPage.replace("</article>", `${"<p>More of it. </p>".repeat(60)}</article>`),
+    );
+    expect(html).toContain("More of it");
   });
 
   it("fails at once when rendering answers that it could not load the page", async () => {
@@ -272,7 +271,7 @@ describe("server fetch behind a bot wall", () => {
     );
     // An ordinary error: the queue tries again, since rendering was never tried successfully.
     await expect(fetching).rejects.not.toBeInstanceOf(StageSkipped);
-    await expect(fetching).rejects.toThrow(/bot check \(DataDome\).*rate limited/);
+    await expect(fetching).rejects.toThrow(/bot check \(DataDome\)[^(]*$/);
   });
 });
 
@@ -288,7 +287,7 @@ describe("server fetch when Browser Rendering is unavailable", () => {
         async () => new Response(short),
         unrendered,
       ),
-    ).toBe(short);
+    ).toEqual({ html: short, address: "https://example.com/" });
     // Whoever asked is told that the page may hold more (decision 1510).
     expect(unrendered).toHaveBeenCalledExactlyOnceWith("failed");
   });
@@ -301,7 +300,7 @@ describe("server fetch when Browser Rendering is unavailable", () => {
         "https://example.com/",
         async () => new Response("", { status: 404 }),
       ),
-    ).rejects.toThrow(/could not fetch/);
+    ).rejects.toThrow(/needs a browser to be read/);
   });
 });
 

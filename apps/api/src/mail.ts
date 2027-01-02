@@ -12,6 +12,9 @@
  *   (`haveAccountMail`);
  * - a notice that a data request was answered (`dataAnswerMail`).
  *
+ * Each is written in English here and sent in the language of whoever asked for it (decision 1921,
+ * `mail-language.ts`): a line is looked up whole, so keep a sentence whole and in one string.
+ *
  * Nothing else is ever sent, and no message carries anything from a library.
  *
  * Sent through Cloudflare Email Service with the `EMAIL` binding, from `MAIL_FROM`. The service is
@@ -19,12 +22,14 @@
  * whether the message was taken and decides what that means (an admin's invite is then shown as a
  * link to pass on). An address is never written to the log.
  */
+import { type LanguageCode, sitePath } from "@library/i18n/languages";
 import {
   RECOVERY_HOLD_DAYS,
   RECOVERY_MINUTES,
   REMOVAL_GRACE_DAYS,
   SIGN_UP_MINUTES,
 } from "@library/schema";
+import { inLanguage, mailDirection, mailLanguage } from "./mail-language";
 
 export interface Mail {
   to: string;
@@ -67,19 +72,23 @@ const SMALL = "font-size:13px;line-height:1.5;color:#767676";
  * rest, and no ground or text colour is set, so a dark one stays readable. No picture, nothing
  * loaded and no tracking: a message tells nobody it was opened.
  */
-export function htmlOf(mail: Pick<Mail, "subject" | "lines" | "action">): string {
-  const body = [...mail.lines, NO_REPLY]
+export function htmlOf(
+  mail: Pick<Mail, "subject" | "lines" | "action">,
+  language: LanguageCode = "en",
+  noReply = NO_REPLY,
+): string {
+  const body = [...mail.lines, noReply]
     .map((line) => {
-      if (line === NO_REPLY) return `<p style="margin:32px 0 0;${SMALL}">${escaped(line)}</p>`;
+      if (line === noReply) return `<p style="margin:32px 0 0;${SMALL}">${escaped(line)}</p>`;
       if (!isLink(line)) return `<p style="margin:0 0 16px">${escaped(line)}</p>`;
       return [
-        `<p style="margin:24px 0 8px"><a href="${escaped(line)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2f5ae0;color:#ffffff;font-weight:600;text-decoration:none">${escaped(mail.action ?? "Open the link")}</a></p>`,
+        `<p style="margin:24px 0 8px"><a href="${escaped(line)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2f5ae0;color:#ffffff;font-weight:600;text-decoration:none">${escaped(mail.action ?? OPEN)}</a></p>`,
         `<p style="margin:0 0 24px;${SMALL};word-break:break-all">${escaped(line)}</p>`,
       ].join("\n");
     })
     .join("\n");
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}" dir="${mailDirection(language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -95,6 +104,8 @@ ${body}
 </html>`;
 }
 
+const OPEN = "Open the link";
+
 /** The name mail comes from: staging says that it is staging. */
 export const senderName = (environment: string) =>
   environment === "production" ? "Ink & Wit" : `Ink & Wit ${environment}`;
@@ -108,15 +119,29 @@ export const NO_REPLY =
 
 /** Sends one message. Never throws: a message that was not taken is answered with the reason. */
 export async function sendMail(
-  env: Pick<Env, "EMAIL" | "MAIL_FROM" | "ENVIRONMENT">,
+  env: Pick<Env, "EMAIL" | "MAIL_FROM" | "ENVIRONMENT" | "SITE_ORIGIN">,
   mail: Mail,
 ): Promise<Sent> {
+  const language = mailLanguage();
+  const help = supportPage(env.SITE_ORIGIN);
+  const [subject = mail.subject, action = OPEN, noReply = NO_REPLY, ...lines] = inLanguage(
+    language,
+    [
+      mail.subject,
+      mail.action ?? OPEN,
+      NO_REPLY,
+      // The site has its support page in every language too.
+      ...mail.lines.map((line) =>
+        line === help ? supportPage(`${env.SITE_ORIGIN}${sitePath(language)}`) : line,
+      ),
+    ],
+  );
   const message: Message = {
     to: mail.to,
     from: { email: env.MAIL_FROM, name: senderName(env.ENVIRONMENT) },
-    subject: mail.subject,
-    text: `${[...mail.lines, NO_REPLY].join("\n\n")}\n`,
-    html: htmlOf(mail),
+    subject,
+    text: `${[...lines, noReply].join("\n\n")}\n`,
+    html: htmlOf({ subject, action, lines }, language, noReply),
   };
   try {
     await (mailService ? mailService(message) : env.EMAIL.send(message));

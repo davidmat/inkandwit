@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://upload.wikimedia.org/wikipedia/commons/f/fd/UTF-8_takes_over.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Unicode_Web_growth.svg/500px-Unicode_Web_growth.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "Unicode": "https://en.wikipedia.org/wiki/Unicode",
+    "Bell Labs": "https://en.wikipedia.org/wiki/Bell_Labs",
+    "Shift-JIS": "https://en.wikipedia.org/wiki/Shift-JIS",
+    "Microsoft Word": "https://en.wikipedia.org/wiki/Microsoft_Word",
+    "Dalvik": "https://en.wikipedia.org/wiki/Dalvik_(software)"
+  }
+}

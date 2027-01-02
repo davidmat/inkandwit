@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://gwern.net/doc/psychology/spaced-repetition/2013-memotrainerrr.png",
+    "https://gwern.net/doc/psychology/spaced-repetition/forgetting-curve-stahl.jpg",
+    "https://gwern.net/doc/psychology/spaced-repetition/forgetting-curve-wired-wozniak.jpg",
+    "https://gwern.net/doc/psychology/spaced-repetition/2013-gwern-meme-scumbagbrain.png",
+    "https://gwern.net/doc/psychology/spaced-repetition/gwern-scheduled-cards.png"
+  ],
+  "links": {
+    "my “anti-spaced repetition”⁠": "https://gwern.net/anti-spaced-repetition",
+    "“Is Temporal Spacing of Tests Helpful Even When It Inflates Error Rates?”⁠": "https://gwern.net/doc/psychology/spaced-repetition/2003-pashler.pdf",
+    "Anki⁠": "https://en.wikipedia.org/wiki/Anki_(software)",
+    "“Augmenting Long-term Memory”": "https://augmentingcognition.com/ltm.html",
+    "Science Daily⁠": "https://www.sciencedaily.com/releases/2011/01/110121111216.htm"
+  }
+}

@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:49:35Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Postgres Job Queues & Failure By MVCC",
+    "author": "Brandur Leach",
+    "published": "2015-05-18",
+    "language": "en"
+  }
 }

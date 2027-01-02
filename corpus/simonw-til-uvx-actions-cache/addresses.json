@@ -1,0 +1,9 @@
+{
+  "pictures": [],
+  "links": {
+    "help of GPT-5.6 Sol": "https://chatgpt.com/share/6a5586a8-68d0-83e8-a78a-f01ec2472c58",
+    "UV_EXCLUDE_NEWER": "https://docs.astral.sh/uv/reference/environment/#uv_exclude_newer",
+    "astral-sh/setup-uv": "https://github.com/astral-sh/setup-uv",
+    "what uv advises": "https://docs.astral.sh/uv/concepts/cache/#caching-in-continuous-integration"
+  }
+}

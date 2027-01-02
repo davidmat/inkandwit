@@ -46,6 +46,7 @@ const NAMES: Record<Integration, string> = {
   rendering: "page rendering",
   transcripts: "transcribing",
   podcasts: "the podcast directory",
+  posts: "reading posts from Bluesky and the open servers like it",
 };
 
 /** A service was asked for while the admin has it switched off. */

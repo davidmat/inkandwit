@@ -1,4 +1,5 @@
-# Pages to add to the corpus: <slug> <category> <url>. The "Capture corpus pages" workflow
+# Pages to add to the corpus: <slug> <category> <url>, and `server` behind it for the site's own
+# HTML as the app's server gets it, without a browser. The "Capture corpus pages" workflow
 # captures every listed page that has no source.html yet; expected.md is then written by hand.
 # engineering blogs and long-form articles with code
 fly-sqlite-litestream engineering-blog https://fly.io/blog/all-in-on-sqlite-litestream/
@@ -150,3 +151,18 @@ github-no-readme github https://github.com/octocat/octocat.github.io
 mathoverflow-memorable-titles discussion https://mathoverflow.net/questions/44326/most-memorable-titles
 mastodon-post-gargron discussion https://mastodon.social/@Gargron/1
 bluesky-post discussion https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l
+# pages above once more, as the app's server gets them: no script has run (#1092, decision 1879)
+brandur-idempotency-keys-server engineering-blog https://brandur.org/idempotency-keys server
+colah-lstm-server math https://colah.github.io/posts/2015-08-Understanding-LSTMs/ server
+cloudflare-blog-durable-objects-server engineering-blog https://blog.cloudflare.com/introducing-workers-durable-objects/ server
+mdn-promise-server documentation https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise server
+react-use-effect-server documentation https://react.dev/reference/react/useEffect server
+hono-routing-server documentation https://hono.dev/docs/api/routing server
+betterexplained-euler-server math https://betterexplained.com/articles/intuitive-understanding-of-eulers-formula/ server
+jalammar-transformer-server math https://jalammar.github.io/illustrated-transformer/ server
+martinfowler-circuit-breaker-server engineering-blog https://martinfowler.com/bliki/CircuitBreaker.html server
+rust-book-ownership-server documentation https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html server
+go-errors-are-values-server engineering-blog https://go.dev/blog/errors-are-values server
+lwn-io-uring-server engineering-blog https://lwn.net/Articles/776703/ server
+postgres-indexes-server documentation https://www.postgresql.org/docs/current/indexes-types.html server
+stripe-idempotency-server engineering-blog https://stripe.com/blog/idempotency server
