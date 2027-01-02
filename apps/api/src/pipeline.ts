@@ -13,12 +13,13 @@ import { indexNote } from "./connect";
 import { fairUseLevel } from "./fair-use";
 import { fetchFile } from "./file-fetch";
 import { keepFeedText } from "./from-feed";
+import { Highlights } from "./highlights";
 import { integrationOn } from "./integrations/gateway";
 import { xApiFor } from "./integrations/x-api";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
 import { StageSkipped, visualPassItem } from "./media";
-import { giveUpDescription } from "./media-captures";
+import { giveUpDescription, waitsToBeWatched } from "./media-captures";
 import { accountKept, accountOpen, accountOpenIn } from "./members";
 import { fetchPage } from "./page-fetch";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
@@ -448,8 +449,16 @@ export async function stalledStages(
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
-    // (A YouTube moment is described by the same service.)
-    const counted = !((stage === "transcribe" || stage === "connect") && transcriptsOff);
+    // A moment of a YouTube video is described by the same service, and no other highlight is.
+    const counted = !(
+      transcriptsOff &&
+      (stage === "transcribe" ||
+        (stage === "connect" &&
+          (await waitsToBeWatched(
+            library,
+            await new Highlights(env.DB, userId).get(job.target_id),
+          ))))
+    );
     if (stage === "enrich" || stage === "transcribe" || stage === "connect") {
       let level = levels.get(userId);
       if (level === undefined) {

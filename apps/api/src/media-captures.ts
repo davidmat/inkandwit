@@ -404,6 +404,22 @@ export const isVisionType = (mediaType: string) => VISION_TYPES.includes(mediaTy
 export const drawingContext = (markup: string) =>
   `The image is an SVG drawing. Its markup:\n${markup.slice(0, SVG_MARKUP_CHARS)}`;
 
+/** The YouTube video a capture is a moment of, which the video model can watch. */
+function watchedVideo(highlight: Highlight, item: { url: string }): string | null {
+  const { kind, capture } = highlight;
+  if (kind !== "video_moment" || !capture || capture.at === null) return null;
+  if (!capture.source) return youtubeUrl(item);
+  return platformVideo(capture.source)?.platform === "youtube" ? capture.source : null;
+}
+
+/** Whether a highlight is a moment that still waits for the video model to describe it. */
+export async function waitsToBeWatched(library: Library, highlight: Highlight | null) {
+  if (highlight?.capture?.descriptionStatus !== "pending" || highlight.capture.mediaType)
+    return false;
+  const item = await library.getItem(highlight.itemId);
+  return item !== null && watchedVideo(highlight, item) !== null;
+}
+
 /**
  * The connect stage's first step for a capture: its description. A YouTube moment has no picture,
  * so the video model watches the seconds around it and says what is on screen (decision 421).
@@ -462,11 +478,7 @@ export async function describeCapture(
   // The video a moment is of: one in the body by its address, otherwise the item's own.
   const moment = highlight.kind === "video_moment" && capture.at !== null ? capture.at : null;
   const inBody = moment !== null ? capture.source : null;
-  const watched = inBody
-    ? platformVideo(inBody)?.platform === "youtube"
-      ? inBody
-      : null
-    : youtubeUrl(item);
+  const watched = watchedVideo(highlight, item);
 
   let description: string | null = null;
   let status: Capture["descriptionStatus"] = "done";

@@ -22,6 +22,7 @@ import { sampleBook } from "../../../packages/extractor/test/make-epub";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { citationsIn, figuresIn, sentencesOf, withoutSources } from "../src/encyclopedia/text";
+import { switchKey } from "../src/integrations/gateway";
 import { Library } from "../src/library";
 import { fetchImage, regionText, transcriptAround } from "../src/media-captures";
 import {
@@ -30,7 +31,15 @@ import {
   STALLED_AFTER_MS,
   type StageDeps,
 } from "../src/pipeline";
-import { call, createUser, drainQueue, noFetch, resetModels, testEnv } from "./helpers";
+import {
+  call,
+  createUser,
+  drainQueue,
+  noFetch,
+  resetModels,
+  testEnv,
+  withPortalSetting,
+} from "./helpers";
 import { clearQueue, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
 
@@ -489,6 +498,37 @@ describe("capturing a moment in a video", () => {
     await recoverStalledJobs(testEnv);
     await drainQueue();
     expect(await state()).toBe("done");
+  });
+
+  it("is not counted while transcripts are switched off, as no other highlight's stage is", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await videoItem(userId);
+    await withPortalSetting(switchKey("transcripts"), "0", async () => {
+      const moment = (await capture(cookie, itemId, { kind: "video_moment", at: 45 })).body;
+      const passage = await (
+        await call(`/items/${itemId}/highlights`, {
+          method: "POST",
+          cookie,
+          body: JSON.stringify({ quote: "the slide on backpressure" }),
+        })
+      ).json();
+      // Their messages never arrive.
+      clearQueue();
+      await env.DB.prepare("UPDATE jobs SET updated_at = ? WHERE user_id = ?")
+        .bind(Date.now() - STALLED_AFTER_MS - 1000, userId)
+        .run();
+      await recoverStalledJobs(testEnv);
+      const tries = async (made: unknown) =>
+        (
+          await env.DB.prepare(
+            "SELECT attempts FROM jobs WHERE user_id = ? AND stage = 'connect' AND target_id = ?",
+          )
+            .bind(userId, HighlightCreated.parse(made).highlight.id)
+            .first<{ attempts: number }>()
+        )?.attempts;
+      expect(await tries(moment)).toBe(0);
+      expect(await tries(passage)).toBe(1);
+    });
   });
 
   it("is tried again after a failed call, and can be asked for again (#1129)", async () => {
