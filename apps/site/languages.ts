@@ -13,6 +13,7 @@ import { LANGUAGES, type Language, sitePath } from "@library/i18n/languages";
 import { pageIn } from "@library/i18n/page";
 import { SITE_PAGES } from "@library/i18n/sources";
 import type { Plugin } from "vite";
+import { COUNTRY, EDGE, escaped } from "./controller";
 
 /** Where a page is, in English: `/`, `/support`. */
 const addressOf = (page: string) => (page === "index" ? "/" : `/${page}`);
@@ -49,12 +50,51 @@ function withLanguages(html: string, page: string, own: string, site: string): s
     );
 }
 
+/**
+ * A country's name in a language, from its name in English as the deploy gives it ("Belgium", "the
+ * Netherlands"), or null for one the build does not know by that name (decision 1964).
+ */
+export function countryIn(language: string, english: string): string | null {
+  const names = new Intl.DisplayNames("en", { type: "region" });
+  const wanted = english.replace(/^the\s+/i, "").toLowerCase();
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for (const first of letters)
+    for (const second of letters) {
+      const code = first + second;
+      if (names.of(code)?.toLowerCase() !== wanted) continue;
+      return new Intl.DisplayNames(language, { type: "region" }).of(code) ?? null;
+    }
+  return null;
+}
+
+const EDGES = EDGE.replace("|", "\\|");
+
+/**
+ * What the deploy wrote into a page has done its work: the edges go, and a country is words again.
+ * Japanese and Chinese put no space after a sentence, so where one ends beside an edge (`。`), the
+ * space that stood between the deploy's words and the sentence next to them goes too.
+ */
+const settled = (html: string, country: (english: string) => string) =>
+  html
+    .replace(new RegExp(`([。！？])\\s+(?=${EDGES})`, "g"), "$1")
+    .replace(new RegExp(`([。！？]${EDGES})\\s+`, "g"), "$1")
+    .replaceAll(EDGE, "")
+    .replace(COUNTRY, (_whole, english: string) => country(english));
+
 /** An English page, as built, in another language. */
 function translated(html: string, page: string, language: Language, site: string): string {
   const words = readCatalogue(language.code);
   const under = sitePath(language.code);
   const own = new Set(SITE_PAGES.map(addressOf));
-  return pageIn(withLanguages(html, page, language.code, site), (text) => words[text] ?? text)
+  const said = pageIn(
+    withLanguages(html, page, language.code, site),
+    (text) => words[text] ?? text,
+  );
+  // The country in the page's language; one the build does not know stays as the deploy wrote it.
+  return settled(said, (english) => {
+    const name = countryIn(language.code, english);
+    return name === null ? english : escaped(name);
+  })
     .replace(
       '<html lang="en">',
       `<html lang="${language.code}"${language.rtl ? ' dir="rtl"' : ""}>`,
@@ -83,7 +123,7 @@ export const languagesPlugin = (): Plugin => ({
         const built = bundle[`${page}.html`];
         if (built?.type !== "asset") throw new Error(`${page}.html was not built`);
         const html = String(built.source);
-        built.source = withLanguages(html, page, "en", site);
+        built.source = settled(withLanguages(html, page, "en", site), (english) => english);
         for (const language of LANGUAGES)
           this.emitFile({
             type: "asset",

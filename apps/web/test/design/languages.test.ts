@@ -3,13 +3,20 @@
  * The app in other languages (decisions 1915 to 1917): the words of the page's language are drawn,
  * an Arabic page runs from right to left, and long words push nothing off a phone.
  */
+import { readCatalogue } from "@library/i18n/catalogue";
 import { describe, it } from "vitest";
+import { ONE_LINE } from "../../src/one-line.ts";
 import { designHarness, named } from "./kit.ts";
 
 const harness = designHarness(5217);
 
-const openIn = (language: string, screen: string, size: "phone" | "desktop") =>
-  harness.open(named(screen), size, "light", "ready", async (page) => {
+const openIn = (
+  language: string,
+  screen: string,
+  size: "phone" | "desktop",
+  state: "ready" | "signed-out" = "ready",
+) =>
+  harness.open(named(screen), size, "light", state, async (page) => {
     await page.addInitScript((code) => localStorage.setItem("library-language", code), language);
   });
 
@@ -19,6 +26,23 @@ describe("a page in another language", () => {
     expect(await page.locator("html").getAttribute("lang")).toBe("de");
     expect(await page.locator("nav").first().textContent()).toContain("Enzyklopädie");
     await page.close();
+  });
+
+  it("says a constant inside a sentence in the page's language too (#1278)", async ({ expect }) => {
+    // What Ink & Wit is, in one line (decision 1955), is a constant that two cards put into a
+    // sentence of their own: the line and the sentence around it are both the page's language.
+    for (const language of ["de", "ar", "ja"]) {
+      const line = readCatalogue(language)[ONE_LINE];
+      expect(line, language).toBeTruthy();
+      expect(line).not.toBe(ONE_LINE);
+      for (const screen of ["sign-in", "sign-up"]) {
+        const page = await openIn(language, screen, "phone", "signed-out");
+        const said = await page.locator("body").textContent();
+        expect(said, `${screen} in ${language}`).toContain(line);
+        expect(said, `${screen} in ${language}`).not.toContain("A library with a Librarian");
+        await page.close();
+      }
+    }
   });
 
   it("runs from right to left in Arabic", async ({ expect }) => {
