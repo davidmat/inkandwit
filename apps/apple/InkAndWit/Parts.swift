@@ -44,17 +44,28 @@ extension View {
     /// no row is read through it (decision 1125), nor through the place's name over it (`heading`).
     func switchBar<Switch: View>(heading: String? = nil, @ViewBuilder _ picker: () -> Switch) -> some View {
         let picker = picker()
-        return safeAreaBar(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let heading { Heading(words: heading) }
-                picker
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, Theme.margin)
-                    .frame(maxWidth: ThisDevice.isPad ? Theme.readable : nil)
-                    .padding(.vertical, 8)
+        let bar = VStack(spacing: 0) {
+            if let heading { Heading(words: heading) }
+            picker
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Theme.margin)
+                .frame(maxWidth: ThisDevice.isPad ? Theme.readable : nil)
+                .padding(.vertical, 8)
+        }
+        // A trial of what iOS 27 presses, taken away again.
+        return Group {
+            switch UserDefaults.standard.integer(forKey: "trial") {
+            case 1: safeAreaInset(edge: .top, spacing: 0) { bar }.scrollEdgeEffectStyle(.hard, for: .top)
+            case 2: safeAreaBar(edge: .top, spacing: 0) { bar }
+            case 3:
+                safeAreaBar(edge: .top, spacing: 0) { bar.frame(maxWidth: .infinity).contentShape(.rect) }
+                    .scrollEdgeEffectStyle(.hard, for: .top)
+            case 4: safeAreaBar(edge: .top, spacing: 0) { bar }.scrollEdgeEffectStyle(.soft, for: .top)
+            case 5: scrollEdgeEffectStyle(.hard, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar }
+            case 6: safeAreaInset(edge: .top, spacing: 0) { bar.background(.bar) }
+            default: safeAreaBar(edge: .top, spacing: 0) { bar }.scrollEdgeEffectStyle(.hard, for: .top)
             }
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)
     }
 }
 
