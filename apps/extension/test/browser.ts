@@ -40,7 +40,13 @@ export interface Session {
  * the tab that `activeTab` grants. Without either, the build names no site, as the store's.
  */
 export async function launch(
-  options: { deviceScaleFactor?: number; everySite?: boolean; apiSite?: boolean } = {},
+  options: {
+    deviceScaleFactor?: number;
+    everySite?: boolean;
+    apiSite?: boolean;
+    /** The language of the browser itself, such as `pt-BR`. */
+    language?: string;
+  } = {},
 ): Promise<Session> {
   const api = new FakeApi();
   const apiUrl = await api.start();
@@ -76,7 +82,13 @@ export async function launch(
     ...(process.env.PLAYWRIGHT_CHROMIUM_PATH
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
       : {}),
-    args: [`--disable-extensions-except=${outdir}`, `--load-extension=${outdir}`],
+    args: [
+      `--disable-extensions-except=${outdir}`,
+      `--load-extension=${outdir}`,
+      ...(options.language ? [`--lang=${options.language}`] : []),
+    ],
+    // On Linux the browser's language is the system's, whatever its argument says.
+    ...(options.language ? { env: { ...process.env, LANGUAGE: options.language } } : {}),
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   // A fresh install opens its connect page. Waited for, or it comes to the front of a page a test

@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import type { Item } from "@library/schema";
 
 /** An item whose page or file could not be read: why, and what can be done about it (#375). */
@@ -25,7 +26,7 @@ export function ItemFailed({
     <div className="failure item-failed">
       <p role="alert">
         <strong>{canOpenOriginal ? "Couldn't read this page." : "Couldn't read this file."}</strong>{" "}
-        {item.error ?? ""}
+        {heard(item.error ?? "")}
       </p>
       <p className="failure-actions">
         {/* Retry reads the address again, and an uploaded file has none. */}

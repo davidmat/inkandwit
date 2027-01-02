@@ -13,9 +13,83 @@
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { readCatalogue } from "@library/i18n/catalogue";
+import { LANGUAGES } from "@library/i18n/languages";
+import { compileSource, findExtension } from "@library/i18n/sources";
+import { build, type Plugin } from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+/** Hands the English of the extension's own files over to the translations (decision 1922). */
+const translations: Plugin = {
+  name: "translations",
+  setup({ onLoad }) {
+    onLoad({ filter: /\/apps\/extension\/src\/.*\.ts$/ }, async ({ path }) => {
+      const source = await readFile(path, "utf8");
+      const compiled = compileSource(source, path, join(here, "src/words.ts"));
+      return { contents: compiled?.code ?? source, loader: "ts" };
+    });
+  },
+};
+
+/** What Chrome calls a language that has another code here; a Norwegian browser asks for either. */
+const LOCALES: Record<string, string[]> = {
+  nb: ["nb", "no"],
+  "pt-BR": ["pt_BR", "pt_PT"],
+  "zh-Hans": ["zh_CN"],
+  "zh-Hant": ["zh_TW"],
+};
+
+/** The manifest's words by the name of their message. */
+const IN_MANIFEST = (manifest: Record<string, unknown>) => {
+  const { description, action, commands } = manifest as {
+    description: string;
+    action: { default_title: string };
+    commands: Record<string, { description: string }>;
+  };
+  const save = commands._execute_action as { description: string };
+  const highlight = commands["highlight-selection"] as { description: string };
+  const words = {
+    description,
+    title: action.default_title,
+    save: save.description,
+    highlight: highlight.description,
+  };
+  manifest.description = "__MSG_description__";
+  action.default_title = "__MSG_title__";
+  save.description = "__MSG_save__";
+  highlight.description = "__MSG_highlight__";
+  manifest.default_locale = "en";
+  return words;
+};
+
+/** Writes `_locales`: for each language the manifest's words and, as one message, all the rest. */
+async function writeLocales(outdir: string, manifest: Record<string, string>): Promise<void> {
+  // Chrome reads a `$` in a message as the start of a value.
+  const message = (text: string) => ({ message: text.replaceAll("$", "$$$$") });
+  const write = async (locale: string, messages: object) => {
+    await mkdir(join(outdir, "_locales", locale), { recursive: true });
+    await writeFile(join(outdir, "_locales", locale, "messages.json"), JSON.stringify(messages));
+  };
+  const all = (say: (text: string) => string) =>
+    Object.fromEntries(Object.entries(manifest).map(([name, text]) => [name, message(say(text))]));
+  await write(
+    "en",
+    all((text) => text),
+  );
+  const said = [...findExtension().keys()];
+  for (const { code } of LANGUAGES) {
+    const words = readCatalogue(code);
+    const own = Object.fromEntries(
+      said.flatMap((text) => (Object.hasOwn(words, text) ? [[text, words[text]]] : [])),
+    );
+    for (const locale of LOCALES[code] ?? [code])
+      await write(locale, {
+        ...all((text) => words[text] ?? text),
+        words: message(JSON.stringify({ code, words: own })),
+      });
+  }
+}
 
 export interface BuildOptions {
   apiUrl: string;
@@ -88,6 +162,7 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     bundle: true,
     target: "chrome125",
     define,
+    plugins: [translations],
     legalComments: "none" as const,
     logLevel: "warning" as const,
   };
@@ -141,6 +216,7 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     const sites = sitesNamed(manifest);
     if (sites.length) throw new Error(`The manifest names a site: ${sites.join(", ")}`);
   }
+  await writeLocales(outdir, IN_MANIFEST(manifest));
   if (options.versionName)
     manifest.version_name = `${manifest.version as string} (${options.versionName})`;
   await writeFile(join(outdir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
