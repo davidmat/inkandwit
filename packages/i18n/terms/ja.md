@@ -64,3 +64,12 @@ Form of buttons: a plain noun where it is a する-verb (保存, 削除, 購読)
 - "If you did not do this": ご自身による操作でない場合. "Get help": お問い合わせ.
 - The title page of the site: 表紙.
 - "More" as a level of interest (`More@level`): 多く, between どちらでもない and ずっと多く.
+
+## The iPhone app
+
+- Apple's own words: 省データモード (Low Data Mode), 設定, アクセシビリティ, 共有, 長押し. To update the app is アップデート; to refresh a page is 更新.
+- Kept on this device (`{device}`): 保管. To keep a page that was opened in the app's browser: 残す. Waits on the device: 待機.
+- Permission for AI: 許可, 許可を取り消す. Read ahead: 先読み.
+- Filter: 絞り込み. View (of a list): 表示. To take an item out of a Collection: 外す.
+- Phrases said to Siri end in 〜して (`{applicationName}にリンクを追加して`). Questions offered for Chat are polite (〜ましたか？).
+- A heading or an empty state takes no full stop; a notice that is a sentence does.

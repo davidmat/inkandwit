@@ -257,7 +257,9 @@ private struct About: View {
     let item: Item
 
     var body: some View {
-        if let author = item.author { LabeledContent("By", value: author) }
+        if let author = item.author {
+            LabeledContent(String(localized: "By (author)", defaultValue: "By"), value: author)
+        }
         LabeledContent("From", value: item.place)
         if let day = item.published { LabeledContent("Published", value: day) }
         LabeledContent("Saved", value: age(of: item.createdAt))

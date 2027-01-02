@@ -59,3 +59,6 @@
 - Compiled (the Encyclopedia) is `skrevet sammen`; to cite is `henvise til`.
 - An account is `din konto hos Ink & Wit`, never with a hyphen after the name. The person who looks after it is `den der passer Ink & Wit`, the person who runs it `den der driver Ink & Wit`.
 - The extension is connected with `Forbind` and disconnected with `Afbryd`. Saved by its address is `gemt ud fra adressen`.
+- The iPhone app: `denne {device}` is right for iPhone and iPad alike. What waits to be sent `bevares på denne {device}`; a recording or text kept there is `gemt`, and what is read ahead is `hentet på forhånd`. Low Data Mode is `Lavt dataforbrug`, Accessibility `Tilgængelighed`, Settings `Indstillinger`.
+- The app's menu commands are in sentence case, as Apple's are in Danish. An app that reads feeds is a `feedlæser`; a view of a list is a `visning`.
+- Space between lines (under `Linjer`): `Tætte`, `Normale`, `Luftige`. Ages are `for 3 min. siden`, `for 3 t. siden`, `for 3 dage siden`, with no-break spaces.

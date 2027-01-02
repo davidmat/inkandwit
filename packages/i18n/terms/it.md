@@ -58,3 +58,6 @@ Buttons: the second person imperative, as Italian software has it (Salva, Elimin
 - The society is a "società di lettura", the title page "frontespizio", the request slip "modulo di richiesta". The Librarian "cataloga" on the site: "archivia" would mean the Archive.
 - "The person who looks after Ink & Wit" and "who runs it" are "chi se ne occupa". Before a date that is a value write "il giorno {day}", which is right for every day.
 - "Saved by its address" in the extension is "Salvato solo l'indirizzo". A citation mark is a "rimando".
+- The iPhone app: "questo {device}", "di {device}" without an article. Low Data Mode is "modalità dati ridotti". Keep on this device is "Conserva su questo …"; what waits for a connection says "Il salvataggio avviene quando torni online", which needs no agreement.
+- "Could not …" is "Impossibile …". Take back (the permission for AI) is "Revoca". AI is "IA". A tab of a list, in the keyboard menus, is "vista". Read ahead is "lettura anticipata".
+- The app is feminine ("Ink & Wit va aggiornata"). The space between lines is Strette, Normali, Larghe (righe).

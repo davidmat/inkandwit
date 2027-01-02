@@ -51,3 +51,7 @@ Buttons and menu lines: the infinitive (*Salvar*, *Excluir*, *Abrir original*).
 - The person who looks after Ink & Wit is *quem cuida do Ink & Wit*. A closed account is *encerrada*.
 - Where a shelf or Ink & Wit arrives as a value after a verb, a colon goes before it: *Salvo em: Leitura*, *Movido para: Arquivo*.
 - The extension is clicked (*clique no botão*), the iPhone is touched (*toque em*).
+- On the iPhone the system's words are Apple's: *Ajustes* (the app's own stay *Configurações*), *Modo de Economia de Dados*, *Tela de Início*. {device} is masculine (*neste*, *deste*).
+- Sentences said to Siri are imperatives (*Busque no …*). The widget's count is *Novos: 3*, since it arrives as text and takes no plural.
+- A view of a list (menu *First View*) is *visualização*; typeface is *fonte*; the space between lines (*Linhas*) is *compactas, normais, amplas*. Reading ahead is *leitura antecipada*.
+- To keep on the device is *guardar*, to put into the library *salvar*. Taking back leave is *retirar a permissão*.

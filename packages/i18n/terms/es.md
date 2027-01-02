@@ -55,3 +55,13 @@ Buttons: the infinitive (`Guardar`, `Abrir el original`). Instructions in a sent
 - This computer: `este equipo`. Share sheet: `menú Compartir`. Chrome's puzzle piece and pin: `pieza de rompecabezas`, `chincheta`.
 - The person who looks after Ink & Wit: `la persona que cuida de Ink & Wit`; who runs it, on the site: `la persona que lleva Ink & Wit`.
 - Ink & Wit and the extension are feminine when they are an app (`conectada`, `instalada`).
+
+## The iPhone app
+
+- Phrases said to Siri take the imperative with `tú` (`Añade un enlace a …`, `Muestra mi Tablón de …`); menu commands keep the infinitive.
+- Keep on this iPhone: `Conservar en este …`. What waits there until it can be sent: `queda en este …`, `espera en este …`.
+- Low Data Mode: `modo de datos reducidos`. Read ahead: `lectura anticipada`, `leer por adelantado`. Recording: `grabación`.
+- New cards on the Bulletin, as a count: `sin ver`. About, over an item's facts: `Ficha`.
+- Oldest, newest first: `Lo más antiguo primero`, `Lo más reciente primero`, right for elements and entries alike.
+- The space between lines: `Juntas`, `Normales`, `Separadas` (of `Líneas`).
+- Permission for AI: `permiso`, `permitir`; to take it back: `retirar`.

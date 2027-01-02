@@ -51,3 +51,8 @@ Buttons: the infinitive, in sentence case ("Enregistrer", "Se connecter").
 - Who runs it is "la personne qui s’occupe d’Ink & Wit". The site's request slip is "bordereau de demande" (not "bulletin" or "fiche", which are taken); the title page "page de titre".
 - Extension: one clicks ("cliquez sur") its button; the small card on the page is "l’encart". A failure is "Non enregistré." and its like.
 - "You are invited" and its like would agree with the reader: use a noun ("Voici une invitation").
+- iPhone app: what a person says to Siri is in the familiar imperative ("Ajoute un lien à Ink & Wit"); commands and titles stay in the infinitive. One touches ("touchez Partager") and sweeps ("balayez"). "Cet {device}", "l’{device}" are right for iPhone and iPad.
+- Apple’s words: "Réglages", "mode Données réduites", "Actualiser". Play is "Lecture", a recording "enregistrement", a voice reading aloud "écoute".
+- To keep on the device is "garder"; to read ahead "charger à l’avance", so that "lire" stays the reader’s. Take out of a Collection is "sortir"; take back a permission "retirer l’autorisation".
+- The space between lines: "Serrées", "Normales", "Espacées" (the web’s "Étroites" and "Larges" are the length of a line).
+- What was saved, when it is a count or a pair: "Enregistré : 3 liens et un fichier partagés hors ligne." Where "it" has no gender: "L’enregistrement se fera quand vous serez en ligne."

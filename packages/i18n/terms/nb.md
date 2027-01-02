@@ -50,3 +50,6 @@ Notes:
 12. The request slip is the `bestillingsseddel`, a request is a `forespørsel`, the title page is the `tittelblad`. Support is `Hjelp`, the docs are `dokumentasjonen`.
 13. The person who looks after Ink & Wit is `den som har ansvar for Ink & Wit`; the one who runs it is `den som driver Ink & Wit`.
 14. A compound with the name takes a hyphen: `Ink & Wit-kontoen`. A shelf that is a value stands after a colon (`Lagret: {place}`), since one takes `på` and another `i`.
+15. In the iPhone app the device stands bare, as Apple writes it: `på {device}`, never `denne {device}`. Kept is `beholdt`, without a connection is `uten nett`, online is `tilkoblet`, read ahead is `les inn på forhånd`.
+16. Words of iOS: `Innstillinger`, `Tilgjengelighet`, `Lavdatamodus`, `Del`, `Oppdater`. A command that stops a mode is `Slutt å …`.
+17. A passage is an `avsnitt`, a recording an `opptak`, AI is `KI`, a retired page is `tatt ut av Leksikonet`. To take back a permission is `trekke tilbake`.

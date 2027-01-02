@@ -51,3 +51,6 @@ Buttons: a bare verb or verb and object (保存, 新建合集), without 请, 吧
 - "If you did not ask for this, do nothing" in e-mails is 如果这不是你的要求，无需理会.
 - Connect is 连接, connector 连接器, share sheet 分享菜单, thread 帖子串, decline 谢绝. The extension's menu item is 在 Ink & Wit 中划线, and its guide uses the same words.
 - A shelf's name that arrives as a value goes in “ ” too (已保存到“{place}”).
+- In the iPhone app: app is 应用 and web app 网页应用, {device} stands between spaces (此 {device} 上), without a connection is 离线时, needs a connection 需要联网, loading 加载, recording 录音 (段), keep on the device 保留, read ahead 提前读取, take back (consent) 收回许可, body of a text 正文, view 视图, Low Data Mode 低数据模式, voice 嗓音, press 轻点, hold 按住, swipe 轻扫.
+- The space between lines is 紧凑, 标准, 宽松.
+- In what is said to Siri, 接下来读 stands without “ ”, and no name has any.

@@ -57,3 +57,14 @@ Buttons: the imperative (Spara, Arkivera, Ta bort). A line of the activity log o
 - A request for an invitation is *förfrågan*, and its slip a *beställningssedel*, the slip of a library's stacks.
 - The shelves on the site: *hyllan Läsning*. An account is *ditt konto hos Ink & Wit*. The person who looks after it is *den som sköter Ink & Wit*, who runs it *den som driver Ink & Wit*.
 - *Accept* and *Decline* are Godta and Avböj. In the extension, *saved by its address* is *sparad med sin adress*.
+
+## The iPhone and iPad app
+
+- `{device}` is always *denna {device}* (denna iPhone, denna iPad), as Apple writes it: no ending on the name.
+- *Keep* (a file, a recording on the device) is Spara på; what is kept there *finns på denna {device}*. The button for a page in the browser sheet is Behåll.
+- *A connection* is *uppkoppling* (utan uppkoppling, det krävs uppkoppling för att …). *Read ahead* is *läsa in i förväg*.
+- "Could not …" is *Det gick inte att …*. "No longer there" is *finns inte kvar*. "Elsewhere" is *på ett annat håll*.
+- *View* is *vy*, *typeface* *typsnitt*, *play* *spela upp*, *moment* *ögonblick*. The lines of a text are Täta, Normala or Glesa.
+- *Passages* counted under a source are *ställen*, because "3 stycken" reads as "three of them".
+- Apple's words: Lågdataläge, Hjälpmedel, Inställningar, notis. Menu commands take sentence case.
+- Kinds in the plural: Artiklar, Videor, Trådar, PDF-filer, EPUB-filer, Repon, Verktyg.

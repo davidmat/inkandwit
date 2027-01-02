@@ -56,3 +56,11 @@ Also: acquisition = nabytek (Nabytki), insight = spostrzeżenie, recall = powtó
 - The person who runs or looks after Ink & Wit: "osoba, która prowadzi Ink & Wit". On the site a member is "czytelnik", or whoever "ma już konto".
 - "For good": "na dobre". "By its address": "według adresu". Share sheet: "menu udostępniania".
 - A shelf put in as a value: "na półce „{shelves}”", or after a colon.
+
+## The iPhone app
+
+- `{device}` is not declined: "na tym urządzeniu {device}", "z tego urządzenia {device}", and in the nominative "Ten {device}".
+- A shelf put in as a value: "na półce „{place}”", "Przenieś do: {place}".
+- Low Data Mode is "tryb niskiego transferu danych", Accessibility "Dostępność", as Apple writes them. The web app is "aplikacja internetowa".
+- Things that are not in the library yet are "elementy", never "pozycje". Read ahead: "wczytywać z wyprzedzeniem".
+- To Siri, Up next is "kolejka" ("Otwórz kolejkę w …").

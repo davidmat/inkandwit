@@ -51,3 +51,5 @@ Notes:
 - The motto is ख़ूब पढ़ें। ख़ुद सोचें। The two halves of the name are Ink, यानी स्याही and Wit, यानी सूझ. Est. 2026 is स्थापना 2026, the reading society एक स्वतंत्र पाठक मंडल.
 - On the site text is पाठ (in the app टेक्स्ट), margin हाशिया, compiled संकलित, a passage अंश. Privacy is निजता, Support and help मदद, Docs दस्तावेज़, the request slip अनुरोध पर्ची.
 - In the extension the name of a shelf comes after a colon (सहेजा गया: {place}), since पढ़ा हुआ would change before में. Saved by its address is केवल पते से सहेजा गया.
+- In the iPhone app: what waits on the device रुका है, what is kept there रखा है, and {device} is masculine (यह {device}, इस {device} पर). A phrase said to Siri takes the familiar imperative (खोलो, जोड़ो, पूछो). Space between lines is कम, सामान्य, ज़्यादा. A view of the library is सूची, a moment of a video पल, skipping back and on पीछे and आगे.
+- iOS's own words: Settings सेटिंग्ज़ (the app's own settings are सेटिंग), Accessibility ऐक्सेसिबिलिटी, Low Data Mode लो डेटा मोड, OK ठीक है.

@@ -52,3 +52,8 @@ Notes:
 - An account that is closed is zrušený; deleted for good is nadobro smazaný.
 - The extension: "Uloženo: {place}", "Je na polici {shelves}". A browser tab is karta, the share sheet is nabídka sdílení.
 - "I remembered" and "I forgot" are "Vybavuji si" and "Nevybavuji si", which say nothing about gender.
+- The iPhone app: {device} stands undeclined after the noun ("na tomto zařízení {device}"); only in the nominative "tento {device}". An iPhone and an iPad are both masculine.
+- Kept on the device is uchovaný, to keep there uchovat; to keep as reference is ponechat k nahlédnutí. Recording: nahrávka. Low Data Mode: nízkodatový režim. Accessibility (in Settings): Zpřístupnění.
+- Phrases said to Siri use the familiar imperative, as people speak to it: "Přidej odkaz do {applicationName}".
+- A hint of VoiceOver is in the third person: "Otevře stránku".
+- The app as the subject of a verb in the past or the conditional is "aplikace Ink & Wit", so that the verb is feminine.

@@ -60,3 +60,8 @@ Buttons: a bare verb or verb and object (儲存, 加入收藏集), without 請 a
 - Person who looks after or runs Ink & Wit: 負責 Ink & Wit 的人, on the site 經營 Ink & Wit 的人; never 他 or 她.
 - In e-mails "do nothing" is 不必理會. A thread is 串文, a passage 一段文字.
 - In the extension a shelf put into a sentence stands in 「」: 已存到「{place}」. What failed is 未 (未儲存。), and {message} follows a full stop without a space.
+- App is 應用程式, web app 網頁應用程式. Online and offline are 連線 and 離線. What waits or is kept on a device 保留在這部 {device} 上.
+- iOS's own words as Apple writes them: 設定, 輔助使用, 低數據模式, 分享, 好 (OK).
+- Recording is 錄音, to listen 聆聽, back and on 15 seconds 倒退 and 快轉. Typeface is 字體; the space between lines 緊密, 標準, 寬鬆.
+- A view of a list is 檢視, the order 由新到舊 and 由舊到新. To retry later is 請稍後再試, otherwise 請再試一次.
+- In the phrases for Siri a name of a section has no 「」, since they are spoken.

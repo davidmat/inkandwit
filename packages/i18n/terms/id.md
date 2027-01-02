@@ -48,3 +48,7 @@ Buttons: the bare verb ("Simpan", "Hapus", "Buka"), without "-kan" unless the ve
 - Compile is "menyusun", cite "mengutip". The title page is "halaman judul", the request slip "slip permintaan", docs "dokumentasi", support "bantuan".
 - A part of Membership is named as "di Keanggotaan, bagian Data Anda". Whoever looks after Ink & Wit is "orang yang mengurus Ink & Wit"; who runs it, "orang yang menjalankan Ink & Wit".
 - Disconnect is "putuskan"; "hubungan diputuskan" when it is done. Pin (Chrome) is "sematkan". A person in the Encyclopedia is "tokoh".
+- The app on a phone or tablet says "di {device} ini". Low Data Mode is "Mode Data Rendah", Home Screen "Layar Utama", Settings "Pengaturan", as Apple writes them. Menu commands keep sentence case.
+- Read ahead (fetched before it is opened) is "dimuat lebih dulu", never "dibaca". Recordings go "mundur" and "maju"; what is left of one is "Sisa 12:30".
+- A sign-in that ended is "Sesi masuk Anda sudah berakhir". To take a permission back is "cabut izin"; "tarik" is for an invitation.
+- Lines of text stand "Rapat", "Biasa" or "Renggang". A typeface is "jenis huruf", a passage a comment is on "kutipan". Sort orders are "Terbaru dulu" and "Terlama dulu".

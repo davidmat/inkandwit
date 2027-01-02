@@ -207,7 +207,7 @@ private struct PageReader: View {
                     Button {
                         sheet = .comment(nil)
                     } label: {
-                        Text("Comment").onFill()
+                        Text(String(localized: "Comment (action)", defaultValue: "Comment")).onFill()
                     }
                     .prominentGlass()
                 }

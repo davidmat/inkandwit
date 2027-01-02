@@ -55,3 +55,14 @@ Form of buttons: the infinitive («Сохранить», «Удалить»). Ex
 - The person who runs Ink & Wit is «человек, который ведёт сервис», in e-mails «человек, который отвечает за сервис».
 - In the extension a shelf's name stands in guillemets: «Сохранено в «{place}»», «Полка: «{shelves}»».
 - E-mails and the site write «электронная почта» in full; the app keeps «эл. почта».
+
+## The iPhone app
+
+- "On this {device}" is «на этом {device}»: both names are masculine, so «этот {device}» is right too.
+- Without a connection is «без сети», and "when you are online" is «когда появится сеть».
+- Low Data Mode is «Экономия трафика», in guillemets after «режим».
+- A phrase said to Siri takes the familiar imperative («Открой», «Найди»); everywhere else the app says «вы».
+- To play is «Воспроизвести» on a player's button, to listen «Слушать». To download is «загрузить».
+- A view of a list is «вкладка». Room between lines is «Плотно», «Обычно», «Свободно».
+- A question the member asks avoids the past tense: «Что сохранено за эту неделю?».
+- The admin "shares" are «доступ администратору»; a file or link sent from the Share Sheet is «отправлено».

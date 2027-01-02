@@ -18,12 +18,6 @@
     "in": ["InkAndWit/Localizable"]
   },
   {
-    "key": "%@ new",
-    "text": "{count} new",
-    "at": "apps/apple/Glance/GlanceViews.swift:138",
-    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
-  },
-  {
     "key": "%@ of %@",
     "text": "{listed} of {max}",
     "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:137",
@@ -52,12 +46,6 @@
     "text": "{name} this page",
     "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:223",
     "in": ["InkAndWit/Localizable"]
-  },
-  {
-    "key": "%@ unread",
-    "text": "{unreadCount} unread",
-    "at": "apps/apple/InkAndWit/SourcesSheet.swift:183",
-    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
   },
   {
     "key": "%lld changes you made wait on this %@, and will be sent after the update.",
@@ -118,6 +106,12 @@
     "text": "{count} more sources",
     "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:312",
     "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld new",
+    "text": "{count} new",
+    "at": "apps/apple/Glance/Glance.swift:34",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
   },
   {
     "key": "%lld of %lld added.",
@@ -262,6 +256,18 @@
     "text": "1 revision",
     "at": "apps/apple/InkAndWit/More/Runs.swift:56",
     "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "999+ new",
+    "text": "999+ new",
+    "at": "apps/apple/Glance/Glance.swift:34",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "999+ unread",
+    "text": "999+ unread",
+    "at": "apps/apple/Glance/Glance.swift:31",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
   },
   {
     "key": "A %@ can be made of a page that lists articles, such as a blog's front page. Everyone who asks for this page gets the same one, and the admin sees the page's address, not who asked.",
@@ -804,9 +810,9 @@
     "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
   },
   {
-    "key": "By",
-    "text": "By",
-    "at": "apps/apple/InkAndWit/DetailsSheet.swift:260",
+    "key": "By (author)",
+    "text": "By@author",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:261",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -1676,7 +1682,7 @@
   {
     "key": "Find in the text",
     "text": "Find in the text",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:111",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:112",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -1742,7 +1748,7 @@
   {
     "key": "From",
     "text": "From",
-    "at": "apps/apple/InkAndWit/DetailsSheet.swift:261",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:263",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -1880,7 +1886,7 @@
   {
     "key": "In",
     "text": "In",
-    "at": "apps/apple/InkAndWit/DetailsSheet.swift:264",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:266",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -2130,8 +2136,8 @@
     "in": ["InkAndWit/Localizable"]
   },
   {
-    "key": "Kept on this phone. It is saved when you open Ink & Wit.",
-    "text": "Kept on this phone. It is saved when you open Ink & Wit.",
+    "key": "Kept on this %@. It is saved when you open Ink & Wit.",
+    "text": "Kept on this {device}. It is saved when you open Ink & Wit.",
     "at": "apps/apple/InkAndWit/Ways.swift:130",
     "in": ["InkAndWit/Localizable"]
   },
@@ -2238,8 +2244,8 @@
     "in": ["InkAndWit/Localizable"]
   },
   {
-    "key": "Lines",
-    "text": "Lines",
+    "key": "Lines (spacing)",
+    "text": "Lines@spacing",
     "at": "apps/apple/InkAndWit/ReadingLook.swift:17",
     "in": ["InkAndWit/Localizable"]
   },
@@ -3560,7 +3566,7 @@
   {
     "key": "Published",
     "text": "Published",
-    "at": "apps/apple/InkAndWit/DetailsSheet.swift:262",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:264",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -3926,7 +3932,7 @@
   {
     "key": "Saved",
     "text": "Saved",
-    "at": "apps/apple/InkAndWit/DetailsSheet.swift:263",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:265",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -4680,21 +4686,21 @@
     "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
   },
   {
-    "key": "Text",
-    "text": "Text",
+    "key": "Text (menu)",
+    "text": "Text@menu",
     "at": "apps/apple/InkAndWit/Keys.swift:204",
     "in": ["InkAndWit/Localizable"]
   },
   {
     "key": "Text size",
     "text": "Text size",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:81",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:82",
     "in": ["InkAndWit/Localizable"]
   },
   {
     "key": "Text size and typeface",
     "text": "Text size and typeface",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:76",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:77",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -5318,7 +5324,7 @@
   {
     "key": "Typeface",
     "text": "Typeface",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:86",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:87",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -5432,7 +5438,7 @@
   {
     "key": "Usual",
     "text": "Usual",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:26",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:27",
     "in": ["InkAndWit/Localizable"]
   },
   {
@@ -5666,7 +5672,7 @@
   {
     "key": "Wide (lines)",
     "text": "Wide@lines",
-    "at": "apps/apple/InkAndWit/ReadingLook.swift:27",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:28",
     "in": ["InkAndWit/Localizable"]
   },
   {

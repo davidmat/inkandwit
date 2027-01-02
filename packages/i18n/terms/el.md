@@ -55,3 +55,13 @@ Buttons: a verbal noun (Αποθήκευση, Διαγραφή, Αναίρεση
 - A shelf's name given as a value stands after a colon or in "στο ράφι «…»", so it needs no case ending.
 - A button or a section named inside a sentence of the site or an e-mail stands in « ».
 - `unread` beside a count of feed entries is "προς ανάγνωση", which fits one and many.
+
+## The iPhone app
+
+- "Σε αυτό το {device}" fits iPhone and iPad; both are neuter.
+- What a person says to Siri is in the familiar singular (Άνοιξε, Ρώτησε, Δείξε μου), because it is the reader who speaks.
+- Low Data Mode is "Λειτουργία χαμηλών δεδομένων", Settings "Ρυθμίσεις", Accessibility "Προσβασιμότητα", to allow "Να επιτρέπεται", share sheet "φύλλο κοινής χρήσης".
+- To read ahead is "προφόρτωση", to keep on the device "διατήρηση", a recording "ηχογράφηση", to listen "ακρόαση", to play "αναπαραγωγή", AI "τεχνητή νοημοσύνη".
+- The space between lines goes with "γραμμές": Πυκνές, Κανονικές, Αραιές. Typeface is "γραμματοσειρά".
+- "Online" is "όταν έχετε σύνδεση", "offline" "εκτός σύνδεσης" or "χωρίς σύνδεση".
+- Times ago are written out (πριν από 3 ημέρες), with no-break spaces in the app.

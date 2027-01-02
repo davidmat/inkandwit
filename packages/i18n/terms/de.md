@@ -54,3 +54,7 @@ Notes
 - An account is "dein Konto bei Ink & Wit", never a compound with the name. The person who looks after it is "die Person, die Ink & Wit betreut"; who runs it, "betreibt".
 - Recall's answers are "Gewusst" and "Vergessen". Supported is "belegt". A Concept (a kind of page) is "Begriff".
 - The extension's button is "der Button"; a shelf put into a sentence stands in quotation marks: Gespeichert unter „{place}“.
+- In the iPhone app a control is pressed with "tippen" and an item is held with "gedrückt halten". {device} always follows "dieses", "diesem" or "dem", never a genitive.
+- Kept on the device is "behalten"; read ahead (texts fetched before they are opened) is "im Voraus geladen". A passage is "Stelle".
+- Apple's words: Datensparmodus, Mitteilungen, Bedienungshilfen, Einstellungen, Teilen. AI is "KI".
+- The board of the Bulletin is "Brett": Nichts am Brett. The space between lines is Eng, Normal, Weit; typeface is "Schriftart".

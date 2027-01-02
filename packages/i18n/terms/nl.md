@@ -53,3 +53,5 @@ Notes
 - A page of the kind Concept is a `Begrip`, since `Concept` is a draft. `Accept` is `aannemen`.
 - Saved by its address is `via het adres opgeslagen`, the share sheet is the `deelmenu`, the request slip the `aanvraagbriefje`.
 - A page and the extension are `die` or named again, never `ze` or `haar`.
+- The iPhone app: `this {device}` is `deze {device}` (iPhone and iPad are both `de`). Low Data Mode is the `lagedatamodus`, a recording an `opname`, a typeface a `lettertype`, read ahead is `vooraf ophalen`, line spacing is `Krap`, `Normaal`, `Ruim`. Menu commands are in sentence case. What a person says to Siri is an imperative: `Voeg een link toe aan …`.
+- `could not` is a passive with the thing in front: `Een item kon niet worden verplaatst`. `Removed elsewhere` is `elders verwijderd`.

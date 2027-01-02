@@ -26,6 +26,13 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
 
     /// As the app says it of a number in every list.
     static func short(_ count: Int) -> String { count > 999 ? "999+" : "\(count)" }
+    /// The number goes in as a number, since its noun changes with it in many languages.
+    static func unread(_ count: Int) -> String {
+        count > 999 ? String(localized: "999+ unread") : String(localized: "\(count) unread")
+    }
+    static func fresh(_ count: Int) -> String {
+        count > 999 ? String(localized: "999+ new") : String(localized: "\(count) new")
+    }
 }
 
 /// Where the app leaves it. It can be read while the phone is locked, once it was unlocked after it

@@ -51,3 +51,7 @@ Notes:
 - The two halves of the name are 잉크(Ink) and 지성(Wit). Never 위트 or 재치 for Wit: those mean humour.
 - To sign in again after losing a passkey is 계정에 다시 들어가다. The person who looks after Ink & Wit is Ink & Wit를 관리하는 사람, the one who runs it 운영하는 사람.
 - On the extension's cards a shelf follows a colon (저장함: {place}), or stands in ‘ ’ before 에.
+- The iPhone app: {device} is iPhone (ends in a consonant) or iPad (ends in a vowel), so only 에, 에서 and 의 follow it. Titles of empty places end in 없음 (읽을 것 없음), sentences with a full stop in 없습니다.
+- A connection is 인터넷 연결. Low Data Mode is 저데이터 모드, Accessibility 손쉬운 사용, typeface 글꼴, to read ahead 미리 받아 두기, a recording 녹음.
+- What is said to Siri is a spoken request in -해 줘, the one place without the polite form.
+- To take back the permission for AI is 허용을 철회하다 (회수 is for an invitation).

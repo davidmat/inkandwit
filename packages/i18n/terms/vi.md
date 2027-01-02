@@ -51,3 +51,5 @@ Notes
 - The person who runs or looks after Ink & Wit: "người vận hành" on the site, "người trông coi" in mail. "Request slip": "phiếu yêu cầu".
 - To accept a suggestion is "nhận". A thread on X: "chuỗi bài đăng". A browser tab: "thẻ trình duyệt" where "thẻ" could be taken for a card.
 - A button of the extension, or of the app in a guide, is named in quotation marks: “Kết nối”.
+- In the iPhone app: "keep on this iPhone" (a recording) is "lưu sẵn trên {device} này"; a link or file that waits there to be saved is "giữ trên {device} này". To read ahead: "đọc sẵn". Recording: "bản ghi". Typeface: "phông chữ". Space between lines: Hẹp, Vừa, Rộng. First View: "Chế độ xem thứ nhất".
+- Apple's words: Cài đặt, Chế độ dữ liệu thấp (Low Data Mode), Trợ năng (Accessibility), Màn hình chính. To take a permission back: "rút lại sự cho phép". Stop capturing or selecting: "Thôi chụp", "Thôi chọn".

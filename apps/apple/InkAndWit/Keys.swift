@@ -201,7 +201,7 @@ struct InkCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Entry(app: app, words: String(localized: "Account…"), key: ",") { app.showsAccount = true }
         }
-        CommandMenu("Text") {
+        CommandMenu(String(localized: "Text (menu)", defaultValue: "Text")) {
             items(Key.steps)
             Divider()
             items(Key.moves)

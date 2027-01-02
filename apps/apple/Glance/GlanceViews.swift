@@ -31,7 +31,7 @@ struct NextGlance: View {
     // MARK: The Lock Screen
 
     private var inline: some View {
-        Label(glance == nil ? "Ink & Wit" : "\(Glance.short(unread)) unread", systemImage: "book")
+        Label(glance == nil ? "Ink & Wit" : Glance.unread(unread), systemImage: "book")
             .privacySensitive()
             .widgetURL(glance == nil ? nil : GlanceLink.reading)
     }
@@ -54,7 +54,7 @@ struct NextGlance: View {
 
     private var rectangle: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Label(glance == nil ? "Ink & Wit" : "\(Glance.short(unread)) unread", systemImage: "book")
+            Label(glance == nil ? "Ink & Wit" : Glance.unread(unread), systemImage: "book")
                 .font(.headline).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
             Text(glance?.next.first?.title ?? Nothing.words(glance)).lineLimit(2).minimumScaleFactor(0.8)
         }
@@ -87,7 +87,7 @@ struct NextGlance: View {
         VStack(alignment: .leading, spacing: 8) {
             GlanceHead(
                 words: String(localized: "Up next"), symbol: "book",
-                count: glance.map { String(localized: "\(Glance.short($0.unread)) unread") })
+                count: glance.map { Glance.unread($0.unread) })
             if let glance, !glance.next.isEmpty {
                 // As many as fit whole: fewer in large text.
                 ViewThatFits(in: .vertical) {
@@ -135,7 +135,7 @@ struct BulletinGlance: View {
             GlanceHead(
                 words: String(localized: "Bulletin"), symbol: "sparkles",
                 count: glance.flatMap {
-                    $0.fresh > 0 ? String(localized: "\(Glance.short($0.fresh)) new") : nil
+                    $0.fresh > 0 ? Glance.fresh($0.fresh) : nil
                 })
             if let card = glance?.card {
                 Text(card)

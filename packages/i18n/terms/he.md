@@ -48,3 +48,7 @@
 - The motto is לקרוא הרבה. לחשוב לבד. The two halves of the name are דיו (Ink) and דעת (Wit). Ink & Wit is אגודת קוראים עצמאית, hence נוסדה ב-2026. The docs are התיעוד.
 - In the e-mails "the person who looks after it" is מנהל המערכת; on the site "the person who runs Ink & Wit" is האדם שמפעיל את Ink & Wit.
 - A name put in after a preposition goes in quotation marks, so the prefix can stay: נשמר ב״{place}״. Write לחשבון שלך נוסף מפתח גישה, since מפתח גישה נוסף reads as "another passkey".
+- In the iPhone app {device} takes a hyphen and the masculine: ב-{device} הזה. Ink & Wit, as the one that acts, is masculine too: Ink & Wit קורא.
+- AI is בינה מלאכותית. Offline, without a connection: בלי חיבור לרשת. Low Data Mode is Apple's מצב ״צריכת נתונים נמוכה״. Read ahead is טעינה מראש. Recording is הקלטה, typeface is גופן, retired is יצא משימוש.
+- The room between lines agrees with שורות: צפופות, רגילות, מרווחות.
+- What is said to Siri is an infinitive or a noun, never an imperative: לחפש ב-Ink & Wit. A hint for VoiceOver is a noun, as a button is.

@@ -49,3 +49,6 @@
 11. The site: reading society lukuseura, personal knowledge library henkilökohtainen tietokirjasto, request slip pyyntölipuke, title page nimiölehti, "Not on the shelves" Ei hyllyssä.
 12. In the extension: "Tallenna / Kaappaa / Korosta Ink & Wit -kirjastoon", Connect is Yhdistä. The name of a shelf that is put in stands after a colon or in quotation marks ("Tallennettu: {place}", "hyllyyn ”{shelves}”").
 13. The person who looks after Ink & Wit: palvelusta huolehtiva henkilö (e-mails), ylläpitää (site). Get help: Hae apua.
+14. The iPhone app: "this {device}" is "tällä {device}-laitteella", which is right for both iPhone and iPad. "Ink & Wit" in a phrase for Siri is "{applicationName} -sovellus", with the case ending on "sovellus".
+15. Also in the app: to keep a recording or a page is "säilyttää" or "ottaa talteen", "without a connection" ilman yhteyttä, "read ahead" lukea ennakkoon, recording äänite, typeface kirjasin, line spacing Tiivis, Tavallinen, Väljä.
+16. iOS: Settings Asetukset, Accessibility Käyttöapu, Share Jaa, Home Screen Koti-valikko, share sheet jakovalikko. Low Data Mode is "vähäisen datankäytön tila" until it is checked against iOS in Finnish.

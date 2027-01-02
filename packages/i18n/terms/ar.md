@@ -60,3 +60,12 @@ The site, the e-mails and the extension:
 - Title page: `صفحة الغلاف` (`صفحة العنوان` would read as the page of the address). Request slip: `قسيمة طلب`. Docs: `الوثائق`.
 - "If you did not ask for this, do nothing": `إن لم يكن هذا الطلب منك، فلا يلزم فعل شيء`. The person who looks after Ink & Wit: `الشخص القائم على Ink & Wit`.
 - In the extension, where the browser is clear, `الإضافة` is enough. To connect it: `توصيل`, to disconnect: `فصل`. A shelf's name as a value stands in « ».
+
+The iPhone and iPad app:
+
+- "This {device}" is `هذا الـ {device}`, with the article apart, as Apple writes it. What waits there is `باقٍ على هذا الـ {device} للحفظ عند عودة الاتصال`.
+- Phrases said to Siri are the one place for an imperative (`افتح`, `أضف`, `اسأل`): the member speaks to Siri, and not the app to the member.
+- Apple's words: Low Data Mode `نمط البيانات المنخفضة`, Accessibility `تسهيلات الاستخدام`, Pause `إيقاف مؤقت`, OK `موافق`, Settings `الإعدادات`.
+- To keep on the device: `حفظ`; the recordings a member kept: `التسجيلات التي احتفظت بها`. Read ahead: `القراءة المسبقة`.
+- Space between lines: `ضيق`, `معتاد`, `واسع`. Comment: `تعليق`. View (of a list): `عرض`. Consent is taken back with `سحب الموافقة`.
+- A swipe goes the other way in Arabic: "to the left" is `إلى اليمين`.
