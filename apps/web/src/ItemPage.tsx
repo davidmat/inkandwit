@@ -1,4 +1,4 @@
-import { spoken } from "@library/i18n";
+import { heard, spoken } from "@library/i18n";
 import {
   contentText,
   isLong,
@@ -878,7 +878,7 @@ export function ItemPage({
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
-            {drawn?.missing ? <p className="meta text-missing">{drawn.missing}</p> : null}
+            {drawn?.missing ? <p className="meta text-missing">{heard(drawn.missing)}</p> : null}
             <div ref={articleRef} lang={language} data-testid="reader" />
             <RecordingMoves
               recordings={recordings}
