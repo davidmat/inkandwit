@@ -63,16 +63,24 @@ function nameOf({ pathname }: URL): string | null {
   return last.length >= 16 ? last : null;
 }
 
+/** Whether two hosts are the same, or one is a name of the other's: `someone.medium.com`. */
+function isOneSite(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((host) => host.replace(/^www\./, "")) as [string, string];
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
 /**
  * Whether an entry is the article at an address. A site can have it at two (Medium: under the
- * writer's own host, and under `medium.com/@writer`), and the name at the end is the same.
+ * writer's own host, and under `medium.com/@writer`), and the name at the end is the same. On another
+ * site that name says nothing: a feed can list what others wrote.
  */
 function isOf(entry: FeedItem, at: URL): boolean {
   if (!entry.url) return false;
   if (pageKey(entry.url) === pageKey(at.href)) return true;
   try {
     const name = nameOf(at);
-    return name !== null && nameOf(new URL(entry.url)) === name;
+    const its = new URL(entry.url);
+    return name !== null && nameOf(its) === name && isOneSite(its.hostname, at.hostname);
   } catch {
     return false;
   }
