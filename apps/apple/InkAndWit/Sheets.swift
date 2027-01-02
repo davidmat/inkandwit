@@ -61,6 +61,7 @@ struct AccountSheet: View {
             .libraryPlaces()
         }
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
+        .tallSheet()
         .task { await app.loadMe() }
         .task { await membership.load() }
     }

@@ -116,8 +116,7 @@ private struct DeletedPage: View {
                 }
             }
         }
-        .navigationTitle("Deleted")
-        .placeTitle()
+        .placeTitle("Deleted")
         .toolbar {
             if let items = model.items, !items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

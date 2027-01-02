@@ -260,6 +260,30 @@ struct LibrarianTests {
             ])
     }
 
+    @Test func aTableIsReadIntoItsRows() {
+        let text = "Two:\n| Name | **Where** |\n|---|:--:|\n| A \\| B | here |\n| C |\nAfter.\n\na | b"
+        #expect(
+            ChatText.lines(of: text) == [
+                .init(kind: .words, words: "Two:"),
+                .init(kind: .table([["Name", "**Where**"], ["A | B", "here"], ["C", ""]]), words: ""),
+                .init(kind: .words, words: "After."),
+                .init(kind: .words, words: "a | b"),
+            ])
+        #expect(ChatText.plain(text) == "Two:\nName\tWhere\nA | B\there\nC\t\nAfter.\na | b")
+        // A line with a bar after it is no row, and a row with too many cells loses no word.
+        #expect(
+            ChatText.lines(of: "N | W\n---|---\nA | b\n| C | d | e |\nUse a | b | c") == [
+                .init(kind: .table([["N", "W"], ["A", "b"], ["C", "d | e"]]), words: ""),
+                .init(kind: .words, words: "Use a | b | c"),
+            ])
+        // While it is written no bar is seen before the table is one.
+        #expect(ChatText.settled("Two:\n| Name | Wh") == "Two:\n")
+        #expect(ChatText.settled("Two:\n| Name | Where |\n") == "Two:\n")
+        #expect(ChatText.settled("Two:\n| Name | Where |\n|--") == "Two:\n")
+        #expect(ChatText.settled("| N | W |\n|---|---|\n| A |") == "| N | W |\n|---|---|\n| A |")
+        #expect(ChatText.settled("| N | W |\n|---|---|\n| A | he") == "| N | W |\n|---|---|\n")
+    }
+
     @Test func modelTextIsWordsAndNeverALink() {
         let lines = ChatText.lines(
             of: "## Two\n**Bold** and [here](https://evil.example) [item:a1].\n\n- one\n  more\n2. two")
