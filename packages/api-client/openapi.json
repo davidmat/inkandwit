@@ -6194,6 +6194,9 @@
           },
           "quality": {
             "type": "number"
+          },
+          "missing": {
+            "type": "string"
           }
         },
         "required": [
@@ -8906,6 +8909,12 @@
                   "items": {
                     "$ref": "#/components/schemas/PdfSpan"
                   }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PdfLink"
+                  }
                 }
               },
               "required": [
@@ -8919,6 +8928,34 @@
         },
         "required": [
           "pages"
+        ],
+        "additionalProperties": false
+      },
+      "PdfLink": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "href",
+          "x",
+          "y",
+          "w",
+          "h"
         ],
         "additionalProperties": false
       },
