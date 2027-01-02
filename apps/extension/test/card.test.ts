@@ -192,13 +192,14 @@ describe("a failure (#771, #772, #773)", () => {
 describe("the save card (#774, #778, #779)", () => {
   it("is there at once, and its Collections arrive without moving what is above them", async () => {
     const page = await open();
-    session.api.saveMs = 1500;
+    session.api.saveMs = 5000;
     session.api.collectionsMs = 1500;
     const started = Date.now();
     const saving = clickSave(session, page);
     await ui(page).locator(".working").waitFor();
-    // 300 ms on a computer that runs nothing else; a test runner gets some room.
-    expect(Date.now() - started).toBeLessThan(1000);
+    // Long before the library answers: 300 ms on a computer that runs nothing else, and a busy
+    // runner once took 1,063.
+    expect(Date.now() - started).toBeLessThan(session.api.saveMs / 2);
     expect(await ui(page).locator(".working").textContent()).toBe("Saving…");
     expect(await button(page)).toMatchObject({ badge: "…", color: BLUE });
     await saving;
