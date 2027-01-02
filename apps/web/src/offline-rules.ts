@@ -79,6 +79,8 @@ export const NOT_KEPT = [
   "/membership/email",
   "/membership/ways",
   "/membership/data-requests",
+  // The admin's message: what was put away on another device must not come back.
+  "/announcement",
   "/membership/extensions",
   "/membership/assistants",
   "/membership/export",

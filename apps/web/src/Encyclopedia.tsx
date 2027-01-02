@@ -6,18 +6,22 @@ import { heard } from "@library/i18n";
  * comments and their threads, the owner's own notes, and its revisions. The owner never edits a
  * page: a comment asks the Librarian to revise it.
  */
-import { type PagePart, pageLines, pagePassage } from "@library/reader/page";
+import { type PagePart, pageLines, pagePassage, pageWords } from "@library/reader/page";
 import { formatTime } from "@library/reader/text";
 import type {
+  CitedPassage as CitedWords,
   CommentKind,
   CommentMark,
   CommentMove,
+  CommentWaits,
   EncyclopediaIndex,
   Item,
   Note,
   Page,
   PageCitation,
   PageComment,
+  PageDoubt,
+  PageDoubtWhy,
   PageRevision,
   PageSummary,
   Shelf,
@@ -37,6 +41,7 @@ import { asTyped } from "./address";
 import { Status } from "./announce";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
+import { CitedPassage, type Pressed } from "./CitedPassage";
 import { DropZone } from "./DropZone";
 import { libraryChanged, onMarked } from "./events";
 import { Icon } from "./Icon";
@@ -45,9 +50,11 @@ import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { LibrarianSwitch } from "./Librarian";
 import { movesFor, SHELF_LABEL } from "./Library";
+import { wordsHash } from "./linked-passage";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { Popover } from "./Popover";
+import { markedRuns, markSentences, titleLinks } from "./page-marks";
 import { appendNew, usePages } from "./paging";
 import { selectedWords } from "./passage";
 import { useRowFocus } from "./row-focus";
@@ -57,13 +64,17 @@ import { isoDay, Time } from "./when";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
 
+/** What a page said at one of its revisions. */
+export const revisionHref = (id: string, revision: number) =>
+  `${pageHref(id)}?revision=${revision}`;
+
 /** What a revision was, in plain words: said after a page's name, and of a revision in its list. */
-const CAUSES: Record<string, string> = {
+export const CAUSES: Record<string, string> = {
   migration: "carried over",
   source: "written from the item",
   compile: "new material added",
   upkeep: "tidied up",
-  comment: "revised after your comment",
+  comment: "revised after a comment",
   chat: "revised from Chat",
   deletion: "a source was deleted",
   restore: "put back as it was",
@@ -606,14 +617,16 @@ function Found({
 
 /**
  * Where a citation leads: the item, at the highlight or note when it is one. A video moment opens
- * the player at its time (decision 281).
+ * the player at its time (decision 281), and an item at the passage the sentence rests on.
  */
-function citationHref(c: PageCitation): string | null {
+function citationHref(c: PageCitation, passage?: CitedWords | null): string | null {
   if (!c.itemId) return null;
   const item = `/items/${encodeURIComponent(c.itemId)}`;
   if (c.capture?.kind === "video_moment" && c.capture.at !== null)
     return `${item}?t=${Math.floor(c.capture.at)}#highlight-${encodeURIComponent(c.id)}`;
-  return c.type === "item" ? item : `${item}#${c.type}-${encodeURIComponent(c.id)}`;
+  if (c.type !== "item") return `${item}#${c.type}-${encodeURIComponent(c.id)}`;
+  // Words that stand so in the item's text are a place in it; a key point is none (#1025).
+  return passage?.verbatim ? `${item}${wordsHash(passage.quote)}` : item;
 }
 
 const CAPTURE_NAME = { image: "Image", pdf_region: "PDF region", video_moment: "Video moment" };
@@ -627,6 +640,12 @@ type PageBodyProps = {
   citations: PageCitation[];
   /** Where a capture's image is served; without it, figures show their description only. */
   mediaUrl?: (highlightId: string) => string;
+  /** The pages it links to: the first mention of each one's title leads there (decision 1594). */
+  links?: { id: string; title: string }[];
+  /** Sentences marked as new, each as it stands in the body. */
+  added?: string[];
+  /** Shows what a number stands for beside it; without it, the number is a link to its source. */
+  onCite?: (pressed: Pressed) => void;
 };
 
 export function PageBody(props: PageBodyProps) {
@@ -647,7 +666,14 @@ const sourceName = (n: number, title: string | null | undefined) =>
  * A page's text and its numbered Sources, apart, so the page can show the Sources in its rail
  * (milestone 15). Numbers follow the order sources are first cited in the text.
  */
-export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
+export function pageParts({
+  body,
+  citations,
+  mediaUrl,
+  links = [],
+  added = [],
+  onCite,
+}: PageBodyProps): {
   text: ReactNode;
   sources: ReactNode;
   /** Its headings, each with the id it is found at. */
@@ -659,12 +685,33 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
     if (!order.has(key)) order.set(key, order.size + 1);
     return order.get(key) ?? 0;
   };
+  const runs = markedRuns();
+  const titled = titleLinks(links);
+  const words = (text: string, key: string): ReactNode[] =>
+    runs(text).map(({ words, marked }, i) => {
+      const said = titled(words).map((part) =>
+        typeof part === "string" ? (
+          part
+        ) : (
+          <a key={part.id} href={pageHref(part.id)}>
+            {part.title}
+          </a>
+        ),
+      );
+      const at = `${key}-${i}`;
+      return marked ? <ins key={at}>{said}</ins> : <Fragment key={at}>{said}</Fragment>;
+    });
+  // An item cited in several places has a passage for each, in the order of the text.
+  const places = new Map<string, number>();
   const inline = (parts: PagePart[], key: string): ReactNode[] =>
     parts.map((part, at) => {
-      if (typeof part === "string") return part;
+      if (typeof part === "string") return words(part, `${key}-${at}`);
       const n = number(part.cite);
       const source = byKey.get(part.cite);
-      const href = source ? citationHref(source) : null;
+      const place = places.get(part.cite) ?? 0;
+      places.set(part.cite, place + 1);
+      const passage = source?.passages?.[place] ?? null;
+      const href = source ? citationHref(source, passage) : null;
       return (
         // biome-ignore lint/suspicious/noArrayIndexKey: static text
         <Fragment key={`${key}-${at}`}>
@@ -676,6 +723,14 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
                 href={href}
                 title={source?.title ?? undefined}
                 aria-label={sourceName(n, source?.title)}
+                aria-haspopup={onCite ? "dialog" : undefined}
+                onClick={(event) => {
+                  // With a key held it is a link like any other, for a tab of its own.
+                  if (!onCite || !source || event.metaKey || event.ctrlKey || event.shiftKey)
+                    return;
+                  event.preventDefault();
+                  onCite({ n, source, passage, href, at: event.currentTarget });
+                }}
               >
                 {n}
               </a>
@@ -689,7 +744,7 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
 
   const nodes: ReactNode[] = [];
   const headings: { id: string; text: string }[] = [];
-  for (const line of pageLines(body)) {
+  for (const line of pageLines(added.length ? markSentences(body, added) : body)) {
     const k = `n${nodes.length}`;
     if (line.type === "list")
       nodes.push(
@@ -1048,6 +1103,57 @@ function CommentMoves({
   );
 }
 
+/** Why a comment has no answer yet (#1023). */
+const WAITS: Record<CommentWaits | "asked", string> = {
+  asked: "waiting for the Librarian",
+  answering: "the Librarian is answering",
+  resting: "the Librarian is resting, and answers when it is back",
+  again: "not answered yet: the Librarian tries again by itself",
+};
+
+/** What of a sentence its sources do not say (decision 1832). */
+const DOUBTS: Record<PageDoubtWhy, string> = {
+  figure: "Only the summary of a source gives this figure, not its own words.",
+  name: "Its sources do not give this name.",
+  wording: "Its sources say it in quite other words.",
+};
+
+/** The sentences of a page to check against their sources, each with the way to say so. */
+function Doubts({
+  doubts,
+  onComment,
+}: {
+  doubts: PageDoubt[];
+  onComment: (words: string) => void;
+}) {
+  if (!doubts.length) return null;
+  return (
+    <section aria-label="To check" className="doubts rail-section">
+      <h2 className="rail-heading">To check</h2>
+      <p className="muted">The Librarian holds these against their sources again by itself.</p>
+      <ul className="rail-list">
+        {doubts.map(({ sentence, why }) => {
+          const words = pageWords(sentence);
+          return (
+            <li key={sentence}>
+              <q>{words}</q>
+              <small className="meta">{DOUBTS[why]}</small>
+              <button
+                type="button"
+                className="quiet-action"
+                aria-label={`Comment on “${words}”`}
+                onClick={() => onComment(words)}
+              >
+                Comment
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function CommentThread({
   api,
   comment,
@@ -1077,7 +1183,7 @@ function CommentThread({
                   : "an outside assistant"
             }`
           : ""}{" "}
-        · {comment.state === "answered" ? "answered" : "waiting for the Librarian"}
+        · {comment.state === "answered" ? "answered" : WAITS[comment.waits ?? "asked"]}
       </p>
       {comment.quote ? (
         <blockquote>
@@ -1260,6 +1366,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   /** A passage is selected just now, by a finger or not: the panel beside it is shown. */
   const [selecting, setSelecting] = useState<"finger" | "pointer" | null>(null);
   const [undoing, setUndoing] = useState(false);
+  /** The number that was pressed in the text: what it stands for is shown beside it. */
+  const [cited, setCited] = useState<Pressed | null>(null);
   /** Where the rail is under the text, the contents are above it, folded. */
   const narrow = useMedia("(max-width: 1100px)");
   /** The note whose field is open: its row's menu asks for it. */
@@ -1453,7 +1561,13 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
   }
 
   const parts = page.body
-    ? pageParts({ body: page.body, citations: page.citations, mediaUrl: api.captureMediaUrl })
+    ? pageParts({
+        body: page.body,
+        citations: page.citations,
+        mediaUrl: api.captureMediaUrl,
+        links: page.links.map((link) => link.page),
+        onCite: setCited,
+      })
     : null;
 
   // A page of three parts or more lists them, each leading to its heading (#931).
@@ -1608,6 +1722,13 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               onSave={(body) => saveNote(null, body)}
             />
           </section>
+          <Doubts
+            doubts={page.doubts ?? []}
+            onComment={(words) => {
+              setPassage(pagePassage(text, words));
+              commentOnPassage();
+            }}
+          />
           <section aria-label="Comments" className="comments rail-section">
             <h2 className="rail-heading">Comments</h2>
             {page.comments.length ? (
@@ -1644,8 +1765,11 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               <ol reversed>
                 {page.revisions.map((r) => (
                   <li key={r.revision}>
-                    Revision {r.revision} · {CAUSES[r.cause] ?? r.cause} · <Time at={r.createdAt} />
-                    {r.undone ? " · undone" : null}
+                    <a href={revisionHref(page.id, r.revision)}>
+                      Revision {r.revision} · {CAUSES[r.cause] ?? r.cause} ·{" "}
+                      <Time at={r.createdAt} />
+                      {r.undone ? " · undone" : null}
+                    </a>
                     {r.reason ? <small className="meta">{r.reason}</small> : null}
                     {r === undoable ? (
                       <button
@@ -1666,6 +1790,14 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           ) : null}
         </aside>
       </div>
+      {cited ? (
+        <CitedPassage
+          key={`${cited.n}-${cited.href}`}
+          pressed={cited}
+          dated={cited.source.asOf ? asOfText(cited.source.asOf) : null}
+          onClose={() => setCited(null)}
+        />
+      ) : null}
       {selecting ? (
         // By a finger the selection has the system's own menu beside it: the panel keeps clear.
         <Popover

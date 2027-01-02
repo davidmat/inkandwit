@@ -200,6 +200,44 @@ describe("the start of the app", () => {
     }
   });
 
+  it("reads a file while it comes in, and any part of it (#1116)", async () => {
+    const bytes = new Uint8Array([0, 1, 2, 3, 4, 5]);
+    const ranges: (string | null)[] = [];
+    let isKept = false;
+    const api = answering((_, request) => {
+      const range = request.headers.get("range");
+      ranges.push(range);
+      const [, from, to] = /(\d+)-(\d+)/.exec(range ?? "") ?? [];
+      return range && !isKept
+        ? new Response(bytes.slice(Number(from), Number(to) + 1), { status: 206 })
+        : new Response(bytes, { headers: { "Content-Length": "6" } });
+    });
+    const file = await api.openFile("i1");
+    expect(file.size).toBe(6);
+    expect(await new Response(file.stream).bytes()).toEqual(bytes);
+    expect(await file.part(2, 4)).toEqual(new Uint8Array([2, 3]));
+    expect(ranges).toEqual([null, "bytes=2-3"]);
+    // Without a connection the copy on the device is answered whole.
+    isKept = true;
+    expect(await file.part(3, 5)).toEqual(new Uint8Array([3, 4]));
+    await expect(file.part(4, 9)).rejects.toThrow();
+  });
+
+  it("sends a text file as what its name says it is (decision 1885)", async () => {
+    const types: (string | null)[] = [];
+    const api = answering((_, request) => {
+      types.push(request.headers.get("content-type"));
+      return Response.json({ id: "a1", type: "article", status: "queued" });
+    });
+    for (const [name, type] of [
+      ["notes.md", ""],
+      ["NOTES.TXT", "text/plain"],
+      ["book.epub", ""],
+    ] as const)
+      await api.upload(new File(["x"], name, { type }));
+    expect(types).toEqual(["text/markdown", "text/plain", "application/epub+zip"]);
+  });
+
   it("asks for an item's text where the app starts on one, and for nothing it cannot know", async () => {
     const api = answering(() => Response.json({}));
     api.start?.("/items/i1", "");

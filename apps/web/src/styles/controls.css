@@ -171,6 +171,7 @@ legend {
 .page-actions .inline-form {
   flex-wrap: nowrap;
   margin-top: 0;
+  min-width: 0;
 }
 
 .page-actions .inline-form input:not([type="checkbox"], [type="radio"]) {
@@ -181,12 +182,14 @@ legend {
 .stack-form {
   display: grid;
   gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stack-form label {
   display: grid;
   font-weight: 600;
   gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* A form's own button is as wide as its words, at the form's left edge (decision 908). */

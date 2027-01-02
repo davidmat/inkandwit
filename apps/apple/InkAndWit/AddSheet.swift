@@ -63,7 +63,7 @@ struct AddSheet: View {
                         }
                     }
                     Section {
-                        Button("Choose PDFs or EPUBs", systemImage: "doc") { isChoosing = true }
+                        Button("Choose PDFs, EPUBs or texts", systemImage: "doc") { isChoosing = true }
                             .rowAction()
                     }
                 }

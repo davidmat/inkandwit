@@ -17,7 +17,6 @@ import { AssistantService } from "../src/assistant-service";
 import { APP_TOKEN } from "../src/auth";
 import { EXTENSION_ROUTES } from "../src/extension-routes";
 import { useLinkWeb } from "../src/link-check";
-import { LEAVING } from "../src/store/places";
 import { randomToken, sha256Hex } from "../src/util";
 import { newVapidKey } from "../src/web-push";
 import { answersPlainly } from "./agent";
@@ -139,7 +138,7 @@ describe("every library stays private", () => {
   it("Alice's library holds the canary everywhere, so the checks below can fail", async () => {
     const hers = await everythingOf(alice.id);
     const without = Object.entries(hers)
-      .filter(([table, rows]) => !rows.includes(CANARY) && !LEAVING.includes(table))
+      .filter(([, rows]) => !rows.includes(CANARY))
       .map(([table]) => table);
     expect(without).toEqual(NO_TEXT);
   });

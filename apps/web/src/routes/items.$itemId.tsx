@@ -7,7 +7,8 @@ export const Route = createFileRoute("/items/$itemId")({
   /**
    * `?t=<seconds>` opens a video or audio item's player at that time (decision 281), and
    * `#highlight-<id>` with it says which moment it is: one of a video in the text plays there.
-   * Alone, `#highlight-<id>` and `#note-<id>` open the text at that passage (#887).
+   * Alone, `#highlight-<id>` and `#note-<id>` open the text at that passage (#887), and
+   * `#words-<the words>` at words nobody marked (#1025).
    */
   validateSearch: (search: Record<string, unknown>): { t?: number } => {
     const t = Number(search.t);

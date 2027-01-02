@@ -32,6 +32,7 @@ export const GROUPS: { name: string; places: Place[] }[] = [
         label: "Data requests",
         waits: "dataRequests",
       },
+      { key: "messages", href: "/messages", label: "Messages" },
     ],
   },
   {

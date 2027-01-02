@@ -6,6 +6,7 @@ import type {
   ItemEnrichment,
   ItemMedia,
   ItemReport,
+  ItemReportAnswer,
   Link,
   Note,
 } from "@library/schema";
@@ -13,6 +14,14 @@ import { DAY, HOUR, item, NOW, p } from "../make.ts";
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+
+/** What the admin answered to a page that was shared before (#758). */
+export const ANSWERED_ITEM = "a3";
+export const REPORT_ANSWER: ItemReportAnswer = {
+  answer: "fixed",
+  words: "The footnotes were on a second page, which the app now reads too.",
+  answeredAt: NOW - DAY,
+};
 
 export const REPORT: ItemReport = {
   id: "rp1",
@@ -109,6 +118,9 @@ export const poster = (words: string) =>
 /** A small picture with a file of its own, where a drawing would not be offered for capture. */
 const PICTURE =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOAgMAAAAs9Cz0AAAACVBMVEUvWuD/f7b///++jAYtAAADpUlEQVR42u2cMY7bMBBFRa7Us3ByhJyDRQ6gIgFyxmwKH0HHSJk+W6i3EKUIsNj1ktL/1JCBFv83hkXaz39mSI5cqOskSZIkSZIkSZIkSZIkSZKkrFyVbx3Grlt/NAe7L/9eb9eNSQ/1uN3Dp58twc/cbbI9+OvLb//4KzfNW3M/bLyrCXbx9fuxFfhyv7Aage8N5y37uobzliFwKDectQyBP5cbzlpGwEPKSFIRvgiBAxrrAQ4DBHYxvyiQWnCl4D4bLqC0suUFgMdsuBK/EL6+D3bwsR2YM9+DS2Qsj3T6wx5cIn15pNMjHlwiwFIOVH/l0a8LZbtHdsijiRugIsSD4eHExeIUJ8c8nLhQnOJkNDy8RIbyFKcGPR6/eODOILDgcfeUQVKcGvW4DVec4tRnPdFRjMUpTgx7YjqwbeLyREextW06drF5ZnYora3EuGfOuaG8A3YMuGcryCrHI9gwQj8p4mBHlNB+axRwcF9izCLUI9ycI0u8h8GOCel+f+Jg8AVvzm1DHZmYArmPIHhgm2crx4G5jtxoBAycdTZUdtxTuUcOzB4Dj2S1Wzl23MmL/GPgIPCFOjsMHUeun4TWWATArryDPub4AjfbxE8JADge6N2POB5K/3M4CmZvDLEQ9LvgXUdDJcc9uTLMwPs7xIXfuO5r3xetU1fFMXIKjDXAka5QGzBUsq8LH6y1uA3GKiXYO44Fu4EFGNwcDm+bvjSGgV9cYQsMOxmMHeO5i7ZgfGe4mIKJvdCZghkboyWYSVxvCKZK9XkB9CW/1B/YCIOZY3I7GszAbNaOLOVXrNtj9x3+5J9vlf4DqSyBBRZYYIGbgpeSeQq1wAKntILzZoX6vOCpYJpCfS7wXLDcFeqKLciiULc6nub3FOqJn3RyxzNfCCd3vPBzTu545evg7FvmRE85u+OZLgMj8ELPOHuoVzoZVo4ndsLpW5+ZzYUVeGHHrcArG5Hzt7cTOWwGnslMmIEXctQMvJLxsCuuiRu0A89cOOzACzdmB165aBhuIBM1ZAieqWAYghdqxBC8ZmN9rfxXxMyUnSV4Ya5bgnOxvtYGZ2K9dtXBt+TVp/rg9B4yNQA/wWEwBqfK69oCnLB865qA31q+tgG/sXzrGoHvLV9bgbvfG+/q3km8fFbUbWoIfvGUqq2nRlW4d3ombz6tqu8qkB+B53PVAHfd7bHd3eJ/u00VWGCBBRZYYIEFliRJkiRJkiRJkiRJkiRJelf6C+gchlUJLJuFAAAAAElFTkSuQmCC";
+
+/** What the reader says above a book that was not read whole (decision 1884). */
+export const BOOK_MISSING = "One chapter of this book could not be read and was left out.";
 
 /** The start of a saved book, with a picture from it. */
 export const BOOK: Block[] = [

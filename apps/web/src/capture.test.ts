@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { linksIn, onlyItem, describe as said, saveAll, sharedText, typedLinks } from "./capture";
+import {
+  linksIn,
+  onlyItem,
+  refusedFile,
+  describe as said,
+  saveAll,
+  sharedText,
+  typedLinks,
+} from "./capture";
 import { WAITING } from "./outbox";
 
 const shared = (query: string) => sharedText(new URLSearchParams(query));
@@ -193,6 +201,21 @@ describe("a link that is in the library already (#881)", () => {
 });
 
 describe("files that are sent (#885)", () => {
+  it("are PDFs, EPUBs and texts, each up to a size of its own (decision 1885)", () => {
+    const MB = 1024 * 1024;
+    const of = (name: string, size: number, type = "") =>
+      refusedFile(Object.defineProperty(new File(["x"], name, { type }), "size", { value: size }));
+    expect([of("a.pdf", 80 * MB), of("a.pdf", 81 * MB)]).toEqual([null, "size"]);
+    expect([of("a.epub", 95 * MB), of("a.epub", 96 * MB)]).toEqual([null, "size"]);
+    expect([of("a.md", 10 * MB), of("a.markdown", 11 * MB)]).toEqual([null, "size"]);
+    expect([
+      of("A.TXT", 1),
+      of("a.docx", 1),
+      of("page.html", 1, "text/html"),
+      of("a.constructor", 1),
+    ]).toEqual([null, "kind", "kind", "kind"]);
+  });
+
   it("are named as each goes, and one that cannot be sent is not", async () => {
     const steps: string[] = [];
     const api = {
@@ -209,7 +232,7 @@ describe("files that are sent (#885)", () => {
     expect(steps).toEqual(["1 2 a.pdf", "2 2 b.pdf"]);
     expect(api.upload).toHaveBeenCalledTimes(2);
     expect(said(outcome)).toBe(
-      "Saved 2 items. Too large, a file can be at most 95 MB; skipped huge.pdf.",
+      "Saved 2 items. Too large: a PDF can be at most 80 MB, an EPUB 95 MB and a text 10 MB. Skipped huge.pdf.",
     );
   });
 });

@@ -216,6 +216,29 @@ const msg = (
   ...over,
 });
 
+const activity = (
+  over: Partial<Activity> & Pick<Activity, "id" | "action" | "summary" | "reason">,
+): Activity => ({
+  role: "librarian",
+  origin: null,
+  targetType: "item",
+  targetId: "s1",
+  undoneAt: null,
+  createdAt: NOW - 3 * HOUR,
+  there: true,
+  ...over,
+});
+
+/** What the Librarian did when asked to in Chat: under its answer, and in Activity. */
+const ARCHIVED = activity({
+  id: "ac20",
+  action: "archive_item",
+  summary: "Archived “Ten predictions for the browser in 2027”",
+  reason: "“Archive the browser predictions piece”",
+  origin: { via: "chat", messageId: "m3" },
+  createdAt: NOW - HOUR,
+});
+
 export const CHAT: ChatMessage[] = [
   msg({
     id: "m1",
@@ -246,7 +269,10 @@ export const CHAT: ChatMessage[] = [
       },
     ],
     outside:
-      "Event sourcing is the usual name for keeping every change as a record you can replay: see [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html).\n\n| Way of keeping | What undo costs |\n|---|---|\n| Every change as a record | One step back |\n| Only the last state | A copy from before |\n\n```\nundo(change.before)\n```",
+      "Event sourcing is the usual name for keeping every change as a record you can replay: see the first description of it [1].\n\n| Way of keeping | What undo costs |\n|---|---|\n| Every change as a record | One step back |\n| Only the last state | A copy from before |\n\n```\nundo(change.before)\n```",
+    outsideSources: [
+      { title: "Event Sourcing", url: "https://martinfowler.com/eaaDev/EventSourcing.html" },
+    ],
     steps: ["Searched the library for “undo agents”", "Read Agent scaffolding"],
     createdAt: NOW - DAY - 2 * HOUR + 30_000,
   }),
@@ -260,8 +286,9 @@ export const CHAT: ChatMessage[] = [
     id: "m4",
     author: "librarian",
     replyTo: "m3",
-    body: "Done: “Ten predictions for the browser in 2027” is in the Archive. You can undo it from Activity.",
+    body: "Done: “Ten predictions for the browser in 2027” is in the Archive.",
     steps: ["Archived “Ten predictions for the browser in 2027”"],
+    changes: [ARCHIVED],
     createdAt: NOW - HOUR + 20_000,
   }),
   msg({
@@ -297,7 +324,33 @@ export const RESTING = "The Librarian is resting until 1 August. Your library wo
 /** A question whose answer stops before its end. */
 export const CUT_SHORT = "List what I have read about undo.";
 
+/** A question whose answer stops at its length, after a run that changed a good deal. */
+export const AT_LENGTH = "Tag and sum up all I have on undo.";
+
 export function chatSent(body: string): ChatSent {
+  if (body === AT_LENGTH)
+    return {
+      message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
+      answer: msg({
+        id: "m8",
+        author: "librarian",
+        replyTo: "m7",
+        cut: true,
+        body: "I tagged them all “undo”. What they say, one by one:\n\n- The undo thread: every action is logged with enough to undo it\n- The outbox essay: a change is a record before it is a fact",
+        changes: ["a1", "t1", "v1", "p1", "c1", "s1"].map((id, i) =>
+          activity({
+            id: `ac4${i}`,
+            action: "tag",
+            targetId: id,
+            summary: `Tagged “${["The bitter lesson, revisited", "Why every agent needs an undo button", "A talk on event logs", "A paper on operational transformation", "The outbox essay", "A field guide to sync engines"][i]}” with undo`,
+            reason: "“Tag all I have on undo”",
+            undoneAt: i === 1 ? NOW : null,
+            createdAt: NOW + 1_000,
+          }),
+        ),
+        createdAt: NOW + 2_000,
+      }),
+    };
   if (body === CUT_SHORT)
     return {
       message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
@@ -307,6 +360,7 @@ export function chatSent(body: string): ChatSent {
         replyTo: "m7",
         status: "failed",
         body: "You have read four pieces about undo:\n\n- The thread on why every agent needs an undo button\n- Your note on Sutton's revisit, which reads it as a case for",
+        failure: "The Librarian could not answer just now. Try again.",
         createdAt: NOW + 2_000,
       }),
     };
@@ -323,19 +377,6 @@ export function chatSent(body: string): ChatSent {
     }),
   };
 }
-
-const activity = (
-  over: Partial<Activity> & Pick<Activity, "id" | "action" | "summary" | "reason">,
-): Activity => ({
-  role: "librarian",
-  origin: null,
-  targetType: "item",
-  targetId: "s1",
-  undoneAt: null,
-  createdAt: NOW - 3 * HOUR,
-  there: true,
-  ...over,
-});
 
 /** Ten revisions of one page on one day, as a morning of the Encyclopedia's upkeep leaves them. */
 const UPKEEP: Activity[] = [
@@ -369,14 +410,7 @@ const UPKEEP: Activity[] = [
  * and an assistant, a source in Feeds, and one change that was undone.
  */
 export const ACTIVITY: Activity[] = [
-  activity({
-    id: "ac20",
-    action: "archive_item",
-    summary: "Archived “Ten predictions for the browser in 2027”",
-    reason: "“Archive the browser predictions piece”",
-    origin: { via: "chat", messageId: "m3" },
-    createdAt: NOW - HOUR,
-  }),
+  ARCHIVED,
   ...UPKEEP.slice(0, 2),
   activity({
     id: "ac21",

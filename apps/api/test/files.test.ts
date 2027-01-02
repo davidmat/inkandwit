@@ -283,6 +283,21 @@ describe("texts, and a file added twice (#1117)", () => {
     expect(await new Library(env.DB, userId).itemOfFile("no such hash")).toBeNull();
   });
 
+  it("knows the same file before the queue came to the first", async () => {
+    const { id: userId, cookie } = await createUser();
+    const send = async () =>
+      SaveResponse.parse(await (await upload(cookie, "paper.pdf", PDF, samplePaper())).json());
+    const first = await send();
+    expect(first.status).toBe("queued");
+    expect(await send()).toMatchObject({ id: first.id, keptBefore: true });
+    await drainQueue();
+    expect(await itemOf(cookie, first.id)).toMatchObject({ status: "ready" });
+    const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE user_id = ?")
+      .bind(userId)
+      .first<number>("n");
+    expect(rows).toBe(1);
+  });
+
   it("answers it in a library that is full too, which takes no new file", async () => {
     const { id: userId, cookie } = await createUser();
     const id = await added(cookie, "paper.pdf", PDF, samplePaper());

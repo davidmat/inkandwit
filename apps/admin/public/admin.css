@@ -873,12 +873,15 @@ form:target,
     font-size: 16px;
   }
   table.stacked td[data-label] {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 12px;
+    /* No grid: a value made of words and a time would be two cells of it. */
+    display: flow-root;
+    padding-left: 124px;
   }
   table.stacked td[data-label]::before {
     content: attr(data-label);
+    float: left;
+    width: 112px;
+    margin-left: -124px;
     color: var(--ink-muted);
     font-size: 13px;
     font-weight: 700;
@@ -941,6 +944,7 @@ form:target,
   /* A link that stands by itself; one in a sentence is text. */
   a.alone,
   a.address,
+  .actions a.quiet,
   .pager a,
   .needs a,
   .stat > a,
@@ -956,4 +960,28 @@ form:target,
 /* The audit log: a change in words, and behind it the record as it is stored (#755). */
 .stored summary {
   color: var(--link);
+}
+/* Invites and requests answered together (#756, #757). */
+.outcomes li {
+  overflow-wrap: anywhere;
+}
+label.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+/* What is there but seldom meant: beside the button, and not one. */
+.actions a.quiet {
+  padding: 4px 8px;
+  color: var(--ink-soft);
+}
+fieldset.choices {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.choices .tick {
+  display: flex;
+  margin: 6px 0;
 }

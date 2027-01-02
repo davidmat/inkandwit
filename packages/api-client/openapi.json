@@ -908,6 +908,83 @@
         ],
         "additionalProperties": false
       },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "words",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AnnouncementInput": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "words": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title",
+          "words"
+        ],
+        "additionalProperties": false
+      },
+      "AnnouncementSeen": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AnnouncementState": {
+        "type": "object",
+        "properties": {
+          "announcement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Announcement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "announcement"
+        ],
+        "additionalProperties": false
+      },
       "ApiError": {
         "type": "object",
         "properties": {
@@ -6434,6 +6511,13 @@
         ],
         "additionalProperties": false
       },
+      "ItemOrder": {
+        "type": "string",
+        "enum": [
+          "newest",
+          "oldest"
+        ]
+      },
       "ItemQuery": {
         "type": "object",
         "properties": {
@@ -6453,6 +6537,9 @@
           },
           "collection": {
             "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/ItemOrder"
           },
           "view": {
             "type": "string",
@@ -6492,6 +6579,29 @@
         ],
         "additionalProperties": false
       },
+      "ItemReportAnswer": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/ReportAnswer"
+          },
+          "words": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answeredAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "answer",
+          "words",
+          "answeredAt"
+        ],
+        "additionalProperties": false
+      },
       "ItemReportState": {
         "type": "object",
         "properties": {
@@ -6504,10 +6614,22 @@
                 "type": "null"
               }
             ]
+          },
+          "answered": {
+            "default": null,
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemReportAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "report"
+          "report",
+          "answered"
         ],
         "additionalProperties": false
       },
@@ -9590,6 +9712,33 @@
           "page_layout"
         ]
       },
+      "ReportAnswer": {
+        "type": "string",
+        "enum": [
+          "looked",
+          "fixed",
+          "site",
+          "working"
+        ]
+      },
+      "ReportDone": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/ReportAnswer"
+          },
+          "words": {
+            "default": "",
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "answer",
+          "words"
+        ],
+        "additionalProperties": false
+      },
       "ReportProblem": {
         "type": "object",
         "properties": {
@@ -12259,7 +12408,7 @@
       },
       "get": {
         "operationId": "listItems",
-        "summary": "One shelf, every shelf (All) or Deleted, newest save first, optionally one type",
+        "summary": "One shelf, every shelf (All) or Deleted, newest or oldest save first, optionally one type",
         "security": [
           {
             "session": []
@@ -12322,6 +12471,18 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
             }
           },
           {
@@ -18391,6 +18552,92 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/announcement": {
+      "get": {
+        "operationId": "announcement",
+        "summary": "The admin's message to every member that you have not put away yet",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/announcement/seen": {
+      "put": {
+        "operationId": "putAnnouncementAway",
+        "summary": "Puts that message away; answers with the next one, when there is one",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementState"
                 }
               }
             }

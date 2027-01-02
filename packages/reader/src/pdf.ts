@@ -3,7 +3,8 @@
  * select it. Each run is a leaf with its text-model offset (`data-o`, as in render.ts), so the
  * reader's own selection mapping (dom.ts) turns a selection into a highlight position.
  */
-import type { PageRect, PdfLayout } from "@library/schema";
+import type { PageRect, PdfLayout, PdfLink } from "@library/schema";
+import { safeHref } from "./render";
 
 export { rectsFor } from "./layout";
 
@@ -28,7 +29,7 @@ export class PdfTextLayer {
   ) {
     this.element = doc.createElement("div");
     this.element.className = "pdf-text-layer";
-    const { spans = [], width = 1, height = 1 } = layout.pages[page] ?? {};
+    const { spans = [], links = [], width = 1, height = 1 } = layout.pages[page] ?? {};
     /** How high a page is for each pixel it is wide. */
     const tall = height / width;
     for (const span of spans) {
@@ -45,6 +46,22 @@ export class PdfTextLayer {
       el.textContent = text.slice(span.o, span.o + span.l);
       this.element.appendChild(el);
     }
+    // The links the file itself has, over the words they stand on (decision 1887).
+    for (const link of links) {
+      const href = safeHref(link.href);
+      if (!href) continue;
+      const a = doc.createElement("a");
+      a.className = "pdf-link";
+      a.href = href;
+      a.rel = "noopener noreferrer";
+      a.draggable = false;
+      a.setAttribute("aria-label", wordsUnder(link, spans, text) || href);
+      a.style.left = `${link.x * 100}%`;
+      a.style.top = `${link.y * 100}%`;
+      a.style.width = `${link.w * 100}%`;
+      a.style.height = `${link.h * 100}%`;
+      this.element.appendChild(a);
+    }
   }
 
   /**
@@ -58,12 +75,25 @@ export class PdfTextLayer {
     const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
     if (!context) return;
     context.font = `${MEASURED_AT}px sans-serif`;
-    for (const el of Array.from(this.element.children) as HTMLElement[]) {
+    for (const el of Array.from(this.element.querySelectorAll("span"))) {
       const measured = context.measureText(el.textContent ?? "").width;
       if (measured > 0)
         el.style.transform = `scaleX(${(Number(el.dataset.w) * MEASURED_AT) / measured})`;
     }
   }
+}
+
+/** The words a link lies over: of a run that is longer than the link, its share of it. */
+function wordsUnder(link: PdfLink, spans: PdfLayout["pages"][number]["spans"], text: string) {
+  const words: string[] = [];
+  for (const { o, l, x, y, w, h } of spans) {
+    const middle = y + h / 2;
+    if (!w || middle < link.y || middle > link.y + link.h) continue;
+    const from = Math.max(0, Math.round((l * (link.x - x)) / w));
+    const to = Math.min(l, Math.round((l * (link.x + link.w - x)) / w));
+    if (to > from) words.push(text.slice(o + from, o + to));
+  }
+  return words.join(" ").replace(/\s+/g, " ").trim();
 }
 
 /** Draws highlight rectangles on one page's overlay. */

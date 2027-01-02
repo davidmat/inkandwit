@@ -1,10 +1,11 @@
 /** The calls of the API for Add and Search. */
 import { unwrap } from "@library/api-client";
 import { LinkChecks, SaveResponse, type SearchQuery, SearchResponse } from "@library/schema";
+import { uploadTypeOf } from "../capture";
 import type { Core, Defined } from "./core";
 
 export interface AddApi {
-  /** Uploads a PDF or EPUB file. */
+  /** Uploads a PDF, an EPUB, or a Markdown or plain text file. */
   upload(file: File): Promise<SaveResponse>;
   save(url: string): Promise<SaveResponse>;
   search(query: SearchQuery): Promise<SearchResponse>;
@@ -14,8 +15,7 @@ export interface AddApi {
 
 export const addApi = ({ client, sendFile }: Core): AddApi => ({
   async upload(file) {
-    const type =
-      file.type || (/\.epub$/i.test(file.name) ? "application/epub+zip" : "application/pdf");
+    const type = uploadTypeOf(file) ?? "application/octet-stream";
     return SaveResponse.parse(
       await unwrap(
         client.POST("/uploads", {

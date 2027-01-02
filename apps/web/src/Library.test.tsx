@@ -233,11 +233,11 @@ describe("Library views", () => {
   it("reads the view from the address, Reading by default", () => {
     expect(viewFrom("")).toBe("reading");
     expect(viewFrom("?shelf=stacks")).toBe("stacks");
-    expect(viewFrom("?shelf=done")).toBe("reading"); // Done has no tab: it is in All
+    expect(viewFrom("?shelf=done")).toBe("done");
     expect(viewFrom("?shelf=nonsense")).toBe("reading");
   });
 
-  it("shows Reading, Archive and All as Reading's tabs with counts (decision 850)", async () => {
+  it("shows Unread, Read, Archive and All as Reading's tabs with counts (decisions 850 and 1666)", async () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
@@ -255,9 +255,10 @@ describe("Library views", () => {
     const tabs = screen.getByRole("navigation", { name: "Reading views" });
     await within(tabs).findByText("1");
     const links = within(tabs).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual(["Unread 3", "Archive 1", "All 10"]);
+    expect(links.map((a) => a.textContent)).toEqual(["Unread 3", "Read 4", "Archive 1", "All 10"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/",
+      "/?shelf=done",
       "/?shelf=stacks",
       "/?shelf=all",
     ]);
@@ -459,11 +460,11 @@ describe("Library views", () => {
       [...container.querySelectorAll(".view-tabs a")].map((a) => a.textContent);
     // The first time nothing is known, so nothing is guessed: no count, and no place for Up next.
     const first = render(<Library api={api} me={me} view="reading" />);
-    expect(tabs(first.container)).toEqual(["Unread", "Archive", "All"]);
+    expect(tabs(first.container)).toEqual(["Unread", "Read", "Archive", "All"]);
     expect(first.container.querySelector(".up-next")).toBeNull();
     await screen.findByRole("region", { name: "Up next" });
     const counted = tabs(first.container);
-    expect(counted).toEqual(["Unread 3", "Archive 1", "All 6"]);
+    expect(counted).toEqual(["Unread 3", "Read 0", "Archive 1", "All 6"]);
     cleanup();
 
     // Opened again, with its data on the way: the counts are there, and bars where Up next was.
@@ -498,7 +499,7 @@ describe("Library views", () => {
     // Another member in the same tab is shown nothing of it (decision 760).
     api.listItems = vi.fn(() => new Promise<never>(() => {}));
     const other = render(<Library api={api} me={{ ...me, id: "another" }} view="reading" />);
-    expect(tabs(other.container)).toEqual(["Unread", "Archive", "All"]);
+    expect(tabs(other.container)).toEqual(["Unread", "Read", "Archive", "All"]);
     expect(other.container.querySelector(".up-next")).toBeNull();
   });
 

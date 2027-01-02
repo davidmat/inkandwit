@@ -86,7 +86,7 @@ describe("the Library of a member who has saved nothing", () => {
     ).toEqual(["Add a link or a file", "Share from another app", "Connect an assistant"]);
     // No file is dropped on a phone, and no Chrome extension installed on one.
     expect(welcome.textContent).not.toMatch(/drop|Chrome|extension/i);
-    expect(within(welcome).getByText(/choose a PDF or an EPUB/)).toBeTruthy();
+    expect(within(welcome).getByText(/choose a PDF, an EPUB or a text file/)).toBeTruthy();
     const guide = within(welcome).getByRole("link", { name: "How to share to Ink & Wit" });
     expect(guide.getAttribute("href")).toBe(SHARE_GUIDE);
     expect(guide.getAttribute("target")).toBe("_blank");

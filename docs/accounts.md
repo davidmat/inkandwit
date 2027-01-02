@@ -153,7 +153,7 @@ What an account keeps in files is measured from the files themselves (decision 8
 
 At the limit four things find no room:
 
-- a PDF or EPUB the member uploads;
+- a PDF, an EPUB or a text file the member uploads;
 - the file behind a saved link: a PDF, an EPUB, a recording;
 - the recording an episode's or a video's transcript is made from (one inside an article is held only while it is listened to, and needs no room: decision 1051);
 - the picture of a capture.
@@ -309,7 +309,7 @@ An answered request is deleted a year after its answer, and every request goes w
 
 ## What deletion removes
 
-The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
+The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old, or its answer is ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions, the pictures of an EPUB and those written into a page, media, captures, and uploads still waiting;

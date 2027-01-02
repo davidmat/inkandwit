@@ -12,11 +12,14 @@ import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANGUAGES } from "@library/i18n/languages";
+import { pageMessages } from "@library/i18n/page";
+import { findSite, SITE_PAGES } from "@library/i18n/sources";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addresses, LISTED, robots, sitemap } from "../addresses";
 import { CARD, cardHtml, lineOf } from "../card";
-import { controllerOf, countryOf, withController } from "../controller";
+import { controllerOf, countryOf, EDGE, withController } from "../controller";
+import { countryIn } from "../languages";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 /** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
@@ -117,8 +120,13 @@ describe("who answers for the data (decision 967)", () => {
     // The three places: under the cover, among the plain answers, and in the foot.
     for (const mark of ["runs", "owner", "foot"])
       expect(landing.match(new RegExp(`<!-- controller: ${mark} -->`, "g")), mark).toHaveLength(1);
-    const said = (env: Record<string, string>) =>
+    const written = (env: Record<string, string>) =>
       withController(landing, controllerOf(env), countryOf(env)).replace(/\s+/g, " ");
+    // As it is read: without the edges of the words and the elements the facts stand in.
+    const said = (env: Record<string, string>) =>
+      written(env)
+        .replaceAll(EDGE, "")
+        .replace(/<span translate="no"[^>]*>([^<]*)<\/span>/g, "$1");
 
     const all = said({ ...named, VITE_CONTROLLER_COUNTRY: "the Netherlands" });
     expect(all).toContain("Free while it is small. Run by one person in the Netherlands.");
@@ -147,6 +155,44 @@ describe("who answers for the data (decision 967)", () => {
     expect(built).toContain("One person, and not a company.");
     expect(built).toContain("is run by one person, for themself and its members.");
     expect(built).not.toContain("<!-- controller");
+
+    // For the other languages the words are a sentence of their own, between two edges, and a
+    // fact stands in an element that no translation changes (decision 1964).
+    const raw = written({ ...named, VITE_CONTROLLER_COUNTRY: "the Netherlands" });
+    expect(raw).toContain(
+      `Free while it is small. ${EDGE}Run by one person in <span translate="no" data-fact="country">the Netherlands</span>.${EDGE}`,
+    );
+    expect(raw).toContain('<span translate="no">Ada &lt;A.&gt; Byron &amp; Lovelace</span>');
+  });
+
+  it("gives the translations every sentence of a page, whatever the deploy names (decision 1964)", () => {
+    const known = findSite();
+    const country = { VITE_CONTROLLER_COUNTRY: "the Netherlands" };
+    for (const page of SITE_PAGES)
+      for (const env of [{}, named, country, { ...named, ...country }]) {
+        const source = repo(`apps/site/${page}.html`);
+        const said = pageMessages(withController(source, controllerOf(env), countryOf(env)));
+        // A mark whose words the translations do not read would leave its paragraph in English.
+        for (const text of said) expect(known.has(text), `${page}.html: ${text}`).toBe(true);
+      }
+  });
+
+  it("leaves nothing of that in a page, and names a country in the page's language", () => {
+    const built = [
+      ...PAGES,
+      ...LANGUAGES.flatMap(({ code }) => [`${code}/index.html`, `${code}/support.html`]),
+    ];
+    for (const page of built) expect(html(page), page).not.toMatch(/<!--\|-->|data-fact/);
+    expect(countryIn("de", "the Netherlands")).toBe("Niederlande");
+    expect(countryIn("fr", "Ireland")).toBe("Irlande");
+    expect(countryIn("ja", "Ireland")).toBe("アイルランド");
+    // One the build does not know by that name stays as the deploy wrote it.
+    expect(countryIn("de", "Atlantis")).toBeNull();
+    // Where a language puts no space between two sentences, none stands beside the deploy's words.
+    for (const code of ["ja", "zh-Hans", "zh-Hant"]) {
+      const page = html(`${code}/index.html`);
+      expect(page.slice(page.indexOf("<body")), code).not.toMatch(/[。！？]\s+[^\s<]/);
+    }
   });
 });
 

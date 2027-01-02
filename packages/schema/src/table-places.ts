@@ -53,7 +53,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
     "extension_sign_ins",
   ),
   // The admin.
-  ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests"),
+  ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests", "announcements"),
   ...register("ai_settings", "ai_settings_changes", "portal_settings", "integration_state"),
   // What was spent and used: one ledger for every account, which a limit is counted from.
   ...register("usage", "spend_months", "run_scores", "member_storage"),
@@ -77,19 +77,6 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Posts on X, kept once for every member who saved one (decision 667).
   ...shared("x_captures", "x_capture_posts", "x_capture_claims"),
 ]);
-
-/**
- * Tables that were emptied and that no statement of the app names any more (decision 1910): the
- * Encyclopedia's pages and the Bulletin's entries from before December 2026. The next release
- * drops them, and until then a restore puts nothing back into them. They have no place, no period
- * and no part in an export or a removal, since they hold nothing.
- */
-export const LEAVING: readonly string[] = [
-  "bulletin_entries",
-  "concept_page_highlights",
-  "concept_page_versions",
-  "concept_pages",
-];
 
 /** The tables of one place, by name. */
 export const tablesOf = (place: Place): string[] =>

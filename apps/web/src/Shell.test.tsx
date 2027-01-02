@@ -469,8 +469,8 @@ describe("Shell", () => {
     }));
     await renderShell("/", { ...a, upload });
     fireEvent.click(screen.getByRole("button", { name: "Add links or files" }));
-    const input = screen.getByLabelText("Choose PDF or EPUB files") as HTMLInputElement;
-    expect(input.accept).toContain(".epub");
+    const input = screen.getByLabelText("Choose PDF, EPUB or text files") as HTMLInputElement;
+    expect(input.accept).toBe(".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip");
     const pdf = new File([new Uint8Array([37, 80, 68, 70])], "paper.pdf", {
       type: "application/pdf",
     });
@@ -478,7 +478,7 @@ describe("Shell", () => {
     fireEvent.change(input, { target: { files: [pdf, png] } });
     expect(screen.getByRole("list", { name: "Files to add" }).textContent).toBe("paper.pdf ×");
     // The one that cannot be sent is named at once (#885).
-    screen.getByText("Only PDF and EPUB files can be saved; skipped photo.png.");
+    screen.getByText("Only PDF, EPUB, Markdown and text files can be saved; skipped photo.png.");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });

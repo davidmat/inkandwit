@@ -59,6 +59,9 @@ function escapePdf(text: string): string {
   return text.replace(/[\\()]/g, (c) => `\\${c}`);
 }
 
+/** How many pages a branch of a long file's page tree has. */
+const BRANCH = 25;
+
 export function makePdf(
   pages: PdfPage[],
   info: { title?: string; author?: string } = {},
@@ -107,7 +110,11 @@ export function makePdf(
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [${widths.join(" ")}] >>`;
   const bold = add((objects[font - 1] as string).replace("/Helvetica ", "/Helvetica-Bold "));
   const pageIds: number[] = [];
-  for (const page of pages) {
+  // A long file has its pages in branches, as what writes them for real does: in one flat list,
+  // a reader goes through every page before it to reach one.
+  const branches =
+    pages.length > BRANCH ? pages.flatMap((_, i) => (i % BRANCH ? [] : add(""))) : [];
+  for (const [at, page] of pages.entries()) {
     const width = page.width ?? 612;
     const height = page.height ?? 792;
     const stream = page.texts
@@ -124,14 +131,20 @@ export function makePdf(
     );
     pageIds.push(
       add(
-        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R${links.length ? ` /Annots [${links.map((id) => `${id} 0 R`).join(" ")}]` : ""} >>`,
+        `<< /Type /Page /Parent ${branches[Math.floor(at / BRANCH)] ?? pagesId} 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R${links.length ? ` /Annots [${links.map((id) => `${id} 0 R`).join(" ")}]` : ""} >>`,
       ),
     );
   }
   objects[catalog - 1] =
     `<< /Type /Catalog /Pages ${pagesId} 0 R${outline.length ? ` /Outlines ${bookmarks()} 0 R` : ""} >>`;
+  const kids = (ids: number[]) => `/Kids [${ids.map((id) => `${id} 0 R`).join(" ")}]`;
+  branches.forEach((branch, i) => {
+    const own = pageIds.slice(i * BRANCH, (i + 1) * BRANCH);
+    objects[branch - 1] =
+      `<< /Type /Pages /Parent ${pagesId} 0 R ${kids(own)} /Count ${own.length} >>`;
+  });
   objects[pagesId - 1] =
-    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
+    `<< /Type /Pages ${kids(branches.length ? branches : pageIds)} /Count ${pageIds.length} >>`;
   const infoId = add(
     `<< ${info.title ? `/Title (${escapePdf(info.title)})` : ""} ${info.author ? `/Author (${escapePdf(info.author)})` : ""} >>`,
   );

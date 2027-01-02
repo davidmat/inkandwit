@@ -140,11 +140,11 @@ describe("the welcome and the Add dialog, screen by screen (#469)", () => {
         }
         if (size === "desktop") {
           expect(drawn.area.frame).toBe("dashed");
-          expect(drawn.area.words).toBe("Drop PDF or EPUB files here, or choose files");
+          expect(drawn.area.words).toBe("Drop PDF, EPUB or text files here, or choose files");
         } else {
           // Nothing is dropped on a touch screen: one button, as tall as the others there.
           expect(drawn.area.frame, size).toBe("none");
-          expect(drawn.area.words, size).toBe("Choose PDF or EPUB files");
+          expect(drawn.area.words, size).toBe("Choose PDF, EPUB or text files");
           expect(drawn.area.button.height, size).toBeGreaterThanOrEqual(40);
         }
       } finally {

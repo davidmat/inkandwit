@@ -409,6 +409,7 @@ describe("offline reading", () => {
       await context.setOffline(true);
       for (const path of [
         "/reference",
+        "/?shelf=done",
         "/?shelf=stacks",
         "/?shelf=all",
         "/?shelf=all&in=done",

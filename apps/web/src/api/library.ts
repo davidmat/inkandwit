@@ -9,6 +9,7 @@ import {
   Item,
   ItemCollections,
   ItemList,
+  type ItemOrder,
   type ItemType,
   type ItemUpdate,
   type ListedCollection,
@@ -21,13 +22,14 @@ import { type Core, json } from "./core";
 import { readRows } from "./readable";
 
 export interface LibraryApi {
-  /** One shelf, every shelf (All, without `shelf`) or Deleted; newest save first. */
+  /** One shelf, every shelf (All, without `shelf`) or Deleted; newest save first unless `order` says oldest. */
   listItems(page?: {
     limit?: number;
     before?: string;
     shelf?: Shelf;
     type?: ItemType;
     collection?: string;
+    order?: ItemOrder;
     view?: "deleted";
   }): Promise<{ items: Item[]; next: string | null }>;
   /** How many items each Library view holds. */

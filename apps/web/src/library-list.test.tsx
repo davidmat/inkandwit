@@ -15,6 +15,7 @@ const me = { id: "u", name: "Test", admin: false };
 afterEach(() => {
   cleanup();
   clearNotices();
+  sessionStorage.clear();
   vi.useRealTimers();
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
 });
@@ -34,8 +35,9 @@ function library(items: Item[], over: Partial<Api> = {}) {
   const api = {
     ...emptyApi(),
     listItems: vi.fn(async (page: Parameters<Api["listItems"]>[0] = {}) => {
-      const { limit = 50, before, shelf, type } = page;
+      const { limit = 50, before, shelf, type, order } = page;
       const all = rows().filter((i) => (!shelf || i.shelf === shelf) && (!type || i.type === type));
+      if (order === "oldest") all.reverse();
       const from = before ? all.findIndex((i) => `${i.createdAt}.${i.id}` === before) + 1 : 0;
       const shown = all.slice(from, from + limit);
       const last = shown.at(-1);
@@ -88,6 +90,12 @@ const titles = () =>
     .getAllByRole("listitem")
     .map((row) => row.querySelector(".item-title")?.textContent);
 
+/** Presses one of the list's options. */
+const choose = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name: "List options" }));
+  fireEvent.click(screen.getByRole("button", { name }));
+};
+
 const settled = () => act(async () => {});
 
 /** A promise that is answered by hand, for what happens while a request is on its way. */
@@ -104,6 +112,7 @@ describe("the rules of a held list", () => {
     key: "reading",
     view: "reading",
     filter: {},
+    order: "newest",
     items,
     next: null,
     ...over,
@@ -203,7 +212,7 @@ describe("a long list", () => {
     const { api } = library(many(70));
     render(show(api));
     await screen.findByText("Item 1");
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    choose("Select");
     fireEvent.click(screen.getByRole("button", { name: "All shown" }));
     fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
     await settled();
@@ -395,7 +404,7 @@ describe("several rows at once (#872)", () => {
     const { api } = library(many(20));
     render(show(api));
     await screen.findByText("Item 1");
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    choose("Select");
     fireEvent.click(box("Item 2"));
     fireEvent.click(box("Item 15"), { shiftKey: true });
     const bar = screen.getByRole("toolbar", { name: "Selected items" });
@@ -425,7 +434,7 @@ describe("several rows at once (#872)", () => {
     });
     render(show(api));
     await screen.findByText("Item 1");
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    choose("Select");
     fireEvent.click(screen.getByRole("button", { name: "All shown" }));
     fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
     await settled();
@@ -466,7 +475,7 @@ describe("several rows at once (#872)", () => {
     const { api } = library(items);
     const { rerender } = render(show(api, "all"));
     await screen.findByText("Item 1");
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    choose("Select");
     fireEvent.click(screen.getByRole("button", { name: "All shown" }));
     const bar = screen.getByRole("toolbar");
     expect(within(bar).queryByRole("button", { name: "Mark as read" })).toBeNull();
@@ -534,5 +543,76 @@ describe("“Finished?” (#879)", () => {
     await settled();
     expect(api.moveToShelf).toHaveBeenCalledWith("i1", "done");
     screen.getByText("Marked “Item 1” as read.");
+  });
+});
+
+describe("a list read oldest first (#877)", () => {
+  it("is asked for from its other end, in pages, and only for the view that was turned", async () => {
+    const { api } = library([...many(120), makeItem({ id: "r1", title: "Done", shelf: "done" })]);
+    const { rerender } = render(show(api));
+    await settled();
+    choose("Oldest first");
+    await settled();
+    expect(api.listItems).toHaveBeenLastCalledWith({
+      limit: PAGE_SIZE,
+      shelf: "reading",
+      order: "oldest",
+    });
+    expect(titles()[0]).toBe("Item 120");
+    expect(screen.getByText("Oldest first")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Show 50 more/ }));
+    await settled();
+    expect(titles()).toHaveLength(100);
+    expect(titles()[99]).toBe("Item 21");
+
+    rerender(show(api, "done"));
+    await settled();
+    expect(api.listItems).toHaveBeenLastCalledWith({ limit: PAGE_SIZE, shelf: "done" });
+    expect(screen.queryByText("Oldest first")).toBeNull();
+    rerender(show(api));
+    await settled();
+    expect(titles()[0]).toBe("Item 120");
+    choose("Oldest first");
+    await settled();
+    expect(titles()[0]).toBe("Item 1");
+  });
+
+  it("puts a row back where it was after Undo", async () => {
+    const { api } = library(many(5));
+    render(show(api));
+    await settled();
+    choose("Oldest first");
+    await settled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read: Item 4" }));
+    await settled();
+    expect(titles()).toEqual(["Item 5", "Item 3", "Item 2", "Item 1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settled();
+    expect(titles()).toEqual(["Item 5", "Item 4", "Item 3", "Item 2", "Item 1"]);
+  });
+
+  it("shows a new save at the end of a list that was read to its end", async () => {
+    const { api, kept } = library(many(60));
+    render(show(api));
+    await settled();
+    choose("Oldest first");
+    await settled();
+    fireEvent.click(screen.getByRole("button", { name: /^Show 10 more/ }));
+    await settled();
+    expect(titles()).toHaveLength(60);
+    kept.set("new", makeItem({ id: "new", title: "Just saved", createdAt: 20_000 }));
+    window.dispatchEvent(new Event("library:saved"));
+    await settled();
+    await settled();
+    expect(titles()).toHaveLength(61);
+    expect(titles()[60]).toBe("Just saved");
+  });
+
+  it("gives the keyboard to Done once Select was chosen from the menu", async () => {
+    const { api } = library(many(3));
+    render(show(api));
+    await settled();
+    choose("Select");
+    expect(document.activeElement?.textContent).toBe("Done");
   });
 });

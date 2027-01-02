@@ -28,7 +28,8 @@ The record of processing (article 30). How long each kind is kept is on [What is
 | Requests for an invitation | Visitors who ask | E-mail address, a line about themselves | Steps before an agreement, at their request (b) | Cloudflare |
 | Making an account without an invitation | Visitors who ask | E-mail address | Steps before an agreement, at their request (b) | Cloudflare |
 | Invitations | People a member or the admin invites | E-mail address, who invited them | Legitimate interest (f): asking a person one knows to join | Cloudflare |
-| Report a problem | Members who share a page | That page, and what they wrote about it | Agreement (b): their own act | The admin |
+| Messages to every member | Members | The time of the last message from the admin they put away | Agreement (b) | The member |
+| Report a problem | Members who share a page | That page, what they wrote about it, and the admin's answer | Agreement (b): their own act | The admin |
 | Data requests | Members who ask | What they ask, and the answer | Legal duty (c) | The admin |
 | Letters to the contact address | Whoever writes | Their address and what they write | Legal duty (c) for a request about data; legitimate interest (f): answering a letter | Cloudflare, which forwards it; the owner's mailbox |
 | Whether the service is of use | Members | Totals of how many came back each week and what they used, by the month they joined; no row about one member | Legitimate interest (f): knowing what to improve | Cloudflare |
