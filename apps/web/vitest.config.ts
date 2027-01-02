@@ -68,6 +68,9 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     sequence: { sequencer: WeightedShards },
     testTimeout: 15_000,
+    // A poll ends when it is answered, so its limit costs nothing where the page is quick. The
+    // default second was too short for a fade of 0.2 s on a runner with every core taken (#1222).
+    expect: { poll: { timeout: 8_000 } },
     projects: [
       {
         extends: true,
