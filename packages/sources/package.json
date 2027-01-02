@@ -15,7 +15,9 @@
   },
   "dependencies": {
     "@library/schema": "workspace:*",
+    "css-what": "^8.1.0",
     "entities": "^7.0.1",
+    "htmlparser2": "^10.1.0",
     "linkedom": "^0.18.15"
   },
   "devDependencies": {

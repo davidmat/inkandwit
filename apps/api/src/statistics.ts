@@ -176,9 +176,11 @@ const RUNS_SQL = `SELECT r.kind AS kind, COUNT(*) AS n,
   WHERE ${IN_DAY("r.finished_at")}
   GROUP BY r.kind`;
 
-/** What was booked in the day, by workload: calls, their units and their cost. */
+/** What was booked in the day, by workload: calls, their units, cost and time. */
 const SPEND_SQL = `SELECT g.workload AS workload, COUNT(*) AS n,
-    COALESCE(SUM(g.input_units), 0) AS units, COALESCE(SUM(g.cost_micro_eur), 0) AS cost
+    COALESCE(SUM(g.input_units), 0) AS units, COALESCE(SUM(g.cost_micro_eur), 0) AS cost,
+    COUNT(g.duration_ms) AS timed, COALESCE(SUM(g.duration_ms), 0) AS ms,
+    COALESCE(SUM(g.fallback), 0) AS fallback
   FROM users u JOIN usage g ON g.user_id = u.id
   WHERE ${IN_DAY("g.created_at")}
   GROUP BY g.workload`;
@@ -265,6 +267,10 @@ async function figuresOf(db: D1Database, from: number, to: number): Promise<Map<
     const workload = name === X_WORKLOAD || known(WORKLOADS, name) ? name : "other";
     add(`calls.${workload}`, row.n);
     add(`spend.${workload}`, row.cost);
+    // The calls whose time is known: the rows from before decision 1803 have none.
+    add(`timed.${workload}`, row.timed);
+    add(`ms.${workload}`, row.ms);
+    add(`fallback.${workload}`, row.fallback);
     // For X the units are the posts it returned to a member's save (a read under way shows the
     // posts it holds until it is settled), for a transcript the seconds of sound. The posts the
     // app read by itself are no row here: they are counted as they happen (`upkeepRead`).
@@ -498,15 +504,34 @@ export function upkeepRead(
   costMicroEur: number,
   at = now(),
 ): D1PreparedStatement[] {
-  const day = dayStart(at);
-  const figures: [string, number][] = [
+  return upkeep(db, at, [
     [STAT_UPKEEP.reads, 1],
     [STAT_UPKEEP.posts, posts],
     [STAT_UPKEEP.spend, costMicroEur],
-  ];
+  ]);
+}
+
+/** And a model call of the app's own, for the batch that books it (`UpkeepLedger`). */
+export function upkeepCall(db: D1Database, costMicroEur: number, at = now()) {
+  return upkeep(db, at, [
+    [STAT_UPKEEP.recipes, 1],
+    [STAT_UPKEEP.recipeSpend, costMicroEur],
+  ]);
+}
+
+function upkeep(db: D1Database, at: number, figures: [string, number][]): D1PreparedStatement[] {
   return figures
     .filter(([, value]) => value > 0)
-    .map(([metric, value]) => db.prepare(ADD_SQL).bind(day, metric, value));
+    .map(([metric, value]) => db.prepare(ADD_SQL).bind(dayStart(at), metric, value));
+}
+
+/** Counts a model that was tried before it was set (#989), in the batch that books its cost. */
+export function trialMade(db: D1Database, costMicroEur: number, at = now()): D1PreparedStatement[] {
+  const day = dayStart(at);
+  return [
+    db.prepare(ADD_SQL).bind(day, STAT_UPKEEP.trials, 1),
+    db.prepare(ADD_SQL).bind(day, STAT_UPKEEP.trialSpend, Math.max(0, costMicroEur)),
+  ];
 }
 
 /** The figures of the last `days` days through today, for the portal. */
@@ -518,12 +543,13 @@ export async function statistics(
   const span = Math.min(STAT_DAYS_MAX, Math.max(1, Math.trunc(Number(days)) || 1));
   const today = dayStart(at);
   const first = today - (span - 1) * DAY_MS;
+  const before = first - span * DAY_MS;
   // A failure there costs the page that one part.
   const followed = groups(db, at).catch((error) => {
     console.error("Statistics: who comes back", error);
     return null;
   });
-  const [values, rolls, month] = await db.batch<{
+  const [values, rolls, month, earlier, whole] = await db.batch<{
     day: number;
     metric?: string;
     value?: number;
@@ -531,6 +557,9 @@ export async function statistics(
     rolled_at?: number;
     spent?: number | null;
     ceiling?: string | null;
+    sum?: number;
+    days?: number;
+    members?: number | null;
   }>([
     db
       .prepare("SELECT day, metric, value FROM stat_days WHERE day >= ? AND day <= ?")
@@ -544,7 +573,20 @@ export async function statistics(
            (SELECT value FROM portal_settings WHERE key = ?2) AS ceiling`,
       )
       .bind(monthStart(at), CEILING_KEY),
+    db
+      .prepare(
+        "SELECT 0 AS day, metric, SUM(value) AS sum FROM stat_days WHERE day >= ? AND day < ? GROUP BY metric",
+      )
+      .bind(before, first),
+    db
+      .prepare(
+        `SELECT 0 AS day, COUNT(*) AS days,
+           (SELECT value FROM stat_days WHERE day = ?3 AND metric = 'members') AS members
+         FROM stat_rolls WHERE day >= ?1 AND day < ?2 AND closed = 1`,
+      )
+      .bind(before, first, first - DAY_MS),
   ]);
+  const counted = whole?.results[0];
   const spend = month?.results[0];
   const index = (day: number) => Math.round((day - first) / DAY_MS);
   const closed = new Array<boolean>(span).fill(false);
@@ -564,6 +606,15 @@ export async function statistics(
     closed,
     rolledAt,
     figures,
+    before:
+      counted?.days === span
+        ? {
+            sums: Object.fromEntries(
+              (earlier?.results ?? []).map((row) => [row.metric ?? "", row.sum ?? 0]),
+            ),
+            members: counted.members ?? 0,
+          }
+        : null,
     month: {
       spentMicroEur: Number(spend?.spent) || 0,
       ceilingMicroEur: ceilingMicroEur(spend?.ceiling ?? null),

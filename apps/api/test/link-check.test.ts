@@ -3,10 +3,11 @@
  * that names one, or a page. The links are read and nothing is kept.
  */
 import { env } from "cloudflare:test";
-import { LinkChecks, SourceDiscovery } from "@library/schema";
+import { LinkChecks, SaveResponse, SourceDiscovery } from "@library/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { switchKey } from "../src/integrations/gateway";
 import { DISCOVER_MS, useLinkWeb } from "../src/link-check";
-import { call, createUser } from "./helpers";
+import { call, createUser, withPortalSetting } from "./helpers";
 
 const FIXTURES = import.meta.glob("../../../packages/sources/test/fixtures/*", {
   query: "?raw",
@@ -98,6 +99,38 @@ describe("checking links before Add saves them (decision 851)", () => {
     expect(asked).toEqual(["https://down.example.com/feed"]);
   });
 
+  it("names the member's own item for a page they keep, and never another member's (#881)", async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
+    const alice = await createUser();
+    const bob = await createUser();
+    const save = async () =>
+      SaveResponse.parse(
+        await (
+          await call("/items", {
+            method: "POST",
+            cookie: alice.cookie,
+            body: JSON.stringify({ url: ARTICLE }),
+          })
+        ).json(),
+      );
+    const first = await save();
+    expect(first.keptBefore).toBeUndefined();
+    expect(await save()).toEqual({ ...first, keptBefore: true });
+    await call(`/items/${first.id}/shelf`, {
+      method: "PUT",
+      cookie: alice.cookie,
+      body: JSON.stringify({ shelf: "stacks" }),
+    });
+    expect(await check(alice.cookie, [ARTICLE, SITE])).toEqual([
+      { url: ARTICLE, source: null, kept: { id: first.id, title: null, shelf: "stacks" } },
+      { url: SITE, source: null },
+    ]);
+    expect(await check(bob.cookie, [ARTICLE])).toEqual([{ url: ARTICLE, source: null }]);
+    // One that failed is read again when it is saved again, so it is not called kept.
+    await env.DB.prepare("UPDATE items SET status = 'failed' WHERE id = ?").bind(first.id).run();
+    expect(await check(alice.cookie, [ARTICLE])).toEqual([{ url: ARTICLE, source: null }]);
+  });
+
   it("reads each link with a signal that ends when its check ends, so no fetch stays open", async () => {
     const signals: (AbortSignal | null | undefined)[] = [];
     useLinkWeb(async (input, init) => {
@@ -180,6 +213,42 @@ describe("finding a site's sources before subscribing (decision 1010)", () => {
     expect(after.sources.map((s) => s.sourceId)).toEqual([sourceId, null]);
   });
 
+  it("leads a podcast app's address to the show's own feed (#1168)", async () => {
+    const feed = "https://shows.example.org/show.xml";
+    const show = "https://podcasts.apple.com/us/podcast/the-show/id123456789";
+    const directory = "https://itunes.apple.com/lookup?id=123456789&entity=podcast";
+    const asked: string[] = [];
+    useLinkWeb(async (input) => {
+      asked.push(input);
+      if (input === feed) return new Response(fixture("wordpress-rss2.xml"));
+      if (input === directory)
+        return Response.json({ results: [{ collectionId: 123456789, feedUrl: feed }] });
+      return new Response("<!doctype html><html><head><title>A show</title></head></html>");
+    });
+    const { cookie } = await createUser();
+    for (const address of [
+      show,
+      `${show}?i=1000600000000`,
+      "https://overcast.fm/itunes123456789",
+    ]) {
+      const { sources, problem } = await discover(cookie, address);
+      expect(problem, address).toBeNull();
+      expect(sources, address).toMatchObject([{ settings: { address: feed }, sourceId: null }]);
+      expect(sources[0]?.latest.length).toBeGreaterThan(0);
+    }
+    // In Add it stays a page that can be saved, with its feed beside it.
+    expect(await check(cookie, [`${show}?i=1000600000000`])).toMatchObject([
+      { source: { settings: { address: feed }, self: false } },
+    ]);
+    // Switched off, the address is looked at like any other.
+    asked.length = 0;
+    await withPortalSetting(switchKey("podcasts"), "0", async () => {
+      expect((await discover(cookie, show)).sources).toEqual([]);
+    });
+    expect(asked).toContain(show);
+    expect(asked).not.toContain(directory);
+  });
+
   it("answers a feed's own address as the source itself", async () => {
     serve(WEB);
     const { cookie } = await createUser();
@@ -193,7 +262,7 @@ describe("finding a site's sources before subscribing (decision 1010)", () => {
     const { cookie } = await createUser();
     expect(await discover(cookie, "https://gone.example.com/")).toEqual({
       sources: [],
-      problem: "There is no page at this address (404).",
+      problem: "There is no page at this address.",
     });
     for (const address of ["http://127.0.0.1/feed", "nonsense"]) {
       const response = await send("/sources/discover", cookie, settings(address));

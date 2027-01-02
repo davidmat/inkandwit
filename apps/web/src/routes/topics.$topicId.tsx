@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { api } from "../config";
 import { TopicRedirect } from "../Encyclopedia";
 
@@ -6,6 +6,13 @@ import { TopicRedirect } from "../Encyclopedia";
 export const Route = createFileRoute("/topics/$topicId")({
   component: function TopicRoute() {
     const { topicId } = Route.useParams();
-    return <TopicRedirect api={api} topicId={topicId} />;
+    const router = useRouter();
+    return (
+      <TopicRedirect
+        api={api}
+        topicId={topicId}
+        go={(href) => void router.navigate({ href, replace: true })}
+      />
+    );
   },
 });

@@ -12,6 +12,7 @@ import {
   type XMedia,
   type XPostData,
   type XRun,
+  xSize,
   xVideoHtml,
 } from "@library/extractor/server";
 import type { IntegrationFailure } from "@library/schema";
@@ -25,7 +26,7 @@ const TWEET_FIELDS =
   "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id";
 const EXPANSIONS =
   "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
-const MEDIA_FIELDS = "url,preview_image_url,alt_text,type,variants,duration_ms";
+const MEDIA_FIELDS = "url,preview_image_url,alt_text,type,variants,duration_ms,width,height";
 const USER_FIELDS = "name,username";
 
 /** Most posts a thread search reads (two pages of 100): a cap on one save's cost. */
@@ -79,6 +80,8 @@ interface ApiMedia {
   preview_image_url?: string;
   alt_text?: string;
   duration_ms?: number;
+  width?: number;
+  height?: number;
   /** A video's files: MP4s with their bit rate, and an HLS playlist without one. */
   variants?: { bit_rate?: number; content_type?: string; url?: string }[];
 }
@@ -105,6 +108,11 @@ export function videoFile(item: ApiMedia): Pick<XMedia, "file" | "duration" | "l
     ...(item.duration_ms ? { duration: item.duration_ms / 1000 } : {}),
     ...(item.type === "animated_gif" ? { loop: true } : {}),
   };
+}
+
+/** A picture's or a video's size, where X gives both sides. */
+function sizeOf({ width, height }: ApiMedia): Pick<XMedia, "width" | "height"> {
+  return width && height ? { width, height } : {};
 }
 
 interface ApiUser {
@@ -149,6 +157,11 @@ export function transientXError(error: unknown): boolean {
  */
 export type XObserver = (ms: number, status: number) => Promise<void>;
 
+/** How long X may take to answer, its whole answer read (decision 1515). */
+export const X_TIMEOUT_MS = 30_000;
+/** The same for a file of its compliance check, which can name every kept post. */
+export const X_FILE_TIMEOUT_MS = 2 * 60_000;
+
 /** X's fetch, with a dropped connection or a timeout reported as an `XApiError` of status 0. */
 async function reach(
   fetchImpl: typeof fetch,
@@ -159,7 +172,9 @@ async function reach(
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetchImpl(url, init);
+    const answer = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(X_TIMEOUT_MS) });
+    // Read here, so that an answer that stops halfway is one that did not come.
+    response = new Response((await answer.text()) || null, answer);
   } catch (error) {
     await observe?.(Date.now() - started, 0);
     throw new XApiError(`X API could not be reached: ${(error as Error).message}`, 0);
@@ -438,7 +453,8 @@ export function hasArticleText(article: ApiPost["article"]): boolean {
 }
 
 /** A picture or a video in an Article's body; `src` is a video's poster. */
-export interface ArticleMedia extends Pick<XMedia, "file" | "duration" | "loop"> {
+export interface ArticleMedia
+  extends Pick<XMedia, "file" | "duration" | "loop" | "width" | "height"> {
   src: string;
   alt: string;
   video: boolean;
@@ -508,7 +524,7 @@ function figureHtml(picture: ArticleMedia): string {
   if (file) return `<figure>${xVideoHtml({ ...picture, file })}</figure>`;
   const caption = picture.video ? "<figcaption>Video</figcaption>" : "";
   const alt = picture.video ? "Video" : picture.alt;
-  return `<figure><img src="${escapeHtml(picture.src)}" alt="${escapeHtml(alt)}">${caption}</figure>`;
+  return `<figure><img src="${escapeHtml(picture.src)}" alt="${escapeHtml(alt)}"${xSize(picture)}>${caption}</figure>`;
 }
 
 /** Turns API posts into what the extension sends, with the answer's users, media and quoted posts. */
@@ -567,6 +583,7 @@ export class Mapper {
           src,
           alt: item.alt_text ?? "",
           ...videoFile(item),
+          ...sizeOf(item),
           ...(item.type === "photo" ? {} : { asked: 1 as const }),
         });
     }
@@ -645,7 +662,13 @@ export class Mapper {
       const src = item ? (item.type === "photo" ? item.url : item.preview_image_url) : undefined;
       out.push(
         item && src
-          ? { src, alt: item.alt_text ?? "", video: item.type !== "photo", ...videoFile(item) }
+          ? {
+              src,
+              alt: item.alt_text ?? "",
+              video: item.type !== "photo",
+              ...videoFile(item),
+              ...sizeOf(item),
+            }
           : null,
       );
     }
@@ -845,9 +868,9 @@ interface CaptureRow {
 
 /**
  * The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346),
- * 3 its videos' files (decision 1044).
+ * 3 its videos' files (decision 1044), 4 the size of its pictures and videos (decision 1631).
  */
-export const ARTICLE_LAYOUT = 3;
+export const ARTICLE_LAYOUT = 4;
 
 /**
  * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the

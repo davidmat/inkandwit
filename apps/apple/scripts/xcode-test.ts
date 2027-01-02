@@ -6,7 +6,7 @@
  *
  * In GitHub Actions a failure is also written as an annotation, so it is read beside the change.
  * `--pictures` writes what the UI tests photographed to `screenshots/`. The device is a plain
- * iPhone, or one of the two the App Store takes its pictures from, or an iPad. `--once` does not try a failed
+ * iPhone, or one of the three the App Store takes its pictures from. `--once` does not try a failed
  * test again, for one whose answer is the same each time. `--short` gives each test five minutes.
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -35,6 +35,7 @@ const MODEL = asked ? MODELS[asked] : /^iPhone \d+$/;
 const STORE: Record<string, { directory: string; size: string }> = {
   max: { directory: "store/large", size: "1320x2868" },
   medium: { directory: "store/medium", size: "1206x2622" },
+  ipad: { directory: "store/ipad", size: "2064x2752" },
 };
 
 /** The newest of that model, with the newest iOS this Xcode has. */
@@ -181,11 +182,9 @@ function pictures(): void {
     }
     execFileSync("sips", [
       ...["-s", "format", "jpeg", "-s", "formatOptions", store ? "92" : "70"],
-      ...(store ? [] : ["--resampleWidth", "603"]),
+      ...(store ? [] : asked === "ipad" ? ["-Z", "1376"] : ["--resampleWidth", "603"]),
       ...[`${raw}/${exportedFileName}`, "--out"],
-      store
-        ? `${out}/${store.directory}/${name.slice(6)}.jpg`
-        : `${out}/${asked ? name.replace("store", asked) : name}.jpg`,
+      store ? `${out}/${store.directory}/${name.slice(6)}.jpg` : `${out}/${name}.jpg`,
     ]);
   }
 }

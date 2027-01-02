@@ -9,19 +9,25 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  AuditFind,
   DeadLetters,
   Failed,
   FairUseLevel,
+  FairUseMember,
   FeedPreview,
   FeedRecipe,
   Invite,
   InviteRequest,
+  JobRun,
   JobState,
   KeeperHealth,
   ManagedFeedDetail,
   MemberChange,
+  MemberFilter,
   MemberLimits,
+  MemberSort,
   MemberState,
+  MembersFind,
   MovesAsked,
   OutsideReason,
   OutsideStore,
@@ -31,7 +37,9 @@ import type {
   PortalFairUse,
   PortalIntegration,
   PortalMember,
+  PortalMemberDetail,
   PortalMembers,
+  PortalNow,
   PortalReportDetail,
   PortalReview,
   PortalSharedWork,
@@ -39,6 +47,8 @@ import type {
   PortalStatistics,
   PortalStores,
   PortalWays,
+  RefusalKind,
+  RunMark,
 } from "@library/schema";
 import {
   AppOldestInput,
@@ -46,14 +56,57 @@ import {
   MOVES_AT_ONCE,
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
+  RECENT_RUNS,
   REMOVAL_GRACE_DAYS,
   SignUpSettings,
 } from "@library/schema";
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
-const NO_FEED = { error: "There is no such feed, or no longer." };
+/** A refusal, as the service answers it. */
+const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
+const NO_FEED = no("missing", "There is no such feed, or no longer.");
+const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
+
+/** A measured score, as the bench's report prints it. */
+const score = (value: number, more: { older?: boolean } = {}) => ({
+  score: value,
+  cases: 24,
+  failed: 0,
+  run: "0a1b2c3d",
+  date: "2026-12-09",
+  version: "set+prompt",
+  ...more,
+});
+
+/**
+ * The feed checks' runs, newest first: some that failed, one an admin asked for, one that was cut
+ * off, and some that took long.
+ */
+const FEED_RUNS: JobRun[] = Array.from({ length: 32 }, (_, i) => {
+  const began = T0 - i * 15 * 60_000;
+  const failed = i === 0 || i === 6 || i === 24;
+  const ms = [2000, 41_000, 38_000, 900][i] ?? 1200 + ((i * 700) % 5000);
+  return {
+    id: `run-${i === 0 ? 1 : `feeds-${i}`}`,
+    job: "periodicals",
+    trigger: i === 3 ? "admin" : "cron",
+    by: i === 3 ? "Owner" : null,
+    status: failed ? "failed" : "ok",
+    result: failed ? (i === 24 ? { queued: 4 } : null) : { queued: i % 4, expired: 0 },
+    error: failed ? (i === 6 ? "it did not finish" : "could not read [address]") : null,
+    queuedAt: began,
+    startedAt: began,
+    finishedAt: i === 6 ? null : began + ms,
+  };
+});
+const marksOf = (runs: JobRun[]): RunMark[] =>
+  runs.slice(0, RECENT_RUNS).map((run) => ({
+    at: run.queuedAt,
+    status: run.status === "failed" ? "failed" : "ok",
+    ms: run.startedAt !== null && run.finishedAt !== null ? run.finishedAt - run.startedAt : null,
+  }));
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
   kind: "chat",
@@ -135,10 +188,12 @@ export class Library implements AdminApi {
       email: "grace@example.test",
       sent: true,
       invitedBy: "Owner",
+      invitedById: "owner",
       createdAt: T0,
       expiresAt: Date.now() + 5 * 86_400_000,
       usedAt: null,
       usedBy: null,
+      usedById: null,
       revoked: false,
     },
     {
@@ -147,10 +202,12 @@ export class Library implements AdminApi {
       email: null,
       sent: false,
       invitedBy: null,
+      invitedById: null,
       createdAt: T0,
       expiresAt: T0 + 86_400_000,
       usedAt: T0 + 1000,
       usedBy: "Ada",
+      usedById: "ada",
       revoked: false,
     },
   ];
@@ -317,7 +374,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 3, output: 15 },
-        scores: { summarise: 0.91 },
+        scores: { summarise: score(0.91, { older: true }) },
       },
       {
         model: "anthropic/haiku",
@@ -325,7 +382,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 1, output: 5 },
-        scores: { summarise: 0.95 },
+        scores: { summarise: score(0.95) },
       },
       {
         model: "mistral/small",
@@ -358,12 +415,14 @@ export class Library implements AdminApi {
   storeState: PortalStores = {
     places: { shared: 14, moving: 0, own: 0 },
     open: 0,
+    stuck: 0,
     failed: [{ reason: "tries", libraries: 1 }],
     mine: "shared",
   };
   jobList: JobState[] = [
     {
       job: "periodicals",
+      recent: marksOf(FEED_RUNS),
       last: {
         id: "run-1",
         job: "periodicals",
@@ -380,6 +439,7 @@ export class Library implements AdminApi {
     },
     {
       job: "bulletin",
+      recent: [{ at: T0, status: "ok", ms: 500 }],
       last: {
         id: "run-2",
         job: "bulletin",
@@ -400,6 +460,16 @@ export class Library implements AdminApi {
     { kind: "enrich", count: 12, stuck: 0, oldest: 1_766_390_000_000, newest: 1_766_395_000_000 },
     { kind: "check", count: 3, stuck: 3, oldest: 1_766_200_000_000, newest: 1_766_210_000_000 },
   ];
+  /** What is wrong now, at the top of the Overview: one of each thing it can say. */
+  now: PortalNow = {
+    troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
+    lookedAt: Date.now() - 2 * 60_000,
+    failing: [{ id: "websearch", since: Date.now() - 5 * 3600_000 }],
+    spend: { spentEur: 220.85, ceilingEur: 150 },
+    letters: 3,
+    failedMoves: 1,
+    limits: [{ what: "database", used: 5_600_000_000, limit: 10_000_000_000 }],
+  };
   /** What the keeper knows: a day with something of everything on it. */
   keeper: KeeperHealth | Failed = {
     troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
@@ -424,6 +494,8 @@ export class Library implements AdminApi {
         bytes: 0,
         files: 0,
         filesBytes: 0,
+        filesGone: 0,
+        filesLost: 0,
         error: "D1_ERROR: no such table: <b>items</b>",
       },
       {
@@ -434,6 +506,8 @@ export class Library implements AdminApi {
         bytes: 9_400_000,
         files: 31,
         filesBytes: 52_000_000,
+        filesGone: 3,
+        filesLost: 2,
         error: null,
       },
     ],
@@ -516,7 +590,7 @@ export class Library implements AdminApi {
       },
     ],
   };
-  log: AuditEntry[] = [
+  log: Omit<AuditEntry, "about">[] = [
     {
       id: "a1",
       at: T0,
@@ -618,7 +692,15 @@ export class Library implements AdminApi {
     return { token, admin: { id: made.adminId, name }, expiresAt: Date.now() + 12 * 3600_000 };
   }
   async session(token: string) {
-    return this.#admin(token);
+    const admin = this.#admin(token);
+    if (!admin) return null;
+    const waiting = {
+      requests: this.requestList.length,
+      reports: this.reportList.length,
+      dataRequests: this.dataRequestList.filter((r) => r.answeredAt === null).length,
+      health: this.now.troubles && this.now.troubles.length + (this.now.letters ? 1 : 0),
+    };
+    return { ...admin, waiting };
   }
   async signOut(token: string) {
     if (this.#admin(token)) this.calls.push(["signOut"]);
@@ -642,28 +724,76 @@ export class Library implements AdminApi {
         waiting: this.dataRequestList.filter((r) => r.answeredAt === null).length,
         overdue: this.dataRequestList.filter((r) => r.overdue).length,
       },
-      latest: this.log,
+      now: this.now,
+      latest: this.#log(),
     }));
   }
-  async members(token: string, from = 0) {
-    return this.#call(
-      token,
-      "members",
-      [from],
-      (): PortalMembers => ({
-        total: this.membersList.length,
+  /** As the service does: by the beginning of a name or an address, one state, one order. */
+  async members(token: string, from = 0, find: MembersFind = {}) {
+    return this.#call(token, "members", [from, find], (): PortalMembers => {
+      const text = (find.text ?? "").toLowerCase();
+      const is: Record<MemberFilter, (m: PortalMember) => boolean> = {
+        everyone: () => true,
+        open: (m) => m.state === "open",
+        paused: (m) => m.state === "paused",
+        leaving: (m) => m.state === "leaving",
+        unconfirmed: (m) => !m.emailVerified,
+        "no-session": (m) => m.lastSignInAt === null,
+      };
+      const order: Record<MemberSort, (a: PortalMember, b: PortalMember) => number> = {
+        joined: (a, b) => a.joinedAt - b.joinedAt,
+        name: (a, b) => a.name.localeCompare(b.name),
+        "signed-in": (a, b) => (b.lastSignInAt ?? 0) - (a.lastSignInAt ?? 0),
+      };
+      const found = this.membersList
+        .filter((m) => [m.name, m.email ?? ""].some((t) => t.toLowerCase().startsWith(text)))
+        .filter(is[find.state ?? "everyone"])
+        .sort(order[find.sort ?? "joined"]);
+      return {
+        total: found.length,
+        everyone: this.membersList.length,
         from,
-        members: this.membersList.slice(from, from + this.membersPage),
-      }),
-    );
+        members: found.slice(from, from + this.membersPage),
+      };
+    });
+  }
+  async member(token: string, id: string) {
+    return this.#call(token, "member", [id], (): PortalMemberDetail | Failed => {
+      const member = this.membersList.find((m) => m.id === id);
+      if (!member) return no("missing", "There is no such account.");
+      return {
+        member,
+        came:
+          id === "owner"
+            ? { by: "invite", from: null }
+            : { by: "invite", from: { id: "owner", name: "Owner" } },
+        monthStart: Date.UTC(2026, 11, 1),
+        fairUse: this.#use(member),
+        invitesHeld: 1,
+        library: { place: "shared", moveAskedAt: null },
+        reports: this.reportList
+          .filter((r) => r.member.id === id)
+          .map(({ id, createdAt, openedAt }) => ({ id, createdAt, openedAt })),
+        dataRequests: this.dataRequestList
+          .filter((r) => r.member.id === id && r.answeredAt === null)
+          .map(({ id, kind, createdAt, dueAt, overdue }) => ({
+            id,
+            kind,
+            createdAt,
+            dueAt,
+            overdue,
+          })),
+        audit: this.#log().filter((entry) => entry.subject === id),
+      };
+    });
   }
   /** As the service does: each change only from the state it applies to, never to an admin. */
   async changeMember(token: string, change: MemberChange, id: string) {
     return this.#call(token, "changeMember", [change, id], () => {
       const member = this.membersList.find((m) => m.id === id);
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (member.admin && (change === "pause" || change === "remove"))
-        return { error: "An admin's account cannot be paused or removed." };
+        return no("taken", "An admin's account cannot be paused or removed.");
       const from: Record<MemberChange, MemberState[]> = {
         pause: ["open"],
         resume: ["paused"],
@@ -671,7 +801,7 @@ export class Library implements AdminApi {
         restore: ["leaving"],
       };
       if (!from[change].includes(member.state))
-        return { error: `This account cannot be changed that way now (${change}).` };
+        return no("taken", `This account cannot be changed that way now (${change}).`);
       const removalAt = change === "remove" ? Date.now() + REMOVAL_GRACE_DAYS * 86_400_000 : null;
       member.state = change === "pause" ? "paused" : change === "remove" ? "leaving" : "open";
       member.closedBy = member.state === "open" ? null : "admin";
@@ -682,9 +812,9 @@ export class Library implements AdminApi {
   async setInvites(token: string, id: string, left: number) {
     return this.#call(token, "setInvites", [id, left], () => {
       const member = this.membersList.find((m) => m.id === id);
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (!Number.isInteger(left) || left < 0 || left > 100)
-        return { error: "A member can have from 0 to 100 invitations left." };
+        return no("refused", "A member can have from 0 to 100 invitations left.");
       member.invitesLeft = left;
       return { left };
     });
@@ -696,33 +826,46 @@ export class Library implements AdminApi {
     return this.#call(token, "setLimits", [input], () => {
       const { memberCeiling, newMemberInvites } = input as MemberLimits;
       if (!Number.isInteger(memberCeiling) || memberCeiling < 1 || memberCeiling > 10_000)
-        return { error: "The ceiling is a whole number from 1 to 10,000." };
+        return no("refused", "The ceiling is a whole number from 1 to 10,000.");
       if (!Number.isInteger(newMemberInvites) || newMemberInvites < 0 || newMemberInvites > 100)
-        return { error: "A new member starts with 0 to 100 invitations." };
+        return no("refused", "A new member starts with 0 to 100 invitations.");
       this.memberLimits = { memberCeiling, newMemberInvites };
       return this.memberLimits;
     });
   }
-  async fairUse(token: string, from = 0) {
-    return this.#call(token, "fairUse", [from], (): PortalFairUse => {
-      const members = this.membersList
+  #use(m: PortalMember): FairUseMember {
+    return {
+      id: m.id,
+      name: m.name,
+      ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
+      // An account whose files were never measured has no figure.
+      storedBytes: this.stored[m.id]?.storedBytes ?? null,
+      measuredAt: this.stored[m.id]?.measuredAt ?? null,
+      full: (this.stored[m.id]?.storedBytes ?? 0) >= this.fairUseSettings.storageGb * 1e9,
+    };
+  }
+  /** As the service does: those held back first, then by the share of the allowance used. */
+  async fairUse(token: string, from = 0, held = false) {
+    return this.#call(token, "fairUse", [from, held], (): PortalFairUse => {
+      const everyone = this.membersList
         .filter((m) => m.state !== "leaving")
-        .map((m) => ({
-          id: m.id,
-          name: m.name,
-          ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
-          // An account whose files were never measured has no figure.
-          storedBytes: this.stored[m.id]?.storedBytes ?? null,
-          measuredAt: this.stored[m.id]?.measuredAt ?? null,
-          full: (this.stored[m.id]?.storedBytes ?? 0) >= this.fairUseSettings.storageGb * 1e9,
-        }));
-      const spentEur = members.reduce((sum, m) => sum + m.spentEur, 0);
+        .map((m) => this.#use(m));
+      const waits = (m: FairUseMember) => m.level !== "normal" || m.full;
+      const members = everyone
+        .filter((m) => !held || waits(m))
+        .sort(
+          (a, b) =>
+            Number(waits(b)) - Number(waits(a)) ||
+            b.spentEur / b.allowanceEur - a.spentEur / a.allowanceEur,
+        );
+      const spentEur = everyone.reduce((sum, m) => sum + m.spentEur, 0);
       return {
         settings: this.fairUseSettings,
         monthStart: Date.UTC(2026, 11, 1),
         spentEur,
         atCeiling: spentEur >= this.fairUseSettings.ceilingEur,
         total: members.length,
+        held: everyone.filter(waits).length,
         from,
         members: members.slice(from, from + this.fairUsePage),
       };
@@ -731,7 +874,7 @@ export class Library implements AdminApi {
   async setFairUse(token: string, input: unknown) {
     return this.#call(token, "setFairUse", [input], () => {
       const settings = FairUse.safeParse(input);
-      if (!settings.success) return { error: "An allowance is from 0 to 1000 euros." };
+      if (!settings.success) return no("refused", "An allowance is from 0 to 1000 euros.");
       this.fairUseSettings = settings.data;
       return this.fairUseSettings;
     });
@@ -739,34 +882,37 @@ export class Library implements AdminApi {
   async setAllowance(token: string, id: string, eur: number) {
     return this.#call(token, "setAllowance", [id, eur], () => {
       const member = this.membersList.find((m) => m.id === id && m.state !== "leaving");
-      if (!member) return { error: "no such member" };
+      if (!member) return no("missing", "no such member");
       if (!Number.isFinite(eur) || eur < 0 || eur > 1000)
-        return { error: "An allowance is from 0 to 1000 euros a month." };
+        return no("refused", "An allowance is from 0 to 1000 euros a month.");
       const now = this.spend[id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const };
       this.spend[id] = { ...now, allowanceEur: eur };
       return { allowanceEur: eur };
     });
   }
   async statistics(token: string, days: number) {
-    return this.#call(
-      token,
-      "statistics",
-      [days],
-      (): PortalStatistics =>
-        this.figures?.(days) ?? {
-          days: [],
-          closed: [],
-          rolledAt: null,
-          figures: {},
-          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
-          groups: {
-            everyone: null,
-            months: [],
-            hidden: 0,
-            elsewhere: 0,
-            cost: { members: 0, microEur: 0 },
-          },
+    return this.#call(token, "statistics", [days], () => this.#statistics(days));
+  }
+  async downloadStatistics(token: string, days: number) {
+    return this.#call(token, "downloadStatistics", [days], () => this.#statistics(days));
+  }
+  #statistics(days: number): PortalStatistics {
+    return (
+      this.figures?.(days) ?? {
+        days: [],
+        closed: [],
+        rolledAt: null,
+        figures: {},
+        before: null,
+        month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        groups: {
+          everyone: null,
+          months: [],
+          hidden: 0,
+          elsewhere: 0,
+          cost: { members: 0, microEur: 0 },
         },
+      }
     );
   }
   async integrations(token: string) {
@@ -776,7 +922,7 @@ export class Library implements AdminApi {
   async setIntegration(token: string, id: string, on: boolean) {
     return this.#call(token, "setIntegration", [id, on], () => {
       const service = this.services.find((s) => s.id === id);
-      if (!service) return { error: "no such service" };
+      if (!service) return no("missing", "no such service");
       service.on = on;
       return this.services;
     });
@@ -793,29 +939,35 @@ export class Library implements AdminApi {
   async dropLetters(token: string, kind: string) {
     return this.#call(token, "dropLetters", [kind], () => {
       const there = this.letterList.find((letter) => letter.kind === kind);
-      if (!there?.stuck) return { error: "None of that kind waits for you any more." };
+      if (!there?.stuck) return no("missing", "None of that kind waits for you any more.");
       return this.#answerLetters(kind);
     });
   }
   #answerLetters(kind: string) {
     const there = this.letterList.find((letter) => letter.kind === kind);
-    if (!there) return { error: "There are no messages of that kind any more." };
+    if (!there) return no("missing", "There are no messages of that kind any more.");
     this.letterList = this.letterList.filter((letter) => letter !== there);
     return { count: there.count };
   }
   async feeds(token: string) {
-    return this.#call(token, "feeds", [], () => this.feedList);
+    return this.#call(token, "feeds", [], () => (this.feedsAway ? FEEDS_AWAY : this.feedList));
   }
+  /** Whether the feeds Worker is away, as the service then answers. */
+  feedsAway = false;
   #feed(id: string) {
     return this.feedList.find((feed) => feed.id === id);
   }
   async feed(token: string, id: string) {
-    return this.#call(token, "feed", [id], () => this.#feed(id) ?? NO_FEED);
+    return this.#call(token, "feed", [id], () =>
+      this.feedsAway ? FEEDS_AWAY : (this.#feed(id) ?? NO_FEED),
+    );
   }
   async previewFeed(token: string, id: string, recipe: unknown) {
     return this.#call(token, "previewFeed", [id, recipe], () => {
       if (!this.#feed(id)) return NO_FEED;
-      return (recipe as FeedRecipe).entry ? this.preview : { error: "A recipe needs an entry." };
+      return (recipe as FeedRecipe).entry
+        ? this.preview
+        : no("refused", "A recipe needs an entry.");
     });
   }
   async changeFeed(token: string, id: string, input: { title: string; recipe: unknown }) {
@@ -823,7 +975,7 @@ export class Library implements AdminApi {
       const feed = this.#feed(id);
       if (!feed) return NO_FEED;
       const recipe = input.recipe as FeedRecipe;
-      if (!recipe.entry) return { error: "A recipe needs an entry." };
+      if (!recipe.entry) return no("refused", "A recipe needs an entry.");
       return Object.assign(feed, { title: input.title, recipe });
     });
   }
@@ -866,14 +1018,14 @@ export class Library implements AdminApi {
   }
   async setSharedRemoved(token: string, address: string, removed: boolean) {
     return this.#call(token, "setSharedRemoved", [address, removed], () => {
-      if (!this.shared) return { error: "Shared work does not answer. Try again later." };
-      if (address.includes("?")) return { error: "Nothing is ever kept for this address." };
+      if (!this.shared) return no("away", "Shared work does not answer. Try again later.");
+      if (address.includes("?")) return no("refused", "Nothing is ever kept for this address.");
       return { removed: removed ? 2 : 0 };
     });
   }
   async repeatSharedRemovals(token: string) {
     return this.#call(token, "repeatSharedRemovals", [], () =>
-      this.shared ? { told: 3 } : { error: "Shared work does not answer. Try again later." },
+      this.shared ? { told: 3 } : no("away", "Shared work does not answer. Try again later."),
     );
   }
   async models(token: string) {
@@ -882,7 +1034,7 @@ export class Library implements AdminApi {
   async setModel(token: string, workload: string, setting: unknown) {
     return this.#call(token, "setModel", [workload, setting], () =>
       workload === "embed" && (setting as { dimensions?: number }).dimensions !== 1024
-        ? { error: "the search index holds vectors of 1024 dimensions" }
+        ? no("refused", "the search index holds vectors of 1024 dimensions")
         : ({ ok: true } as const),
     );
   }
@@ -892,7 +1044,7 @@ export class Library implements AdminApi {
   async tryWebSearch(token: string, query: string) {
     return this.#call(token, "tryWebSearch", [query], () =>
       query.length < 2
-        ? { error: "give a query of 2 to 300 characters" }
+        ? no("refused", "give a query of 2 to 300 characters")
         : query === "fail"
           ? { provider: "exa", query, ok: false, results: [], error: "401 from the provider" }
           : {
@@ -914,9 +1066,10 @@ export class Library implements AdminApi {
   async createInvite(token: string, input: unknown) {
     return this.#call(token, "createInvite", [input], () => {
       const { note, email } = input as { note?: string; email?: string };
-      if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email)) return { error: "invalid invite" };
+      if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email))
+        return no("refused", "invalid invite");
       if (email && this.inviteList.some((i) => i.email === email && !i.revoked && !i.usedAt))
-        return { error: "This address already has an account or an open invite." };
+        return no("taken", "This address already has an account or an open invite.");
       const sent = email !== undefined && this.mail;
       const invite: Invite = {
         id: `inv-${this.#next++}`,
@@ -924,10 +1077,12 @@ export class Library implements AdminApi {
         email: email ?? null,
         sent,
         invitedBy: "Owner",
+        invitedById: "owner",
         createdAt: Date.now(),
         expiresAt: Date.now() + 14 * 86_400_000,
         usedAt: null,
         usedBy: null,
+        usedById: null,
         revoked: false,
       };
       this.inviteList = [invite, ...this.inviteList];
@@ -940,8 +1095,8 @@ export class Library implements AdminApi {
   async revokeInvite(token: string, id: string) {
     return this.#call(token, "revokeInvite", [id], () => {
       const invite = this.inviteList.find((i) => i.id === id);
-      if (!invite) return { error: "no such invite" };
-      if (invite.usedAt !== null) return { error: "This invite has already been used." };
+      if (!invite) return no("missing", "no such invite");
+      if (invite.usedAt !== null) return no("taken", "This invite has already been used.");
       invite.revoked = true;
       return invite;
     });
@@ -958,12 +1113,15 @@ export class Library implements AdminApi {
     return this.#call(token, "approveRequest", [id], () => {
       const request = this.requestList.find((r) => r.id === id);
       if (!request)
-        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+        return no(
+          "missing",
+          "This request is gone: it was answered already, or it waited 90 days.",
+        );
       if (request.known)
-        return {
-          error:
-            "This address already has an account or an open invite, so no invite was made. Decline the request.",
-        };
+        return no(
+          "taken",
+          "This address already has an account or an open invite, so no invite was made. Decline the request.",
+        );
       this.requestList = this.requestList.filter((r) => r.id !== id);
       const invite: Invite = {
         id: `inv-${this.#next++}`,
@@ -971,10 +1129,12 @@ export class Library implements AdminApi {
         email: request.email,
         sent: this.mail,
         invitedBy: "Owner",
+        invitedById: "owner",
         createdAt: Date.now(),
         expiresAt: Date.now() + 14 * 86_400_000,
         usedAt: null,
         usedBy: null,
+        usedById: null,
         revoked: false,
       };
       this.inviteList = [invite, ...this.inviteList];
@@ -987,7 +1147,10 @@ export class Library implements AdminApi {
   async declineRequest(token: string, id: string) {
     return this.#call(token, "declineRequest", [id], () => {
       if (!this.requestList.some((r) => r.id === id))
-        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+        return no(
+          "missing",
+          "This request is gone: it was answered already, or it waited 90 days.",
+        );
       this.requestList = this.requestList.filter((r) => r.id !== id);
       return { ok: true } as const;
     });
@@ -1005,7 +1168,7 @@ export class Library implements AdminApi {
   async setGoogle(token: string, on: boolean) {
     return this.#call(token, "setGoogle", [on], () => {
       if (on && this.google === "unset")
-        return { error: "This environment has no Google client yet." };
+        return no("taken", "This environment has no Google client yet.");
       this.google = on ? "on" : "off";
       return { google: this.google };
     });
@@ -1023,7 +1186,7 @@ export class Library implements AdminApi {
   async setOldestApp(token: string, input: unknown) {
     return this.#call(token, "setOldestApp", [input], () => {
       const oldest = AppOldestInput.safeParse(input);
-      if (!oldest.success) return { error: "Write a version as 1.2." };
+      if (!oldest.success) return no("refused", "Write a version as 1.2.");
       this.appVersions_ = { ...this.appVersions_, oldest: oldest.data };
       return { oldest: oldest.data };
     });
@@ -1040,7 +1203,7 @@ export class Library implements AdminApi {
   async setSignUp(token: string, input: unknown) {
     return this.#call(token, "setSignUp", [input], () => {
       const settings = SignUpSettings.safeParse(input);
-      if (!settings.success) return { error: "The number of accounts is from 0 to 10,000." };
+      if (!settings.success) return no("refused", "The number of accounts is from 0 to 10,000.");
       this.signUp_ = { ...this.signUp_, settings: settings.data };
       return settings.data;
     });
@@ -1057,13 +1220,25 @@ export class Library implements AdminApi {
   }
   async closeReview(token: string) {
     return this.#call(token, "closeReview", [], () => {
-      if (!this.review_.open) return { error: "There is no way in to close." };
+      if (!this.review_.open) return no("missing", "There is no way in to close.");
       this.review_ = { open: false };
       return { ok: true as const };
     });
   }
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async jobRuns(token: string, job: string, options: { failed?: boolean; before?: string } = {}) {
+    return this.#call(token, "jobRuns", [job, options], () => {
+      const state = this.jobList.find((j) => j.job === job);
+      if (!state) return no("missing", "no such job");
+      const all = (job === "periodicals" ? FEED_RUNS : [state.last]).filter((run) => run !== null);
+      const runs = all.filter((run) => !options.failed || run.status === "failed");
+      const from = options.before ? runs.findIndex((run) => run.id === options.before) + 1 : 0;
+      const shown = runs.slice(from, from + 20);
+      const last = from + 20 < runs.length ? shown.at(-1) : undefined;
+      return { job: state.job, runs: shown, next: last?.id ?? null };
+    });
   }
   async stores(token: string) {
     return this.#call(token, "stores", [], () => structuredClone(this.storeState));
@@ -1081,7 +1256,7 @@ export class Library implements AdminApi {
         return { asked: 1 };
       }
       if (state.mine !== "own")
-        return { error: "Your own library moves first: the others wait for it." };
+        return no("taken", "Your own library moves first: the others wait for it.");
       const asked = Math.min(MOVES_AT_ONCE, state.places.shared);
       state.places.shared -= asked;
       state.places.moving += asked;
@@ -1095,8 +1270,8 @@ export class Library implements AdminApi {
   async answerDataRequest(token: string, id: string, answer: string) {
     return this.#call(token, "answerDataRequest", [id, answer], () => {
       const request = this.dataRequestList.find((r) => r.id === id && r.answeredAt === null);
-      if (!answer.trim()) return { error: "Write an answer of at most 4000 characters." };
-      if (!request) return { error: "This request is gone or was answered already." };
+      if (!answer.trim()) return no("refused", "Write an answer of at most 4000 characters.");
+      if (!request) return no("missing", "This request is gone or was answered already.");
       Object.assign(request, { answer, answeredAt: Date.now(), overdue: false });
       return { ok: true } as const;
     });
@@ -1113,7 +1288,7 @@ export class Library implements AdminApi {
   async report(token: string, id: string) {
     return this.#call(token, "report", [id], () => {
       const report = this.reportList.find((r) => r.id === id);
-      if (!report) return { error: "This page is not shared, or no longer." };
+      if (!report) return no("missing", "This page is not shared, or no longer.");
       report.openedAt ??= Date.now();
       return report;
     });
@@ -1121,8 +1296,8 @@ export class Library implements AdminApi {
   async reportCopy(token: string, id: string) {
     return this.#call(token, "reportCopy", [id], () => {
       const report = this.reportList.find((r) => r.id === id);
-      if (!report) return { error: "This page is not shared, or no longer." };
-      if (!report.copy) return { error: "No copy of this page was kept." };
+      if (!report) return no("missing", "This page is not shared, or no longer.");
+      if (!report.copy) return no("missing", "No copy of this page was kept.");
       return {
         contentType: report.copy.contentType,
         bytes: this.copyBytes.buffer.slice(0) as ArrayBuffer,
@@ -1133,7 +1308,7 @@ export class Library implements AdminApi {
   async runJob(token: string, job: string) {
     return this.#call(token, "runJob", [job], () => {
       const state = this.jobList.find((j) => j.job === job);
-      if (!state) return { error: "no such job" };
+      if (!state) return no("missing", "no such job");
       if (state.active) return { busy: state.active };
       const run = {
         id: `run-${this.#next++}`,
@@ -1151,17 +1326,37 @@ export class Library implements AdminApi {
       return { run };
     });
   }
-  async audit(token: string, before?: string) {
-    return this.#call(token, "audit", [before], () => ({
-      entries: this.log,
+  /** As the service does: the name of an account is looked up as the log is read. */
+  #log(): AuditEntry[] {
+    return this.log.map((entry) => ({
+      ...entry,
+      about: entry.action.startsWith("member.")
+        ? {
+            id: entry.subject ?? "",
+            name: this.membersList.find((m) => m.id === entry.subject)?.name ?? null,
+          }
+        : null,
+    }));
+  }
+  async audit(token: string, before?: string, find: AuditFind = {}) {
+    return this.#call(token, "audit", [before, find], () => ({
+      entries: this.#log().filter(
+        (entry) =>
+          (!find.action || entry.action === find.action) &&
+          (!find.admin || entry.adminId === find.admin) &&
+          (!find.subject || entry.subject === find.subject) &&
+          entry.at >= (find.from ?? 0) &&
+          entry.at < (find.to ?? Number.POSITIVE_INFINITY),
+      ),
       next: before ? null : "41",
+      admins: [{ id: "owner", name: "Owner" }],
     }));
   }
   /** As the service does: the form's own values, or nothing is written. */
   async recordOutsideRead(token: string, reason: OutsideReason, store: OutsideStore) {
     return this.#call(token, "recordOutsideRead", [reason, store], () => {
       if (!OUTSIDE_REASONS.includes(reason) || !OUTSIDE_STORES.includes(store))
-        return { error: "Choose what was read and why." };
+        return no("refused", "Choose what was read and why.");
       this.log = [
         {
           id: `outside-${this.log.length}`,

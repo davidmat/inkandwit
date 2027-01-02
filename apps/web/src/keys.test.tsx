@@ -66,7 +66,7 @@ describe("the one gate for the app's keys (#864)", () => {
       me: vi.fn(async () => ({ id: "u1", name: "David", admin: false })),
       listItems: vi.fn(async () => ({ items: [item("a"), item("b")] })),
       moveToShelf: vi.fn(async () => {}),
-      checkSource: vi.fn(async () => {}),
+      checkSources: vi.fn(async () => ({ sources: ["s1"] })),
     }) as unknown as ReturnType<typeof emptyApi>;
 
   it("is asked by the shell, the Library and Feeds", async () => {
@@ -94,7 +94,7 @@ describe("the one gate for the app's keys (#864)", () => {
           navigate={() => {}}
         />,
         "r",
-        () => vi.mocked(a.checkSource).mock.calls.length,
+        () => vi.mocked(a.checkSources).mock.calls.length,
       ],
       [
         "the Library",

@@ -1,7 +1,8 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
-import { amount, need, page } from "../route";
+import { doneAt } from "../done";
+import { amount, need, page, statusOf, typedIn } from "../route";
 import { SignUpPage } from "../sign-up";
 
 export const routes = new Hono<PortalEnv>();
@@ -17,7 +18,7 @@ routes.get("/sign-up", async (c) =>
 );
 
 routes.post("/sign-up", async (c) => {
-  const form = await c.req.parseBody();
+  const form = await typedIn(c);
   const api = library(c.env);
   const set = need(
     await api.setSignUp(c.var.token, {
@@ -27,9 +28,15 @@ routes.post("/sign-up", async (c) => {
       allowanceEur: amount(form.allowanceEur),
     }),
   );
-  if (!isFailed(set)) return c.redirect("/sign-up", 303);
+  if (!isFailed(set)) return c.redirect(doneAt("/sign-up", "sign-up-saved"), 303);
   const signUp = need(await api.signUp(c.var.token));
-  return page(c, "Sign-up", "sign-up", <SignUpPage signUp={signUp} error={set.error} />, {
-    status: 400,
-  });
+  return page(
+    c,
+    "Sign-up",
+    "sign-up",
+    <SignUpPage signUp={signUp} error={set.error} typed={form} />,
+    {
+      status: statusOf(set),
+    },
+  );
 });

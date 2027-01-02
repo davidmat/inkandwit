@@ -1,4 +1,5 @@
 import { FetchError, publicFetch } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { StageSkipped } from "./media";
 
 /**
@@ -14,7 +15,7 @@ const FILE_IDLE_MS = 60_000;
 export async function fetchFile(url: string): Promise<Response> {
   try {
     const { response } = await publicFetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
+      headers: { "User-Agent": USER_AGENT },
       timeoutMs: FILE_IDLE_MS,
       deadline: "idle",
     });

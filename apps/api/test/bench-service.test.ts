@@ -7,8 +7,10 @@ import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetModel, setModel } from "../src/admin";
 import { actorOf } from "../src/admin-audit";
+import { PASSKEY_FRESH_MS } from "../src/admin-door";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { BENCH_TICKET_TTL_MS, BenchService } from "../src/bench-service";
+import { sha256Hex } from "../src/util";
 import { call, createUser, testEnv } from "./helpers";
 
 const ctx = {
@@ -32,8 +34,13 @@ afterEach(async () => {
 async function createAdmin() {
   const user = await createUser("Owner");
   await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(user.id).run();
+  await passkeyAt(user.id, Date.now());
   return user;
 }
+
+/** When the passkey of the account's sessions was last checked. */
+const passkeyAt = (userId: string, at: number | null) =>
+  env.DB.prepare("UPDATE sessions SET passkey_at = ? WHERE user_id = ?").bind(at, userId).run();
 
 const handOff = (state: string, cookie?: string) =>
   call(`/bench-sign-in?state=${encodeURIComponent(state)}`, {
@@ -74,9 +81,72 @@ describe("bench sign-in", () => {
     const admin = await createAdmin();
     const ticket = await ticketFor(admin.cookie);
     expect(await service().signIn(ticket, "another-state-0123456789")).toBeNull();
-    expect(await service().signIn(ticket, STATE)).toEqual({ userId: admin.id, name: "Owner" });
+    expect(await service().signIn(ticket, STATE)).toEqual({
+      userId: admin.id,
+      name: "Owner",
+      opening: await sha256Hex(ticket),
+    });
     expect(await service().signIn(ticket, STATE)).toBeNull();
     expect(await service().signIn("made-up", STATE)).toBeNull();
+  });
+
+  it("asks for a passkey check less than five minutes old (decision 1494)", async () => {
+    const admin = await createAdmin();
+    const tickets = async () =>
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS n FROM bench_sign_ins WHERE user_id = ?")
+          .bind(admin.id)
+          .first<{ n: number }>()
+      )?.n;
+    for (const at of [null, Date.now() - PASSKEY_FRESH_MS - 1000]) {
+      await passkeyAt(admin.id, at);
+      const response = await handOff(STATE, admin.cookie);
+      const to = new URL(response.headers.get("Location") ?? "");
+      expect(`${to.origin}${to.pathname}`).toBe(`${new URL(env.WEB_ORIGIN).origin}/confirm`);
+      expect(to.searchParams.get("continue")).toContain("/bench-sign-in?state=");
+      expect(await tickets()).toBe(0);
+    }
+    await passkeyAt(admin.id, Date.now());
+    await ticketFor(admin.cookie);
+    expect(await tickets()).toBe(1);
+  });
+
+  it("takes only the web app's own session, for a person going to a page", async () => {
+    const admin = await createAdmin();
+    const script = await call(`/bench-sign-in?state=${STATE}`, {
+      redirect: "manual",
+      cookie: admin.cookie,
+      headers: { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" },
+    });
+    expect(script.status).toBe(400);
+    const token = admin.cookie.slice(admin.cookie.indexOf("=") + 1);
+    const bearer = await call(`/bench-sign-in?state=${STATE}`, {
+      redirect: "manual",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(new URL(bearer.headers.get("Location") ?? "").pathname).toBe("/");
+    for (const client of ["extension", "app"]) {
+      await env.DB.prepare("UPDATE sessions SET client = ? WHERE user_id = ?")
+        .bind(client, admin.id)
+        .run();
+      const response = await handOff(STATE, admin.cookie);
+      expect(new URL(response.headers.get("Location") ?? "").pathname, client).toBe("/");
+    }
+  });
+
+  it("knows an opening until it is ended, and only for its own admin", async () => {
+    const admin = await createAdmin();
+    const other = await createAdmin();
+    const opened = await service().signIn(await ticketFor(admin.cookie), STATE);
+    const opening = opened?.opening ?? "";
+    expect(await service().isAdmin(admin.id, opening)).toBe(true);
+    expect(await service().isAdmin(other.id, opening)).toBe(false);
+    expect(await service().isAdmin(admin.id, "made-up")).toBe(false);
+    // A ticket nobody redeemed is no opening.
+    const waiting = await sha256Hex(await ticketFor(admin.cookie));
+    expect(await service().isAdmin(admin.id, waiting)).toBe(false);
+    await env.DB.prepare("DELETE FROM bench_sign_ins WHERE user_id = ?").bind(admin.id).run();
+    expect(await service().isAdmin(admin.id, opening)).toBe(false);
   });
 
   it("refuses an expired ticket, and one whose user is no longer the admin", async () => {

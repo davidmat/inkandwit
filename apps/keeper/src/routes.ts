@@ -10,12 +10,12 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ..."all compliance tweets".split(" "),
   // The admin portal's.
   ...(
-    "allowance answer app-health app-review audit copy delete embed fair-use feeds integrations iphone-app jobs shared-work " +
+    "allowance answer app-health app-review audit copy delete download embed fair-use feeds integrations iphone-app jobs shared-work " +
     "letters limits members models move open outside pause preview reembed remove repair repeat reports " +
     "requests reset revoke run signed-out statistics stores try websearch"
   ).split(" "),
   // The test bench's.
-  ..."c default new stop w workloads".split(" "),
+  ..."c compare default new stop w workloads".split(" "),
   // The MCP server's and the keeper's.
   ..."authorize mcp oauth register status token".split(" "),
 ]);

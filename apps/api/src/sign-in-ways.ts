@@ -12,8 +12,8 @@
  * the library, and cannot take the account over by removing its passkeys or moving its address.
  * A passkey made with a link by e-mail does not count while it is held (decision 1490): such an
  * account goes on confirming with Google until the hold is over.
- * A removal ends every other session of the account, in a browser or the extension, because a
- * way in is most often removed when a device is gone or an account elsewhere was taken. Each
+ * A removal ends every other session of the account, in a browser or the extension, and what
+ * those opened (`endWhatWasOpened`), because a way in is most often removed when a device is gone or an account elsewhere was taken. Each
  * change is told to the account's address.
  */
 import {
@@ -30,6 +30,7 @@ import {
   type RegistrationResponseJSON,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+import { endWhatWasOpened } from "./assistant-connections";
 import { CHALLENGE_TTL_MS, forgetSessions, relyingParty, takeChallenge } from "./auth";
 import { googleSignIn } from "./google";
 import { base64url, newId, now, sha256Hex } from "./util";
@@ -51,6 +52,8 @@ export interface WayCheck {
    * was made with a link asked for by e-mail (decision 1084); null when it is not held.
    */
   heldUntil: number | null;
+  /** The passkey this session began with; null for one that began with Google. */
+  passkey: string | null;
 }
 
 /**
@@ -70,7 +73,7 @@ export async function wayCheck(
       `SELECT (SELECT COUNT(*) FROM credentials
                WHERE user_id = ?1 AND (held_until IS NULL OR held_until <= ?3)) AS passkeys,
               (SELECT COUNT(*) FROM identities WHERE user_id = ?1) AS google,
-              s.passkey_at, s.google_at,
+              s.passkey_at, s.google_at, s.credential_id,
               (SELECT held_until FROM credentials
                WHERE id = s.credential_id AND user_id = ?1 AND held_until > ?3) AS held_until
        FROM (SELECT 1) one LEFT JOIN sessions s
@@ -82,6 +85,7 @@ export async function wayCheck(
       google: number;
       passkey_at: number | null;
       google_at: number | null;
+      credential_id: string | null;
       held_until: number | null;
     }>();
   const held = (row?.held_until ?? null) !== null;
@@ -90,6 +94,7 @@ export async function wayCheck(
     check,
     at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null,
     heldUntil: row?.held_until ?? null,
+    passkey: row?.credential_id ?? null,
   };
 }
 
@@ -125,11 +130,14 @@ type Row = {
 };
 type GoogleRow = { label: string | null; created_at: number; last_used_at: number | null };
 
-/** `asking` is the check of the session that asks: which one it is told depends on how it began. */
+/**
+ * `asking` is the check of the session that asks: which one it is told, and which passkey is
+ * marked as the one in use, depends on how it began.
+ */
 export async function signInWays(
   env: Env,
   userId: string,
-  asking: Pick<WayCheck, "heldUntil">,
+  asking: Pick<WayCheck, "heldUntil" | "passkey">,
 ): Promise<SignInWays> {
   const at = now();
   const [passkeys, google, account] = await env.DB.batch<Row | GoogleRow | { admin: number }>([
@@ -153,6 +161,7 @@ export async function signInWays(
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at,
         synced: row.backed_up === 1,
+        current: row.id === asking.passkey,
       }),
     ),
     google: identity && {
@@ -281,7 +290,8 @@ export async function addPasskey(
 
 /**
  * Removes a passkey, never the last way in: the count is in the statement that removes it. Every
- * session of the account but the one that asks ends with it. `keep` is that session's hash.
+ * session of the account but the one that asks ends with it, and so does what those opened: its
+ * assistants, and an admin's portal and bench. `keep` is that session's hash.
  */
 export async function removePasskey(
   env: Env,
@@ -312,6 +322,10 @@ export async function removePasskey(
       `DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2
          AND NOT EXISTS (SELECT 1 FROM credentials WHERE id = ?3 AND user_id = ?1)`,
     ).bind(userId, keep, id),
+    ...endWhatWasOpened(env.DB, userId, at, {
+      sql: "NOT EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)",
+      binds: [id],
+    }),
   ]);
   if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
   // Sessions this Worker instance had checked are asked of the database again.
@@ -324,7 +338,8 @@ const ONLY_WAY =
 
 /**
  * Removes the Google account that opens this account, never the last way in: that a passkey
- * remains is in the statement that removes it. As for a passkey, every other session ends.
+ * remains is in the statement that removes it. As for a passkey, every other session ends, with
+ * what they opened.
  */
 export async function removeGoogle(
   env: Env,
@@ -351,6 +366,10 @@ export async function removeGoogle(
       `DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2
          AND NOT EXISTS (SELECT 1 FROM identities WHERE user_id = ?1 AND provider = 'google')`,
     ).bind(userId, keep),
+    ...endWhatWasOpened(env.DB, userId, at, {
+      sql: "NOT EXISTS (SELECT 1 FROM identities WHERE user_id = ?1 AND provider = 'google')",
+      binds: [],
+    }),
   ]);
   if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
   forgetSessions();

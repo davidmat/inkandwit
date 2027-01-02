@@ -27,7 +27,7 @@ import { changeRow } from "./changes";
 import type { Library, SnapshotRecord } from "./library";
 import { StageSkipped } from "./media";
 import { assetKey } from "./media-captures";
-import { addStored } from "./storage";
+import { deleteStored } from "./storage";
 import { fitBlocks } from "./stored-content";
 import { now, sha256Hex } from "./util";
 
@@ -101,11 +101,7 @@ export async function forgetFetchedFile(
   item: { id: string; url: string; status: string },
 ): Promise<void> {
   if (item.status !== "failed" || item.url.startsWith("upload:")) return;
-  const key = fileSnapshotKey(userId, item.id);
-  const stored = await env.SNAPSHOTS.head(key);
-  if (!stored) return;
-  await env.SNAPSHOTS.delete(key);
-  await addStored(env.DB, userId, -stored.size);
+  await deleteStored(env, userId, fileSnapshotKey(userId, item.id));
 }
 
 /** SHA-256 of a stored object, read as a stream so large files never sit in memory. */

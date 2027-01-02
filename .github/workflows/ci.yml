@@ -73,9 +73,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    # Each runner took 5 to 6 minutes, setup included, on 22/12/2026 (#480); the walk grows with
-    # every screen. A runner near this limit wants another walk part or another runner.
-    timeout-minutes: 15
+    # Each runner took 6 to 8 minutes, setup included, on 01/01/2027, and 10 on a slow machine; the
+    # walk grows with every screen. Runs of 15 minutes want another walk part or another runner.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:

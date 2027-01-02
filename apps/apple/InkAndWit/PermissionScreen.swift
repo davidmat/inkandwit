@@ -54,7 +54,7 @@ struct PermissionScreen: View {
                 SignOutButton(words: "Take back and sign out", sends: false)
             } footer: {
                 Text(
-                    "Ink & Wit does not work without them, so taking it back signs this iPhone out. What you saved stays in your library. To have it deleted, delete your account under Membership."
+                    "Ink & Wit does not work without them, so taking it back signs this \(ThisDevice.name) out. What you saved stays in your library. To have it deleted, delete your account under Membership."
                 )
                 .groupWords()
             }
@@ -129,7 +129,7 @@ struct SignOutButton: View {
         } message: {
             Text(
                 unsaved == 0
-                    ? "Your library leaves this iPhone and stays in your account."
+                    ? "Your library leaves this \(ThisDevice.name) and stays in your account."
                     : "Ink & Wit saves them when you open it with a connection.")
         }
         .foregroundStyle(isDestructive ? Ink.danger : Ink.ink)
@@ -137,7 +137,7 @@ struct SignOutButton: View {
 
     private var question: String {
         switch unsaved {
-        case 0: "Sign out on this iPhone?"
+        case 0: "Sign out on this \(ThisDevice.name)?"
         case 1: "Something you did offline is not saved yet."
         default: "\(unsaved) things you did offline are not saved yet."
         }

@@ -24,20 +24,34 @@ export interface PdfPage {
   links?: { href: string; x: number; y: number; width: number; height: number }[];
 }
 
-/** Helvetica's advance width for a character, in thousandths of the type size (approximate). */
+/** Helvetica's own advance widths, in thousandths of the type size; any other character is 556. */
+const WIDTHS: [characters: string, units: number][] = [
+  ["'", 191],
+  ["ijl", 222],
+  ["|", 260],
+  [" !,./:;I[\\]ft", 278],
+  ["()-`r", 333],
+  ["{}", 334],
+  ['"', 355],
+  ["*", 389],
+  ["^", 469],
+  ["Jcksvxyz", 500],
+  ["+<=>~", 584],
+  ["FTZ", 611],
+  ["&ABEKPSVXY", 667],
+  ["CDHNRUw", 722],
+  ["GOQ", 778],
+  ["Mm", 833],
+  ["%", 889],
+  ["W", 944],
+  ["@", 1015],
+];
+
+/** How wide Helvetica sets a text. */
 export function helveticaWidth(text: string, size: number): number {
   let units = 0;
   for (const ch of text)
-    units +=
-      ch === " "
-        ? 278
-        : /[il.,'|]/.test(ch)
-          ? 278
-          : /[mwMW]/.test(ch)
-            ? 833
-            : /[A-Z]/.test(ch)
-              ? 667
-              : 556;
+    units += WIDTHS.find(([characters]) => characters.includes(ch))?.[1] ?? 556;
   return (units / 1000) * size;
 }
 

@@ -122,6 +122,8 @@ function merge(content: Inline[]): Inline[] {
       "text" in last &&
       "text" in inline &&
       last.href === inline.href &&
+      last.to === inline.to &&
+      !inline.id &&
       (last.marks ?? []).join() === (inline.marks ?? []).join()
     )
       out[out.length - 1] = { ...last, text: last.text + inline.text };
@@ -466,7 +468,9 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     headChapter(document, contents.get(href) ?? []);
     for (const link of Array.from(document.querySelectorAll("a[href]")))
       linked.add(resolvePath(href, link.getAttribute("href") ?? ""));
-    const read = clean(htmlToBlocks(document.body, { baseUrl: BOOK + href }), imageAt);
+    // Each chapter counts its notes from one, and all stand in one text.
+    const places = `${href}#`.replace(/\s/g, "_");
+    const read = clean(htmlToBlocks(document.body, { baseUrl: BOOK + href, places }), imageAt);
     if (title && read.length && read[0]?.type !== "heading")
       blocks.push({ type: "heading", level: 1, content: [{ text: title }] });
     blocks.push(...read);

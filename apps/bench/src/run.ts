@@ -7,27 +7,38 @@
  */
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
-import { Models, type Runner, WorkloadConfig } from "@library/ai";
+import {
+  BudgetRefused,
+  CallTimedOut,
+  Models,
+  passing,
+  type Runner,
+  WorkloadConfig,
+} from "@library/ai";
 import type { BenchApi } from "@library/schema";
 import { candidateConfig, Meter } from "./candidate";
 import type { BenchWorkload, CaseOf, Dataset, SharedOf } from "./cases";
+import type { JudgeCheck } from "./compare";
 import { type BenchConfig, benchConfig, eurToMicro, monthOf } from "./config";
-import { loadDataset } from "./datasets";
-import { executeCase } from "./execute";
+import { loadDataset, loadPlanted } from "./datasets";
+import { askJudge, executeCase, judgeModels } from "./execute";
+import type { JudgedWorkload, PlantedSet } from "./judge";
 import { benchMedia } from "./media";
 import { benchOf, type Candidate, type Plan } from "./plan";
-import { documentsCost, highestCost } from "./reserve";
+import { documentsCost, highestCost, judgeCheckCost } from "./reserve";
 import { benchRunner } from "./runner";
-import { embedDocuments, reason } from "./scoring";
+import { embedDocuments, JUDGED, reason } from "./scoring";
 import { planRun, type RunRequest, RunRequestInput } from "./start";
 import {
   createRun,
   finishRun,
   getRun,
   hasResult,
+  JudgeChecks,
   markRunning,
   monthSpend,
   reserve,
+  saveJudgeCheck,
   settle,
 } from "./store";
 
@@ -42,6 +53,7 @@ export interface RunContext {
   ai: Ai;
   bench: BenchConfig;
   dataset: <W extends BenchWorkload>(workload: W) => Promise<Dataset<W>>;
+  planted: () => Promise<PlantedSet>;
   runner: (role: "candidate" | "judge") => Runner;
   library: () => BenchApi;
   now: () => number;
@@ -86,6 +98,7 @@ async function createFromRequest(
     catalogue,
     bench: ctx.bench,
     dataset: ctx.dataset,
+    planted: ctx.planted,
     monthLeft: Math.max(0, eurToMicro(ctx.bench.budget.monthEur) - spent - held),
   });
   if (errors.length) return errors.join(" ");
@@ -154,6 +167,15 @@ export async function runBench(
           return;
         }
       }
+    if (plan.judged && JUDGED.includes(workload)) {
+      const outcome = await step.do(`check the judge · ${workload}`, CASE_STEP, () =>
+        checkJudge(ctx, runId, plan, workload as JudgedWorkload),
+      );
+      if (outcome !== "ok") {
+        await end(outcome, outcome === "budget" ? BUDGET_NOTE : null);
+        return;
+      }
+    }
     // In rotation: each case on every model before the next case, so models advance together.
     const pairs = dataset.cases.flatMap((c) => candidates.map((candidate) => ({ c, candidate })));
     for (let i = 0; i < pairs.length; i += ctx.bench.parallel) {
@@ -181,6 +203,72 @@ export async function runBench(
 
 export const caseId = (c: unknown): string => (c as { id: string }).id;
 
+/**
+ * Asks the run's judge about the faults planted for this workload, once for each version of its
+ * rubric and pairs (#1050): each pair is the same answer twice, one with a fault, and the judge
+ * caught it when it marked that one lower. Nothing is written when its provider does not answer:
+ * the run goes on, compared on its checks, and the next run asks again.
+ */
+async function checkJudge(
+  ctx: RunContext,
+  runId: string,
+  plan: Plan,
+  workload: JudgedWorkload,
+): Promise<StepOutcome> {
+  const set = await ctx.planted();
+  const model = plan.judgeModel;
+  // A deploy between the plan and this step changed the judge's setting: nothing to hold it to.
+  if (!model || set.version !== plan.judgeVersion) return "ok";
+  if ((await JudgeChecks.read(ctx.db)).of(plan, workload)) return "ok";
+  const pairs = set.pairs.filter((p) => p.workload === workload);
+  const bench = benchOf(ctx.bench, plan);
+  const at = ctx.now();
+  const month = monthOf(at);
+  const holdId = `${runId}/${workload}/judge`;
+  const held = await reserve(ctx.db, {
+    id: holdId,
+    runId,
+    month,
+    amount: judgeCheckCost(pairs, bench.judge.price, plan.base.eurPerUsd),
+    monthBudget: Math.round(ctx.bench.budget.monthEur * 1e6),
+    at,
+  });
+  if (!held) return (await getRun(ctx.db, runId))?.status === "stopping" ? "stopped" : "budget";
+  const meter = new Meter();
+  const judge = judgeModels(plan.base, bench, ctx.runner("judge"), meter);
+  const caught = await Promise.all(
+    pairs.map(async (pair) => {
+      try {
+        const [fair, faulty] = await Promise.all(
+          [pair.fair, pair.faulty].map((reply) => askJudge(judge, workload, pair.reference, reply)),
+        );
+        return (faulty?.score ?? 1) < (fair?.score ?? 0);
+      } catch (error) {
+        // An answer that cannot be read twice is a fault of the judge's; an outage is not.
+        return passing(error) || error instanceof CallTimedOut || error instanceof BudgetRefused
+          ? null
+          : false;
+      }
+    }),
+  );
+  await settle(ctx.db, holdId, month, null, meter.costMicroEur, runId, ctx.now());
+  if (!caught.includes(null)) {
+    const check: JudgeCheck = {
+      planted: pairs.length,
+      caught: caught.filter(Boolean).length,
+      missed: pairs.filter((_, i) => !caught[i]).map((p) => p.id),
+    };
+    await saveJudgeCheck(
+      ctx.db,
+      { model, version: set.version, workload },
+      check,
+      runId,
+      ctx.now(),
+    );
+  }
+  return "ok";
+}
+
 /** Embeds the dataset's documents once per model and keeps the vectors in R2. */
 async function embedAll(
   ctx: RunContext,
@@ -205,6 +293,7 @@ async function embedAll(
   if (!held) return (await getRun(ctx.db, runId))?.status === "stopping" ? "stopped" : "budget";
   const meter = new Meter();
   let vectors: number[][] | null = null;
+  let away = false;
   try {
     const models = new Models(
       candidateConfig(plan.base, "embed", candidate.setting),
@@ -213,11 +302,12 @@ async function embedAll(
     );
     vectors = await embedDocuments(models, dataset.shared.documents);
   } catch (error) {
-    // Each query then fails with this reason; the model is not retried here.
-    vectors = null;
+    // Each query then fails; the model is not retried here. Where the provider did not answer,
+    // `null` is kept in the vectors' place, and the queries are unavailable instead.
+    if (passing(error) || error instanceof CallTimedOut) away = true;
     console.warn(`embedding documents with ${candidate.key} failed: ${reason(error)}`);
   }
-  if (vectors) await ctx.media.put(key, JSON.stringify(vectors));
+  if (vectors || away) await ctx.media.put(key, JSON.stringify(vectors));
   await settle(ctx.db, holdId, month, null, meter.costMicroEur, runId, ctx.now());
   return "ok";
 }
@@ -258,10 +348,10 @@ export async function runCase<W extends BenchWorkload>(
   });
   if (!held) return (await getRun(ctx.db, runId))?.status === "stopping" ? "stopped" : "budget";
 
-  let documentVectors: number[][] | undefined;
+  let documentVectors: number[][] | null | undefined;
   if (workload === "embed") {
     const kept = await ctx.media.get(vectorsKey(runId, candidate.key));
-    if (kept) documentVectors = JSON.parse(await kept.text()) as number[][];
+    if (kept) documentVectors = JSON.parse(await kept.text()) as number[][] | null;
   }
   let executed: Awaited<ReturnType<typeof executeCase>>;
   try {
@@ -277,7 +367,7 @@ export async function runCase<W extends BenchWorkload>(
       judgeRunner: ctx.runner("judge"),
       media: (spent) =>
         benchMedia({ AI: ctx.ai, MEDIA: ctx.media }, ctx.bench, plan.base.eurPerUsd, spent),
-      ...(documentVectors ? { documentVectors } : {}),
+      ...(documentVectors === undefined ? {} : { documentVectors }),
     });
   } catch (error) {
     // Scorers turn model failures into results; anything else is the bench's own fault. (The
@@ -326,6 +416,7 @@ export function runContext(env: Env): RunContext {
     ai: env.AI,
     bench: benchConfig(env),
     dataset: (workload) => loadDataset(env, workload),
+    planted: () => loadPlanted(env),
     runner: () => {
       throw new Error("set per run");
     },

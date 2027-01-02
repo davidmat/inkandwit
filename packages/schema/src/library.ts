@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import { Block, ExtractorInfo, TimeRange } from "./content";
 import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE, MAX_PAGE_HTML } from "./inline";
 import { Entry, Source } from "./periodicals";
@@ -104,6 +105,8 @@ export const Item = z.object({
   enrichment: EnrichmentStatus,
   createdAt: z.number(),
   updatedAt: z.number(),
+  /** When it was deleted: only in the list of what waits in Deleted (#875). */
+  deletedAt: z.number().optional(),
 });
 export type Item = z.infer<typeof Item>;
 
@@ -139,6 +142,29 @@ export const UPLOAD_TEXT_TYPES = {
   markdown: "text/markdown",
   txt: "text/plain",
 } as const;
+/**
+ * What a link is to Feeds: a source to subscribe to (`self`), a page that names one, or
+ * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
+ */
+export const LinkCheck = z.object({
+  url: z.string(),
+  source: z
+    .object({
+      kind: z.string(),
+      label: z.string(),
+      title: z.string().nullable(),
+      settings: boundedRecord(z.string().max(2000)),
+      self: z.boolean(),
+    })
+    .nullable(),
+  /** The member's own item for this page, when it is in their library already (#881). */
+  kept: z.object({ id: z.string(), title: z.string().nullable(), shelf: Shelf }).optional(),
+});
+export type LinkCheck = z.infer<typeof LinkCheck>;
+
+export const LinkChecks = z.object({ links: z.array(LinkCheck) });
+export type LinkChecks = z.infer<typeof LinkChecks>;
+
 /** The largest upload the API takes (Workers accept request bodies up to 100 MB). */
 export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
 /** The largest PDF: it is held in memory whole while its text is read (decision 1883). */
@@ -152,6 +178,12 @@ export const SaveResponse = z.object({
   status: ItemStatus,
   /** The shelf the item is on now: where the API filed a new one, or where a kept one is. */
   shelf: Shelf.optional(),
+  /**
+   * There when the page was in the library already and no new item was made (#779, #881), also
+   * when the save has it read again (a failed one, or with the page the browser sent): `status`
+   * is then `queued`.
+   */
+  keptBefore: z.literal(true).optional(),
 });
 export type SaveResponse = z.infer<typeof SaveResponse>;
 
@@ -355,6 +387,17 @@ export const ItemQuery = z.object({
   view: z.literal("deleted").optional(),
 });
 export type ItemQuery = z.infer<typeof ItemQuery>;
+
+/**
+ * Body of `POST /deleted/empty`: what was deleted up to this time goes for good. It is the time
+ * of the newest item the member was shown, so nothing deleted since they looked goes with it.
+ */
+export const EmptyDeleted = z.object({ upTo: z.number().int().nonnegative() });
+export type EmptyDeleted = z.infer<typeof EmptyDeleted>;
+
+/** One request deletes as many as it has time for, and says how many are left to ask for. */
+export const EmptiedDeleted = z.object({ left: z.number().int().nonnegative() });
+export type EmptiedDeleted = z.infer<typeof EmptiedDeleted>;
 
 /**
  * Body of `GET /shelves`: how many items each Library view holds. All includes Read. `deleted` is
@@ -679,7 +722,7 @@ export type ChangePage = z.infer<typeof ChangePage>;
 
 /** Something that is in the library no more: deleted, or waiting in Deleted. */
 export const SyncGone = z.object({
-  entity: z.enum(["item", "highlight", "note", "source", "entry"]),
+  entity: z.enum(["item", "highlight", "note", "collection", "collection_item", "source", "entry"]),
   id: z.string(),
 });
 export type SyncGone = z.infer<typeof SyncGone>;
@@ -687,6 +730,15 @@ export type SyncGone = z.infer<typeof SyncGone>;
 /** When an item's text was last written: a copy read before then is an older one. */
 export const SyncText = z.object({ itemId: z.string(), updatedAt: z.number() });
 export type SyncText = z.infer<typeof SyncText>;
+
+/** That an item is in a Collection; an item in Deleted still is, and is shown in none. */
+export const CollectionItem = z.object({
+  id: z.string(),
+  collectionId: z.string(),
+  itemId: z.string(),
+  createdAt: z.number(),
+});
+export type CollectionItem = z.infer<typeof CollectionItem>;
 
 /** A subscription as a phone keeps it: it counts what is unread itself, from the entries it holds. */
 export const SyncSource = Source.omit({ unreadCount: true });
@@ -703,6 +755,8 @@ export const SyncPage = z.object({
   texts: z.array(SyncText),
   highlights: z.array(Highlight),
   notes: z.array(Note),
+  collections: z.array(Collection).default([]),
+  collectionItems: z.array(CollectionItem).default([]),
   sources: z.array(SyncSource),
   /** Those still in Feeds; one leaves it at its `expiresAt`, which nothing says again. */
   entries: z.array(Entry),
@@ -716,8 +770,9 @@ export type SyncPage = z.infer<typeof SyncPage>;
 
 /**
  * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
- * text, an edited note, an entry marked read or unread and an item's two flags: the last one made
- * wins, not the last to arrive (decisions 1106 and 1430).
+ * text, an edited note, an entry marked read or unread, an item's two flags, a Collection's name and
+ * flag, and an item put into a Collection or taken out: the last one made wins, not the last to
+ * arrive (decisions 1106, 1430 and 1581).
  */
 export const CHANGE_AGE = "Change-Age";
 
@@ -843,3 +898,18 @@ export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
 /** Body of `GET /membership/extensions`: the connected extensions and iPhone apps, newest first. */
 export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
 export type ExtensionConnections = z.infer<typeof ExtensionConnections>;
+
+/** An assistant connected to the account through the connector (decision 1493). */
+export const ConnectedAssistant = z.object({
+  id: z.string(),
+  /** As the assistant registered itself: nobody checked it. */
+  name: z.string(),
+  connectedAt: z.number().int(),
+  /** When it last called, to the hour; null when it has not since it was connected. */
+  lastUsedAt: z.number().int().nullable(),
+});
+export type ConnectedAssistant = z.infer<typeof ConnectedAssistant>;
+
+/** Body of `GET /membership/assistants`: the connected assistants, newest first. */
+export const AssistantConnections = z.object({ connections: z.array(ConnectedAssistant) });
+export type AssistantConnections = z.infer<typeof AssistantConnections>;

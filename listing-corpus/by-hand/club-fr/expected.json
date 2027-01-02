@@ -1,0 +1,44 @@
+{
+  "page": "https://club-randonnee.example/actus/",
+  "lang": "fr",
+  "kind": "club",
+  "recipe": {
+    "entry": "dl:first-of-type > dt",
+    "link": "+ dd a",
+    "title": null,
+    "date": "dt",
+    "summary": null
+  },
+  "entries": [
+    {
+      "url": "https://club-randonnee.example/actus/sortie-raquettes-janvier",
+      "title": "Sortie raquettes : les inscriptions sont ouvertes",
+      "published": 1797292800000
+    },
+    {
+      "url": "https://club-randonnee.example/actus/assemblee-generale",
+      "title": "Compte rendu de l’assemblée générale",
+      "published": 1796083200000
+    },
+    {
+      "url": "https://club-randonnee.example/actus/sentier-des-cretes",
+      "title": "Le sentier des crêtes est de nouveau praticable",
+      "published": 1794787200000
+    },
+    {
+      "url": "https://club-randonnee.example/actus/formation-premiers-secours",
+      "title": "Formation aux premiers secours : il reste des places",
+      "published": 1793664000000
+    },
+    {
+      "url": "https://club-randonnee.example/actus/photos-weekend-automne",
+      "title": "Les photos du week-end d’automne",
+      "published": 1792540800000
+    },
+    {
+      "url": "https://club-randonnee.example/actus/nouveau-local",
+      "title": "Nous avons un nouveau local",
+      "published": 1788825600000
+    }
+  ]
+}

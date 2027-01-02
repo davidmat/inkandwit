@@ -2,26 +2,40 @@
  * Building a run's plan from a request, for the New run form and for the "Bench run" GitHub
  * workflow, which starts a run by triggering the Workflow with the request (decision 337).
  */
-import { settingOf, WORKLOAD_KIND, WORKLOADS, type WorkloadConfig } from "@library/ai";
+import {
+  settingOf,
+  WORKLOAD_KIND,
+  WORKLOADS,
+  type WorkloadConfig,
+  type WorkloadSetting,
+} from "@library/ai";
 import type { AiCatalogueModel } from "@library/schema";
 import { z } from "zod";
 import type { BenchWorkload, Dataset } from "./cases";
 import { type BenchConfig, eurToMicro } from "./config";
+import type { PlantedSet } from "./judge";
 import {
   benchOf,
-  type Candidate,
   candidatesFor,
   catalogueSetting,
+  type Options,
   type Plan,
+  parsePick,
   parseTyped,
   typedSetting,
+  withCascade,
+  withOptions,
 } from "./plan";
-import { documentsCost, highestCost } from "./reserve";
-import { hasScorer } from "./scoring";
+import { documentsCost, highestCost, judgeCheckCost } from "./reserve";
+import { hasScorer, JUDGED } from "./scoring";
 
-/** What starts a run: per workload, catalogue model names and typed-in `name in out` lines. */
+/**
+ * What starts a run: per workload, models of the catalogue (`<model>` or `<model> effort=low`) and
+ * typed-in `name in out` lines, which take the same words after their price. `cascade` tries each
+ * model of `relate` through the app's cascade as well.
+ */
 export interface RunRequest {
-  workloads: Partial<Record<string, { models: string[]; typed: string }>>;
+  workloads: Partial<Record<string, { models: string[]; typed: string; cascade?: boolean }>>;
   budgetEur: number;
   judged: boolean;
   /**
@@ -43,6 +57,7 @@ export const RunRequestInput = z
         .object({
           models: z.array(z.string()).default([]),
           typed: z.string().default(""),
+          cascade: z.boolean().default(false),
         })
         .strict(),
     ),
@@ -68,6 +83,8 @@ export async function planRun(input: {
   catalogue: AiCatalogueModel[];
   bench: BenchConfig;
   dataset: <W extends BenchWorkload>(workload: W) => Promise<Dataset<W>>;
+  /** The pairs a judge is tried on, for the estimate and the version it is held to. */
+  planted: () => Promise<PlantedSet>;
   monthLeft: number;
 }): Promise<Planned> {
   const { request, base, catalogue } = input;
@@ -94,9 +111,10 @@ export async function planRun(input: {
     datasets: {},
     judged: request.judged,
     judgeModel: request.judged ? bench.judge.model : null,
-    ...(ownJudge ? { judge: ownJudge } : {}),
-    summaryInTwo: true,
+    ...(ownJudge ? { judge: { model: ownJudge.model, price: ownJudge.price } } : {}),
   };
+  const planted = request.judged ? await input.planted() : null;
+  if (planted) plan.judgeVersion = planted.version;
   const estimate: Planned["estimate"] = [];
   let casesTotal = 0;
   for (const name of workloads) {
@@ -106,14 +124,26 @@ export async function planRun(input: {
     }
     const workload: BenchWorkload = name;
     const asked = request.workloads[name] ?? { models: [], typed: "" };
+    if (asked.cascade && workload !== "relate")
+      errors.push(`${workload}: only relate runs through the cascade.`);
     const current = settingOf(base, workload);
-    const picks = [];
-    for (const model of asked.models) {
+    const picks: WorkloadSetting[] = [];
+    const pick = (setting: WorkloadSetting, options: Options) => {
+      const tried = withOptions(setting, options, current);
+      if (typeof tried === "string") errors.push(`${workload}: ${tried}`);
+      else picks.push(tried);
+    };
+    for (const text of asked.models) {
+      const { model, options } = parsePick(text);
+      if (!options) {
+        errors.push(`${workload}: "${text}": after a model's name, write effort=low or as-query.`);
+        continue;
+      }
       const entry = catalogue.find((m) => m.model === model && m.kind === WORKLOAD_KIND[workload]);
       const setting = entry
         ? catalogueSetting(current, entry as AiCatalogueModel & Record<string, unknown>)
         : null;
-      if (setting) picks.push(setting);
+      if (setting) pick(setting, options);
       else
         errors.push(
           `${workload}: ${model} is not in the catalogue as a ${WORKLOAD_KIND[workload]} model; type it with its price.`,
@@ -123,19 +153,31 @@ export async function planRun(input: {
     errors.push(...typed.errors.map((e) => `${workload}: ${e}`));
     for (const t of typed.models) {
       try {
-        picks.push(typedSetting(current, t.model, t.price));
+        pick(typedSetting(current, t.model, t.price), t);
       } catch {
         errors.push(
           `${workload}: ${t.model} cannot be used as a ${WORKLOAD_KIND[workload]} model.`,
         );
       }
     }
-    const candidates: Candidate[] = candidatesFor(workload, current, picks);
+    const own = candidatesFor(workload, current, picks);
+    const candidates = asked.cascade && workload === "relate" ? withCascade(own) : own;
     const dataset = await input.dataset(workload);
     plan.workloads[workload] = candidates;
-    plan.datasets[workload] = { version: dataset.version, cases: dataset.cases.length };
+    plan.datasets[workload] = {
+      version: dataset.version,
+      ...(dataset.prompt ? { prompt: dataset.prompt } : {}),
+      cases: dataset.cases.length,
+    };
     casesTotal += candidates.length * dataset.cases.length;
     let highest = 0;
+    // A judge not yet tried on its planted faults is, before the cases (#1050).
+    if (planted && JUDGED.includes(workload))
+      highest += judgeCheckCost(
+        planted.pairs.filter((p) => p.workload === workload),
+        bench.judge.price,
+        base.eurPerUsd,
+      );
     // Embedding the documents once per model comes before the cases (#280).
     if (workload === "embed")
       for (const candidate of candidates)

@@ -1,22 +1,23 @@
-import { GIST_TOKENS, RECIPE_MAX_TOKENS, THINKING_ROOM, WHY_TOKENS } from "@library/ai";
+import {
+  escalationTokens,
+  explanationTokens,
+  GIST_TOKENS,
+  RECIPE_MAX_TOKENS,
+  THINKING_ROOM,
+  WHY_TOKENS,
+} from "@library/ai";
 import { describe, expect, it } from "vitest";
 import { highestUsage } from "../../src/reserve";
 
 describe("what a relate case may use (#280)", () => {
-  it("holds a concept page's 1,500 tokens and both calls of a pair, each with room to think", () => {
-    const concept = highestUsage(
-      "relate",
-      { id: "c", kind: "concept", title: "Queues", passages: ["one", "two"] },
-      null as never,
-    );
-    expect(concept.output).toBe(1_500 + THINKING_ROOM);
+  it("holds both calls of a pair, each asked again once, with the app's own lengths", () => {
     const pair = highestUsage(
       "relate",
-      { id: "p", kind: "pair", a: "one", b: "two", relation: null },
+      { id: "p", a: "one", b: "two", relation: null },
       null as never,
     );
-    expect(pair.output).toBe(850 + 2 * THINKING_ROOM);
-    expect(pair.input).toBeGreaterThan(2 * 2_000);
+    expect(pair.output).toBe(2 * (escalationTokens(2) + explanationTokens(1)) + 4 * THINKING_ROOM);
+    expect(pair.input).toBeGreaterThan(4 * 2_000);
   });
 });
 

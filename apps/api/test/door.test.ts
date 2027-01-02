@@ -4,7 +4,6 @@ import { JOB_NAMES } from "@library/schema";
 import { CONTRACT } from "@library/schema/contract";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { runRemovals } from "../src/account-removal";
 import { librarianOf, storeFlag } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
@@ -12,8 +11,6 @@ import { type AppEnv, forgetSessions } from "../src/auth";
 import { DayFull } from "../src/fair-use";
 import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
-import { useFeeds } from "../src/made-feeds";
-import type { StageDeps } from "../src/pipeline";
 import { hearRefusals, outsideStore, storeDatabase, tablesIn } from "../src/store/database";
 import {
   AT_REGISTER,
@@ -34,23 +31,20 @@ import { schemaOf, standInFor, upToDate } from "../src/store/schema";
 import { STORE_MIGRATIONS } from "../src/store/schema.gen";
 import { upsertVector, vectorId } from "../src/vectors";
 import { faux } from "./agent";
+import { AT_WORK, PAGES } from "./at-work";
 import { QUERIES as ASKED, BODIES } from "./bodies";
-import { StandInFeeds } from "./feeds";
 import {
   call,
   createUser,
   drainQueue,
-  noFetch,
   passkeyChecked,
   queued,
-  resetModels,
   settleBackground,
   testEnv,
   vectors,
   withPortalSetting,
 } from "./helpers";
-import { article } from "./intelligence";
-import { CANARY, type Library as Seeded, seed } from "./isolation-seed";
+import { CANARY, seed } from "./isolation-seed";
 import { counting } from "./load/counting";
 import { QUERIES } from "./load/measure";
 import { pathFor } from "./owned";
@@ -250,7 +244,14 @@ describe.skipIf(Boolean(env.STORE))("a member's store", () => {
           { name: "9998_rebuild.sql", sql: rebuild },
           { name: "9999_losing.sql", sql: losing },
         ]),
-      ).toThrow("rows that point to nothing");
+      ).toThrow(
+        expect.objectContaining({
+          migration: "9999_losing.sql",
+          cause: expect.objectContaining({
+            message: expect.stringContaining("rows that point to nothing"),
+          }),
+        }),
+      );
       expect(schemaOf(state.storage)).not.toContain("9999_losing.sql");
       expect(everything()).toEqual(before);
     });
@@ -493,165 +494,12 @@ const ROUTES = CONTRACT.filter((o) => o.auth !== false).map((o) => ({
 const READS = ROUTES.filter((route) => route.o.method === "get");
 const CHANGES = ROUTES.filter((route) => route.o.method !== "get");
 
-const UNMEASURED = "the test's library gives it nothing to do, so it was not measured at work";
-
 /**
  * Routes the door does not hand to a store yet, each with why. An `own` member is told "not ready
  * yet" for these until #556 splits them.
  */
 /** Nothing waits any more: a route that must, for a member whose library moved, is named here. */
 const NOT_YET: Record<string, string> = {};
-
-const YOUTUBE = "https://www.youtube.com/watch?v=q1Talk";
-const RECORDING = "https://cdn.example/a-walk.mp3";
-/** A picture of one pixel, as a client sends the one it drew. */
-const PIXEL =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const OPML = `<?xml version="1.0" encoding="UTF-8"?><opml version="1.0"><head><title>A list</title></head>
-<body><outline text="Field notes" type="rss" xmlUrl="https://fieldnotes.example.org/feed/"/></body></opml>`;
-
-/**
- * What a change needs before it has work to do on the member's own library, where the seeded
- * library gives it none: a thing made ready first (which may take the place of the seeded one in
- * the address), and what is sent where the body shared with the isolation test names nothing of
- * the member's own.
- */
-interface AtWork {
-  ready?: (alice: { id: string; cookie: string }, library: Seeded) => Promise<Partial<Seeded>>;
-  body?: (library: Seeded) => unknown;
-  text?: string | Uint8Array;
-  query?: string;
-  headers?: Record<string, string>;
-  /** Before the change is made a second time, in the database. */
-  again?: () => void;
-  /** When both are made. */
-  after?: () => void;
-}
-const inDeleted: AtWork["ready"] = async (alice, library) => {
-  await call(`/items/${library.item}`, { method: "DELETE", cookie: alice.cookie });
-  return {};
-};
-/** The seeded item as a video on YouTube. */
-const aVideo: AtWork["ready"] = async (alice, library) => {
-  await env.DB.prepare("UPDATE items SET type = 'video', url = ? WHERE user_id = ? AND id = ?")
-    .bind(YOUTUBE, alice.id, library.item)
-    .run();
-  return {};
-};
-/** An item of the member's with a recording in its body. */
-const withRecording: AtWork["ready"] = async (alice) => {
-  const html = `<!doctype html><html lang="en"><head><title>A walk</title></head><body><article><h1>A walk</h1>
-    ${"<p>This paragraph has words enough to be read as a part of an ordinary article.</p>".repeat(3)}
-    <audio controls src="${RECORDING}"></audio>
-    ${"<p>And this one follows the player, with words enough of its own to be kept.</p>".repeat(3)}</article></body></html>`;
-  const saved = await call("/items", {
-    method: "POST",
-    cookie: alice.cookie,
-    body: JSON.stringify({ url: `https://walks.example/${alice.id}`, html }),
-  });
-  const { id } = (await saved.json()) as { id: string };
-  await drainQueue(PAGES);
-  await settleBackground();
-  return { item: id };
-};
-const LISTING = "https://quiet.example.com/writing";
-/** A page with a list and no feed, and a model that writes the recipe to read it. */
-const aListing = () => {
-  const feeds = new StandInFeeds();
-  feeds.pages[LISTING] = `<!doctype html><html><head><title>Writing</title></head><body><ul>
-<li class="post"><a href="/a">First essay</a><time>December 3, 2026</time></li>
-<li class="post"><a href="/b">Second essay</a></li></ul></body></html>`;
-  useFeeds(feeds);
-  const gateway = resetModels();
-  const runner = gateway.runner;
-  gateway.runner = async (model, body, workload, route) =>
-    workload === "recipe"
-      ? {
-          choices: [
-            {
-              message: {
-                role: "assistant",
-                content: JSON.stringify({
-                  entry: "li.post",
-                  link: "a",
-                  title: null,
-                  date: "time",
-                  summary: null,
-                }),
-              },
-            },
-          ],
-          usage: { prompt_tokens: 3000, completion_tokens: 60 },
-        }
-      : runner(model, body, workload, route);
-};
-const PAPER = samplePaper();
-const AT_WORK: Record<string, AtWork> = {
-  makeSource: {
-    ready: async () => {
-      aListing();
-      return {};
-    },
-    body: () => ({ kind: "feed", settings: { address: LISTING } }),
-    again: aListing,
-    after: () => {
-      useFeeds(new StandInFeeds());
-      resetModels();
-    },
-  },
-  deleteItem: { ready: inDeleted },
-  restoreItem: { ready: inDeleted },
-  savePlace: {
-    ready: withRecording,
-    body: () => ({ src: RECORDING, at: 300, duration: 1200 }),
-  },
-  requestBlockTranscript: { ready: withRecording, body: () => ({ src: RECORDING }) },
-  requestTranscript: { ready: aVideo },
-  requestVisualPass: { ready: aVideo },
-  createCapture: {
-    body: () => ({
-      kind: "image",
-      source: "https://example.com/picture.png",
-      image: { mediaType: "image/png", data: PIXEL },
-    }),
-  },
-  actOnCard: {
-    ready: async (alice, library) => {
-      await env.DB.prepare(
-        "UPDATE cards SET kind = 'recommendation', data = ? WHERE user_id = ? AND id = ?",
-      )
-        .bind(JSON.stringify({ itemId: library.item }), alice.id, library.card)
-        .run();
-      return {};
-    },
-    body: () => ({ action: "read" }),
-  },
-  saveChatAnswer: {
-    ready: async (alice, library) => {
-      await env.DB.prepare("UPDATE chat_messages SET body = ? WHERE user_id = ? AND id = ?")
-        .bind(`What is kept is found again [item:${library.item}].`, alice.id, library.chat)
-        .run();
-      return {};
-    },
-  },
-  subscribe: {
-    body: () => ({ kind: "feed", settings: { address: "https://fieldnotes.example.org/feed/" } }),
-  },
-  upload: {
-    query: "?name=paper.pdf",
-    text: PAPER,
-    headers: { "Content-Type": "application/pdf", "Content-Length": String(PAPER.byteLength) },
-  },
-  importSources: { query: "?kind=feed", text: OPML, headers: { "Content-Type": "text/x-opml" } },
-};
-
-/** A stage that reads a page is given one, and a file it asks for is gone. */
-const PAGES: StageDeps = {
-  ...noFetch,
-  fetchPage: async () =>
-    article("A page for a stage", [`${CANARY} is read by a stage. `.repeat(30), "Second part."]),
-  fetchFile: async () => new Response("gone", { status: 404 }),
-};
 
 /** An answer or a table's rows with what differs from one making to the next taken out. */
 const unmade = (text: string) =>
@@ -696,7 +544,9 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     });
     const before = new Map<string, string>();
     // Once unheard: the first call fills what the Worker keeps in memory (the session).
+    // And the Encyclopedia's home gives each Topic its page, which an item's Topics then name.
     await call("/shelves", { cookie: alice.cookie });
+    await call("/encyclopedia", { cookie: alice.cookie });
     for (const read of [...inStore, ...atRegister]) {
       reading = read.name;
       const response = await call(address(read), { cookie: alice.cookie }, {
@@ -753,6 +603,8 @@ async function keptIn(
     // The keys a repeat is told by are made for one request, and this test sends none.
     if (table === "idempotency_keys") continue;
     kept[table] = (await rows(table))
+      // The next free number differs: the database's index holds everybody's entries.
+      .map((row) => (table === "search_entries" ? { ...row, entry: 0 } : row))
       .map((row) =>
         unmade(
           JSON.stringify(row, (_key, value) =>
@@ -852,12 +704,12 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
           if (PLACE[name] !== undefined && PLACE[name] !== "store" && !asksRegister)
             strayed.add(name);
       });
-      work?.again?.();
+      await work?.again?.();
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
       const stagesHere = await staged();
       const inTheDatabase = await keptIn(fromDatabase);
-      work?.after?.();
+      await work?.after?.();
       if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
       if (stagesThere !== stagesHere)
         problems.push(`${change.name}: stages\n  there ${stagesThere}\n  here  ${stagesHere}`);
@@ -897,6 +749,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
       "POST /sources: check ack",
+      "POST /sources/check: check ack",
       "POST /sources/import: check ack",
       "POST /sources/{id}/check: check ack",
       `POST /entries/{id}/save: ${SAVED}`,
@@ -949,10 +802,13 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /webmcp/items": SAVING,
       "DELETE /notes/:id": "indexNoteLater hands the note to the queue, to take its vector away",
       "POST /sources/:id/check": "queueCheck hands the source to the queue",
+      "POST /sources/check": "queueChecks hands the sources to the queue",
+      "POST /sources/import": "queueChecks hands the new sources to the queue",
       "POST /sources/discover": "checksWithin asks the minute's limit, a binding",
       "POST /links/check": "checksWithin asks the minute's limit, a binding",
       "POST /uploads": SAVING,
       "DELETE /items/:id": "a permanent deletion takes the item's files and vectors away",
+      "POST /deleted/empty": "each permanent deletion takes its item's files and vectors away",
       "POST /items/:id/media/transcript":
         "savingRefused asks the minute's limit, a binding, and the recording is handed to the queue",
       "POST /items/:id/transcript": "sendTranscribe hands the item to the queue",
@@ -972,7 +828,11 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /items/:id/highlights":
         "the highlight is handed to the queue, to be indexed and linked",
       "POST /notes": "indexNoteLater hands the note to the queue",
+      "PATCH /items/:id": "enrichNow hands an item that may be read again to the queue",
+      "POST /items/:id/enrich": "enrichNow hands the item to the queue",
       "PATCH /notes/:id": "indexNoteLater hands the note to the queue",
+      "POST /pages/:id/revisions/:revision/restore":
+        "the page is embedded again: the vectors, and a model whose ledger finds the register (registerOf)",
       "POST /pages/:id/comments": "askAboutComment asks the member's Librarian to answer",
       "POST /comments/:id/replies": "askAboutComment asks the member's Librarian to answer",
       "POST /webmcp/items/:id/highlights": "AssistantActions hands the highlight to the queue",
@@ -1550,15 +1410,17 @@ describe("the assistant's tools, for a library in a store", () => {
   /** What an assistant reads of a library: asked of the store once the library is there. */
   const READS: Record<string, (c: Caller, a: Seeded) => Promise<unknown>> = {
     search: (c) => service.search(c.userId, { query: CANARY }),
+    listItems: (c) => service.listItems(c.userId, {}),
+    listTags: (c) => service.listTags(c.userId, {}),
     readItem: (c, a) => service.readItem(c.userId, { itemId: a.item }),
     readHighlights: (c, a) => service.readHighlights(c.userId, { itemId: a.item }),
-    listCollections: (c) => service.listCollections(c.userId),
+    listCollections: (c) => service.listCollections(c.userId, {}),
     readPage: (c, a) => service.readPage(c.userId, { pageId: a.page }),
     listPages: (c) => service.listPages(c.userId, {}),
     readIndex: (c) => service.readIndex(c.userId),
-    listAcquisitions: (c) => service.listAcquisitions(c.userId),
+    listAcquisitions: (c) => service.listAcquisitions(c.userId, {}),
     listCards: (c) => service.listCards(c.userId, {}),
-    listSources: (c) => service.listSources(c.userId),
+    listSources: (c) => service.listSources(c.userId, {}),
     listEntries: (c, a) => service.listEntries(c.userId, { sourceId: a.source }),
   };
   /**
@@ -1582,7 +1444,15 @@ describe("the assistant's tools, for a library in a store", () => {
       }),
   };
   /** Not about a library: the sign-in hand-off and the two private helpers. */
-  const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
+  const NOT_LIBRARY = [
+    "constructor",
+    "signIn",
+    "userActive",
+    "connectionEnded",
+    "userGone",
+    "fetch",
+    "actions",
+  ];
   const HELPERS = ["library"];
 
   it("names every method of the service", () => {

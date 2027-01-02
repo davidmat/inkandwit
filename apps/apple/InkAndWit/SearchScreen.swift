@@ -5,10 +5,14 @@ struct SearchScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = SearchScreen.first
     @State private var attempt = 0
+    @State private var wasAsked = false
+    @FocusState private var isTyping: Bool
+    @Environment(\.hasRoom) private var hasRoom
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
     var body: some View {
+        @Bindable var app = app
         @Bindable var standing = app.standing
         NavigationStack(path: $standing[.search]) {
             let found = model.shown(app.library)
@@ -39,21 +43,33 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
+            .readableRows()
             .onPaper()
             .scrollDismissesKeyboard(.immediately)
             .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
-                text: $model.ask.words, tokens: $model.ask.tokens,
+                text: $model.ask.words, tokens: $model.ask.tokens, isPresented: $app.isSearching,
+                // In the bar of an iPad it is a sign alone once there are words in it.
+                placement: hasRoom ? .navigationBarDrawer(displayMode: .always) : .automatic,
                 prompt: "Items, highlights, notes and pages"
             ) { Label($0.words, systemImage: $0.symbol) }
             .searchScopes($model.ask.scope) {
                 Text("All").tag(SearchKind?.none)
                 ForEach(SearchKind.scopes, id: \.self) { Text($0.plural).tag(Optional($0)) }
             }
+            .searchFocused($isTyping)
+            .onChange(of: app.searches, initial: true) { before, now in
+                // Also when it is this key that brought the tab up for the first time.
+                if now > 0, before != now || !wasAsked { isTyping = true }
+                wasAsked = true
+            }
+            // A search that is left while its field is typed in would keep the tabs away from the others.
+            .onChange(of: app.standing.tab) { _, tab in if tab != .search { isTyping = false } }
+            .onChange(of: app.leavesSearchFor) { _, tab in if let tab { leave(for: tab) } }
             .onSubmit(of: .search) { model.remember(app.library) }
         }
         .sheet(item: $filed) { CollectionsSheet(item: $0.id, library: app.library) }
@@ -70,6 +86,19 @@ struct SearchScreen: View {
             Doorbell.shared.search = nil
             app.standing[.search] = []
             model.ask = ask
+        }
+    }
+
+    /// Ends the search before its tab is left, and keeps what was asked, which the system clears.
+    private func leave(for tab: Standing.Tab) {
+        let ask = model.ask
+        app.isSearching = false
+        Task {
+            // As long as the system takes to bring the tabs back.
+            try? await Task.sleep(for: .milliseconds(400))
+            model.ask = ask
+            app.leavesSearchFor = nil
+            app.standing.tab = tab
         }
     }
 
@@ -173,7 +202,7 @@ struct SearchScreen: View {
     // MARK: What was found
 
     private static let local =
-        "Without a connection, only titles, highlights, notes and the texts on this iPhone are searched."
+        "Without a connection, only titles, highlights, notes and the texts on this \(ThisDevice.name) are searched."
 
     @ViewBuilder private func state(isEmpty: Bool) -> some View {
         if let failure = model.failure {
@@ -195,7 +224,7 @@ struct SearchScreen: View {
             case .needsConnection:
                 NothingHere(
                     title: "No connection", symbol: "wifi.slash",
-                    words: "A Topic or a Collection can be searched only with a connection.")
+                    words: "A Topic can be searched only with a connection.")
             case .phone: NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: Self.local)
             case .everything where model.ask.typed.isEmpty:
                 NothingHere(title: "Nothing found", symbol: "magnifyingglass", words: "No item is in all of these.")

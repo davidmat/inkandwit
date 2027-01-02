@@ -371,7 +371,9 @@ describe("video and audio", () => {
         "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'agent', 'standard', 0, 0, 20000000, ?)",
       ).bind(crypto.randomUUID(), userId, Date.now()),
     ]);
-    const audio = new TextEncoder().encode("A sentence spoken while the Librarian rests. ");
+    const audio = new TextEncoder().encode(
+      "A sentence spoken while the Librarian rests. It goes on for a while, so that there is something to say about it once the month has turned and the work begins again.",
+    );
     const url = "https://pod.example/episodes/resting.mp3";
     const deps = files({
       [url]: () =>
@@ -527,7 +529,7 @@ describe("video and audio", () => {
   it("without a transcript the item is still enriched, and the failure is shown", async () => {
     const { cookie } = await createUser();
     const page = `<!doctype html><html><head><title>Silent film</title></head><body><article>
-      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch.</p></article></body></html>`;
+      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch. It tells who made the film, and when it was first shown in a cinema.</p></article></body></html>`;
     const id = await save(cookie, "https://vimeo.example/123", page);
     // The page is a video only by the owner's say-so; type it as video before processing.
     await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(id).run();
@@ -786,7 +788,9 @@ describe("enrichment of media and documents", () => {
     const epub = SaveResponse.parse(
       await (await upload(cookie, "book.epub", "application/epub+zip", sampleBook())).json(),
     ).id;
-    const sound = new TextEncoder().encode("Queues keep saving fast. Nothing waits.");
+    const sound = new TextEncoder().encode(
+      "Queues keep saving fast. Nothing waits. The page answers at once, and the work that takes long is done by somebody else, later, in its own time.",
+    );
     await drainQueue(
       files({
         [audioUrl]: () =>

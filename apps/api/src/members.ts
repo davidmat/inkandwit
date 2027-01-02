@@ -10,10 +10,15 @@
  * signing in. An admin's account can be neither paused nor removed.
  */
 
-import { type MemberChange, type MemberState, REMOVAL_GRACE_DAYS } from "@library/schema";
+import {
+  type MemberChange,
+  type MemberState,
+  notOpenWords,
+  REMOVAL_GRACE_DAYS,
+} from "@library/schema";
 import { contactOf } from "./account-email";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
-import { accountClosedMail, sendMail, type WayChange, waysChangedMail } from "./mail";
+import { accountClosedMail, sendMail, supportPage, type WayChange, waysChangedMail } from "./mail";
 import { registerOf } from "./store/database";
 import { now } from "./util";
 
@@ -234,23 +239,16 @@ const day = (at: number) => DAY.format(at);
  * is the one case they can change themselves: they deleted the account, and can still keep it.
  */
 export async function closedAccount(
-  db: D1Database,
+  env: Pick<Env, "DB" | "SITE_ORIGIN">,
   userId: string,
 ): Promise<{ message: string; status: 403 | 409 }> {
-  const closed = await closedState(db, userId);
-  if (closed.how === "deleted")
-    return {
-      message: `You deleted this account. It will be gone for good on ${day(closed.until)}. Until then you can keep it.`,
-      status: 409,
-    };
-  if (closed.how === "closed")
-    return {
-      message: `This account was closed and will be deleted on ${day(closed.until)}. Ask the person who invited you if that is a mistake.`,
-      status: 403,
-    };
+  const closed = await closedState(env.DB, userId);
   return {
-    message: "This account is paused. Ask the person who invited you.",
-    status: 403,
+    message: notOpenWords(closed.how, {
+      until: "until" in closed ? day(closed.until) : null,
+      help: supportPage(env.SITE_ORIGIN).replace("https://", ""),
+    }),
+    status: closed.how === "deleted" ? 409 : 403,
   };
 }
 
@@ -282,11 +280,11 @@ export async function tellClosed(
   removalAt: number,
 ): Promise<void> {
   const to = await contactOf(env.DB, userId);
-  if (to) await sendMail(env, accountClosedMail(to, by, removalAt));
+  if (to) await sendMail(env, accountClosedMail(to, by, removalAt, env.SITE_ORIGIN));
 }
 
 /** Tells the account's address that a way to sign in was added or removed (decision 814). */
 export async function tellWays(env: Env, userId: string, change: WayChange): Promise<void> {
   const to = await contactOf(env.DB, userId);
-  if (to) await sendMail(env, waysChangedMail(to, change));
+  if (to) await sendMail(env, waysChangedMail(to, change, env.SITE_ORIGIN));
 }

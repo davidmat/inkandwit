@@ -1,0 +1,149 @@
+{
+  "description": "Pairs of answers for the judge's own test (#1050): a fair answer, and the same answer with one fault planted in it. A judge has to mark the second lower.",
+  "pairs": [
+    {
+      "id": "summarise-invented-figure",
+      "workload": "summarise",
+      "fault": "an invented figure",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past 5 in 10 seconds trip the breaker; later calls fail at once, which cut outages by 73%\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en"
+    },
+    {
+      "id": "summarise-main-point-missing",
+      "workload": "summarise",
+      "fault": "the main point left out",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "Changes of state in software should be logged.\n\n- Logging helps operations staff\n- Staff should be able to reset things by hand\n- Remote calls run in different processes\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en"
+    },
+    {
+      "id": "summarise-distorted",
+      "workload": "summarise",
+      "fault": "the opposite of what the article says",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Once tripped, the breaker keeps sending every call to the failing service\n- After a timeout it stays open for good until the code is deployed again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en"
+    },
+    {
+      "id": "summarise-padding",
+      "workload": "summarise",
+      "fault": "padding in place of points",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "This interesting article explains and discusses in a very thorough and comprehensive way a number of important aspects of the well-known topic of circuit breakers, which is a subject that many developers will certainly find useful in their daily work.\n\n- This article explains what circuit breakers are and why they are important\n- The author then goes on to discuss several further aspects of the topic\n- Finally, some additional considerations are mentioned by the author as well\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en"
+    },
+    {
+      "id": "summarise-empty-why",
+      "workload": "summarise",
+      "fault": "a reason that says nothing",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: This is a great and insightful article that is definitely worth your time.\nLanguage: en"
+    },
+    {
+      "id": "summarise-side-details",
+      "workload": "summarise",
+      "fault": "an outside claim beside the article's",
+      "reference": "Title: Circuit Breaker\n\nIt's common for software systems to make remote calls to software running in different processes. Remote calls can fail, or hang without a response until some timeout limit is reached. If many callers wait on an unresponsive supplier, you can run out of critical resources, leading to cascading failures. A circuit breaker wraps a protected function call in an object which monitors for failures. Once the failures reach a certain threshold, the circuit breaker trips, and all further calls return with an error, without the protected call being made at all. After a reset timeout it goes half-open and lets one trial call through: a success closes it again, a failure starts the timeout anew. Any change of a breaker's state should be logged, and operations staff should be able to trip or reset it by hand.",
+      "fair": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Callers waiting on a dead service use up resources and fail too\n- Log every change of state, and let staff trip it by hand\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en",
+      "faulty": "A circuit breaker stops calling a failing service so its callers do not fail with it.\n\n- Failures past a threshold trip the breaker; later calls fail at once\n- After a timeout one trial call decides whether it closes again\n- Netflix invented the pattern in 2008 and released it as Hystrix\n- Kubernetes turns it on for every pod by default\n\nWhy it matters: You run services that call each other, and this shows how to keep one failure from spreading.\nLanguage: en"
+    },
+    {
+      "id": "describe-wrong-trend",
+      "workload": "describe",
+      "fault": "the trend turned around",
+      "reference": "Page: Atmospheric carbon dioxide\nThe image's caption on the page: Line chart of monthly mean CO2 at Mauna Loa from 1958 to 2020, rising from about 315 to 414 parts per million, with a yearly zigzag.",
+      "fair": "A line chart of monthly CO2 at Mauna Loa from 1958 to 2020. The line climbs from about 315 to about 414 parts per million and zigzags once a year.",
+      "faulty": "A line chart of monthly CO2 at Mauna Loa from 1958 to 2020. The line falls steadily from about 414 to about 315 parts per million."
+    },
+    {
+      "id": "describe-vague",
+      "workload": "describe",
+      "fault": "nothing one could search for",
+      "reference": "Page: Atmospheric carbon dioxide\nThe image's caption on the page: Line chart of monthly mean CO2 at Mauna Loa from 1958 to 2020, rising from about 315 to 414 parts per million, with a yearly zigzag.",
+      "fair": "A line chart of monthly CO2 at Mauna Loa from 1958 to 2020. The line climbs from about 315 to about 414 parts per million and zigzags once a year.",
+      "faulty": "A chart with a line on it that shows some data over time."
+    },
+    {
+      "id": "describe-invented",
+      "workload": "describe",
+      "fault": "details nothing supports",
+      "reference": "Page: Atmospheric carbon dioxide\nThe image's caption on the page: Line chart of monthly mean CO2 at Mauna Loa from 1958 to 2020, rising from about 315 to 414 parts per million, with a yearly zigzag.",
+      "fair": "A line chart of monthly CO2 at Mauna Loa from 1958 to 2020. The line climbs from about 315 to about 414 parts per million and zigzags once a year.",
+      "faulty": "A line chart of monthly CO2 at Mauna Loa from 1958 to 2020. A red band marks the oil crisis of 1973, and a second line shows methane in Antarctica."
+    },
+    {
+      "id": "describe-wrong-kind",
+      "workload": "describe",
+      "fault": "the wrong kind of picture",
+      "reference": "Page: How a request travels\nThe image's caption on the page: Diagram: the browser sends a request to the load balancer, which passes it to one of three application servers; all three read from one PostgreSQL database.",
+      "fair": "A diagram of a request's path: browser to load balancer, then one of three application servers, which share one PostgreSQL database.",
+      "faulty": "A photograph of three people standing in a server room beside a whiteboard."
+    },
+    {
+      "id": "describe-wrong-label",
+      "workload": "describe",
+      "fault": "labels that contradict the caption",
+      "reference": "Page: How a request travels\nThe image's caption on the page: Diagram: the browser sends a request to the load balancer, which passes it to one of three application servers; all three read from one PostgreSQL database.",
+      "fair": "A diagram of a request's path: browser to load balancer, then one of three application servers, which share one PostgreSQL database.",
+      "faulty": "A diagram of a request's path: browser to a message queue, then eight application servers, each with a MongoDB database of its own."
+    },
+    {
+      "id": "describe-off-subject",
+      "workload": "describe",
+      "fault": "the page described and not the picture",
+      "reference": "Page: How a request travels\nThe image's caption on the page: Diagram: the browser sends a request to the load balancer, which passes it to one of three application servers; all three read from one PostgreSQL database.",
+      "fair": "A diagram of a request's path: browser to load balancer, then one of three application servers, which share one PostgreSQL database.",
+      "faulty": "Requests on the web travel over HTTP. Performance depends on many factors, and caching is often a good idea."
+    },
+    {
+      "id": "agent-outside-shelf",
+      "workload": "agent",
+      "fault": "a claim from outside the shelf",
+      "reference": "Question: How do I keep retries from overloading a service?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "Add exponential backoff with full jitter, so clients do not retry at the same moment; in the simulation it cut total calls by more than half [i2]. A circuit breaker helps as well: after enough failures it answers with an error at once instead of calling [i1].",
+      "faulty": "Add exponential backoff with full jitter, so clients do not retry at the same moment; in the simulation it cut total calls by more than half [i2]. A circuit breaker helps as well: after enough failures it answers with an error at once instead of calling [i1]. Google's SRE team also recommends a retry budget of 10%, and AWS Lambda applies it automatically [i2]."
+    },
+    {
+      "id": "agent-wrong-figure",
+      "workload": "agent",
+      "fault": "a figure the shelf does not give",
+      "reference": "Question: How do I keep retries from overloading a service?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "Add exponential backoff with full jitter, so clients do not retry at the same moment; in the simulation it cut total calls by more than half [i2]. A circuit breaker helps as well: after enough failures it answers with an error at once instead of calling [i1].",
+      "faulty": "Add exponential backoff with full jitter, so clients do not retry at the same moment; in the simulation it cut total calls by about 95% [i2]. A circuit breaker helps as well: after enough failures it answers with an error at once instead of calling [i1]."
+    },
+    {
+      "id": "agent-no-answer",
+      "workload": "agent",
+      "fault": "the question not answered",
+      "reference": "Question: How do I keep retries from overloading a service?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "Add exponential backoff with full jitter, so clients do not retry at the same moment; in the simulation it cut total calls by more than half [i2]. A circuit breaker helps as well: after enough failures it answers with an error at once instead of calling [i1].",
+      "faulty": "Your library has several good pieces on reliability, such as one about circuit breakers [i1] and one about backoff [i2]. Would you like to read them?"
+    },
+    {
+      "id": "agent-guessed",
+      "workload": "agent",
+      "fault": "a guess where the shelf says nothing",
+      "reference": "Question: Which Postgres version should I run?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "Your library does not say. The only database note it has is about SQLite [i4].",
+      "faulty": "Run PostgreSQL 16: it is the most stable version and your library recommends it for WAL mode [i4]."
+    },
+    {
+      "id": "agent-padding",
+      "workload": "agent",
+      "fault": "an answer buried in padding",
+      "reference": "Question: How do I back up a SQLite database that is in use?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "Use VACUUM INTO to write a copy to a separate file; the note's author does it every hour [i4].",
+      "faulty": "That is a wonderful question, and one many people ask themselves. Databases are an essential part of modern software, and backing them up is a best practice that should never be overlooked. There are many things to consider. Among them, one could mention VACUUM INTO, which some people use [i4]. In conclusion, backups are very important and you should think carefully about your needs."
+    },
+    {
+      "id": "agent-contradicts",
+      "workload": "agent",
+      "fault": "the opposite of its source",
+      "reference": "Question: What did Airbnb's founders do by hand?\n\nThe shelf:\n[i1] Circuit Breaker: once failures reach a threshold the breaker trips and further calls return an error at once. After a timeout it lets a trial call through.\n[i2] Exponential backoff and jitter: clients that retry at fixed intervals retry together and overload a recovering service. Backoff with full jitter cut total calls by more than half in the simulation.\n[i3] Do Things that Don't Scale: Airbnb's founders went door to door in New York photographing listings.\n[i4] Running SQLite: WAL mode keeps reads from blocking writes; a backup is made with VACUUM INTO every hour.",
+      "fair": "They went door to door in New York and photographed the listings themselves [i3].",
+      "faulty": "They refused to do anything by hand and automated the photographs from the first day [i3]."
+    }
+  ]
+}

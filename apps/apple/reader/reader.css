@@ -311,6 +311,12 @@ body {
   /* Pressing twice is the app's, which enlarges the column under the finger. */
   touch-action: manipulation;
 }
+/* An iPad has room for a page wider than a column of text. A phone on its side is never this high. */
+@media (min-width: 600px) and (min-height: 600px) {
+  body:has(#text.pdf-document) {
+    max-width: 920px;
+  }
+}
 #text .pdf-page {
   background: #fff;
 }

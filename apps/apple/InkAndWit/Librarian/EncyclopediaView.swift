@@ -25,6 +25,7 @@ struct EncyclopediaView: View {
             }
         }
         .listStyle(.plain)
+        .readableRows()
         .onPaper()
         .scrollDismissesKeyboard(.immediately)
         // A kind is chosen to look through its pages, which the keyboard would cover.

@@ -4,7 +4,7 @@
  * times (two versions and one with the service worker off) and served from a local server that
  * can switch between them, as a deploy does; the API is a stand-in on another port.
  */
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ import { keptAhead, LARGE, serviceWorkerPlugin } from "../sw-plugin.ts";
 vi.setConfig({ testTimeout: 60_000 });
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const dirs: Record<"a" | "b" | "off", string> = { a: "", b: "", off: "" };
+const dirs: Record<"a" | "b" | "c" | "off", string> = { a: "", b: "", c: "", off: "" };
 let served: keyof typeof dirs = "a";
 /** Requests for `/held.svg`, left unanswered until a test lets them go (a slow picture). */
 const held: import("node:http").ServerResponse[] = [];
@@ -43,21 +43,23 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/** Serves the chosen build like Workers static assets: files, else index.html for a screen. */
+/** What was asked of the web server, in order. */
+const asked: string[] = [];
+
+/**
+ * Serves the chosen build as Workers static assets do for a single-page app: a file, else the
+ * app's page with 200 for any other path, a name under /assets/ that is gone among them (#949).
+ */
 function serveWeb(): Server {
   return createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+    asked.push(path);
     if (path === "/held.svg") return void held.push(response);
     const dir = dirs[served];
     let file = normalize(join(dir, path === "/" ? "index.html" : path));
-    let exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
-    if (!exists && !extname(path)) {
-      file = join(dir, "index.html");
-      exists = true;
-    }
+    const exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
     if (!exists) {
-      response.writeHead(404).end();
-      return;
+      file = join(dir, "index.html");
     }
     response.writeHead(200, {
       "content-type": TYPES[extname(file)] ?? "application/octet-stream",
@@ -124,6 +126,7 @@ beforeAll(async () => {
   const apiUrl = `http://127.0.0.1:${apiPort}`;
   dirs.a = await buildApp("aaaaaaa", apiUrl);
   dirs.b = await buildApp("bbbbbbb", apiUrl);
+  dirs.c = await buildApp("ddddddd", apiUrl);
   dirs.off = await buildApp("ccccccc", apiUrl, "off");
   browser = await chromium.launch(
     process.env.PLAYWRIGHT_CHROMIUM_PATH
@@ -340,6 +343,81 @@ describe("the service worker", () => {
     await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
     expect(await commitOf(page)).toBe("aaaaaaa");
     await context.close();
+  });
+
+  it("still opens every screen in a window two versions behind, which loads the new one (#949)", async () => {
+    const { context, page } = await visit();
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
+    await page.keyboard.press("Shift");
+    const isOn = (other: Page, commit: string) =>
+      other.waitForFunction(
+        (c) => document.querySelector('meta[name="library-commit"]')?.getAttribute("content") === c,
+        commit,
+        { timeout: 30_000 },
+      );
+    // Two deploys, each let in by a window of its own.
+    for (const [build, commit] of [
+      ["b", "bbbbbbb"],
+      ["c", "ddddddd"],
+    ] as const) {
+      served = build;
+      const other = await context.newPage();
+      await other.goto(origin);
+      await isOn(other, commit);
+      await other.getByText("Dana").first().waitFor();
+      await other.close();
+    }
+    // The window in use was left alone, and its version's files are gone from the device.
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    const link = page.getByRole("link", { name: "Encyclopedia" }).first();
+    // Pointing at a link asks for the screen's code ahead, by a name that is gone.
+    await link.hover();
+    await page.waitForTimeout(500);
+    await link.click();
+    await isOn(page, "ddddddd");
+    await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
+    // The app's page was never kept as if it were one of its files.
+    expect(
+      await page.evaluate(async () => {
+        const wrong: string[] = [];
+        for (const key of await caches.keys())
+          for (const request of await (await caches.open(key)).keys()) {
+            const kept = await (await caches.open(key)).match(request);
+            if (
+              new URL(request.url).pathname.startsWith("/assets/") &&
+              kept?.headers.get("content-type")?.includes("html")
+            )
+              wrong.push(request.url);
+          }
+        return wrong;
+      }),
+    ).toEqual([]);
+    await context.close();
+  });
+
+  it("asks a new version only for the files whose names are new (#952)", async () => {
+    const { context, page } = await visit();
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
+    served = "b";
+    asked.length = 0;
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await waiting(page);
+    const again = asked.filter(
+      (path) => path.startsWith("/assets/") && existsSync(join(dirs.a, path)),
+    );
+    expect(again).toEqual([]);
+    await context.close();
+  });
+
+  it("keeps the libraries of others in files whose names the app's own do not change (#952)", () => {
+    const vendors = (dir: string) =>
+      readdirSync(join(dir, "assets"))
+        .filter((file) => /^(framework|katex|highlight)-.+\.js$/.test(file))
+        .sort();
+    // Every build here has another commit written into the app's own files.
+    expect(vendors(dirs.a)).toHaveLength(3);
+    expect(vendors(dirs.b)).toEqual(vendors(dirs.a));
+    expect(vendors(dirs.c)).toEqual(vendors(dirs.a));
   });
 
   it("removes itself and its caches when a build turns it off", async () => {

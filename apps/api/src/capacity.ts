@@ -2,9 +2,9 @@
  * Capacity (docs/scaling.md, decision 991): how far the app is from the limits of what it runs
  * on, measured by the app itself and shown on the portal's Statistics page.
  *
- * - Three figures are measured at every run of the `statistics` step, because each is one cheap
- *   call: the size of the database's file (D1 tells it with every answer), the vectors in the
- *   index, and the messages that wait in the queue.
+ * - Four figures are measured at every run of the `statistics` step, because each is one cheap
+ *   call: the size of the database's file (D1 tells it with every answer), the size of the feeds
+ *   Worker's database, the vectors in the index, and the messages that wait in the queue.
  * - The weight of the tables that grow is measured once a day, because it reads every row of
  *   them: a table's rows, and the bytes its rows hold. Once the database's file is over a
  *   gigabyte that is once a week (issue #503): the weighing reads all of the database, and the
@@ -21,6 +21,7 @@
  */
 import { CAPACITY_TABLES, type CapacityTable, STAT_CAPACITY, tableFigures } from "@library/schema";
 import { dayStart } from "./fair-use";
+import { feedsApi } from "./made-feeds";
 import { now } from "./util";
 
 const HOUR = 3600_000;
@@ -39,7 +40,7 @@ const COLUMNS: Record<Exclude<CapacityTable, "search">, string[]> = {
   entries: ["key", "url", "title", "author", "summary", "content", "image", "enclosures"],
   entry_contents: ["blocks", "error"],
   activities: ["action", "target_type", "target_id", "summary", "reason", "undo"],
-  chat_messages: ["body", "outside", "citations", "steps"],
+  chat_messages: ["body", "outside", "citations", "steps", "outside_sources"],
   events: ["kind", "target_type", "target_id", "data"],
   usage: ["id", "workload", "priority", "input_units", "output_units", "cost_micro_eur"],
   job_runs: ["id", "job", "trigger", "status", "result", "error", "queued_at", "finished_at"],
@@ -97,7 +98,7 @@ async function measured(what: string, measure: () => Promise<number>): Promise<n
  * `force` is the admin's "Run now", which weighs the tables again whatever the day.
  */
 export async function measureCapacity(
-  env: Pick<Env, "DB" | "VECTORS" | "INGEST">,
+  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "FEEDS">,
   at = now(),
   force = false,
   weeklyFrom = WEIGH_WEEKLY_FROM,
@@ -113,14 +114,14 @@ export async function measureCapacity(
 }
 
 async function measure(
-  env: Pick<Env, "DB" | "VECTORS" | "INGEST">,
+  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "FEEDS">,
   at: number,
   force: boolean,
   weeklyFrom: number,
 ): Promise<{ measured: number }> {
   const day = dayStart(at);
   const db = env.DB;
-  const [weighed, vectors, backlog] = await Promise.all([
+  const [weighed, vectors, backlog, feeds] = await Promise.all([
     // Which tables have their weight: for today, or for the last seven days once the database
     // is large, which the answer itself tells. Each table is asked for by itself, so one that
     // could not be weighed is tried again at the next run, alone, and the others are not.
@@ -136,6 +137,7 @@ async function measure(
       }),
     measured("the vectors", () => vectorCount(env.VECTORS)),
     measured("the queue", async () => (await env.INGEST.metrics()).backlogCount),
+    measured("the feeds' database", () => feedsApi(env).size()),
   ]);
 
   const writes: D1PreparedStatement[] = [];
@@ -144,6 +146,7 @@ async function measure(
   };
   set(STAT_CAPACITY.vectors, vectors);
   set(STAT_CAPACITY.backlog, backlog);
+  set(STAT_CAPACITY.feeds, feeds);
   if (backlog !== null)
     writes.push(db.prepare(PEAK_SQL).bind(day, STAT_CAPACITY.backlogPeak, backlog));
   // A weighing reads every row of its table, so one that keeps failing (a table grown past what

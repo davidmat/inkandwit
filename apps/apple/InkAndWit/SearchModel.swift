@@ -187,22 +187,20 @@ final class SearchModel {
 
     // MARK: What can be narrowed to
 
-    /// The names of the Topics and the Collections, as they were last read and then as they are.
+    /// The names of the Collections, and of the Topics as they were last read and then as they are.
     func readPlaces(_ library: Library) async {
-        take(
-            library.kept.last("topics", as: TopicList.self),
-            library.kept.last("collections", as: CollectionList.self))
+        readCollections(library)
+        take(library.kept.last("topics", as: TopicList.self))
         // Without them the search works as it is.
-        let topics = try? await library.read("topics") { try await library.api.topics() }
-        let collections = try? await library.read("collections") { try await library.api.collections() }
-        take(topics, collections)
+        take(try? await library.read("topics") { try await library.api.topics() })
     }
 
-    private func take(_ topics: TopicList?, _ collections: CollectionList?) {
+    private func readCollections(_ library: Library) {
+        collections = (library.kept.collections ?? []).map { SearchPlace(id: $0.id, name: $0.name) }
+    }
+
+    private func take(_ topics: TopicList?) {
         if let topics { self.topics = topics.topics.map { SearchPlace(id: $0.id, name: $0.name) } }
-        if let collections {
-            self.collections = collections.collections.map { SearchPlace(id: $0.id, name: $0.name) }
-        }
     }
 
     /// What the words could be the name of: a word of it begins with them.
@@ -232,7 +230,7 @@ final class SearchModel {
     // MARK: Searching
 
     func search(_ library: Library) async {
-        let ask = self.ask
+        var ask = self.ask
         guard ask.isAsked else {
             results = nil
             failure = nil
@@ -240,6 +238,8 @@ final class SearchModel {
         }
         // The member is still typing: one question for a word, not one for each letter.
         if !ask.typed.isEmpty, (try? await Task.sleep(for: .milliseconds(350))) == nil { return }
+        // One that was made on the phone has another id once it was sent.
+        if let collection = ask.collection { ask.collection?.id = library.kept.real(collection.id) }
         do {
             let found =
                 ask.typed.isEmpty
@@ -250,7 +250,7 @@ final class SearchModel {
             failure = nil
         } catch let error as Failure where error.isOffline {
             guard !Task.isCancelled else { return }
-            await searchPhone(ask, library)
+            await searchPhone(self.ask, library)
         } catch let error as Failure {
             results = nil
             failure = error
@@ -260,11 +260,7 @@ final class SearchModel {
     /// The items of a Topic, a Collection or a kind, when no words are given.
     private static func list(_ ask: SearchAsk, _ library: Library) async throws -> [SearchResult] {
         var items: [Item]?
-        if let collection = ask.collection {
-            items = try await library.read("collection:\(collection.id)") {
-                try await library.api.collection(collection.id)
-            }.items
-        }
+        if let collection = ask.collection { items = library.kept.items(in: collection.id) }
         if let topic = ask.topic {
             let about = try await library.api.topic(topic.id).items
             let ids = Set(about.map(\.id))
@@ -275,11 +271,10 @@ final class SearchModel {
             .map { SearchResult(itself: $0) }
     }
 
-    /// What the phone holds of it. Which Topic an item is about, and its Collections, only the API
-    /// knows.
+    /// What the phone holds of it. Which Topic an item is about, only the API knows.
     private func searchPhone(_ ask: SearchAsk, _ library: Library) async {
         failure = nil
-        guard ask.topic == nil, ask.collection == nil else {
+        guard ask.topic == nil else {
             reach = .needsConnection
             results = []
             return
@@ -288,8 +283,10 @@ final class SearchModel {
         // Something else is asked by now.
         guard ask == self.ask, !Task.isCancelled else { return }
         reach = .phone
+        let filed = ask.collection.map { Set(library.kept.items(in: $0.id).map(\.id)) }
         let found = all.filter { result in
-            (ask.kind == nil || result.kind == ask.kind)
+            (filed == nil || result.itemId.map { filed?.contains($0) == true } == true)
+                && (ask.kind == nil || result.kind == ask.kind)
                 && (ask.type == nil || result.itemId.flatMap(library.kept.item)?.type == ask.type)
         }
         take(Array(found.prefix(50)), library)
@@ -297,6 +294,7 @@ final class SearchModel {
 
     /// What is found on the phone follows what the phone holds: its first reading may still run.
     func follow(_ library: Library) async {
+        readCollections(library)
         guard let results else { return }
         if reach == .phone {
             if ask.isAsked { await searchPhone(ask, library) }

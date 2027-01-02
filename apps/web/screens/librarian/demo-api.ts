@@ -2,6 +2,8 @@
 
 import { ACTIVITY_TARGETS, type Card } from "@library/schema";
 import type { LibrarianApi } from "../../src/api/librarian.ts";
+import { ApiError } from "../../src/api.ts";
+import { NOT_THERE } from "../../src/failures.ts";
 import * as F from "../fixtures.ts";
 import { data, fail, never, ok } from "../state.ts";
 
@@ -42,8 +44,16 @@ export const librarianDemo: LibrarianApi = {
   },
   actOnCard: () => fail(),
   dismissCard: () => fail(),
+  card: (id) => {
+    const card = [...boardCards(), ...F.PAST_CARDS].find((c) => c.id === id);
+    return card ? ok(card) : Promise.reject(new ApiError(404, NOT_THERE));
+  },
   chat: () => data({ messages: F.CHAT, keepDays: 7 }, { messages: [], keepDays: 7 }),
-  sendChat: (body) => ok(F.chatSent(body)),
+  // A question that is refused, and one whose answer stopped on the way (#918, #919).
+  sendChat: (body) =>
+    body === F.ASKED_WHILE_RESTING
+      ? Promise.reject(new ApiError(429, F.RESTING))
+      : ok(F.chatSent(body)),
   // An answer being written stays as it is: the screen shows the Librarian at work.
   followAnswer: () => never(),
   saveAnswer: () => fail(),

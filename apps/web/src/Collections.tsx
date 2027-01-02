@@ -1,11 +1,15 @@
-import type { CollectionDetail, ListedCollection } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import type { CollectionDetail, Item, ListedCollection } from "@library/schema";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAction } from "./action";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
+import { CHANGED, COLLECTIONS_CHANGED, changedBy, libraryChanged, SEEN_AGAIN } from "./events";
 import { Icon } from "./Icon";
-import { ItemRow, rowTitle } from "./ItemRow";
+import { ActionRow, useItemActions, useSettled } from "./ItemActions";
+import { rowTitle } from "./ItemRow";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
+import { useRowFocus } from "./row-focus";
 import { usePageTitle } from "./title";
 
 /** How many items a Collection holds, in words. */
@@ -16,30 +20,40 @@ export const itemsIn = (count: number) =>
 export function CollectionsPage({ api }: { api: Api }) {
   const [collections, setCollections] = useState<ListedCollection[] | null>(null);
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  /** Why the Collections could not be read; what a form asked for says its own beside it. */
+  const [unread, setUnread] = useState<string | null>(null);
+  const { run, failed } = useAction({ say: "here" });
 
   const refresh = useCallback(
     () =>
       api.listCollections().then(
-        (list) => setCollections(list.collections),
-        (e: Error) => setError(e.message),
+        (list) => {
+          setCollections(list.collections);
+          setUnread(null);
+        },
+        (e: Error) => setUnread(e.message),
       ),
     [api],
   );
   useEffect(() => {
     void refresh();
+    // A Collection that Undo brought back, and what was made elsewhere meanwhile.
+    const again = () => void refresh();
+    window.addEventListener(COLLECTIONS_CHANGED, again);
+    window.addEventListener(SEEN_AGAIN, again);
+    return () => {
+      window.removeEventListener(COLLECTIONS_CHANGED, again);
+      window.removeEventListener(SEEN_AGAIN, again);
+    };
   }, [refresh]);
 
   async function create(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
-    try {
+    await run(async () => {
       await api.createCollection(name.trim());
       setName("");
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    });
   }
 
   return (
@@ -55,13 +69,11 @@ export function CollectionsPage({ api }: { api: Api }) {
           <button type="submit">Create</button>
         </form>
       </PageHeader>
-      {error && collections === null ? (
-        <Failure message={error} onRetry={() => void refresh()} />
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : null}
+      {failed ? <p role="alert">{failed}</p> : null}
       {collections === null ? (
-        error ? null : (
+        unread ? (
+          <Failure message={unread} onRetry={() => void refresh()} />
+        ) : (
           <Loading rows={3} />
         )
       ) : collections.length === 0 ? (
@@ -99,42 +111,90 @@ export function CollectionsPage({ api }: { api: Api }) {
  * publication and removing it are in its More menu (#389): its name is a title to read, not a
  * field, and its one setting does not sit beside it.
  */
-export function CollectionPage({ api, collectionId }: { api: Api; collectionId: string }) {
+export function CollectionPage({
+  api,
+  collectionId,
+  navigate = (href) => window.location.assign(href),
+}: {
+  api: Api;
+  collectionId: string;
+  navigate?: (href: string) => void;
+}) {
   const [detail, setDetail] = useState<CollectionDetail | null>(null);
   usePageTitle(detail?.collection.name);
   const [renaming, setRenaming] = useState(false);
-  const [removed, setRemoved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string | null>(null);
+  // What was asked for and did not work is said in the notices' place (#874).
+  const { run } = useAction({ name: "list-failed" });
+  const actions = useItemActions(api);
+  const none = useMemo<Item[]>(() => [], []);
+  const items = useSettled(detail?.items ?? none);
+  const list = useRef<HTMLUListElement>(null);
+  useRowFocus(list);
 
   const refresh = useCallback(
     () =>
       api.getCollection(collectionId).then(
-        (loaded) => setDetail(loaded),
-        (e: Error) => setError(e.message),
+        (loaded) => {
+          setDetail(loaded);
+          setUnread(null);
+        },
+        (e: Error) => setUnread(e.message),
       ),
     [api, collectionId],
   );
+  const known = useRef(detail);
+  known.current = detail;
   useEffect(() => {
     void refresh();
+    const again = () => void refresh();
+    const onChanged = (event: Event) => {
+      // A row that is here follows by itself (`useSettled`); only the API knows of the rest.
+      const back = changedBy(event)?.items;
+      const here = (item: Item) => known.current?.items.some((i) => i.id === item.id);
+      if (!changedBy(event) || back?.some((item) => !here(item))) again();
+    };
+    window.addEventListener(CHANGED, onChanged);
+    window.addEventListener(SEEN_AGAIN, again);
+    return () => {
+      window.removeEventListener(CHANGED, onChanged);
+      window.removeEventListener(SEEN_AGAIN, again);
+    };
   }, [refresh]);
 
-  async function act(action: () => Promise<unknown>) {
-    try {
-      setError(null);
-      await action();
+  /** Takes an item out of this Collection, and back in where it stood when Undo is pressed. */
+  const takeOut = (item: Item) =>
+    run(async () => {
+      await api.removeFromCollection(collectionId, item.id);
+      notify({
+        text: `Removed “${rowTitle(item)}” from ${detail?.collection.name ?? "the Collection"}.`,
+        action: {
+          label: "Undo",
+          run: async () => {
+            await api.addToCollection(collectionId, item.id);
+            libraryChanged();
+          },
+        },
+      });
       await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+    });
 
-  if (removed)
-    return (
-      <p>
-        Collection removed. Its items are still in the library.{" "}
-        <a href="/collections">All Collections</a>
-      </p>
-    );
+  /** Removes the Collection, whose items stay, and leaves for the others, where Undo waits. */
+  const removeIt = () =>
+    run(async () => {
+      await api.deleteCollection(collectionId);
+      notify({
+        text: `Removed the Collection “${detail?.collection.name ?? ""}”. Its items are still in the library.`,
+        action: {
+          label: "Undo",
+          run: async () => {
+            await api.restoreCollection(collectionId);
+          },
+        },
+      });
+      navigate("/collections");
+    });
+
   const kept = detail?.collection.notForPublication ?? false;
   const page = (
     <section>
@@ -154,7 +214,7 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
               className="menu-check"
               aria-pressed={kept}
               onClick={() =>
-                void act(async () => {
+                void run(async () => {
                   await api.updateCollection(collectionId, { notForPublication: !kept });
                   notify({
                     name: "collection",
@@ -162,6 +222,7 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
                       ? "For publication again. The Publicist may use these items."
                       : "Not for publication. The Publicist never uses these items.",
                   });
+                  await refresh();
                 })
               }
             >
@@ -169,34 +230,25 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
               {kept ? <Icon name="check" size={16} /> : null}
             </button>
             <hr />
-            <button
-              type="button"
-              className="danger"
-              onClick={async () => {
-                try {
-                  await api.deleteCollection(collectionId);
-                  setRemoved(true);
-                } catch (e) {
-                  setError((e as Error).message);
-                }
-              }}
-            >
+            <button type="button" className="danger" onClick={() => void removeIt()}>
               Remove Collection
             </button>
           </Menu>
         ) : null}
       </nav>
-      {error && !detail ? <Failure message={error} onRetry={() => void refresh()} /> : null}
-      {error && detail ? <p role="alert">{error}</p> : null}
       {!detail ? (
-        !error && <Loading rows={4} />
+        unread ? (
+          <Failure message={unread} onRetry={() => void refresh()} />
+        ) : (
+          <Loading rows={4} />
+        )
       ) : (
         <>
           <PageHeader
             title={detail.collection.name}
             lede={
               <>
-                {itemsIn(detail.items.length)}
+                {itemsIn(items.length)}
                 {kept ? (
                   <>
                     {" · "}
@@ -218,36 +270,30 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
               }}
             />
           ) : null}
-          {detail.items.length === 0 ? (
+          {items.length === 0 ? (
             <Empty>
               No items in this Collection yet. Drop links or files on this page, or add items from
               the reader.
             </Empty>
           ) : (
-            <ul aria-label="Items in Collection" className="cards">
-              {detail.items.map((item) => (
-                <li key={item.id} className="card-row lib-row">
-                  <div className="grow">
-                    <ItemRow item={item} />
-                  </div>
-                  <div className="row-actions">
-                    <Menu label={`More for ${rowTitle(item)}`}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void act(() => api.removeFromCollection(collectionId, item.id))
-                        }
-                      >
-                        Remove from Collection
-                      </button>
-                    </Menu>
-                  </div>
-                </li>
+            <ul aria-label="Items in Collection" className="cards" ref={list}>
+              {items.map((item) => (
+                <ActionRow
+                  key={item.id}
+                  item={item}
+                  actions={actions}
+                  extra={
+                    <button type="button" onClick={() => void takeOut(item)}>
+                      Remove from Collection
+                    </button>
+                  }
+                />
               ))}
             </ul>
           )}
         </>
       )}
+      {actions.dialog}
     </section>
   );
   // Links and files dropped here are saved and added to this Collection (decision 209).
