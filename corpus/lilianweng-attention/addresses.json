@@ -1,0 +1,32 @@
+{
+  "pictures": [
+    "https://lilianweng.github.io/posts/2018-06-24-attention/shiba-example-attention.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/sentence-example-attention.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/encoder-decoder-example.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/encoder-decoder-attention.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/bahdanau-fig3.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/cheng2016-fig1.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/xu2015-fig6b.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/luong2015-fig2-3.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/turing-machine.jpg",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/NTM.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/shift-weighting.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/NTM-flow-addressing.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/ptr-net.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/multi-head-attention.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/transformer-encoder.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/transformer-decoder.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/transformer.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/snail.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/conv-vs-self-attention.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/SAGAN.png",
+    "https://lilianweng.github.io/posts/2018-06-24-attention/SAGAN-examples.png"
+  ],
+  "links": {
+    "1936": "https://en.wikipedia.org/wiki/Turing_machine",
+    "link": "https://github.com/lilianweng/transformer-tensorflow",
+    "Vaswani, et al., 2017": "http://papers.nips.cc/paper/7181-attention-is-all-you-need.pdf",
+    "temporal convolutions": "https://deepmind.com/blog/wavenet-generative-model-raw-audio/",
+    "“Effective Approaches to Attention-based Neural Machine Translation.”": "https://arxiv.org/pdf/1508.04025.pdf"
+  }
+}

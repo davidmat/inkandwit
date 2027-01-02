@@ -19,10 +19,12 @@ final class StoreTests: XCTestCase {
         ] as [([String], String, String)] {
             // There the article has the list beside it, which is the same picture with more in it.
             if isPad, name == "reading" { continue }
-            let opens = name == "page" || isPad && name == "feeds"
+            let opens = name == "page"
             let app = XCUIApplication()
             app.wakesInTheMorning()
             app.launchArguments = ["-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
+            // Opened by a press, its row has the frame a keyboard moves, and a simulator has a keyboard.
+            if isPad, name == "feeds" { app.launchArguments += ["-entry", "en1"] }
             // The sheet does not fill an iPad, and lies over a text there.
             if isPad, name == "card" { app.launchArguments += ["-item", "a1"] }
             app.launch()
@@ -32,7 +34,7 @@ final class StoreTests: XCTestCase {
                 XCTAssert(found.waitForExistence(timeout: 60), "\(name) shows nothing")
                 if opens { found.tap() }
             }
-            if words.isEmpty || opens {
+            if words.isEmpty || opens || isPad && name == "feeds" {
                 let text = app.webViews.firstMatch.staticTexts.firstMatch
                 XCTAssert(text.waitForExistence(timeout: 60), "\(name) shows nothing")
             }

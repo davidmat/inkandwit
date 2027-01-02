@@ -10,12 +10,18 @@ export interface PdfText {
   /** Of the baseline, from the page's top edge, in points. */
   y: number;
   size: number;
+  /** In Helvetica Bold. */
+  bold?: boolean;
+  /** Turned to read up the page's side. */
+  turned?: boolean;
 }
 
 export interface PdfPage {
   width?: number;
   height?: number;
   texts: PdfText[];
+  /** Links to addresses, each over a box given from the page's top left corner, in points. */
+  links?: { href: string; x: number; y: number; width: number; height: number }[];
 }
 
 /** Helvetica's own advance widths, in thousandths of the type size; any other character is 556. */
@@ -56,11 +62,35 @@ function escapePdf(text: string): string {
 export function makePdf(
   pages: PdfPage[],
   info: { title?: string; author?: string } = {},
+  /** Bookmarks, each to a page counted from 0; `inner` stands one deeper, under the one before. */
+  outline: { title: string; page: number; inner?: boolean }[] = [],
 ): Uint8Array {
   const objects: string[] = [];
   const add = (body: string) => {
     objects.push(body);
     return objects.length;
+  };
+  const bookmarks = (): number => {
+    const root = add("");
+    const entries = outline.map((entry) => ({ ...entry, id: add("") }));
+    const tops = entries.filter((entry) => !entry.inner);
+    const under = (top: (typeof entries)[number]) => {
+      const from = entries.indexOf(top) + 1;
+      const end = entries.findIndex((entry, i) => i >= from && !entry.inner);
+      return entries.slice(from, end === -1 ? undefined : end);
+    };
+    const write = (parent: number, level: typeof entries) =>
+      level.forEach((entry, i) => {
+        const inner = entry.inner ? [] : under(entry);
+        const next = level[i + 1];
+        const before = level[i - 1];
+        objects[entry.id - 1] =
+          `<< /Title (${escapePdf(entry.title)}) /Parent ${parent} 0 R /Dest [${pageIds[entry.page]} 0 R /Fit]${next ? ` /Next ${next.id} 0 R` : ""}${before ? ` /Prev ${before.id} 0 R` : ""}${inner.length ? ` /First ${inner[0]?.id} 0 R /Last ${inner.at(-1)?.id} 0 R /Count ${inner.length}` : ""} >>`;
+        write(entry.id, inner);
+      });
+    write(root, tops);
+    objects[root - 1] = `<< /First ${tops[0]?.id} 0 R /Last ${tops.at(-1)?.id} 0 R >>`;
+    return root;
   };
   const catalog = add("");
   const pagesId = add("");
@@ -75,21 +105,31 @@ export function makePdf(
   }
   objects[font - 1] =
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [${widths.join(" ")}] >>`;
+  const bold = add((objects[font - 1] as string).replace("/Helvetica ", "/Helvetica-Bold "));
   const pageIds: number[] = [];
   for (const page of pages) {
     const width = page.width ?? 612;
     const height = page.height ?? 792;
     const stream = page.texts
-      .map((t) => `BT /F1 ${t.size} Tf ${t.x} ${height - t.y} Td (${escapePdf(t.text)}) Tj ET`)
+      .map(
+        (t) =>
+          `BT /F${t.bold ? 2 : 1} ${t.size} Tf ${t.turned ? "0 1 -1 0" : "1 0 0 1"} ${t.x} ${height - t.y} Tm (${escapePdf(t.text)}) Tj ET`,
+      )
       .join("\n");
     const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    const links = (page.links ?? []).map((link) =>
+      add(
+        `<< /Type /Annot /Subtype /Link /Rect [${link.x} ${height - link.y - link.height} ${link.x + link.width} ${height - link.y}] /A << /S /URI /URI (${escapePdf(link.href)}) >> >>`,
+      ),
+    );
     pageIds.push(
       add(
-        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`,
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R${links.length ? ` /Annots [${links.map((id) => `${id} 0 R`).join(" ")}]` : ""} >>`,
       ),
     );
   }
-  objects[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[catalog - 1] =
+    `<< /Type /Catalog /Pages ${pagesId} 0 R${outline.length ? ` /Outlines ${bookmarks()} 0 R` : ""} >>`;
   objects[pagesId - 1] =
     `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
   const infoId = add(

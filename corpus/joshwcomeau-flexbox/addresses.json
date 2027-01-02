@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://www.joshwcomeau.com/images/interactive-guide-to-flexbox/clippy.webp",
+    "https://www.joshwcomeau.com/images/interactive-guide-to-flexbox/flex-row.svg",
+    "https://www.joshwcomeau.com/images/interactive-guide-to-flexbox/flex-column.svg",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Finteractive-guide-to-flexbox%2Fsouvlaki-labeled.png&w=1920&q=75",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Finteractive-guide-to-flexbox%2Fbunched-wieners-fixed-outline.png&w=1080&q=75",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Finteractive-guide-to-flexbox%2Fflex-shrink-locked.png&w=1080&q=75",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Finteractive-guide-to-flexbox%2Fmargin.png&w=828&q=75",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Finteractive-guide-to-flexbox%2Fmultiple-souvlaki.png&w=1080&q=75",
+    "https://www.joshwcomeau.com/_next/image/?url=%2Fimages%2Fthe-importance-of-learning-css%2Fcss-for-js-banner.png&w=3840&q=75"
+  ],
+  "links": {
+    "CSS for JavaScript Developers": "https://css-for-js.dev/"
+  }
+}

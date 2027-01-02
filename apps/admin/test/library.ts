@@ -70,7 +70,7 @@ const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
 /** A measured score, as the bench's report prints it. */
-const score = (value: number, more: { older?: boolean } = {}) => ({
+const score = (value: number, more: { older?: boolean; effort?: "low" } = {}) => ({
   score: value,
   cases: 24,
   failed: 0,
@@ -382,7 +382,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 1, output: 5 },
-        scores: { summarise: score(0.95) },
+        scores: { summarise: score(0.95, { effort: "low" }) },
       },
       {
         model: "mistral/small",

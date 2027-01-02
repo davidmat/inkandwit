@@ -1,0 +1,7 @@
+{
+  "pictures": [],
+  "links": {
+    "use this is Type": "https://www.typescriptlang.org/docs/handbook/2/classes.html#this-based-type-guards",
+    "strictNullChecks": "https://www.typescriptlang.org/tsconfig#strictNullChecks"
+  }
+}

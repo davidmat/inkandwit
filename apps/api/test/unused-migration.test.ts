@@ -1,5 +1,5 @@
 /**
- * Migrations 0095 and 0096 (decisions 1910 and 1911): the four tables from before December 2026
+ * Migrations 0097 and 0098 (decisions 1910 and 1911): the four tables from before December 2026
  * are emptied, and the search index's entries get their numbers again after the minutes in which
  * the release before 0093 still wrote them.
  */
@@ -12,7 +12,7 @@ const T = 1_767_000_000_000;
 
 beforeAll(async () => {
   const migrations = env.TEST_MIGRATIONS;
-  const at = migrations.findIndex((m) => m.name.startsWith("0095_"));
+  const at = migrations.findIndex((m) => m.name.startsWith("0097_"));
   expect(at).toBeGreaterThan(0);
   await applyD1Migrations(db(), migrations.slice(0, at));
   const run = (sql: string) => db().prepare(sql);
@@ -81,7 +81,7 @@ beforeAll(async () => {
   await applyD1Migrations(db(), migrations.slice(at, at + 2));
 });
 
-describe("migrations 0095 and 0096", () => {
+describe("migrations 0097 and 0098", () => {
   it("empties the tables nothing uses", async () => {
     for (const table of LEAVING)
       expect(await db().prepare(`SELECT COUNT(*) AS n FROM ${table}`).first(), table).toEqual({

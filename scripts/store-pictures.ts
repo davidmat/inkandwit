@@ -18,10 +18,17 @@ export const API = "https://api.appstoreconnect.apple.com";
 const BUNDLE = "app.inkandwit";
 const PICTURES = fileURLToPath(new URL("../apps/apple/screenshots/store", import.meta.url));
 
-/** The order of the page (docs/app-store.md), and the sizes: a folder each. */
-export const ORDER = ["reading", "article", "feeds", "bulletin", "page", "card"] as const;
-export const SIZES = ["medium", "large"] as const;
-type Size = (typeof SIZES)[number];
+const ORDER = ["reading", "article", "feeds", "bulletin", "page", "card"];
+
+/** The sizes, a folder each, and the order of each on the page (docs/app-store.md). */
+export const PAGE = {
+  medium: ORDER,
+  large: ORDER,
+  // There the list stands beside the article, so the first two are one picture.
+  ipad: ORDER.slice(1),
+};
+type Size = keyof typeof PAGE;
+export const SIZES = Object.keys(PAGE) as Size[];
 
 /** How many pictures of one size Apple takes. */
 const MOST = 10;
@@ -184,9 +191,11 @@ export async function putPictures(key: Key, options: Options = {}): Promise<void
 
   /** The place on the page for pictures of this size, which Apple's own catalogue names. */
   function slotOf(size: Size, spec: string): string {
+    const device = size === "ipad" ? "IPAD_" : "IPHONE_";
     const fits = slots
       .filter(
-        ({ placementGroupId, specs }) => /^IPHONE_/.test(placementGroupId) && specs.includes(spec),
+        ({ placementGroupId, specs }) =>
+          placementGroupId.startsWith(device) && specs.includes(spec),
       )
       .map(({ placementGroupId }) => placementGroupId);
     const named = fits.filter((id) => id.endsWith(`_${size.toUpperCase()}_PROFILE`));
@@ -199,7 +208,7 @@ export async function putPictures(key: Key, options: Options = {}): Promise<void
   const ready: { slot: string; size: Size; images: Thing[] }[] = [];
   for (const size of SIZES) {
     const images: Thing[] = [];
-    for (const name of ORDER) images.push(await upload(size, name));
+    for (const name of PAGE[size]) images.push(await upload(size, name));
     const found = new Set(images.map(({ attributes }) => slotOf(size, attributes.specId)));
     const [slot, ...others] = found;
     if (!slot || others.length) throw new Error(`The ${size} pictures are not all of one size`);

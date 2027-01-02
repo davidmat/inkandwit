@@ -11,6 +11,7 @@ import {
   type PageResult,
   readBaseline,
   readPending,
+  readPendingDetails,
   scoreCorpusPage,
 } from "./corpus-pages";
 
@@ -49,6 +50,26 @@ describe("extraction corpus", () => {
       .filter((r) => !pending.has(r.slug) && !r.media.passed)
       .map(({ slug, media }) => ({ slug, expected: media.expected, found: media.found }));
     expect(wrong).toEqual([]);
+  });
+
+  it("gets every page's title, author, day, language, pictures and links right", () => {
+    const pending = readPendingDetails();
+    const wrong = results.flatMap(({ slug, details }) =>
+      Object.entries(details)
+        .filter(([detail]) => !(detail in (pending[slug] ?? {})))
+        .map(([detail, says]) => `${slug}: ${detail}: ${says}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("lists only details that are wrong as pending", () => {
+    const right = Object.entries(readPendingDetails()).flatMap(([slug, details]) => {
+      const wrong = results.find((r) => r.slug === slug)?.details ?? {};
+      return Object.keys(details)
+        .filter((detail) => !(detail in wrong))
+        .map((detail) => `${slug}: ${detail}`);
+    });
+    expect(right, "these are right now: remove them from corpus/pending-details.json").toEqual([]);
   });
 
   it("keeps every baseline page passing", () => {

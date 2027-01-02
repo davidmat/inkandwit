@@ -208,12 +208,14 @@ describe("offline reading", () => {
     const { context, page } = await openControlled(app);
     try {
       await readAhead(page);
-      // The session had already ended: the API answers the sign-out, and everything, with 401.
-      app.signIn(null);
-      app.answer = (method, path) =>
-        method === "POST" && path === "/auth/sign-out"
-          ? { status: 401, body: { error: "Sign in" } }
-          : undefined;
+      // The session had already ended when the sign-out comes: the API answers it, and everything
+      // after it, with 401. It ends no sooner here, because a read in the background that hears of
+      // it lays the card for signing in again over the page (decision 1640).
+      app.answer = (method, path) => {
+        if (method !== "POST" || path !== "/auth/sign-out") return undefined;
+        app.signIn(null);
+        return { status: 401, body: { error: "Sign in" } };
+      };
       await page.locator(".account-button").click();
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect.poll(() => keptPaths(page)).toEqual([]);
@@ -376,7 +378,10 @@ describe("offline reading", () => {
       .poll(() => page.locator(".offline-copies p").first().textContent())
       .toMatch(/(KB|MB|GB) kept on this device/);
     await page.getByRole("button", { name: "Remove offline copies" }).click();
-    await page.getByText("Offline copies removed.").waitFor();
+    await page
+      .getByRole("region", { name: "This device" })
+      .getByText("Offline copies removed.")
+      .waitFor();
     expect(await keptPaths(page)).toEqual([]);
     // The app itself stays.
     expect(Object.keys(await cached(page)).some((k) => k.startsWith("library-shell-"))).toBe(true);

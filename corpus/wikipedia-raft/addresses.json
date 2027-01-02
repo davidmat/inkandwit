@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Raft_Consensus_Algorithm_Mascot_on_transparent_background.svg/500px-Raft_Consensus_Algorithm_Mascot_on_transparent_background.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "consensus": "https://en.wikipedia.org/wiki/Consensus_(computer_science)",
+    "JavaScript": "https://en.wikipedia.org/wiki/JavaScript",
+    "blockchain systems": "https://en.wikipedia.org/wiki/Blockchain",
+    "MongoDB": "https://en.wikipedia.org/wiki/MongoDB",
+    "YugabyteDB": "https://en.wikipedia.org/wiki/YugabyteDB"
+  }
+}

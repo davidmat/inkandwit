@@ -107,6 +107,10 @@ describe("what Make default writes (#1053)", () => {
     expect(defaultSetting(typed, inUse, { keepFallback: true, minSimilarity: 0.42 })).toMatchObject(
       { model: "c/new", minSimilarity: 0.42 },
     );
+    // Results of searches say nothing of how near two kept texts are (decision 1980).
+    expect(defaultSetting(inUse, inUse, { keepFallback: true, minSimilarity: 0.21 })).toMatchObject(
+      { minSimilarity: 0.3, queryMinSimilarity: 0.21 },
+    );
   });
 });
 

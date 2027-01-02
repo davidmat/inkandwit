@@ -2,6 +2,7 @@ import { arxiv } from "./arxiv";
 import { github } from "./github";
 import { hackerNews } from "./hacker-news";
 import { mdn } from "./mdn";
+import { posts } from "./posts";
 import { selectorSites } from "./selectors";
 import { stackOverflow } from "./stack-overflow";
 import type { SiteExtractor } from "./types";
@@ -19,5 +20,6 @@ export const siteExtractors: SiteExtractor[] = [
   stackOverflow,
   arxiv,
   github,
+  posts,
   ...selectorSites,
 ];

@@ -107,7 +107,12 @@ export function typedSetting(
 ): WorkloadSetting {
   if (current.kind === "chat") return { kind: "chat", model, price };
   // A cut-off and an instruction are measured with one model and say nothing of another.
-  const { minSimilarity: _m, queryInstruction: _q, ...shape } = current as Record<string, unknown>;
+  const {
+    minSimilarity: _m,
+    queryInstruction: _q,
+    queryMinSimilarity: _s,
+    ...shape
+  } = current as Record<string, unknown>;
   return WorkloadSetting.parse({ ...shape, model, price });
 }
 
@@ -234,7 +239,8 @@ export const withCascade = (candidates: Candidate[]): Candidate[] => [
  * The setting "Make default" writes for a candidate (#1053). A candidate is tried alone, so what
  * the app adds around a model comes from the setting in use: its fallback, unless the owner
  * drops it, and the level for a Chat answer. An embedding model gets the cut-off its own results
- * gave.
+ * gave. They are of searches, so for a model that embeds a search apart it is the searches' own,
+ * and the one between two kept texts stays (decision 1980).
  */
 export function defaultSetting(
   candidate: WorkloadSetting,
@@ -244,7 +250,9 @@ export function defaultSetting(
   if (candidate.kind === "embedding")
     return choice.minSimilarity === null
       ? candidate
-      : { ...candidate, minSimilarity: choice.minSimilarity };
+      : candidate.queryInstruction
+        ? { ...candidate, queryMinSimilarity: choice.minSimilarity }
+        : { ...candidate, minSimilarity: choice.minSimilarity };
   if (candidate.kind !== "chat" || current.kind !== "chat") return candidate;
   const fallback = choice.keepFallback ? fallbackFor(candidate, current) : null;
   return {

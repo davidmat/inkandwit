@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "bunch": "https://alldjango.com/articles/definitive-guide-to-using-django-sqlite-in-production",
+    "SQLite’s FTS5": "https://www.sqlite.org/fts5.html",
+    "accidentally quadratic": "https://accidentallyquadratic.tumblr.com/",
+    "litestream": "https://litestream.io/",
+    "The definitive guide to using Django with SQLite in production": "https://alldjango.com/articles/definitive-guide-to-using-django-sqlite-in-production"
+  }
+}

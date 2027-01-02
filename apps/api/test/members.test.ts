@@ -687,6 +687,7 @@ describe("the removals step", () => {
       "x_compliance_jobs",
       // Posts X reported as edited, by their id: like the captures, of no member.
       "x_edits",
+      "x_read_posts",
       "x_reads",
     ]);
   });

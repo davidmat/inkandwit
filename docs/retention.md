@@ -109,6 +109,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `x_capture_claims` | A read of X under way | A minute |
 | `x_edits` | Posts X reported as edited | As long as the kept post |
 | `x_compliance_jobs` | Checks with X for deleted posts | 30 days |
+| `x_read_posts` | Which posts X returned today, everyone together, so that each is counted once | Until X is read on a later day |
 | `x_reads` | How many posts were read in a day, everyone together | As long as the service runs |
 | `admin_audit` | What an admin did. It holds a member's number and no name or words, and cannot be changed: it is the evidence that the rules were kept | As long as the service runs |
 | `ai_settings` | Which model does what | As long as the service runs |

@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://mdn.github.io/shared-assets/images/diagrams/http/cors/fetching-page-cors.svg",
+    "https://mdn.github.io/shared-assets/images/diagrams/http/cors/simple-request.svg",
+    "https://mdn.github.io/shared-assets/images/diagrams/http/cors/preflight-correct.svg",
+    "https://mdn.github.io/shared-assets/images/diagrams/http/cors/include-credentials.svg"
+  ],
+  "links": {
+    "CORS": "https://developer.mozilla.org/en-US/docs/Glossary/CORS",
+    "POST": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods/POST",
+    "XMLHttpRequest": "https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest",
+    "fetch()": "https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch"
+  }
+}

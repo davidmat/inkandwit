@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/ibm.jpg?resize=150%2C143&ssl=1",
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/ascii.png?resize=274%2C146&ssl=1",
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/oem.png?resize=271%2C209&ssl=1",
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/hummers.jpg?resize=390%2C61&ssl=1",
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/utf8.png?resize=400%2C63&ssl=1",
+    "https://i0.wp.com/www.joelonsoftware.com/wp-content/uploads/2003/10/rose.jpg?resize=300%2C225&ssl=1"
+  ],
+  "links": {
+    "complete ignorance of character encoding issues": "http://ca3.php.net/manual/en/language.types.string.php",
+    "ASCII": "http://www.robelle.com/library/smugbook/ascii.html",
+    "the Unicode web site": "http://www.unicode.org/",
+    "UTF-8": "http://www.utf-8.com/",
+    "CityDesk": "http://www.fogcreek.com/CityDesk"
+  }
+}

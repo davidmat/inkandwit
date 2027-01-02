@@ -3,5 +3,11 @@
   "capturedAt": "2027-01-01T15:52:18Z",
   "captureMethod": "client",
   "category": "discussion",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Most memorable titles",
+    "author": "Suvrit",
+    "published": "2010-10-31",
+    "language": "en"
+  }
 }

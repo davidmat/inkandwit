@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { API, main, ORDER, putPictures, SIZES, token } from "./store-pictures.ts";
+import { API, main, PAGE, putPictures, SIZES, token } from "./store-pictures.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const key = {
@@ -33,6 +33,7 @@ function apple({
       group: "IPHONE_DYNAMIC_ISLAND_MEDIUM_PROFILE",
     })),
     { id: "other-1", image: "theirs", group: "IPAD_PROFILE" },
+    { id: "other-2", image: "theirs", group: "WATCH_PROFILE" },
   ];
   const calls: string[] = [];
   let made = 0;
@@ -94,7 +95,7 @@ function apple({
                     specs: ["spec-large"],
                   },
                   { placementGroupId: "IPHONE_OTHER_PROFILE", specs: ["spec-large"] },
-                  { placementGroupId: "IPAD_PROFILE", specs: ["spec-medium"] },
+                  { placementGroupId: "IPAD_PROFILE", specs: ["spec-medium", "spec-ipad"] },
                 ],
               },
             ],
@@ -186,7 +187,7 @@ describe("the pictures of the App Store page", () => {
 
   it("has every picture in the repository", () => {
     for (const size of SIZES)
-      for (const name of ORDER) {
+      for (const name of PAGE[size]) {
         const file = new URL(
           `../apps/apple/screenshots/store/${size}/${name}.jpg`,
           import.meta.url,
@@ -195,13 +196,14 @@ describe("the pictures of the App Store page", () => {
       }
   });
 
-  it("puts both sizes on the page in order, in place of what was there, and submits nothing", async () => {
+  it("puts every size on the page in order, in place of what was there, and submits nothing", async () => {
     const store = apple();
     const said: string[] = [];
     await putPictures(key, options(store.fetch, said));
-    expect(store.page(MEDIUM)).toEqual([...ORDER]);
-    expect(store.page(LARGE)).toEqual([...ORDER]);
-    expect(store.page("IPAD_PROFILE")).toEqual(["theirs"]);
+    expect(store.page(MEDIUM)).toEqual(PAGE.medium);
+    expect(store.page(LARGE)).toEqual(PAGE.large);
+    expect(store.page("IPAD_PROFILE")).toEqual(PAGE.ipad);
+    expect(store.page("WATCH_PROFILE")).toEqual(["theirs"]);
     expect(store.images[0]?.bytes).toBe("bytes of medium/reading.jpg");
     expect(store.calls.findIndex((call) => call.startsWith("DELETE"))).toBeGreaterThan(
       store.calls.lastIndexOf("POST appAssetLibraryImages"),
@@ -213,7 +215,7 @@ describe("the pictures of the App Store page", () => {
   it("keeps to ten of a size while it replaces them", async () => {
     const store = apple({ old: 10 });
     await putPictures(key, options(store.fetch));
-    expect(store.page(MEDIUM)).toEqual([...ORDER]);
+    expect(store.page(MEDIUM)).toEqual(PAGE.medium);
   });
 
   it("takes nothing away when Apple refuses a place, and finishes the next time", async () => {
@@ -222,8 +224,8 @@ describe("the pictures of the App Store page", () => {
     expect(store.calls.filter((call) => call.startsWith("DELETE"))).toEqual([]);
     expect(store.page(MEDIUM)).toContain("theirs");
     await putPictures(key, options(store.fetch));
-    expect(store.page(MEDIUM)).toEqual([...ORDER]);
-    expect(store.page(LARGE)).toEqual([...ORDER]);
+    expect(store.page(MEDIUM)).toEqual(PAGE.medium);
+    expect(store.page(LARGE)).toEqual(PAGE.large);
   });
 
   it("changes nothing on a page that is right already", async () => {
@@ -231,9 +233,9 @@ describe("the pictures of the App Store page", () => {
     await putPictures(key, options(store.fetch));
     store.calls.length = 0;
     await putPictures(key, options(store.fetch));
-    expect(store.images).toHaveLength(12);
+    expect(store.images).toHaveLength(17);
     expect(store.calls.filter((call) => !call.startsWith("GET"))).toEqual([]);
-    expect(store.page(MEDIUM)).toEqual([...ORDER]);
+    expect(store.page(MEDIUM)).toEqual(PAGE.medium);
   });
 
   it("leaves the page as it was when Apple cannot use a picture", async () => {

@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Plot_IDF_functions.png/500px-Plot_IDF_functions.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "information retrieval": "https://en.wikipedia.org/wiki/Information_retrieval",
+    "text mining": "https://en.wikipedia.org/wiki/Text_mining",
+    "Falstaff": "https://en.wikipedia.org/wiki/John_Falstaff",
+    "probabilistic": "https://en.wikipedia.org/wiki/Probability_theory",
+    "Fisher's exact test": "https://en.wikipedia.org/wiki/Fisher's_exact_test"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "pictures": [
+    "https://brandur.org/assets/images/postgres-queues/pre-queue-count@2x.png",
+    "https://brandur.org/assets/images/postgres-queues/pre-lock-time@2x.png",
+    "https://brandur.org/assets/images/postgres-queues/pre-dead-tuples@2x.png",
+    "https://brandur.org/assets/images/postgres-queues/index.svg",
+    "https://brandur.org/assets/images/postgres-queues/index-bloated.svg",
+    "https://brandur.org/assets/images/postgres-queues/index-corrected.svg",
+    "https://brandur.org/assets/images/postgres-queues/post-queue-count@2x.png",
+    "https://brandur.org/assets/images/postgres-queues/pre-queue-count@2x.png",
+    "https://brandur.org/assets/images/postgres-queues/post-lock-time@2x.png"
+  ],
+  "links": {
+    "See the Sidekiq FAQ": "https://github.com/mperham/sidekiq/wiki/FAQ#why-am-i-seeing-a-lot-of-cant-find-modelname-with-id12345-errors-with-sidekiq",
+    "Queue Classic": "https://github.com/QueueClassic/queue_classic",
+    "recursive Postgres CTE": "http://www.postgresql.org/docs/devel/static/queries-with.html",
+    "B-tree": "http://en.wikipedia.org/wiki/B-tree",
+    "setting called statement_timeout": "http://www.postgresql.org/docs/9.4/static/runtime-config-client.html#GUC-STATEMENT-TIMEOUT"
+  }
+}

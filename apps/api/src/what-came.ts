@@ -5,9 +5,10 @@
  * bytes, then its `Content-Type`, and how the address ends only where neither says.
  */
 import type { ItemType } from "@library/schema";
+import type { FetchError } from "@library/schema/fetch";
 import { itemTypeForFileName } from "@library/schema/urls";
 import { fileItemType } from "./documents";
-import { StageSkipped } from "./media";
+import { StageSkipped, TryLater } from "./reasons";
 
 /** The media type a file is stored as when its server gave none the library reads. */
 export const FILE_MEDIA_TYPES: Record<string, string> = {
@@ -81,7 +82,7 @@ const mediaTypeOf = (response: Response) =>
   (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 
 /** Types a server gives a file it knows nothing of, or wants downloaded. */
-const SAYS_NOTHING =
+export const SAYS_NOTHING =
   /^$|octet-stream|^(application|binary)\/(x-)?(force-)?(download|binary|unknown|file)$/;
 /** A PDF's mark, with no more in front of it than a byte order mark and white space. */
 const PDF = /^(?:\u00ef\u00bb\u00bf)?\s*%PDF-/;
@@ -138,7 +139,7 @@ const unread = (what: string): Came => ({
 });
 
 /** Bytes no text has: a null (but for UTF-16's, which a mark at its start tells), or many controls. */
-function isBinary(head: Uint8Array): boolean {
+export function isBinary(head: Uint8Array): boolean {
   if ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff))
     return false;
   let controls = 0;
@@ -179,23 +180,17 @@ export function fileName(response: Response): string | null {
 /** A page's address answered with something else, which the snapshot stage keeps as what it is. */
 export class NotAPage extends Error {
   constructor(
-    readonly came:
-      | { kind: "file"; type: ItemType }
-      | { kind: "text"; markdown: boolean; text: string; name: string | null },
+    readonly came: /** `address` is the one that leads to the file, where a page on the way sent us on. */
+      | { kind: "file"; type: ItemType; address: string }
+      | { kind: "text"; markdown: boolean; text: string; name: string | null; address: string }
+      /** A post on X the address led to. */
+      | { kind: "post"; address: string },
   ) {
     super(`the address answered with a ${came.kind}, not a page`);
   }
 }
 
-/** A failure that passes, with how long the site asked to be left alone. */
-export class TryLater extends Error {
-  constructor(
-    message: string,
-    readonly seconds = 0,
-  ) {
-    super(message);
-  }
-}
+export { TryLater };
 
 /** Seconds of a `Retry-After`, which gives a number or a date; 0 when it says neither. */
 export function retryAfter(response: Response, at = Date.now()): number {
@@ -205,7 +200,13 @@ export function retryAfter(response: Response, at = Date.now()): number {
   return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : 0;
 }
 
-const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "The site";
+  }
+}
 
 /** The ways a member hands over a page our server is not given. */
 export const SAVE_IT_YOURSELF =
@@ -221,6 +222,42 @@ export function goneMessage(url: string): string {
   return `${siteOf(url)} says there is no page at this address. Check the address. If you can open it yourself: ${SAVE_IT_YOURSELF.replace(/^S/, "s")}`;
 }
 
+const AGAIN = "It is tried again by itself.";
+const CHECK = "Check the address, or open it yourself to see if it works.";
+
+/** What an item says when a site answered with a fault of its own, or asked to be left alone. */
+export function troubledMessage(url: string): string {
+  return `${siteOf(url)} is having trouble, or is too busy to answer the Library. ${AGAIN}`;
+}
+
+/** What an item says when a page needs a browser and ours did not open it. */
+export function browserMessage(url: string): string {
+  return `This page of ${siteOf(url)} needs a browser to be read, and the Library's own did not get it. ${AGAIN} ${SAVE_IT_YOURSELF}`;
+}
+
+/** What a fetch that got no answer, or not a whole one, fails with (decision 1872). */
+export function unfetched(url: string, error: FetchError): Error {
+  const site = siteOf(url);
+  switch (error.failure) {
+    case "host":
+      return new StageSkipped(`${url} leads to an address that is not on a public host`);
+    case "address":
+      return new StageSkipped(`${url} leads to an address that is not a web page`);
+    case "redirects":
+      return new StageSkipped(`${url} redirects too many times`);
+    case "size":
+      return new StageSkipped(`What ${site} sent is larger than the Library keeps`);
+    case "slow":
+      return new StageSkipped(
+        "The file came too slowly to be kept. Download it yourself and add the file.",
+      );
+    case "timeout":
+      return new TryLater(`${site} took too long to answer. ${AGAIN}`);
+    default:
+      return new TryLater(`${site} could not be reached. ${CHECK} ${AGAIN}`);
+  }
+}
+
 /** Whether a status says that nothing is there, or nothing any more. */
 export const isGone = (status: number) => status === 404 || status === 410;
 /** Whether a status is one that passes: asked too much, too early or too slowly, or a fault of the site's. */
@@ -231,7 +268,7 @@ export const passes = (status: number) =>
 export function fileFailure(url: string, response: Response): Error {
   const { status } = response;
   const site = siteOf(url);
-  if (passes(status)) return new TryLater(`${site} answered ${status}`, retryAfter(response));
+  if (passes(status)) return new TryLater(troubledMessage(url), retryAfter(response));
   return new StageSkipped(
     isGone(status)
       ? `${site} says there is no file at this address. Check the address.`

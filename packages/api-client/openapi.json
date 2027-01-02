@@ -419,6 +419,11 @@
             "minLength": 1,
             "maxLength": 500
           },
+          "queryMinSimilarity": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
           "chunkBytes": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -547,6 +552,16 @@
             "type": "string",
             "minLength": 1
           },
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
           "older": {
             "type": "boolean"
           }
@@ -674,6 +689,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500
+              },
+              "queryMinSimilarity": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
               },
               "price": {
                 "$ref": "#/components/schemas/AiPrice"
@@ -6194,6 +6214,9 @@
           },
           "quality": {
             "type": "number"
+          },
+          "missing": {
+            "type": "string"
           }
         },
         "required": [
@@ -6341,6 +6364,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "possible": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -7342,6 +7368,23 @@
                   "audio",
                   "video"
                 ]
+              },
+              "src": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "vimeo"
               },
               "src": {
                 "type": "string"
@@ -8825,13 +8868,18 @@
           },
           "synced": {
             "type": "boolean"
+          },
+          "current": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "createdAt",
           "lastUsedAt",
-          "synced"
+          "synced",
+          "current"
         ],
         "additionalProperties": false
       },
@@ -8901,6 +8949,12 @@
                   "items": {
                     "$ref": "#/components/schemas/PdfSpan"
                   }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PdfLink"
+                  }
                 }
               },
               "required": [
@@ -8914,6 +8968,34 @@
         },
         "required": [
           "pages"
+        ],
+        "additionalProperties": false
+      },
+      "PdfLink": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "href",
+          "x",
+          "y",
+          "w",
+          "h"
         ],
         "additionalProperties": false
       },
@@ -13938,6 +14020,42 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/highlights/{id}/describe": {
+      "post": {
+        "operationId": "describeCapture",
+        "summary": "Makes the description of a capture again, when it could not be made",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",

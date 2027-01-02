@@ -867,6 +867,7 @@ function fields(setting: WorkloadSetting): [string, string][] {
     chatEffort: "Level for a Chat answer",
     minSimilarity: "Least similarity of a match",
     queryInstruction: "What it is told about a search",
+    queryMinSimilarity: "Least similarity of a search's match",
     caseField: "Field of the case",
     chunkBytes: "Bytes a piece",
   };

@@ -24,6 +24,7 @@ import {
   STALLED_AFTER_MS,
   type StageDeps,
 } from "../src/pipeline";
+import { MODEL_FAULT } from "../src/reasons";
 import {
   call,
   createUser,
@@ -349,7 +350,7 @@ describe("a transcript in the body", () => {
     expect(during).toHaveLength(1);
     expect(await passing(userId)).toEqual([]);
     expect(await bodyOf(id, cookie)).toEqual([
-      { src: audioAt("broken"), status: "failed", error: "the speech model is down" },
+      { src: audioAt("broken"), status: "failed", error: MODEL_FAULT },
     ]);
     // The item has its summary all the same.
     expect((await json(`/items/${id}`, cookie, Item)).enrichment).toBe("done");

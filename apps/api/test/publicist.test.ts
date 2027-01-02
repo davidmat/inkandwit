@@ -1320,6 +1320,11 @@ describe("nothing can post to an external platform", () => {
       if (/\/extractor\/src\/embeds\.ts$/.test(file)) {
         expect(text.replace(/mastodon|\/statuses\b/gi, ""), file).not.toMatch(platforms);
         expect(text, file).not.toMatch(/fetch|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\/api/i);
+      } else if (/\/src\/integrations\/posts\.ts$/.test(file)) {
+        // Reads a saved link's post from Bluesky or its Mastodon server (decision 1639), without an
+        // account or a key, and names no other platform.
+        expect(text.replace(/mastodon|api\.bsky|\/statuses\b/gi, ""), file).not.toMatch(platforms);
+        expect(text, file).not.toMatch(/method:|Authorization|createRecord|createSession/);
       } else if (!/\/src\/integrations\/x-api\.ts$/.test(file))
         expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.

@@ -32,8 +32,13 @@ final class EntryModel {
     func load() async {
         failure = nil
         read()
+        if entry == nil {
+            // Opened before the phone knew of it, as an item is.
+            await library.sync()
+            read()
+        }
         guard let entry else {
-            failure = Failure(
+            failure = library.failure ?? Failure(
                 words: "This entry is not in Feeds any more.", status: 404)
             return
         }
@@ -190,6 +195,7 @@ private struct EntryReader: View {
             page.onStep = steps.go
             page.onTitle = { isTitleAway = $0 }
             page.onLink = { openURL($0, prefersInApp: true) }
+            page.onMoved = { [weak page = page, app] in app.offerWayBack($0, in: page) }
             page.on.playing = {
                 player?.pause()
                 app.endListening(another: true)

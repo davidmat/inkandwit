@@ -1,0 +1,21 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/OpenArena-Rocket.jpg/500px-OpenArena-Rocket.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Surface_normals.svg/500px-Surface_normals.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Reflection_for_Semicircular_Mirror.svg/500px-Reflection_for_Semicircular_Mirror.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Float_w_significand_2.svg/1280px-Float_w_significand_2.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Log_by_aliasing_to_int.svg/500px-Log_by_aliasing_to_int.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/First_initial_approximate_value.png/500px-First_initial_approximate_value.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Relative_error_between_Fast_inverse_square_root_and_1-sqrt%28%29.png/500px-Relative_error_between_Fast_inverse_square_root_and_1-sqrt%28%29.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/2nd-iter.png/500px-2nd-iter.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/3rd-iter.png/500px-3rd-iter.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/4th-iter.png/500px-4th-iter.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "hexadecimal": "https://en.wikipedia.org/wiki/Hexadecimal",
+    "Greg Walsh": "https://en.wikipedia.org/wiki/Greg_Walsh?action=edit&redlink=1",
+    "Computer graphics": "https://en.wikipedia.org/wiki/Computer_graphics",
+    "C preprocessor": "https://en.wikipedia.org/wiki/C_preprocessor",
+    "normalized": "https://en.wikipedia.org/wiki/Normalized_number"
+  }
+}

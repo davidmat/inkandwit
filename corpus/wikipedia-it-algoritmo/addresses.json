@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Quicksort_example.png/500px-Quicksort_example.png?utm_source=it.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Algoritmo_para_Procesar_y_Organizar_en_GTD.png/500px-Algoritmo_para_Procesar_y_Organizar_en_GTD.png?utm_source=it.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "matematica": "https://it.wikipedia.org/wiki/Matematica",
+    "Formulation 1": "https://it.wikipedia.org/wiki/Formulation_1?action=edit&redlink=1",
+    "linguaggio di programmazione": "https://it.wikipedia.org/wiki/Linguaggio_di_programmazione",
+    "pile": "https://it.wikipedia.org/wiki/Pila_(informatica)",
+    "Delta": "https://it.wikipedia.org/wiki/Codifica_delta"
+  }
+}

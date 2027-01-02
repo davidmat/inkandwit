@@ -2,7 +2,7 @@
 
 Imagine we have a function called `padLeft`.
 
-```
+```ts
 function padLeft(padding: number | string, input: string): string {
   throw new Error("Not implemented yet!");
 }
@@ -10,7 +10,7 @@ function padLeft(padding: number | string, input: string): string {
 
 If `padding` is a `number`, it will treat that as the number of spaces we want to prepend to `input`. If `padding` is a `string`, it should just prepend `padding` to `input`. Let’s try to implement the logic for when `padLeft` is passed a `number` for `padding`.
 
-```
+```ts
 function padLeft(padding: number | string, input: string): string {
   return " ".repeat(padding) + input;
 }
@@ -18,7 +18,7 @@ function padLeft(padding: number | string, input: string): string {
 
 Uh-oh, we’re getting an error on `padding`. TypeScript is warning us that we’re passing a value with type `number | string` to the `repeat` function, which only accepts a `number`, and it’s right. In other words, we haven’t explicitly checked if `padding` is a `number` first, nor are we handling the case where it’s a `string`, so let’s do exactly that.
 
-```
+```ts
 function padLeft(padding: number | string, input: string): string {
   if (typeof padding === "number") {
     return " ".repeat(padding) + input;
@@ -33,7 +33,7 @@ While it might not look like much, there’s actually a lot going on under the c
 
 Within our `if` check, TypeScript sees `typeof padding === "number"` and understands that as a special form of code called a *type guard*. TypeScript follows possible paths of execution that our programs can take to analyze the most specific possible type of a value at a given position. It looks at these special checks (called *type guards*) and assignments, and the process of refining types to more specific types than declared is called *narrowing*. In many editors we can observe these types as they change, and we’ll even do so in our examples.
 
-```
+```ts
 function padLeft(padding: number | string, input: string): string {
   if (typeof padding === "number") {
     return " ".repeat(padding) + input;
@@ -61,7 +61,7 @@ Like we saw with `padLeft`, this operator comes up pretty often in a number of J
 
 In TypeScript, checking against the value returned by `typeof` is a type guard. Because TypeScript encodes how `typeof` operates on different values, it knows about some of its quirks in JavaScript. For example, notice that in the list above, `typeof` doesn’t return the string `null`. Check out the following example:
 
-```
+```ts
 function printAll(strs: string | string[] | null) {
   if (typeof strs === "object") {
     for (const s of strs) {
@@ -87,7 +87,7 @@ Truthiness might not be a word you’ll find in the dictionary, but it’s very 
 
 In JavaScript, we can use any expression in conditionals, `&&`s, `||`s, `if` statements, Boolean negations (`!`), and more. As an example, `if` statements don’t expect their condition to always have the type `boolean`.
 
-```
+```ts
 function getUsersOnlineMessage(numUsersOnline: number) {
   if (numUsersOnline) {
     return `There are ${numUsersOnline} online now!`;
@@ -107,7 +107,7 @@ In JavaScript, constructs like `if` first “coerce” their conditions to `bool
 
 all coerce to `false`, and other values get coerced to `true`. You can always coerce values to `boolean`s by running them through the `Boolean` function, or by using the shorter double-Boolean negation. (The latter has the advantage that TypeScript infers a narrow literal boolean type `true`, while inferring the first as type `boolean`.)
 
-```
+```ts
 // both of these result in 'true'
 Boolean("hello"); // type: boolean, value: true
 !!"world"; // type: true,    value: true
@@ -115,7 +115,7 @@ Boolean("hello"); // type: boolean, value: true
 
 It’s fairly popular to leverage this behavior, especially for guarding against values like `null` or `undefined`. As an example, let’s try using it for our `printAll` function.
 
-```
+```ts
 function printAll(strs: string | string[] | null) {
   if (strs && typeof strs === "object") {
     for (const s of strs) {
@@ -129,13 +129,13 @@ function printAll(strs: string | string[] | null) {
 
 You’ll notice that we’ve gotten rid of the error above by checking if `strs` is truthy. This at least prevents us from dreaded errors when we run our code like:
 
-```
+```txt
 TypeError: null is not iterable
 ```
 
 Keep in mind though that truthiness checking on primitives can often be error prone. As an example, consider a different attempt at writing `printAll`
 
-```
+```ts
 function printAll(strs: string | string[] | null) {
   // !!!!!!!!!!!!!!!!
   //  DON'T DO THIS!
@@ -159,7 +159,7 @@ TypeScript doesn’t hurt us here at all, but this behavior is worth noting if y
 
 One last word on narrowing by truthiness is that Boolean negations with `!` filter out from negated branches.
 
-```
+```ts
 function multiplyAll(
   values: number[] | undefined,
   factor: number
@@ -176,7 +176,7 @@ function multiplyAll(
 
 TypeScript also uses `switch` statements and equality checks like `===`, `!==`, `==`, and `!=` to narrow types. For example:
 
-```
+```ts
 function example(x: string | number, y: string | boolean) {
   if (x === y) {
     // We can now call any 'string' method on 'x' or 'y'.
@@ -193,7 +193,7 @@ When we checked that `x` and `y` are both equal in the above example, TypeScript
 
 Checking against specific literal values (as opposed to variables) works also. In our section about truthiness narrowing, we wrote a `printAll` function which was error-prone because it accidentally didn’t handle empty strings properly. Instead we could have done a specific check to block out `null`s, and TypeScript still correctly removes `null` from the type of `strs`.
 
-```
+```ts
 function printAll(strs: string | string[] | null) {
   if (strs !== null) {
     if (typeof strs === "object") {
@@ -209,7 +209,7 @@ function printAll(strs: string | string[] | null) {
 
 JavaScript’s looser equality checks with `==` and `!=` also get narrowed correctly. If you’re unfamiliar, checking whether something `== null` actually not only checks whether it is specifically the value `null` - it also checks whether it’s potentially `undefined`. The same applies to `== undefined`: it checks whether a value is either `null` or `undefined`.
 
-```
+```ts
 interface Container {
   value: number | null | undefined;
 }
@@ -231,7 +231,7 @@ JavaScript has an operator for determining if an object or its prototype chain h
 
 For example, with the code: `"value" in x` where `"value"` is a string literal and `x` is a union type. The “true” branch narrows `x`’s types which have either an optional or required property `value`, and the “false” branch narrows to types which have an optional or missing property `value`.
 
-```
+```ts
 type Fish = { swim: () => void };
 type Bird = { fly: () => void };
  
@@ -246,7 +246,7 @@ function move(animal: Fish | Bird) {
 
 To reiterate, optional properties will exist in both sides for narrowing. For example, a human could both swim and fly (with the right equipment) and thus should show up in both sides of the `in` check:
 
-```
+```ts
 type Fish = { swim: () => void };
 type Bird = { fly: () => void };
 type Human = { swim?: () => void; fly?: () => void };
@@ -264,7 +264,7 @@ function move(animal: Fish | Bird | Human) {
 
 JavaScript has an operator for checking whether or not a value is an “instance” of another value. More specifically, in JavaScript `x instanceof Foo` checks whether the *prototype chain* of `x` contains `Foo.prototype`. While we won’t dive deep here, and you’ll see more of this when we get into classes, they can still be useful for most values that can be constructed with `new`. As you might have guessed, `instanceof` is also a type guard, and TypeScript narrows in branches guarded by `instanceof`s.
 
-```
+```ts
 function logValue(x: Date | string) {
   if (x instanceof Date) {
     console.log(x.toUTCString());
@@ -278,7 +278,7 @@ function logValue(x: Date | string) {
 
 As we mentioned earlier, when we assign to any variable, TypeScript looks at the right side of the assignment and narrows the left side appropriately.
 
-```
+```ts
 let x = Math.random() < 0.5 ? 10 : "hello world!";
 x = 1;
  
@@ -292,7 +292,7 @@ Notice that each of these assignments is valid. Even though the observed type of
 
 If we’d assigned a `boolean` to `x`, we’d have seen an error since that wasn’t part of the declared type.
 
-```
+```ts
 let x = Math.random() < 0.5 ? 10 : "hello world!";
 x = 1;
  
@@ -306,7 +306,7 @@ console.log(x);
 
 Up until this point, we’ve gone through some basic examples of how TypeScript narrows within specific branches. But there’s a bit more going on than just walking up from every variable and looking for type guards in `if`s, `while`s, conditionals, etc. For example
 
-```
+```ts
 function padLeft(padding: number | string, input: string) {
   if (typeof padding === "number") {
     return " ".repeat(padding) + input;
@@ -319,7 +319,7 @@ function padLeft(padding: number | string, input: string) {
 
 This analysis of code based on reachability is called *control flow analysis*, and TypeScript uses this flow analysis to narrow types as it encounters type guards and assignments. When a variable is analyzed, control flow can split off and re-merge over and over again, and that variable can be observed to have a different type at each point.
 
-```
+```ts
 function example() {
   let x: string | number | boolean;
  
@@ -345,7 +345,7 @@ We’ve worked with existing JavaScript constructs to handle narrowing so far, h
 
 To define a user-defined type guard, we simply need to define a function whose return type is a *type predicate*:
 
-```
+```ts
 function isFish(pet: Fish | Bird): pet is Fish {
   return (pet as Fish).swim !== undefined;
 }
@@ -355,7 +355,7 @@ function isFish(pet: Fish | Bird): pet is Fish {
 
 Any time `isFish` is called with some variable, TypeScript will *narrow* that variable to that specific type if the original type is compatible.
 
-```
+```ts
 // Both calls to 'swim' and 'fly' are now okay.
 let pet = getSmallPet();
  
@@ -370,7 +370,7 @@ Notice that TypeScript not only knows that `pet` is a `Fish` in the `if` branch;
 
 You may use the type guard `isFish` to filter an array of `Fish | Bird` and obtain an array of `Fish`:
 
-```
+```ts
 const zoo: (Fish | Bird)[] = [getSmallPet(), getSmallPet(), getSmallPet()];
 const underWater1: Fish[] = zoo.filter(isFish);
 // or, equivalently
@@ -395,7 +395,7 @@ Most of the examples we’ve looked at so far have focused around narrowing sing
 
 For some motivation, let’s imagine we’re trying to encode shapes like circles and squares. Circles keep track of their radiuses and squares keep track of their side lengths. We’ll use a field called `kind` to tell which shape we’re dealing with. Here’s a first attempt at defining `Shape`.
 
-```
+```ts
 interface Shape {
   kind: "circle" | "square";
   radius?: number;
@@ -405,7 +405,7 @@ interface Shape {
 
 Notice we’re using a union of string literal types: `"circle"` and `"square"` to tell us whether we should treat the shape as a circle or square respectively. By using `"circle" | "square"` instead of `string`, we can avoid misspelling issues.
 
-```
+```ts
 function handleShape(shape: Shape) {
   // oops!
   if (shape.kind === "rect") {
@@ -416,7 +416,7 @@ function handleShape(shape: Shape) {
 
 We can write a `getArea` function that applies the right logic based on if it’s dealing with a circle or square. We’ll first try dealing with circles.
 
-```
+```ts
 function getArea(shape: Shape) {
   return Math.PI * shape.radius ** 2;
 }
@@ -424,7 +424,7 @@ function getArea(shape: Shape) {
 
 Under `strictNullChecks` that gives us an error - which is appropriate since `radius` might not be defined. But what if we perform the appropriate checks on the `kind` property?
 
-```
+```ts
 function getArea(shape: Shape) {
   if (shape.kind === "circle") {
     return Math.PI * shape.radius ** 2;
@@ -434,7 +434,7 @@ function getArea(shape: Shape) {
 
 Hmm, TypeScript still doesn’t know what to do here. We’ve hit a point where we know more about our values than the type checker does. We could try to use a non-null assertion (a `!` after `shape.radius`) to say that `radius` is definitely present.
 
-```
+```ts
 function getArea(shape: Shape) {
   if (shape.kind === "circle") {
     return Math.PI * shape.radius! ** 2;
@@ -446,7 +446,7 @@ But this doesn’t feel ideal. We had to shout a bit at the type-checker with th
 
 The problem with this encoding of `Shape` is that the type-checker doesn’t have any way to know whether or not `radius` or `sideLength` are present based on the `kind` property. We need to communicate what *we* know to the type checker. With that in mind, let’s take another swing at defining `Shape`.
 
-```
+```ts
 interface Circle {
   kind: "circle";
   radius: number;
@@ -464,7 +464,7 @@ Here, we’ve properly separated `Shape` out into two types with different value
 
 Let’s see what happens here when we try to access the `radius` of a `Shape`.
 
-```
+```ts
 function getArea(shape: Shape) {
   return Math.PI * shape.radius ** 2;
 }
@@ -474,7 +474,7 @@ Like with our first definition of `Shape`, this is still an error. When `radius`
 
 But what if we tried checking the `kind` property again?
 
-```
+```ts
 function getArea(shape: Shape) {
   if (shape.kind === "circle") {
     return Math.PI * shape.radius ** 2;
@@ -488,7 +488,7 @@ In this case, `kind` was that common property (which is what’s considered a *d
 
 The same checking works with `switch` statements as well. Now we can try to write our complete `getArea` without any pesky `!` non-null assertions.
 
-```
+```ts
 function getArea(shape: Shape) {
   switch (shape.kind) {
     case "circle":
@@ -516,7 +516,7 @@ The `never` type is assignable to every type; however, no type is assignable to 
 
 For example, adding a `default` to our `getArea` function which tries to assign the shape to `never` will not raise an error when every possible case has been handled.
 
-```
+```ts
 type Shape = Circle | Square;
  
 function getArea(shape: Shape) {
@@ -534,7 +534,7 @@ function getArea(shape: Shape) {
 
 Adding a new member to the `Shape` union, will cause a TypeScript error:
 
-```
+```ts
 interface Triangle {
   kind: "triangle";
   sideLength: number;

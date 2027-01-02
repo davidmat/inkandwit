@@ -156,6 +156,16 @@ export const AT_WORK: Record<string, AtWork> = {
       image: { mediaType: "image/png", data: PIXEL },
     }),
   },
+  describeCapture: {
+    ready: async (alice, library) => {
+      await env.DB.prepare(
+        "UPDATE highlights SET kind = 'image', source = 'https://example.com/picture.png', description = NULL, description_status = 'failed' WHERE user_id = ? AND id = ?",
+      )
+        .bind(alice.id, library.highlight)
+        .run();
+      return {};
+    },
+  },
   actOnCard: {
     ready: async (alice, library) => {
       await env.DB.prepare(

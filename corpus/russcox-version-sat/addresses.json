@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://research.swtch.com/version-sat.svg"
+  ],
+  "links": {
+    "Volume 4, Fascicle 6": "http://ptgmedia.pearsoncmg.com/images/9780134397603/samplepages/9780134397603.pdf",
+    "Debian’s apt-get": "https://wiki.debian.org/apt-get",
+    "the picosat SAT solver": "https://github.com/freebsd/pkg/tree/master/external/picosat",
+    "Rust’s Cargo": "https://blog.rust-lang.org/2016/05/05/cargo-pillars.html",
+    "using dpkg to solve Sudoku problems": "http://web.archive.org/web/20160326062818/http://algebraicthunk.net/~dburrows/blog/entry/package-management-sudoku/"
+  }
+}

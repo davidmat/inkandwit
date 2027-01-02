@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Cloudflare Workers": "https://developers.cloudflare.com/workers/",
+    "Wrangler GitHub repository ↗︎": "https://github.com/cloudflare/workers-sdk/issues/new/choose",
+    "Vector database": "https://developers.cloudflare.com/vectorize/get-started/intro/",
+    "Vector embeddings using Workers AI": "https://developers.cloudflare.com/vectorize/get-started/embeddings/",
+    "Workers AI": "https://developers.cloudflare.com/workers-ai/"
+  }
+}

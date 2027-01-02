@@ -36,10 +36,10 @@ export interface Filled {
 
 /**
  * Adds `items` items to the member's library, and what a library of that size holds beside them.
- * `key` makes the ids, so it is unique to the member. For each item: its text, a search entry,
- * two tags, four pipeline jobs, ten changes, three events, an activity and two ledger rows; a
- * highlight for every fifth, an Encyclopedia page with four revisions for every tenth, and an
- * entry of Feeds for every second, over twenty sources.
+ * `key` makes the ids, so it is unique to the member. For each item: its text, its saved copy, a
+ * search entry, two tags, four pipeline jobs, ten changes, three events, an activity and two
+ * ledger rows; a highlight for every fifth, an Encyclopedia page with four revisions for every
+ * tenth, and an entry of Feeds for every second, over twenty sources.
  */
 export async function fill(
   db: D1Database,
@@ -79,6 +79,15 @@ export async function fill(
            ?4 - i * ${MIN}, ?4 - i * ${MIN} FROM n`,
         items,
         BODIES,
+      ),
+    ],
+    [
+      "snapshots",
+      made(
+        `INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, content_hash, content_type, size, created_at, updated_at)
+         SELECT ?1 || '-f' || i, ?2, ?1 || '-i' || i, 'snapshots/' || ?2 || '/' || ?1 || '-f' || i, 'server',
+           ?1 || '-h' || i, 'text/html', 20000, ?4 - i * ${MIN}, ?4 - i * ${MIN} FROM n`,
+        items,
       ),
     ],
     [
