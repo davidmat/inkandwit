@@ -1,0 +1,17 @@
+{
+  "support": [
+    "Write to {mail}. Say what you did, what happened, and whether it was on the web or on your iPhone. You get an answer from the person who runs Ink & Wit.",
+    "There is no public address yet. A member can ask in the app, under Your data in Membership."
+  ],
+  "runs": ["Run by one person in {country}.", "Run by one person."],
+  "owner": [
+    "One person, in {country}: {name}, a private person and not a company.",
+    "One person: {name}, a private person and not a company.",
+    "One person, in {country}, and not a company.",
+    "One person, and not a company."
+  ],
+  "foot": [
+    "Ink & Wit is run by one person in {country}, for themself and its members.",
+    "Ink & Wit is run by one person, for themself and its members."
+  ]
+}

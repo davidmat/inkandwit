@@ -1,5 +1,5 @@
 /** Which files of the repository an app's words are found in, and the lists that go with them. */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Apart, type Compiled, compile } from "./compile.ts";
@@ -83,24 +83,34 @@ export const SITE_PAGES = [
   "request-again",
 ] as const;
 
-/** What the site's pages say (decision 1920), with and without an address to write to. */
+/** Where the site keeps the words its deploy's facts stand in, a form for each set of facts. */
+const SITE_FORMS = "apps/site/controller-words.json";
+
+/**
+ * What the site's pages say (decision 1920), and what its build writes into them of who runs it
+ * (decision 1964): a mark in a page ends a sentence, its words are a message of their own in each
+ * of their forms, and a fact of the deploy is an element that no language changes (`<1/>`).
+ */
 export function findSite(root = ROOT): Found {
   const found: Found = new Map();
   for (const text of SITE_WORDS) add(found, text, "apps/site/languages.ts", text);
-  const controller = readFileSync(join(root, "apps/site/controller.ts"), "utf8");
-  const support = /\n {2}support:[\s\S]*?\? `([^`]*)`\s*: "([^"]*)"/.exec(controller);
-  if (!support) throw new Error("apps/site/controller.ts has no words for the support page");
   for (const page of SITE_PAGES) {
     const file = `apps/site/${page}.html`;
-    const html = readFileSync(join(root, file), "utf8");
-    for (const words of page === "support" ? support.slice(1) : [""])
-      for (const text of pageMessages(
-        html.replace(
-          /<!-- controller: support -->/,
-          (words as string).replace(/\$\{mail\(c\)\}/, '<a href="mailto:a@b.c">a@b.c</a>'),
-        ),
-      ))
-        if (!found.has(text)) add(found, text, file, text);
+    for (const text of pageMessages(readFileSync(join(root, file), "utf8")))
+      if (!found.has(text)) add(found, text, file, text);
+  }
+  // A checkout from before decision 1964 has no such file. `missing` reads one beside this
+  // checkout, whose forms hold the same words.
+  if (!existsSync(join(root, SITE_FORMS))) return found;
+  const forms = JSON.parse(readFileSync(join(root, SITE_FORMS), "utf8")) as Record<
+    string,
+    string[]
+  >;
+  for (const form of Object.values(forms).flat()) {
+    let at = 0;
+    const text = form.replace(/\{\w+\}/g, () => `<${++at}/>`);
+    // A translator sees the form beside it, which names each fact.
+    if (!found.has(text)) add(found, text, SITE_FORMS, form);
   }
   return found;
 }
