@@ -297,6 +297,16 @@ describe("feeds named in an unusual way (#1170)", () => {
       settings: { address: `${SITE}feed/` },
     });
   });
+
+  it("recognises a large page by its start, whatever it repeats", { timeout: 30_000 }, async () => {
+    const hostile = `${named("/f")}${"<title".repeat(17_000)}${"x".repeat(5_000_000)}`;
+    const began = performance.now();
+    expect(await recognise(`<!doctype html><html><head>${hostile}`)).toMatchObject({
+      settings: { address: `${SITE}f` },
+    });
+    // A few milliseconds, and room for a busy runner.
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
 });
 
 describe("what is offered (#1175)", () => {

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8787",
-    "build": "wrangler deploy --dry-run --outdir dist && node scripts/main-file.ts",
+    "build": "wrangler deploy --dry-run --outdir dist && node scripts/main-file.ts && node scripts/try-apart.ts",
     "typegen": "wrangler types",
     "typecheck": "tsc -p .",
     "test": "vitest run",
